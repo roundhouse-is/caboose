@@ -29,6 +29,9 @@ nonisolated struct Quiet {
     private(set) var muted = false
     /// It has ended, so its screen goes.
     private(set) var over = false
+    /// The model Live talks to in one session, while it does, see `RealtimeVoice`.
+    private(set) var talker: String?
+    @ObservationIgnored private var realtime: RealtimeVoice?
 
     let chat: ChatModel
     let look: LookSession
@@ -58,7 +61,7 @@ nonisolated struct Quiet {
     private var ear: Task<Data?, Error>?
     /// The model wrote its thinking as an answer once, so the voice waits for the whole answer from then on.
     private var thinksAloud = false
-    var level: Double { max(microphone.level, speaker.level) }
+    var level: Double { max(microphone.level, speaker.level, realtime?.level ?? 0) }
 
     init(_ chat: ChatModel, look: LookSession = LookSession(), now: @escaping () -> Date = { .now }) {
         self.chat = chat; self.look = look; self.now = now
@@ -73,7 +76,7 @@ nonisolated struct Quiet {
     func start() {
         guard loop == nil else { return }
         let app = chat.app, hears = app.hearers.first, speaks = app.speakers.first
-        deaf = hears == nil && app.ear.can == .load
+        deaf = hears == nil && app.ear.can == .load && app.talker() == nil
         guard !deaf else { return }
         if let why = app.liveNeeds { problem = why; phase = .fault; return }
         problem = nil; started = .now; stepped = false; heardInstead = false
@@ -150,6 +153,12 @@ nonisolated struct Quiet {
     private func run() async {
         guard await AVAudioApplication.requestRecordPermission() else { denied = true; phase = .fault; return }
         defer { if phase == .fault { opened = false; microphone.close(); sign.end() } }
+        if let m = chat.app.talker(), !look.state.camera || m.vision == true {
+            guard case .fallback(let line) = await talk(m), !Task.isCancelled else { return }
+            // The loop cannot run either: nobody hears or speaks but the model that did not answer.
+            guard chat.app.caps.loop else { problem = line; phase = .fault; return }
+            note = line
+        }
         while !Task.isCancelled {
             // After a call the microphone is closed until somebody wants it again.
             if !muted || note != Self.called {
@@ -190,6 +199,24 @@ nonisolated struct Quiet {
                 try? await Task.sleep(for: Self.afterProblem)
             }
         }
+    }
+
+    /// One realtime session, until it ends or hands Live over to the loop.
+    private func talk(_ m: ServerModel) async -> RealtimeVoice.End {
+        let v = RealtimeVoice(chat: chat, model: m)
+        v.muted = { [unowned self] in muted }
+        v.show = .init(phase: { [unowned self] p in phase = p; if p == .speaking { quiet.word = now() } },
+                       caption: { [unowned self] in caption = $0 },
+                       heard: { [unowned self] w in if !w.isEmpty { said = w; quiet.word = now(); note = nil } })
+        realtime = v; talker = m.id; opened = true; show()
+        let end = await v.run()
+        realtime = nil; talker = nil; caption = ""
+        return end
+    }
+    /// The camera went on. A model that is not known to read pictures hands Live over to the loop, which sends them to one that does.
+    func camera(_ on: Bool) {
+        guard on, let v = realtime, !v.sees else { return }
+        v.leave(RealtimeVoice.toSee)
     }
 
     /// Speaks sentence by sentence while the answer is still coming.

@@ -32,7 +32,11 @@ nonisolated struct Caps: Equatable {
     var ear = EarCan.no
     /// Somebody can read aloud.
     var aloud: Bool { speak || phone }
-    var live: Bool { (hear || ear != .no) && aloud }
+    /// The chat server has a model that hears and speaks itself, see `Realtime`.
+    var realtime = false
+    var live: Bool { loop || realtime }
+    /// Live can run as a loop of hearing, answering and speaking.
+    var loop: Bool { (hear || ear != .no) && aloud }
     /// Nobody listens yet, and the iPhone can after a download.
     var earToLoad: Bool { !hear && ear == .load }
 

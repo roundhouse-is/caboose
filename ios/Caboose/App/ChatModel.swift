@@ -36,7 +36,7 @@ import SwiftData
 
     private(set) var work: Task<Void, Never>?
     private(set) var streaming = ""
-    private(set) var steps: [Step] = []
+    var steps: [Step] = []
     /// What the app looked up in files before the model began.
     private(set) var looked: [Step] = []
     /// The cards of the answer that is being written, as they are kept.
@@ -280,9 +280,10 @@ import SwiftData
         add(Entry(order: 0, role: .assistant, text: said))
     }
     /// Writes the system prompt and the title. From here on the prompt of this chat does not change.
-    private func begin(_ first: String) {
+    /// `system` is the prompt a realtime session was sent already.
+    func begin(_ first: String, system given: String? = nil) {
         guard chat == nil else { return }
-        let new = Chat(title: run?.title ?? chatTitle(first), system: system(first))
+        let new = Chat(title: run?.title ?? chatTitle(first), system: given ?? system(first))
         new.scheduled = run != nil
         store.context.insert(new)
         chat = new
@@ -291,7 +292,7 @@ import SwiftData
     /// What Nowledge Mem gave for the prompt of this chat, once it was asked.
     @ObservationIgnored private var worked: String??
     /// `first` is the message that starts the chat. It decides which skills the prompt names when there are many.
-    private func system(_ first: String) -> String {
+    func system(_ first: String) -> String {
         let known = temporary ? [] : app.memories.all.prefix(app.budget.memories).map(\.text).reversed()
         return Prompt.system(
             tier: app.budget.tier, temporary: temporary, roundhouse: app.list?.roundhouse ?? true,
@@ -299,7 +300,7 @@ import SwiftData
             skills: app.skilled(temporary) ? SkillIndex.block(SkillIndex.chosen(app.skills.ready.map(\.line) + app.mem.usable.map(\.line), first: first, .of(window: app.window(of: app.model(.chat))))) : "", now: .now)
     }
 
-    private func add(_ e: Entry) {
+    func add(_ e: Entry) {
         e.order = (entries.last?.order ?? -1) + 1
         e.another = asking
         if asking != nil { e.place = askingAt?.id }
@@ -657,12 +658,12 @@ import SwiftData
     // MARK: A long chat
 
     /// The entries that the model still gets as they are. What came before them is in the summary.
-    private var live: ArraySlice<Entry> { entries.drop { $0.order <= chat?.summed ?? -1 } }
+    var live: ArraySlice<Entry> { entries.drop { $0.order <= chat?.summed ?? -1 } }
     /// The first of them, when there is a summary.
     var resumes: UUID? { chat.flatMap { $0.summed >= 0 ? live.first?.id : nil } }
     /// The system message as it goes out.
-    private var sent: String { Summary.system(chat?.system ?? "", chat?.summary ?? "") }
-    private var carried: [String] { chat?.carries.split(separator: ",").map(String.init) ?? [] }
+    var sent: String { Summary.system(chat?.system ?? "", chat?.summary ?? "") }
+    var carried: [String] { chat?.carries.split(separator: ",").map(String.init) ?? [] }
     private func carry(_ names: [String]) {
         let had = carried, new = names.filter { !had.contains($0) }
         if !new.isEmpty { chat?.carries = (had + new).joined(separator: ",") }
@@ -708,7 +709,7 @@ import SwiftData
     }
 
     /// The tools that this chat could have now.
-    private func offered(_ caps: Caps, _ id: String, another: Bool = false) async throws -> [Tool] {
+    func offered(_ caps: Caps, _ id: String, another: Bool = false) async throws -> [Tool] {
         let others = caps.tools ? try await app.connections.offered(id).filter { app.settings.level($0) != .off } : []
         return Tools.offered(caps, app.settings.level, mail: app.folders.tools, temporary: temporary).filter { !another || !$0.plans } + (temporary ? [] : app.mem.tools) + others
     }
@@ -997,7 +998,7 @@ import SwiftData
 
     // MARK: Approvals
 
-    private func ask(_ a: Approval) async -> Approval.Answer {
+    func ask(_ a: Approval) async -> Approval.Answer {
         await withTaskCancellationHandler {
             await withCheckedContinuation { c in
                 if Task.isCancelled { c.resume(returning: .stopped) } else { waiting = c; approval = a }

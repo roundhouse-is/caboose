@@ -1,0 +1,163 @@
+import Foundation
+
+/// Live as one realtime session: the microphone streams to the model while Live is on and not muted, the model answers with its own voice,
+/// and its calls go through the gate of the chat. When it cannot open, or drops twice, Live goes on in the loop. See docs/design/realtime-voice.md.
+@MainActor final class RealtimeVoice {
+    enum End: Equatable { case ended, fallback(String) }
+    static let didNotStart = "The live voice did not start, so Live uses the usual voice."
+    static let switched = "Switched to the usual voice."
+    static let toSee = "Switched to the usual voice, which can see."
+    static let soundTitle = "Spoken answers"
+    /// Only a bound for a session that never opens: it goes on at `session.updated`, not after a wait.
+    static let opening = Duration.seconds(15)
+
+    struct Show {
+        var phase: (LiveModel.Phase) -> Void = { _ in }
+        /// The words of the answer so far.
+        var caption: (String) -> Void = { _ in }
+        /// What the person said.
+        var heard: (String) -> Void = { _ in }
+    }
+
+    let chat: ChatModel, model: ServerModel
+    var show = Show()
+    /// Nothing is sent while it is true.
+    var muted: () -> Bool = { false }
+    var level: Double { audio.level }
+    private(set) var sees = false
+
+    private let audio = RealtimeAudio()
+    private var talk: RealtimeTalk?
+    private var setup: RealtimeSetup?
+    private var socket: RealtimeSocket?
+    private var steps: [Step] = []
+    private var leaving: String?
+    private var sound: GrowingWave?
+    /// What goes to the server, in the order it was written.
+    private var outbox: AsyncStream<JSON>.Continuation?
+
+    init(chat: ChatModel, model: ServerModel) { self.chat = chat; self.model = model }
+
+    /// Ends the session and moves Live to the loop with this line.
+    func leave(_ line: String) { leaving = line; socket?.close() }
+
+    private enum Outcome { case ended, refused(RealtimeFault), dropped, left(String) }
+
+    func run() async -> End {
+        guard let first = await chat.realtimeSetup(model), !Task.isCancelled else { return Task.isCancelled ? .ended : .fallback(Self.didNotStart) }
+        setup = first; sees = first.sees
+        do { try audio.open() } catch { return .fallback(Self.didNotStart) }
+        let stream = audio.gate.open()
+        audio.drained = { [weak self] in self?.apply(self?.talk?.take(.playedAll) ?? []) ; self?.tell() }
+        let sending = Task { [weak self] in for await p in stream { self?.heard(p) } }
+        sound = try? GrowingWave(AudioDesk.folder(chat.store).appending(path: "live_\(UUID().uuidString.lowercased()).wav"))
+        defer {
+            sending.cancel(); audio.gate.close(); audio.close()
+            if let w = sound { Task { [chat] in await chat.realtimeKeep(sound: w) } }
+        }
+        var reopened = false
+        while true {
+            switch await session() {
+            case .ended: return .ended
+            case .left(let line): return .fallback(line)
+            case .refused(let f):
+                if !reopened { Refusals.shared.refuse(app.settings.of(.chat).url, model.id, key: first.key, code: f.status) }
+                return .fallback(reopened ? Self.switched : Self.didNotStart)
+            case .dropped:
+                if reopened || Task.isCancelled { return Task.isCancelled ? .ended : .fallback(Self.switched) }
+                reopened = true
+                // A new session gets the turns of this one, which are in the chat now.
+                guard let again = await chat.realtimeSetup(model) else { return .fallback(Self.switched) }
+                setup = again
+            }
+        }
+    }
+    private var app: AppModel { chat.app }
+
+    private func session() async -> Outcome {
+        guard let setup else { return .ended }
+        let socket = RealtimeSocket(setup.url, key: setup.key)
+        self.socket = socket; talk = RealtimeTalk(setup.config); steps = []
+        show.phase(.thinking)
+        let events = socket.open()
+        let (out, box) = AsyncStream<JSON>.makeStream()
+        outbox = box
+        let writing = Task { for await j in out { try? await socket.send(j) } }
+        let bound = Task { [weak self] in
+            try? await Task.sleep(for: Self.opening)
+            if !Task.isCancelled, self?.talk?.ready == false { socket.close() }
+        }
+        defer {
+            // What was answered so far is kept, also when End cut it short.
+            if talk != nil { let played = audio.playedMs; _ = talk?.take(.played(ms: played)); for case .turn(let t) in talk?.close() ?? [] { if let setup = self.setup { chat.realtimeKeep(t, steps: steps, setup) } } }
+            bound.cancel(); box.finish(); writing.cancel(); socket.close(); audio.stop(); self.socket = nil; outbox = nil
+        }
+        do {
+            for try await e in events {
+                let type = e["type"]?.text
+                if type == "input_audio_buffer.speech_started" { _ = talk?.take(.played(ms: audio.playedMs)) }
+                if type == "response.output_item.added", e["item"]?["type"]?.text == "message" { audio.begin() }
+                guard let out = talk?.take(.server(e)) else { break }
+                if let why = out.lazy.compactMap({ if case .failed(let w) = $0 { w } else { nil } }).first { return .refused(RealtimeFault(status: nil, code: why)) }
+                apply(out)
+                tell()
+            }
+        } catch let f as RealtimeFault {
+            return outcome(f)
+        } catch {
+            return outcome(RealtimeFault(status: nil, code: "unreachable"))
+        }
+        if let leaving { return .left(leaving) }
+        return outcome(RealtimeFault(status: nil, code: "closed"))
+    }
+    private func outcome(_ f: RealtimeFault) -> Outcome {
+        if Task.isCancelled { return .ended }
+        if let leaving { return .left(leaving) }
+        return talk?.ready == true ? .dropped : .refused(f)
+    }
+
+    private func apply(_ effects: [RealtimeTalk.Effect]) {
+        for e in effects {
+            switch e {
+            case .send(let j): outbox?.yield(j)
+            case .ready: show.phase(.listening)
+            case .tail:
+                if let setup { let tail = chat.realtimeTail(talk?.heard ?? "", setup); apply(talk?.take(.tail(tail)) ?? []) }
+            case .play(let pcm):
+                audio.play(pcm)
+                try? sound?.add((pcm: pcm, rate: Double(Realtime.rate)))
+            case .stop: audio.stop()
+            case .calls(let calls): Task { await run(calls) }
+            case .turn(let t):
+                if let setup { chat.realtimeKeep(t, steps: steps, setup) }
+                steps = []
+            case .failed: break
+            }
+        }
+    }
+
+    /// One after the other, as a turn of the loop runs them.
+    private func run(_ calls: [RealtimeTalk.Call]) async {
+        guard let setup else { return }
+        var results: [(id: String, output: String)] = []
+        var done = steps
+        for c in calls { results.append((c.id, await chat.realtimeRun(c, setup, &done))) }
+        steps = done
+        guard !Task.isCancelled else { return }
+        apply(talk?.take(.results(results)) ?? [])
+        tell()
+    }
+
+    /// The microphone's parts go out in order, and none while muted. Without the iPhone's echo cancelling none go while an answer plays.
+    private func heard(_ pcm: Data) {
+        guard talk?.ready == true, !muted(), audio.duplex || !audio.playing else { return }
+        outbox?.yield(Realtime.append(pcm))
+    }
+
+    private func tell() {
+        guard let talk else { return }
+        show.heard(talk.heard)
+        show.caption(spoken(talk.said))
+        show.phase(audio.playing ? .speaking : talk.answering || talk.asking ? .thinking : talk.ready ? .listening : .thinking)
+    }
+}

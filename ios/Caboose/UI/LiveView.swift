@@ -84,7 +84,7 @@ struct LiveView: View {
     private func moved(_ was: ScenePhase, _ now: ScenePhase) { if now == .background { live.left() } else if now == .active { live.back() } }
     private func over(_ was: Bool, _ now: Bool) { if now { dismiss() } }
     private func seeing(_ was: Bool, _ now: Bool) { if !now { live.look.off() } }
-    private func smaller(_ was: Bool, _ now: Bool) { large = false }
+    private func smaller(_ was: Bool, _ now: Bool) { large = false; live.camera(now) }
     private func tellLamp(_ was: LiveLook.Lamp, _ now: LiveLook.Lamp) { tell(now == .off ? "Camera off" : now == .sending ? "Camera sending" : "Camera on") }
     private func tellLine(_ was: String?, _ now: String?) { if let now { tell(now) } }
     private func touch(_ was: LiveModel.Phase, _ now: LiveModel.Phase) -> SensoryFeedback? {
@@ -103,6 +103,7 @@ struct LiveView: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(live.into).voice(.small, Ink.soft).lineLimit(type.isAccessibilitySize ? 2 : 1)
+                if let m = live.talker { Text("Talking with \(m)").voice(.small, Ink.soft).lineLimit(type.isAccessibilitySize ? 2 : 1).accessibilityLabel("Answered by \(m)") }
                 HStack(spacing: 8) {
                     Lamp(color: live.deaf ? Ink.faint : live.muted ? Ink.amber : Ink.red, pulse: !live.deaf && !live.muted && live.phase != .fault)
                     if live.deaf { Stencil("Mic off") } else { TimelineView(.periodic(from: live.started, by: 1)) { t in

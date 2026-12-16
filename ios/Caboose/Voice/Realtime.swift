@@ -200,6 +200,19 @@ nonisolated struct RealtimeTalk {
         }
     }
 
+    /// The session ends. A turn that is still answered is kept with the words the person heard, and one cut by speaking over it as it was.
+    mutating func close() -> [Effect] {
+        var out: [Effect] = []
+        if let c = cutting { cutting = nil; out += saved(c) }
+        guard var t = turn, t.responded || !t.calls.isEmpty else { turn = nil; return out }
+        if !answerDone || audioItem != nil && !playedAll {
+            t.cut = true
+            if audioItem != nil { t.said = Realtime.kept(t.said, played: played, received: received * 1000 / (config.rate * 2)) }
+        }
+        turn = nil; resetAnswer()
+        return out + saved(t)
+    }
+
     /// Saves the turn that was answered, once its answer is made and heard.
     private mutating func finish() -> [Effect] {
         guard let t = turn else { return [] }
