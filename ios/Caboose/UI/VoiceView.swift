@@ -83,7 +83,7 @@ private struct PhoneVoicesView: View {
         id = v.id
         work = Task {
             do {
-                let sound = try await phone.make(PhoneVoices.sample(v.tag), v)
+                let sound = try await phone.say(PhoneVoices.sample(v.tag), v)
                 playing = true
                 try await speaker.play(aloud: sound, speed: speed)
             } catch { if Task.isCancelled { return }; fault = Speech.why(error, voice: "") }

@@ -50,6 +50,7 @@ nonisolated enum PhoneVoices {
     }
 
     static let failed = ToolFault("This iPhone could not read it aloud. Try again.")
+    static let stalled = ToolFault("The voice of this iPhone did not answer in time. Try again.")
     static func missing(_ language: String?) -> ToolFault { ToolFault("This iPhone has no \(language.map { name($0) + " " } ?? "")voice.") }
     /// A sentence to try a voice with. The name of the language and the date are words that iOS has in every language.
     static func sample(_ tag: String) -> String {
@@ -84,56 +85,149 @@ final class LanguageSoFar {
     }
 }
 
+/// How long the engine of iOS may stay silent. It can stall: on the simulator of a busy GitHub Mac the list of voices came after 170 s, and
+/// Read aloud or a spoken answer that waits for it would hang. What has not come in time counts as a failure, so the server's voice
+/// steps in or the fault is told.
+nonisolated struct EnginePatience: Equatable, Sendable {
+    /// Seconds for the list of voices, which iOS reads from its files the first time.
+    var list = 20.0
+    /// Seconds of silence before the first piece of speech and between two: at least `least`, for a voice to load, and `perCharacter` of
+    /// the text, for a voice that makes all of it before it gives the first piece. A phone makes speech many times faster than the 15
+    /// characters a second that it is spoken at.
+    var least = 20.0, perCharacter = 0.05
+    func quiet(_ text: String) -> Double { max(least, Double(text.count) * perCharacter) }
+}
+
 /// The voices of the iPhone. iOS names only those that are on it, so what they read does not leave the phone. A test puts its own here.
 @Observable final class PhoneVoice {
-    /// Nil until iOS was asked.
+    /// Nil until iOS answered.
     private(set) var voices: [LocalVoice]?
-    /// Until iOS was asked nothing is hidden, as with the list of a server.
+    /// Until iOS answered nothing is hidden, as with the list of a server.
     var ready: Bool { voices?.isEmpty != true }
     @ObservationIgnored var own = Locale.preferredLanguages
+    @ObservationIgnored var patience = EnginePatience()
     @ObservationIgnored var installed: @Sendable () async -> [LocalVoice] = { await Mouth.voices() }
-    @ObservationIgnored var make: (String, LocalVoice) async throws -> Sound = { try await Mouth.say($0, $1) }
+    /// Speech for a text. It calls `moved` with each piece that the engine gives.
+    @ObservationIgnored var make: (String, LocalVoice, _ moved: @escaping @Sendable () -> Void) async throws -> Sound = { try await Mouth.say($0, $1, moved: $2) }
+    /// The list that iOS is reading. One that stalls is not asked for again, and comes when it comes.
+    @ObservationIgnored private var listing: Task<Void, Never>?
 
     /// The person can add and delete voices in the settings of the iPhone.
     func look() async {
         own = Locale.preferredLanguages
-        let now = await installed()
-        if now != voices { voices = now }
+        let reading = listing ?? Task {
+            let now = await installed()
+            if now != voices { voices = now }
+            listing = nil
+        }
+        listing = reading
+        _ = try? await Patience.wait(quiet: patience.list) { _ in await reading.value }
     }
     func speak(_ text: String, language: String?, chosen: [String: String]) async throws -> Sound {
         if voices == nil { await look() }
-        guard let v = PhoneVoices.pick(voices ?? [], language, own: own, chosen: chosen) else { throw PhoneVoices.missing(language) }
-        return try await make(text, v)
+        guard let voices else { throw PhoneVoices.stalled }
+        guard let v = PhoneVoices.pick(voices, language, own: own, chosen: chosen) else { throw PhoneVoices.missing(language) }
+        return try await say(text, v)
+    }
+    /// Throws `PhoneVoices.stalled` when the engine is silent for longer than `patience` allows.
+    func say(_ text: String, _ v: LocalVoice) async throws -> Sound {
+        let make = make
+        return try await Patience.wait(quiet: patience.quiet(text)) { moved in try await make(text, v, moved) }
     }
 }
 
-/// The speech engine of iOS.
+/// Waiting for a call into iOS that can stall.
+enum Patience {
+    /// What `work` gives, while it calls `moved` at least every `quiet` seconds, else `PhoneVoices.stalled`. A call into iOS that hangs
+    /// cannot be stopped, so work that stalls is cancelled and left behind, and a stop of the caller does not wait for it either.
+    static func wait<T: Sendable>(quiet: Double, _ work: @escaping (@escaping @Sendable () -> Void) async throws -> T) async throws -> T {
+        let watch = Watch<T>(quiet: .seconds(quiet))
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { c in
+                guard watch.wait(c) else { return }
+                watch.held(Task { do { watch.give(.success(try await work { watch.moved() })) } catch { watch.give(.failure(error)) } })
+                watch.held(Task.detached {
+                    while let until = watch.until() { try? await Task.sleep(until: until, clock: .continuous) }
+                    watch.give(.failure(PhoneVoices.stalled))
+                })
+            }
+        } onCancel: { watch.give(.failure(CancellationError())) }
+    }
+}
+
+/// The first of an answer, a stall and a stop.
+private nonisolated final class Watch<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock(), quiet: Duration
+    private var waiting: CheckedContinuation<T, Error>?, early: Result<T, Error>?, done = false, last = ContinuousClock.now, tasks: [Task<Void, Never>] = []
+    init(quiet: Duration) { self.quiet = quiet }
+
+    /// The work and the clock, which end with the first.
+    func held(_ t: Task<Void, Never>) { if lock.withLock({ tasks.append(t); return done }) { t.cancel() } }
+    /// False when it ended before it was waited for.
+    func wait(_ c: CheckedContinuation<T, Error>) -> Bool {
+        guard let r = lock.withLock({ () -> Result<T, Error>? in if early == nil { waiting = c }; return early }) else { return true }
+        c.resume(with: r)
+        return false
+    }
+    func moved() { lock.withLock { last = .now } }
+    /// When the work stalls, or nil when it did or has ended.
+    func until() -> ContinuousClock.Instant? { lock.withLock { let at = last + quiet; return done || at <= .now ? nil : at } }
+    func give(_ r: Result<T, Error>) {
+        let (c, ended) = lock.withLock { () -> (CheckedContinuation<T, Error>?, [Task<Void, Never>]) in
+            if done { return (nil, []) }
+            done = true
+            if waiting == nil { early = r }
+            defer { waiting = nil }
+            return (waiting, tasks)
+        }
+        for t in ended { t.cancel() }
+        c?.resume(with: r)
+    }
+}
+
+/// The speech engine of iOS. Its calls that can block leave from a queue of their own, in order, so that one that stalls holds neither the
+/// main thread nor those of Swift.
 private nonisolated enum Mouth {
-    private static let patience = Duration.seconds(60)
+    // Without a quality of service the list of voices took 52 s on a simulator, and 0.1 s with this one.
+    private static let queue = DispatchQueue(label: "is.roundhouse.caboose.speech", qos: .userInitiated)
 
     /// Reading the list takes a moment the first time.
-    @concurrent static func voices() async -> [LocalVoice] {
-        // The joke voices sing or whisper.
-        let all = AVSpeechSynthesisVoice.speechVoices().filter { !$0.voiceTraits.contains(.isNoveltyVoice) }
-        let engines = Set(Set(all.map(\.language)).compactMap { AVSpeechSynthesisVoice(language: $0)?.identifier })
-        return PhoneVoices.usual(all.map { LocalVoice(id: $0.identifier, tag: $0.language, name: $0.name, quality: $0.quality.rawValue) }, engines: engines)
+    static func voices() async -> [LocalVoice] {
+        await withCheckedContinuation { c in
+            queue.async {
+                // The joke voices sing or whisper.
+                let all = AVSpeechSynthesisVoice.speechVoices().filter { !$0.voiceTraits.contains(.isNoveltyVoice) }
+                let engines = Set(Set(all.map(\.language)).compactMap { AVSpeechSynthesisVoice(language: $0)?.identifier })
+                c.resume(returning: PhoneVoices.usual(all.map { LocalVoice(id: $0.identifier, tag: $0.language, name: $0.name, quality: $0.quality.rawValue) }, engines: engines))
+            }
+        }
     }
 
-    @concurrent static func say(_ text: String, _ voice: LocalVoice) async throws -> Sound {
-        guard let v = AVSpeechSynthesisVoice(identifier: voice.id) else { throw PhoneVoices.failed }
-        let words = AVSpeechUtterance(string: text), engine = AVSpeechSynthesizer()
-        words.voice = v
+    @concurrent static func say(_ text: String, _ voice: LocalVoice, moved: @escaping @Sendable () -> Void) async throws -> Sound {
         let (pieces, sink) = AsyncThrowingStream<Sound, any Error>.makeStream()
-        engine.write(words) { b in
-            // An empty one is the end.
-            if let b = b as? AVAudioPCMBuffer, b.frameLength > 0 { sink.yield((Wave.mono(b), b.format.sampleRate)) } else { sink.finish() }
+        let engine = Engine()
+        queue.async {
+            guard let v = AVSpeechSynthesisVoice(identifier: voice.id) else { sink.finish(throwing: PhoneVoices.failed); return }
+            let words = AVSpeechUtterance(string: text)
+            words.voice = v
+            let held = AVSpeechSynthesizer()
+            engine.held = held
+            held.write(words) { b in
+                moved()
+                // An empty one is the end.
+                if let b = b as? AVAudioPCMBuffer, b.frameLength > 0 { sink.yield((Wave.mono(b), b.format.sampleRate)) } else { sink.finish() }
+            }
         }
-        let late = Task { try await Task.sleep(for: patience); sink.finish(throwing: PhoneVoices.failed) }
-        defer { late.cancel(); engine.stopSpeaking(at: .immediate) }
+        defer { queue.async { engine.held?.stopSpeaking(at: .immediate) } }
         var pcm = Data(), rate = 0.0
         for try await p in pieces { pcm.append(p.pcm); rate = p.rate }
         try Task.checkCancellation()
         if pcm.isEmpty { throw PhoneVoices.failed }
         return (pcm, rate)
     }
+}
+
+/// An engine that is only made and used on the queue of `Mouth`, and lives until it was stopped there.
+private nonisolated final class Engine: @unchecked Sendable {
+    var held: AVSpeechSynthesizer?
 }

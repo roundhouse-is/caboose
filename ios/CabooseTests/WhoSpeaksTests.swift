@@ -88,7 +88,7 @@ import Testing
     /// A voice of the iPhone that says back what it was given.
     private func voiced(_ s: StandIn) async throws -> (AppModel, ChatModel, Heard) {
         let (a, c) = try saved(s), h = Heard(), voice = LocalVoice(id: "p", tag: "en-US", name: "Pat", usual: true)
-        a.phone.installed = { [voice] }; a.phone.make = { t, _ in h.all.append(t); return (Data(count: 200), 24_000) }
+        a.phone.installed = { [voice] }; a.phone.make = { t, _, _ in h.all.append(t); return (Data(count: 200), 24_000) }
         await a.phone.look()
         return (a, c, h)
     }
@@ -110,12 +110,56 @@ import Testing
         #expect(a.speakers == [.phone, .server])
     }
 
-    /// The engine of iOS itself, in the simulator too.
-    @Test func iOSMakesSound() async throws {
-        let p = PhoneVoice()
-        await p.look()
-        guard let voices = p.voices, !voices.isEmpty else { return }
-        let short = try await p.speak("Hello.", language: "en", chosen: [:]), long = try await p.speak(long, language: "en", chosen: [:])
-        #expect(short.rate >= 8_000 && Wave.loudness(short.pcm) > 0.001 && long.pcm.count > short.pcm.count * 5)
+    /// An engine that stalls is left behind in time, and the server reads. It does not hear that it was stopped, like a call into iOS that hangs.
+    @Test(.timeLimit(.minutes(1))) func aStalledEngineFailsInTimeAndTheServerReads() async throws {
+        let s = try StandIn(), (a, _, h) = try await voiced(s), stuck = Stuck()
+        defer { stuck.free() }
+        a.phone.patience = EnginePatience(list: 0.3, least: 0.3, perCharacter: 0)
+        a.phone.make = { _, _, _ in await stuck.here(); return (Data(count: 200), 24_000) }
+        let start = ContinuousClock.now
+        await #expect(throws: ToolFault.self) {
+            do { _ = try await a.phone.speak("Hello.", language: "en", chosen: [:]) } catch { #expect(error.told("") == PhoneVoices.stalled.errorDescription); throw error }
+        }
+        #expect(ContinuousClock.now - start < .seconds(10), "within the bound, not when the engine answers")
+        a.settings.phoneSpeaks = true
+        #expect(a.speakers == [.phone, .server])
+        #expect(try await a.voiceMaker({ _ in "en" }) {}.make("Hello.").count == 1 && s.paths.contains("/v1/audio/speech") && h.all.isEmpty, "the server's voice reads")
     }
+    @Test(.timeLimit(.minutes(1))) func anEngineThatGivesPiecesIsWaitedForAsLongAsItTakes() async throws {
+        let p = PhoneVoice(), v = LocalVoice(id: "p", tag: "en-US", name: "Pat", usual: true)
+        p.installed = { [v] }
+        p.patience = EnginePatience(list: 5, least: 0.3, perCharacter: 0)
+        p.make = { _, _, moved in
+            for _ in 0..<8 { try await Task.sleep(for: .milliseconds(100)); moved() }
+            return (Data(count: 200), 24_000)
+        }
+        #expect(try await p.speak("Hello.", language: "en", chosen: [:]).pcm.count == 200, "longer than the bound in all, never silent for as long")
+    }
+    @Test(.timeLimit(.minutes(1))) func aListThatStallsIsNoVoiceAndNothingIsHidden() async throws {
+        let p = PhoneVoice(), stuck = Stuck()
+        defer { stuck.free() }
+        p.installed = { await stuck.here(); return [] }
+        p.patience = EnginePatience(list: 0.3, least: 0.3, perCharacter: 0)
+        await #expect(throws: ToolFault.self) { _ = try await p.speak("Hello.", language: "en", chosen: [:]) }
+        #expect(p.voices == nil && p.ready)
+    }
+    @Test func aLongerTextMayTakeLongerBeforeItsFirstPiece() {
+        #expect(EnginePatience().quiet("Hi.") == 20 && EnginePatience().quiet(String(repeating: "a", count: 1_000)) == 50)
+    }
+}
+
+/// Holds whoever comes until it is freed, and does not hear a stop.
+private nonisolated final class Stuck: @unchecked Sendable {
+    private let lock = NSLock()
+    private var held: [CheckedContinuation<Void, Never>] = [], freed = false
+    func here() async {
+        await withCheckedContinuation { c in
+            let go = lock.withLock { () -> Bool in
+                if !freed { held.append(c) }
+                return freed
+            }
+            if go { c.resume() }
+        }
+    }
+    func free() { for c in lock.withLock({ freed = true; defer { held = [] }; return held }) { c.resume() } }
 }

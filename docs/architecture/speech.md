@@ -169,6 +169,7 @@ Who speaks follows the same table, in `WhoSpeaks.swift`. `PhoneVoice.swift` is t
 | Voices | What `AVSpeechSynthesisVoice` lists. Those are on the iPhone, so nothing that is read leaves it. Novelty voices are left out. An enhanced or premium voice that the person has loaded reads in place of the plain one of its region. The list is read again each time the app opens. Until it was read, nothing is hidden |
 | Language | Told by `NLLanguageRecognizer`, with the same limits and the same help from the question |
 | Sound | `AVSpeechSynthesizer.write` gives pieces of PCM, which are joined and played like those of a server |
+| Stalls | The engine can stall: on a busy GitHub Mac its list of voices took minutes. Its calls leave from a queue of their own. The list counts as not there after 20 s, and speech after a silence of 20 s or 0.05 s per character of the text, whichever is longer, counted from the last piece. Then the server's voice reads, or the fault is told. See `EnginePatience` |
 
 ## The three users
 

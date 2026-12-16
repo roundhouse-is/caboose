@@ -148,7 +148,8 @@ jobs:
           path: ios/build/SourcePackages
           key: swiftpm-${{ runner.os }}-${{ hashFiles('ios/Hearing/Package.swift') }}
       # A push gets the unit tests and the way through the first screens. All interface tests take an hour or
-      # more on these machines, so they run only when the workflow is started by hand.
+      # more on these machines, so they run only when the workflow is started by hand. So does PhoneEngineTests,
+      # which tests the speech engine of iOS: on a busy machine its list of voices took minutes.
       #
       # On a fresh machine the simulator can take a minute or more to be listed: xcodebuild waits for it up to
       # the destination timeout, then boots it. The slowest test took under two minutes, so one that runs for
@@ -159,7 +160,7 @@ jobs:
             -destination-timeout 300
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180
             -maximum-test-execution-time-allowance 180
-            ${{ github.event_name != 'workflow_dispatch' && '-only-testing:CabooseTests -only-testing:CabooseUITests/FirstRunTests' || '' }}
+            ${{ github.event_name != 'workflow_dispatch' && '-only-testing:CabooseTests -only-testing:CabooseUITests/FirstRunTests -skip-testing:CabooseTests/PhoneEngineTests' || '' }}
         run: make ios/test
       - name: Keep the results of a failure
         if: failure()
