@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Folders with many mails
-description: How a folder is started on purpose, and what its page does when a matter has dozens of mails, replies and repeated attachments - the guided start, the summary on top, conversations, the same paper once, quoted text, reflowed lines, labels, long lists, menus and large text, on Android and iPhone.
+description: How a folder is started on purpose, and what its page does when a matter has dozens of mails, replies and repeated attachments - the guided start, the summary on top, conversations, the same paper once and its small picture, a viewer that swipes between papers, quoted text, reflowed lines, labels, long lists, menus and large text, on Android and iPhone.
 status: stable
 tags: [design, folder, mail, ux, accessibility]
 ---
@@ -175,7 +175,40 @@ Sizes and headers decide. No file name or word decides whether something is a lo
 
 A name such as `40417.jpg` or `IMG_2207.jpg` was made by a camera or a mail program. When the name without its ending has fewer than four letters, or is only hexadecimal digits and dashes, the row leads with what the folder knows: the kind and where it is from ("Picture you sent", "PDF from Kestrel Laptops"). The file name stays in the second line, because it is what the other side may call it. A name with words, such as "Repair quote KL-4471902.pdf", leads.
 
-Pictures show a small picture of themselves, 48 dp, so two photos of different damage can be told apart. A PDF and a pass show their kind as an icon.
+### Small pictures of papers
+
+Most names say nothing, so the row shows what the paper looks like. Two photos of different damage, or two letters from different senders, can be told apart before they are opened. There is no grid and no switch between a list and a grid: a folder holds few papers, and a row keeps who sent each one and when.
+
+| Kind | Mark |
+|---|---|
+| A photo, from the camera, Photos, a mail or a chat | The photo, cut to a square at its middle |
+| A PDF, also a scan made with the camera | The top of page 1 at the full width of the page, on white, so the letterhead and heading show. A letter is never cut at its middle |
+| A pass | The icon of its kind. It has no page |
+| Words only: a document from Library, a bill read in a chat | The document icon. A page of plain text that small is grey lines that tell nothing |
+| A PDF that cannot be read, a paper not on the phone yet | The icon of its kind, as before |
+
+| Rule | How |
+|---|---|
+| Size | 64 dp beside the words, growing with the text up to half as large again. At the largest text sizes the picture goes above the words, 168 by 112 dp, and the words take the whole line |
+| Outline | A page is white in both themes. In light it gets the outline of what can be tapped (`edge`), since the line that parts rows almost disappears beside white. Photos keep the line |
+| Over a picture | Nothing: no words, badges or counts, which could not keep their contrast |
+| Screen reader | The picture is not read. The words of the row name the paper, as before |
+| Where they are made | On the phone, from the copy it keeps, with the PDF renderer of the system, which loads nothing. They are kept in the cache, which is in no backup, deleted when the paper or the folder goes, and made again when they are missing |
+
+### Looking through the papers
+
+A tap on a paper opens it over the whole screen, and a swipe goes to the next or the one before, through every paper of the folder in the order of the list, not only the 3 that are shown.
+
+| Part | What it holds |
+|---|---|
+| Top | **Close**, "3 of 7", and the menu: **What it says**, **Not this**, **Share**, **Open in another app** |
+| Middle | A picture on coal, to its size. The pages of a PDF one under the other on the ground of the theme, which scroll down inside their own page. A pass with its code. A paper of words only shows its words. The next paper shows 8 dp at the edge |
+| Bottom | A solid bar under the paper, never over it: its title, where it is from, **What it says** and **Share**. The words take as many lines as they need |
+| Screen reader | "Letter from Harbour Insurance, 3 of 7" when it changes. **Next paper** and **Previous paper** are actions, so nobody needs the swipe |
+
+A paper that is not on the phone and has no words cannot be opened, and the viewer leaves it out. Mails are not mixed in among the papers. A paper in a mail of a conversation still opens on its own, without the swipe.
+
+Library uses the same viewer for its pictures: it swipes through all of them, newest first, with "2 of 9" at the top and what can be done with the picture on the bar below. Its grid has 3 pictures in a row, and 2 at the largest text sizes, in both apps. Pictures that the assistant drew in a chat stay as they are.
 
 ## Menus of the rows
 
@@ -220,6 +253,8 @@ The cases are in `mail-threads.json`, which both apps read.
 | `format=flowed` with `DelSp=yes` | Soft breaks joined, the space taken out |
 | The same picture in 6 mails, and a logo with a Content-ID | One paper "in 6 mails", no logo |
 | `40417.jpg` and `Repair quote.pdf` | "Picture you sent" leads; the quote's name leads |
+
+The small pictures and the viewer have their cases in `paper-marks.json`, which both apps read too: the mark of each kind, which papers the viewer goes through and in what order, "3 of 7", whether there is a next and a previous one, and the buttons of each paper.
 | "my repair from the last 3 months", "trip since March", "laptop repair" | 3 months back, back to 1 March, the default of a year |
 
 The screen tests walk the three steps, with and without a mailbox, and open a folder of 31 invented mails at the largest text size, light and dark, and check that the summary comes first, that each part shows **Show all N**, and that the conversation opens at its newest mail with the quote folded.
