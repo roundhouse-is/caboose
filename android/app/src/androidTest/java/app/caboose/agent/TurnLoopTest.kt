@@ -1,0 +1,278 @@
+package app.caboose.agent
+
+import androidx.test.platform.app.InstrumentationRegistry
+import app.caboose.MockWebServer
+import app.caboose.data.Conversation
+import app.caboose.data.Message
+import app.caboose.data.ModelJob
+import app.caboose.data.ModelServer
+import app.caboose.data.JobPick
+import app.caboose.data.Prefs
+import app.caboose.data.Settings
+import app.caboose.mail.MailAccount
+import app.caboose.mail.MailHub
+import app.caboose.net.parseModels
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.*
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.RecordedRequest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.Timeout
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * The real turn loop, [Agent.run], against a stand-in for an OpenAI-compatible server on the phone itself. Each test sets one model row,
+ * scripts what the server answers, and reads what the app sent. The settings of the app are put back after each test.
+ */
+class TurnLoopTest {
+    /** Only the bound for a failure: a turn that waits for good ends the test. */
+    @get:Rule val bound: Timeout = Timeout.seconds(120)
+    private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+    private val prefs = Prefs.get(ctx)
+    private val db = TempChat.memoryDb(ctx)
+    private val server = MockWebServer()
+    private lateinit var url: String
+    private lateinit var saved: Settings
+    private val savedLists = Catalog.lists.value
+
+    /** The body of each chat request, in order. */
+    private val chats: MutableList<JsonObject> = Collections.synchronizedList(mutableListOf())
+    /** The answer to chat request [n], counted from 0. */
+    @Volatile private var chat: (JsonObject, Int) -> MockResponse = { _, _ -> MockResponse().setResponseCode(500).setBody("The test has no answer for this.") }
+    /** The answer of the decision model, see [app.caboose.net.Decide]. Busy unless a test says otherwise, so each feature takes its fallback. */
+    @Volatile private var decide: (JsonObject) -> MockResponse = { MockResponse().setResponseCode(503) }
+    private var mailAccount: String? = null
+
+    @Before fun up() {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val body = runCatching { Json.parseToJsonElement(request.body.readUtf8()).jsonObject }.getOrNull() ?: JsonObject(emptyMap())
+                return when (request.path?.substringBefore('?')) {
+                    "/v1/chat/completions" -> { val n = synchronized(chats) { chats += body; chats.size - 1 }; chat(body, n) }
+                    "/v1/systemone" -> decide(body)
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+        url = server.url("/").toString().trimEnd('/')
+        saved = prefs.value
+    }
+
+    @After fun down() {
+        prefs.update { saved }
+        savedLists[ModelServer.FIRST]?.let { Catalog.put(ModelServer.FIRST, it, keep = false) } ?: Catalog.forget(ModelServer.FIRST)
+        mailAccount?.let { MailHub.accounts(ctx).remove(it) }
+        ctx.getSharedPreferences("learned", android.content.Context.MODE_PRIVATE).let { sp -> sp.edit().apply { sp.all.keys.filter { url in it }.forEach(::remove) }.commit() }
+        server.shutdown()
+        db.close()
+    }
+
+    /** Chats run on [model] at the stand-in, whose list has [rows]. */
+    private fun serve(model: String, vararg rows: String, perm: Map<String, String> = emptyMap()) {
+        prefs.update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, url, key = "stand-in")), jobs = mapOf(ModelJob.Chat to JobPick("", model)), onboarded = true, restored = false, autoMode = false, memOn = false, instructions = "", toolPerm = it.toolPerm + perm, toolOn = emptyMap()) }
+        Catalog.put(ModelServer.FIRST, SavedList(parseModels("""{"data":[${rows.joinToString(",")}]}"""), url = url, at = System.currentTimeMillis()), keep = false)
+    }
+
+    private class Turn(val events: List<AgentEvent>, val text: String) {
+        val steps get() = events.filterIsInstance<AgentEvent.Steps>().lastOrNull()?.steps.orEmpty()
+        val finished get() = events.filterIsInstance<AgentEvent.Finished>().singleOrNull()
+    }
+
+    /** One message of the user and the answer, kept as the chat screen keeps them. [on] sees each event as it comes. */
+    private suspend fun say(chat: String, words: String, on: (AgentEvent) -> Unit = {}): Turn {
+        val dao = db.dao(); val now = System.currentTimeMillis()
+        if (dao.conversation(chat) == null) dao.upsert(Conversation(chat, "Turn loop", now, now))
+        dao.insert(Message(conversationId = chat, role = "user", content = words, createdAt = now))
+        val events = Collections.synchronizedList(mutableListOf<AgentEvent>())
+        val text = StringBuilder()
+        Agent(ctx, db).run(chat, dao.messagesOnce(chat), null, useTools = true) { e ->
+            events += e
+            when (e) {
+                is AgentEvent.Text -> text.append(e.delta)
+                is AgentEvent.Unsay -> e.from(text)
+                // A question nobody in the test answers is a no, so that the turn cannot wait for good.
+                is AgentEvent.Gate -> { on(e); e.decide.complete(false) }
+                else -> on(e)
+            }
+        }
+        val t = Turn(events.toList(), text.toString())
+        dao.insert(Message(conversationId = chat, role = "assistant", content = t.text, createdAt = System.currentTimeMillis(), toolJson = Json.encodeToString(t.steps)))
+        return t
+    }
+
+    @Test fun aCloudRowWithoutAToolsFlagGetsToolsAndRunsANativeCall() = runBlocking {
+        serve("deepseek", DEEPSEEK)
+        chat = { body, n ->
+            when (n) {
+                0 -> calls(call("call_1", "device_info", "{}"))
+                1 -> words("The battery is fine.")
+                else -> none(n)
+            }
+        }
+        val t = say("c1", "How is my battery?")
+        assertEquals(2, chats.size)
+        assertTrue("tools go out for a row that says nothing about them", names(chats[0]).contains("device_info"))
+        val step = t.steps.single()
+        assertEquals("device.info", step.name); assertEquals("done", step.status)
+        val result = chats[1].messages().last()
+        assertEquals("tool", result.str("role")); assertEquals("call_1", result.str("tool_call_id"))
+        assertEquals("The battery is fine.", t.text)
+    }
+
+    @Test fun aCallWrittenAsTextIsRecoveredThroughTheApproval() = runBlocking {
+        mailAccount = MailHub.accounts(ctx).save(MailAccount(address = "turn.loop@example.test", imapHost = "127.0.0.1", imapPort = closedPort(), smtpHost = "127.0.0.1", smtpPort = closedPort(), secret = "x"), "", System.currentTimeMillis()).id
+        serve("deepseek", DEEPSEEK, DECISION, perm = mapOf("email_search" to "ask"))
+        decide = { body ->
+            val q = body["questions"]?.jsonObject?.get("answer")?.jsonObject
+            if (q?.str("type") == "choice" && q.str("instructions").startsWith("The text is a call to a tool"))
+                json("""{"answers":{"answer":{"probabilities":{${q["criteria"]!!.jsonObject.keys.joinToString(",") { "\"$it\":${if (it == "email_search") 0.95 else 0.0}" }}}}}}""")
+            else MockResponse().setResponseCode(503)
+        }
+        chat = { _, n ->
+            when (n) {
+                0 -> words("search_emails(text=\"invoice\", after=\"2026-12-01\")")
+                1 -> words("I could not reach your mailbox.")
+                else -> none(n)
+            }
+        }
+        val asked = mutableListOf<String>()
+        val t = say("c2", "Find the emails about my invoice") { e -> if (e is AgentEvent.Gate) { asked += e.tool; e.decide.complete(true) } }
+        assertEquals(listOf("email_search"), asked)
+        val step = t.steps.single()
+        assertEquals("email.search", step.name); assertEquals("once", step.decision)
+        assertFalse("the written call is not shown", t.text.contains("search_emails"))
+        val sent = chats[1].messages()
+        val call = sent[sent.size - 2]["tool_calls"]!!.jsonArray.single().jsonObject
+        assertEquals("email_search", call["function"]!!.jsonObject.str("name"))
+        assertEquals("invoice", Json.parseToJsonElement(call["function"]!!.jsonObject.str("arguments")).jsonObject.str("text"))
+        assertEquals(call.str("id"), sent.last().str("tool_call_id"))
+    }
+
+    @Test fun reasoningIsSentBackSoAServerThatWantsItAnswers() = runBlocking {
+        serve("deepseek", DEEPSEEK)
+        val thought = "The user asks about the battery, so I read it."
+        chat = { body, n ->
+            // As DeepSeek does: every earlier answer of the model carries what it thought, or the request is refused.
+            val missing = body.messages().any { it.str("role") == "assistant" && "reasoning_content" !in it }
+            when {
+                missing -> MockResponse().setResponseCode(400).setBody("""{"error":{"message":"Missing `reasoning_content` field in the assistant message at message index 2","type":"invalid_request_error"}}""")
+                n == 0 -> stream(delta { put("reasoning_content", thought) }, call("call_1", "device_info", "{}"), finish = "tool_calls")
+                n == 1 -> stream(delta { put("reasoning_content", "It is charged.") }, delta { put("content", "It is charged.") })
+                n == 2 -> words("Nothing else.")
+                else -> none(n)
+            }
+        }
+        val first = say("c3", "How is my battery?")
+        assertEquals("It is charged.", first.text)
+        assertEquals(thought, chats[1].messages().first { it.str("role") == "assistant" }.str("reasoning_content"))
+        // The next turn replays the earlier rounds with what was thought in them.
+        val second = say("c3", "Anything else?")
+        assertEquals("Nothing else.", second.text)
+        assertEquals(3, chats.size)
+        assertEquals(thought, chats[2].messages().first { it.str("role") == "assistant" }.str("reasoning_content"))
+    }
+
+    @Test fun aStrictRefusalTurnsStrictOffAndSendsOnceMore() = runBlocking {
+        serve("schema", SCHEMA)
+        chat = { body, n ->
+            val strict = body["tools"]?.jsonArray?.any { it.jsonObject["function"]?.jsonObject?.get("strict") == JsonPrimitive(true) } == true
+            when {
+                strict -> MockResponse().setResponseCode(400).setBody("""{"error":{"message":"Invalid schema for function 'web_search': 'strict' is not supported by this model"}}""")
+                n == 1 -> words("Hello.")
+                else -> none(n)
+            }
+        }
+        val t = say("c4", "Hello")
+        assertEquals("Hello.", t.text)
+        assertEquals(2, chats.size)
+        assertTrue(chats[0].tools().any { it["function"]!!.jsonObject["strict"] == JsonPrimitive(true) })
+        assertTrue(chats[1].tools().isNotEmpty() && chats[1].tools().none { "strict" in it["function"]!!.jsonObject })
+        assertEquals(Tri.No, Learned.strict(ctx, url, "schema"))
+    }
+
+    @Test fun aModelWithoutToolsGetsTheProtocolAndTheSameHead() = runBlocking {
+        serve("plain", PLAIN, DEEPSEEK)
+        chat = { _, n ->
+            when (n) {
+                0 -> words("<tool_call>{\"name\": \"device_info\", \"arguments\": {}}</tool_call>")
+                1 -> words("The battery is fine.")
+                2 -> words("You are welcome.")
+                else -> none(n)
+            }
+        }
+        val first = say("c5", "How is my battery?")
+        assertEquals("The battery is fine.", first.text)
+        assertEquals("device.info", first.steps.single().name)
+        val second = say("c5", "Thanks")
+        assertEquals("You are welcome.", second.text)
+        assertEquals(3, chats.size)
+        chats.forEach { assertTrue("no tools through the interface", "tools" !in it) }
+        val head = chats[0].messages()
+        assertTrue(head[0].str("content").contains("<tool_call>{\"name\": \"tool_name\""))
+        // The result came back as words of the user.
+        assertTrue(chats[1].messages().last().str("content").startsWith("<tool_result name=\"device_info\">"))
+        // The next turn starts with the bytes the first one started with.
+        assertEquals(head[0].toString(), chats[2].messages()[0].toString())
+        assertEquals(head[1].toString(), chats[2].messages()[1].toString())
+    }
+
+    /** No 90 seconds pass: the clock of the test runs on while the turn waits for the server, which answers once the line is shown. */
+    @Test fun aSilentServerIsShownAndTheLineGoesWhenItAnswers() = runTest {
+        serve("deepseek", DEEPSEEK)
+        val shown = CountDownLatch(1)
+        chat = { _, n ->
+            if (n == 0 && shown.await(60, TimeUnit.SECONDS)) words("Here I am.") else none(n)
+        }
+        val t = say("c6", "Hello") { e -> if (e is AgentEvent.Quiet && e.silent) shown.countDown() }
+        assertEquals(listOf(true, false), t.events.filterIsInstance<AgentEvent.Quiet>().map { it.silent })
+        assertEquals("Here I am.", t.text)
+        assertNotNull(t.finished)
+    }
+
+    private fun closedPort() = java.net.ServerSocket(0).use { it.localPort }
+
+    private companion object {
+        /** A Roundhouse alias to a model in a cloud: the parameters are the same few for every such model, and none is tools. */
+        const val DEEPSEEK = """{"id":"deepseek","owned_by":"roundhouse-alias","modality":"text","context_length":128000,"supported_parameters":["max_tokens","temperature","top_p","stop","seed","reasoning","include_reasoning"],"roundhouse":{"kind":"alias","target":{"kind":"cloud","model":"go/deepseek"},"runs":"cloud","caps":{"vision":true,"reasoning":true}}}"""
+        /** A model that the list says holds answers to a schema, so its tools go in strict mode. */
+        const val SCHEMA = """{"id":"schema","owned_by":"roundhouse","modality":"text","context_length":128000,"supported_parameters":["max_tokens","tools"],"roundhouse":{"kind":"model","runs":"cloud","caps":{"tools":true,"structured_output":true}}}"""
+        const val PLAIN = """{"id":"plain","owned_by":"roundhouse","modality":"text","context_length":128000,"supported_parameters":["max_tokens","temperature"],"roundhouse":{"kind":"model","runs":"local","caps":{"tools":false}}}"""
+        const val DECISION = """{"id":"decision","owned_by":"roundhouse-alias","modality":"text","name":"decision","context_length":6000,"supported_parameters":["encoding_format"],"roundhouse":{"kind":"alias","target":{"kind":"model","model":"small-judge"},"caps":{"decision":true}}}"""
+
+        fun JsonObject.str(k: String) = this[k]?.jsonPrimitive?.contentOrNull.orEmpty()
+        fun JsonObject.messages() = this["messages"]!!.jsonArray.map { it.jsonObject }
+        fun JsonObject.tools() = this["tools"]?.jsonArray?.map { it.jsonObject }.orEmpty()
+        fun names(body: JsonObject) = body.tools().map { it["function"]!!.jsonObject.str("name") }
+
+        /** What a request the test did not expect gets. A throw here would end the process of the app, and every test with it. */
+        fun none(n: Int) = MockResponse().setResponseCode(500).setBody("The test has no answer for request $n.")
+        fun json(text: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(text)
+        fun delta(f: JsonObjectBuilder.() -> Unit) = buildJsonObject(f)
+        fun call(id: String, name: String, args: String) = delta {
+            putJsonArray("tool_calls") { addJsonObject { put("index", 0); put("id", id); put("type", "function"); putJsonObject("function") { put("name", name); put("arguments", args) } } }
+        }
+
+        /** A streamed answer: one chunk for each delta, then the reason it ended. */
+        fun stream(vararg deltas: JsonObject, finish: String = "stop") = MockResponse().setHeader("Content-Type", "text/event-stream").setBody(
+            (deltas.map { d -> chunk(d, null) } + chunk(JsonObject(emptyMap()), finish)).joinToString("") { "data: $it\n\n" } + "data: [DONE]\n\n")
+        fun chunk(d: JsonObject, finish: String?) = buildJsonObject {
+            put("model", "stand-in")
+            putJsonArray("choices") { addJsonObject { put("index", 0); put("delta", d); if (finish != null) put("finish_reason", finish) } }
+        }
+        fun words(text: String) = stream(delta { put("content", text) })
+        fun calls(vararg c: JsonObject) = stream(*c, finish = "tool_calls")
+    }
+}
