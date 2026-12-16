@@ -31,6 +31,8 @@ data class RhModel(
     val loaded: Boolean? = null,
     /** The voices of a speech model, when the list names them. */
     val voices: List<String> = emptyList(),
+    /** The list states that it hears and speaks in one realtime session, see [realtimeOf]. */
+    val realtime: Boolean = false,
 )
 
 /** Parses a `/v1/models` body. Pure, so the payload shape can be pinned by a fixture. */
@@ -42,10 +44,20 @@ fun parseList(body: String): SavedList? {
     // llama.cpp sends both, and `data` says more there.
     val data = (o?.get("data") ?: o?.get("models")) as? JsonArray ?: return null
     val rows = data.mapNotNull { it as? JsonObject }.map(::ModelRow)
-    val models = rows.mapNotNull { it.model() }
+    val live = realtimeOf(rows)
+    val models = rows.mapNotNull { r -> r.model()?.let { if (it.id in live) it.copy(realtime = true) else it } }
     if (models.isEmpty() && data.isNotEmpty()) return null
     return SavedList(models, if (models.isNotEmpty() && rows.none { it.kind != null }) ListState.Names else ListState.Full,
         roundhouse = rows.isEmpty() || rows.any { it.roundhouse }, program = HomeProgram.Lemonade.takeIf { rows.any { it.lemonade } })
+}
+
+/**
+ * The ids of rows that state a realtime session: Roundhouse's `roundhouse.caps.realtime`, a `voice` alias, an alias whose target is such
+ * a row, or a path that ends in `/realtime`. Never a name: a model called `voice` or `realtime` is no fact.
+ */
+private fun realtimeOf(rows: List<ModelRow>): Set<String> {
+    val own = rows.filter { it.realtimeStated }.mapNotNull { it.id }.toSet()
+    return rows.filter { r -> r.realtimeStated || r.targetKind == "voice" || r.target.let { t -> t != null && t != r.id && t in own } }.mapNotNull { it.id }.toSet()
 }
 
 /**
@@ -82,6 +94,11 @@ private class ModelRow(private val o: JsonObject) {
     val roundhouse get() = rhx != null || o.text("owned_by").orEmpty().startsWith("roundhouse")
 
     val lemonade get() = o.text("owned_by") == "lemonade"
+
+    val id get() = IDS.firstNotNullOfOrNull { o.text(it) }
+    val target get() = rhx?.obj("target")?.text("model")
+    val targetKind get() = rhx?.obj("target")?.text("kind")
+    val realtimeStated get() = rhx?.obj("caps")?.bool("realtime") == true || paths?.any { it.trimEnd('/').endsWith("/realtime") } == true
 
     /** What the row says the model is for. */
     val kind: String? by lazy {
