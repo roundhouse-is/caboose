@@ -17,7 +17,8 @@ import UIKit
         for c in try cases("code") { #expect(((try? CodeRun.code(String(repeating: "x", count: c["length"]?.count ?? -1))) != nil) == (c["runs"] == .bool(true)), "\(c.encoded)") }
         for c in try cases("shape") { #expect(CodeRun.shape(words(c, "out"), words(c, "err"), words(c, "value")) == words(c, "told")) }
         for c in try cases("cut") { #expect(CodeRun.shape(String(repeating: "x", count: c["length"]?.count ?? -1), "", "").hasSuffix("[output cut at 4000 characters]") == (c["cut"] == .bool(true))) }
-        for c in try cases("run") { #expect(try await told(words(c, "code"), c["text"]?.text) == words(c, "told")) }
+        // Apart, so that a failure shows the answer: an expectation does not show what an `await` in it gave.
+        for c in try cases("run") { let got = try await told(words(c, "code"), c["text"]?.text); #expect(got == words(c, "told")) }
     }
     @Test func itTakesTheLanguageOfToday() async throws {
         #expect(try await told("const a = [1, 2].map(x => x * 2); console.warn('w'); ({ sum: a[0] + a[1] })") == "[stderr]\nw\n=> {\"sum\":6}")
@@ -42,7 +43,8 @@ import UIKit
     @Test func tooMuchMemoryEndsTheScriptAndNotTheApp() async throws {
         let end = try await CodeRoom.run("const a = []; for (;;) a.push(new Uint8Array(1 << 28).fill(1))", seconds: 2)
         #expect(end == .full || end == .late, "\(end)")
-        #expect(try await told("'x'.repeat(2 ** 31 - 1) + 'x'") == "Error: stopped, the script used too much memory.")
+        let long = try await told("'x'.repeat(2 ** 31 - 1) + 'x'")
+        #expect(long == "Error: stopped, the script used too much memory.")
         #expect(try await told("1 + 1") == "=> 2")
     }
     /// It can talk to the page, which takes one message of a fixed size and reads it as text.
