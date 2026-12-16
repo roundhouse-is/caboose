@@ -1847,6 +1847,530 @@
      "cut": false
     }
    ]
+  },
+  {
+   "name": "a tap speaks over an answer that is made and still plays",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 3
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "Count to five"
+     }
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r1",
+      "item": {
+       "id": "i1",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "One two "
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "three four five"
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i1",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "played_ms": 15
+    },
+    {
+     "interrupt": true
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "Stop"
+     }
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r2",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r2",
+      "item": {
+       "id": "i2",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "Stopped."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r2",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i2",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "played_all": true
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad"
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "conversation.item.truncate",
+     "item_id": "i1",
+     "content_index": 0,
+     "audio_end_ms": 15
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "play 20",
+    "play 20",
+    "stop",
+    "turn",
+    "tail",
+    "play 20",
+    "turn",
+    "tail"
+   ],
+   "turns": [
+    {
+     "user": "Count to five",
+     "assistant": "One two three",
+     "calls": [],
+     "cut": true
+    },
+    {
+     "user": "Stop",
+     "assistant": "Stopped.",
+     "calls": [],
+     "cut": false
+    }
+   ]
+  },
+  {
+   "name": "a tap while the answer is still made cancels it",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 3
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "Count to five"
+     }
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r1",
+      "item": {
+       "id": "i1",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "One two "
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "three four five"
+     }
+    },
+    {
+     "played_ms": 10
+    },
+    {
+     "interrupt": true
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "cancelled",
+       "output": [
+        {
+         "type": "message",
+         "id": "i1",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad"
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "conversation.item.truncate",
+     "item_id": "i1",
+     "content_index": 0,
+     "audio_end_ms": 10
+    },
+    {
+     "type": "response.cancel"
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "play 20",
+    "play 20",
+    "stop",
+    "turn",
+    "tail"
+   ],
+   "turns": [
+    {
+     "user": "Count to five",
+     "assistant": "One two",
+     "calls": [],
+     "cut": true
+    }
+   ]
+  },
+  {
+   "name": "a tap with nothing playing does nothing",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 3
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "interrupt": true
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad"
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      }
+     }
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail"
+   ],
+   "turns": []
   }
  ],
  "lists": [
@@ -2089,5 +2613,22 @@
    "received_ms": 0,
    "kept": ""
   }
- ]
+ ],
+ "ask": {
+  "type": "function",
+  "name": "ask",
+  "description": "Ask the chat model of this chat, which can use all of its tools: the web, this phone, mail, the calendar, memory and the rest. Use it for anything you cannot answer from the conversation alone. It asks the user first where a tool needs that. Say its answer to the user in your own words.",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "question": {
+     "type": "string",
+     "description": "The whole question, with what the user said that it needs"
+    }
+   },
+   "required": [
+    "question"
+   ]
+  }
+ }
 }
