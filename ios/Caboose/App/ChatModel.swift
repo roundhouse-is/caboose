@@ -272,6 +272,26 @@ import SwiftData
         start(question.search ? .search : .text, another: model, at: at, wishes: false, again: written)
     }
 
+    /// The `ask` tool of a realtime session: one turn of the chat model, as Live's loop runs it, with the chat's whole tool set and its
+    /// approvals. The question and the words of its answer leave the chat after, because the spoken turn is kept there; what the turn made
+    /// stays. Nil when it failed. `title` and `system` make the chat when the session has not written to it yet.
+    func realtimeAsk(_ question: String, title: String, system: String) async -> (words: String, steps: [Step])? {
+        if busy { await wait() }
+        begin(title, system: system)
+        let before = Set(entries.map(\.id))
+        put(question, part: "", photos: [], search: false, files: [])
+        start(.text, wishes: true)
+        await wait()
+        let added = entries.filter { !before.contains($0.id) }
+        let answer = added.last { $0.role == .assistant && $0.kind == .text }, failed = added.contains { $0.kind == .fault }
+        let old = added.filter { $0.role == .user && $0.kind == .text || $0 === answer || $0.kind == .fault }
+        entries.removeAll(where: old.contains)
+        app.audio.drop(old); store.delete(old)
+        try? store.context.save()
+        if failed, answer == nil { return nil }
+        return (answer?.text ?? "", answer?.steps ?? [])
+    }
+
     /// A chat for what a run said, when the run has none any more, so that a reply has something to go on from.
     func holds(_ title: String, asked: String, said: String) {
         begin(asked)

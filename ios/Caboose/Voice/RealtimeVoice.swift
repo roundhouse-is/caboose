@@ -38,6 +38,16 @@ import Foundation
 
     init(chat: ChatModel, model: ServerModel) { self.chat = chat; self.model = model }
 
+    /// Where the iPhone cannot hear the person over the answer, the microphone is closed while it plays, and a tap is how they speak over it.
+    var tapToSpeak: Bool { !audio.duplex }
+    /// The tap: the answer stops, the server forgets what was not heard, and the microphone opens.
+    func interrupt() {
+        guard talk != nil else { return }
+        _ = talk?.take(.played(ms: audio.playedMs))
+        apply(talk?.take(.interrupt) ?? [])
+        tell()
+    }
+
     /// Ends the session and moves Live to the loop with this line.
     func leave(_ line: String) { leaving = line; socket?.close() }
 
@@ -141,7 +151,7 @@ import Foundation
         guard let setup else { return }
         var results: [(id: String, output: String)] = []
         var done = steps
-        for c in calls { results.append((c.id, await chat.realtimeRun(c, setup, &done))) }
+        for c in calls { results.append((c.id, await chat.realtimeRun(c, setup, &done, heard: talk?.heard ?? ""))) }
         steps = done
         guard !Task.isCancelled else { return }
         apply(talk?.take(.results(results)) ?? [])

@@ -57,6 +57,20 @@ nonisolated enum Realtime {
         .obj(("type", .string("conversation.item.create")), ("item", .obj(("type", .string("message")), ("role", .string(role)),
             ("content", .array([.obj(("type", .string(role == "user" ? "input_text" : "output_text")), ("text", .string(text)))])))))
     }
+    static let ask = "ask"
+    /// The one tool of a session whose model takes no tools, or whose window has no room for the chat's: it hands the question to the chat
+    /// model, which has them all. The same bytes in both apps, see `realtime.json`.
+    static let askTool = JSON.obj(("type", .string("function")), ("name", .string(ask)),
+        ("description", .string("Ask the chat model of this chat, which can use all of its tools: the web, this phone, mail, the calendar, memory and the rest. Use it for anything you cannot answer from the conversation alone. It asks the user first where a tool needs that. Say its answer to the user in your own words.")),
+        ("parameters", .obj(("type", .string("object")),
+            ("properties", .obj(("question", .obj(("type", .string("string")), ("description", .string("The whole question, with what the user said that it needs")))))),
+            ("required", .array([.string("question")])))))
+    /// The question of an `ask` call, nil when its arguments have none.
+    static func question(_ arguments: String) -> String? {
+        guard let q = JSON.parse(arguments)?["question"]?.text?.trimmingCharacters(in: .whitespacesAndNewlines), !q.isEmpty else { return nil }
+        return q
+    }
+
     static func append(_ pcm: Data) -> JSON { .obj(("type", .string("input_audio_buffer.append")), ("audio", .string(pcm.base64EncodedString()))) }
 }
 
@@ -71,7 +85,8 @@ nonisolated struct RealtimeTalk {
     }
     struct Call: Equatable { var id: String, name: String, arguments: String, output: String? }
     struct Turn: Equatable { var user: String, assistant: String, calls: [Call], cut: Bool }
-    enum Input { case server(JSON), played(ms: Int), playedAll, results([(id: String, output: String)]), tail(String) }
+    /// `interrupt`: the person tapped to speak over the answer, where the iPhone cannot hear them over it.
+    enum Input { case server(JSON), played(ms: Int), playedAll, results([(id: String, output: String)]), tail(String), interrupt }
     enum Effect: Equatable {
         case send(JSON), ready, tail, play(Data), stop, calls([Call]), turn(Turn), failed(String)
     }
@@ -122,6 +137,7 @@ nonisolated struct RealtimeTalk {
             out.append(.send(rounds >= config.maxRounds ? .obj(("type", .string("response.create")), ("response", .obj(("tool_choice", .string("none"))))) : .obj(("type", .string("response.create")))))
             return out
         case .tail(let text): return ready ? [.send(Realtime.item("user", text))] : []
+        case .interrupt: return cut() ?? []
         }
     }
 
@@ -143,17 +159,7 @@ nonisolated struct RealtimeTalk {
             return config.history.map { .send(Realtime.item($0.role, $0.text)) } + [.ready, .tail]
         case "input_audio_buffer.speech_started":
             heard = ""; said = ""
-            if let t = turn, t.responded, !asking, answering {
-                var out: [Effect] = [.stop]
-                if let i = audioItem { out.append(.send(.obj(("type", .string("conversation.item.truncate")), ("item_id", .string(i)), ("content_index", .int(0)), ("audio_end_ms", .int(played))))) }
-                if let a = active { out.append(.send(.obj(("type", .string("response.cancel"))))); cancelled.insert(a); active = nil }
-                var cut = t
-                cut.cut = true; cut.said = Realtime.kept(t.said, played: played, received: received * 1000 / (config.rate * 2))
-                let done = answerDone
-                turn = Open(); resetAnswer()
-                if done { out += saved(cut) } else { cutting = cut }
-                return out
-            }
+            if let out = cut() { turn = Open(); return out }
             if turn == nil || turn?.responded == true && !asking { turn = Open(); resetAnswer() }
             return []
         case "conversation.item.input_audio_transcription.delta":
@@ -198,6 +204,20 @@ nonisolated struct RealtimeTalk {
         default:
             return []
         }
+    }
+
+    /// Stops the answer that plays or is made, and keeps what was heard of it. Nil when there was none.
+    private mutating func cut() -> [Effect]? {
+        guard let t = turn, t.responded, !asking, answering else { return nil }
+        var out: [Effect] = [.stop]
+        if let i = audioItem { out.append(.send(.obj(("type", .string("conversation.item.truncate")), ("item_id", .string(i)), ("content_index", .int(0)), ("audio_end_ms", .int(played))))) }
+        if let a = active { out.append(.send(.obj(("type", .string("response.cancel"))))); cancelled.insert(a); active = nil }
+        var cut = t
+        cut.cut = true; cut.said = Realtime.kept(t.said, played: played, received: received * 1000 / (config.rate * 2))
+        let done = answerDone
+        turn = nil; resetAnswer()
+        if done { out += saved(cut) } else { cutting = cut }
+        return out
     }
 
     /// The session ends. A turn that is still answered is kept with the words the person heard, and one cut by speaking over it as it was.

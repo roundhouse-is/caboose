@@ -7,12 +7,14 @@ struct RealtimeSetup {
     var budget: Budget, tools: [Tool]
     /// The model reads pictures, so Look can stay with it.
     var sees: Bool
+    /// Its one tool is `ask`, which hands a question to the chat model, see `Realtime.askTool`.
+    var asks = false
 }
 
 /// A Live in realtime writes into its chat as a Live of the loop does: the person's words, the answer with its steps, and the sound.
 extension ChatModel {
-    /// The frozen prompt, the chat's tool block, its history and the rest for a session with `m`. Nil when the prompt and the tools leave the
-    /// model no room to talk, so that Live takes the loop.
+    /// The frozen prompt, the chat's tool block, its history and the rest for a session with `m`. The chat's own tools where the model takes
+    /// tools and they fit, else the one tool `ask`. Nil only when the prompt alone leaves the model no room to talk, so that Live takes the loop.
     func realtimeSetup(_ m: ServerModel) async -> RealtimeSetup? {
         let s = app.settings.of(.chat), server = app.client(s)
         guard let url = Realtime.url(server.url, model: m.id) else { return nil }
@@ -26,15 +28,17 @@ extension ChatModel {
             tools = kit.tools
         }
         // The answer needs room too, as much as one answer may take.
-        let fixed = Budget.tokens(instructions) + Budget.tokens(JSON.array(spec).encoded) + min(budget.maxOut, 4_096)
-        guard fixed < budget.window else { return nil }
+        let reserve = min(budget.maxOut, 4_096), own = !spec.isEmpty && !budget.overflows(Budget.tokens(instructions) + Budget.tokens(JSON.array(spec).encoded) + reserve)
+        if !own { spec = [Realtime.askTool]; tools = [] }
+        let fixed = Budget.tokens(instructions) + Budget.tokens(JSON.array(spec).encoded) + reserve
+        guard !budget.overflows(fixed) else { return nil }
         var history = live.filter { ($0.role == .user || $0.role == .assistant) && $0.kind == .text && !$0.text.isBlank }.map { (role: $0.role == .user ? "user" : "assistant", text: $0.text) }
         var size = history.reduce(0) { $0 + Budget.tokens($1.text) + 4 }
         // The oldest go first. The summary of what went before them is in the prompt.
-        while fixed + size > budget.window, let first = history.first { size -= Budget.tokens(first.text) + 4; history.removeFirst() }
+        while budget.overflows(fixed + size), let first = history.first { size -= Budget.tokens(first.text) + 4; history.removeFirst() }
         let hears = app.settings.of(.hear).url == s.url && app.does(.hear) ? app.model(.hear) : ""
         let config = RealtimeTalk.Config(instructions: instructions, tools: spec, history: history, maxRounds: budget.rounds, transcribe: hears.isEmpty ? nil : hears)
-        return RealtimeSetup(config: config, url: url, key: server.key, model: m.id, budget: budget, tools: tools, sees: m.vision == true)
+        return RealtimeSetup(config: config, url: url, key: server.key, model: m.id, budget: budget, tools: tools, sees: m.vision == true, asks: !own)
     }
 
     /// The tail of the context engine as a message of the person: the time, memories that fit, and the rest. `heard` is what they said last.
@@ -43,7 +47,8 @@ extension ChatModel {
     }
 
     /// Runs one call of the session through the same gate as a call of a chat, and returns what the model reads.
-    func realtimeRun(_ c: RealtimeTalk.Call, _ setup: RealtimeSetup, _ steps: inout [Step]) async -> String {
+    func realtimeRun(_ c: RealtimeTalk.Call, _ setup: RealtimeSetup, _ steps: inout [Step], heard: String = "") async -> String {
+        if setup.asks, c.name == Realtime.ask { return await realtimeAsk(c, setup, &steps, heard: heard) }
         let tool = setup.tools.first { $0.name == c.name }, id = chat?.id ?? self.id, budget = setup.budget
         let agent = Agent(backend: app.chatBackend(of: setup.model), model: setup.model, session: id.uuidString.lowercased(), budget: budget, tools: setup.tools,
             context: { [unowned self] alarm in
@@ -61,6 +66,16 @@ extension ChatModel {
         } catch {
             return "Error: the user stopped it."
         }
+    }
+
+    /// The chat model answers with every tool of the chat and the same gate. Its steps become the turn's own; what it made stays in the chat.
+    private func realtimeAsk(_ c: RealtimeTalk.Call, _ setup: RealtimeSetup, _ steps: inout [Step], heard: String) async -> String {
+        guard let question = Realtime.question(c.arguments) else { return "Error: say the question in the argument question." }
+        let before = steps
+        guard let got = await realtimeAsk(question, title: heard.isBlank ? question : heard, system: setup.config.instructions) else { return "Error: the chat model did not answer." }
+        steps = before + got.steps
+        self.steps = steps
+        return got.words.isBlank ? "The chat model gave no answer in words. What it made is in the chat." : Prompt.cap(got.words, setup.budget.resultChars)
     }
 
     /// Writes one turn of the session into the chat. The first one makes the chat, with the prompt the session was sent.

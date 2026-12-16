@@ -25,6 +25,8 @@ nonisolated struct ServerModel: Codable, Equatable, Identifiable {
     var title: String?
     /// It hears and speaks in one session, see `Realtime`. Nil when the list does not say so.
     var realtime: Bool?
+    /// The name the list gives it, where that is not its id. Live says it for the model it talks to.
+    var named: String?
     /// The name for a screen.
     var shown: String { title ?? id }
 }
@@ -200,7 +202,8 @@ nonisolated private struct ModelRow {
             id: id,
             // A decision model that states no kind is not a chat model. One that is also listed as text stays one.
             kind: o["modality"]?.text ?? (decision ? Self.decide : kind ?? Self.named(id) ?? Self.chat),
-            alias: o["owned_by"]?.text == "roundhouse-alias", window: window, tools: tools, vision: vision, strict: strict, decision: decision, loaded: loaded, seed: params?.contains("seed") == true, voices: o.texts("supported_voices"), remote: o["remote_host"] == nil ? nil : true)
+            alias: o["owned_by"]?.text == "roundhouse-alias", window: window, tools: tools, vision: vision, strict: strict, decision: decision, loaded: loaded, seed: params?.contains("seed") == true, voices: o.texts("supported_voices"), remote: o["remote_host"] == nil ? nil : true,
+            named: (o["name"]?.text ?? o["display_name"]?.text).flatMap { $0.isBlank || $0 == id ? nil : $0 })
     }
 
     private static let chat = Job.chat.kind, decide = "decision"

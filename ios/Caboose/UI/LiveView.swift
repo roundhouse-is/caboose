@@ -176,8 +176,15 @@ struct LiveView: View {
     }
     private func content(dial: CGFloat?) -> some View {
         VStack(spacing: 18) {
-            if let dial, inMiddle { LookPreview(look: live.look, height: max(dial, 128), large: $large) } else if let dial { Turntable(level: live.level, thinking: live.phase == .thinking, muted: live.muted, size: dial) }
+            if let dial, inMiddle { LookPreview(look: live.look, height: max(dial, 128), large: $large) } else if let dial {
+                Turntable(level: live.level, thinking: live.phase == .thinking, muted: live.muted, size: dial).contentShape(.circle)
+                    .onTapGesture { if live.speaksOver { live.speakOver() } }
+                    .accessibilityAction(named: "Speak over the answer") { if live.speaksOver { live.speakOver() } }
+            }
             if !phase.isEmpty || !type.isAccessibilitySize { Stencil(phase).opacity(phase.isEmpty ? 0 : 1) }
+            // Without echo cancelling the iPhone would hear its own answer, so it does not listen while it speaks. The circle is not drawn in
+            // every layout, so the same is a button too.
+            if live.speaksOver { Button("Speak over the answer") { live.speakOver() }.buttonStyle(WordButton(color: Ink.text)) }
             words.multilineTextAlignment(.center)
             if !live.chat.steps.isEmpty { TrackView(steps: Array(live.chat.steps.suffix(3)), live: true) }
             if !live.chat.busy { LiveFolder(chat: live.chat) { id in end(); if let id { router.path.append(.folder(id)) } } }

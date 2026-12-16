@@ -15,7 +15,7 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
         var seconds = 3.0
     }
     /// A Roundhouse list with one model that states that it talks.
-    static let models = #"{"object":"list","data":[{"id":"auto","owned_by":"roundhouse-alias","modality":"text","context_length":131072,"supported_parameters":["max_tokens","tools"],"architecture":{"input_modalities":["text","image"]},"roundhouse":{"kind":"alias"}},{"id":"talk-2b","owned_by":"roundhouse","modality":"text","context_length":32768,"roundhouse":{"caps":{"tools":true,"audio_in":true,"audio_out":true,"realtime":true,"vision":false}}},{"id":"transcribe","owned_by":"roundhouse-alias","modality":"audio"},{"id":"tts","owned_by":"roundhouse-alias","modality":"speech"}]}"#
+    static let models = #"{"object":"list","data":[{"id":"auto","owned_by":"roundhouse-alias","modality":"text","context_length":131072,"supported_parameters":["max_tokens","tools"],"architecture":{"input_modalities":["text","image"]},"roundhouse":{"kind":"alias"}},{"id":"talk-2b","name":"Talk 2B","owned_by":"roundhouse","modality":"text","context_length":32768,"roundhouse":{"caps":{"tools":true,"audio_in":true,"audio_out":true,"realtime":true,"vision":false}}},{"id":"transcribe","owned_by":"roundhouse-alias","modality":"audio"},{"id":"tts","owned_by":"roundhouse-alias","modality":"speech"}]}"#
     /// Sound it hears before a turn begins.
     static let enough = 24_000 * 2 * 4 / 10
 

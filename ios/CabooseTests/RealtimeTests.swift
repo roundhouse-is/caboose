@@ -28,6 +28,7 @@ struct RealtimeTests {
         if e["played_all"] != nil { return .playedAll }
         if let r = e["results"]?.items { return .results(r.map { ($0["call_id"]?.text ?? "", $0["output"]?.text ?? "") }) }
         if let t = e["tail"]?.text { return .tail(t) }
+        if e["interrupt"] != nil { return .interrupt }
         return nil
     }
     static func word(_ e: RealtimeTalk.Effect) -> String? {
@@ -44,7 +45,7 @@ struct RealtimeTests {
     }
 
     @Test func everyTalkSendsAndSavesAsWritten() throws {
-        #expect(each("talks").count == 13)
+        #expect(each("talks").count == 16)
         for c in each("talks") {
             let name = c["name"]?.text ?? ""
             var talk = RealtimeTalk(Self.config(try #require(c["config"])))
@@ -82,6 +83,14 @@ struct RealtimeTests {
         for c in each("tools") {
             #expect(Realtime.tool(c["chat"] ?? .null).map { sorted($0).encoded } == c["realtime"].map { sorted($0).encoded })
         }
+    }
+    @Test func theAskToolIsTheSameInBothApps() throws {
+        #expect(Realtime.askTool.encoded == (try #require(cases["ask"])).encoded)
+    }
+    @Test func anAskCallHasItsQuestion() {
+        #expect(Realtime.question(#"{"question":" What is on today? "}"#) == "What is on today?")
+        #expect(Realtime.question("{}") == nil)
+        #expect(Realtime.question("not json") == nil)
     }
     @Test func theCutKeepsWholeWords() {
         #expect(each("cut").count == 5)

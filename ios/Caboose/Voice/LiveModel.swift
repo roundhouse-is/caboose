@@ -208,11 +208,15 @@ nonisolated struct Quiet {
         v.show = .init(phase: { [unowned self] p in phase = p; if p == .speaking { quiet.word = now() } },
                        caption: { [unowned self] in caption = $0 },
                        heard: { [unowned self] w in if !w.isEmpty { said = w; quiet.word = now(); note = nil } })
-        realtime = v; talker = m.id; opened = true; show()
+        realtime = v; talker = m.named ?? m.id; opened = true; show()
         let end = await v.run()
         realtime = nil; talker = nil; caption = ""
         return end
     }
+    /// A tap on the circle speaks over the answer: only in a realtime session on an iPhone that cannot hear the person while it speaks.
+    var speaksOver: Bool { realtime?.tapToSpeak == true && phase == .speaking && !muted }
+    func speakOver() { realtime?.interrupt() }
+
     /// The camera went on. A model that is not known to read pictures hands Live over to the loop, which sends them to one that does.
     func camera(_ on: Bool) {
         guard on, let v = realtime, !v.sees else { return }

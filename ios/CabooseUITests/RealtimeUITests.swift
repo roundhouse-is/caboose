@@ -13,10 +13,16 @@ final class RealtimeUITests: ScreenTest {
         let talks = RealtimeStandIn(.init(heard: "How long is the platform?", answer: "The platform is two hundred meters long, with a roof over the middle.", seconds: 8))
         server.models(RealtimeStandIn.models); server.realtime = talks
         try start()
-        seen("talk-2b")
+        seen("Talk 2B")
         said("two hundred meters"); shot(mark + "realtime-speaking")
         XCTAssertFalse(server.paths.contains("/v1/audio/transcriptions"), "the loop ran: \(server.paths)")
         XCTAssert(talks.events.starts(with: ["session.update"]) && talks.events.contains("input_audio_buffer.append"), "\(talks.events)")
+        // The simulator has no echo cancelling, so a tap speaks over the answer: the server is told what was heard of it.
+        let over = app.buttons["Speak over the answer"]
+        XCTAssert(over.waitForExistence(timeout: patience), "no way to speak over the answer")
+        over.tap()
+        let cut = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in talks.events.contains("conversation.item.truncate") }, object: nil)
+        wait(for: [cut], timeout: patience)
         app.buttons["End Live"].tap()
         seen("How long is the platform?"); seen("Spoken answers"); shot(mark + "realtime-chat")
     }
@@ -27,7 +33,7 @@ final class RealtimeUITests: ScreenTest {
         // Nobody speaks, so the line stays for the picture. The loop itself is what the other Live tests are about.
         try start(speaks: false)
         seen("did not start"); shot(mark + "realtime-fallback")
-        XCTAssertFalse(app.staticTexts["Answered by talk-2b"].exists)
+        XCTAssertFalse(app.staticTexts["Answered by Talk 2B"].exists)
         // The session is not asked for again.
         XCTAssertEqual(talks.sessions.count, 1)
         app.buttons["End Live"].tap()
