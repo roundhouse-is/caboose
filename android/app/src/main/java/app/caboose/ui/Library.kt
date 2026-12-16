@@ -84,7 +84,7 @@ internal fun MemoryRow(m: Memory, onPin: () -> Unit, onForget: () -> Unit, onSav
 }
 
 /** What is open beside the list, with what can be done with it. */
-class LibraryOpen internal constructor(internal val entry: LibraryEntry, internal val act: LibraryActions, val close: () -> Unit)
+class LibraryOpen internal constructor(internal val entry: LibraryEntry, internal val act: LibraryActions, val close: () -> Unit, /** Every picture, for the view over the whole screen. */ internal val pictures: List<LibraryEntry> = emptyList())
 
 /** [history] is false when the sidebar already lists the chats. [beside] is what shows beside the list on a wide screen, null where a file opens over it. [onDocument] opens a document with its chat. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -127,6 +127,8 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, beside: MutableState<Li
     val entries = remember(allPapers, stored, leaving, titles) {
         (allPapers.orEmpty().map { LibraryEntry(it, null, it.title) }.filter { it.doc!!.chat in titles } + stored.orEmpty().filter { it.chat.isEmpty() || it.chat in titles }.map { LibraryEntry(null, it, titles[it.chat].orEmpty()) }).filter { it.key !in leaving }
     }
+    // Newest first, as the grid shows them.
+    val pictures = remember(entries) { entries.filter { it.picture }.sortedByDescending { it.at } }
     val papers = remember(entries) { entries.mapNotNull { it.doc } }; val media = remember(entries) { entries.mapNotNull { it.media } }
     val searching = q.trim().length >= 2
     LaunchedEffect(q) { hits = if (searching) dao.searchConversationIds(likeEscape(q.trim())).toSet() else emptySet() }
@@ -180,7 +182,7 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, beside: MutableState<Li
         choose = { e -> chosen = chosen.orEmpty().let { if (e.key in it) it - e.key else it + e.key } },
         folder = { filing = it })
     val current by rememberUpdatedState(entries.firstOrNull { it.key == view })
-    if (beside != null) LaunchedEffect(view, entries) { if (view != null) beside.value = current?.let { LibraryOpen(it, act) { view = null; beside.value = null } } }
+    if (beside != null) LaunchedEffect(view, entries) { if (view != null) beside.value = current?.let { LibraryOpen(it, act, { view = null; beside.value = null }, pictures) } }
     BackHandler(chosen != null) { chosen = null }
     val tracks = remember { chat.tracks() }
     @Composable fun row(c: Conversation) = ChatRow(c, subs[c.id].orEmpty(), { chat.open(c.id); onOpenChat() }, { scope.launch { dao.setPinned(c.id, !c.pinned) } }, if (tracks) ({ chat.open(c.id); onOpenChat(); chat.keepTrack() }) else null, { remove(c) })
@@ -209,7 +211,7 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, beside: MutableState<Li
                 if (found.memories.isNotEmpty()) { Section("Memory · ${found.memories.size}", modifier = Modifier.padding(top = 8.dp)); found.memories.forEach { mem(it) } }
                 if (found.media.isNotEmpty()) { Section("Files · ${found.media.size}", modifier = Modifier.padding(top = 8.dp));
                     val l = found.media.map { LibraryEntry(null, it, titles[it.chat].orEmpty()) }; val (pictures, rest) = l.partition { it.picture }
-                    pictures.chunked(3).forEach { LibraryTiles(it, null, act) }; rest.forEach { key(it.key) { LibraryRow(it, chosen = null, act = act) } } }
+                    pictures.chunked(tiles()).forEach { LibraryTiles(it, null, act) }; rest.forEach { key(it.key) { LibraryRow(it, chosen = null, act = act) } } }
                 if (alike) {
                     Section("Similar", modifier = if (none) Modifier else Modifier.padding(top = 8.dp))
                     if (none) Text("Nothing has these words. This comes closest.", style = T.body, color = C.text2)
@@ -280,7 +282,7 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, beside: MutableState<Li
             confirmButton = { TextAction("Delete") { asked = null; remove(l) } }, dismissButton = { TextAction("Keep", C.text2) { asked = null } })
     }
     filing?.let { e -> AddToFolderSheet(scope, { folderThing(ctx, e) }, { snack.showSnackbar(it) }) { filing = null } }
-    if (beside == null) current?.let { e -> LibraryViewer(e, act) { view = null } }
+    if (beside == null) current?.let { e -> LibraryViewer(e, act, pictures) { view = null } }
 }
 
 @Composable

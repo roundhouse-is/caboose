@@ -110,6 +110,8 @@ object Adaptive {
 
     /** An icon beside words grows with them, up to half as large again. */
     fun iconDp(size: Int, fontScale: Float): Float = size * fontScale.coerceIn(1f, 1.5f)
+    /** Pictures in a row of a grid: 3, and 2 at the largest text sizes, where everything else on the screen is larger too. */
+    fun tiles(fontScale: Float) = if (bigFont(fontScale)) 2 else 3
 }
 
 data class Win(val widthDp: Int, val heightDp: Int, val fontScale: Float) {

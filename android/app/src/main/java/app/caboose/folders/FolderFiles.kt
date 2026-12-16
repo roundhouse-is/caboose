@@ -211,6 +211,7 @@ object FolderFiles {
         }
         val names = stay.map { file(ctx, it).name }.toSet()
         dir(ctx).listFiles()?.filter { it.name !in names }?.forEach { it.delete() }
+        PaperMarkFiles.tidy(ctx, stay.map { it.id }.toSet())
     } }
 
     // ---- the backup ----

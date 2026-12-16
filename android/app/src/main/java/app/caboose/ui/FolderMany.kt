@@ -122,6 +122,10 @@ private fun ThreadLines(t: Thread, modifier: Modifier) = Column(modifier.semanti
 @Composable
 internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, acts: PaperActs) {
     if (groups.isEmpty() && missing == 0) return
+    // The paper in view, by the id of its newest row, so that it stays the same one when a paper comes or goes.
+    var viewing by rememberSaveable { mutableStateOf<Long?>(null) }
+    groups.indexOfFirst { it.latest.id == viewing }.takeIf { it >= 0 }?.let { PaperViewer(groups, it, acts) { viewing = null } }
+    val size = PaperLook.size(androidx.compose.ui.platform.LocalConfiguration.current.fontScale)
     Part("Papers") {
         Some(groups, 3, whole = true) { g ->
             val f = g.file; val gone = PaperWords.missing(g.latest)
@@ -131,28 +135,19 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
             }
             WithMenu(menu, "More for the paper ${ManyWords.title(g)}") { row ->
                 val able = f != null || g.words != null
-                Row((if (able) row.opens("open this paper") { if (f != null) acts.view(f) else g.words?.let(acts.words) } else row.line()).semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PaperMark(f)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(ManyWords.title(g), style = T.bold, color = C.text)
-                        ManyWords.detail(g).takeIf { it.isNotEmpty() }?.let { Text(it, style = T.small, color = C.text2) }
-                        Text(ManyWords.from(g), style = T.small, color = C.text2)
-                        gone?.let { Text(it, style = T.small, color = C.amberText) }
-                    }
-                }
+                val lines: @Composable (Modifier) -> Unit = { m -> Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(ManyWords.title(g), style = T.bold, color = C.text)
+                    ManyWords.detail(g).takeIf { it.isNotEmpty() }?.let { Text(it, style = T.small, color = C.text2) }
+                    Text(ManyWords.from(g), style = T.small, color = C.text2)
+                    gone?.let { Text(it, style = T.small, color = C.amberText) }
+                } }
+                val m = (if (able) row.opens("open this paper") { viewing = g.latest.id } else row.line()).semantics(mergeDescendants = true) {}
+                // At the largest text sizes the picture goes above the words, which need the whole line.
+                if (size.above) Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) { PaperMark(f, size); lines(Modifier.fillMaxWidth()) }
+                else Row(m, horizontalArrangement = Arrangement.spacedBy(12.dp)) { PaperMark(f, size); lines(Modifier.weight(1f)) }
             }
         }
         if (missing > 0) { if (groups.isNotEmpty()) Rule(); Text(if (missing == 1) "The papers of 1 mail are not on this phone yet. Tap Look now while you are online." else "The papers of $missing mails are not on this phone yet. Tap Look now while you are online.", style = T.body, color = C.text, modifier = Modifier.padding(14.dp)) }
-    }
-}
-
-/** A small picture of a picture, or the mark of its kind. It grows with the text. */
-@Composable
-internal fun PaperMark(f: FolderFile?) {
-    val ctx = LocalContext.current; val side = iconSize(48)
-    val pic by produceState<Bitmap?>(null, f?.id) { value = if (f == null || !f.mime.startsWith("image/")) null else withContext(Dispatchers.IO) { runCatching { DocFiles.read(FolderFiles.file(ctx, f).path, 160) }.getOrNull() } }
-    Box(Modifier.size(side).clip(RoundedCornerShape(8.dp)).background(C.bg).border(1.dp, C.line, RoundedCornerShape(8.dp)).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
-        pic?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } ?: Icon(if (f?.mime?.startsWith("image/") == true) Ic.Image else Ic.Doc, null, tint = C.text2, modifier = Modifier.size(iconSize(24)))
     }
 }
 
@@ -220,7 +215,7 @@ private fun same(f: FolderFile) = "${f.size} ${f.mime} ${f.name.lowercase()}"
 private fun PaperButton(p: FolderMail, f: FolderFile, again: Long?, onFile: (FolderFile) -> Unit) =
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(CardShape).border(2.dp, C.edge, CardShape).focusRing(CardShape).clickable(onClickLabel = "open", role = Role.Button) { onFile(f) }.padding(6.dp)
         .semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (again != null) Box(Modifier.size(iconSize(48)), contentAlignment = Alignment.Center) { Icon(Ic.Attach, null, tint = C.text2, modifier = Modifier.size(iconSize(24))) } else PaperMark(f)
+        if (again != null) Box(Modifier.size(iconSize(48)), contentAlignment = Alignment.Center) { Icon(Ic.Attach, null, tint = C.text2, modifier = Modifier.size(iconSize(24))) } else iconSize(48).value.let { PaperMark(f, PaperLook.Size(it, it, false)) }
         Column(Modifier.weight(1f)) {
             Text(p.subject.ifBlank { kind(f) }, style = T.bold, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(if (again != null) "${kind(f)}, also in the mail of ${FolderWords.day(again)}" else "${kind(f)}, ${MailFiles.size(f.size)}", style = T.small, color = C.text2)

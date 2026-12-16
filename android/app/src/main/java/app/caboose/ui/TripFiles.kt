@@ -96,7 +96,7 @@ internal fun Sheets(file: File, large: Boolean) {
 
 /** The code is black on white in both themes, with the light of the screen turned up, so that a scanner reads it. */
 @Composable
-private fun PassView(file: File) {
+internal fun PassView(file: File) {
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window
     DisposableEffect(window) { window?.attributes = window?.attributes?.apply { screenBrightness = 1f }; onDispose { } }
     val got by produceState<Pair<Boolean, Pass?>>(false to null, file) { value = true to withContext(Dispatchers.IO) { Pass.of(file) } }

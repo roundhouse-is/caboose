@@ -102,14 +102,15 @@ internal fun LibraryFiles(all: List<LibraryEntry>, chosen: Set<String>?, act: Li
     // A long list of documents would hide that there are pictures below it.
     var whole by rememberSaveable { mutableStateOf(false) }
     val few = !whole && chosen == null && files.isNotEmpty() && papers.size > FEW + 1
+    val cols = tiles()
     LazyColumn(modifier, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
-        section("Documents", papers, chosen, act, onSelect, if (few) FEW else papers.size)
+        section("Documents", papers, chosen, act, onSelect, cols, if (few) FEW else papers.size)
         if (few) item("all") { Box(Modifier.offset(x = (-8).dp)) { TextAction("Show all ${papers.size} documents", C.text) { whole = true } } }
-        section("Pictures and files", files, chosen, act, onSelect.takeIf { papers.isEmpty() })
+        section("Pictures and files", files, chosen, act, onSelect.takeIf { papers.isEmpty() }, cols)
     }
 }
 
-private fun LazyListScope.section(title: String, l: List<LibraryEntry>, chosen: Set<String>?, act: LibraryActions, onSelect: (() -> Unit)?, most: Int = l.size) {
+private fun LazyListScope.section(title: String, l: List<LibraryEntry>, chosen: Set<String>?, act: LibraryActions, onSelect: (() -> Unit)?, cols: Int, most: Int = l.size) {
     if (l.isEmpty()) return
     item("h$title") {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -120,7 +121,7 @@ private fun LazyListScope.section(title: String, l: List<LibraryEntry>, chosen: 
     byMonth(if (most < l.size) l.sortedByDescending { it.at }.take(most) else l) { it.at }.forEach { (month, some) ->
         if (month.isNotEmpty()) item("h$title$month") { Text(month, style = T.bold, color = C.text, modifier = Modifier.padding(top = 10.dp, bottom = 8.dp).semantics { heading() }) }
         val (pictures, rest) = some.partition { it.picture }
-        items(pictures.chunked(3), key = { r -> "r" + r.first().key }) { r -> LibraryTiles(r, chosen, act) }
+        items(pictures.chunked(cols), key = { r -> "r" + r.first().key }) { r -> LibraryTiles(r, chosen, act) }
         items(rest, key = { it.key }) { e -> LibraryRow(e, chosen = chosen?.let { e.key in it }, act = act) }
     }
 }
@@ -138,8 +139,12 @@ internal fun LibraryTiles(row: List<LibraryEntry>, chosen: Set<String>?, act: Li
             if (on != null) Mark(on, Modifier.align(Alignment.TopEnd).padding(6.dp), 28.dp)
         }
     }
-    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+    repeat(tiles() - row.size) { Spacer(Modifier.weight(1f)) }
 }
+
+/** How many pictures stand in a row: 3, or 2 at the largest text sizes, as on the iPhone. */
+@Composable
+internal fun tiles() = Adaptive.tiles(androidx.compose.ui.platform.LocalConfiguration.current.fontScale)
 
 /** The circle of a chosen entry. Filled and with a tick when it is, so it does not need its colour. */
 @Composable
@@ -241,9 +246,11 @@ internal fun LibraryFoot(e: LibraryEntry, act: LibraryActions, ink: Color, more:
     if (filing) AddToFolderSheet(scope, { folderThing(ctx, e) }, { said = it }) { filing = false }
 }
 
-/** A picture, a clip or a file over the whole screen. */
+/** A picture, a clip or a file over the whole screen. A picture goes on to the others of [pictures] with a swipe. */
 @Composable
-internal fun LibraryViewer(e: LibraryEntry, act: LibraryActions, onClose: () -> Unit) {
+internal fun LibraryViewer(e: LibraryEntry, act: LibraryActions, pictures: List<LibraryEntry> = emptyList(), onClose: () -> Unit) {
+    val at = pictures.indexOfFirst { it.key == e.key }
+    if (e.picture && at >= 0) return PicturesViewer(pictures, at, onClose) { LibraryFoot(it, act, C.text) }
     val ground = if (e.picture) Coal950 else C.bg; val ink = if (e.picture) Color.White else C.text
     FullScreenDialog(ground, onClose) {
         Column(Modifier.fillMaxSize().background(ground).safeDrawingPadding()) {

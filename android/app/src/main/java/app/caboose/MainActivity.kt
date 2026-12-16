@@ -248,7 +248,7 @@ class MainActivity : ComponentActivity() {
                                     onDocument = { d -> chat.open(d.chat); chat.papers.open(d.chat, d.id) },
                                     onOpenChat = { if (win.split) shown.value = null else goChat() }, onSettings = goSettings)
                             }
-                            image?.let { if (full) LibraryViewer(it.entry, it.act) { full = false } }
+                            image?.let { if (full) LibraryViewer(it.entry, it.act, it.pictures) { full = false } }
                         }
                         composable("live", deepLinks = listOf(navDeepLink { uriPattern = "is.roundhouse.caboose://live" })) { LiveScreen(live, look = caps.vision, onService = { nav.navigate("server/$ADD_SERVER") { launchSingleTop = true } }, onSaved = { chat.notice.tryEmit("Transcript saved") }, onEnd = leaveLive) }
                         composable("timetable", deepLinks = listOf(navDeepLink { uriPattern = "is.roundhouse.caboose://timetable" })) { TimetableScreen(app, win, { goSettings("") }) { id -> chat.open(id); goChat() } }

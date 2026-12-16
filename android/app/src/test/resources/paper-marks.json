@@ -1,0 +1,65 @@
+{
+ "about": "Invented papers for the small picture of a paper row and for the viewer that swipes between papers. Nobody in it exists. Both apps read it.",
+ "marks": [
+  { "case": "A photo from a mail", "kind": "image/jpeg", "mark": "picture" },
+  { "case": "A screenshot", "kind": "image/png", "mark": "picture" },
+  { "case": "A picture in WebP", "kind": "image/webp", "mark": "picture" },
+  { "case": "A scan of a letter, pages from the camera", "kind": "application/pdf", "mark": "page" },
+  { "case": "An invoice from a mail", "kind": "application/pdf", "mark": "page" },
+  { "case": "A boarding pass", "kind": "application/vnd.apple.pkpass", "mark": "icon" },
+  { "case": "Words only: a document from Library, a bill read in a chat", "kind": "", "mark": "icon" },
+  { "case": "A file of an unknown kind", "kind": "application/zip", "mark": "icon" }
+ ],
+ "viewer": [
+  {
+   "case": "Seven papers, the third tapped",
+   "papers": [
+    { "file": true, "words": false },
+    { "file": true, "words": true },
+    { "file": true, "words": true },
+    { "file": false, "words": true },
+    { "file": true, "words": false },
+    { "file": true, "words": false },
+    { "file": true, "words": false }
+   ],
+   "tapped": 2,
+   "items": [0, 1, 2, 3, 4, 5, 6],
+   "at": 2,
+   "says": "3 of 7",
+   "next": true,
+   "previous": true
+  },
+  {
+   "case": "A paper that is not on the phone and has no words is left out",
+   "papers": [
+    { "file": true, "words": false },
+    { "file": false, "words": false },
+    { "file": true, "words": true }
+   ],
+   "tapped": 2,
+   "items": [0, 2],
+   "at": 1,
+   "says": "2 of 2",
+   "next": false,
+   "previous": true
+  },
+  {
+   "case": "One paper",
+   "papers": [
+    { "file": true, "words": true }
+   ],
+   "tapped": 0,
+   "items": [0],
+   "at": 0,
+   "says": "1 of 1",
+   "next": false,
+   "previous": false
+  }
+ ],
+ "actions": [
+  { "case": "A PDF with words in an open folder", "file": true, "words": true, "open": true, "bar": ["What it says", "Share"], "menu": ["What it says", "Not this", "Share"] },
+  { "case": "A photo without words", "file": true, "words": false, "open": true, "bar": ["Share"], "menu": ["Not this", "Share"] },
+  { "case": "Words only", "file": false, "words": true, "open": true, "bar": ["What it says"], "menu": ["What it says", "Not this"] },
+  { "case": "A closed folder", "file": true, "words": true, "open": false, "bar": ["What it says", "Share"], "menu": ["What it says", "Share"] }
+ ]
+}
