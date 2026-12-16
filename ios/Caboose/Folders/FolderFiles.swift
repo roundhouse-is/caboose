@@ -191,6 +191,16 @@ extension FolderWork {
         save()
     }
 
+    /// A paper that has only words, such as a document of the app. Throws why it could not be kept.
+    func addWords(_ id: UUID, _ how: FolderPaper, _ name: String, _ text: String) throws {
+        let words = MailText.clean(text)
+        guard !words.isEmpty else { throw ToolFault("There are no words in it to keep.") }
+        guard let f = kept(id) else { throw ToolFault("This folder is not open any more.") }
+        if FolderPapers.has(words: words, in: f.mails) { throw ToolFault("This paper is in the folder already.") }
+        add(f, FolderPapers.added(how, String(MailText.header(name).prefix(120)), nil, now: now(), text: words))
+        save()
+    }
+
     /// Takes out for good what was taken out of the folder `f` on its page: the files, the entries, and the rows of what the person put in. One
     /// of a mail stays known without its words, so that it is not fetched again.
     func leftPapers(_ f: Folder) {

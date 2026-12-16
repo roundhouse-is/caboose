@@ -11,6 +11,7 @@ enum PaperWords {
         case .mail: return p.own ? "From your mail of \(day)" : "From the mail of \(FolderWords.from(p)), \(day)"
         case .camera: return "You took it with the camera on \(day)"
         case .bill: return "From a bill in a chat, put in on \(day)"
+        case .document: return "From your Library, put in on \(day)"
         default: return "You put it in on \(day)"
         }
     }
@@ -21,7 +22,7 @@ enum PaperWords {
         case .many: return "Its mail has more than \(FolderPapers.perMail) files, so this one stays there."
         default: break
         }
-        if p.file != nil || p.paper == .bill && !p.text.isBlank { return nil }
+        if p.file != nil || (p.paper == .bill || p.paper == .document) && !p.text.isBlank { return nil }
         return p.added ? "The paper is not on this iPhone any more. Its words are." : "It is not on this iPhone yet. Tap Look now while you are online."
     }
     static func kind(_ f: PaperFile) -> String { f.kind == PaperFile.pdf ? "PDF" : f.kind == PaperFile.pass ? "Pass" : "Picture" }
@@ -247,4 +248,46 @@ private struct PdfPages: UIViewRepresentable {
         return v
     }
     func updateUIView(_ v: PDFView, context: Context) {}
+}
+
+// MARK: From Library
+
+/// **Add to a folder** for one of the app's own documents, attached files or pictures: each open folder, and **New folder**, which starts one with
+/// it in. A copy goes in, so taking it out of the folder leaves it here.
+private struct AddingToFolder: ViewModifier {
+    @Binding var thing: Filed?
+    /// Closes the sheet that this stands on, once the guided start is open under it.
+    let leave: () -> Void
+    @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
+    @State private var shown = false
+    @State private var said = ""
+    static let note = "A copy stays with the folder on your iPhone. Your server reads its words like those of a mail. Taking it out of the folder leaves it here."
+    func body(content: Content) -> some View {
+        content
+            .background { Color.clear.choices($shown, "Add to a folder", note: Self.note) { thing.map(choices) ?? [] } }
+            .background { Color.clear.choices(Binding { !said.isEmpty } set: { if !$0 { said = "" } }, said) }
+            .onChange(of: thing) { if thing != nil { shown = true } }
+            .onChange(of: shown) { if !shown { thing = nil } }
+    }
+    private func choices(_ t: Filed) -> [Choice] {
+        app.store.folders.map { f in Choice(label: f.name, icon: "folder", key: f.id.uuidString) { put(t, f) } }
+            + [Choice(label: "New folder", detail: "Start one with this in it", icon: "folder.badge.plus") { start(t) }]
+    }
+    private func put(_ t: Filed, _ f: Folder) {
+        Task {
+            let no = await app.folders.bring(f, t)
+            said = no ?? "Kept in \(f.name)."
+            AccessibilityNotification.Announcement(said).post()
+        }
+    }
+    private func start(_ t: Filed) {
+        app.folders.start = FolderStart(); app.folders.carried = t
+        router.path.append(.newFolder)
+        leave()
+    }
+}
+extension View {
+    /// Asks which folder `thing` goes into while it is set. `leave` closes a sheet that stands over the page of the new folder.
+    func addsToFolder(_ thing: Binding<Filed?>, leave: @escaping () -> Void = {}) -> some View { modifier(AddingToFolder(thing: thing, leave: leave)) }
 }

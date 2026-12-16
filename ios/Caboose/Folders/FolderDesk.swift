@@ -62,6 +62,8 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
 
     /// The guided start that is open, or nil.
     var start: FolderStart?
+    /// What goes into the folder of the guided start once it is there.
+    var carried: Filed?
     /// The folder whose page opens **Add a paper** once, because the person asked for photos and files while starting it.
     var addPaper: UUID?
     /// The mailboxes that a new folder can look in.
@@ -74,18 +76,39 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
         var s = s
         s.line = "Starting"; s.fault = ""
         start = s
+        let thing = carried
         let boxes = Set(mailboxes.filter { usable($0) && !s.off.contains($0.id) }.map(\.id)), about = s.about.trimmingCharacters(in: .whitespacesAndNewlines)
         Task {
             do {
                 let w = work
                 let f = about.isEmpty || boxes.isEmpty || !starts ? w.empty(FolderWork.capital(about)) : try await w.begin(about, .init(boxes: boxes, since: since)) { [weak self] l in self?.start?.line = l }
                 if s.photos { addPaper = f.id }
+                if let thing, let no = await bring(f, thing) { notes[f.id] = no }
+                carried = nil
                 start = nil
                 made(f)
             } catch {
                 start?.line = ""; start?.fault = told(error)
             }
         }
+    }
+    /// What the page of a folder says once when it opens, such as why something could not go in while it was started.
+    var notes: [UUID: String] = [:]
+    /// Puts a copy of one of the app's own documents, attached files or pictures into `f`. A document or a file goes as its words, a picture as
+    /// itself. Gives why it could not, or nil.
+    func bring(_ f: Folder, _ thing: Filed) async -> String? {
+        do {
+            switch thing {
+            case .document(let d): try work.addWords(f.id, .document, d.name, FolderPapers.words(d.kind, d.newest?.text ?? ""))
+            case .file(let a): try work.addWords(f.id, .document, a.name, a.text?.parts.joined(separator: "\n\n") ?? "")
+            case .picture(let e):
+                guard let file = e.file, let d = try? Data(contentsOf: app.store.media.appending(path: file)) else { return "This picture is not on this iPhone any more." }
+                try await work.addPaper(f.id, .shared, [d], name: thing.name)
+            case .chat: return nil
+            }
+        } catch { return app.told(error, "The paper could not be kept.") }
+        read(f.id)
+        return nil
     }
     /// Puts the mail `id`, as a tool names it, into the folder `f`. Gives what to tell the person.
     func put(_ f: Folder, mail id: String) async -> String {

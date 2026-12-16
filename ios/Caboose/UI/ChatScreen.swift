@@ -535,6 +535,7 @@ struct PictureSheet: View {
     @State private var zoom = 1.0
     @GestureState private var pinch = 1.0
     @State private var turns = false
+    @State private var adding: Filed?
     private func turn(_ file: String) {
         guard !turns else { return }
         turns = true
@@ -565,9 +566,11 @@ struct PictureSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) }
                 if let f = entry.file { ToolbarItem { Button("Turn", systemImage: "rotate.right") { turn(f) }.tint(Ink.text) } }
+                if entry.file != nil { ToolbarItem { Button("Add to a folder", systemImage: "folder.badge.plus") { adding = .picture(entry) }.tint(Ink.text) } }
                 ToolbarItem { Button("Delete", systemImage: "trash") { removal.start(.picture(entry)); dismiss() }.tint(Ink.text) }
                 if let f = entry.file { ToolbarItem(placement: .primaryAction) { ShareLink(item: store.media.appending(path: f)).tint(Ink.text) } }
             }
+            .addsToFolder($adding) { dismiss() }
         }
     }
 }

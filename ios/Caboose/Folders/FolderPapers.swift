@@ -1,7 +1,8 @@
 import Foundation
 
 /// How a paper came into a folder. The names are those of Android, so a backup means the same on both.
-nonisolated enum FolderPaper: String, Codable, Sendable { case mail, camera, shared, bill }
+/// `document` is one of the app's own documents or files in Library, kept as its words. The raw values are those of Android, for a backup.
+nonisolated enum FolderPaper: String, Codable, Sendable { case mail, camera, shared, bill, document = "doc" }
 
 /// A paper as it lies on the phone: `name` in the folder of `FolderFiles`, what it is by its first bytes, and its bytes.
 nonisolated struct PaperFile: Codable, Equatable, Sendable {
@@ -89,6 +90,11 @@ nonisolated enum FolderPapers {
         if !text.isEmpty { p.filed = now }
         return p
     }
+
+    /// The words of a document of the app as a paper keeps them: what a person reads, without marks or tags.
+    static func words(_ kind: DocKind, _ text: String) -> String { MailText.clean(kind == .markdown ? Markdown.plain(text) : kind.words(text)) }
+    /// True when a paper with only these words is in the folder already.
+    static func has(words: String, in mails: [FolderMail]) -> Bool { mails.contains { $0.added && $0.place == .inside && $0.file == nil && $0.text == words } }
 
     /// The entries `l` of the paper `p` as they go into the folder. What its mail or another file of it said already is left out. In a paper that
     /// the person found in a drawer, a day that has passed is history and asks for nothing.

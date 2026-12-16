@@ -84,6 +84,7 @@ struct FolderPage: View {
         .sheet(item: $fixing) { e in FolderFix(entry: e, mail: state.mail(e), out: { takeOut(e, "Taken out") }) { new in if let folder { desk.word(folder) { $0.correct(folder, new) } } } }
         .sheet(item: $writes) { n in if let folder { FolderMailSheet(folder: folder, about: n) { back = Back(said: $0, undo: nil) } } }
         .safeAreaInset(edge: .bottom) { if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }) } }
+        .onAppear { if let n = desk.notes.removeValue(forKey: id) { back = Back(said: n, undo: nil) } }
         .onChange(of: folder?.turns, initial: true) { show() }
         .onChange(of: phase, initial: true) { if phase == .active { desk.look(id); Task { await ask() } } }
         .onChange(of: Moves(told: folder?.toldText, state: folder?.state, checked: folder?.checked, runs: desk.busy[id]?.runs, phase: phase), initial: true) { look() }

@@ -86,6 +86,7 @@ struct FileSheet: View {
     private enum Line { case head(String), words(String), none }
     @State private var lines: [Line] = []
     @State private var text: FileText?
+    @State private var adding: Filed?
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
@@ -109,10 +110,12 @@ struct FileSheet: View {
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) }
+                if text != nil { ToolbarItem { Button("Add to a folder", systemImage: "folder.badge.plus") { adding = .file(file) }.tint(Ink.text) } }
                 ToolbarItem { Button("Delete", systemImage: "trash") { removal.start(.file(file)); dismiss() }.tint(Ink.text) }
                 if let text { ToolbarItem(placement: .primaryAction) { ShareLink(item: text.parts.joined(separator: "\n\n"), subject: Text(file.name)).tint(Ink.text) } }
             }
         }
+        .addsToFolder($adding) { dismiss() }
         .onAppear {
             guard let t = file.text else { return }
             text = t

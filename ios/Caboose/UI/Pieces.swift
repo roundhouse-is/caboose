@@ -138,8 +138,10 @@ struct Choice: Identifiable {
     var red = false, on = false
     /// It cannot be used now, and `detail` says why.
     var dim = false
+    /// Tells apart two with the same label, such as two folders of one name.
+    var key: String?
     var act: () -> Void = {}
-    var id: String { label }
+    var id: String { key ?? label }
 }
 
 extension View {

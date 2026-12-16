@@ -84,6 +84,8 @@ struct FilesView: View {
     fileprivate var words: Attached?
     fileprivate var shared: Filed?
     fileprivate var more: Filed?
+    /// What is asked for a folder to go into.
+    fileprivate var adding: Filed?
     fileprivate var asks = false
     /// The files that are chosen for something together. Nil while nobody chooses.
     fileprivate(set) var chosen: Set<Filed>?
@@ -118,6 +120,7 @@ private struct FileSheets: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background { Color.clear.choices($desk.asks, desk.more?.name ?? "") { desk.more.map(actions) ?? [] } }
+            .addsToFolder($desk.adding)
             .background { Color.clear.sheet(item: $desk.picture, onDismiss: desk.done) { e in PictureSheet(store: app.store, entry: e, removal: router.removal) { desk.next = { router.open(.picture(e)) } } } }
             .background {
                 Color.clear.sheet(item: $desk.reader, onDismiss: desk.done) { c in
@@ -139,9 +142,12 @@ private struct FileSheets: ViewModifier {
             // An answer that changes the document goes on when the reader is closed.
             .onChange(of: desk.reader) { old, _ in if let old { old.reading = nil; router.left(old) } }
     }
+    /// A chat is no paper.
+    static func folders(_ f: Filed) -> Bool { if case .chat = f { false } else { true } }
     private func several(_ p: FileDesk.Parcel) -> some View { SystemShare(items: p.urls).ignoresSafeArea() }
     private func actions(_ f: Filed) -> [Choice] {
         [Choice(label: "Open chat", icon: "bubble.left") { router.open(f) }, Choice(label: "Share", icon: "square.and.arrow.up") { desk.shared = f }]
+            + (Self.folders(f) ? [Choice(label: "Add to a folder", detail: "A copy goes into the folder", icon: "folder.badge.plus") { desk.adding = f }] : [])
             + (desk.selects ? [Choice(label: "Select", icon: "checkmark.circle") { desk.chosen = [f] }] : []) +
         [Choice(label: "Delete", icon: "trash", red: true) { desk.more = nil; router.removal.start(f) }]
     }

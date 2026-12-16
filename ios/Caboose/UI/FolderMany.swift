@@ -366,7 +366,7 @@ struct NewFolderPage: View {
         .sheet(item: $again) { AddMailView(old: $0) }
         .onAppear { if desk.start == nil { desk.start = FolderStart() } }
         // Left before gathering, it starts from the first step next time.
-        .onDisappear { if desk.start?.line.isEmpty != false { desk.start = nil } }
+        .onDisappear { if desk.start?.line.isEmpty != false { desk.start = nil; desk.carried = nil } }
     }
 
     private func heading(_ question: String, _ note: String) -> some View {
@@ -376,6 +376,7 @@ struct NewFolderPage: View {
     private var about: some View {
         VStack(alignment: .leading, spacing: 14) {
             heading("What is it about?", "One line is enough. Caboose names the folder and looks for what belongs to it.")
+            if let b = desk.carried { Text("It starts with \u{201C}\(b.name)\u{201D} in it.").voice(.body).fixedSize(horizontal: false, vertical: true) }
             TextField("What it is about", text: Binding { s.about } set: { v in set { $0.about = v.replacing("\n", with: " "); $0.months = nil } },
                       prompt: prompt("Like: my laptop repair", "Like: a repair", type), axis: .vertical)
                 .voice(.body).lineLimit(1...3).submitLabel(.next).onSubmit { if !s.about.isBlank { set { $0.step = 2 } } }

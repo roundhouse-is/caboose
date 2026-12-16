@@ -68,6 +68,7 @@ struct DocumentSheet: View {
     @State private var parts = PartPicker()
     /// What the next change is about.
     @State private var part = ""
+    @State private var adding: Filed?
 
     private struct Page { var doc: Document?, name: String, line: String, kind: DocKind, text: String, version: Int, busy: Bool }
     private var page: Page? {
@@ -103,10 +104,12 @@ struct DocumentSheet: View {
                 .background {
                     Color.clear.choices($asks, page?.name ?? "Document") {
                         [Choice(label: "Versions", icon: "clock.arrow.circlepath") { versions = true }] + (toChat == nil ? [] : [Choice(label: "Open chat", icon: "bubble.left", act: leave)]) +
+                        (page?.doc.map { d in [Choice(label: "Add to a folder", detail: "A copy goes into the folder", icon: "folder.badge.plus") { adding = .document(d) }] } ?? []) +
                         [Choice(label: "Delete", icon: "trash", red: true) { if let d = page?.doc { removal.start(.document(d)) }; dismiss() }]
                     }
                 }
                 .background { Color.clear.choices($versions, "Versions", note: "The last \(Document.kept) are kept.", list) }
+                .addsToFolder($adding) { dismiss() }
         }
         // An earlier version that is open is the one that goes out.
         .sheet(isPresented: $shares) { if let page { DocumentShare(name: page.name, kind: page.kind, text: page.text, store: chat.store) } }

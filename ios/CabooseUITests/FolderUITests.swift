@@ -337,6 +337,53 @@ final class FolderUITests: ScreenTest {
         reach("Reminders"); shot("switch-again")
     }
 
+    // MARK: A document of the app
+
+    /// A document that an answer wrote goes into a folder from Files, as a copy of its words, and starts a new folder with it in. For a look
+    /// in the dark the simulator is set to it outside the test.
+    func testADocumentGoesIntoAFolder() throws { try documentInFolder("") }
+    func testADocumentGoesIntoAFolderInTheLargestText() throws {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        try documentInFolder("-largest")
+    }
+    private func documentInFolder(_ end: String) throws {
+        server.on("/v1/chat/completions") { r in
+            if r.body.contains("You read mails for a folder") { return .words(#"{"entries":[{"mail":"1","kind":"number","label":"case","quote":"Case KL-4471902.","value":"KL-4471902"}]}"#) }
+            if r.body.contains(#""role":"tool""#) { return .words("The notes are in a document.") }
+            return .call("document_write", ##"{"name":"Repair notes","text":"# Repair notes\n\nCase KL-4471902. The screen flickers again.\n\n- Collected on Thursday\n- Ready on 21 December"}"##)
+        }
+        open()
+        say("Write down my repair notes"); seen("The notes are in a document.")
+        back()
+        // A folder to put it in, started empty.
+        tap("New folder"); seen("Step 1 of 3")
+        tap("Take the example My laptop repair"); tap("Next"); seen("Step 2 of 3"); tap("Start empty")
+        seen("Add a paper"); back()
+        tap("Files")
+        find("More for Repair notes").tap()
+        seen("Add to a folder"); shot("doc-menu\(end)")
+        tap("Add to a folder")
+        seen("Start one with this in it"); shot("doc-folders\(end)")
+        tap("My laptop repair")
+        seen("Kept in My laptop repair."); shot("doc-kept\(end)")
+        app.buttons["Close"].firstMatch.tap()
+        find("More for Repair notes").tap(); tap("Add to a folder"); tap("My laptop repair")
+        seen("This paper is in the folder already."); app.buttons["Close"].firstMatch.tap()
+        back()
+        tap("My laptop repair")
+        seen("KL-4471902"); shot("doc-folder-top\(end)")
+        reach("From your Library, put in on")
+        seen("Repair notes"); shot("doc-in-folder\(end)")
+        find("Repair notes").tap()
+        seen("Case KL-4471902. The screen flickers again.")
+        guard end.isEmpty else { return }
+        back(); back(); tap("Files")
+        find("More for Repair notes").tap(); tap("Add to a folder"); tap("New folder")
+        seen("It starts with \u{201C}Repair notes\u{201D} in it."); shot("doc-new-folder")
+        tap("Take the example Flat deposit"); tap("Next"); tap("Start empty")
+        reach("From your Library, put in on"); shot("doc-new-folder-made")
+    }
+
     // MARK: Papers
 
     /// The offer of folders.json, as a PDF that came with the last mail, and what a model reads in it.

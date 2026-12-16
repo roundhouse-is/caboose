@@ -168,6 +168,22 @@ import UIKit
         await #expect(throws: ToolFault.self) { try await w.addPaper(f.id, .shared, [Data("hello".utf8)]) }
     }
 
+    @Test func aDocumentOfTheAppIsAPaperOfItsWordsOnce() async throws {
+        let (f, w, _, _) = try await folder()
+        let words = FolderPapers.words(.markdown, "# Repair notes\n\nThe **case** is KL-4471902.\n\n- Screen flickers")
+        #expect(words.hasPrefix("Repair notes") && words.contains("The case is KL-4471902.") && !words.contains("#") && !words.contains("**"), "its marks are gone")
+        #expect(FolderPapers.words(.web, "<html><body><p>Pick up on <b>Monday</b></p></body></html>") == "Pick up on Monday", "a web page gives its words")
+        try w.addWords(f.id, .document, "Repair notes", words)
+        #expect(throws: ToolFault.self) { try w.addWords(f.id, .document, "Repair notes 2", words + "\n") }
+        let p = try #require(f.mails.first { $0.paper == .document })
+        #expect(f.mails.count { $0.paper == .document } == 1 && p.file == nil && p.byPerson && p.subject == "Repair notes" && p.text == words)
+        #expect(PaperWords.from(p) == "From your Library, put in on \(FolderWords.day(p.at))" && PaperWords.missing(p) == nil)
+        #expect(FolderPapers.ready(p, f.mails), "its words are read like those of a mail")
+        w.decide(f, p.id, belongs: false)
+        try w.addWords(f.id, .document, "Repair notes", words)
+        #expect(f.mails.count { $0.paper == .document && $0.place == .inside } == 1, "taken out, it can come in again")
+    }
+
     @Test func theDocumentNamesTheSourceOfEachLine() async throws {
         let (f, w, _, _) = try await folder(), n = try await put(cases[0], f, w)
         var pass = FolderPapers.added(.shared, "ticket.pkpass", PaperFile(name: "t.pkpass", kind: PaperFile.pass, size: 3), now: .now)
