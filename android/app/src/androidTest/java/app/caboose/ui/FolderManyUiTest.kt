@@ -66,15 +66,37 @@ class FolderManyUiTest {
         val f = dao.insertFile(FolderFile(folderId = id, mailId = inside.first { it.uid == 2L }.id, name = "40417.jpg", mime = "image/jpeg", size = bytes.size.toLong()))
         File(dir, "$f.jpg").writeBytes(bytes)
         listOf(2L, 4L, 6L, 8L, 10L, 12L).forEach { u -> val m = inside.first { it.uid == u }; dao.insertMail(FolderPapers.twin(m, "40417.jpg", f, now)) }
-        val pdf = dao.insertFile(FolderFile(folderId = id, mailId = inside.first { it.uid == 3L }.id, name = "Repair quote KL-4471902.pdf", mime = FolderFile.PDF, size = 88_211))
-        File(dir, "$pdf.pdf").writeBytes("%PDF-1.4\n".toByteArray())
+        val quote = letter(1, "KESTREL LAPTOPS", "Repair quote KL-4471902")
+        val pdf = dao.insertFile(FolderFile(folderId = id, mailId = inside.first { it.uid == 3L }.id, name = "Repair quote KL-4471902.pdf", mime = FolderFile.PDF, size = quote.size.toLong()))
+        File(dir, "$pdf.pdf").writeBytes(quote)
         dao.insertMail(FolderPapers.twin(inside.first { it.uid == 3L }, "Repair quote KL-4471902.pdf", pdf, now))
+        // Two pages from the camera.
+        val pages = letter(2, "HARBOUR INSURANCE", "Claim HX-20417")
+        val scan = dao.insertMail(FolderPapers.added(id, FolderMail.CAMERA, "Scan of 14 Dec 2026", now))
+        val sf = dao.insertFile(FolderFile(folderId = id, mailId = scan, name = "Scan of 14 Dec 2026", mime = FolderFile.PDF, size = pages.size.toLong()))
+        File(dir, "$sf.pdf").writeBytes(pages); dao.setPaper(scan, sf)
         val first = inside.first { it.uid == 1L }
         dao.insertEntries(listOf(
             FolderEntry(folderId = id, kind = "number", label = "case", value = "KL-4471902", quote = "We opened repair case KL-4471902 for your laptop, serial number 8HX20417.", sourceId = first.id, at = first.at),
             FolderEntry(folderId = id, kind = "number", label = "serial", value = "8HX20417", quote = "We opened repair case KL-4471902 for your laptop, serial number 8HX20417.", sourceId = first.id, at = first.at),
             FolderEntry(folderId = id, kind = "step", who = "them", words = "Kestrel Laptops collects the laptop", quote = "we can collect the laptop on Thursday between 8 and 12.", sourceId = inside.first { it.uid == 11L }.id, at = day(11)),
             FolderEntry(folderId = id, kind = "event", words = "The repair case was opened", quote = "We opened repair case KL-4471902 for your laptop, serial number 8HX20417.", sourceId = first.id, at = first.at)))
+    }
+
+    /** An invented letter of [n] pages with its letterhead on top. */
+    private fun letter(n: Int, from: String, about: String): ByteArray {
+        val d = android.graphics.pdf.PdfDocument()
+        try {
+            for (i in 1..n) {
+                val p = d.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, i).create())
+                val ink = android.graphics.Paint().apply { color = Color.rgb(40, 60, 100); textSize = 22f; isFakeBoldText = true }
+                p.canvas.drawRect(40f, 40f, 90f, 90f, ink); p.canvas.drawText(from, 110f, 74f, ink)
+                ink.apply { color = Color.BLACK; textSize = 14f; isFakeBoldText = false }
+                listOf(about, "Mara Example", "3 Quay Lane", "", "Page $i of $n").forEachIndexed { k, l -> p.canvas.drawText(l, 40f, 140f + k * 22, ink) }
+                d.finishPage(p)
+            }
+            return java.io.ByteArrayOutputStream().also { d.writeTo(it) }.toByteArray()
+        } finally { d.close() }
     }
 
     @After fun clean(): Unit = runBlocking<Unit> { dao.clear(); FolderDesk.start.value = null; MailHub.accounts(ctx).all.forEach { MailHub.accounts(ctx).remove(it.id) } }
@@ -97,7 +119,11 @@ class FolderManyUiTest {
         page.onNodeWithText("WHERE IT STANDS").assertExists()
         page.onNodeWithText("Case number KL-4471902", substring = true).assertExists()
         shot("after-$tag-1-top")
-        page.onNodeWithText("Add a paper").performScrollTo(); shot("after-$tag-2-papers")
+        page.onNodeWithText("Add a paper").performScrollTo()
+        // The pages are known once the first page is drawn, away from the main thread.
+        page.waitUntil(5_000) { page.onAllNodesWithText("Scan, 2 pages").fetchSemanticsNodes().isNotEmpty() }
+        page.onNodeWithText(", 1 page, ", substring = true).assertExists()
+        shot("after-$tag-2-papers")
         page.onNodeWithText("Picture you sent").assertExists()
         page.onNodeWithText("In 6 mails", substring = true).assertExists()
         page.onNodeWithText("Show all 19").performScrollTo(); shot("after-$tag-3-mails")

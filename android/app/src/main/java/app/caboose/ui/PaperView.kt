@@ -61,6 +61,14 @@ internal object PaperLook {
     fun bar(file: Boolean, words: Boolean) = listOfNotNull(WORDS.takeIf { words }, SHARE.takeIf { file })
     /** The menu at the top. [open] is false for a closed folder, which keeps what it holds. */
     fun menu(file: Boolean, words: Boolean, open: Boolean) = listOfNotNull(WORDS.takeIf { words }, OUT.takeIf { open }, SHARE.takeIf { file })
+
+    const val SCAN = "Scan"
+    /**
+     * The line under the title: "Scan, 2 pages" or "PDF, 1 page, 180 KB". [name] leads in place of the kind when the title is not the name.
+     * [pages] is null until the first page was drawn. The size of a scan says nothing, since the phone made it, so it shows only until the pages are known.
+     */
+    fun detail(name: String?, kind: String, pages: Int?, size: String) =
+        listOfNotNull(name ?: kind, pages?.let { if (it == 1) "1 page" else "$it pages" }, size.takeIf { kind != SCAN || pages == null }).joinToString(", ")
 }
 
 /**
@@ -68,11 +76,14 @@ internal object PaperLook {
  * be tapped: the line of a photo would leave it without an edge on the light ground. [size] is in dp.
  */
 @Composable
-internal fun PaperMark(f: FolderFile?, size: PaperLook.Size = PaperLook.size(LocalConfiguration.current.fontScale)) {
+internal fun PaperMark(f: FolderFile?, size: PaperLook.Size = PaperLook.size(LocalConfiguration.current.fontScale), onPages: (Int) -> Unit = {}) {
     val ctx = LocalContext.current; val mark = PaperMarkFiles.mark(f?.mime)
     val w = size.w.dp; val h = size.h.dp
     val px = with(LocalDensity.current) { w.roundToPx() to h.roundToPx() }
-    val pic by produceState<Bitmap?>(null, f?.id, px) { value = if (f == null) null else withContext(Dispatchers.IO) { PaperMarkFiles.get(ctx, f, mark, px.first, px.second) } }
+    val pic by produceState<Bitmap?>(null, f?.id, px) {
+        val made = if (f == null) null else withContext(Dispatchers.IO) { PaperMarkFiles.get(ctx, f, mark, px.first, px.second) }
+        made?.pages?.let(onPages); value = made?.picture
+    }
     val shape = RoundedCornerShape(8.dp)
     val edge = if (mark == Mark.PAGE && pic != null && !C.dark) C.edge else C.line
     Box(Modifier.size(w, h).clip(shape).background(if (pic != null && mark == Mark.PAGE) Color.White else C.bg).border(1.dp, edge, shape).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {

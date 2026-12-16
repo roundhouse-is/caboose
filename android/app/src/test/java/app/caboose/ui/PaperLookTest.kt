@@ -34,6 +34,10 @@ class PaperLookTest {
         assertEquals(c.s("case"), c.l("menu").map { it.jsonPrimitive.content }, PaperLook.menu(c.b("file"), c.b("words"), c.b("open")))
     }
 
+    @Test fun theRowSaysThePagesOnceTheFirstIsDrawn() = cases("details").forEach { c ->
+        assertEquals(c.s("case"), c.s("detail"), PaperLook.detail(c["name"]?.jsonPrimitive?.content, c.s("kind"), c["pages"]?.jsonPrimitive?.int, c.s("size")))
+    }
+
     @Test fun thePictureStandsBesideTheWordsAndGrowsWithThem() {
         assertEquals(PaperLook.Size(64f, 64f, false), PaperLook.size(1f))
         assertEquals(PaperLook.Size(64f, 64f, false), PaperLook.size(0.85f))

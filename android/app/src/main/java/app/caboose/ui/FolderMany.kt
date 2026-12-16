@@ -62,14 +62,17 @@ internal object ManyWords {
     fun opening(m: FolderMail, earlier: List<FolderMail>): String = MailBody.split(m.text, earlier.map { it.text }).own.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith(">") }.take(4).joinToString(" ").take(200)
     /** What leads a paper: its name when it says something, else its kind and where it is from. */
     fun title(g: FolderPapers.Group): String {
-        val p = g.first; val k = g.file?.let(::kind) ?: "Paper"
+        val p = g.first; val k = g.file?.let { kind(g, it) } ?: "Paper"
         return if (FolderPapers.named(p.subject) || p.paper != FolderMail.ATTACHED) p.subject.ifBlank { k } else if (p.own) "$k you sent" else "$k from ${FolderWords.from(p)}"
     }
-    /** The name, kind and size, when the title is not the name. */
-    fun detail(g: FolderPapers.Group): String {
+    /** A PDF that the camera made is a scan. */
+    private fun kind(g: FolderPapers.Group, f: FolderFile) = if (g.first.paper == FolderMail.CAMERA && f.mime == FolderFile.PDF) PaperLook.SCAN else kind(f)
+    /** The name when the title is not the name, else the kind, then the pages once they are known, and the size. */
+    fun detail(g: FolderPapers.Group, pages: Int? = null): String {
         val f = g.file; val name = g.first.subject
         val shown = name.isNotBlank() && title(g) != name
-        return listOfNotNull(name.takeIf { shown }, f?.let { if (shown) MailFiles.size(it.size) else "${kind(it)}, ${MailFiles.size(it.size)}" }).joinToString(", ")
+        if (f == null) return if (shown) name else ""
+        return PaperLook.detail(name.takeIf { shown }, kind(g, f), pages, MailFiles.size(f.size))
     }
     /** Up to two sure numbers to quote, the case first. They stand in the summary and nowhere else on the page. */
     fun key(numbers: List<FolderEntry>): List<FolderEntry> = numbers.filter { it.sure && it.kind == "number" }.sortedBy { if (it.label in setOf("case", "order", "booking")) 0 else 1 }.take(2)
@@ -135,18 +138,20 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
                 g.words?.let { w -> add(MsgAction("What it says", note = "The words that were read in it") { acts.words(w) }) }
                 if (acts.open) add(MsgAction("Not this", note = if (g.mails <= 1) "Takes out the paper and what it says" else "Takes out this paper from ${g.mails} mails") { g.rows.forEach(acts.out) })
             }
+            // Known once the first page is drawn, and kept with its picture.
+            var pages by remember(f?.id) { mutableStateOf<Int?>(null) }
             WithMenu(menu, "More for the paper ${ManyWords.title(g)}") { row ->
                 val able = f != null || g.words != null
                 val lines: @Composable (Modifier) -> Unit = { m -> Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(ManyWords.title(g), style = T.bold, color = C.text)
-                    ManyWords.detail(g).takeIf { it.isNotEmpty() }?.let { Text(it, style = T.small, color = C.text2) }
+                    ManyWords.detail(g, pages).takeIf { it.isNotEmpty() }?.let { Text(it, style = T.small, color = C.text2) }
                     Text(ManyWords.from(g), style = T.small, color = C.text2)
                     gone?.let { Text(it, style = T.small, color = C.amberText) }
                 } }
                 val m = (if (able) row.opens("open this paper") { viewing = g.latest.id } else row.line()).semantics(mergeDescendants = true) {}
                 // At the largest text sizes the picture goes above the words, which need the whole line.
-                if (size.above) Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) { PaperMark(f, size); lines(Modifier.fillMaxWidth()) }
-                else Row(m, horizontalArrangement = Arrangement.spacedBy(12.dp)) { PaperMark(f, size); lines(Modifier.weight(1f)) }
+                if (size.above) Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) { PaperMark(f, size) { pages = it }; lines(Modifier.fillMaxWidth()) }
+                else Row(m, horizontalArrangement = Arrangement.spacedBy(12.dp)) { PaperMark(f, size) { pages = it }; lines(Modifier.weight(1f)) }
             }
         }
         if (missing > 0) { if (groups.isNotEmpty()) Rule(); Text(if (missing == 1) "The papers of 1 mail are not on this phone yet. Tap Look now while you are online." else "The papers of $missing mails are not on this phone yet. Tap Look now while you are online.", style = T.body, color = C.text, modifier = Modifier.padding(14.dp)) }

@@ -20,16 +20,25 @@ object PaperMarkFiles {
     private fun dir(ctx: Context) = File(ctx.cacheDir, DIR)
     // The size and kind are in the name too: a row id can come back for another file once the first is deleted.
     private fun file(ctx: Context, f: FolderFile, w: Int, h: Int) = File(dir(ctx), "${f.id}-${f.size}-${f.mime.substringAfter('/')}-${w}x$h.png")
+    // The number of pages is kept beside the pictures of all sizes, so that a row can say it without opening the PDF again.
+    private fun pages(ctx: Context, f: FolderFile) = File(dir(ctx), "${f.id}-${f.size}-${f.mime.substringAfter('/')}.pages")
+
+    /** The picture of a paper, and how many pages it has when it is a PDF. */
+    class Made(val picture: Bitmap, val pages: Int?)
 
     /** The picture of [f], [w] by [h] pixels, or null for a kind without one, a file that is not here, or one that cannot be read. Call it away from the main thread. */
-    fun get(ctx: Context, f: FolderFile, mark: Mark, w: Int, h: Int): Bitmap? {
+    fun get(ctx: Context, f: FolderFile, mark: Mark, w: Int, h: Int): Made? {
         if (mark == Mark.ICON || w <= 0 || h <= 0) return null
-        val kept = file(ctx, f, w, h)
-        if (kept.isFile) BitmapFactory.decodeFile(kept.path)?.let { return it }
+        val kept = file(ctx, f, w, h); val count = pages(ctx, f)
+        val known = if (mark == Mark.PAGE) runCatching { count.readText().trim().toInt() }.getOrNull() else null
+        if (kept.isFile && (mark == Mark.PICTURE || known != null)) BitmapFactory.decodeFile(kept.path)?.let { return Made(it, known) }
         val from = FolderFiles.file(ctx, f); if (!from.isFile) return null
-        val b = runCatching { if (mark == Mark.PICTURE) picture(ctx, from, w, h) else page(from, w, h) }.getOrNull() ?: return null
-        runCatching { dir(ctx).mkdirs(); kept.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }.onFailure { kept.delete() }
-        return b
+        val made = runCatching { if (mark == Mark.PICTURE) Made(picture(ctx, from, w, h), null) else page(from, w, h) }.getOrNull() ?: return null
+        runCatching {
+            dir(ctx).mkdirs(); kept.outputStream().use { made.picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            made.pages?.let { count.writeText("$it") }
+        }.onFailure { kept.delete(); count.delete() }
+        return made
     }
 
     /** The middle of the photo, as large as fits. */
@@ -41,13 +50,13 @@ object PaperMarkFiles {
     }
 
     /** The top of page 1 at the full width, where a letter has its letterhead and heading. A page that is lower than the mark gets white below. */
-    private fun page(from: File, w: Int, h: Int): Bitmap = DocScan.opened(from) { r ->
+    private fun page(from: File, w: Int, h: Int): Made = DocScan.opened(from) { r ->
         r.openPage(0).use { p ->
-            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
+            Made(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
                 b.eraseColor(Color.WHITE)
                 val s = w.toFloat() / p.width.coerceAtLeast(1)
                 p.render(b, null, Matrix().apply { setScale(s, s) }, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-            }
+            }, r.pageCount)
         }
     }
 

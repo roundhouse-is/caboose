@@ -56,6 +56,14 @@
    "previous": false
   }
  ],
+ "details": [
+  { "case": "An invoice from a mail, its first page drawn", "kind": "PDF", "pages": 1, "size": "180 KB", "detail": "PDF, 1 page, 180 KB" },
+  { "case": "A scan of a letter, two pages from the camera", "kind": "Scan", "pages": 2, "size": "312 KB", "detail": "Scan, 2 pages" },
+  { "case": "A scan before its first page was drawn", "kind": "Scan", "size": "312 KB", "detail": "Scan, 312 KB" },
+  { "case": "A PDF that cannot be read keeps its size alone", "kind": "PDF", "size": "133 KB", "detail": "PDF, 133 KB" },
+  { "case": "A named statement, the name in place of the kind", "name": "Statement March.pdf", "kind": "PDF", "pages": 3, "size": "96 KB", "detail": "Statement March.pdf, 3 pages, 96 KB" },
+  { "case": "A photo has no pages", "kind": "Picture", "size": "2.1 MB", "detail": "Picture, 2.1 MB" }
+ ],
  "actions": [
   { "case": "A PDF with words in an open folder", "file": true, "words": true, "open": true, "bar": ["What it says", "Share"], "menu": ["What it says", "Not this", "Share"] },
   { "case": "A photo without words", "file": true, "words": false, "open": true, "bar": ["Share"], "menu": ["Not this", "Share"] },
