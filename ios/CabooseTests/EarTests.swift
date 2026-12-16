@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Synchronization
 import Testing
 import UIKit
 @testable import Caboose
@@ -104,12 +105,16 @@ import UIKit
     // MARK: The download and the model
 
     private nonisolated final class Fake: EarEngine, @unchecked Sendable {
-        nonisolated(unsafe) static var made = 0, gone = 0
+        /// How many were made and how many are gone. They go on the queues of their runs, two of them at the same time.
+        private static let counts = Mutex((made: 0, gone: 0))
+        static var made: Int { counts.withLock { $0.made } }
+        static var gone: Int { counts.withLock { $0.gone } }
+        static func reset() { counts.withLock { $0 = (0, 0) } }
         /// The second one hangs until this is signalled, as C code that is stuck.
         static let free = DispatchSemaphore(value: 0)
         let hangs: Bool
-        init() { Self.made += 1; hangs = Self.made == 2 }
-        deinit { Self.gone += 1; changed() }
+        init() { hangs = Self.counts.withLock { $0.made += 1; return $0.made == 2 } }
+        deinit { Self.counts.withLock { $0.gone += 1 }; changed() }
         func hear(_ pcm: [Int16]) -> String { if hangs { Self.free.wait() }; return "\(pcm.count) samples" }
     }
     private func ear(_ s: StandIn, _ dir: URL = .temporaryDirectory.appending(path: UUID().uuidString), _ defaults: UserDefaults, start: @escaping @Sendable (URL) throws -> any EarEngine = { _ in Fake() }) -> PhoneEar {
@@ -129,7 +134,7 @@ import UIKit
     }
 
     @Test func theDownloadGoesOnWhereItStoppedAndAHangDoesNotStay() async throws {
-        Fake.made = 0; Fake.gone = 0
+        Fake.reset()
         let s = try StandIn(), dir = URL.temporaryDirectory.appending(path: UUID().uuidString), d = UserDefaults(suiteName: UUID().uuidString)!
         serve(s)
         s.on("/m/two") { _ in .json(503, "") }
