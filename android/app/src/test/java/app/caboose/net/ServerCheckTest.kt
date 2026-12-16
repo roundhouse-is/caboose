@@ -105,8 +105,9 @@ class ServerCheckTest {
     @Test fun oneSilentServerHoldsNobodyUp() = runBlocking {
         val scope = CoroutineScope(Dispatchers.Default); val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
         val w = ServerWatch(scope, two()) { asked += it.id; if (it.id == "b") awaitCancellation() else Checked.Listed(parseList(full)!!) }
-        w.start(); until("home answers") { GatewayLink.of("first") == Link.Ok }
-        assertEquals(Link.Checking, GatewayLink.of("b")); assertFalse("a server with no job is not contacted", "idle" in asked)
+        // Studio is marked as checked only after the check of Home has started, so Home can answer before that.
+        w.start(); until("home answers while studio is still checked") { GatewayLink.of("first") == Link.Ok && GatewayLink.of("b") == Link.Checking }
+        assertFalse("a server with no job is not contacted", "idle" in asked)
         scope.cancel()
     }
     @Test fun aLostServerIsMarkedAloneAndLookedForAgain() = runBlocking {
