@@ -52,6 +52,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 | `CABOOSE_CAMERA` | Pictures on the Mac with `:` between them, which stand in for the camera that a simulator does not have. In a chat each is a page, and Live sees the first |
 | `CABOOSE_EAR_URL` | Load `words.txt` from this address in place of the speech model. The iPhone then hears its words each time |
 | `CABOOSE_ASK` | Asks this in a new chat once the app is connected, as the Shortcut does |
+| `CABOOSE_TEST_HOST` | Start as the app that holds the unit tests: no setting is read and no work is started. The test action of the `Caboose` scheme sets it |
 
 ```sh
 SIMCTL_CHILD_CABOOSE_SERVER_URL="$SERVER_URL" SIMCTL_CHILD_CABOOSE_SERVER_KEY="$SERVER_KEY" xcrun simctl launch booted is.roundhouse.caboose

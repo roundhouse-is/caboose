@@ -218,7 +218,25 @@ extension ChatModel: Hashable {
     }
 }
 
-@main struct CabooseApp: App {
+@main enum Launch {
+    static func main() {
+        #if DEBUG
+        if Debug.hostsTests { return TestHost.main() }
+        #endif
+        CabooseApp.main()
+    }
+}
+
+#if DEBUG
+/// The app around the unit tests. It reads no setting and starts no work, so that it calls no server that was set up before while they run.
+private struct TestHost: App {
+    /// The tests plan background work too.
+    init() { CabooseApp.wakes() }
+    var body: some Scene { WindowGroup { Color.clear } }
+}
+#endif
+
+struct CabooseApp: App {
     @State private var app: AppModel
     @State private var router: Router
     @State private var meanings: MeaningWatch
@@ -244,12 +262,16 @@ extension ChatModel: Hashable {
         let router = Router(app)
         router.takeWishes()
         _router = State(initialValue: router)
-        RunWake.register { Router.timetable }
-        RunWake.take([BackupPhone.weekly]) { Router.backups }
-        RunWake.take([MemSync.wake]) { Router.mem }
+        Self.wakes()
         app.backups.plan()
         app.folders.watch()
         _meanings = State(initialValue: MeaningWatch(app))
+    }
+    /// What iOS may start the app for. It takes them at launch only, and a plan for one that was not taken ends the app.
+    static func wakes() {
+        RunWake.register { Router.timetable }
+        RunWake.take([BackupPhone.weekly]) { Router.backups }
+        RunWake.take([MemSync.wake]) { Router.mem }
     }
 
     var body: some Scene {

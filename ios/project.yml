@@ -169,3 +169,6 @@ schemes:
       targets: { Caboose: all }
     test:
       targets: [CabooseTests, CabooseUITests]
+      # Reaches the app that holds the unit tests, and not the one that the screen tests start.
+      environmentVariables:
+        CABOOSE_TEST_HOST: "1"

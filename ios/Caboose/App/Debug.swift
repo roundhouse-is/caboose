@@ -9,6 +9,8 @@ import UserNotifications
 enum Debug {
     private nonisolated static let env = ProcessInfo.processInfo.environment
     static var fresh: Bool { env["CABOOSE_FRESH"] != nil }
+    /// The test scheme sets it for the app that holds the unit tests.
+    static var hostsTests: Bool { env["CABOOSE_TEST_HOST"] != nil }
     static var undo: Double? { env["CABOOSE_UNDO_SECONDS"].flatMap(Double.init) }
     static var notice: Double? { env["CABOOSE_NOTICE_SECONDS"].flatMap(Double.init) }
 
