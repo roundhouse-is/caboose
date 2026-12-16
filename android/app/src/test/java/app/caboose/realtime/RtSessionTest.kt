@@ -145,12 +145,14 @@ class RtSessionTest {
         val host = Host(); val sink = Sink(heard = 40)
         val job = async(Dispatchers.IO) { session(s, host, sink).run() }
         val turn = withContext(Dispatchers.IO) { host.saved.poll(10, TimeUnit.SECONDS) }
+        // Counted before the end: the session stops the sound again as it ends, on its own thread.
+        val stops = sink.stopped
         job.cancel()
         val cut = s.got.first { it["type"]!!.jsonPrimitive.content == "conversation.item.truncate" }
         assertEquals("i1", cut["item_id"]!!.jsonPrimitive.content)
         assertEquals(40L, cut["audio_end_ms"]!!.jsonPrimitive.long)
         assertTrue(s.types().indexOf("response.cancel") > s.types().indexOf("conversation.item.truncate"))
-        assertEquals(1, sink.stopped)
+        assertEquals(1, stops)
         assertTrue(turn!!.cut)
     }
 
@@ -173,10 +175,11 @@ class RtSessionTest {
         withTimeout(10_000) { sink.first.await() }
         session.interrupt()
         val turn = withContext(Dispatchers.IO) { host.saved.poll(10, TimeUnit.SECONDS) }
+        val stops = sink.stopped
         job.cancel()
         assertEquals(40L, s.got.first { it["type"]!!.jsonPrimitive.content == "conversation.item.truncate" }["audio_end_ms"]!!.jsonPrimitive.long)
         assertTrue("response.cancel" in s.types())
-        assertEquals(1, sink.stopped)
+        assertEquals(1, stops)
         assertTrue(turn!!.cut)
     }
 
