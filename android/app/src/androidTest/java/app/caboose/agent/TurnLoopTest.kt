@@ -8,13 +8,13 @@ import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.JobPick
 import app.caboose.data.Prefs
+import app.caboose.data.SavedSteps
 import app.caboose.data.Settings
 import app.caboose.mail.MailAccount
 import app.caboose.mail.MailHub
 import app.caboose.net.parseModels
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -109,7 +109,7 @@ class TurnLoopTest {
             }
         }
         val t = Turn(events.toList(), text.toString())
-        dao.insert(Message(conversationId = chat, role = "assistant", content = t.text, createdAt = System.currentTimeMillis(), toolJson = Json.encodeToString(t.steps)))
+        dao.insert(Message(conversationId = chat, role = "assistant", content = t.text, createdAt = System.currentTimeMillis(), toolJson = SavedSteps.encode(t.steps)))
         return t
     }
 
