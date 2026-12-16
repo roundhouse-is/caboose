@@ -58,8 +58,11 @@ object MailText {
         }
     }
 
-    /** [attrs] are facts the app computed (unread, rule result), never mail text. [extra] goes after the body and is cleaned like it. [account] is the mailbox the message is in, when there is more than one. */
-    fun wrap(v: MailView, body: String = v.body, suspicious: Boolean = false, extra: String = "", attrs: Map<String, String> = emptyMap(), account: String = ""): String = buildString {
+    /**
+     * [attrs] are facts the app computed (unread, rule result), never mail text. [extra] goes after the body and is cleaned like it. [account] is
+     * the mailbox the message is in, when there is more than one. [files] are the names of the files that came with it.
+     */
+    fun wrap(v: MailView, body: String = v.body, suspicious: Boolean = false, extra: String = "", attrs: Map<String, String> = emptyMap(), account: String = "", files: List<String> = emptyList()): String = buildString {
         append("<email_data id=\"").append(v.id.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(40)).append("\" trust=\"untrusted\"")
         attrs.forEach { (k, x) -> append(' ').append(k.filter { it.isLetterOrDigit() || it == '_' }).append("=\"").append(x.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(20)).append('"') }
         if (account.isNotEmpty()) append(" account=\"").append(account.filter { it.isLetterOrDigit() || it in "@._%+-" }.take(120)).append('"')
@@ -68,6 +71,7 @@ object MailText {
         append("from: ").append(header(v.from)).append('\n')
         append("subject: ").append(header(v.subject)).append('\n')
         append("date: ").append(header(v.date)).append('\n')
+        if (files.isNotEmpty()) append("files: ").append(files.joinToString(", ") { header(it) }.take(1_000)).append('\n')
         append("---\n").append(escape(body))
         if (extra.isNotBlank()) append('\n').append(escape(clean(extra)))
         append("\n</email_data>")

@@ -173,7 +173,7 @@ The model reads the mails and returns entries: event, deadline, appointment, ste
 - A number is there sign by sign, and not as part of a longer one. An amount has the same value.
 - The words hold no number that the sentence lacks.
 
-What fails is kept with the mark **Compare**. An entry from a line that talks to an assistant is dropped. `FolderState.settle` marks as **New. Check it** what a stranger may have asked for: a payment, a new phone number, account or address, and a step whose mail links to a site not seen before. An entry that is doubtful makes nothing known, replaces nothing and is not the next step. A step whose last day had passed when a newer mail came is over. When only steps marked **New. Check it** are left, the page says to look at them and does not repeat what they ask.
+What fails is kept with the mark **Compare**, but a step whose sentence is not in its mail at all is not kept: there is nothing to hold it against, and it could never become the next step. A step whose sentence is there and whose day or number differs keeps **Compare**, since its mail opens at that sentence. No model decides this: a second one would read the same text and add no fact. An entry from a line that talks to an assistant is dropped. `FolderState.settle` marks as **New. Check it** what a stranger may have asked for: a payment, a new phone number, account or address, and a step whose mail links to a site not seen before. An entry that is doubtful makes nothing known, replaces nothing and is not the next step. A step whose last day had passed when a newer mail came is over. When only steps marked **New. Check it** are left, the page says to look at them and does not repeat what they ask.
 
 An entry keeps the id of the one that took its place. Order comes from the date of the mail alone, so reading in another order gives the same folder. Each entry has a kind and a source, and the source need not be a mail. The card of a [letter](letters.md#next-steps) adds entries with the source `letter`. They have no mail to open, so a tap shows where they can be put right.
 
@@ -185,7 +185,8 @@ An entry has `fix`: `mine` when the person wrote what it holds, `gone` when they
 
 | A later mail | What happens |
 |---|---|
-| Repeats a number or name that was corrected or taken out | Nothing is shown |
+| Repeats a number or name that was corrected or taken out | Nothing is shown, whatever it calls it. A number or name that is known for sure is no doubt where it comes again |
+| Asks for a step that the person said is done, in the same words | It stays done |
 | Names the day the person wrote | Agrees, and theirs stays |
 | Names another day, gives the person another task, or repeats what they took out | The entry is marked `asks`. It counts for nothing until **Take theirs** |
 | Says what the others do next | Takes the place of the step, since it speaks against nothing |
@@ -304,6 +305,10 @@ The offer on the page comes once for the app, not once for each folder, and only
 ## Requests
 
 All go out without tools and say that mails are data. Mails of two senders never share a request for entries, so one sender cannot write about the mails of another. They may share the sorting, which is only a proposal to the rules above. A request takes what the window of the model allows, and a long mail is cut in up to six pieces of at most 8,000 characters. Ten mails at a window of 8,192 tokens took four requests in the unit test: two to sort, one to read, one for the sentences.
+
+A mail goes in with a line `files:` that names the files that came with it, from the mail fetched again or from its papers. A paper of a mail goes in marked `file="attached"`, from the one who sent it and under its own name, so that neither reads as something still to send.
+
+After the mails, at the end of the request, stands what the folder knows: the numbers and people that hold, what the person corrected, took out or did, one JSON line each in the order of the entries. So the model gives a known number its known label, and the system prompt stays the same for every folder and every request ([context engine](context-engine.md)). It is made once for each reading. What the model makes of it is held by the rules above all the same.
 
 A request that failed leaves its mails unread. The page says so and offers to try again, and the rest is kept.
 

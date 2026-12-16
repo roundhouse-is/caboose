@@ -18,6 +18,8 @@ struct FolderFix: View {
             source
             if !named, entry.kind != .plan { field(entry.kind == .step ? "What to do" : "What it is", "Words", $new.words) }
             if entry.kind == .number { ChoiceRow("Kind", FolderWords.kinds + [("other", "Other")], kind) { new.label = $0 }.frame(minHeight: 48) }
+            // Of another kind the number is shown by its name, which the person may know better, such as the complaint ID.
+            if entry.kind == .number, kind == "other" { field("Name", "Like: Claim number", $new.words) }
             if named || entry.kind == .money { amount }
             if entry.kind == .step { turn; lastDay }
             if dated { day }

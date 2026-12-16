@@ -195,7 +195,7 @@ When no answer came, your server writes a short mail from what is in the folder,
 
 Open the menu beside an entry and tap **Not right**. Write what is right and tap **Save**, or tap **Take it out**. **Undo** is there for a few seconds after something was taken out.
 
-Your word stands, whatever a later mail says. A number you took out does not come back. When a later mail names another day, or says again what you took out, the folder asks under **You decide**: **Keep mine** or **Take theirs**.
+Your word stands, whatever a later mail says. A number you took out does not come back, and one you corrected stays as you wrote it, also when later mails call it something else. A number of the kind **Other** has a **Name** you can write, such as "Complaint ID". A step you marked **Done** stays done when a later mail asks for it again in the same words. When a later mail names another day, or says again what you took out, the folder asks under **You decide**: **Keep mine** or **Take theirs**.
 
 A mail you took out with **Not this** does not come back either. When no other mail of its thread is in the folder, later replies in that thread stay out too.
 

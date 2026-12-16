@@ -49,10 +49,8 @@ object FolderFiles {
      */
     fun paper(f: MailFile): Boolean {
         val end = f.name.substringAfterLast('.', "").lowercase()
-        return f.bytes > 0 && (end == "pdf" || f.mime.equals(FolderFile.PDF, true) || end == "pkpass" || f.mime.equals(FolderFile.PASS, true) || (!f.inline || f.bytes >= PHOTO) && (f.mime.startsWith("image/", true) || end in setOf("png", "jpg", "jpeg", "webp")))
+        return f.bytes > 0 && (end == "pdf" || f.mime.equals(FolderFile.PDF, true) || end == "pkpass" || f.mime.equals(FolderFile.PASS, true) || (!f.inline || f.bytes >= FolderPapers.PHOTO) && (f.mime.startsWith("image/", true) || end in setOf("png", "jpg", "jpeg", "webp")))
     }
-    /** A picture inside a mail from this size on is a photo that someone pasted, not a logo. */
-    private const val PHOTO = 100L * 1024
     fun wanted(f: MailFile): Boolean = f.bytes <= MAX && paper(f)
 
     /** What [f] is, or null for what is not kept. */

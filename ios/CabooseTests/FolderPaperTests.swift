@@ -12,7 +12,7 @@ import UIKit
     /// What a model is shown of the paper `c`: the name, and the day of its mail or of the day it was put in.
     private func shown(_ c: JSON) throws -> JSON {
         let part = t.s(c, "part"), mail = part.isEmpty ? nil : try t.named(part)
-        return .object((c.fields ?? []) + [.init("subject", .string(mail == nil ? t.s(c, "name") : "Attachment \(t.s(c, "name"))")), .init("date", .string(mail.map { t.s($0, "date") } ?? t.s(c, "at")))])
+        return .object((c.fields ?? []) + [.init("subject", .string(t.s(c, "name"))), .init("date", .string(mail.map { t.s($0, "date") } ?? t.s(c, "at")))])
     }
     /// A folder of the claim that was kept and read.
     private func folder() async throws -> (Folder, FolderWork, FolderTests.Model, Store) {

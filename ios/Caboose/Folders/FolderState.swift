@@ -88,6 +88,12 @@ nonisolated struct FolderState: Sendable {
         func about(_ d: FolderEntry, _ s: FolderEntry) -> Bool { s.kind == .step && Self.same(s, done: d) && (s.id == e.id || last(s) == e.id && Self.alike(s, e)) }
         return now.filter { d in d.posted && d.label == FolderEntry.done && d.at >= from && newest.contains { about(d, $0) } }.map(\.at).min()
     }
+    /// When the person said that they did the step `e`, which a later mail asks for again. The model is told what was done, and a step that has to
+    /// be done once more gets words that say so, so the same words are the same step.
+    private func redone(_ e: FolderEntry) -> Date? {
+        guard e.yours else { return nil }
+        return now.filter { $0.said && $0.label == FolderEntry.done && $0.at < e.at && Self.plain($0.words) == Self.plain(Self.did(e.words)) }.map(\.at).min()
+    }
     /// The entry that holds in the place of `e`.
     private func last(_ e: FolderEntry) -> Int {
         var x = e, seen: Set<Int> = []
@@ -106,7 +112,7 @@ nonisolated struct FolderState: Sendable {
 
     var next: NextStep? {
         let all = now.filter { $0.kind == .step && !over($0) }, new = newest.filter { $0.kind == .step && $0.yours && $0.doubt == .new && !$0.sure }
-        let done = Dictionary((all + new).compactMap { e in ended(e).map { (e.id, $0) } }) { a, _ in a }, steps = all.filter { done[$0.id] == nil }
+        let done = Dictionary((all + new).compactMap { e in (ended(e) ?? redone(e)).map { (e.id, $0) } }) { a, _ in a }, steps = all.filter { done[$0.id] == nil }
         func due(_ e: FolderEntry) -> (String, Int) { (e.due.isEmpty ? "9999" : e.due, e.id) }
         guard let e = steps.filter(\.yours).min(by: { due($0) < due($1) }) ?? steps.first else {
             // Only doubtful ones are left, and what they ask for is not repeated here.
@@ -255,9 +261,13 @@ nonisolated struct FolderState: Sendable {
             }
             let sure = marked.filter { $0.sure && follows[$0.id] == nil }
             let ahead = Leg.follow(marked.filter { $0.kind == .plan && !$0.gone }) { $0.sure && follows[$0.id] == nil }
+            let byId = Dictionary(marked.map { ($0.id, $0) }) { a, _ in a }
             return marked.map { e in
                 var e = e
-                if !e.gone { e.replaced = follows[e.id] ?? (e.kind == .plan ? ahead[e.id] : over(e, sure)) }
+                guard !e.gone else { return e }
+                e.replaced = follows[e.id] ?? (e.kind == .plan ? ahead[e.id] : over(e, sure))
+                // A number or name that is known for sure, or that the person put right, is no doubt where it comes again, whatever it is called there.
+                if e.fix == nil, e.kind == .number || e.kind == .person, let to = e.replaced.flatMap({ byId[$0] }), to.sure, !to.gone { e.doubt = nil }
                 return e
             }
         }

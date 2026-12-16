@@ -22,7 +22,7 @@ class PapersTest {
         val m = dao.mailsOnce(id).firstOrNull { it.messageId == base.ten.firstOrNull { m -> m.s("id") == c.s("part") }?.s("messageId") }
         val p = if (m != null) FolderPapers.of(m, c.s("name"), 900, "", time) else FolderPapers.added(id, FolderMail.SHARED, c.s("name"), OffsetDateTime.parse(c.s("at")).toInstant().toEpochMilli())
         val n = dao.insertMail(p); dao.setWords(n, c.s("text"), time)
-        model.all = model.all + JsonObject(c + mapOf("subject" to JsonPrimitive(if (m != null) "Attachment ${c.s("name")}" else c.s("name")), "date" to JsonPrimitive(java.time.Instant.ofEpochMilli(p.at).atZone(base.zone).toOffsetDateTime().toString())))
+        model.all = model.all + JsonObject(c + mapOf("subject" to JsonPrimitive(c.s("name")), "date" to JsonPrimitive(java.time.Instant.ofEpochMilli(p.at).atZone(base.zone).toOffsetDateTime().toString())))
         work.read(id); return n
     }
 

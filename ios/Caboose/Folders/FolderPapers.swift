@@ -38,6 +38,12 @@ nonisolated enum FolderPapers {
     static let mostMB = 25, roomMB = 500, perMail = 20
     static let most = mostMB << 20, room = roomMB << 20
 
+    /// The names of the files that came with a mail, as the model is told them. A picture that only makes up the mail's looks is left out.
+    static func attached(_ files: [Parsed.Attachment]) -> [String] {
+        var seen = Set<String>()
+        return Array(files.filter { !$0.inline || $0.size >= FolderFiles.photo }.map { String(MailText.header($0.name).prefix(120)) }.filter { !$0.isBlank && seen.insert($0).inserted }.prefix(perMail))
+    }
+
     /// Two who write must not share a request, and a paper of the person is each time somebody else.
     static func writer(_ m: FolderMail) -> String { m.added ? "paper \(m.id)" : m.sender }
 

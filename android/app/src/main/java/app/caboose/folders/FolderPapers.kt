@@ -16,6 +16,11 @@ object FolderPapers {
     const val PER_MAIL = 20
     /** Why a file of a mail is not on the phone. It stays in [FolderMail.why], and the page has the words. */
     const val BIG = "big"; const val FULL = "full"; const val MANY = "many"
+    /** A picture inside a mail from this size on is a photo that someone pasted, not a logo. */
+    const val PHOTO = 100L * 1024
+
+    /** The names of the files that came with a mail, as the model is told them. A picture that only makes up the mail's looks is left out. */
+    fun attached(files: List<app.caboose.mail.MailFile>): List<String> = files.filter { !it.inline || it.bytes >= PHOTO }.map { app.caboose.mail.MailText.header(it.name).take(120) }.filter { it.isNotBlank() }.distinct().take(PER_MAIL)
 
     /** Two who write must not share a request, and papers of unknown origin are each of somebody else. */
     fun writer(m: FolderMail) = if (m.added) "paper ${m.id}" else m.sender

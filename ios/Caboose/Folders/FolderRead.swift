@@ -33,7 +33,11 @@ nonisolated enum FolderRead {
             "terminal, gate, arrival_terminal. boards and closes: HH:MM, when boarding begins and when the gate closes. people: [{\"name\":\"\",\"seat\":\"\"}], who travels. state: booked, changed, cancelled or offered. The quote is the line with the start time. When a mail moves such a part or cancels it, that is a plan again, with the new time. A plan is not written down as an appointment or an event as well.\n",
             "When a mail moves something to another day, that is a promise or an appointment with the new day, never only an event. One sentence can give several entries. This is an answer for another matter, where the mail said \"Your claim is W-2210. Please send us the photos by 3 May 2024. We will decide by 20 May 2024.\":\n",
             "{\"entries\":[{\"mail\":\"1\",\"kind\":\"number\",\"label\":\"case\",\"words\":\"Number of the claim\",\"value\":\"W-2210\",\"quote\":\"Your claim is W-2210.\"},{\"mail\":\"1\",\"kind\":\"todo\",\"who\":\"owner\",\"label\":\"send\",\"words\":\"Send the photos\",\"last_day\":\"2024-05-03\",\"quote\":\"Please send us the photos by 3 May 2024.\"},{\"mail\":\"1\",\"kind\":\"promise\",\"words\":\"Decision on the claim\",\"value\":\"2024-05-20\",\"quote\":\"We will decide by 20 May 2024.\"}]}\n",
-            "A mail marked by=\"person\" was written by the owner of the folder.",
+            "A mail marked by=\"person\" was written by the owner of the folder.\n",
+            "files: the names of the files that came with that mail, from the one who wrote it. They are there already: a mail that names them or says that they are attached asks nobody to send them. ",
+            "A mail marked file=\"attached\" is the words read from such a file: from is who sent the file, subject is its name.\n",
+            "After the mails can come what the folder knows already, one JSON object a line. owner set: the owner put it right, so it holds; give the same number or person the same label and words. ",
+            "owner not so: the owner said that it is not so; leave it out. owner done: the owner did it; a mail that asks for it again is no new todo, unless it says that it did not arrive or has to be done once more, and then the words say so, like: Send the photos again. Take nothing from it that the mails do not say.",
         ].joined()
     }
 
@@ -136,12 +140,37 @@ nonisolated enum FolderRead {
         return out.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    static func input(_ name: String, _ pieces: [Piece], zone: TimeZone = .current) -> String {
+    /// The request for `pieces`. `files` are the names of the files that came with each mail, by its id. `known` is what the folder knows already,
+    /// see `known(_:)`. It goes last, so that what comes before it stays the same from one request to the next.
+    static func input(_ name: String, _ pieces: [Piece], zone: TimeZone = .current, files: [Int: [String]] = [:], known: String = "") -> String {
         let mails = pieces.enumerated().map { i, p in
-            MailText.wrap(id: "\(i + 1)", from: p.mail.added ? "a paper of the person" : "\(p.mail.name) <\(p.mail.sender)>".trimmingCharacters(in: .whitespaces), subject: p.mail.isPaper && !p.mail.added ? "Attachment \(p.mail.subject)" : p.mail.subject, date: Day(p.mail.at, zone).full, body: p.text, by: p.mail.own ? "person" : "")
+            MailText.wrap(id: "\(i + 1)", from: p.mail.added ? "a paper of the person" : "\(p.mail.name) <\(p.mail.sender)>".trimmingCharacters(in: .whitespaces), subject: p.mail.subject, date: Day(p.mail.at, zone).full, body: p.text,
+                          by: p.mail.own ? "person" : "", attached: p.mail.isPaper && !p.mail.added, files: p.mail.isPaper ? [] : files[p.mail.id] ?? [])
         }
-        return "The matter: \(MailText.header(name))\n\n" + mails.joined(separator: "\n")
+        return "The matter: \(MailText.header(name))\n\n" + mails.joined(separator: "\n") + (known.isEmpty ? "" : "\n" + known)
     }
+
+    /// What the folder knows for the reading of new mails: the numbers and people that hold, and all that the person decided. In the order of the
+    /// entries, so the same folder gives the same text. Empty when there is nothing.
+    static func known(_ all: [FolderEntry]) -> String {
+        var seen = Set<String>()
+        let lines = all.filter { $0.kind != .plan }.sorted { $0.id < $1.id }.compactMap { e -> String? in
+            let done = e.said && e.label == FolderEntry.done
+            let owner: String
+            if e.gone { owner = "not so" } else if done { owner = "done" } else if e.mine || e.confirmed { owner = "set" } else if e.current, e.kind == .number || e.kind == .person { owner = "" } else { return nil }
+            var o: [(String, String)] = [("kind", done ? "todo" : asked[e.kind] ?? e.kind.rawValue)]
+            if !e.label.isEmpty, !done { o.append(("label", e.label)) }
+            o.append(("words", done ? String(e.words.dropFirst(FolderState.did("").count)) : e.words))
+            if !e.value.isEmpty { o.append(("value", e.value)) }
+            if e.kind == .step { o.append(("who", e.yours ? "owner" : "others")) }
+            if !e.due.isEmpty { o.append(("last_day", e.due)) }
+            if !owner.isEmpty { o.append(("owner", owner)) }
+            return JSON.object(o.map { JSON.Field($0.0, .string($0.1)) }).encoded
+        }.filter { seen.insert($0).inserted }.suffix(40)
+        return lines.isEmpty ? "" : MailText.wrap(id: "folder", from: "The folder", subject: "What the folder knows already", date: "", body: lines.joined(separator: "\n"))
+    }
+    /// The person's kinds as the model is asked with them.
+    private static let asked: [FolderEntry.Kind: String] = [.step: "todo", .deadline: "promise"]
 
     // MARK: Answers
 
@@ -227,6 +256,8 @@ nonisolated enum FolderRead {
         guard let kind = kinds[k] ?? FolderEntry.Kind(rawValue: k), !quote.isEmpty else { return nil }
         let valued = kind != .event && kind != .step
         guard !(valued ? value : words).isEmpty else { return nil }
+        // A step whose sentence is not in its mail has nothing that the person could hold it against, and would only ask them to look.
+        if kind == .step, FolderCheck.find(m.text, quote) == nil { return nil }
         // Only the person can say that they did their part.
         let label = String(word(o, "label").lowercased().prefix { $0.isLetter }.prefix(20))
         var e = FolderEntry(kind: kind, label: done ? FolderEntry.done : label == FolderEntry.done ? "" : label, words: words, value: valued ? value : "", quote: quote, mail: message == nil ? m.id : 0, message: message, at: m.at)

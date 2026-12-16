@@ -391,6 +391,64 @@ final class FolderUITests: ScreenTest {
         try days("largest")
     }
 
+    // MARK: Corrections that hold
+
+    /// A bicycle claim of three mails. The model takes the complaint for a serial number and the case for the complaint, and the two later mails name
+    /// both again under other labels, one of them from the subject, and ask again for the step that the person did.
+    private func claim() -> [Case] {
+        func at(_ days: Int) -> String { ISO8601DateFormatter().string(from: .now + Double(days) * 86_400) }
+        let subject = "Bike repair: complaint C-30117 - case 77810452", sort = ["fits": "yes", "number": "C-30117"]
+        let complaint = "We registered your complaint C-30117.", case_ = "Your case number is 77810452.", backup = "Please back up the bike computer before you bring it.", linked = "It is linked to order O-5521 and booking B-2204.", workshop = "Your case 77810452 is with our workshop."
+        func mail(_ n: Int, _ days: Int, _ text: String, _ entries: [[String: Any]]) -> Case {
+            Case(["date": at(days), "from": "claims@veloworks.example", "name": "Velo Works", "subject": n == 1 ? subject : "Re: \(subject)", "messageId": "<velo\(n)@mail.example>", "references": n == 1 ? "" : "<velo1@mail.example>",
+                  "auth": "pass", "text": text, "sort": sort, "entries": entries])
+        }
+        let step: [String: Any] = ["kind": "todo", "quote": backup, "words": "Back up the bike computer", "who": "owner"]
+        return [
+            mail(1, -6, "\(complaint)\n\(case_)\n\(linked)\n\(backup)", [["kind": "number", "quote": linked, "value": "O-5521", "label": "order", "words": "Order number"], ["kind": "number", "quote": linked, "value": "B-2204", "label": "booking", "words": "Booking"], ["kind": "number", "quote": complaint, "value": "C-30117", "label": "serial", "words": "Serial number"], ["kind": "number", "quote": case_, "value": "77810452", "label": "other", "words": "Complaint ID"], step]),
+            mail(2, -4, "Thank you, we have the bike.\n\(workshop)\n\(backup)", [["kind": "number", "quote": "Re: \(subject)", "value": "C-30117", "label": "case", "words": "Case number"], ["kind": "number", "quote": workshop, "value": "77810452", "label": "account", "words": "Customer account"], step]),
+            mail(3, -2, "Your complaint C-30117 is accepted.", [["kind": "number", "quote": "Your complaint C-30117 is accepted.", "value": "C-30117", "label": "case", "words": "Case number"]]),
+        ]
+    }
+    /// The person says which number is which and does the step, then the later mails come. Each number stays once, as the person named it, and
+    /// the step stays done. For a look in the dark the simulator is set to it outside the test.
+    private func corrections(_ tag: String) throws {
+        let all = claim()
+        try start(true, [all[0]], more: Array(all.dropFirst()))
+        find("Keep this folder").tap()
+        seen("Back up the bike computer")
+        // The two numbers on top have no menu, so the order and the booking go there and these two stay in the list.
+        find("More for Complaint ID 77810452").tap(); tap("Not right")
+        seen("What is right?"); tap("Kind"); app.buttons["Case number"].firstMatch.tap(); tap("Save")
+        find("More for Serial number C-30117").tap(); tap("Not right")
+        seen("What is right?"); tap("Kind"); app.buttons["Other"].firstMatch.tap()
+        let field = app.textViews["Name"].exists ? app.textViews["Name"] : app.textFields["Name"]
+        // The cursor goes to the end, so that the old name is taken out before the new one.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: ((field.value as? String) ?? "").count + 2)); write("Complaint ID")
+        XCTAssertEqual(field.value as? String, "Complaint ID")
+        shot("corr-\(tag)-name")
+        tap("Save")
+        top(); find("Done: Back up the bike computer").tap()
+        seen("You did your part")
+        // What is new is told from the second visit on.
+        back(); tap("Laptop repair, Their turn"); seen("You did your part")
+        for m in all.dropFirst() { mail.add(m.raw) }
+        for _ in 0..<6 where !button("Look for new mails now").isHittable { app.swipeDown(velocity: .fast) }
+        tap("Look for new mails now")
+        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'Since you last looked'")).firstMatch.waitForExistence(timeout: patience), "the new mails are news")
+        top(); seen("You did your part"); shot("corr-\(tag)-top")
+        reach("Numbers and people"); reach("Complaint ID"); shot("corr-\(tag)-numbers")
+        for v in ["C-30117", "77810452"] { XCTAssertLessThanOrEqual(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More for' AND label ENDSWITH %@", v)).count, 1, "\(v) once") }
+        for w in ["Customer account", "Case number C-30117", "Serial number", "IDSerial"] { XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", w)).firstMatch.exists, "\(w) is not back") }
+        XCTAssertFalse(app.staticTexts["Compare"].exists || app.staticTexts["New. Check it"].exists, "no doubt on a known number")
+    }
+    func testCorrectionsHold() throws { try corrections("normal") }
+    func testCorrectionsHoldInTheLargestText() throws {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        try corrections("largest")
+    }
+
     // MARK: A document of the app
 
     /// A document that an answer wrote goes into a folder from Files, as a copy of its words, and starts a new folder with it in. For a look

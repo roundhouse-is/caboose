@@ -64,6 +64,11 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
      * in its place, unless that came later.
      */
     private fun ended(e: FolderEntry): Long? = now.filter { d -> d.source == FolderEntry.LETTER && d.label == FolderEntry.DONE && d.at >= maxOf(e.at, if (e.mine) e.fixedAt else 0) && newest.any { it.kind == "step" && same(it, d) && (it.id == e.id || holds(it) == e.id && alike(it, e)) } }.minOfOrNull { it.at }
+    /**
+     * When the person said that they did the step [e], which a later mail asks for again. The model is told what was done, and a step that
+     * has to be done once more gets words that say so, so the same words are the same step.
+     */
+    private fun redone(e: FolderEntry): Long? = if (e.who != "person") null else now.filter { it.said && it.label == FolderEntry.DONE && it.at < e.at && plain(it.words) == plain(did(e.words)) }.minOfOrNull { it.at }
     private fun holds(e: FolderEntry): Long { var x = e; val seen = HashSet<Long>(); while (x.replacedBy != null && seen.add(x.id)) x = byId[x.replacedBy] ?: break; return x.id }
 
     /** What the person has not seen yet. [mails] gave no entry, and [waiting] is how many more wait for them. */
@@ -84,7 +89,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
 
     val next: NextStep? = now.filter { it.kind == "step" && !over(it) }.let next@{ all ->
         val new = newest.filter { it.kind == "step" && it.who == "person" && it.doubt == FolderEntry.NEW && !it.sure }
-        val ended = (all + new).mapNotNull { e -> ended(e)?.let { e.id to it } }.toMap(); val l = all.filter { it.id !in ended }
+        val ended = (all + new).mapNotNull { e -> (ended(e) ?: redone(e))?.let { e.id to it } }.toMap(); val l = all.filter { it.id !in ended }
         val e = l.filter { it.who == "person" }.minWithOrNull(compareBy({ it.due.ifEmpty { "9999" } }, { it.id })) ?: l.firstOrNull()
         if (e == null) {
             // Only doubtful ones are left, and what they ask for is not repeated here.
@@ -282,15 +287,20 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
             val sure = marked.filter { it.sure && it.id !in follows }.sortedByDescending { it.mine }
             fun after(e: FolderEntry) = sure.filter { it.kind == e.kind && it.at > e.at }.sortedWith(compareBy({ it.at }, { it.id }))
             val legs = marked.filter { it.kind == Leg.KIND }; val ahead = Leg.follow(legs.filter { !it.gone }) { it.sure && it.id !in follows }
+            val byMarked = marked.associateBy { it.id }
             return marked.map { e ->
-                if (e.gone) e else e.copy(replacedBy = follows[e.id] ?: when (e.kind) {
+                if (e.gone) return@map e
+                val to = follows[e.id]?.let(byMarked::get) ?: when (e.kind) {
                     "deadline", "step" -> after(e).maxOfOrNull { it.at }?.let { t -> after(e).first { it.at == t } }
                     // One that was over when the newer mail came has taken place.
                     "appointment" -> after(e).lastOrNull { n -> FolderCheck.date(e.value)?.let { it >= day(n.at) } ?: true }
                     Leg.KIND -> return@map e.copy(replacedBy = follows[e.id] ?: ahead[e.id])
                     "number", "person" -> sure.firstOrNull { it.kind == e.kind && same(it, e) }?.takeIf { it.id != e.id }
                     else -> null
-                }?.id)
+                }
+                // A number or name that is known for sure, or that the person put right, is no doubt where it comes again, whatever it is called there.
+                val known = e.fix.isEmpty() && (e.kind == "number" || e.kind == "person") && to != null && to.sure && !to.gone
+                e.copy(replacedBy = to?.id, doubt = if (known) "" else e.doubt)
             }
         }
     }

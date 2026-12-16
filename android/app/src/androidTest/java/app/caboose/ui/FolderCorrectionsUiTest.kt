@@ -1,0 +1,107 @@
+package app.caboose.ui
+
+import android.graphics.Bitmap
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.test.platform.app.InstrumentationRegistry
+import app.caboose.folders.*
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
+
+/**
+ * An invented claim of three mails. The person said which number is the complaint and which the case, took out a name and did the step,
+ * and the two later mails name the same numbers under other labels, one doubtful, and ask for the step again. Each number shows once, as the
+ * person named it, and their turn stays done. With `shots` as an instrumentation argument, each screen is also kept as a picture.
+ */
+class FolderCorrectionsUiTest {
+    @get:Rule val page = createComposeRule()
+    private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+    private val dao = FolderDesk.dao(ctx)
+    private val shots = InstrumentationRegistry.getArguments().getString("shots") != null
+    private val zone = ZoneId.systemDefault()
+    private val today = LocalDate.now(zone)
+    private var id = 0L
+
+    private fun at(days: Long, h: Int = 9) = today.plusDays(days).atTime(h, 0).atZone(zone).toInstant().toEpochMilli()
+
+    @Before fun seed(): Unit = runBlocking<Unit> {
+        dao.clear(); FolderDesk.start.value = null
+        val now = System.currentTimeMillis(); val fixed = at(-5)
+        // The app's own words stand on top, so that no model is asked.
+        id = dao.insert(Folder(name = "Frame claim", state = Folder.KEPT, createdAt = at(-6), checkedAt = now, seenAt = at(-5, 10), said = Folder.NONE))
+        val v = "claims@veloworks.example"; val subject = "Complaint C-30117 - case 77810452"
+        fun mail(uid: Long, days: Long, text: String) = FolderMail(folderId = id, account = "1", box = "INBOX", uid = uid, sender = v, senderName = "Velo Works", subject = if (uid == 1L) subject else "Re: $subject", at = at(days), text = text,
+            place = FolderMail.IN, readAt = at(days, 10), filesAt = now)
+        dao.insertMails(listOf(
+            mail(1, -6, "We registered your complaint C-30117.\nYour case number is 77810452.\nIt is linked to order O-5521 and booking B-2204.\nVelo Works, claims desk\nPlease back up the bike computer before you bring it."),
+            mail(2, -4, "Thank you, we have the bike.\nYour case 77810452 is with our workshop.\nPlease back up the bike computer before you bring it."),
+            mail(3, -2, "Your complaint C-30117 is accepted.\nVelo Works, claims desk\nThe new frame comes on ${FolderState.on(today.plusDays(5)).substringAfter(' ')}.")))
+        val (one, two, three) = dao.mailsOnce(id).sortedBy { it.at }
+        fun number(n: Long, m: FolderMail, value: String, label: String, words: String, quote: String) = FolderEntry(id = n, folderId = id, kind = "number", label = label, words = words, value = value, quote = quote, sourceId = m.id, at = m.at)
+        fun step(n: Long, m: FolderMail) = FolderEntry(id = n, folderId = id, kind = "step", who = "person", words = "Back up the bike computer", quote = "Please back up the bike computer before you bring it.", sourceId = m.id, at = m.at)
+        val l = listOf(
+            number(1, one, "C-30117", "other", "Complaint ID", "We registered your complaint C-30117.").copy(fix = FolderEntry.MINE, fixedAt = fixed, was = "C-30117"),
+            number(2, one, "77810452", "case", "Case number", "Your case number is 77810452.").copy(fix = FolderEntry.MINE, fixedAt = fixed, was = "77810452"),
+            // An order and a booking, so that the complaint ID is in the list, where its menu is.
+            number(12, one, "O-5521", "order", "Order number", "It is linked to order O-5521 and booking B-2204."),
+            number(13, one, "B-2204", "booking", "Booking", "It is linked to order O-5521 and booking B-2204."),
+            FolderEntry(id = 3, folderId = id, kind = "person", words = "The bike shop", value = "Velo Works", quote = "Velo Works, claims desk", sourceId = one.id, at = one.at, fix = FolderEntry.GONE, fixedAt = fixed),
+            step(4, one),
+            FolderEntry(id = 5, folderId = id, kind = "event", label = FolderEntry.DONE, words = FolderState.did("Back up the bike computer"), quote = "Done", source = FolderEntry.SAID, sourceId = -fixed, at = fixed, fix = FolderEntry.MINE, fixedAt = fixed),
+            // The model quoted the subject, which the text does not have.
+            number(6, two, "C-30117", "case", "Case number", "Re: $subject").copy(doubt = FolderEntry.COMPARE),
+            number(7, two, "77810452", "account", "Customer account", "Your case 77810452 is with our workshop."),
+            step(8, two),
+            number(9, three, "C-30117", "case", "Case number", "Your complaint C-30117 is accepted."),
+            FolderEntry(id = 10, folderId = id, kind = "person", words = "Claims desk", value = "Velo Works", quote = "Velo Works, claims desk", sourceId = three.id, at = three.at),
+            FolderEntry(id = 11, folderId = id, kind = "deadline", words = "New frame", value = today.plusDays(5).toString(), quote = three.text.lines().last(), sourceId = three.id, at = three.at))
+        dao.insertEntries(FolderState.settle(l, dao.mailsOnce(id), zone))
+    }
+
+    @After fun clean(): Unit = runBlocking<Unit> { dao.clear(); FolderDesk.start.value = null }
+
+    private fun show(theme: String, scale: Float) = page.setContent {
+        val d = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(d.density, scale)) { CabooseTheme(theme) { FolderPage(id) {} } }
+    }
+
+    /** Keeps what is on the screen as [name].png in the app's files, for `adb pull`. */
+    private fun shot(name: String) {
+        if (!shots) return
+        page.waitForIdle()
+        val b = page.onRoot().captureToImage().asAndroidBitmap()
+        File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun tour(theme: String, scale: Float, tag: String) {
+        show(theme, scale)
+        page.onNodeWithText("You did your part. Wait for Velo Works").assertExists()
+        shot("corr-$tag-1-top")
+        page.onNodeWithText("NUMBERS AND PEOPLE").performScrollTo()
+        // The case number stands on top, the complaint ID in the list.
+        page.onAllNodesWithText("C-30117").assertCountEquals(1); page.onAllNodesWithText("Case number 77810452").assertCountEquals(1)
+        page.onAllNodesWithText("Customer account").assertCountEquals(0)
+        page.onAllNodesWithText("Velo Works").assertCountEquals(0)
+        page.onAllNodesWithText("Compare").assertCountEquals(0); page.onAllNodesWithText("New. Check it").assertCountEquals(0)
+        page.onNodeWithText("Complaint ID").performScrollTo(); shot("corr-$tag-2-numbers")
+        page.onNodeWithContentDescription("More for Complaint ID C-30117").performClick()
+        page.onNodeWithText("Not right").performClick()
+        page.onNodeWithContentDescription("Name").assertExists(); page.onAllNodesWithText("Complaint ID").onFirst().assertExists()
+        shot("corr-$tag-3-name")
+    }
+
+    @Test fun lightNormal() = tour("light", 1f, "light")
+    @Test fun darkNormal() = tour("dark", 1f, "dark")
+    @Test fun lightLargest() = tour("light", 2f, "light-large")
+    @Test fun darkLargest() = tour("dark", 2f, "dark-large")
+}

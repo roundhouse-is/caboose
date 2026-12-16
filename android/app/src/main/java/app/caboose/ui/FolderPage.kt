@@ -294,6 +294,8 @@ private fun FixSheet(e: FolderEntry, mail: FolderMail?, onClose: () -> Unit, onO
                 else if (!named) { Stencil(if (step) "What to do" else "What it is"); Field(words, "Words", singleLine = false, label = "What it is") { words = it.replace("\n", " ") } }
                 if (named || e.kind == "money") {
                     if (e.kind == "number") KindPick(label) { label = it }
+                    // Of another kind the number is shown by its name, which the person may know better, such as the complaint ID.
+                    if (e.kind == "number" && label !in FolderWords.kinds) { Stencil("Name"); Field(words, "Like: Claim number", label = "Name") { words = it.replace("\n", " ") } }
                     val title = when (e.kind) { "person" -> "Name"; "money" -> "Amount"; else -> "Number" }
                     Stencil(title); Field(value, if (e.kind == "money") "89.00 EUR" else title, label = title) { value = it }
                 }

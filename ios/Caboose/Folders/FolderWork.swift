@@ -386,36 +386,45 @@ struct FolderWork {
         let todo = Self.unread(f)
         if !todo.isEmpty {
             progress(0, todo.count)
-            try await copy(id, todo)
-            try await entries(id, todo.map(\.id), progress)
+            let files = try await copy(id, todo)
+            try await entries(id, todo.map(\.id), files, progress)
         }
         if open(id)?.said == "" { progress(0, 0); try await say(id) }
     }
     static func unread(_ f: Folder) -> [FolderMail] { let all = f.mails; return all.filter { $0.place == .inside && !$0.read && FolderPapers.ready($0, all) }.reversed() }
 
-    /// The search cuts long mails short, so each one is fetched once more. When that fails, the copy of the search stays.
-    private func copy(_ id: UUID, _ todo: [FolderMail]) async throws {
-        var off = Set<Int>()
+    /// The search cuts long mails short, so each one is fetched once more. When that fails, the copy of the search stays. Gives the names of the
+    /// files that came with each mail, also those of its papers that are there, as after a restore.
+    private func copy(_ id: UUID, _ todo: [FolderMail]) async throws -> [Int: [String]] {
+        var off = Set<Int>(), names: [Int: [String]] = [:]
         for m in todo where !off.contains(m.box) && !m.isPaper {
             do {
                 guard let got = try await mail.whole(m.box, m.uid), got.id == m.messageId else { continue }
                 let text = await Self.beside { MailText.clean(got.parsed.text) }, f = try one(id)
                 f.mails = f.mails.map { old in var o = old; if o.id == m.id { o.text = text; o.hosts = Self.hosts(got); o.data = got.parsed.data.isEmpty ? nil : got.parsed.data }; return o }
+                names[m.id] = FolderPapers.attached(got.parsed.attachments)
             } catch {
                 try Task.checkCancellation()
                 off.insert(m.box)
             }
         }
         save()
+        let all = try one(id).mails
+        return Dictionary(uniqueKeysWithValues: todo.filter { !$0.isPaper }.map { m in
+            var seen = Set<String>()
+            return (m.id, ((names[m.id] ?? []) + all.filter { $0.part == m.id }.map(\.subject)).filter { seen.insert($0).inserted })
+        })
     }
 
-    private func entries(_ id: UUID, _ todo: [Int], _ progress: (Int, Int) -> Void) async throws {
+    private func entries(_ id: UUID, _ todo: [Int], _ files: [Int: [String]], _ progress: (Int, Int) -> Void) async throws {
         let m = try await model(), system = FolderRead.entries(language), f = try one(id), name = f.name, zone = zone
+        // Stays the same for all requests of this reading.
+        let known = FolderRead.known(f.entries)
         let batches = f.mails.filter { todo.contains($0.id) }.reversed().grouped(by: FolderPapers.writer).flatMap { FolderRead.batches($0.all, room: m.room) }
         // A long mail is in several requests. It counts as read, with all of its entries, once each of them was answered.
         var open = Dictionary(batches.joined().map { ($0.mail.id, 1) }, uniquingKeysWith: +), found: [Int: [FolderEntry]] = [:], lost = Set<Int>()
         for batch in batches {
-            let input = FolderRead.input(name, batch, zone: zone)
+            let input = FolderRead.input(name, batch, zone: zone, files: files, known: known)
             var got: [FolderEntry]?
             for _ in 0..<2 where got == nil {
                 let raw = try await m.ask(system, input)

@@ -336,8 +336,12 @@ class FolderWork(
         if (todo.isNotEmpty()) {
             progress(0, todo.size)
             val boxes = accounts().associateBy { it.id }
-            val whole = todo.map { m -> whole(m, boxes[m.account]) }
+            val fetched = todo.map { m -> whole(m, boxes[m.account]) }; val whole = fetched.map { it.first }
             val texts = whole.associateBy { it.id }
+            // The papers of a mail are there when it was read before, as after a restore.
+            val files = dao.mailsOnce(id).let { all -> fetched.associate { (m, names) -> m.id to (names + all.filter { it.part == m.id }.map { it.subject }).distinct() } }
+            // Stays the same for all requests of this reading.
+            val known = FolderRead.known(dao.entriesOnce(id))
             writing.withLock { dao.updateMails(dao.mailsOnce(id).filter { it.id in texts }.map { it.copy(text = texts.getValue(it.id).text, hosts = texts.getValue(it.id).hosts, data = texts.getValue(it.id).data) }) }
             val m = model(); val system = FolderRead.entries(language); val name = dao.one(id)?.name ?: return
             val batches = whole.groupBy(FolderPapers::writer).values.flatMap { FolderRead.batches(it, m.room) }
@@ -346,7 +350,7 @@ class FolderWork(
             for (batch in batches) {
                 // Closed or deleted meanwhile.
                 if (dao.one(id)?.state != Folder.KEPT) return
-                val input = FolderRead.input(name, batch, zone)
+                val input = FolderRead.input(name, batch, zone, files, known)
                 val got = FolderRead.parsed(m.ask(system, input), batch, zone) ?: FolderRead.parsed(m.ask(system, input), batch, zone)
                 batch.forEach { p -> open[p.mail.id] = open.getValue(p.mail.id) - 1 }
                 if (got == null) lost += batch.map { it.mail.id } else got.groupBy { it.sourceId }.forEach { (k, v) -> found[k] = found[k].orEmpty() + v }
@@ -363,9 +367,12 @@ class FolderWork(
         if (dao.one(id)?.said == "") { progress(0, 0); say(id) }
     }
 
-    /** The search cuts long mails short, so each one is fetched once more. When that fails, the copy of the search stays. */
-    private fun whole(m: FolderMail, l: Linked?): FolderMail = runCatching { l?.takeIf { it.trouble == null }?.open()?.get(m.box, m.uid) }.getOrNull()
-        ?.takeIf { it.header.messageId == m.messageId }?.let { f -> m.copy(text = MailText.clean(f.parsed.text), hosts = hosts(f), data = f.parsed.data) } ?: m
+    /**
+     * The search cuts long mails short, so each one is fetched once more, with the names of the files that came with it. When that fails, the
+     * copy of the search stays.
+     */
+    private fun whole(m: FolderMail, l: Linked?): Pair<FolderMail, List<String>> = runCatching { l?.takeIf { it.trouble == null && !m.isPaper }?.open()?.get(m.box, m.uid) }.getOrNull()
+        ?.takeIf { it.header.messageId == m.messageId }?.let { f -> m.copy(text = MailText.clean(f.parsed.text), hosts = hosts(f), data = f.parsed.data) to FolderPapers.attached(f.files).ifEmpty { f.parsed.attachments.map { MailText.header(it.name) } } } ?: (m to emptyList())
 
     /** Brings marks and replacements in line with all entries, and takes back the sentences, which may say what no longer holds. */
     internal suspend fun settled(id: Long) {
