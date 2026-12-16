@@ -192,6 +192,7 @@ Most names say nothing, so the row shows what the paper looks like. Two photos o
 | Size | 64 dp beside the words, growing with the text up to half as large again. At the largest text sizes the picture goes above the words, 168 by 112 dp, and the words take the whole line |
 | Outline | A page is white in both themes. In light it gets the outline of what can be tapped (`edge`), since the line that parts rows almost disappears beside white. Photos keep the line |
 | Over a picture | Nothing: no words, badges or counts, which could not keep their contrast |
+| Under the title | The kind, the pages and the size: "PDF, 1 page, 180 KB". A scan from the camera says "Scan, 2 pages": its size says nothing, since the phone made it. The pages come from drawing the first page and are kept with the picture, so the file is not opened again. Until they are known, and for a photo or a PDF that cannot be read, the line has the kind and the size alone |
 | Screen reader | The picture is not read. The words of the row name the paper, as before |
 | Where they are made | On the phone, from the copy it keeps, with the PDF renderer of the system, which loads nothing. They are kept in the cache, which is in no backup, deleted when the paper or the folder goes, and made again when they are missing |
 
@@ -255,7 +256,7 @@ The cases are in `mail-threads.json`, which both apps read.
 | The same picture in 6 mails, and a logo with a Content-ID | One paper "in 6 mails", no logo |
 | `40417.jpg` and `Repair quote.pdf` | "Picture you sent" leads; the quote's name leads |
 
-The small pictures and the viewer have their cases in `paper-marks.json`, which both apps read too: the mark of each kind, which papers the viewer goes through and in what order, "3 of 7", whether there is a next and a previous one, and the buttons of each paper.
+The small pictures and the viewer have their cases in `paper-marks.json`, which both apps read too: the mark of each kind, the line under the title with its pages, which papers the viewer goes through and in what order, "3 of 7", whether there is a next and a previous one, and the buttons of each paper.
 | "my repair from the last 3 months", "trip since March", "laptop repair" | 3 months back, back to 1 March, the default of a year |
 
 The screen tests walk the three steps, with and without a mailbox, and open a folder of 31 invented mails at the largest text size, light and dark, and check that the summary comes first, that each part shows **Show all N**, and that the conversation opens at its newest mail with the quote folded.
