@@ -107,24 +107,35 @@ struct ConversationRow: View {
     }
 }
 
-/// A small picture of a picture, or the sign of its kind. It grows with the text.
+/// A small picture of a paper: a photo as itself, a PDF or a scan as the top of its first page, else the sign of its kind. It grows with the
+/// text, and at the largest sizes it stands wide above the words.
 struct PaperMark: View {
     let file: PaperFile?
+    var large = false
     @Environment(AppModel.self) private var app
-    @ScaledMetric(relativeTo: .body) private var scaled = 48
-    private var side: CGFloat { min(scaled, 96) }
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.displayScale) private var scale
+    @ScaledMetric(relativeTo: .body) private var scaled = PaperMarks.side
     @State private var picture: UIImage?
     private var image: Bool { file?.kind.hasPrefix("image/") == true }
     var body: some View {
+        let size = PaperMarks.size(scaled, large: large), mark = PaperMarks.mark(file?.kind), page = mark == .page && picture != nil
         ZStack {
-            Ink.ground
-            if let picture { Image(uiImage: picture).resizable().scaledToFill() } else {
+            page ? Color.white : Ink.ground
+            if let picture {
+                // A letter is never cut in the middle: its letterhead is at the top.
+                Image(uiImage: picture).resizable().aspectRatio(contentMode: .fill).frame(width: size.width, height: size.height, alignment: page ? .top : .center).clipped()
+            } else {
                 Image(systemName: image ? "photo" : file?.kind == PaperFile.pass ? "wallet.pass" : "doc.text").font(.title3).foregroundStyle(Ink.soft)
             }
         }
-        .frame(width: side, height: side).clipShape(.rect(cornerRadius: 8)).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Ink.line, lineWidth: 1) }
+        // A white page on the light ground needs the darker edge to be seen.
+        .frame(width: size.width, height: size.height).clipShape(.rect(cornerRadius: 8)).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(page && scheme == .light ? Ink.edge : Ink.line, lineWidth: 1) }
         .accessibilityHidden(true)
-        .task(id: file?.name) { picture = nil; if let file, image { picture = await Pictures.load(FolderFiles.url(app.store, file), most: 160) } }
+        .task(id: "\(file?.name ?? "") \(size.width)x\(size.height)") {
+            picture = nil
+            if let file, mark != .icon { picture = await PaperMarks.picture(FolderFiles.url(app.store, file), file, size, scale: scale) }
+        }
     }
 }
 
@@ -137,7 +148,7 @@ struct PaperGroupLine: View {
         // In large text the picture goes above the words, which need the whole line.
         let line = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         line {
-            PaperMark(file: g.file)
+            PaperMark(file: g.file, large: type.isAccessibilitySize)
             VStack(alignment: .leading, spacing: 3) {
                 Text(ManyWords.title(g)).voice(.strong)
                 if !detail.isEmpty { Text(detail).voice(.small, Ink.soft) }

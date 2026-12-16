@@ -45,7 +45,8 @@ struct FolderPaperPart: View {
     @State private var busy = false
     @State private var picked: [PhotosPickerItem] = []
     @State private var fault = ""
-    @State private var opening: FolderMail?
+    @State private var viewing: Viewing?
+    private struct Viewing: Identifiable { let id: Int }
 
     /// Mails whose files were not asked for yet.
     private var waiting: Int { folder.mails.count { $0.place == .inside && !$0.isPaper && $0.filed == nil } }
@@ -54,8 +55,10 @@ struct FolderPaperPart: View {
         if !groups.isEmpty || waiting > 0 && app.folders.busy[folder.id] == nil {
             Stencil("Papers").padding(.top, 24).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden)
                 .background { Color.clear.choices($asks, row.map(ManyWords.title) ?? "") { row.map(choices) ?? [] } }
-                .paperOpen($opening, words: words)
-            FirstFew(all: groups, first: 3, whole: true) { line($0).plainRow() }
+                .fullScreenCover(item: $viewing) { v in
+                    PaperViewer(groups: groups, start: v.id, open: open, words: { w in viewing = nil; words(w) }, out: { l in viewing = nil; out(l) })
+                }
+            FirstFew(all: groups, first: 3, whole: true) { g in line(g, groups.firstIndex(of: g) ?? 0).plainRow() }
             if waiting > 0 { Text(waiting == 1 ? "The papers of 1 mail are not on this iPhone yet. Tap Look now while you are online." : "The papers of \(waiting) mails are not on this iPhone yet. Tap Look now while you are online.").voice(.body).padding(.vertical, 8).plainRow() }
         }
         if open {
@@ -65,10 +68,10 @@ struct FolderPaperPart: View {
         }
     }
 
-    private func line(_ g: PaperGroup) -> some View {
+    private func line(_ g: PaperGroup, _ i: Int) -> some View {
         let p = g.rows.first { $0.file != nil } ?? g.words, title = ManyWords.title(g)
         return FolderLine(menu: "More for the paper \(title)", more: { row = g; asks = true }) {
-            Button { opening = p } label: { PaperGroupLine(group: g) }
+            Button { viewing = Viewing(id: i) } label: { PaperGroupLine(group: g) }
                 .buttonStyle(.plain).disabled(p == nil).accessibilityElement(children: .combine).accessibilityHint(p == nil ? "" : "Opens this paper")
         }
     }

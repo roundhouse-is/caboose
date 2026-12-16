@@ -75,6 +75,7 @@ enum FolderFiles {
         let held = Set(store.everyFolder.flatMap { $0.mails.compactMap(\.file?.name) })
         let there = (try? FileManager.default.contentsOfDirectory(atPath: folder(store).path)) ?? []
         for n in there where !held.contains(n) { try? FileManager.default.removeItem(at: folder(store).appending(path: n)) }
+        PaperMarks.tidy(held)
     }
 }
 

@@ -30,6 +30,7 @@ struct FilesView: View {
         .navigationTitle("Files").toolbarTitleDisplayMode(.inline).toolbar { bar(papers + files + drawn) }.navigationBarBackButtonHidden(desk.chosen != nil)
         .safeAreaInset(edge: .bottom, spacing: 0) { together(papers + files + drawn) }
         .undoes().files(desk)
+        .onChange(of: pictures.map(\.persistentModelID), initial: true) { desk.pictures = pictures.filter { router.shows(Filed.picture($0)) } }
     }
 
     /// While files are chosen the bar says how many and has the ways out.
@@ -80,6 +81,8 @@ struct FilesView: View {
 /// What is open of the files, and what is asked about one of them.
 @Observable final class FileDesk {
     fileprivate var picture: Entry?
+    /// The pictures of the list, in its order, for the viewer to swipe through.
+    fileprivate var pictures: [Entry] = []
     fileprivate var reader: ChatModel?
     fileprivate var words: Attached?
     fileprivate var shared: Filed?
@@ -121,7 +124,7 @@ private struct FileSheets: ViewModifier {
         content
             .background { Color.clear.choices($desk.asks, desk.more?.name ?? "") { desk.more.map(actions) ?? [] } }
             .addsToFolder($desk.adding)
-            .background { Color.clear.sheet(item: $desk.picture, onDismiss: desk.done) { e in PictureSheet(store: app.store, entry: e, removal: router.removal) { desk.next = { router.open(.picture(e)) } } } }
+            .background { Color.clear.sheet(item: $desk.picture, onDismiss: desk.done) { e in PictureSheet(store: app.store, entry: e, removal: router.removal, toChat: { p in desk.next = { router.open(.picture(p)) } }, all: desk.pictures) } }
             .background {
                 Color.clear.sheet(item: $desk.reader, onDismiss: desk.done) { c in
                     DocumentSheet(chat: c, removal: router.removal) { if let d = c.chat?.paper(c.reading?.doc) { desk.next = { router.open(.document(d)) } } }

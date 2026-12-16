@@ -528,47 +528,77 @@ extension Image {
 struct PictureSheet: View {
     let store: Store, entry: Entry, removal: Removal<Filed>
     /// The way to its chat, when it is not open under it. It is called before this closes.
-    var toChat: (() -> Void)?
+    var toChat: ((Entry) -> Void)?
     /// Puts the picture into the message box, to say what shall be different.
     var change: (() -> Void)?
+    /// The pictures to swipe through, in the order of the list, `entry` among them. Empty for the picture alone.
+    var all: [Entry] = []
     @Environment(\.dismiss) private var dismiss
     @State private var zoom = 1.0
     @GestureState private var pinch = 1.0
     @State private var turns = false
     @State private var adding: Filed?
+    @State private var at: Int?
+    private var list: [Entry] { all.count > 1 && all.contains(entry) ? all : [entry] }
+    private var shown: Entry { let l = list; return l[min(max(at ?? l.firstIndex(of: entry) ?? 0, 0), l.count - 1)] }
     private func turn(_ file: String) {
         guard !turns else { return }
         turns = true
         Task { if await Pictures.turn(store.media.appending(path: file)) { AccessibilityNotification.Announcement("Turned to the right").post() }; turns = false }
     }
+    private func go(_ by: Int) {
+        let l = list, n = (l.firstIndex(of: shown) ?? 0) + by
+        guard l.indices.contains(n) else { return }
+        withAnimation { at = n }
+        AccessibilityNotification.Announcement(spoken(n)).post()
+    }
+    private func spoken(_ i: Int) -> String { "\(Filed.picture(list[i]).name), \(PaperMarks.says(i, list.count))" }
+    private func picture(_ e: Entry, _ width: CGFloat) -> some View {
+        ScrollView([.horizontal, .vertical]) {
+            if let f = e.file { PictureView(store: store, file: f, label: e.text, most: 2400).frame(width: max(0, width - 32) * (e == shown ? zoom * pinch : 1)).padding(16) }
+        }
+        .scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical]).defaultScrollAnchor(.center)
+    }
     var body: some View {
+        let e = shown, l = list
         NavigationStack {
             GeometryReader { g in
-            ScrollView([.horizontal, .vertical]) {
-                if let f = entry.file { PictureView(store: store, file: f, label: entry.text, most: 2400).frame(width: max(0, g.size.width - 32) * zoom * pinch).padding(16) }
-            }
-            .scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical]).defaultScrollAnchor(.center)
+                if l.count > 1 {
+                    // A swipe goes to the next picture. While one is zoomed in, it moves that picture instead.
+                    ScrollView(.horizontal) {
+                        LazyHStack(spacing: 0) { ForEach(l.indices, id: \.self) { i in picture(l[i], g.size.width).containerRelativeFrame(.horizontal).accessibilityHidden(l[i] != e) } }.scrollTargetLayout()
+                    }
+                    .scrollTargetBehavior(.paging).scrollPosition(id: $at).scrollIndicators(.hidden).scrollDisabled(zoom > 1)
+                    .onAppear { if at == nil { at = l.firstIndex(of: entry) } }
+                    .onChange(of: at) { zoom = 1 }
+                } else { picture(e, g.size.width) }
             }
             .gesture(MagnifyGesture().updating($pinch) { v, s, _ in s = v.magnification }.onEnded { zoom = min(5, max(1, zoom * $0.magnification)) })
             .onTapGesture(count: 2) { withAnimation { zoom = zoom > 1 ? 1 : 2.5 } }
             .accessibilityZoomAction { zoom = $0.direction == .zoomIn ? min(5, zoom + 1) : max(1, zoom - 1) }
             .grounded()
             .safeAreaInset(edge: .bottom) {
-                if toChat != nil || !entry.text.isEmpty && entry.role == .assistant {
+                if toChat != nil || !e.text.isEmpty && e.role == .assistant {
                     VStack(alignment: .leading, spacing: 4) {
-                        if !entry.text.isEmpty { Text(entry.text).voice(.small, Ink.soft).lineLimit(4) }
+                        if !e.text.isEmpty { Text(e.text).voice(.small, Ink.soft).lineLimit(4) }
                         if let change { Button("Change this image") { change(); dismiss() }.buttonStyle(WordButton()) }
-                        if let toChat { Text(Filed.picture(entry).from).voice(.small, Ink.faint).lineLimit(2); Button("Open chat") { toChat(); dismiss() }.buttonStyle(WordButton()) }
+                        if let toChat { Text(Filed.picture(e).from).voice(.small, Ink.faint).lineLimit(2); Button("Open chat") { toChat(e); dismiss() }.buttonStyle(WordButton()) }
                     }
                     .padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading).background(Ink.ground)
                 }
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) }
-                if let f = entry.file { ToolbarItem { Button("Turn", systemImage: "rotate.right") { turn(f) }.tint(Ink.text) } }
-                if entry.file != nil { ToolbarItem { Button("Add to a folder", systemImage: "folder.badge.plus") { adding = .picture(entry) }.tint(Ink.text) } }
-                ToolbarItem { Button("Delete", systemImage: "trash") { removal.start(.picture(entry)); dismiss() }.tint(Ink.text) }
-                if let f = entry.file { ToolbarItem(placement: .primaryAction) { ShareLink(item: store.media.appending(path: f)).tint(Ink.text) } }
+                if l.count > 1, let i = l.firstIndex(of: e) {
+                    ToolbarItem(placement: .principal) {
+                        Text(PaperMarks.says(i, l.count)).voice(.strong).accessibilityLabel(spoken(i))
+                            .accessibilityAdjustableAction { d in switch d { case .increment: go(1); case .decrement: go(-1); @unknown default: break } }
+                    }
+                }
+                if let f = e.file { ToolbarItem { Button("Turn", systemImage: "rotate.right") { turn(f) }.tint(Ink.text) } }
+                if e.file != nil { ToolbarItem { Button("Add to a folder", systemImage: "folder.badge.plus") { adding = .picture(e) }.tint(Ink.text) } }
+                ToolbarItem { Button("Delete", systemImage: "trash") { removal.start(.picture(e)); dismiss() }.tint(Ink.text) }
+                if let f = e.file { ToolbarItem(placement: .primaryAction) { ShareLink(item: store.media.appending(path: f)).tint(Ink.text) } }
             }
             .addsToFolder($adding) { dismiss() }
         }
