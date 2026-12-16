@@ -17,34 +17,35 @@ object ResponsesBody {
     private const val ABOUT = "What Caboose can do on this phone and with the services the person connected."
     private const val ID_MAX = 64
 
-    fun of(model: String, messages: JsonArray, tools: JsonArray?, choice: String = "auto"): JsonObject = buildJsonObject {
+    /** [grouped]: the tools go in one named group, as ChatGPT wants them. Other servers take them one by one. */
+    fun of(model: String, messages: JsonArray, tools: JsonArray?, choice: String = "auto", grouped: Boolean = true): JsonObject = buildJsonObject {
         val all = messages.mapNotNull { it as? JsonObject }
         val first = all.firstOrNull()?.takeIf { it.word("role") == "system" }
         put("model", model)
         first?.let { text(it["content"]) }?.ifBlank { null }?.let { put("instructions", it) }
-        if (!tools.isNullOrEmpty()) { put("tools", group(tools)); put("tool_choice", choice) }
+        if (!tools.isNullOrEmpty()) { put("tools", if (grouped) group(tools) else JsonArray(functions(tools))); put("tool_choice", choice) }
         put("store", false)
         put("stream", true)
-        put("input", input(if (first == null) all else all.drop(1)))
+        put("input", input(if (first == null) all else all.drop(1), grouped))
     }
 
     private fun group(tools: JsonArray) = buildJsonArray {
         addJsonObject {
             put("type", "namespace"); put("name", GROUP); put("description", ABOUT)
-            putJsonArray("tools") {
-                tools.mapNotNull { (it as? JsonObject)?.get("function") as? JsonObject }.forEach { f ->
-                    addJsonObject {
-                        put("type", "function")
-                        f["name"]?.let { put("name", it) }; f["description"]?.let { put("description", it) }; f["parameters"]?.let { put("parameters", it) }
-                        // Left out, it would mean that every field has to be filled in.
-                        put("strict", false)
-                    }
-                }
-            }
+            put("tools", JsonArray(functions(tools)))
         }
     }
 
-    private fun input(messages: List<JsonObject>) = buildJsonArray {
+    private fun functions(tools: JsonArray) = tools.mapNotNull { (it as? JsonObject)?.get("function") as? JsonObject }.map { f ->
+        buildJsonObject {
+            put("type", "function")
+            f["name"]?.let { put("name", it) }; f["description"]?.let { put("description", it) }; f["parameters"]?.let { put("parameters", it) }
+            // Left out, it would mean that every field has to be filled in.
+            put("strict", false)
+        }
+    }
+
+    private fun input(messages: List<JsonObject>, grouped: Boolean) = buildJsonArray {
         // Some servers count their calls from 0 in every round. Here an id has to be the only one, so a later one gets a number.
         val seen = HashMap<String, Int>(); val now = HashMap<String, String>()
         fun fresh(id: String): String {
@@ -61,7 +62,8 @@ object ResponsesBody {
                         val f = c["function"] as? JsonObject
                         addJsonObject {
                             put("type", "function_call"); put("call_id", fresh(c.word("id").orEmpty())); put("name", f?.word("name").orEmpty())
-                            put("namespace", GROUP); put("arguments", f?.word("arguments").orEmpty())
+                            if (grouped) put("namespace", GROUP)
+                            put("arguments", f?.word("arguments").orEmpty())
                         }
                     }
                 }

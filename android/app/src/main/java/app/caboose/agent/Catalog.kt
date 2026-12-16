@@ -41,7 +41,12 @@ data class SavedList(
     val room: Map<String, Room> = emptyMap(),
     /** The order is that of the server, its first one is what it offers first, and its models have names for people, see [title]. */
     val ordered: Boolean = false,
+    /** Models that the service keeps for its own app, and until when that counts, see [app.caboose.net.Service.closes]. */
+    val closed: Map<String, Long> = emptyMap(),
 ) {
+    /** Whether the service said that Caboose may not use [id]. */
+    fun closed(id: String, now: Long = System.currentTimeMillis()) = now < (closed[id] ?: 0)
+
     /** What a person reads for the model [id]. */
     fun title(id: String) = if (ordered) models.firstOrNull { it.id == id }?.name ?: id else id
 
@@ -56,7 +61,7 @@ data class SavedList(
     private fun claim(id: String) = models.firstOrNull { it.id == id }?.vision
 
     /** This list in place of [was]. A refusal is kept for as long as the server says the same about the model. */
-    fun after(was: SavedList?) = if (was == null || was.url != url) this else needing(was.models.mapNotNull { m -> m.needsPicture?.let { m.id to it } }.toMap(), over = false).copy(noPhotos = was.noPhotos.filterKeys { was.claim(it) == claim(it) }, room = was.room)
+    fun after(was: SavedList?) = if (was == null || was.url != url) this else needing(was.models.mapNotNull { m -> m.needsPicture?.let { m.id to it } }.toMap(), over = false).copy(noPhotos = was.noPhotos.filterKeys { was.claim(it) == claim(it) }, room = was.room, closed = was.closed)
 
     /** False for an image model that is known to need a picture. */
     fun draws(id: String) = models.none { it.id == id && it.needsPicture == true }
@@ -71,7 +76,7 @@ data class SavedList(
     /** The models offered for [job]: not an image model that cannot draw from words. A list of names says nothing about kinds, so it answers only for chat. */
     fun forJob(job: ModelJob): List<RhModel> = when {
         job == ModelJob.Decisions -> models.filter { it.decision }
-        job == ModelJob.Chat || state == ListState.Full -> models.filter { it.modality == job.kind && it.needsPicture != true }
+        job == ModelJob.Chat || state == ListState.Full -> models.filter { it.modality == job.kind && it.needsPicture != true && !closed(it.id) }
         else -> emptyList()
     }.let { l -> if (ordered) l else l.sortedWith(compareBy({ !it.alias }, { it.id })) }
 }
@@ -114,6 +119,8 @@ object Catalog {
     /** A photo sent to [model] on the server [id] was [refused], or is worth another try. */
     fun photo(id: String, model: String, refused: Boolean) =
         revise(id) { l -> l.copy(noPhotos = if (refused) l.noPhotos + (model to System.currentTimeMillis() + LearnedRule.NO_TTL_MS) else l.noPhotos - model) }
+    /** The service at [id] keeps [model] for its own app. */
+    fun close(id: String, model: String) = revise(id) { it.copy(closed = it.closed + (model to System.currentTimeMillis() + LearnedRule.NO_TTL_MS)) }
     /** How large a window [model] has room for on the server [id], see [HomeStart]. */
     fun room(id: String, model: String, ctx: Int, bytes: Long = 0) = revise(id) { it.copy(room = it.room + (model to Room(ctx, bytes, System.currentTimeMillis() + LearnedRule.YES_TTL_MS))) }
     /** What the server [id] has loaded now, see [running]. */

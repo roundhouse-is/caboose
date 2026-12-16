@@ -89,6 +89,8 @@ class ServerForm(was: ModelServer?) {
     val picks = mutableStateMapOf<ModelJob, String>()
     val paths = mutableStateMapOf<ModelJob, String>()
 
+    /** Where the server has its endpoints, when the check found that they differ from the usual ones. */
+    val foundPaths: Map<String, String> get() = (found as? Checked.Listed)?.paths.orEmpty()
     val list: SavedList? get() = when (val f = found) { is Checked.Listed -> f.list; Checked.NoList -> SavedList(state = ListState.None); Checked.Empty -> SavedList(); else -> null }
     fun edited() { found = null; program = null; twin = ""; saved = false; chat = ""; test = null; trying.clear(); picks.clear(); paths.clear() }
 
@@ -200,6 +202,7 @@ fun AppVm.saveServer(f: ServerForm, key: String, id: String = prefs.value.main.i
     val model = f.chat.trim()
     prefs.update { was ->
         var n = was.at(f.at, key, id)
+        if (f.foundPaths.isNotEmpty()) n.server(id)?.let { n = n.put(it.copy(paths = f.foundPaths + it.paths)) }
         if (model.isNotEmpty()) {
             if (list.models.isEmpty()) n = n.put(n.server(id)!!.type(model, ModelJob.Chat))
             n = n.choose(ModelJob.Chat, model, id)
@@ -247,7 +250,7 @@ fun AddServerScreen(app: AppVm, page: String, onBack: () -> Unit, onOpen: (Strin
             ChoiceCard("My own computer", "With Lemonade, Ollama, LM Studio or another program.") { onOpen(SERVICE_PAGE + HOME) }
             ChoiceCard("Sign in with OpenRouter", "Many models with one account. You pay for what you use.") { onOpen(SERVICE_PAGE + Service.OpenRouter.id) }
             ChoiceCard(CONTINUE, PLAN_ROW) { onOpen(chatGptPage()) }
-            ChoiceCard("Use another AI plan", "Mammouth, Mistral, Gemini and others.") { onOpen(SERVICE_PAGE + PLANS) }
+            ChoiceCard("Use another AI plan", "Mammouth, OpenCode Go and others.") { onOpen(SERVICE_PAGE + PLANS) }
             Display("Or type an address", 24, modifier = Modifier.padding(top = 8.dp))
         }
         Login(f, "No key", onHttp = { f.url = Address.http(f.at); check() }, onOpen = { app.forms.close(page); onOpen(it) })
@@ -259,7 +262,7 @@ fun AddServerScreen(app: AppVm, page: String, onBack: () -> Unit, onOpen: (Strin
             Field(f.name, "Name", label = "Name") { f.name = it }
             val problem = ServerLogic.nameProblem(f.name, s, null)
             if (problem != null) Text(problem, style = T.small, color = C.accentText)
-            val temp = f.paths.entries.fold(ModelServer("", f.at, f.name.trim(), f.key.trim())) { sv, (job, p) -> sv.at(job, p) }
+            val temp = f.paths.entries.fold(ModelServer("", f.at, f.name.trim(), f.key.trim(), paths = f.foundPaths)) { sv, (job, p) -> sv.at(job, p) }
             // Who gives a second opinion is asked when somebody wants one.
             val jobs = ModelJob.entries.filter { (if (only == null) it != ModelJob.Second else it == only) && ServerLogic.can(temp, l, it) }
             if (only == null) Stencil("Use it for", C.text2)

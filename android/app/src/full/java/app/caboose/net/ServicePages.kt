@@ -8,8 +8,10 @@ object ServicePages {
     fun limit(key: String): String? = if (key.isBlank()) null else "https://openrouter.ai/keys/" + MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
     fun credit(service: Service?): String? = when (service?.id) { "openrouter" -> "https://openrouter.ai/settings/credits"; "mammouth" -> MAMMOUTH; else -> null }
     /** Where a key is made. */
-    fun keys(service: Service): String? = if (service.id == "mammouth") MAMMOUTH else service.plan?.page?.ifBlank { null }
+    fun keys(service: Service): String? = when (service.id) { "mammouth" -> MAMMOUTH; "opencode-go" -> OPENCODE; else -> service.plan?.page?.ifBlank { null } }
     private const val MAMMOUTH = "https://mammouth.ai/app/account/settings/api"
+    /** Its Account menu has the keys. The Console also sells the plan. */
+    private const val OPENCODE = "https://opencode.ai/console"
     /** Where ChatGPT shows what its plan was used for. OpenAI asks every app to link to it. */
     fun usage(): String? = "https://chatgpt.com/settings/usage"
 }

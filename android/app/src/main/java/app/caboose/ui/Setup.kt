@@ -210,7 +210,7 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
                 ChoiceCard("Yes, Roundhouse", "Your own computers, joined into one private AI service that you run yourself.", tag = "Recommended") { step = "roundhouse" }
                 ChoiceCard("Yes, on my computer", "With Lemonade, Ollama, LM Studio or another program.") { step = HOME }
                 ChoiceCard(CONTINUE, PLAN_ROW) { step = Service.ChatGpt.id }
-                ChoiceCard("I have an AI plan already", "Mammouth, Mistral, Gemini and others.") { step = PLANS }
+                ChoiceCard("I have an AI plan already", "Mammouth, OpenCode Go and others.") { step = PLANS }
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     TextAction("See an example", C.text2) { step = "example" }
                     TextAction("Type an address", C.text2) { step = "address" }

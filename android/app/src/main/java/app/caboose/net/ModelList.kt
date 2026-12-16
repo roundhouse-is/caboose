@@ -33,7 +33,33 @@ data class RhModel(
     val voices: List<String> = emptyList(),
     /** The list states that it hears and speaks in one realtime session, see [realtimeOf]. */
     val realtime: Boolean = false,
+    /** The formats it is served in, see [Wire]. Null when the list does not say. */
+    val wires: List<String>? = null,
+    /** What it costs, when the list says. Caboose never ranks models by it. */
+    val price: Price? = null,
 )
+
+/** Dollars for a million tokens. [output] is null when the list gives only the price of what is read. */
+@Serializable
+data class Price(val input: Double, val output: Double? = null)
+
+/**
+ * The formats in which a server takes a chat. A list in the shape of models.dev names them for each model, OpenCode in `api`, models.dev
+ * by the AI SDK package in `provider.npm`. Caboose speaks [CHAT] and [RESPONSES]; a model served only in another one cannot be offered.
+ */
+object Wire {
+    const val CHAT = "chat"
+    const val RESPONSES = "responses"
+    const val MESSAGES = "messages"
+    const val GOOGLE = "google"
+    private val NAMES = mapOf("chat-completions" to CHAT, "responses" to RESPONSES, "messages" to MESSAGES, "generate-content" to GOOGLE, "interactions" to GOOGLE)
+    private val PACKAGES = mapOf("@ai-sdk/openai-compatible" to CHAT, "@ai-sdk/openai" to RESPONSES, "@ai-sdk/anthropic" to MESSAGES, "@ai-sdk/google" to GOOGLE)
+    fun named(key: String) = NAMES[key]
+    fun packaged(npm: String) = PACKAGES[npm]
+    /** False only when the list says, and says no format that Caboose speaks. */
+    fun spoken(wires: List<String>?) = wires == null || CHAT in wires || RESPONSES in wires
+    fun onlyResponses(wires: List<String>?) = wires != null && CHAT !in wires && RESPONSES in wires
+}
 
 /** Parses a `/v1/models` body. Pure, so the payload shape can be pinned by a fixture. */
 fun parseModels(body: String): List<RhModel> = parseList(body)?.models ?: throw RhException("That is not a model list.")
@@ -81,13 +107,16 @@ private class ModelRow(private val o: JsonObject) {
     private val arch = o.obj("architecture")
     private val params = o.texts("supported_parameters")
     /** OpenRouter, Poe, Hugging Face and llama.cpp keep these in `architecture`, LocalAI in the row. */
-    private val reads = arch?.texts("input_modalities") ?: o.texts("input_modalities")
-    private val writes = arch?.texts("output_modalities") ?: o.texts("output_modalities")
+    private val reads = arch?.texts("input_modalities") ?: o.texts("input_modalities") ?: o.obj("modalities")?.texts("input")
+    private val writes = arch?.texts("output_modalities") ?: o.texts("output_modalities") ?: o.obj("modalities")?.texts("output")
     /** Mistral and LM Studio: a name and whether it holds. */
     private val flags = o.obj("capabilities")
     /** Ollama, LocalAI and Lemonade: the abilities it has. Where they say that it chats, they also say whether it reads photos. */
     private val words = o.texts("capabilities") ?: o.texts("labels")
     private val complete = words?.any { KINDS[it] == CHAT } == true
+    /** models.dev and OpenCode. */
+    private val modalities = o.obj("modalities")
+    private val limit = o.obj("limit")
     /** Hugging Face: the same model at several companies. */
     private val hosts = (o["providers"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
 
@@ -122,6 +151,9 @@ private class ModelRow(private val o: JsonObject) {
     private val tools: Boolean? get() = when {
         // What the gateway states about the model comes first.
         rhx?.obj("caps")?.bool("tools") != null -> rhx.obj("caps")?.bool("tools")
+        // OpenCode, in the shape of models.dev, and models.dev itself.
+        flags?.obj("tools")?.bool("supported") != null -> flags.obj("tools")?.bool("supported")
+        o.bool("tool_call") != null -> o.bool("tool_call")
         // Roundhouse lists the same few parameters for every model it reaches in a cloud, so tools missing from them is no answer.
         rhx?.text("runs") == "cloud" && params?.contains("tools") != true -> null
         // A Roundhouse alias that lists only encoding_format says nothing about tools.
@@ -141,7 +173,8 @@ private class ModelRow(private val o: JsonObject) {
     private val strict: Boolean? get() = rhx?.obj("caps")?.bool("structured_output") ?: true.takeIf { params?.contains("structured_outputs") == true }
 
     private val vision: Boolean? get() = when {
-        reads != null -> "image" in reads
+        // models.dev names a kind, OpenCode a type of file.
+        reads != null -> reads.any { it == "image" || it.startsWith("image/") }
         // It names what each model reads, so one without has none.
         rhx != null -> false
         flags?.bool("vision") != null -> flags.bool("vision")
@@ -158,16 +191,28 @@ private class ModelRow(private val o: JsonObject) {
         // A pool alias reports its largest member; what every member can take is context_min.
         rhx?.int("context_min"), instances?.firstOrNull()?.obj("config")?.int("context_length"), o.int("loaded_context_length"),
         // Lemonade repeats the largest here until the model is loaded.
-        o.int("context_length").takeIf { it != o.int("max_context_window") }, o.int("context_window"), o.int("max_model_len"), o.int("context_size"), o.obj("meta")?.int("n_ctx"),
+        o.int("context_length").takeIf { it != o.int("max_context_window") }, o.int("context_window"), limit?.int("context"), o.int("max_model_len"), o.int("context_size"), o.obj("meta")?.int("n_ctx"),
         hosts.mapNotNull { it.int("context_length") }.minOrNull(), o.int("max_context_length").takeIf { loaded == null },
     ).firstOrNull { it != null && it > 0 } ?: 0
 
+    /** OpenCode names each format it serves the model in, models.dev the package that speaks to it. */
+    private val wires: List<String>? get() = (o.obj("api")?.keys?.mapNotNull { Wire.named(it) } ?: o.obj("provider")?.text("npm")?.let { n -> Wire.packaged(n)?.let { listOf(it) } })?.ifEmpty { null }
+
+    /** OpenCode keeps prices by what is read, models.dev has them in the row of the cost. Free is a price too. */
+    private val price: Price? get() {
+        val cost = o.obj("cost") ?: return null
+        val text = cost.obj("text")
+        val input = text?.obj("input")?.num("price") ?: cost.num("input") ?: return null
+        return Price(input, text?.obj("output")?.num("price") ?: cost.num("output"))
+    }
+
     fun model(): RhModel? {
         val id = IDS.firstNotNullOfOrNull { o.text(it) } ?: return null
+        val w = wires
         return RhModel(
             id = id,
-            // A decision model that states no kind is not a chat model. One that is also listed as text stays one.
-            modality = o.text("modality") ?: if (decision) DECIDE else kind ?: named(id) ?: CHAT,
+            // A decision model that states no kind is not a chat model. One that is also listed as text stays one. A chat model in a format Caboose does not speak can do no job here.
+            modality = (o.text("modality") ?: if (decision) DECIDE else kind ?: named(id) ?: CHAT).let { if (it == CHAT && !Wire.spoken(w)) OTHER else it },
             name = o.text("name") ?: o.text("display_name") ?: id,
             alias = o.text("owned_by") == "roundhouse-alias",
             ctx = ctx, tools = tools, vision = vision, strict = strict, loaded = loaded, decision = decision,
@@ -176,6 +221,7 @@ private class ModelRow(private val o: JsonObject) {
             reasoning = o["reasoning"] != null,
             seed = params?.contains("seed") == true,
             voices = o.texts("supported_voices").orEmpty(),
+            wires = w, price = price,
         )
     }
 
@@ -216,4 +262,5 @@ private fun JsonObject.obj(k: String) = this[k] as? JsonObject
 private fun JsonObject.text(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull
 private fun JsonObject.int(k: String) = (this[k] as? JsonPrimitive)?.intOrNull
 private fun JsonObject.bool(k: String) = (this[k] as? JsonPrimitive)?.booleanOrNull
+private fun JsonObject.num(k: String) = (this[k] as? JsonPrimitive)?.doubleOrNull
 private fun JsonObject.texts(k: String) = (this[k] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }

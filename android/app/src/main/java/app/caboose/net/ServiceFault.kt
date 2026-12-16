@@ -17,6 +17,10 @@ class ServiceFault(val why: Why, val server: String, message: String, code: Int,
         Busy("Too many at once"),
         SignedOut("Signed out"),
         Message("This message was refused"),
+        /** The service knows the key and has no plan for it. */
+        NoPlan("No plan for this key"),
+        /** The service keeps this model for its own app, see [Service.closes]. */
+        Closed("This model is closed to Caboose"),
         /** A limit that ChatGPT shows on its page: that of the plan, or the one for Caboose. */
         Usage("ChatGPT usage limit reached"),
         NotCovered("This ChatGPT account cannot be used here"),
@@ -49,6 +53,9 @@ class ServiceFault(val why: Why, val server: String, message: String, code: Int,
                 code == 401 -> fault(Why.SignedOut, if (service == Service.OpenRouter) "$n does not know this phone's key any more. Sign in again. Your chats are safe, and your message is kept." else "$n refused the key. It may have been deleted there. Paste a new one.$KEPT")
                 service != Service.OpenRouter -> when (code) {
                     402 -> fault(Why.Plan, "$n reports that a limit or your credit is used up.$quote$KEPT")
+                    // The usage page checked the plan, so another 403 is about the model.
+                    403 -> if ((error as? JsonObject)?.text("type") == "EntitlementError") fault(Why.NoPlan, "$n says this key has no plan. Paste a key from the workspace that has it.$KEPT")
+                        else if (service.closes) fault(Why.Closed, "$n lets only its own app use this model. Choose another chat model in Settings.$KEPT") else null
                     429 -> fault(Why.Plan, "$n takes no more for now. Try again later.$quote$KEPT")
                     else -> null
                 }

@@ -238,7 +238,7 @@ fun ColumnScope.PlanKey(app: AppVm, sv: Service, onDone: (String) -> Unit) {
     fun asks() = !s.onboarded && f.list?.let { l -> ServerLogic.asksChat(sv.auto.ifEmpty { s.named(ModelJob.Chat) }, was, l) } == true
     fun check(key: String) {
         focus.clearFocus(); f.edited(); f.key = key.trim(); f.at = sv.api
-        scope.launch { f.busy = true; try { f.found = Rh(ModelServer("", sv.api, key = f.key)).look().also { if (it is Checked.Refused) f.key = "" } } finally { f.busy = false } }
+        scope.launch { f.busy = true; try { f.found = Rh(ModelServer("", sv.api, key = f.key)).look().also { if (it is Checked.Refused || it is Checked.NoPlan) f.key = "" } } finally { f.busy = false } }
     }
     fun keep() {
         val list = f.list ?: return
@@ -269,8 +269,9 @@ fun ColumnScope.PlanKey(app: AppVm, sv: Service, onDone: (String) -> Unit) {
     f.found?.let { c ->
         CheckCard(when (c) {
             Checked.Refused, Checked.NeedsKey -> ServerLogic.Card(LampTone.Red, "${sv.name} refused this key", "It may be incomplete, or it was deleted there. Make a new one and paste it.")
+            Checked.NoPlan -> ServerLogic.Card(LampTone.Red, "This key has no ${sv.name} plan", "Make the key in the workspace that has the plan, then paste it.")
             Checked.NoAnswer, Checked.NoName -> ServerLogic.Card(LampTone.Red, "Cannot reach ${sv.name}", "Check the connection, then try again.")
-            is Checked.Listed -> ServerLogic.Card(LampTone.Green, "The key works", if (c.list.models.size == 1) "It opens 1 model." else "It opens ${c.list.models.size} models.")
+            is Checked.Listed -> c.list.models.count { m -> ModelJob.entries.any { it.kind == m.modality } }.let { n -> ServerLogic.Card(LampTone.Green, "The key works", if (n == 1) "It opens 1 model." else "It opens $n models.") }
             else -> ServerLogic.card(c)
         })
     }

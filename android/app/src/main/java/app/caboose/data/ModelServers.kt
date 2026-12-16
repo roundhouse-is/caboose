@@ -41,7 +41,7 @@ enum class ModelJob(val key: String, val label: String, val noun: String, val ki
 data class ModelServer(
     val id: String, val url: String, val name: String = Address.host(url), val key: String = "",
     val needsKey: Boolean = false, val sealed: String = "", val typed: List<TypedModel> = emptyList(),
-    /** Endpoint paths by job key, or [EDITS], only those that are not the standard ones. */
+    /** Endpoint paths by job key, or [EDITS], [LIST] and [RESPONSES], only those that are not the standard ones. */
     val paths: Map<String, String> = emptyMap(),
     /** Blank for a server with a key or none. [app.caboose.net.ChatGpt.LOGIN]: it was signed in to, and its tokens are in [app.caboose.net.ChatGptAccounts] and not here. */
     val login: String = "",
@@ -61,7 +61,9 @@ data class ModelServer(
     /** Where a picture is changed. It belongs to the Images job, which has two endpoints. */
     val edits get() = paths[EDITS] ?: standardEdits
     fun editsAt(path: String) = copy(paths = if (path == standardEdits) paths - EDITS else paths + (EDITS to path))
-    val listPath get() = service?.list ?: "/v1/models"
+    val listPath get() = paths[LIST] ?: service?.list ?: "/v1/models"
+    /** Where a model answers that takes only the Responses format, beside chat completions. */
+    val responsesPath get() = paths[RESPONSES] ?: service?.paths?.get(RESPONSES) ?: path(ModelJob.Chat).replace(Regex("chat/completions$"), "responses")
     /** False for a job of which a known service does not say where it is. */
     fun does(job: ModelJob) = service?.does(job.at) != false || job.at.key in paths
     /** Another address or key for the same server. */
@@ -74,6 +76,10 @@ data class ModelServer(
         const val FIRST = "first"
         const val EDITS = "edits"
         const val EDITS_PATH = "/v1/images/edits"
+        const val LIST = "list"
+        const val RESPONSES = "responses"
+        /** The paths of a server that has its endpoints right under its address, with no `/v1`. */
+        val BARE: Map<String, String> = ModelJob.entries.filter { it.at == it }.associate { it.key to it.path.removePrefix("/v1") } + mapOf(EDITS to EDITS_PATH.removePrefix("/v1"), LIST to "/models")
         val None = ModelServer("", "")
     }
 }

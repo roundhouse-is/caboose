@@ -26,6 +26,9 @@ class Service(
     /** The jobs whose place its documentation gives. Null when its list says what it does. */ val jobs: Set<ModelJob>? = null,
     /** Its list answers without a key, so it does not show whether a key is good. */ val openList: Boolean = false,
     val plan: KeyPlan? = null,
+    /** A page that says whether a key is good, and answers 403 to a key without the plan. Blank when [openList] needs another way. */ val usage: String = "",
+    /** The header in which it wants one stable id per chat, sent on every request. Without it the service refuses before it reads the key. */ val session: String = "",
+    /** It answers 403 for a model that only its own app may use, so a 403 to a chat closes that model and says nothing about the key. */ val closes: Boolean = false,
 ) {
     /** The address of the server, without `/v1`. */
     val api: String get() = ServiceBuild.base.let { if (it.isBlank()) real else "$it/$id" }
@@ -45,6 +48,13 @@ class Service(
                     "You can set a monthly limit where you make the key."),
                 data = listOf("Your messages go to Mammouth in France, and from there to the company that runs the model.", "Mammouth says nobody trains on them, and that these companies keep them for 30 days at most."),
                 site = "mammouth.ai", way = "Settings, then API")),
+            Service("opencode-go", "OpenCode Go", "https://opencode.ai/inference/go", jobs = setOf(ModelJob.Chat), openList = true, usage = "/v1/usage", session = "x-opencode-session", closes = true,
+                paths = mapOf(ModelJob.Chat.key to "/openai/v1/chat/completions", ModelServer.RESPONSES to "/openai/v1/responses"), plan = KeyPlan(
+                cost = listOf("OpenCode Go is a monthly plan for open models, from 10 dollars.",
+                    "It has a limit for every five hours, every week and every month. Caboose can send several requests for one message. When you reach a limit, wait, or turn on Use balance at OpenCode."),
+                data = listOf("Your messages go to OpenCode, and from there to the company that runs the model, in Europe or the US.",
+                    "Depending on the model, they are kept from 0 to 55 days. By default no model may train on them."),
+                site = "opencode.ai", way = "Console, then Account, then Personal API keys, in the workspace that has Go")),
             Service("mistral", "Mistral", "https://api.mistral.ai", jobs = setOf(ModelJob.Chat, ModelJob.Stt, ModelJob.Tts), plan = KeyPlan(
                 cost = listOf("You need a Mistral account with API access. The Pro and Team plans include a monthly allowance.", "You can set a spending limit in Mistral's admin pages."),
                 data = listOf("Your messages go to Mistral. Whether it may learn from them depends on a switch in your Mistral account."),

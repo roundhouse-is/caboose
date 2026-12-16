@@ -36,6 +36,7 @@ object ServerLogic {
         Checked.NoList -> Card(LampTone.Amber, "It answers, but has no model list", "Type the model names yourself.")
         Checked.Empty -> Card(LampTone.Amber, "Connected, no models", "Add a model on the server, then check again.")
         Checked.Refused -> Card(LampTone.Red, "The server refused this key")
+        Checked.NoPlan -> Card(LampTone.Red, "This key has no plan there", "Make a key in the workspace that has the plan, then paste it.")
         Checked.NeedsKey -> Card(LampTone.Red, "This server needs a key")
         Checked.NotAServer -> Card(LampTone.Red, "No model server at this address", "Something answered, but not with a model list.")
         is Checked.Trouble -> Card(LampTone.Red, "The server has a fault", "It answered with error ${c.code}. Check again in a moment.")
@@ -138,7 +139,11 @@ object ServerLogic {
 
     /** Said over a chat that has no model, or one that the server does not list. */
     fun chatGone(s: Settings, lists: Map<String, SavedList>): String? = Jobs.use(s, ModelJob.Chat, lists).let { use ->
-        if (use?.model?.isEmpty() == true) "Choose a chat model for ${s.label(use.server).ifBlank { "your server" }}." else gone(s, ModelJob.Chat, use).ifBlank { null } }
+        when {
+            use?.model?.isEmpty() == true -> "Choose a chat model for ${s.label(use.server).ifBlank { "your server" }}."
+            use != null && lists[use.server.id]?.closed(use.model) == true -> "${use.server.name} lets only its own app use ${lists[use.server.id]!!.title(use.model)}. Choose another chat model."
+            else -> gone(s, ModelJob.Chat, use).ifBlank { null }
+        } }
 
     /** The model of [job] in a row of Settings. */
     fun shows(job: ModelJob, use: Use?, lists: Map<String, SavedList> = emptyMap()) = use?.let { lists[it.server.id]?.title(it.model) ?: it.model }?.ifEmpty { "Not chosen" } ?: if (job == ModelJob.Second) "Not set" else "Not used"

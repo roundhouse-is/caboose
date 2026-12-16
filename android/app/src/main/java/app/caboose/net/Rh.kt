@@ -58,11 +58,14 @@ private class Connected { @Volatile var yes = false }
 
 /** What one look at an address found. */
 sealed interface Checked {
-    data class Listed(val list: SavedList) : Checked
+    /** [paths]: where this server has its endpoints, when the look found that they differ from the usual ones. */
+    data class Listed(val list: SavedList, val paths: Map<String, String> = emptyMap()) : Checked
     /** It answers, but has no model list. */
     data object NoList : Checked
     data object Empty : Checked
     data object Refused : Checked
+    /** The service knows the key, and it has no plan there. */
+    data object NoPlan : Checked
     data object NeedsKey : Checked
     data object NotAServer : Checked
     /** A server that is there and has a fault of its own. */
@@ -90,7 +93,10 @@ sealed interface ChatEvent {
 data class ToolCall(val id: String, val name: String, val args: String)
 
 object Http {
+    /** A name of its own. A library's name can get a request refused by a service that tells its clients apart. */
+    val agent = "Caboose/${app.caboose.BuildConfig.VERSION_NAME} (Android)"
     val client: OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor { c -> c.proceed(if (c.request().header("User-Agent") == null) c.request().newBuilder().header("User-Agent", agent).build() else c.request()) }
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
@@ -152,7 +158,10 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         try { b.url("$base$path") } catch (e: IllegalArgumentException) { throw RhException(if (named) "The address of $the is not valid. Check it in Settings." else "The server address is not valid. Check it in Settings.") }
         val key = if (login) token ?: ChatGptAccounts.here.token(sv.id) else sv.key
         if (key.isNotBlank()) b.header("Authorization", "Bearer $key")
-    }.own("intent", "interactive")
+    }.own("intent", "interactive").session(NO_CHAT)
+
+    /** The header of a service that wants one stable id per chat. A chat sets its own; what belongs to no chat has one fixed id. */
+    private fun Request.Builder.session(id: String) = sv.service?.session?.ifEmpty { null }?.let { header(it, id) } ?: this
 
     /** A header only a Roundhouse reads. Left out once the list showed that this is another kind of server. */
     private fun Request.Builder.own(name: String, value: String) =
@@ -205,8 +214,17 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         }
     }
 
-    /** Asks for the model list on a new connection and says what came back. It throws only when it is cancelled. */
-    suspend fun look(): Checked = if (login) account() else try {
+    /**
+     * Asks for the model list on a new connection and says what came back. It throws only when it is cancelled. A typed server with no
+     * list at the usual place is asked once more without `/v1`, since some keep their endpoints right under the address.
+     */
+    suspend fun look(): Checked = if (login) account() else listed().let { c ->
+        if ((c == Checked.NoList || c == Checked.NotAServer) && sv.service == null && ModelServer.LIST !in sv.paths)
+            (Rh(sv.copy(paths = ModelServer.BARE + sv.paths)).listed() as? Checked.Listed)?.copy(paths = ModelServer.BARE) ?: c
+        else c
+    }
+
+    private suspend fun listed(): Checked = try {
         Http.fresh.newCall(req(sv.listPath).get().build()).await().reading { r ->
             when {
                 // Ollama says this to anyone who does not use the name of its own computer. A server that wants a key says so.
@@ -218,7 +236,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
                 !r.isSuccessful -> Checked.Trouble(r.code)
                 else -> parseList(withContext(Dispatchers.IO) { r.body.string() })?.let { if (it.models.isEmpty()) Checked.Empty else Checked.Listed(if (sv.service != null) it.needing(if (it.models.any { m -> m.modality == ModelJob.Images.kind }) needPicture() else null) else HomeReader.read(it, { p, b -> page(p, b) }) { p -> page(p) }) } ?: Checked.NotAServer
             }
-        }.let { if (it is Checked.Listed && sv.service?.openList == true && !keyGood()) (if (sv.key.isBlank()) Checked.NeedsKey else Checked.Refused) else it }
+        }.let { if (it is Checked.Listed && sv.service?.openList == true) keyCheck() ?: it else it }
     } catch (e: CancellationException) { throw e
     } catch (e: java.net.UnknownHostException) { Checked.NoName
     } catch (e: RhException) { Checked.BadAddress
@@ -289,9 +307,20 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         }
     }
 
-    /** For a service whose list says nothing about the key. It asks for what costs nothing: the account at OpenRouter, elsewhere an answer from no model at all. Only a clear no counts. */
-    private suspend fun keyGood(): Boolean = sv.key.isNotBlank() && if (sv.service == Service.OpenRouter) !OpenRouter.account(Http.fresh, sv.url, sv.key).signedOut
-        else Http.fresh.newCall(req(ModelJob.Chat).post("""{"model":"","messages":[]}""".toRequestBody("application/json".toMediaType())).build()).await().reading { it.code != 401 }
+    /**
+     * For a service whose list says nothing about the key: null when the key is good, else what is wrong with it. It asks for what costs
+     * nothing: the account at OpenRouter, the usage page of a plan, elsewhere an answer from no model at all. Only a clear no counts.
+     */
+    private suspend fun keyCheck(): Checked? {
+        if (sv.key.isBlank()) return Checked.NeedsKey
+        val usage = sv.service?.usage.orEmpty()
+        val code = when {
+            sv.service == Service.OpenRouter -> if (OpenRouter.account(Http.fresh, sv.url, sv.key).signedOut) 401 else 200
+            usage.isNotEmpty() -> Http.fresh.newCall(req(usage).get().build()).await().reading { it.code }
+            else -> Http.fresh.newCall(req(ModelJob.Chat).post("""{"model":"","messages":[]}""".toRequestBody("application/json".toMediaType())).build()).await().reading { it.code }
+        }
+        return when { code == 401 -> Checked.Refused; code == 403 && usage.isNotEmpty() -> Checked.NoPlan; else -> null }
+    }
 
     /**
      * The smallest real request of [job], sent only when a person asks for it. Null when it worked, else why not. An image costs one picture.
@@ -339,7 +368,12 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         send(named, messages, tools, session, intent, maxTokens, toolChoice, onEvent)
     }
 
-    private suspend fun send(model: String, messages: JsonArray, tools: JsonArray?, session: String, intent: String = "interactive", maxTokens: Int? = null, toolChoice: String = "auto", onEvent: suspend (ChatEvent) -> Unit) {
+    /** A model that its service keeps for its own app is closed here, so nobody is offered it again. */
+    private suspend fun send(model: String, messages: JsonArray, tools: JsonArray?, session: String, intent: String = "interactive", maxTokens: Int? = null, toolChoice: String = "auto", onEvent: suspend (ChatEvent) -> Unit) =
+        try { tried(model, messages, tools, session, intent, maxTokens, toolChoice, onEvent) }
+        catch (e: ServiceFault) { if (e.why == ServiceFault.Why.Closed) Catalog.close(sv.id, model); throw e }
+
+    private suspend fun tried(model: String, messages: JsonArray, tools: JsonArray?, session: String, intent: String, maxTokens: Int?, toolChoice: String, onEvent: suspend (ChatEvent) -> Unit) {
         var started = false; var answered = false
         val hear: suspend (ChatEvent) -> Unit = {
             started = true
@@ -376,6 +410,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         onEvent: suspend (ChatEvent) -> Unit,
     ) {
         if (login) return responses(model, messages, tools, session, intent, toolChoice, onEvent)
+        if (Wire.onlyResponses(Catalog.lists.value[sv.id]?.takeIf { it.url == sv.url }?.models?.firstOrNull { it.id == model }?.wires)) return answers(model, messages, tools, session, intent, toolChoice, onEvent)
         val ollama = Catalog.lists.value[sv.id]?.takeIf { it.url == sv.url && it.program == HomeProgram.Ollama }
         val marks = CacheMarks.wanted(sv.service, model)
         val body = if (ollama != null) OllamaChat.body(model, messages, tools, ollama.models.firstOrNull { it.id == model && it.loaded == true }?.ctx ?: 0, maxTokens) else buildJsonObject {
@@ -390,7 +425,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         trace(model, messages, tools, session, intent)
         val conn = Connected()
         val rq = (if (ollama != null) req(OllamaChat.PATH) else req(ModelJob.Chat)).tag(Connected::class.java, conn).own("session", session)
-            .own("intent", intent)
+            .own("intent", intent).session(session)
             .header("Accept", "text/event-stream")
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
         val call = Http.client.newCall(rq)
@@ -499,6 +534,18 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         }
     }
 
+    /** [chatOnce] for a model that its server's list says it serves only in the Responses format, with a key. */
+    private suspend fun answers(model: String, messages: JsonArray, tools: JsonArray?, session: String, intent: String, toolChoice: String, onEvent: suspend (ChatEvent) -> Unit) {
+        trace(model, messages, tools, session, intent)
+        val body = ResponsesBody.of(model, messages, tools, toolChoice, grouped = false).toString().toRequestBody("application/json".toMediaType())
+        val conn = Connected()
+        val call = Http.client.newCall(req(sv.responsesPath).tag(Connected::class.java, conn).own("session", session).own("intent", intent).session(session).header("Accept", "text/event-stream").post(body).build())
+        watched(call) { heard, lost ->
+            val r = try { call.await() } catch (e: IOException) { throw if (conn.yes && !lost()) e else unreachable(e) }
+            r.reading { heard(); read(it, heard, lost, onEvent) }
+        }
+    }
+
     private suspend fun read(r: Response, heard: () -> Unit, lost: () -> Boolean, onEvent: suspend (ChatEvent) -> Unit) {
         if (!r.isSuccessful) fail(r)
         val src = r.body.source(); val reader = ResponsesReader()
@@ -508,7 +555,8 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
             reader.take(line ?: break).forEach { onEvent(it) }
         }
         when (val end = reader.end) {
-            is ResponsesReader.End.Failed -> ChatGptFault.of(sv.id, 0, end.error, end.said, r.header("x-request-id")).let { throw if (final(it)) it else Broke(it.message!!, it.code, it.said, false) }
+            is ResponsesReader.End.Failed -> (if (login) ChatGptFault.of(sv.id, 0, end.error, end.said, r.header("x-request-id")) else refused(0, end.error, end.said.ifEmpty { end.error?.let(::errorText).orEmpty() }))
+                .let { throw if (final(it)) it else Broke(it.message!!, it.code, it.said, false) }
             null, is ResponsesReader.End.Broken -> throw CutOff("$The ended the answer before it was complete.")
             else -> {}
         }
@@ -631,6 +679,8 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     private companion object {
         /** When the plan behind a server was used up, and what was said. What nobody is waiting for leaves it alone for a while. */
         val paused = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, ServiceFault>>()
+        /** The session of what belongs to no chat: a look, a key check. */
+        const val NO_CHAT = "caboose"
         const val PAUSE_MS = 10 * 60_000L
     }
 }
