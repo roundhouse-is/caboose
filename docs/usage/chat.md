@@ -341,6 +341,20 @@ The top line reads ON AIR with the timer, MUTED in amber, or MIC OFF after a mic
 
 The server hears you and answers. It also speaks when it has a voice, and otherwise the phone does. The first time Live says so.
 
+When your server has a model that hears and speaks by itself, and its list says so, Live talks to that model directly. There is nothing to set.
+
+| What changes | How |
+|---|---|
+| The chip | Names that model |
+| Speaking over an answer | It stops at once and listens. The chat keeps the words that you heard |
+| The microphone | Sends to the server all the time Live is on and not muted, not only after each sentence |
+| The chat | Gets each question and answer as text, and when you end, one clip "Spoken answers" with the sound of the answers. Your voice is not kept |
+| Tools | The same as in the chat, with the same questions before anything is changed |
+| It does not start | Live goes on with the usual voice and says so: "The live voice did not start, so Live uses the usual voice." |
+| Look | A model that is not known to see hands over to the usual voice when you turn the camera on |
+
+See [realtime voice](../architecture/realtime-voice.md) for how it works.
+
 When nobody can make the speech, the answer stays on the screen with the reason under it.
 
 ### Live on iPhone

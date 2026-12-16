@@ -2,7 +2,7 @@
 type: Design
 title: Realtime voice in Live
 description: "When a server can hear and speak in one session, Live talks to it directly, with the same tools, approvals, memory and stable prompt, and keeps today's loop for every other server. What each service offers, how it is found from facts, the session on both phones, saving, privacy and the order to build."
-status: draft
+status: stable
 tags: [design, live, voice, audio, tools, providers]
 ---
 
@@ -12,7 +12,7 @@ The owner asked why Live cannot use ChatGPT's live voice "or similar endpoints w
 
 **Live is a loop over three plain HTTP jobs that every OpenAI-compatible server shares: hear (`/v1/audio/transcriptions`), think (`/v1/chat/completions`) and speak (`/v1/audio/speech`). A realtime model is another protocol, one open WebSocket that hears and speaks itself, and no code in either app speaks it yet. ChatGPT's own voice is not reachable at all: the ChatGPT plan route allows the Responses API only, and says that audio input is not supported.**
 
-This page is a design. Nothing of it is built. Facts were read on 15 December 2026 from the providers' own pages, linked at the end. No account was made and no server was called but OpenRouter's public model list. See also [speech](../architecture/speech.md), [model servers](providers.md), [hosted and home servers](hosted-providers.md) and [Live vision](live-vision-widget-adaptive.md).
+Built for both apps on 16 December 2026 on OpenAI's GA events, see [realtime voice](../architecture/realtime-voice.md). Where the build differs: there is no separate probe, the first session is the probe and a refusal is kept while the app runs; the mix of section 7 is not built, so a model without tools gets a session without tools and a chat that does not fit takes the loop; without echo cancelling a tap does not yet speak over an answer. Facts were read on 15 December 2026 from the providers' own pages, linked at the end. No account was made and no server was called but OpenRouter's public model list. See also [speech](../architecture/speech.md), [model servers](providers.md), [hosted and home servers](hosted-providers.md) and [Live vision](live-vision-widget-adaptive.md).
 
 ## 1. What each server offers
 
@@ -189,6 +189,10 @@ The line "A ChatGPT plan never gets the sound of your voice" stays true. The [st
 | iPhone | A `RealtimeStandIn` in `ios/StandIn` on the Network framework's WebSocket, run by the same `realtime.json` |
 | Sound | Recorded PCM of a few spoken lines goes in, and the timing of the stand-in's sound out is checked against truncate times |
 | Real servers | Later, and only with a yes: a Roundhouse, whose realtime is mock-proven and not yet tried in the field, and llama.cpp with LFM3-Audio. No account at a service |
+
+## Decisions of the owner
+
+On 15 and 16 December: the microphone may stream all the time Live is on and not muted (question 3), and the policy says so. The chat keeps the text and the answers' sound, never the person's voice (4). The app picks the realtime model itself with no new setting (5). Look moves Live to the loop unless the list states that the model takes images (6). Questions 1 and 2 are open.
 
 ## Open questions for the owner
 

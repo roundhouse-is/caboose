@@ -8,7 +8,7 @@ tags: [live, vision, privacy, routing]
 
 # Live vision
 
-Live is a record, transcribe, chat and speak loop, not a realtime socket, so there is no video stream. A frame is a still image attached to one turn, built by the same function as a chat photo. Behaviour for the user is in [Look in Live](../usage/live-vision.md).
+In the loop, Live records, has the words written down, chats and speaks, so there is no video stream. A [realtime](realtime-voice.md) session hands over to the loop when Look is turned on and the list does not state that its model reads images. A frame is a still image attached to one turn, built by the same function as a chat photo. Behaviour for the user is in [Look in Live](../usage/live-vision.md).
 
 ## Parts
 
