@@ -133,6 +133,7 @@ class MainActivity : ComponentActivity() {
         if (BuildConfig.DEBUG) intent?.let { i ->
             app.caboose.drive.DriveBuild.read(this, i)
             ServiceBuild.read(this, i)
+            app.caboose.audio.MicBuild.read(this, i)
             val u = i.getStringExtra("rh_url"); val k = i.getStringExtra("rh_key")
             i.getStringExtra("rh_drop")?.let { app.caboose.ui.DebugDrop.modalities = it.split(',').toSet() }
             if (!u.isNullOrBlank() && !k.isNullOrBlank()) Prefs.get(this).update { it.at(u, k).copy(onboarded = true) }

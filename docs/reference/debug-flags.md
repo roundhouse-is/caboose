@@ -19,6 +19,7 @@ Debug builds read these `am start` extras. Release builds ignore them. They are 
 | `rh_drop` | string | Comma-separated model kinds to hide from the model list (`image_generation`, `audio`, `speech`), to see the UI adapt to a server without them. |
 | `svc_base` | string | Use a stand-in for the [known services](../architecture/service-sign-in.md) at this address: `/auth` for the sign-in page, `/openrouter`, `/mammouth` and so on for each service, and for a ChatGPT plan `/chatgpt-auth` in place of OpenAI's sign-in host and `/chatgpt` in place of its API. Kept until it is set to blank or the app's data is cleared. |
 | `svc_no_listener` | boolean | Sign in as on a phone that lets no app listen: the page ends with a code to paste. |
+| `mic_wav` | string | WAV files with `:` between them, by full path or by name in the app's files folder. Live, realtime or not, and dictation hear them in place of the microphone, at the pace of a microphone: 2 seconds of silence, a file, 2 seconds of silence, the next file, and silence after the last. Each file is heard once. Any rate and mono or stereo, made 16-bit mono at the rate the app records at. Blank turns it off. For an emulator, which has no sound. |
 | `drive_base` | string | Use a stand-in for Google at this address for [Drive backup](../architecture/drive-backup.md): `/auth`, `/token`, `/drive/v3` and `/upload/drive/v3` below it. Kept until it is set to blank or the app's data is cleared, because the backup job also starts without the app. The build needs a [Google client](../usage/build-and-run.md#google-drive), and a made-up id is enough. |
 
 Debug builds also log a per-message hash and length for each request under the tag `CabooseReq`, never message text, so prompt-prefix stability can be checked.
@@ -31,6 +32,13 @@ adb logcat -s CabooseCall
 
 ```sh
 adb shell am start -n is.roundhouse.caboose/app.caboose.MainActivity --es rh_drop image_generation,audio,speech
+```
+
+A file for `mic_wav` goes into the app's files folder through `run-as`, which only a debug build allows. Then Live opens and hears it:
+
+```sh
+adb shell "run-as is.roundhouse.caboose sh -c 'mkdir -p files && cat > files/utterance.wav'" < utterance.wav
+adb shell am start -a android.intent.action.VIEW -d is.roundhouse.caboose://live -n is.roundhouse.caboose/app.caboose.MainActivity --es mic_wav utterance.wav
 ```
 
 ## iPhone

@@ -1,6 +1,5 @@
 package app.caboose.audio
 
-import android.annotation.SuppressLint
 import android.media.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,18 +40,13 @@ class Recorder {
      * Records 16 kHz mono PCM and returns a WAV, or null if nothing was said.
      * With [vad] it ends on silence after speech; otherwise it ends when [stop] completes. It ends at once when [muted] turns true.
      */
-    @SuppressLint("MissingPermission")
     suspend fun record(vad: Boolean, stop: CompletableDeferred<Unit>? = null, maxSeconds: Int = 60, muted: () -> Boolean = { false }): ByteArray? = withContext(Dispatchers.IO) {
-        val minBuf = AudioRecord.getMinBufferSize(REC_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val rec = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, REC_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, 8192))
-        if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); throw MicException("The microphone is not available.") }
         val pcm = try {
-            rec.startRecording()
-            if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw MicException("The microphone is in use by another app.")
-            capture({ rec.read(it, 0, it.size) }, { isActive }, muted, vad, { stop?.isCompleted == true }, maxSeconds) { level.value = it }
+            MicIn.open(REC_RATE, MediaRecorder.AudioSource.VOICE_RECOGNITION, 8192).use { mic ->
+                capture({ mic.read(it, 0, it.size) }, { isActive }, muted, vad, { stop?.isCompleted == true }, maxSeconds) { level.value = it }
+            }
         } finally {
             level.value = 0f
-            runCatching { rec.stop() }; rec.release()
         }
         if (pcm == null || pcm.size < REC_RATE * 2 / 5) null else pcmToWav(pcm, REC_RATE)
     }

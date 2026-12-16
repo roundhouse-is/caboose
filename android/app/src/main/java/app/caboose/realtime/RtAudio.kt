@@ -1,10 +1,10 @@
 package app.caboose.realtime
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.media.*
 import android.media.audiofx.AcousticEchoCanceler
 import app.caboose.audio.MicException
+import app.caboose.audio.MicIn
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.isActive
@@ -27,25 +27,19 @@ class RtMic(private val ctx: Context, private val rate: Int = RtWire.RATE) : RtS
     private val headset get() = (ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager).getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in HEADSETS }
     override val duplex get() = AcousticEchoCanceler.isAvailable() || headset
 
-    @SuppressLint("MissingPermission")
     override suspend fun run(part: (ByteArray) -> Unit) {
         val bytes = rate * 2 * RtWire.PART_MS / 1000
-        val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val rec = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, bytes * 4))
-        if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); throw MicException("The microphone is not available.") }
-        val aec = if (AcousticEchoCanceler.isAvailable()) runCatching { AcousticEchoCanceler.create(rec.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
-        try {
-            rec.startRecording()
-            if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw MicException("The microphone is in use by another app.")
-            while (currentCoroutineContext().isActive) {
-                val buf = ByteArray(bytes); var n = 0
-                while (n < bytes) { val r = rec.read(buf, n, bytes - n); if (r <= 0) throw MicException("The microphone stopped."); n += r }
-                level.value = pcmLevel(buf)
-                part(buf)
+        MicIn.open(rate, MediaRecorder.AudioSource.VOICE_COMMUNICATION, bytes * 4, echo = true).use { mic ->
+            try {
+                while (currentCoroutineContext().isActive) {
+                    val buf = ByteArray(bytes); var n = 0
+                    while (n < bytes) { val r = mic.read(buf, n, bytes - n); if (r <= 0) throw MicException("The microphone stopped."); n += r }
+                    level.value = pcmLevel(buf)
+                    part(buf)
+                }
+            } finally {
+                level.value = 0f
             }
-        } finally {
-            level.value = 0f
-            aec?.release(); runCatching { rec.stop() }; rec.release()
         }
     }
 
