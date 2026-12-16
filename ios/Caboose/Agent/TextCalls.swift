@@ -83,7 +83,7 @@ enum TextCalls {
     }
 
     /// `{"name": ..., "arguments": ...}`, also inside `{"function": ...}`, with arguments as an object or as a string of one.
-    private static func call(_ e: JSON) -> WrittenCall? {
+    static func call(_ e: JSON) -> WrittenCall? {
         guard e.fields != nil else { return nil }
         let o = e["function"]?.fields != nil ? e["function"]! : e
         guard let n = o["name"]?.text, named.matches(n) else { return nil }

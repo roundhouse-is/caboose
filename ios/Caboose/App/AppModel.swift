@@ -117,7 +117,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         settings = kept
         states = ServerStates(defaults, kept.servers.map(\.url))
         chatGpt = ChatGptAccounts(secrets)
-        blind = load("blind") ?? [:]; takesTools = load("tools") ?? [:]; nameless = load("nameless") ?? []; learned = load("learned") ?? [:]; edits = load("edits") ?? [:]
+        blind = load("blind") ?? [:]; takesTools = load("tools") ?? [:]; strictTools = load("strict") ?? [:]; inWords = load("inWords") ?? [:]; nameless = load("nameless") ?? []; learned = load("learned") ?? [:]; edits = load("edits") ?? [:]
         chatGpt.lost = { [weak self] in self?.lostPlan($0) }
     }
     private func save(_ value: some Encodable, _ name: String) { defaults.set(try? JSONEncoder().encode(value), forKey: name) }
@@ -146,7 +146,10 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         let s = s ?? settings.of(.chat)
         var c = Caps.of(states[s.url].list, chatModel: chat, service: s.service)
         if let until = blind[sight(chat, s)], until > .now { c.vision = false }
-        if let known = takesTools[sight(chat, s)], known.until > .now { c.tools = known.yes }
+        if let known = takesTools[sight(chat, s)], known.until > .now { c.native = known.yes }
+        if let known = strictTools[sight(chat, s)], known.until > .now { c.strict = known.yes }
+        // Without the interface, tools go in words until that failed too.
+        c.tools = c.native || (inWords[sight(chat, s)].map { $0.until < .now || $0.fails < ToolProtocol.giveUp } ?? true)
         c.images = does(.images); c.hear = does(.hear); c.speak = does(.speak)
         c.phone = phone.ready; c.ear = ear.can
         return c
@@ -164,6 +167,16 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     /// request that went through only without tools rules them out for a day.
     private var takesTools: [String: Edits] = [:] { didSet { save(takesTools, "tools") } }
     func learnTools(_ model: String, _ yes: Bool, on s: ModelServer? = nil) { takesTools[sight(model, s)] = Edits(yes: yes, until: .now + (yes ? 7 : 1) * 86_400) }
+    /// Which chat models the server takes tools for in strict mode, for as long as whether they take tools.
+    private var strictTools: [String: Edits] = [:] { didSet { save(strictTools, "strict") } }
+    func learnStrict(_ model: String, _ yes: Bool, on s: ModelServer? = nil) { strictTools[sight(model, s)] = Edits(yes: yes, until: .now + (yes ? 7 : 1) * 86_400) }
+    private struct Fails: Codable { var fails: Int, until: Date }
+    /// Turns in which a model without tools wrote a call in words that could not be run, kept for a day. One that ran forgets them.
+    private var inWords: [String: Fails] = [:] { didSet { save(inWords, "inWords") } }
+    func learnWords(_ model: String, _ worked: Bool, on s: ModelServer? = nil) {
+        let at = sight(model, s), before = inWords[at].flatMap { $0.until > .now ? $0.fails : nil } ?? 0
+        if worked { if inWords[at] != nil { inWords[at] = nil } } else { inWords[at] = Fails(fails: before + 1, until: .now + 86_400) }
+    }
     /// Which models change a picture, from what their servers answered. A yes is kept for a week and a no for a day.
     private var edits: [String: Edits] = [:] { didSet { save(edits, "edits") } }
     /// What was learned of a model before the list said that it takes pictures does not count afterwards.

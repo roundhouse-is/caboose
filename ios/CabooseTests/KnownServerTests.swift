@@ -18,7 +18,7 @@ struct KnownServerTests {
             let want = try #require(JSON.parse(served("\(d)/expect.json"))), got = try list(d)
             #expect(got.kinds == (want["state"]?.text == "Full") && !got.roundhouse, "\(d)")
             let rows = (want["models"]?.items ?? []).map { o in
-                ServerModel(id: o["id"]?.text ?? "", kind: o["kind"]?.text ?? "", window: o["ctx"]?.count ?? -1, tools: o["tools"]?.flag, vision: o["photos"]?.flag, loaded: o["loaded"]?.flag)
+                ServerModel(id: o["id"]?.text ?? "", kind: o["kind"]?.text ?? "", window: o["ctx"]?.count ?? -1, tools: o["tools"]?.flag, vision: o["photos"]?.flag, strict: o["strict"]?.flag, loaded: o["loaded"]?.flag)
             }
             #expect(rows.count == got.models.count, "\(d)")
             for (w, g) in zip(rows, got.models) {

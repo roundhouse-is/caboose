@@ -21,6 +21,10 @@ enum AgentEvent {
     case thought(String)
     /// What this turn showed about whether the model takes tools: it called one, or it answered only once they were left out.
     case tools(Bool)
+    /// Whether the server took the tools in strict mode, or refused them in it.
+    case strict(Bool)
+    /// A call in words ran, or one could not be read, see `ToolProtocol`.
+    case inWords(Bool)
     /// The turn went on without the calls of earlier turns, after this error.
     case plain(ServerError)
     case remembered(String)
@@ -45,6 +49,12 @@ struct Agent {
     var extra: [String] = []
     /// The model is asked for one answer, so it is not the one to pick another for.
     var once = false
+    /// The server states, or showed, that it holds tool calls to their schema, see `StrictTools`.
+    var strict = false
+    /// The model takes no tools through the interface, so it gets them in words, see `ToolProtocol`.
+    var inWords = false
+    /// The words of `ToolProtocol` for this chat, for when a refusal of the tools in the first round turns them on.
+    var words = ""
     /// The message that is answered.
     var question = ""
     /// Asks the decision model, for at most this many seconds.
@@ -68,17 +78,22 @@ struct Agent {
         var steps: [Step] = []
         let kit = ToolKit.of(tools, budget, extra: extra)
         if !kit.added.isEmpty { emit(.added(kit.added)) }
+        var inWords = inWords, strict = strict
         var spec = kit.next()
+        if inWords { spec = [] }
         var first = first
         var served: String?, finish: String?
-        var said = Said(), answered = false, counted = false, nudged = false, dropped = false, called = false
+        var said = Said(), answered = false, counted = false, nudged = false, dropped = false, called = false, strictTold = false
         var round = 0, rounds = budget.rounds
         var net = CardNet(on: tools.contains { $0.name == Cards.name }, question: question)
         while round < rounds {
             round += 1
             var text = "", held = "", calls: [ToolCall] = [], thought = ""
+            // What the model wrote when its calls came in words.
+            var penned: String?
             said.round(); documents?.next()
-            let ask = ChatRequest(model: model, messages: messages, tools: spec, session: session, maxOut: budget.maxOut)
+            let strictly = strict && !spec.isEmpty
+            let ask = ChatRequest(model: model, messages: messages, tools: strictly ? StrictTools.of(spec) : spec, session: session, maxOut: budget.maxOut)
             do {
                 for try await e in backend.chat(ask) {
                     if let r = refused { refused = nil; emit(.plain(r)) }
@@ -90,7 +105,7 @@ struct Agent {
                     case .unsaid:
                         emit(.unsay(said.unsay()))
                         text = ""; held = ""
-                    case .calls(let c): calls = c
+                    case .calls(let c): calls = strictly ? c.map(StrictTools.unnull) : c
                     case .writing(let i, let more): if let d = documents?.write(i, more) { emit(.document(d)) }
                     case .done(let f, let m): finish = f; served = m ?? served
                     case .usage(let u): if !counted { counted = true; emit(.usage(u)) }
@@ -98,7 +113,10 @@ struct Agent {
                     }
                 }
                 try Task.checkCancellation()
+                if strictly, !strictTold { strictTold = true; emit(.strict(true)) }
             } catch let e as ServerError where e.kind == .refused && text.isEmpty {
+                // A server that does not take strict mode: once more without it, and it is remembered.
+                if strictly, StrictTools.refused(e) { strict = false; strictTold = true; emit(.strict(false)); round -= 1; continue }
                 // What tools said in earlier turns goes first when the chat is too long. Servers also differ in which calls they take back, and
                 // some chat templates fail with them, so the turn is sent once more with the words only.
                 if let words = plain, e.tooLong || [400, 422, 500].contains(e.code), !PhotoRefusal.told(e) {
@@ -116,8 +134,44 @@ struct Agent {
                 // A model that cannot take tools: once more without them.
                 guard e.code == 400, !spec.isEmpty, !PhotoRefusal.told(e) else { throw e }
                 spec = []; first = nil; round -= 1; dropped = true
+                // In the first round it gets the tools in words from now on.
+                let system = messages.first?["role"]?.text == "system" ? messages.first?["content"]?.text : nil
+                if messages.count == head, let system, !words.isEmpty {
+                    inWords = true
+                    if let front = plain { messages = front + messages.dropFirst(head); head = front.count; plain = nil }
+                    messages[0] = Prompt.message(.system, system + "\n\n" + words)
+                }
                 continue
             }
+            /// A call written as text is never the answer: it runs where it names a tool of the turn, else the model is told once. True when it was told.
+            func written() async throws -> Bool {
+                guard calls.isEmpty, !text.isEmpty else { return false }
+                // In words, a block that cannot be read is a failure too.
+                let read = inWords ? ToolProtocol.calls(text) : TextCalls.parse(text), found = read ?? []
+                if read != nil, found.isEmpty || found.contains(where: { $0.name == Cards.name }) { return false }
+                emit(.unsay(said.unsay()))
+                let pool = spec.isEmpty && !inWords ? [] : tools
+                var meant: [Tool] = []
+                for w in found { if let t = await TextCalls.resolve(w, pool, decide) { meant.append(t) } }
+                try Task.checkCancellation()
+                if read != nil, !pool.isEmpty, meant.count == found.count {
+                    calls = found.indices.map { ToolCall(id: "call_text_\(round)_\($0)", name: meant[$0].name, arguments: found[$0].arguments.encoded) }
+                    if inWords { penned = text }
+                    text = ""; held = ""
+                    return false
+                }
+                if inWords { emit(.inWords(false)) }
+                if !nudged {
+                    nudged = true
+                    messages.append(Prompt.message(.assistant, text)); messages.append(Prompt.message(.user, inWords ? ToolProtocol.nudge : TextCalls.nudge(!spec.isEmpty)))
+                    rounds = max(rounds, round + 1)
+                    return true
+                }
+                text = TextCalls.shown; say(TextCalls.shown, &said, emit)
+                return false
+            }
+            // A call in words comes before the call the app would make in its place.
+            if inWords, try await written() { continue }
             if let first, let wish = first.release() {
                 if calls.isEmpty {
                     // The model answered without the tool, so the app makes the call it left out.
@@ -127,26 +181,10 @@ struct Agent {
                 } else if !held.isEmpty { say(held, &said, emit) }
             }
             if !calls.isEmpty, !spec.isEmpty, !called { called = true; emit(.tools(true)) }
-            let written = calls.isEmpty && !text.isEmpty ? TextCalls.parse(text) : []
-            if !written.isEmpty, !written.contains(where: { $0.name == Cards.name }) {
-                // A call written as text is never the answer: it runs where it names a tool of the turn, else the model is told once.
-                emit(.unsay(said.unsay()))
-                let pool = spec.isEmpty ? [] : tools
-                var meant: [Tool] = []
-                for w in written { if let t = await TextCalls.resolve(w, pool, decide) { meant.append(t) } }
-                try Task.checkCancellation()
-                if !pool.isEmpty, meant.count == written.count {
-                    calls = written.indices.map { ToolCall(id: "call_text_\(round)_\($0)", name: meant[$0].name, arguments: written[$0].arguments.encoded) }
-                    text = ""
-                } else if !nudged {
-                    nudged = true
-                    messages.append(Prompt.message(.assistant, text)); messages.append(Prompt.message(.user, TextCalls.nudge(!spec.isEmpty)))
-                    rounds = max(rounds, round + 1)
-                    continue
-                } else { text = TextCalls.shown; say(TextCalls.shown, &said, emit) }
-            }
+            if !inWords, try await written() { continue }
+            if penned != nil { emit(.inWords(true)) }
             if calls.isEmpty {
-                if !spec.isEmpty, let more = await net.again(text, inDocument: wrote(steps), decide) {
+                if !spec.isEmpty || inWords, let more = await net.again(text, inDocument: wrote(steps), decide) {
                     emit(.unsay(said.unsay()))
                     messages.append(Prompt.message(.user, more)); rounds = max(rounds, round + 2)
                     continue
@@ -158,17 +196,20 @@ struct Agent {
                 break
             }
             let sent = calls.map(DocWrite.sent)
-            messages.append(Prompt.calls(text, sent, thought: thought))
+            messages.append(inWords ? ToolProtocol.callsMessage(penned, sent, thought: thought) : Prompt.calls(text, sent, thought: thought))
             log.append(KeptRound(text, asking: sent, thought: thought)); emit(.rounds(log))
+            // In words, what the tools said goes back as one message of the user, after the last call.
+            var told: [String] = []
             for (i, c) in calls.enumerated() {
                 func answer(_ words: String) {
-                    messages.append(Prompt.result(c.id, words))
+                    if inWords { told.append(words) } else { messages.append(Prompt.result(c.id, words)) }
                     log[log.count - 1].calls[i].result = Kept.result(c.name, words); emit(.rounds(log))
                 }
                 if kit.takes(c.name) {
                     // What it adds is in the block of the next round. One such round in a turn is extra.
                     if kit.answers == 0 { rounds += 1 }
-                    answer(kit.answer(c.name, c.arguments))
+                    let had = Set(kit.tools.map(\.name)), said = kit.answer(c.name, c.arguments)
+                    answer(inWords ? said + ToolProtocol.more(kit.tools.filter { !had.contains($0.name) }.map { $0.spec(budget.tier) }) : said)
                     emit(.added(kit.added))
                     continue
                 }
@@ -195,7 +236,8 @@ struct Agent {
                 // Its steps begin after it is read.
                 if c.name == SkillTool.name, round == 1 { rounds = budget.rounds + 1 }
             }
-            if !spec.isEmpty { spec = kit.next() }
+            if inWords, !told.isEmpty { messages.append(ToolProtocol.resultsMessage(calls.map(\.name), told)) }
+            if !spec.isEmpty { spec = kit.next() } else if inWords { _ = kit.next() }
         }
         if !answered {
             said.round()

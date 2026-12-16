@@ -20,6 +20,10 @@ nonisolated enum Job: String, CaseIterable, Codable, Identifiable {
 /// What the app can do with this server. The screen hides what it cannot. A list that has not loaded hides nothing.
 nonisolated struct Caps: Equatable {
     var images = true, hear = true, speak = true, vision = true, tools = true
+    /// The chat model takes tools through the interface. Without, `tools` says whether it gets them in words, see `ToolProtocol`.
+    var native = true
+    /// The server holds the calls of the chat model to their schema, see `StrictTools`.
+    var strict = false
     /// False while nobody has said whether the chat model reads photos.
     var visionKnown = false
     /// The iPhone has a voice of its own.
@@ -41,7 +45,7 @@ nonisolated struct Caps: Equatable {
         let chat = list.models.first { $0.id == chatModel }
         return Caps(
             images: !list.models(for: .images).isEmpty, hear: !list.models(for: .hear).isEmpty, speak: !list.models(for: .speak).isEmpty,
-            vision: chat?.vision != false, tools: chat?.tools != false, visionKnown: chat?.vision != nil)
+            vision: chat?.vision != false, native: chat?.tools != false, strict: chat?.strict == true, visionKnown: chat?.vision != nil)
     }
 }
 

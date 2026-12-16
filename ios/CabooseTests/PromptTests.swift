@@ -98,7 +98,7 @@ struct PromptTests {
         #expect(auto.window == 60_000 && auto.vision == true && auto.tools == nil && auto.alias)
         #expect(list.models.first { $0.id == "plain-notools" }?.tools == false)
         #expect(list.models.first { $0.id == "mystery" }?.vision == nil && Caps.of(list, chatModel: "mystery").vision && Caps.of(ModelList(models: [ServerModel(id: "a")]), chatModel: "a").vision, "not known is not a no")
-        #expect(Caps.of(list, chatModel: "plain-notools") == Caps(images: true, hear: true, speak: true, vision: false, tools: false, visionKnown: true))
+        #expect(Caps.of(list, chatModel: "plain-notools") == Caps(images: true, hear: true, speak: true, vision: false, native: false, visionKnown: true), "tools go in words")
         #expect(Caps.of(nil, chatModel: "auto") == Caps(), "a list that has not loaded hides nothing")
         #expect(ModelList.parse(Data("<html>".utf8)) == nil)
     }

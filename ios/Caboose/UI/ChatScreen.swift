@@ -329,7 +329,7 @@ private struct Composer: View {
             }
             if chat.mode == .image { PictureStart(chat: chat) }
             if app.onPlan, !lit, toEnd == nil { PlanLine() }
-            // Only a fact counts: the list of the server says that this model takes no tools.
+            // Only a fact counts: the model takes no tools, and twice it failed to write a call in words.
             if !caps.tools { Text(Self.noTools).voice(.small, Ink.soft).padding(.horizontal, 20) }
             if let note = note ?? chat.files.problem ?? chat.hint { Text(note).voice(.small, Ink.redText).padding(.horizontal, 20) }
             if cameraOff { CameraOff().padding(.horizontal, 20) }

@@ -10,6 +10,8 @@ nonisolated struct ServerModel: Codable, Equatable, Identifiable {
     var tools: Bool?
     /// Nil when the list does not say. The photo is then sent, and a refusal is remembered, see `PhotoRefusal`.
     var vision: Bool?
+    /// Whether the server holds its answers to a schema, so tools may go in strict mode. Nil when the list does not say.
+    var strict: Bool?
     var decision = false
     /// False when the first message has to wait until the server has loaded it, nil when the list does not say.
     var loaded: Bool?
@@ -161,6 +163,9 @@ nonisolated private struct ModelRow {
         return complete && o["labels"] == nil ? false : nil
     }
 
+    /// Roundhouse states it in its caps, OpenRouter among the parameters.
+    private var strict: Bool? { own?["caps"]?["structured_output"]?.flag ?? (params?.contains("structured_outputs") == true ? true : nil) }
+
     private var vision: Bool? {
         if let reads { return reads.contains("image") }
         if let f = flag("vision") { return f }
@@ -191,7 +196,7 @@ nonisolated private struct ModelRow {
             id: id,
             // A decision model that states no kind is not a chat model. One that is also listed as text stays one.
             kind: o["modality"]?.text ?? (decision ? Self.decide : kind ?? Self.named(id) ?? Self.chat),
-            alias: o["owned_by"]?.text == "roundhouse-alias", window: window, tools: tools, vision: vision, decision: decision, loaded: loaded, seed: params?.contains("seed") == true, voices: o.texts("supported_voices"), remote: o["remote_host"] == nil ? nil : true)
+            alias: o["owned_by"]?.text == "roundhouse-alias", window: window, tools: tools, vision: vision, strict: strict, decision: decision, loaded: loaded, seed: params?.contains("seed") == true, voices: o.texts("supported_voices"), remote: o["remote_host"] == nil ? nil : true)
     }
 
     private static let chat = Job.chat.kind, decide = "decision"

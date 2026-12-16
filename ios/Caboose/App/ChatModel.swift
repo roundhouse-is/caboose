@@ -432,6 +432,10 @@ import SwiftData
             let searches = search && tools.contains { $0.name == Need.search.tool }
             let skill = has(SkillTool.name) ? SkillTurn(app.skills, window: app.window(of: model, on: on), sent: another == nil && !app.plain(model, on: on) ? live.compactMap(\.kept) : [], tools: tools, others: app.mem.usable, fetch: { [app] in await app.mem.read($0) }) { [app] in app.settings.level($0) } : nil
             let first = needed(asked, tools, picked: search || asked?.found == true, wishes: wishes, model, on)
+            // The words of ToolProtocol list the tools a chat starts with, made once for the chat and its model, so the head of the prompt stays.
+            let listed = ToolKit.of(tools, budget, extra: [])
+            let words = tools.isEmpty ? "" : ToolProtocol.frozen("\(id)|\(model)") { ToolProtocol.prompt(listed.next()) }
+            let more = caps.native || tools.isEmpty ? "" : ToolProtocol.more(ToolKit.of(tools, budget, extra: carried).tools.filter { t in !listed.tools.contains { $0.name == t.name } }.map { $0.spec(budget.tier) })
             // A question that has an answer is asked again as it was.
             if above.isEmpty {
                 let matches = !temporary && app.mem.active && !app.mem.sync.offline(chat) ? await app.mem.matches(question) : nil
@@ -443,19 +447,19 @@ import SwiftData
                 let (folders, named) = await folderTail(question, model: model, on: on, tool: has(MailTools.folder), before: live.filter { $0.role == .user && $0 != asked }.map(\.tail)) { self.waitsFor = $0 }
                 slips += named
                 try Task.checkCancellation()
-                asked?.tail = places + tail + (skill?.hint(question) ?? "") + written + folders + (searches ? Prompt.searchHint : "")
+                asked?.tail = places + tail + (skill?.hint(question) ?? "") + written + folders + (searches ? Prompt.searchHint : "") + more
             }
             // Of one moment, because a summary can be written while the answer comes.
             var turns = another == nil ? live.compactMap(\.turn) : self.turns(to: at, budget), system = sent
-            let calls = !tools.isEmpty && !app.plain(model, on: on) && turns.contains { $0.kept != nil }
+            let calls = !tools.isEmpty && caps.native && !app.plain(model, on: on) && turns.contains { $0.kept != nil }
             func front(_ photos: Bool, _ calls: Bool) -> [JSON] {
                 var turns = turns
                 if seeing != nil, let at = turns.lastIndex(where: { $0.role == .user }) { turns[at].photo = LiveLook.marker }
-                return [Prompt.message(.system, system)] + Prompt.replay(turns, calls: calls) { [store, seeing] file in photos ? (file == LiveLook.marker ? seeing : store.data(file))?.base64EncodedString() : nil }
+                return [Prompt.message(.system, caps.native || words.isEmpty ? system : system + "\n\n" + words)] + Prompt.replay(turns, calls: calls) { [store, seeing] file in photos ? (file == LiveLook.marker ? seeing : store.data(file))?.base64EncodedString() : nil }
             }
             let searching = app.searching(), earlier = entries[..<at].last { $0.role == .assistant && !$0.text.isEmpty }?.text
             var agent = Agent(
-                backend: app.chatBackend(of: model, on: on), model: model, session: another == nil ? id : "\(id).think", budget: budget, tools: tools, extra: carried, once: another != nil, question: question, decide: { [app] in await app.decide($0, $1, seconds: $2) }, documents: documents,
+                backend: app.chatBackend(of: model, on: on), model: model, session: another == nil ? id : "\(id).think", budget: budget, tools: tools, extra: carried, once: another != nil, strict: caps.strict, inWords: !caps.native, words: words, question: question, decide: { [app] in await app.decide($0, $1, seconds: $2) }, documents: documents,
                 context: { [unowned self] alarm in ToolContext(memories: temporary ? nil : app.memories, draw: { try await self.draw(for: $0, $1) }, alarm: alarm, search: { try await searching.text($0) }, room: budget.pageChars,
                         chats: { [app, store] words, from, to in
                             // A model often gives a single word. What the user asked says more about what it should be.
@@ -491,6 +495,8 @@ import SwiftData
                     case .rounds(let r): if another == nil { rounds = r }
                     case .thought(let t): if another == nil { thought = t }
                     case .tools(let yes): app.learnTools(model, yes, on: on)
+                    case .strict(let yes): app.learnStrict(model, yes, on: on)
+                    case .inWords(let worked): app.learnWords(model, worked, on: on)
                     case .plain(let e): if e.tooLong { if another == nil { app.tooLong(model, e, sent: size(turns) + block); entries.forEach { $0.kept = nil } } } else { app.refusedCalls(model, e.code, on: on) }
                     case .remembered(let t): remembered.append(t)
                     case .added(let names) where another == nil: carry(names)
