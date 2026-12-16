@@ -37,7 +37,7 @@ The answers are for the `play` flavor.
 | Emails | When Caboose reads a mail, a mail rule judges one, or an open folder reads the mails of its matter | AI server. Sent mail goes to the mail provider |
 | Email address | Signing in to mail or Google Drive. With a ChatGPT plan, OpenAI tells the app the address, which stays on the phone | Mail provider, Google |
 | Photos | A photo added to a chat, a camera frame in Live | AI server |
-| Voice or sound recordings | Live, and speaking a message, when a server listens. Nothing leaves when the phone listens, or for reading aloud with a voice of the phone | The server with the speech job |
+| Voice or sound recordings | Live, and speaking a message, when a server listens. Nothing leaves when the phone listens, or for reading aloud with a voice of the phone | The server with the speech job, or in Live the server of a realtime model, which gets the sound all the time Live is on and not muted |
 | Files and docs | A file added to a chat, an attachment of a mail that the person asked about, the words of papers in a folder, a backup to Google Drive. On Android, the papers of a folder in the person's Drive once they said yes | AI server, Google |
 | Calendar events | When a question needs them. Events that Caboose adds are written on the phone, and the calendar account syncs them | AI server |
 | Approximate and precise location | When a question needs it, and the address lookup of the phone | AI server, the address service (Google on most phones) |
