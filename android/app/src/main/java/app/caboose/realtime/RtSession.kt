@@ -1,0 +1,132 @@
+package app.caboose.realtime
+
+import app.caboose.net.Http
+import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import java.util.concurrent.TimeUnit
+
+/** Where the sound of the answers goes. [playedMs] is what was heard of the answer since [mark]. */
+interface RtSink {
+    fun play(pcm: ByteArray)
+    fun stop()
+    fun mark()
+    fun playedMs(): Long
+    /** True while sound waits or plays. */
+    val playing: Boolean
+    /** Called on another thread each time all that was given has been played. */
+    var drained: () -> Unit
+}
+
+/** Sound of the person, in parts of [RtWire.PART_MS]. */
+interface RtSource {
+    /** Runs until cancelled, giving each part. */
+    suspend fun run(part: (ByteArray) -> Unit)
+    /** The phone takes the answer's sound out of what it hears, or the person wears a headset. Else nothing is sent while an answer plays. */
+    val duplex: Boolean
+}
+
+/** What the session needs from Live: the tail, the gate and the chat. */
+interface RtHost {
+    suspend fun tail(): String
+    /** Runs the calls through the gate and their tools. Returns call id and output for each. */
+    suspend fun run(calls: List<RtCall>): List<Pair<String, String>>
+    suspend fun saved(turn: RtTurn)
+    /** The talk changed: captions and phases are read from it. */
+    fun changed(talk: RtTalk, playing: Boolean)
+    fun muted(): Boolean
+}
+
+/** How a session ended. */
+sealed interface RtEnd {
+    data object Closed : RtEnd
+    /** It never opened. [status] is the HTTP status of a refused upgrade, 0 when there was none. */
+    data class Refused(val code: String, val status: Int) : RtEnd
+    /** It opened and then the socket went. */
+    data object Dropped : RtEnd
+}
+
+/**
+ * One realtime session over a WebSocket: [RtTalk] decides, this moves sound and events. Everything that changes the talk goes through
+ * one inbox, so it is only touched by one coroutine.
+ */
+class RtSession(
+    private val url: String, private val key: String, private val model: String, private val config: RtConfig,
+    private val source: RtSource, private val sink: RtSink, private val host: RtHost,
+    private val client: OkHttpClient = CLIENT, private val openMs: Long = OPEN_MS,
+) {
+    private sealed interface Box {
+        data class In(val input: RtIn) : Box
+        data class Text(val text: String) : Box
+        data class Gone(val status: Int, val reason: String, val opened: Boolean) : Box
+    }
+    private val inbox = Channel<Box>(Channel.UNLIMITED)
+    @Volatile private var socket: WebSocket? = null
+    @Volatile private var opened = false
+    /** Turns saved in this session. */
+    @Volatile var turns = 0; private set
+
+    /** Runs until the socket closes, the server refuses, or the coroutine is cancelled (End). */
+    suspend fun run(): RtEnd = coroutineScope {
+        val talk = RtTalk(config)
+        val rq = Request.Builder().url(url.trimEnd('/') + RtWire.PATH + "?model=" + java.net.URLEncoder.encode(model, "UTF-8"))
+            .apply { if (key.isNotBlank()) header("Authorization", "Bearer $key") }.build()
+        sink.drained = { inbox.trySend(Box.In(RtIn.PlayedAll)) }
+        socket = client.newWebSocket(rq, object : WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, text: String) { inbox.trySend(Box.Text(text)) }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null); inbox.trySend(Box.Gone(0, reason, opened)) }
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { inbox.trySend(Box.Gone(0, reason, opened)) }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { inbox.trySend(Box.Gone(response?.code ?: 0, t.message.orEmpty(), opened)) }
+        })
+        var mic: Job? = null
+        // Only a bound for a server that never answers: the first event that opens or refuses ends the wait.
+        val bound = launch { delay(openMs); if (!talk.ready) inbox.trySend(Box.Gone(0, "timeout", false)) }
+        try {
+            for (box in inbox) {
+                val outs = when (box) {
+                    is Box.Gone -> return@coroutineScope if (box.opened) RtEnd.Dropped else RtEnd.Refused(if (box.status > 0) "http_${box.status}" else box.reason.ifBlank { "closed" }, box.status)
+                    is Box.In -> talk.step(box.input)
+                    is Box.Text -> {
+                        val e = runCatching { Json.parseToJsonElement(box.text) as? JsonObject }.getOrNull() ?: continue
+                        val type = (e["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        // The ms heard are only needed when the person speaks over the answer.
+                        if (type == "input_audio_buffer.speech_started") talk.step(RtIn.Played(sink.playedMs()))
+                        if (type == "response.output_item.added") sink.mark()
+                        talk.step(RtIn.Server(e))
+                    }
+                }
+                for (o in outs) when (o) {
+                    is RtOut.Send -> socket?.send(o.event.toString())
+                    RtOut.Ready -> {
+                        opened = true; bound.cancel()
+                        mic = launch(Dispatchers.IO) { source.run { part -> if (!host.muted() && (source.duplex || !sink.playing)) socket?.send(RtWire.append(part)) } }
+                    }
+                    RtOut.NeedTail -> launch { val t = host.tail(); if (t.isNotBlank()) inbox.send(Box.In(RtIn.Tail(t))) }
+                    is RtOut.Play -> sink.play(o.pcm)
+                    RtOut.Stop -> sink.stop()
+                    is RtOut.Calls -> launch { inbox.send(Box.In(RtIn.Results(host.run(o.calls)))) }
+                    is RtOut.Saved -> { turns++; host.saved(o.turn) }
+                    is RtOut.Failed -> { socket?.close(1000, null); return@coroutineScope RtEnd.Refused(o.code, 0) }
+                }
+                host.changed(talk, sink.playing)
+            }
+            RtEnd.Closed
+        } finally {
+            mic?.cancel(); bound.cancel(); sink.stop()
+            socket?.close(1000, null)
+            coroutineContext.cancelChildren()
+        }
+    }
+
+    companion object {
+        /** How long opening may take before Live goes on without it. */
+        const val OPEN_MS = 15_000L
+        val CLIENT: OkHttpClient by lazy { Http.client.newBuilder().pingInterval(20, TimeUnit.SECONDS).build() }
+    }
+}

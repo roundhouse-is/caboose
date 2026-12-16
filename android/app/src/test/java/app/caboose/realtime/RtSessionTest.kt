@@ -1,0 +1,177 @@
+package app.caboose.realtime
+
+import app.caboose.MockWebServer
+import kotlinx.coroutines.*
+import kotlinx.serialization.json.*
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okhttp3.mockwebserver.MockResponse
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Base64
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+/**
+ * A stand-in realtime server that speaks OpenAI's GA events. [script] answers each event the app sends, by its type.
+ * What came in is kept, except the sound, of which only the number of parts is.
+ */
+class RealtimeStandIn(private val script: RealtimeStandIn.(type: String, e: JsonObject, ws: WebSocket) -> Unit) : WebSocketListener() {
+    val got = CopyOnWriteArrayList<JsonObject>()
+    @Volatile var parts = 0
+    @Volatile var auth = ""
+    val server = MockWebServer().apply { start() }
+    val url get() = server.url("/").toString().trimEnd('/')
+
+    fun upgrade() = server.enqueue(MockResponse().withWebSocketUpgrade(this))
+    override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
+    override fun onOpen(webSocket: WebSocket, response: Response) { webSocket.send(ev("session.created") { putJsonObject("session") { put("id", "s1") } }) }
+    override fun onMessage(webSocket: WebSocket, text: String) {
+        val e = Json.parseToJsonElement(text).jsonObject; val type = e["type"]!!.jsonPrimitive.content
+        if (type == "input_audio_buffer.append") parts++ else got += e
+        script(type, e, webSocket)
+    }
+    fun types() = got.map { it["type"]!!.jsonPrimitive.content }
+
+    companion object {
+        fun ev(type: String, body: JsonObjectBuilder.() -> Unit = {}) = buildJsonObject { put("type", type); body() }.toString()
+        val SOUND: String = Base64.getEncoder().encodeToString(ByteArray(4_800))
+        /** An answer, after the spoken turn that asked for it when [heard] is not null, as a server sends them once it heard the end of speech. */
+        fun answer(ws: WebSocket, heard: String?, words: String, rid: String = "r1", item: String = "i1") {
+            if (heard != null) {
+                ws.send(ev("input_audio_buffer.speech_started") { put("item_id", "u1") })
+                ws.send(ev("input_audio_buffer.speech_stopped") { put("item_id", "u1") })
+                ws.send(ev("conversation.item.input_audio_transcription.completed") { put("item_id", "u1"); put("transcript", heard) })
+            }
+            ws.send(ev("response.created") { putJsonObject("response") { put("id", rid) } })
+            ws.send(ev("response.output_item.added") { put("response_id", rid); putJsonObject("item") { put("id", item); put("type", "message") } })
+            ws.send(ev("response.output_audio.delta") { put("response_id", rid); put("item_id", item); put("delta", SOUND) })
+            ws.send(ev("response.output_audio_transcript.delta") { put("response_id", rid); put("item_id", item); put("delta", words) })
+            ws.send(ev("response.done") { putJsonObject("response") { put("id", rid); put("status", "completed"); putJsonArray("output") { addJsonObject { put("type", "message"); put("id", item) } } } })
+        }
+    }
+}
+
+class RtSessionTest {
+    private val stands = mutableListOf<RealtimeStandIn>()
+    @After fun close() { stands.forEach { it.server.shutdown() } }
+    private fun stand(script: RealtimeStandIn.(String, JsonObject, WebSocket) -> Unit) = RealtimeStandIn(script).also { stands += it; it.upgrade() }
+
+    private class Source(val parts: Int = 3) : RtSource {
+        override val duplex = true
+        override suspend fun run(part: (ByteArray) -> Unit) { repeat(parts) { part(ByteArray(1_920)) }; awaitCancellation() }
+    }
+    private class Sink(val heard: Long = 0) : RtSink {
+        val played = CopyOnWriteArrayList<Int>(); @Volatile var stopped = 0
+        // One that is still heard has not played all.
+        override fun play(pcm: ByteArray) { played += pcm.size; if (heard == 0L) Thread { drained() }.start() }
+        override fun stop() { stopped++ }
+        override fun mark() {}
+        override fun playedMs() = heard
+        override val playing get() = heard > 0 && stopped == 0
+        override var drained: () -> Unit = {}
+    }
+    private class Host(val results: (RtCall) -> String = { "" }) : RtHost {
+        val saved = LinkedBlockingQueue<RtTurn>(); val asked = CopyOnWriteArrayList<RtCall>()
+        override suspend fun tail() = "Now: 10:00."
+        override suspend fun run(calls: List<RtCall>) = calls.map { asked += it; it.callId to results(it) }
+        override suspend fun saved(turn: RtTurn) { saved += turn }
+        override fun changed(talk: RtTalk, playing: Boolean) {}
+        override fun muted() = false
+    }
+    private val config = RtConfig("You are Caboose.", JsonArray(emptyList()), listOf("user" to "Hi", "assistant" to "Hello."), maxRounds = 3, transcribe = "whisper-1")
+    private fun session(s: RealtimeStandIn, host: RtHost, sink: RtSink = Sink(), openMs: Long = RtSession.OPEN_MS) = RtSession(s.url, "rh-test", "lfm3-audio-2b", config, Source(), sink, host, openMs = openMs)
+
+    @Test fun aSpokenTurnIsAnsweredPlayedAndSaved() = runBlocking {
+        val s = stand { type, _, ws ->
+            when (type) {
+                "session.update" -> ws.send(RealtimeStandIn.ev("session.updated"))
+                "input_audio_buffer.append" -> if (parts == 1) RealtimeStandIn.answer(ws, "What time is it?", "It is ten.")
+            }
+        }
+        val host = Host(); val sink = Sink()
+        val job = async(Dispatchers.IO) { session(s, host, sink).run() }
+        val turn = withContext(Dispatchers.IO) { host.saved.poll(10, TimeUnit.SECONDS) }
+        job.cancel()
+        assertEquals(RtTurn("What time is it?", "It is ten.", emptyList(), false), turn)
+        assertEquals(listOf(4_800), sink.played.toList())
+        val req = s.server.takeRequest()
+        assertEquals("/v1/realtime?model=lfm3-audio-2b", req.path)
+        assertEquals("Bearer rh-test", req.getHeader("Authorization"))
+        assertEquals(listOf("session.update", "conversation.item.create", "conversation.item.create", "conversation.item.create"), s.types().take(4))
+        assertEquals("whisper-1", s.got[0]["session"]!!.jsonObject["audio"]!!.jsonObject["input"]!!.jsonObject["transcription"]!!.jsonObject["model"]!!.jsonPrimitive.content)
+        assertTrue(s.parts >= 1)
+    }
+
+    @Test fun aToolCallGoesToTheHostAndItsResultBack() = runBlocking {
+        val s = stand { type, _, ws ->
+            when (type) {
+                "session.update" -> ws.send(RealtimeStandIn.ev("session.updated"))
+                "input_audio_buffer.append" -> if (parts == 1) {
+                    ws.send(RealtimeStandIn.ev("input_audio_buffer.speech_started"))
+                    ws.send(RealtimeStandIn.ev("conversation.item.input_audio_transcription.completed") { put("transcript", "Time in Tokyo?") })
+                    ws.send(RealtimeStandIn.ev("response.created") { putJsonObject("response") { put("id", "r1") } })
+                    ws.send(RealtimeStandIn.ev("response.done") { putJsonObject("response") { put("id", "r1"); put("status", "completed"); putJsonArray("output") { addJsonObject { put("type", "function_call"); put("call_id", "c1"); put("name", "clock"); put("arguments", "{\"zone\":\"Asia/Tokyo\"}") } } } })
+                }
+                "response.create" -> RealtimeStandIn.answer(ws, null, "It is ten in Tokyo.", "r2", "i2")
+            }
+        }
+        val host = Host { "10:00" }
+        val job = async(Dispatchers.IO) { session(s, host).run() }
+        val turn = withContext(Dispatchers.IO) { host.saved.poll(10, TimeUnit.SECONDS) }
+        job.cancel()
+        assertEquals(listOf("clock"), host.asked.map { it.name })
+        val out = s.got.first { it["item"]?.jsonObject?.get("type")?.jsonPrimitive?.content == "function_call_output" }["item"]!!.jsonObject
+        assertEquals("c1" to "10:00", out["call_id"]!!.jsonPrimitive.content to out["output"]!!.jsonPrimitive.content)
+        assertEquals(listOf(RtCall("c1", "clock", "{\"zone\":\"Asia/Tokyo\"}", "10:00")), turn!!.calls)
+    }
+
+    @Test fun speakingOverAnAnswerTruncatesAndCancelsIt() = runBlocking {
+        val s = stand { type, _, ws ->
+            when (type) {
+                "session.update" -> ws.send(RealtimeStandIn.ev("session.updated"))
+                "input_audio_buffer.append" -> if (parts == 1) {
+                    ws.send(RealtimeStandIn.ev("response.created") { putJsonObject("response") { put("id", "r1") } })
+                    ws.send(RealtimeStandIn.ev("response.output_item.added") { putJsonObject("item") { put("id", "i1"); put("type", "message") } })
+                    ws.send(RealtimeStandIn.ev("response.output_audio.delta") { put("response_id", "r1"); put("item_id", "i1"); put("delta", RealtimeStandIn.SOUND) })
+                    ws.send(RealtimeStandIn.ev("input_audio_buffer.speech_started"))
+                }
+                "response.cancel" -> ws.send(RealtimeStandIn.ev("response.done") { putJsonObject("response") { put("id", "r1"); put("status", "cancelled") } })
+            }
+        }
+        val host = Host(); val sink = Sink(heard = 40)
+        val job = async(Dispatchers.IO) { session(s, host, sink).run() }
+        val turn = withContext(Dispatchers.IO) { host.saved.poll(10, TimeUnit.SECONDS) }
+        job.cancel()
+        val cut = s.got.first { it["type"]!!.jsonPrimitive.content == "conversation.item.truncate" }
+        assertEquals("i1", cut["item_id"]!!.jsonPrimitive.content)
+        assertEquals(40L, cut["audio_end_ms"]!!.jsonPrimitive.long)
+        assertTrue(s.types().indexOf("response.cancel") > s.types().indexOf("conversation.item.truncate"))
+        assertEquals(1, sink.stopped)
+        assertTrue(turn!!.cut)
+    }
+
+    @Test fun anErrorWhenItOpensIsARefusal() = runBlocking {
+        val s = stand { type, _, ws -> if (type == "session.update") ws.send(RealtimeStandIn.ev("error") { putJsonObject("error") { put("type", "invalid_request_error"); put("code", "not_implemented"); put("message", "this dispatcher cannot tunnel WebSocket sessions") } }) }
+        assertEquals(RtEnd.Refused("not_implemented", 0), withContext(Dispatchers.IO) { session(s, Host()).run() })
+    }
+
+    @Test fun aRefusedUpgradeIsARefusalWithItsStatus() = runBlocking {
+        val s = RealtimeStandIn { _, _, _ -> }.also { stands += it; it.server.enqueue(MockResponse().setResponseCode(403)) }
+        assertEquals(RtEnd.Refused("http_403", 403), withContext(Dispatchers.IO) { session(s, Host()).run() })
+    }
+
+    @Test fun aServerThatNeverAnswersEndsTheWaitAtItsBound() = runBlocking {
+        val s = stand { _, _, _ -> }
+        assertEquals(RtEnd.Refused("timeout", 0), withContext(Dispatchers.IO) { session(s, Host(), openMs = 300).run() })
+    }
+
+    @Test fun aSocketThatGoesAfterItOpenedHasDropped() = runBlocking {
+        val s = stand { type, _, ws -> when (type) { "session.update" -> ws.send(RealtimeStandIn.ev("session.updated")); "input_audio_buffer.append" -> if (parts == 1) ws.close(1011, "gone") } }
+        assertEquals(RtEnd.Dropped, withContext(Dispatchers.IO) { withTimeout(10_000) { session(s, Host()).run() } })
+    }
+}
