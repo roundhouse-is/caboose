@@ -255,7 +255,12 @@ class FolderWork(
             }
         }
         // What one mailbox could not say is looked for again from the same day.
-        if (missed.isEmpty()) dao.setChecked(id, at)
+        if (missed.isEmpty()) {
+            // A day that went by since the last look may stand in the sentences as one to come.
+            fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+            if (f.checkedAt > 0 && FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone).passed(day(f.checkedAt), day(at))) writing.withLock { if (dao.one(id)?.said?.isNotEmpty() == true) dao.setSaid(id, "") }
+            dao.setChecked(id, at)
+        }
         return missed
     }
 
@@ -379,10 +384,10 @@ class FolderWork(
         val state = state(); if (state.timeline.none { it.current }) return
         // What comes next on a journey changes with the hour, so the app says it.
         if (state.trip != null) { dao.setSaid(id, Folder.NONE); return }
-        val m = model(); val facts = state.facts(name)
+        val m = model(); val today = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate(); val facts = state.facts(name, today)
         val said = state.taken(m.ask(FolderRead.say(language), facts)) ?: state.taken(m.ask(FolderRead.say(language), facts)) ?: Folder.NONE
         // The person may have corrected something meanwhile. Then it is asked again.
-        writing.withLock { if (state().facts(name) == facts) dao.setSaid(id, said) }
+        writing.withLock { if (state().facts(name, today) == facts) dao.setSaid(id, said) }
     }
 
     companion object {

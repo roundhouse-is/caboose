@@ -21,6 +21,8 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     fun mail(e: FolderEntry): FolderMail? = mails.firstOrNull { e.source == FolderEntry.MAIL && it.id == e.sourceId }
 
     val promised: FolderEntry? = now.firstOrNull { it.kind == "deadline" }
+    /** The day they promised, when it is no earlier than [since], the day the turn began. One before it was of an earlier round. */
+    private fun promise(since: LocalDate) = promised?.let { FolderCheck.date(it.value) }?.takeIf { it >= since }
     /** Newest first. Numbers and people have a part of their own. */
     val timeline: List<FolderEntry> = newest.filter { it.kind != "number" && it.kind != "person" && it.doubt != FolderEntry.ASKS }
     /** What speaks against a word of the person and waits for their answer. */
@@ -44,8 +46,12 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     /** The entries about the booking of [e], oldest first, and [e] itself last. Doubtful ones are not in it. */
     fun chain(e: FolderEntry): List<FolderEntry> = entries.filter { it.replacedBy == e.id && it.sure && it.id != e.id }.sortedWith(compareBy({ it.at }, { it.id })) + e
 
-    /** What [e] took the place of, when that said something else. */
-    fun before(e: FolderEntry): FolderEntry? = newest.firstOrNull { it.replacedBy == e.id && changed(it) != null }
+    /**
+     * What [e] took the place of, when that said something else. A step is only the same thing told anew when it is of the same side and its
+     * mail gave no other step of that side: else the old one was about something else.
+     */
+    fun before(e: FolderEntry): FolderEntry? = newest.firstOrNull { it.replacedBy == e.id && changed(it) != null &&
+        (e.kind != "step" || it.who == e.who && newest.none { o -> o.id != e.id && o.kind == "step" && o.who == e.who && o.source == e.source && o.sourceId == e.sourceId }) }
 
     /** The entry of the person that [e] speaks against, or null when they took out what it says. */
     fun against(e: FolderEntry): FolderEntry? = if (e.kind == Leg.KIND) newest.firstOrNull { it.mine && it.current && it.at < e.at && Leg.rank(it, e) > 0 } else newest.firstOrNull { it.mine && it.kind == e.kind && it.at < e.at && it.current && (e.kind in single || equal(e.kind, held(e), it.was)) }
@@ -83,16 +89,15 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         if (e == null) {
             // Only doubtful ones are left, and what they ask for is not repeated here.
             new.firstOrNull { it.id !in ended }?.let { return@next NextStep(true, "Look at what is marked New", null, day(it.at), it) }
-            return@next ended.values.maxOrNull()?.let { at -> NextStep(false, "You did your part. Wait for $they", promised?.let { FolderCheck.date(it.value) }, day(at), null) }
+            return@next ended.values.maxOrNull()?.let { at -> NextStep(false, "You did your part. Wait for $they", promise(day(at)), day(at), null) }
         }
         // Who says after their answer that it is still their turn knows better than the order of the mails.
         val since = maxOf(e.at, if (e.mine) e.fixedAt else 0)
         val answered = inside.filter { it.own && it.at > since }.minOfOrNull { it.at }; val did = did(since)
-        val promise = promised?.let { FolderCheck.date(it.value) }
         when {
-            e.who != "person" -> NextStep(false, e.words, FolderCheck.date(e.due) ?: promise, day(e.at), e)
-            answered != null -> NextStep(false, "You answered. Wait for $they", promise, day(answered), null)
-            did != null -> NextStep(false, "You did your part. Wait for $they", promise, day(did), null)
+            e.who != "person" -> NextStep(false, e.words, FolderCheck.date(e.due) ?: promise(day(e.at)), day(e.at), e)
+            answered != null -> NextStep(false, "You answered. Wait for $they", promise(day(answered)), day(answered), null)
+            did != null -> NextStep(false, "You did your part. Wait for $they", promise(day(did)), day(did), null)
             else -> NextStep(true, e.words, FolderCheck.date(e.due), day(e.at), e)
         }
     }
@@ -112,20 +117,32 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
             n.yours -> "Your turn: ${n.words}" + (n.by?.let { ", by ${on(it)}." } ?: ".")
             else -> "Waiting for $they since ${on(n.since)}."
         }
-        val then = promised?.let { p -> FolderCheck.date(p.value)?.let { "${p.words.ifBlank { "Promised for" }}: ${on(it)}." } }
+        val then = promised?.let { p -> (if (n == null) FolderCheck.date(p.value) else promise(n.since))?.let { "${p.words.ifBlank { "Promised for" }}: ${on(it)}." } }
         return listOfNotNull(first, then).joinToString(" ")
     }
 
-    /** What the model gets to write the sentences from. Only what holds now is in it. */
-    fun facts(name: String): String = buildString {
-        append("The matter: ").append(name).append("\nThe other side: ").append(they).append('\n')
-        next?.takeIf { it.entry?.sure != false }?.let { n -> append("Next, ").append(if (n.yours) "the person has to act" else "the others have to act").append(", since ").append(on(n.since)).append(": ").append(n.words); n.by?.let { append(", by ").append(on(it)) }; append('\n') }
+    /**
+     * What the model gets to write the sentences from. Only what holds now is in it. [today] stands in it, and every day before it is marked
+     * as over, so that a day that has passed is never told as one to come.
+     */
+    fun facts(name: String, today: LocalDate): String = buildString {
+        fun over(d: LocalDate?) = if (d != null && d < today) " (over)" else ""
+        append("Today: ").append(on(today)).append("\nThe matter: ").append(name).append("\nThe other side: ").append(they).append('\n')
+        next?.takeIf { it.entry?.sure != false }?.let { n ->
+            append("Next, ").append(if (n.yours) "the person has to do this" else "the others have to act").append(", since ").append(on(n.since))
+            // Without an entry the words are the page's own, which say nothing of what was done.
+            if (n.entry != null) append(": ").append(n.words)
+            n.by?.let { append(", by ").append(on(it)).append(over(it)) }; append('\n')
+        }
         for (e in timeline.filter { it.current && it.kind != "step" }.take(FACTS)) {
             append(e.kind).append(if (e.said) " (the person said it on " else " (mail of ").append(on(day(e.at))).append("): ").append(e.words)
-            if (e.value.isNotEmpty()) append(": ").append(shown(e))
+            if (e.value.isNotEmpty()) append(": ").append(shown(e)).append(if (e.kind in dated) over(FolderCheck.date(e.value)) else "")
             append('\n')
         }
     }
+
+    /** True when a day of an entry that holds now went by after [from] and up to [to]. The sentences may tell it as one to come. */
+    fun passed(from: LocalDate, to: LocalDate): Boolean = now.flatMap { listOf(it.value.takeIf { _ -> it.kind in dated }, it.due) }.mapNotNull { it?.let(FolderCheck::date) }.any { it >= from && it < to }
 
     /** True when every day, amount and number in [text] stands in an entry that holds now. */
     fun holds(text: String): Boolean {

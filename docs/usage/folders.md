@@ -46,11 +46,11 @@ It opens after **Keep this folder**, and later from the card in the chat. On And
 
 | Part | What it is |
 |---|---|
-| **Where it stands** | Where the matter stands in one or two sentences, up to two numbers such as the case number, a tap copies one, and when the last mail came and how many there are |
-| **Your turn** or **Their turn** | The next step, and by when |
+| **Where it stands** | Where the matter stands in one or two sentences, up to two numbers such as the case number, a tap copies one, and when the last mail came and how many there are. The sentences know what day it is: a day that has passed is never told as one to come, and they are written again when one passes |
+| **Your turn** or **Their turn** | The next step, and by when. A day they promised that had passed before you answered or did your part was for an earlier step, so it is not shown as their day |
 | **You decide** | A mail speaks against something you wrote or took out. See [When something is not right](#when-something-is-not-right) |
 | **No news since** | Nothing came in the time there is for an answer. See [A mail that asks for news](#a-mail-that-asks-for-news) |
-| **Since you last looked** | What new mails brought, with what it replaced struck through |
+| **Since you last looked** | What new mails brought, with what it replaced struck through. Each row says where it came from and when, as in "Mail of 16 December"; the day it is about stands below. A step struck through is the same step told before, not another one |
 | **Mail checked** | When all your mailboxes were last searched for this folder. **Look now** does it at once |
 | **Numbers and people** | Phone numbers, names and the numbers that are not in **Where it stands** already. Tap one to copy it, or to call |
 | **Timeline** | What happened, the newest first. Tap an entry to see its mail at that sentence. Something that changed shows what holds now |

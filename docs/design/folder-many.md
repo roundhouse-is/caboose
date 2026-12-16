@@ -83,7 +83,7 @@ One panel on top, made only of what the folder already holds. Nothing in it is w
 
 | Line | From | When it changes |
 |---|---|---|
-| Two sentences, "The workshop waits for a screen. Your laptop should be back on Monday 11 January." | The model, from the entries, checked as in [Truth](dossiers.md#truth). Without them, the app's own words | When an entry changes, as before |
+| Two sentences, "The workshop waits for a screen. Your laptop should be back on Monday 11 January." | The model, from the entries and today's date, checked as in [Truth](dossiers.md#truth). Without them, the app's own words | When an entry changes, as before, and when a day of an entry has passed since the last look |
 | Up to two key numbers, "Case KL-4471902", tap to copy | The first sure entries of kind number with the label case, order or booking, else the first sure numbers. A chip that needs two lines at a large text size becomes a block with small round corners, not a pill | When an entry changes |
 | Facts: "Last mail 14 December, from Kestrel Laptops. 31 mails in 4 conversations, 2 papers." | Counted from the rows | With every mail |
 | While it reads: "Caboose is still reading these mails." | The work in progress | Gone when it is done |

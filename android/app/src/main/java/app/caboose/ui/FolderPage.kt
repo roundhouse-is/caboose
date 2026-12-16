@@ -245,7 +245,7 @@ private fun TimelineRow(state: FolderState, e: FolderEntry, does: RowActs, befor
     val changed = state.changed(e); val old = if (before) state.before(e) else null
     WithMenu(does.menu(e), "More for ${e.words}") { row ->
         Column(if (e.said || e.source == FolderEntry.LETTER && !does.open) row.line() else row.opens(opening(e, does.paper(e))) { does.show(e) }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(FolderWords.day(e.at), style = T.small, color = C.text2)
+            Text(FolderWords.came(e, does.paper(e)), style = T.small, color = C.text2)
             Text(e.words, style = T.bold, color = if (changed != null) C.text2 else C.text)
             val value = FolderWords.value(e)
             val over = changed != null && e.kind != "step"; val ink = if (changed != null) C.text2 else C.text

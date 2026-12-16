@@ -111,7 +111,7 @@ final class FolderUITests: ScreenTest {
         back()
         tapFirst(button("Case number"), until: app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Copied'")).firstMatch)
 
-        find("31 December").tap()
+        find("Mail of 31 December").tap()
         seen("Pay 2.99 euros by 2 January 2027")
         back()
         shot("timeline")
@@ -239,7 +239,7 @@ final class FolderUITests: ScreenTest {
         shot("numbers-largest")
         _ = find("This is right")
         shot("doubt-largest")
-        find("29 December").tap()
+        find("Mail of 29 December").tap()
         seen("Repairing it costs")
         shot("mail-largest")
         back()
@@ -335,6 +335,60 @@ final class FolderUITests: ScreenTest {
         app.buttons["Send"].firstMatch.tap(); seen("Send this email?"); shot("question-again"); tap("Not now"); app.buttons["Close"].firstMatch.tap()
         XCTAssert(app.staticTexts["Ask for news"].waitForNonExistence(timeout: patience))
         reach("Reminders"); shot("switch-again")
+    }
+
+    // MARK: Days that passed
+
+    /// A repair whose others promised a call weeks ago, and a mail of yesterday that asks for three things before a pickup tomorrow.
+    private func dated() -> (first: Case, second: Case) {
+        func at(_ days: Int) -> String { ISO8601DateFormatter().string(from: .now + Double(days) * 86_400) }
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "d MMMM yyyy"
+        let called = f.string(from: .now - 20 * 86_400), pickup = f.string(from: .now + 86_400); f.dateFormat = "yyyy-MM-dd"
+        let sort = ["fits": "yes", "number": "TR-5521"], opened = "We opened repair TR-5521 for your laptop.", call = "We will call you by \(called).", courier = "The courier contacts you."
+        let one: [String: Any] = ["date": at(-26), "from": "help@tern-repairs.example", "name": "Tern Repairs", "subject": "Your laptop repair TR-5521", "messageId": "<tern1@mail.example>", "auth": "pass",
+                                  "text": "\(opened) \(call) \(courier)", "sort": sort,
+                                  "entries": [["kind": "number", "quote": opened, "value": "TR-5521", "label": "case"], ["kind": "deadline", "quote": call, "words": "They call you", "value": f.string(from: .now - 20 * 86_400)],
+                                              ["kind": "step", "quote": courier, "words": "The courier contacts you", "who": "them"]]]
+        let collects = "The courier collects the laptop on \(pickup).", asked = ["Back up your files.", "Take out the passwords.", "Pack the charger."]
+        let two: [String: Any] = ["date": at(-1), "from": "help@tern-repairs.example", "name": "Tern Repairs", "subject": "Re: Your laptop repair TR-5521", "messageId": "<tern2@mail.example>", "references": "<tern1@mail.example>", "auth": "pass",
+                                  "text": "About TR-5521: \(collects) " + asked.joined(separator: " "), "sort": sort,
+                                  "entries": [["kind": "appointment", "quote": collects, "words": "The courier collects the laptop", "value": f.string(from: .now + 86_400)]] + asked.map { ["kind": "step", "quote": $0, "words": String($0.dropLast()), "who": "person"] }]
+        return (Case(one), Case(two))
+    }
+    /// The card waits without the promise of an earlier round, the sentences get today and the days that passed, and the rows say which mail
+    /// they are from. For a look in the dark the simulator is set to it outside the test.
+    private func days(_ tag: String) throws {
+        let (first, second) = dated()
+        try start(true, [first], more: [second]) { r, all in
+            // The sentences of a model that reads well, only from what the app gives it.
+            if r.body.contains("You tell a person where") {
+                guard r.body.contains("Today: "), let day = r.body.firstMatch(of: /The courier collects the laptop: ([A-Za-z]+ [0-9]+ [A-Za-z]+ [0-9]{4})/)?.1 else { return .words("No facts.") }
+                return .words("The courier collects the laptop on \(day).")
+            }
+            return FolderUITests.reply(r, all)
+        }
+        find("Keep this folder").tap()
+        seen("The courier contacts you")
+        // What is new is told from the second visit on.
+        back(); tap("Laptop repair, Their turn"); seen("The courier contacts you")
+        mail.add(second.raw)
+        for _ in 0..<6 where !button("Look for new mails now").isHittable { app.swipeDown(velocity: .fast) }
+        tap("Look for new mails now")
+        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'Since you last looked'")).firstMatch.waitForExistence(timeout: patience), "the new mail is news")
+        // The new rows end below the turn.
+        top(); find("Done: ").tap()
+        seen("You did your part. Wait for Tern Repairs")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'It was due by'")).firstMatch.exists, "the promise of an earlier round is no day to wait for")
+        let said = try XCTUnwrap(server.chats.last { $0.body.contains("You tell a person where") }?.body)
+        XCTAssert(said.contains("(over)") && said.contains("Today: "), "the sentences know today and the days that passed")
+        top(); shot("dates-\(tag)-top")
+        reach("Mail of "); shot("dates-\(tag)-news")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Before: The courier contacts you'")).firstMatch.exists, "a step of the others is no old version of the new ones")
+    }
+    func testDaysThatPassedAreOver() throws { try days("normal") }
+    func testDaysThatPassedInTheLargestText() throws {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        try days("largest")
     }
 
     // MARK: A document of the app

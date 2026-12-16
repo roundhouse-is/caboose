@@ -37,6 +37,8 @@ nonisolated struct FolderState: Sendable {
     func mail(_ e: FolderEntry) -> FolderMail? { e.said ? nil : mails.first { $0.id == e.mail } }
     var empty: Bool { newest.isEmpty }
     var promised: FolderEntry? { now.first { $0.kind == .deadline } }
+    /// The day they promised, when it is no earlier than `since`, the day the turn began. One before it was of an earlier round.
+    private func promise(_ since: Day) -> Day? { promised.flatMap { FolderCheck.date($0.value) }.flatMap { $0 >= since ? $0 : nil } }
 
     /// The bookings that hold now, one entry for each.
     var plans: [FolderEntry] { now.filter { $0.kind == .plan } }
@@ -47,8 +49,12 @@ nonisolated struct FolderState: Sendable {
 
     /// What took the place of `e`, when it says something else.
     func changed(_ e: FolderEntry) -> FolderEntry? { e.replaced.flatMap { byId[$0] }.flatMap { $0.value != e.value || $0.kind == .step ? $0 : nil } }
-    /// What `e` took the place of, when that said something else.
-    func before(_ e: FolderEntry) -> FolderEntry? { newest.first { $0.replaced == e.id && changed($0) != nil } }
+    /// What `e` took the place of, when that said something else. A step is only the same thing told anew when it is of the same side and its
+    /// mail gave no other step of that side: else the old one was about something else.
+    func before(_ e: FolderEntry) -> FolderEntry? {
+        func alone(_ e: FolderEntry) -> Bool { !newest.contains { $0.id != e.id && $0.kind == .step && $0.yours == e.yours && $0.said == e.said && $0.mail == e.mail && $0.message == e.message } }
+        return newest.first { $0.replaced == e.id && changed($0) != nil && (e.kind != .step || $0.yours == e.yours && alone(e)) }
+    }
     /// The entry of the person that `e` speaks against, or nil when they took out what it says.
     func against(_ e: FolderEntry) -> FolderEntry? {
         if e.kind == .plan { return newest.first { $0.mine && $0.current && $0.at < e.at && Leg.rank($0, e) > 0 } }
@@ -105,14 +111,14 @@ nonisolated struct FolderState: Sendable {
         guard let e = steps.filter(\.yours).min(by: { due($0) < due($1) }) ?? steps.first else {
             // Only doubtful ones are left, and what they ask for is not repeated here.
             if let e = new.first(where: { done[$0.id] == nil }) { return NextStep(yours: true, words: "Look at what is marked New", by: nil, since: day(e.at), entry: e) }
-            return done.values.max().map { NextStep(yours: false, words: "You did your part. Wait for \(they)", by: promised.flatMap { FolderCheck.date($0.value) }, since: day($0), entry: nil) }
+            return done.values.max().map { NextStep(yours: false, words: "You did your part. Wait for \(they)", by: promise(day($0)), since: day($0), entry: nil) }
         }
-        let promise = promised.flatMap { FolderCheck.date($0.value) }, due = FolderCheck.date(e.due)
-        guard e.yours else { return NextStep(yours: false, words: e.words, by: due ?? promise, since: day(e.at), entry: e) }
+        let due = FolderCheck.date(e.due)
+        guard e.yours else { return NextStep(yours: false, words: e.words, by: due ?? promise(day(e.at)), since: day(e.at), entry: e) }
         // Who says after their answer that it is still their turn knows better than the order of the mails.
         let since = max(e.at, e.mine ? e.fixed ?? e.at : e.at)
-        if let answered = inside.filter({ $0.own && $0.at > since }).map(\.at).min() { return NextStep(yours: false, words: "You answered. Wait for \(they)", by: promise, since: day(answered), entry: nil) }
-        if let did = now.filter({ $0.said && $0.label == FolderEntry.done && $0.at > since }).map(\.at).min() { return NextStep(yours: false, words: "You did your part. Wait for \(they)", by: promise, since: day(did), entry: nil) }
+        if let answered = inside.filter({ $0.own && $0.at > since }).map(\.at).min() { return NextStep(yours: false, words: "You answered. Wait for \(they)", by: promise(day(answered)), since: day(answered), entry: nil) }
+        if let did = now.filter({ $0.said && $0.label == FolderEntry.done && $0.at > since }).map(\.at).min() { return NextStep(yours: false, words: "You did your part. Wait for \(they)", by: promise(day(did)), since: day(did), entry: nil) }
         return NextStep(yours: true, words: e.words, by: due, since: day(e.at), entry: e)
     }
 
@@ -126,23 +132,36 @@ nonisolated struct FolderState: Sendable {
     func own(_ at: Date = .now) -> String {
         if let trip { return trip.said(at) }
         var first = "No mails yet."
-        if let n = next {
+        let n = next
+        if let n {
             first = n.yours ? "Your turn: \(n.words)" + (n.by.map { ", by \($0.full)." } ?? ".") : "Waiting for \(they) since \(n.since.full)."
         } else if let last = timeline.first(where: { $0.current && $0.kind == .event }) {
             first = "\(day(last.at).full): \(last.words)."
         } else if let m = inside.first { first = "The last mail came on \(day(m.at).full)." }
-        guard let p = promised, let d = FolderCheck.date(p.value) else { return first }
+        guard let p = promised, let d = if let n { promise(n.since) } else { FolderCheck.date(p.value) } else { return first }
         return "\(first) \(p.words.isBlank ? "Promised for" : p.words): \(d.full)."
     }
 
-    /// What the model gets to write the sentences from. Only what holds now is in it.
-    func facts(_ name: String) -> String {
-        var out = "The matter: \(name)\nThe other side: \(they)\n"
-        if let n = next, n.entry?.sure != false { out += "Next, \(n.yours ? "the person has to act" : "the others have to act"), since \(n.since.full): \(n.words)" + (n.by.map { ", by \($0.full)" } ?? "") + "\n" }
+    /// What the model gets to write the sentences from. Only what holds now is in it. `today` stands in it, and every day before it is marked as
+    /// over, so that a day that has passed is never told as one to come.
+    func facts(_ name: String, today: Day) -> String {
+        func over(_ d: Day?) -> String { d.map { $0 < today } == true ? " (over)" : "" }
+        var out = "Today: \(today.full)\nThe matter: \(name)\nThe other side: \(they)\n"
+        if let n = next, n.entry?.sure != false {
+            // Without an entry the words are the page's own, which say nothing of what was done.
+            out += "Next, \(n.yours ? "the person has to do this" : "the others have to act"), since \(n.since.full)" + (n.entry == nil ? "" : ": \(n.words)") + (n.by.map { ", by \($0.full)\(over($0))" } ?? "") + "\n"
+        }
         for e in timeline.filter({ $0.current && $0.kind != .step }).prefix(12) {
-            out += "\(e.kind.rawValue) (\(e.said ? "the person said it on" : "mail of") \(day(e.at).full)): \(e.words)" + (e.value.isEmpty ? "" : ": \(Self.shown(e))") + "\n"
+            let past = Self.dated.contains(e.kind) ? over(FolderCheck.date(e.value)) : ""
+            out += "\(e.kind.rawValue) (\(e.said ? "the person said it on" : "mail of") \(day(e.at).full)): \(e.words)" + (e.value.isEmpty ? "" : ": \(Self.shown(e))\(past)") + "\n"
         }
         return out
+    }
+    private static let dated: Set<FolderEntry.Kind> = [.deadline, .appointment, .plan]
+
+    /// A day of an entry that holds now went by after `from` and up to `to`. The sentences may tell it as one to come.
+    func passed(from: Day, to: Day) -> Bool {
+        now.flatMap { [Self.dated.contains($0.kind) ? $0.value : "", $0.due] }.compactMap { FolderCheck.date($0) }.contains { $0 >= from && $0 < to }
     }
 
     /// Every day, amount and number in `text` stands in an entry that holds now.

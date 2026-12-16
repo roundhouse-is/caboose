@@ -238,7 +238,11 @@ struct FolderWork {
             }
         }
         // What one mailbox could not say is looked for again from the same day.
-        if missed.isEmpty { open(id)?.checked = at }
+        if missed.isEmpty, let f = open(id) {
+            // A day that went by since the last look may stand in the sentences as one to come.
+            if !f.said.isEmpty, FolderState(f.mails, f.entries, zone: zone).passed(from: Day(f.checked, zone), to: Day(at, zone)) { f.said = "" }
+            f.checked = at
+        }
         save()
         return missed
     }
@@ -436,7 +440,7 @@ struct FolderWork {
 
     /// Asks for the sentences, and once more when they hold something that no entry has. After that the app's own words stand.
     private func say(_ id: UUID) async throws {
-        let f = try one(id), name = f.name, state = FolderState(f.mails, f.entries, zone: zone), facts = state.facts(name)
+        let f = try one(id), name = f.name, today = Day(now(), zone), state = FolderState(f.mails, f.entries, zone: zone), facts = state.facts(name, today: today)
         // A trip says by itself what comes next.
         if state.trip != nil { f.said = Folder.none; save(); return }
         guard state.timeline.contains(where: \.current) else { return }
@@ -447,7 +451,7 @@ struct FolderWork {
             said = await Self.beside { state.taken(raw) }
         }
         // The person may have corrected something meanwhile. Then it is asked again.
-        guard let f = open(id), FolderState(f.mails, f.entries, zone: zone).facts(name) == facts else { return }
+        guard let f = open(id), FolderState(f.mails, f.entries, zone: zone).facts(name, today: today) == facts else { return }
         f.said = said ?? Folder.none
         save()
     }

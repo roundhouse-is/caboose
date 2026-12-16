@@ -41,6 +41,8 @@ object FolderWords {
     val kinds = mapOf("case" to "Case number", "order" to "Order number", "booking" to "Booking number", "serial" to "Serial number", "tracking" to "Parcel number", "phone" to "Phone", "account" to "Account", "address" to "Address")
     /** The day, amount or last day of an entry. */
     fun value(e: FolderEntry) = if (e.kind == "step") FolderCheck.date(e.due)?.let { "By ${FolderState.on(it)}" }.orEmpty() else Leg.of(e)?.let { l -> FolderState.day(e.value) + if (l.cancelled) ", cancelled" else "" } ?: FolderState.shown(e)
+    /** What gave an entry, and on which day, so that the day is not taken for the day that the entry is about. */
+    fun came(e: FolderEntry, paper: Boolean, now: Long = System.currentTimeMillis()) = when { e.said -> "Said on"; e.source == FolderEntry.LETTER -> "Letter of"; paper -> "Paper of"; else -> "Mail of" } + " " + day(e.at, now)
     /** Where an entry comes from that the person said in a chat. */
     fun said(e: FolderEntry) = "You said this on ${day(e.at)}: \"${e.quote}\""
     private val short = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)

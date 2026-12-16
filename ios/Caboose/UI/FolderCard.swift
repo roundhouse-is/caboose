@@ -30,6 +30,10 @@ enum FolderWords {
         if v.isEmpty || e.words.isBlank { return v.isEmpty ? e.words : v }
         return e.kind == .step ? "\(e.words), \(v.prefix(1).lowercased())\(v.dropFirst())" : "\(e.words): \(v)"
     }
+    /// What gave an entry, and on which day, so that the day is not taken for the day that the entry is about.
+    static func came(_ e: FolderEntry, paper: Bool, now: Date = .now, zone: TimeZone = .current) -> String {
+        (e.said ? "Said on" : e.posted ? "Letter of" : paper ? "Paper of" : "Mail of") + " " + day(e.at, now: now, zone: zone)
+    }
     /// Where an entry comes from that the person said in a chat.
     static func said(_ e: FolderEntry) -> String { "You said this on \(day(e.at)): \"\(e.quote)\"" }
     static let consent = "Caboose keeps copies of these mails on this iPhone, and your server reads the ticked ones. New mails that fit are copied and read too, until you close or delete the folder. Deleting it also deletes the copies."
