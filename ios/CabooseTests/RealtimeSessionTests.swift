@@ -7,11 +7,11 @@ import Testing
     private let clock = JSON.parse(#"{"type":"function","name":"clock","description":"The time in a place.","parameters":{"type":"object","properties":{"zone":{"type":"string"}},"required":["zone"]}}"#)!
 
     /// Runs one session until a turn is saved or it fails, and returns the effects that are not sends.
-    private func talk(_ talks: RealtimeStandIn) async throws -> (turns: [RealtimeTalk.Turn], said: [String], server: StandIn) {
+    private func talk(_ talks: RealtimeStandIn, transcribe: String? = nil, ran: ((RealtimeTalk.Call) -> Void)? = nil) async throws -> (turns: [RealtimeTalk.Turn], said: [String], server: StandIn) {
         let server = try StandIn()
         server.realtime = talks
         let socket = RealtimeSocket(try #require(Realtime.url(server.url, model: "talk-2b")), key: "test-key")
-        var talk = RealtimeTalk(.init(instructions: "You are Caboose.", tools: [clock], history: [("user", "Hi"), ("assistant", "Hello.")]))
+        var talk = RealtimeTalk(.init(instructions: "You are Caboose.", tools: [clock], history: [("user", "Hi"), ("assistant", "Hello.")], transcribe: transcribe))
         var turns: [RealtimeTalk.Turn] = [], said: [String] = [], speaks = false
         func apply(_ all: [RealtimeTalk.Effect]) async throws {
             for out in all {
@@ -19,7 +19,7 @@ import Testing
                 case .send(let j): try await socket.send(j)
                 case .ready: speaks = true
                 case .tail: try await apply(talk.take(.tail("Now: 10:00, Monday.")))
-                case .calls(let calls): try await apply(talk.take(.results(calls.map { ($0.id, "10:00") })))
+                case .calls(let calls): calls.forEach { ran?($0) }; try await apply(talk.take(.results(calls.map { ($0.id, "10:00") })))
                 case .turn(let t): turns.append(t)
                 default: break
                 }
@@ -52,6 +52,17 @@ import Testing
         #expect(talks.sessions.count == 1 && talks.sessions[0].contains("You are Caboose.") && talks.sessions[0].contains("\"clock\""))
         let upgrade = try #require(server.requests.first { $0.path.hasPrefix("/v1/realtime") })
         #expect(upgrade.path == "/v1/realtime?model=talk-2b" && upgrade.headers["authorization"] == "Bearer test-key")
+    }
+
+    /// The person said only "Oh,", written down after the model called a tool: the call is not run, and nothing leaves the phone.
+    @Test(.timeLimit(.minutes(1))) func aCallOnAFragmentIsNotRun() async throws {
+        let talks = RealtimeStandIn(.init(heard: "Oh,", call: (Realtime.ask, #"{"question":"heating sensor fallback"}"#), answer: "Yes?", seconds: 0.2, late: true), waits: true)
+        var ran: [RealtimeTalk.Call] = []
+        let (turns, _, _) = try await talk(talks, transcribe: "transcribe") { ran.append($0) }
+        #expect(ran.isEmpty)
+        let outputs = talks.created.compactMap { JSON.parse($0)?["item"] }.filter { $0["type"]?.text == "function_call_output" }
+        #expect(outputs.map { $0["output"]?.text } == [Realtime.fragment])
+        #expect(turns.first?.user == "Oh," && turns.first?.assistant == "Yes?" && turns.first?.calls == [])
     }
 
     @Test(.timeLimit(.minutes(1))) func aSessionThatCannotOpenFailsAtOnce() async throws {

@@ -74,11 +74,12 @@ class RtSessionTest {
         override val playing get() = heard > 0 && played.isNotEmpty() && stopped == 0
         override var drained: () -> Unit = {}
     }
-    private class Host(val results: (RtCall) -> String = { "" }) : RtHost {
-        val saved = LinkedBlockingQueue<RtTurn>(); val asked = CopyOnWriteArrayList<RtCall>()
-        override suspend fun tail() = "Now: 10:00."
+    private class Host(val results: (RtCall) -> String = { "" }, val tail: () -> String = { "Now: 10:00." }) : RtHost {
+        val saved = LinkedBlockingQueue<RtTurn>(); val asked = CopyOnWriteArrayList<RtCall>(); val reheard = LinkedBlockingQueue<Pair<String, String>>()
+        override suspend fun tail() = tail.invoke()
         override suspend fun run(calls: List<RtCall>) = calls.map { asked += it; it.callId to results(it) }
         override suspend fun saved(turn: RtTurn) { saved += turn }
+        override suspend fun reheard(key: String, user: String) { reheard += key to user }
         override fun changed(talk: RtTalk, playing: Boolean) {}
         override fun muted() = false
     }
@@ -96,7 +97,7 @@ class RtSessionTest {
         val job = async(Dispatchers.IO) { session(s, host, sink).run() }
         val turn = withContext(Dispatchers.IO) { host.saved.poll(10, TimeUnit.SECONDS) }
         job.cancel()
-        assertEquals(RtTurn("What time is it?", "It is ten.", emptyList(), false), turn)
+        assertEquals(RtTurn("What time is it?", "It is ten.", emptyList(), false, "u1"), turn)
         assertEquals(listOf(4_800), sink.played.toList())
         val req = s.server.takeRequest()
         assertEquals("/v1/realtime?model=lfm3-audio-2b", req.path)
@@ -104,6 +105,55 @@ class RtSessionTest {
         assertEquals(listOf("session.update", "conversation.item.create", "conversation.item.create", "conversation.item.create"), s.types().take(4))
         assertEquals("whisper-1", s.got[0]["session"]!!.jsonObject["audio"]!!.jsonObject["input"]!!.jsonObject["transcription"]!!.jsonObject["model"]!!.jsonPrimitive.content)
         assertTrue(s.parts >= 1)
+    }
+
+    @Test fun aServerThatWaitsToBeAskedIsAskedAfterTheTailAndALateTranscriptReachesTheSavedTurn() = runBlocking {
+        val socket = CompletableDeferred<WebSocket>()
+        val s = stand { type, _, ws ->
+            when (type) {
+                "session.update" -> ws.send(RealtimeStandIn.ev("session.updated") { putJsonObject("session") { putJsonObject("audio") { putJsonObject("input") { putJsonObject("turn_detection") { put("type", "server_vad"); put("create_response", false) } } } } })
+                "input_audio_buffer.append" -> if (parts == 1) {
+                    ws.send(RealtimeStandIn.ev("input_audio_buffer.speech_started") { put("item_id", "u1") })
+                    ws.send(RealtimeStandIn.ev("input_audio_buffer.committed") { put("item_id", "u1") })
+                }
+                "response.create" -> { RealtimeStandIn.answer(ws, null, "Yes."); socket.complete(ws) }
+            }
+        }
+        // A tail that fails is an empty one: the answer is still asked for.
+        val host = Host(tail = { error("no clock") })
+        val job = async(Dispatchers.IO) { session(s, host).run() }
+        val turn = withContext(Dispatchers.IO) { host.saved.poll(10, TimeUnit.SECONDS) }
+        socket.await().send(RealtimeStandIn.ev("conversation.item.input_audio_transcription.completed") { put("item_id", "u1"); put("transcript", "Is it on?") })
+        val late = withContext(Dispatchers.IO) { host.reheard.poll(10, TimeUnit.SECONDS) }
+        job.cancel()
+        assertEquals(RtTurn(RtTalk.SPOKEN, "Yes.", emptyList(), false, "u1"), turn)
+        assertEquals("u1" to "Is it on?", late)
+        // The history, then no tail, since it failed, and the answer.
+        assertEquals(listOf("session.update", "conversation.item.create", "conversation.item.create", "response.create"), s.types())
+    }
+
+    @Test fun aCallOnAFragmentIsNotRunAndNothingLeavesThePhone() = runBlocking {
+        val s = stand { type, e, ws ->
+            when (type) {
+                "session.update" -> ws.send(RealtimeStandIn.ev("session.updated"))
+                "input_audio_buffer.append" -> if (parts == 1) {
+                    ws.send(RealtimeStandIn.ev("input_audio_buffer.speech_started") { put("item_id", "u1") })
+                    ws.send(RealtimeStandIn.ev("input_audio_buffer.committed") { put("item_id", "u1") })
+                    ws.send(RealtimeStandIn.ev("response.created") { putJsonObject("response") { put("id", "r1") } })
+                    ws.send(RealtimeStandIn.ev("response.done") { putJsonObject("response") { put("id", "r1"); put("status", "completed"); putJsonArray("output") { addJsonObject { put("type", "function_call"); put("call_id", "c1"); put("name", "ask"); put("arguments", "{\"question\":\"heating sensor fallback\"}") } } } })
+                    ws.send(RealtimeStandIn.ev("conversation.item.input_audio_transcription.completed") { put("item_id", "u1"); put("transcript", "Oh,") })
+                }
+                "response.create" -> RealtimeStandIn.answer(ws, null, "Yes?", "r2", "i2")
+            }
+        }
+        val host = Host()
+        val job = async(Dispatchers.IO) { session(s, host).run() }
+        val turn = withContext(Dispatchers.IO) { host.saved.poll(10, TimeUnit.SECONDS) }
+        job.cancel()
+        assertEquals(emptyList<RtCall>(), host.asked.toList())
+        val out = s.got.first { it["item"]?.jsonObject?.get("type")?.jsonPrimitive?.content == "function_call_output" }["item"]!!.jsonObject
+        assertEquals(RtWire.FRAGMENT, out["output"]!!.jsonPrimitive.content)
+        assertEquals(RtTurn("Oh,", "Yes?", emptyList(), false, "u1"), turn)
     }
 
     @Test fun aToolCallGoesToTheHostAndItsResultBack() = runBlocking {
@@ -119,7 +169,7 @@ class RtSessionTest {
                 "response.create" -> RealtimeStandIn.answer(ws, null, "It is ten in Tokyo.", "r2", "i2")
             }
         }
-        val host = Host { "10:00" }
+        val host = Host(results = { "10:00" })
         val job = async(Dispatchers.IO) { session(s, host).run() }
         val turn = withContext(Dispatchers.IO) { host.saved.poll(10, TimeUnit.SECONDS) }
         job.cancel()

@@ -38,6 +38,8 @@ interface RtHost {
     /** Runs the calls through the gate and their tools. Returns call id and output for each. */
     suspend fun run(calls: List<RtCall>): List<Pair<String, String>>
     suspend fun saved(turn: RtTurn)
+    /** The words of the saved turn [key] came after it was saved. */
+    suspend fun reheard(key: String, user: String)
     /** The talk changed: captions and phases are read from it. */
     fun changed(talk: RtTalk, playing: Boolean)
     fun muted(): Boolean
@@ -116,11 +118,13 @@ class RtSession(
                         opened = true; bound.cancel()
                         mic = launch(Dispatchers.IO) { source.run { part -> if (!host.muted() && (source.duplex || !sink.playing)) socket?.send(RtWire.append(part)) } }
                     }
-                    RtOut.NeedTail -> launch { val t = host.tail(); if (t.isNotBlank()) inbox.send(Box.In(RtIn.Tail(t))) }
+                    // An answer may wait for it, so a tail that fails is an empty one.
+                    RtOut.NeedTail -> launch { val t = try { host.tail() } catch (e: CancellationException) { throw e } catch (e: Exception) { "" }; inbox.send(Box.In(RtIn.Tail(t))) }
                     is RtOut.Play -> sink.play(o.pcm)
                     RtOut.Stop -> sink.stop()
                     is RtOut.Calls -> launch { inbox.send(Box.In(RtIn.Results(host.run(o.calls)))) }
                     is RtOut.Saved -> { turns++; host.saved(o.turn) }
+                    is RtOut.Reheard -> host.reheard(o.key, o.user)
                     is RtOut.Failed -> { socket?.close(1000, null); return@coroutineScope RtEnd.Refused(o.code, 0) }
                 }
                 host.changed(talk, sink.playing)

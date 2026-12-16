@@ -40,12 +40,13 @@ struct RealtimeTests {
         case .stop: "stop"
         case .calls(let c): "calls " + c.map(\.name).joined(separator: ",")
         case .turn: "turn"
+        case .reheard(let key, let user): "reheard \(key): \(user)"
         case .failed(let why): "failed \(why)"
         }
     }
 
     @Test func everyTalkSendsAndSavesAsWritten() throws {
-        #expect(each("talks").count == 19)
+        #expect(each("talks").count == 31)
         for c in each("talks") {
             let name = c["name"]?.text ?? ""
             var talk = RealtimeTalk(Self.config(try #require(c["config"])))
@@ -61,10 +62,12 @@ struct RealtimeTests {
             #expect(effects == (c["effects"]?.items ?? []).compactMap(\.text), "\(name)")
             let want = (c["turns"]?.items ?? []).map { t in
                 RealtimeTalk.Turn(user: t["user"]?.text ?? "", assistant: t["assistant"]?.text ?? "", calls: (t["calls"]?.items ?? []).map {
-                    RealtimeTalk.Call(id: $0["call_id"]?.text ?? "", name: $0["name"]?.text ?? "", arguments: $0["arguments"]?.text ?? "", output: $0["output"]?.text)
-                }, cut: t["cut"]?.flag ?? false)
+                    RealtimeTalk.Call(id: $0["call_id"]?.text ?? "", name: $0["name"]?.text ?? "", arguments: $0["arguments"]?.text ?? "", output: $0["output"]?.text, written: $0["written"]?.flag ?? false)
+                }, cut: t["cut"]?.flag ?? false, key: t["key"]?.text ?? "")
             }
-            #expect(turns == want, "\(name)")
+            // The key of a turn is held to the case only where the case states it.
+            let keyed = (c["turns"]?.items ?? []).map { $0["key"] != nil }
+            #expect(turns.enumerated().map { i, t in var t = t; if i < keyed.count, !keyed[i] { t.key = "" }; return t } == want, "\(name)")
         }
     }
     @Test func onlyStatedFactsMakeACandidate() {
@@ -83,6 +86,32 @@ struct RealtimeTests {
         for c in each("tools") {
             #expect(Realtime.tool(c["chat"] ?? .null).map { sorted($0).encoded } == c["realtime"].map { sorted($0).encoded })
         }
+    }
+    @Test func callsWrittenIntoTheWordsAreTakenOut() {
+        #expect(each("written").count == 7)
+        for c in each("written") {
+            let lifted = TextCalls.lift(c["text"]?.text ?? "")
+            #expect(lifted.text == c["shown"]?.text, "\(c["name"]?.text ?? "")")
+            #expect(lifted.calls.map { JSON.obj(("name", .string($0.name)), ("arguments", $0.arguments)).encoded } == (c["calls"]?.items ?? []).map(\.encoded), "\(c["name"]?.text ?? "")")
+        }
+    }
+    @Test func aModelIsShownWithoutTheDetailsInBracketsAtItsEnd() {
+        #expect(each("names").count == 6)
+        for c in each("names") { #expect(Realtime.shownName(c["name"]?.text ?? "") == c["shown"]?.text, "\(c["name"]?.text ?? "")") }
+    }
+    @Test func theTailIsTheSameBytesApartFromTheTime() throws {
+        #expect(each("tails").count == 2)
+        for c in each("tails") {
+            let zone = try #require(TimeZone(identifier: c["zone"]?.text ?? "")), read = DateFormatter()
+            read.locale = Locale(identifier: "en_US_POSIX"); read.timeZone = zone; read.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+            let now = try #require(read.date(from: c["now"]?.text ?? ""))
+            #expect(Realtime.tail(now: now, zone: zone) == c["tail"]?.text)
+        }
+    }
+    @Test func theSessionAsksForHalfASecondOfSilenceAndForItsAnswers() {
+        let td = RealtimeTalk(.init(instructions: "", tools: [], history: [])).update["session"]?["audio"]?["input"]?["turn_detection"]
+        #expect(td?["silence_duration_ms"]?.count == 500)
+        #expect(td?["create_response"]?.flag == false)
     }
     @Test func theAskToolIsTheSameInBothApps() throws {
         #expect(Realtime.askTool.encoded == (try #require(cases["ask"])).encoded)

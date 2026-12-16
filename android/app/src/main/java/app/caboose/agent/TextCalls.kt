@@ -31,6 +31,27 @@ object TextCalls {
     private val tagged = Regex("<tool_call>(.*?)(?:</tool_call>|$)", RegexOption.DOT_MATCHES_ALL)
     private val bare = Regex("^\\s*($NAME)\\s*\\((.*)\\)\\s*;?\\s*$", RegexOption.DOT_MATCHES_ALL)
 
+    private val block = Regex("<tool_call>.*?(?:</tool_call>|$)|<function=$NAME>.*?(?:</function>|$)|<${bar}DSML${bar}function_calls>.*?(?:</${bar}DSML${bar}function_calls>|$)", RegexOption.DOT_MATCHES_ALL)
+    private val openers = listOf("<tool_call>", "<function=", "<|DSML|function_calls>", "<｜DSML｜function_calls>")
+    private const val GAP = '\u0000'
+
+    /** The words of an answer without the calls written into them, and those calls. */
+    data class Lifted(val text: String, val calls: List<WrittenCall>)
+
+    /**
+     * Takes the blocks of written calls out of an answer that has words besides them, as a model that speaks writes them into its
+     * transcript. A block that is not closed yet, and the start of a tag at the end, go too, so that no markup shows while it streams.
+     */
+    fun lift(text: String): Lifted {
+        if ('<' !in text) return Lifted(text, emptyList())
+        val calls = mutableListOf<WrittenCall>()
+        var t = block.replace(text) { m -> calls += parse(m.value); GAP.toString() }
+        val lt = t.lastIndexOf('<')
+        if (lt >= 0 && openers.any { it.startsWith(t.substring(lt)) }) t = t.substring(0, lt) + GAP
+        if (GAP !in t) return Lifted(text, calls)
+        return Lifted(t.replace(Regex("\\s*$GAP[\\s$GAP]*"), " ").trim(), calls)
+    }
+
     /** The calls when [text] holds nothing but calls, else none. */
     fun parse(text: String): List<WrittenCall> {
         val t = text.trim().let { s -> fence.matchEntire(s)?.groupValues?.get(1)?.trim() ?: s }.removeSurrounding("`").trim()

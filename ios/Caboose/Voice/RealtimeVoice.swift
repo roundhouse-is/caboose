@@ -31,6 +31,8 @@ import Foundation
     private var setup: RealtimeSetup?
     private var socket: RealtimeSocket?
     private var steps: [Step] = []
+    /// The person's words of the saved turns, by the turn's key, for words that are written down only after it.
+    private var asked: [String: Entry] = [:]
     private var leaving: String?
     private var sound: GrowingWave?
     /// What goes to the server, in the order it was written.
@@ -131,16 +133,18 @@ import Foundation
             switch e {
             case .send(let j): outbox?.yield(j)
             case .ready: show.phase(.listening)
-            case .tail:
-                if let setup { let tail = chat.realtimeTail(talk?.heard ?? "", setup); apply(talk?.take(.tail(tail)) ?? []) }
+            case .tail: apply(talk?.take(.tail(Realtime.tail())) ?? [])
             case .play(let pcm):
                 audio.play(pcm)
                 try? sound?.add((pcm: pcm, rate: Double(Realtime.rate)))
             case .stop: audio.stop()
             case .calls(let calls): Task { await run(calls) }
             case .turn(let t):
-                if let setup { chat.realtimeKeep(t, steps: steps, setup) }
+                if let setup, let e = chat.realtimeKeep(t, steps: steps, setup), !t.key.isEmpty { asked[t.key] = e }
                 steps = []
+            case .reheard(let key, let user):
+                if let e = asked[key] { chat.realtimeReheard(e, user) }
+                if talk?.heard.isEmpty != false { show.heard(user) }
             case .failed: break
             }
         }

@@ -149,6 +149,8 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
     val loopRoute = remember { Router.pick(Action.Live, vm.prefs.value, "").model }
     val realtime by vm.realtimeModel.collectAsStateWithLifecycle()
     val route = realtime.ifEmpty { loopRoute }
+    // Screen readers get the whole name. The details in brackets at its end, such as the card it runs on, crowd the clock.
+    val shownRoute = app.caboose.realtime.RtWire.shownName(route)
     val speakOver by vm.speakOver.collectAsStateWithLifecycle()
     val tapOver = speakOver.takeIf { phase == LivePhase.Speaking && !muted }
     var lastPhase by remember { mutableStateOf(LivePhase.Idle) }
@@ -207,12 +209,14 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
                 Text("$label · $clock", style = T.label.copy(letterSpacing = 1.6.sp), color = if (muted) DarkC.amber else DarkC.text)
             }
             if (look && short) lookUi.IndicatorPill()
-            if (!bigText()) Row(Modifier.heightIn(min = 48.dp).clip(PillShape).border(2.dp, DarkC.edge, PillShape).padding(horizontal = 12.dp).clearAndSetSemantics { contentDescription = "Answered by $route" }, verticalAlignment = Alignment.CenterVertically) {
-                Text(route, style = T.monoB.copy(fontSize = 12.sp), color = DarkC.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // The rest of the width and no more, so a long name is cut short and never runs into the clock.
+            if (!bigText()) Row(Modifier.padding(start = 12.dp).weight(1f, fill = false).heightIn(min = 48.dp).clip(PillShape).border(2.dp, DarkC.edge, PillShape).padding(horizontal = 12.dp).clearAndSetSemantics { contentDescription = "Answered by $route" }, verticalAlignment = Alignment.CenterVertically) {
+                Text(shownRoute, style = T.monoB.copy(fontSize = 12.sp), color = DarkC.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         // Large text leaves no room for the model beside the clock.
-        Text(if (bigText()) "$where · $route" else where, style = T.small, color = DarkC.text2, maxLines = upTo(1), overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
+        Text(if (bigText()) "$where · $shownRoute" else where, style = T.small, color = DarkC.text2, maxLines = upTo(1), overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().then(if (bigText()) Modifier.clearAndSetSemantics { contentDescription = "$where, answered by $route" } else Modifier))
         val filming = look && lookUi.filming()
         if (look && !short) { lookUi.IndicatorPill(); lookUi.Preview() }
         Row(Modifier.weight(1f).fillMaxWidth()) {

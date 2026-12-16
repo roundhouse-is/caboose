@@ -42,12 +42,14 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
     private var plan: RtPlan? = null
     /** The chat that was written to. End lets go of the session's chat before the sound is kept. */
     @Volatile private var wrote: String? = null
+    /** The rows of the person's words of the saved turns, by the turn's key, for words that are written down only after it. */
+    private val userRows = HashMap<String, Long>()
 
     suspend fun run(): RtSwitch {
         var again = false
         while (true) {
             val chat = vm.chatId()
-            val p = setup.plan(route, chat, vm.prefs.value, transcriber()) ?: return RtSwitch.NoRoom
+            val p = setup.plan(route, chat, transcriber()) ?: return RtSwitch.NoRoom
             plan = p
             vm.realtimeModel.value = route.model.name.ifBlank { route.model.id }
             val sound = File(ctx.cacheDir, "live_${System.nanoTime()}.pcm")
@@ -74,9 +76,10 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
         val player = RtPlayer(kept = { synchronized(out) { out.write(it) } })
         val levels = launch { kotlinx.coroutines.flow.combine(mic.level, player.level) { a, b -> maxOf(a, b) }.collect { level.value = it } }
         val host = object : RtHost {
-            override suspend fun tail(): String = setup.tail(chat, vm.heard.value, p.system)
+            override suspend fun tail(): String = RtSetup.tail()
             override suspend fun run(calls: List<RtCall>): List<Pair<String, String>> = calls.map { c -> c.callId to call(p, c) }
             override suspend fun saved(turn: RtTurn) = save(turn, p)
+            override suspend fun reheard(key: String, user: String) = rewrite(key, user)
             override fun changed(talk: RtTalk, playing: Boolean) = show(talk, playing)
             override fun muted() = vm.muted.value
         }
@@ -99,19 +102,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
 
     private suspend fun call(p: RtPlan, c: RtCall): String {
         val id = vm.chatId(vm.heard.value, p.system).also { wrote = it }
-        if (p.ask && c.name == RtWire.ASK) return ask(p, id, c)
-        turnSteps += ToolStep(c.callId, c.name, c.arguments, "running"); vm.steps.value = turnSteps.toList()
-        vm.phase.value = LivePhase.Thinking
-        val (step, output) = setup.call(p, id, c) { ev ->
-            when (ev) {
-                is AgentEvent.Gate -> { vm.gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.picks); Away.ask(ev, Away.front.map { !it }, id, temporary) }
-                is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.Events, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.Offer -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
-                else -> {}
-            }
-        }
-        vm.gate.value = null
-        turnSteps[turnSteps.indexOfLast { it.id == c.callId }] = step; vm.steps.value = turnSteps.toList()
-        return output
+        return if (RtSetup.asks(c)) ask(p, id, c) else RtSetup.ONLY_ASK
     }
 
     /** The chat model answers with every tool of the chat. Its steps show as the turn's own, and its gate is the same. */
@@ -137,11 +128,18 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
     private suspend fun save(t: RtTurn, p: RtPlan) {
         val id = vm.chatId(t.user, p.system).also { wrote = it }
         val now = System.currentTimeMillis()
-        dao.insert(Message(conversationId = id, role = "user", content = t.user, createdAt = now))
+        val row = dao.insert(Message(conversationId = id, role = "user", content = t.user, createdAt = now))
+        if (t.key.isNotEmpty()) userRows[t.key] = row
         if (t.assistant.isNotBlank()) dao.insert(Message(conversationId = id, role = "assistant", content = t.assistant, createdAt = now, toolJson = SavedSteps.encode(turnSteps.toList())))
         dao.conversation(id)?.let { dao.upsert(it.copy(updatedAt = now)) }
         vm.savedTurns++
         turnSteps.clear()
+    }
+
+    private suspend fun rewrite(key: String, user: String) {
+        val row = userRows[key]?.let { dao.message(it) } ?: return
+        dao.update(row.copy(content = user))
+        if (vm.heard.value.isEmpty() || vm.heard.value == RtTalk.SPOKEN) vm.heard.value = user
     }
 
     private fun show(talk: RtTalk, playing: Boolean) {

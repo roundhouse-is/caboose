@@ -8,6 +8,18 @@ import Testing
     /// The chat model takes tools, the realtime one states that it does not, so its one tool is `ask`.
     private static let models = #"{"object":"list","data":[{"id":"auto","owned_by":"roundhouse-alias","modality":"text","context_length":131072,"supported_parameters":["max_tokens","tools"],"architecture":{"input_modalities":["text","image"]},"roundhouse":{"kind":"alias"}},{"id":"talk-2b","name":"Talk 2B","owned_by":"roundhouse","modality":"text","context_length":32768,"roundhouse":{"caps":{"tools":false,"audio_in":true,"audio_out":true,"realtime":true,"vision":false}}}]}"#
 
+    /// The voice model talks and the chat model acts: one that takes tools gets `ask` alone too.
+    @Test func aModelThatTakesToolsGetsOnlyAsk() async throws {
+        let models = Self.models.replacingOccurrences(of: #""tools":false"#, with: #""tools":true"#)
+        let server = try StandIn(models: models)
+        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        try a.connect(url: server.url, key: "", list: ModelList.parse(Data(models.utf8), url: server.url), chatModel: "auto")
+        let m = try #require(a.list?.models.first { $0.id == "talk-2b" })
+        #expect(m.tools == true)
+        let setup = try #require(await ChatModel(a).realtimeSetup(m))
+        #expect(setup.config.tools == [Realtime.askTool])
+    }
+
     @Test(.timeLimit(.minutes(1))) func askRunsTheChatModelWithItsToolsAndApprovals() async throws {
         let question = "Remember that I like tea."
         let server = try StandIn(.call("memory_save", #"{"text":"Likes tea"}"#), .words("Saved: you like tea."), models: Self.models)
@@ -19,7 +31,7 @@ import Testing
         let c = ChatModel(a)
         let m = try #require(a.list?.models.first { $0.id == "talk-2b" })
         let setup = try #require(await c.realtimeSetup(m))
-        #expect(setup.asks && setup.config.tools == [Realtime.askTool])
+        #expect(setup.config.tools == [Realtime.askTool])
 
         // The session as RealtimeVoice runs it, with no player: what comes is heard at once.
         let session = Task { @MainActor () throws -> RealtimeTalk.Turn? in
@@ -31,7 +43,7 @@ import Testing
                     switch out {
                     case .send(let j): try await socket.send(j)
                     case .ready: speaks = true
-                    case .tail: try await apply(talk.take(.tail(c.realtimeTail(talk.heard, setup))))
+                    case .tail: try await apply(talk.take(.tail(Realtime.tail())))
                     case .calls(let calls):
                         var results: [(id: String, output: String)] = []
                         for call in calls { results.append((call.id, await c.realtimeRun(call, setup, &steps, heard: talk.heard))) }

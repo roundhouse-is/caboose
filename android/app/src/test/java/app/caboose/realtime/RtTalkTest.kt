@@ -1,5 +1,7 @@
 package app.caboose.realtime
 
+import app.caboose.agent.RtSetup
+import app.caboose.agent.TextCalls
 import app.caboose.net.parseList
 import kotlinx.serialization.json.*
 import org.junit.Assert.assertEquals
@@ -27,12 +29,14 @@ class RtTalkTest {
 
     private fun turnJson(t: RtTurn) = buildJsonObject {
         put("user", t.user); put("assistant", t.assistant)
-        putJsonArray("calls") { t.calls.forEach { c -> addJsonObject { put("call_id", c.callId); put("name", c.name); put("arguments", c.arguments); put("output", c.output) } } }
-        put("cut", t.cut)
+        putJsonArray("calls") { t.calls.forEach { c -> addJsonObject { put("call_id", c.callId); put("name", c.name); put("arguments", c.arguments); put("output", c.output); if (c.written) put("written", true) } } }
+        put("cut", t.cut); put("key", t.key)
     }
+    /** The key of a turn is held to the case only where the case states it. */
+    private fun like(want: JsonElement, got: JsonObject) = if ("key" in want.jsonObject) got else JsonObject(got - "key")
 
     @Test fun everyTalkSendsAndSavesWhatItsCaseSays() {
-        assertTrue(each("talks").size >= 12)
+        assertEquals(31, each("talks").size)
         for (case in each("talks")) {
             val name = case.s("name")
             val talk = RtTalk(config(case["config"]!!.jsonObject))
@@ -45,11 +49,13 @@ class RtTalkTest {
                 RtOut.Stop -> effects += "stop"
                 is RtOut.Calls -> effects += "calls " + o.calls.joinToString(",") { it.name }
                 is RtOut.Saved -> { effects += "turn"; turns += turnJson(o.turn) }
+                is RtOut.Reheard -> effects += "reheard ${o.key}: ${o.user}"
                 is RtOut.Failed -> effects += "failed ${o.code}"
             }
             assertEquals(name, case["sent"]!!.jsonArray.toList(), sent)
             assertEquals(name, case["effects"]!!.jsonArray.map { it.jsonPrimitive.content }, effects)
-            assertEquals(name, case["turns"]!!.jsonArray.toList(), turns)
+            val want = case["turns"]!!.jsonArray.toList()
+            assertEquals(name, want, turns.mapIndexed { i, t -> want.getOrNull(i)?.let { w -> like(w, t.jsonObject) } ?: t })
         }
     }
 
@@ -62,6 +68,40 @@ class RtTalkTest {
 
     @Test fun aChatToolBecomesARealtimeTool() {
         for (case in each("tools")) assertEquals(case.s("name"), case["realtime"], RtWire.tool(case["chat"]!!.jsonObject))
+    }
+
+    @Test fun callsWrittenIntoTheWordsAreTakenOut() {
+        assertEquals(7, each("written").size)
+        for (case in each("written")) {
+            val lifted = TextCalls.lift(case.s("text"))
+            assertEquals(case.s("name"), case.s("shown"), lifted.text)
+            assertEquals(case.s("name"), case["calls"]!!.jsonArray.toList(), lifted.calls.map { c -> buildJsonObject { put("name", c.name); put("arguments", c.args) } })
+        }
+    }
+
+    @Test fun aModelIsShownWithoutTheDetailsInBracketsAtItsEnd() {
+        assertEquals(6, each("names").size)
+        for (case in each("names")) assertEquals(case.s("name"), case.s("shown"), RtWire.shownName(case.s("name")))
+    }
+
+    @Test fun theTailIsTheSameBytesApartFromTheTime() {
+        val tails = each("tails")
+        assertEquals(2, tails.size)
+        for (case in tails) assertEquals(case.s("tail"), RtSetup.tail(java.time.LocalDateTime.parse(case.s("now")).atZone(java.time.ZoneId.of(case.s("zone")))))
+    }
+
+    @Test fun theSessionAsksForHalfASecondOfSilenceAndForItsAnswers() {
+        val td = RtWire.sessionUpdate(RtConfig("", JsonArray(emptyList()), emptyList(), maxRounds = 3))["session"]!!.jsonObject["audio"]!!.jsonObject["input"]!!.jsonObject["turn_detection"]!!.jsonObject
+        assertEquals(500, td["silence_duration_ms"]!!.jsonPrimitive.int)
+        assertEquals(false, td["create_response"]!!.jsonPrimitive.boolean)
+    }
+
+    @Test fun everySessionHasAskAloneWhateverTheWindow() {
+        for (window in listOf(14_628, 131_072)) {
+            val c = RtSetup.config("You are Caboose.", listOf("user" to "Hi", "assistant" to "Hello."), app.caboose.agent.Budget.forCtx(window), null)!!
+            assertEquals(JsonArray(listOf(RtWire.askTool)), c.tools)
+        }
+        assertEquals(null, RtSetup.config("x ".repeat(20_000), emptyList(), app.caboose.agent.Budget.forCtx(8_192), null))
     }
 
     @Test fun theAskToolIsTheSameInBothApps() = assertEquals(cases["ask"], RtWire.askTool)

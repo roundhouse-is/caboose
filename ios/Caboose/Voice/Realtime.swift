@@ -10,6 +10,23 @@ nonisolated enum Realtime {
     static let part = rate / 25 * 2
     /// The person's words when the server sent none.
     static let spoken = "[Spoken]"
+    /// How long a pause ends the person's turn. Roundhouse's server VAD defaults to 200 ms, which split one spoken sentence in the first real
+    /// run; 500 ms is OpenAI's default for server VAD. Sent, so that the turn does not depend on the server's default.
+    static let silenceMs = 500
+
+    /// A model's name for the screen: without the details in brackets at its end, such as the card or the engine it runs on.
+    static func shownName(_ name: String) -> String {
+        var n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        while let m = bracketed.first(n), m.range.location > 0 { n = (n as NSString).substring(to: m.range.location) }
+        return n
+    }
+    private static let bracketed = Pattern(#"\s+\([^()]*\)$"#)
+
+    /// The tail of a session: an item of its own before each answer, after the person's words. Only the time and the days ahead, the same
+    /// bytes apart from them: the words are not written down yet when it goes, so no memories can be matched to them.
+    static func tail(now: Date = .now, zone: TimeZone = .current) -> String {
+        Prompt.tail("", system: "", memories: [], now: now, zone: zone).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     /// The models of a list that can be talked to, in its order. Only a stated fact counts, never the name: `roundhouse.caps.realtime`, an alias
     /// whose target is a voice or another row that has it, or a path of the row that ends in `/realtime`.
@@ -58,10 +75,10 @@ nonisolated enum Realtime {
             ("content", .array([.obj(("type", .string(role == "user" ? "input_text" : "output_text")), ("text", .string(text)))])))))
     }
     static let ask = "ask"
-    /// The one tool of a session whose model takes no tools, or whose window has no room for the chat's: it hands the question to the chat
-    /// model, which has them all. The same bytes in both apps, see `realtime.json`.
+    /// The one tool of every session: it hands the question to the chat model, which has the chat's tools and approvals. The voice model talks,
+    /// the chat model acts. The same bytes in both apps, see `realtime.json`.
     static let askTool = JSON.obj(("type", .string("function")), ("name", .string(ask)),
-        ("description", .string("Ask the chat model of this chat, which can use all of its tools: the web, this phone, mail, the calendar, memory and the rest. Use it for anything you cannot answer from the conversation alone. It asks the user first where a tool needs that. Say its answer to the user in your own words.")),
+        ("description", .string("Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.")),
         ("parameters", .obj(("type", .string("object")),
             ("properties", .obj(("question", .obj(("type", .string("string")), ("description", .string("The whole question, with what the user said that it needs")))))),
             ("required", .array([.string("question")])))))
@@ -70,6 +87,22 @@ nonisolated enum Realtime {
         guard let q = JSON.parse(arguments)?["question"]?.text?.trimmingCharacters(in: .whitespacesAndNewlines), !q.isEmpty else { return nil }
         return q
     }
+
+    /// A call the model wrote into its words: it goes into the conversation as if it had made it, so that its output has a call to answer.
+    static func functionCall(_ id: String, _ name: String, _ arguments: String) -> JSON {
+        .obj(("type", .string("conversation.item.create")), ("item", .obj(("type", .string("function_call")), ("call_id", .string(id)), ("name", .string(name)), ("arguments", .string(arguments)))))
+    }
+
+    /// The output of a call that the guard against runaway calls did not run.
+    static let notRun = "Not run: too many calls for one question. Call no tool now. Ask the user in one short sentence what they meant."
+    /// More calls than this in one turn are not run.
+    static let mostCalls = 2
+    /// The output of a call of any tool but `ask`, which is the only one a session has.
+    static let onlyAsk = "Error: that tool is not here. Call ask with the whole question, and the chat model does it."
+    /// The output of a call on words too few to act on.
+    static let fragment = "Not run: the user said only a fragment. Call no tool now. Answer in a few words, or ask the user to say more."
+    /// Fewer words than this are a fragment: a filler or a sound, never a request to act on.
+    static let leastWords = 2
 
     static func append(_ pcm: Data) -> JSON { .obj(("type", .string("input_audio_buffer.append")), ("audio", .string(pcm.base64EncodedString()))) }
 }
@@ -83,18 +116,35 @@ nonisolated struct RealtimeTalk {
         /// The model that writes down what the person says, when the server has one for this job.
         var transcribe: String?
     }
-    struct Call: Equatable { var id: String, name: String, arguments: String, output: String? }
-    struct Turn: Equatable { var user: String, assistant: String, calls: [Call], cut: Bool }
+    /// `written`: the model wrote it into its words, so its name is as it wrote it.
+    struct Call: Equatable { var id: String, name: String, arguments: String, output: String?, written = false }
+    /// `key`: its first input item, by which a transcript that comes after it was saved finds it, see `Effect.reheard`.
+    struct Turn: Equatable { var user: String, assistant: String, calls: [Call], cut: Bool, key = "" }
     /// `interrupt`: the person tapped to speak over the answer, where the iPhone cannot hear them over it.
     enum Input { case server(JSON), played(ms: Int), playedAll, results([(id: String, output: String)]), tail(String), interrupt }
     enum Effect: Equatable {
-        case send(JSON), ready, tail, play(Data), stop, calls([Call]), turn(Turn), failed(String)
+        /// `reheard`: what the person said in the saved turn `key` was written down only after it was saved, and is `user` now.
+        case send(JSON), ready, tail, play(Data), stop, calls([Call]), turn(Turn), reheard(key: String, user: String), failed(String)
     }
 
     /// [items]: the input items of the turn in the order they were heard, [words] what the server wrote down of each. A person who
     /// speaks again while a call runs adds to the turn, so the words of both are kept.
     private struct Open {
         var items: [String] = [], words: [String: String] = [:], said = "", calls: [Call] = [], responded = false, cut = false
+        /// Where the words of the response that is made now start in `said`.
+        var from = 0
+        /// Calls made in the turn, those since the last spoken words, and whether the guard against runaway calls stopped them.
+        var made = 0, quiet = 0, stopped = false
+        /// Input items whose transcript came, or failed.
+        var written: Set<String> = []
+        /// The answer without the calls the model wrote into it.
+        var shown: String { TextCalls.lift(said).text }
+        /// What was heard of the answer: the rounds before the newest whole, of the newest as much as `kept` says.
+        func heardOf(_ kept: (String) -> String) -> String {
+            let at = min(from, said.count)
+            return [TextCalls.lift(String(said.prefix(at))).text, kept(TextCalls.lift(String(said.dropFirst(at))).text)]
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: " ")
+        }
         var user: String? {
             let all = items.compactMap { words[$0]?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
             return all.isEmpty ? nil : all.joined(separator: " ")
@@ -111,8 +161,14 @@ nonisolated struct RealtimeTalk {
     private(set) var asking = false
     private var updating = false, active: String?, cancelled: Set<String> = []
     private var turn: Open?, cutting: Open?
-    /// Input items of saved turns: a transcript that comes for one later starts no turn.
-    private var savedItems: Set<String> = []
+    /// Saved turns by their input items: a transcript that comes for one later goes to it and starts no turn.
+    private var savedItems: [String: Open] = [:]
+    /// The server answers by itself when it hears the end of speech. Else the app asks for each answer, after the tail.
+    private var auto = true
+    /// `due`: the tail is asked for, and an answer follows it. `owed`: an answer is due once the one that is made or cancelled now is done.
+    private var due = false, owed = false, writtenCalls = 0
+    /// Calls that wait for the person's words to be written down, see `release`.
+    private var held: [Call]?
     private var audioItem: String?, received = 0, played = 0, playedAll = false, answerDone = false, rounds = 0
 
     init(_ config: Config) { self.config = config }
@@ -122,7 +178,8 @@ nonisolated struct RealtimeTalk {
 
     var update: JSON {
         let rate = JSON.int(config.rate), format = JSON.obj(("type", .string("audio/pcm")), ("rate", rate))
-        var input: [(String, JSON)] = [("format", format), ("turn_detection", .obj(("type", .string("server_vad"))))]
+        // The app asks for each answer itself, so that the time goes in after the person's words and before the answer.
+        var input: [(String, JSON)] = [("format", format), ("turn_detection", .obj(("type", .string("server_vad")), ("silence_duration_ms", .int(Realtime.silenceMs)), ("create_response", .bool(false))))]
         if let t = config.transcribe { input.append(("transcription", .obj(("model", .string(t))))) }
         var session: [(String, JSON)] = [("type", .string("realtime")), ("instructions", .string(config.instructions)), ("output_modalities", .array([.string("audio")])),
             ("audio", .obj(("input", .object(input.map { JSON.Field($0.0, $0.1) })), ("output", .obj(("format", format)))))]
@@ -141,13 +198,19 @@ nonisolated struct RealtimeTalk {
             guard turn != nil else { return [] }
             var out: [Effect] = []
             for r in all {
+                let i = turn?.calls.lastIndex(where: { $0.id == r.id })
+                if let i, let c = turn?.calls[i], c.written { out.append(.send(Realtime.functionCall(c.id, c.name, c.arguments))) }
                 out.append(.send(.obj(("type", .string("conversation.item.create")), ("item", .obj(("type", .string("function_call_output")), ("call_id", .string(r.id)), ("output", .string(r.output)))))))
-                if let i = turn?.calls.lastIndex(where: { $0.id == r.id }) { turn?.calls[i].output = r.output }
+                if let i { turn?.calls[i].output = r.output }
             }
             asking = false
             out.append(.send(rounds >= config.maxRounds ? .obj(("type", .string("response.create")), ("response", .obj(("tool_choice", .string("none"))))) : .obj(("type", .string("response.create")))))
             return out
-        case .tail(let text): return ready ? [.send(Realtime.item("user", text))] : []
+        case .tail(let text):
+            guard ready else { return [] }
+            var out: [Effect] = text.isBlank ? [] : [.send(Realtime.item("user", text))]
+            if due { due = false; out.append(.send(.obj(("type", .string("response.create"))))) }
+            return out
         case .interrupt: return cut() ?? []
         }
     }
@@ -169,7 +232,9 @@ nonisolated struct RealtimeTalk {
             // A session that states no turn detection never hears the end of speech, and Live sends no commit: it would stay quiet.
             if e["session"]?["audio"]?["input"]?["turn_detection"] == .null { return [.failed("turn_detection_off")] }
             ready = true
-            return config.history.map { .send(Realtime.item($0.role, $0.text)) } + [.ready, .tail]
+            // A server that does not say that it waits to be asked answers by itself: then the tail goes in before the person speaks.
+            auto = e["session"]?["audio"]?["input"]?["turn_detection"]?["create_response"]?.flag != false
+            return config.history.map { .send(Realtime.item($0.role, $0.text)) } + [.ready] + (auto ? [.tail] : [])
         case "input_audio_buffer.speech_started":
             heard = ""; said = ""
             if let out = cut() { turn = Open(); return out }
@@ -177,13 +242,13 @@ nonisolated struct RealtimeTalk {
             return []
         case "input_audio_buffer.committed":
             let id = e["item_id"]?.text ?? ""
-            if cutting?.items.contains(id) == true || turn?.items.contains(id) == true { return [] }
+            if cutting?.items.contains(id) == true || turn?.items.contains(id) == true { return ask() }
             if turn == nil { turn = Open() }
             turn?.items.append(id)
-            return []
+            return ask()
         case "conversation.item.input_audio_transcription.delta":
             let id = e["item_id"]?.text ?? ""
-            guard !savedItems.contains(id) else { return [] }
+            guard savedItems[id] == nil else { return [] }
             let delta = e["delta"]?.text ?? ""
             heard += delta
             if var c = cutting, c.items.contains(id) { c.heard(id, (c.words[id] ?? "") + delta); cutting = c }
@@ -191,16 +256,31 @@ nonisolated struct RealtimeTalk {
             return []
         case "conversation.item.input_audio_transcription.completed":
             let id = e["item_id"]?.text ?? ""
-            guard !savedItems.contains(id) else { return [] }
             let words = (e["transcript"]?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if cutting?.items.contains(id) == true { cutting?.heard(id, words); return [] }
+            if var old = savedItems[id] {
+                guard !words.isEmpty, old.words[id] != words else { return [] }
+                old.heard(id, words)
+                for i in old.items { savedItems[i] = old }
+                return [.reheard(key: old.items.first ?? id, user: old.user ?? Realtime.spoken)]
+            }
+            if cutting?.items.contains(id) == true { cutting?.heard(id, words); cutting?.written.insert(id); return [] }
             if turn == nil { turn = Open() }
-            turn?.heard(id, words)
+            turn?.heard(id, words); turn?.written.insert(id)
             heard = turn?.user ?? words
-            return []
+            return held != nil && !unheard ? release(held ?? []) : []
+        case "conversation.item.input_audio_transcription.failed":
+            let id = e["item_id"]?.text ?? ""
+            if cutting?.items.contains(id) == true { cutting?.written.insert(id) } else { turn?.written.insert(id) }
+            return held != nil && !unheard ? release(held ?? []) : []
         case "response.created":
             if turn == nil { turn = Open(); resetAnswer() }
             turn?.responded = true
+            // The words of the next round are a sentence of their own.
+            if var t = turn {
+                if let last = t.said.last, !last.isWhitespace { t.said += " " }
+                t.from = t.said.count
+                turn = t
+            }
             active = e["response"]?["id"]?.text ?? ""
             return []
         case "response.output_item.added":
@@ -213,28 +293,109 @@ nonisolated struct RealtimeTalk {
             return [.play(pcm)]
         case "response.output_audio_transcript.delta", "response.audio_transcript.delta", "response.output_text.delta", "response.text.delta":
             turn?.said += e["delta"]?.text ?? ""
-            said = turn?.said ?? said
+            said = turn?.shown ?? said
             return []
         case "response.done":
-            let r = e["response"], id = r?["id"]?.text ?? ""
-            if cancelled.remove(id) != nil {
-                guard let c = cutting else { return [] }
-                cutting = nil
-                return saved(c)
-            }
-            if active == id || active == "" { active = nil }
-            let calls = (r?["output"]?.items ?? []).filter { $0["type"]?.text == "function_call" }.map {
-                Call(id: $0["call_id"]?.text ?? "", name: $0["name"]?.text ?? "", arguments: $0["arguments"]?.text ?? "{}", output: nil)
-            }
-            if !calls.isEmpty, r?["status"]?.text != "cancelled", turn != nil {
-                turn?.calls += calls; rounds += 1; asking = true
-                return [.calls(calls)]
-            }
-            answerDone = true
-            return audioItem == nil || playedAll ? finish() : []
+            var out = done(e["response"])
+            if owed, active == nil, cancelled.isEmpty, !asking { owed = false; out += ask() }
+            return out
         default:
             return []
         }
+    }
+
+    private mutating func done(_ r: JSON?) -> [Effect] {
+        let id = r?["id"]?.text ?? ""
+        if cancelled.remove(id) != nil {
+            guard let c = cutting else { return [] }
+            cutting = nil
+            return saved(c)
+        }
+        if active == id || active == "" { active = nil }
+        let made = (r?["output"]?.items ?? []).filter { $0["type"]?.text == "function_call" }.map {
+            Call(id: $0["call_id"]?.text ?? "", name: $0["name"]?.text ?? "", arguments: $0["arguments"]?.text ?? "{}", output: nil)
+        }
+        let calls = r?["status"]?.text == "cancelled" ? made : made + written(made)
+        if !calls.isEmpty, r?["status"]?.text != "cancelled", turn != nil {
+            if let out = runaway(calls) { return out }
+            turn?.calls += calls; rounds += 1; asking = true
+            // The calls wait until the person's words are written down, to know whether they asked for anything.
+            if unheard { held = calls; return [] }
+            return release(calls)
+        }
+        answerDone = true
+        return audioItem == nil || playedAll ? finish() : []
+    }
+
+    /// The server writes down what the person said, and some of the turn's words are not written yet.
+    private var unheard: Bool { config.transcribe != nil && turn.map { t in t.items.contains { !t.written.contains($0) } } == true }
+
+    /// Runs the calls, unless the person's words are a fragment, such as one filler word: a reply in speech may answer that, a tool may not. By
+    /// the number of words alone. Without a transcript there is nothing to count, and the calls run.
+    private mutating func release(_ calls: [Call]) -> [Effect] {
+        held = nil
+        let words = (turn?.user ?? "").split(whereSeparator: \.isWhitespace).filter { $0.contains { $0.isLetter || $0.isNumber } }.count
+        guard config.transcribe != nil, turn != nil, words < Realtime.leastWords else { return [.calls(calls)] }
+        turn?.calls.removeAll { c in calls.contains { $0.id == c.id } }
+        asking = false
+        return refuse(calls, Realtime.fragment)
+    }
+
+    /// The guard against runaway calls, by counts alone: a second call with no spoken words since the one before, or more than `mostCalls` in a
+    /// turn, is not run. The model is told so and asked once for an answer without tools, which asks the person what they meant.
+    private mutating func runaway(_ calls: [Call]) -> [Effect]? {
+        guard var t = turn else { return nil }
+        let spoke = !TextCalls.lift(String(t.said.dropFirst(min(t.from, t.said.count)))).text.isBlank
+        t.quiet = (spoke ? 0 : t.quiet) + calls.count; t.made += calls.count
+        turn = t
+        guard t.stopped || t.quiet >= 2 || t.made > Realtime.mostCalls else { return nil }
+        return refuse(calls, Realtime.notRun)
+    }
+
+    /// Every call the server has needs an output, also one that is not run. Then one answer without tools.
+    private mutating func refuse(_ calls: [Call], _ why: String) -> [Effect] {
+        var out: [Effect] = []
+        for c in calls {
+            if c.written { out.append(.send(Realtime.functionCall(c.id, c.name, c.arguments))) }
+            out.append(.send(.obj(("type", .string("conversation.item.create")), ("item", .obj(("type", .string("function_call_output")), ("call_id", .string(c.id)), ("output", .string(why)))))))
+        }
+        if turn?.stopped == false {
+            turn?.stopped = true; active = Self.guarded
+            return out + [.send(.obj(("type", .string("response.create")), ("response", .obj(("tool_choice", .string("none"))))))]
+        }
+        // Once stopped, this answer is the last of the turn.
+        answerDone = true
+        return out + (audioItem == nil || playedAll ? finish() : [])
+    }
+    /// Stands for the answer the guard asked for, until the server names it.
+    private static let guarded = "guard"
+
+    /// Where the app asks for each answer: the tail first, then the answer, once nothing else is made or waits.
+    private mutating func ask() -> [Effect] {
+        // The answer after the calls' results hears these words too.
+        guard !auto, !due, !asking else { return [] }
+        if active != nil || !cancelled.isEmpty { owed = true; return [] }
+        due = true
+        return [.tail]
+    }
+
+    /// The calls the model wrote into the words of this response, as calls to run. One that it also made, in this response or earlier in the
+    /// turn, with the same name and arguments, is not run twice.
+    private mutating func written(_ made: [Call]) -> [Call] {
+        guard let t = turn else { return [] }
+        let all = made + t.calls
+        return TextCalls.lift(String(t.said.dropFirst(min(t.from, t.said.count)))).calls.filter { w in !all.contains { Self.same($0, w) } }.map { w in
+            writtenCalls += 1
+            return Call(id: "call_text_\(writtenCalls)", name: w.name, arguments: w.arguments.encoded, output: nil, written: true)
+        }
+    }
+    private static func same(_ c: Call, _ w: WrittenCall) -> Bool {
+        func key(_ s: String) -> String { String(s.lowercased().filter { ($0.isLetter || $0.isNumber) && $0.isASCII }) }
+        func flat(_ j: JSON) -> [String: String] {
+            Dictionary((j.fields ?? []).map { f in (f.key, f.value.text.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } ?? f.value.encoded) }, uniquingKeysWith: { a, _ in a })
+        }
+        guard let args = JSON.parse(c.arguments), args.fields != nil else { return false }
+        return key(c.name) == key(w.name) && flat(args) == flat(w.arguments)
     }
 
     /// Stops the answer that plays or is made, and keeps what was heard of it. Nil when there was none.
@@ -244,7 +405,8 @@ nonisolated struct RealtimeTalk {
         if let i = audioItem { out.append(.send(.obj(("type", .string("conversation.item.truncate")), ("item_id", .string(i)), ("content_index", .int(0)), ("audio_end_ms", .int(played))))) }
         if let a = active { out.append(.send(.obj(("type", .string("response.cancel"))))); cancelled.insert(a); active = nil }
         var cut = t
-        cut.cut = true; cut.said = Realtime.kept(t.said, played: played, received: received * 1000 / (config.rate * 2))
+        let (played, received) = (played, received * 1000 / (config.rate * 2))
+        cut.cut = true; cut.said = t.heardOf { Realtime.kept($0, played: played, received: received) }
         let done = answerDone
         turn = nil; resetAnswer()
         if done { out += saved(cut) } else { cutting = cut }
@@ -258,7 +420,8 @@ nonisolated struct RealtimeTalk {
         guard var t = turn, t.responded || !t.calls.isEmpty else { turn = nil; return out }
         if !answerDone || audioItem != nil && !playedAll {
             t.cut = true
-            if audioItem != nil { t.said = Realtime.kept(t.said, played: played, received: received * 1000 / (config.rate * 2)) }
+            let (played, received) = (played, received * 1000 / (config.rate * 2))
+            if audioItem != nil { t.said = t.heardOf { Realtime.kept($0, played: played, received: received) } }
         }
         turn = nil; resetAnswer()
         return out + saved(t)
@@ -272,7 +435,7 @@ nonisolated struct RealtimeTalk {
     }
     private mutating func resetAnswer() { audioItem = nil; received = 0; played = 0; playedAll = false; answerDone = false; rounds = 0; asking = false }
     private mutating func saved(_ t: Open) -> [Effect] {
-        savedItems.formUnion(t.items)
-        return [.turn(Turn(user: t.user ?? Realtime.spoken, assistant: t.said.trimmingCharacters(in: .whitespacesAndNewlines), calls: t.calls, cut: t.cut)), .tail]
+        for i in t.items { savedItems[i] = t }
+        return [.turn(Turn(user: t.user ?? Realtime.spoken, assistant: t.shown.trimmingCharacters(in: .whitespacesAndNewlines), calls: t.calls, cut: t.cut, key: t.items.first ?? ""))] + (auto ? [.tail] : [])
     }
 }

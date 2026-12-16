@@ -13,6 +13,12 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
         var answer: String
         /// How long the answer sounds.
         var seconds = 3.0
+        /// What the person said is written down only after the answer, as it was once on Roundhouse.
+        var late = false
+        /// The answer after the next `response.create`, as after a call the model wrote into its words.
+        var then: String?
+        /// The input item of the turn, once it began.
+        var item = ""
     }
     /// A Roundhouse list with one model that states that it talks.
     static let models = #"{"object":"list","data":[{"id":"auto","owned_by":"roundhouse-alias","modality":"text","context_length":131072,"supported_parameters":["max_tokens","tools"],"architecture":{"input_modalities":["text","image"]},"roundhouse":{"kind":"alias"}},{"id":"talk-2b","name":"Talk 2B","owned_by":"roundhouse","modality":"text","context_length":32768,"roundhouse":{"caps":{"tools":true,"audio_in":true,"audio_out":true,"realtime":true,"vision":false}}},{"id":"transcribe","owned_by":"roundhouse-alias","modality":"audio"},{"id":"tts","owned_by":"roundhouse-alias","modality":"speech"}]}"#
@@ -26,9 +32,11 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
     private var seen: [String] = []
     private var updates: [String] = []
     private var items: [String] = []
-    private var heardBytes = 0, busy = false, waiting: Turn?, count = 0
+    private var heardBytes = 0, busy = false, waiting: Turn?, pending: Turn?, count = 0
+    /// It answers only when asked, as a server does with `create_response` false, and says so in `session.updated`.
+    private let waits: Bool
 
-    init(_ turns: Turn..., refuse: String? = nil) { self.turns = turns; self.refuse = refuse }
+    init(_ turns: Turn..., refuse: String? = nil, waits: Bool = false) { self.turns = turns; self.refuse = refuse; self.waits = waits }
 
     /// The types of the events the app sent, in order, with each append once in a row.
     var events: [String] { lock.withLock { seen } }
@@ -104,7 +112,9 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
                 send(c, ["type": "error", "event_id": "e1", "error": ["type": "invalid_request_error", "code": refuse, "message": "this dispatcher cannot tunnel WebSocket sessions"]])
                 return
             }
-            send(c, ["type": "session.updated", "event_id": "e1", "session": ["id": "s1", "type": "realtime"]])
+            var session: [String: Any] = ["id": "s1", "type": "realtime"]
+            if waits { session["audio"] = ["input": ["turn_detection": ["type": "server_vad", "silence_duration_ms": 500, "create_response": false]]] }
+            send(c, ["type": "session.updated", "event_id": "e1", "session": session])
         case "input_audio_buffer.append":
             let n = Data(base64Encoded: e["audio"] as? String ?? "")?.count ?? 0
             let next: Turn? = lock.withLock {
@@ -116,6 +126,7 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
             if let next { begin(c, next) }
         case "response.create":
             if let t = lock.withLock({ let t = waiting; waiting = nil; return t }) { answer(c, t) }
+            else if let t = lock.withLock({ let t = pending; pending = nil; return t }) { respond(c, t) }
         default: break
         }
     }
@@ -123,17 +134,26 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
     private func id() -> String { lock.withLock { count += 1; return String(count) } }
 
     private func begin(_ c: NWConnection, _ t: Turn) {
-        let user = "u" + id()
-        send(c, ["type": "input_audio_buffer.speech_started", "item_id": user, "audio_start_ms": 0])
-        send(c, ["type": "input_audio_buffer.speech_stopped", "item_id": user, "audio_end_ms": 900])
-        send(c, ["type": "input_audio_buffer.committed", "item_id": user])
-        send(c, ["type": "conversation.item.input_audio_transcription.completed", "item_id": user, "content_index": 0, "transcript": t.heard])
+        var t = t
+        t.item = "u" + id()
+        send(c, ["type": "input_audio_buffer.speech_started", "item_id": t.item, "audio_start_ms": 0])
+        send(c, ["type": "input_audio_buffer.speech_stopped", "item_id": t.item, "audio_end_ms": 900])
+        send(c, ["type": "input_audio_buffer.committed", "item_id": t.item])
+        if !t.late { send(c, ["type": "conversation.item.input_audio_transcription.completed", "item_id": t.item, "content_index": 0, "transcript": t.heard]) }
+        if waits { lock.withLock { pending = t } } else { respond(c, t) }
+    }
+
+    private func respond(_ c: NWConnection, _ t: Turn) {
         if let call = t.call {
             let r = "r" + id()
             send(c, ["type": "response.created", "response": ["id": r, "status": "in_progress"]])
             send(c, ["type": "response.function_call_arguments.done", "response_id": r, "call_id": "c\(r)", "name": call.name, "arguments": call.arguments])
-            lock.withLock { waiting = t }
+            // A transcript that comes late comes after the call, and only once.
+            var rest = t
+            rest.late = false
+            lock.withLock { waiting = rest }
             send(c, ["type": "response.done", "response": ["id": r, "status": "completed", "output": [["type": "function_call", "id": "f\(r)", "call_id": "c\(r)", "name": call.name, "arguments": call.arguments]]]])
+            if t.late { send(c, ["type": "conversation.item.input_audio_transcription.completed", "item_id": t.item, "content_index": 0, "transcript": t.heard]) }
         } else {
             answer(c, t)
         }
@@ -153,6 +173,8 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
             send(c, ["type": "response.output_audio_transcript.delta", "response_id": r, "item_id": item, "delta": w])
         }
         send(c, ["type": "response.done", "response": ["id": r, "status": "completed", "output": [["type": "message", "id": item, "role": "assistant"]]]])
+        if t.late { send(c, ["type": "conversation.item.input_audio_transcription.completed", "item_id": t.item, "content_index": 0, "transcript": t.heard]) }
+        if let then = t.then { lock.withLock { waiting = Turn(heard: t.heard, answer: then, seconds: 1, item: t.item) }; return }
         lock.withLock { busy = false }
     }
 }

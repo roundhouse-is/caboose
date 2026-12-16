@@ -4,6 +4,8 @@ import XCTest
 final class RealtimeUITests: ScreenTest {
     func testLiveTalksInOneSession() throws { try talk("") }
     func testLiveTalksInTheLargestText() throws { largest(); try talk("large-") }
+    func testLiveHidesACallWrittenIntoTheWords() throws { try written("") }
+    func testTheWrittenCallInTheLargestText() throws { largest(); try written("large-") }
     func testLiveTakesTheUsualVoiceWhenTheSessionIsRefused() throws { try refused("") }
     func testTheRefusalInTheLargestText() throws { largest(); try refused("large-") }
 
@@ -25,6 +27,33 @@ final class RealtimeUITests: ScreenTest {
         wait(for: [cut], timeout: patience)
         app.buttons["End Live"].tap()
         seen("How long is the platform?"); seen("Spoken answers"); shot(mark + "realtime-chat")
+    }
+
+    /// A model whose name ends in details, that writes a call into what it says, on a server that waits to be asked for each answer and
+    /// writes down what the person said only after the answer.
+    private func written(_ mark: String) throws {
+        let name = "Talk 2B (Test GPU, Vulkan backend)"
+        let talks = RealtimeStandIn(.init(heard: "Do you know my sister Ilsvarg?", answer: "<tool_call>\n<function=memory_search>\n<parameter=query>\nIlsvarg\n</parameter>\n</function>\n</tool_call>Let me look in what I remember.",
+                                          seconds: 6, late: true, then: "Nothing about Ilsvarg is remembered yet."), waits: true)
+        server.models(RealtimeStandIn.models.replacingOccurrences(of: #""name":"Talk 2B""#, with: #""name":"\#(name)""#)); server.realtime = talks
+        try start()
+        said("look in what I remember")
+        // The screen says "Talking with Talk 2B", and a screen reader hears the whole name.
+        XCTAssert(app.staticTexts["Answered by \(name)"].exists, "the whole name is not read out")
+        noMarkup(); shot(mark + "realtime-written-live")
+        said("Nothing about Ilsvarg")
+        // The whole answer is heard before End, so the chat keeps all of it.
+        said("Listening")
+        XCTAssert(talks.sessions.first?.contains(#""silence_duration_ms":500"#) == true, "\(talks.sessions)")
+        XCTAssert(talks.created.contains { $0.contains(#""type":"function_call""#) }, "the written call did not go back as a call")
+        app.buttons["End Live"].tap()
+        // Written down after the answer was saved, and kept in its place.
+        seen("Do you know my sister Ilsvarg?"); noMarkup(); shot(mark + "realtime-written-chat")
+    }
+    private func noMarkup() {
+        for tag in ["tool_call", "<function=", "parameter="] {
+            XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", tag)).firstMatch.exists, "\(tag) is on the screen")
+        }
     }
 
     private func refused(_ mark: String) throws {

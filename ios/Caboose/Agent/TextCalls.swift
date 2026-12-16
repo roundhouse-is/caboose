@@ -6,7 +6,7 @@ nonisolated struct WrittenCall: Equatable, Sendable { let name: String, argument
 /// Tool calls written as text: as `name(key="value")`, as JSON with a name and arguments, in `<tool_call>` or `<function=...>` tags, or in
 /// DeepSeek's DSML markup. A text is taken for calls only when it holds nothing else, so that an answer that shows code is left as it is. The
 /// forms and the rules are those of `TextCalls` on Android.
-enum TextCalls {
+nonisolated enum TextCalls {
     /// A chance of at least this from the decision model that a written name means a tool.
     static let meansAt = 0.6, seconds = 3.0
     private static let none = "none", asked = "answer"
@@ -23,6 +23,22 @@ enum TextCalls {
     private static let named = Pattern("^\(name)$")
 
     private static func trim(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private static let block = Pattern(#"<tool_call>.*?(?:</tool_call>|$)|<function=\#(name)>.*?(?:</function>|$)|<\#(bar)DSML\#(bar)function_calls>.*?(?:</\#(bar)DSML\#(bar)function_calls>|$)"#, .dotMatchesLineSeparators)
+    private static let openers = ["<tool_call>", "<function=", "<|DSML|function_calls>", "<｜DSML｜function_calls>"]
+    private static let gap = "\u{0}", gaps = Pattern(#"\s*\x{0}[\s\x{0}]*"#)
+
+    /// The words of an answer that the model wrote calls into, as a model that speaks writes them into its transcript: the blocks of the calls
+    /// are taken out, with the calls in them. A block that is not closed yet, and the start of a tag at the end, go too, so that no markup shows
+    /// while it streams. The same as `TextCalls.lift` on Android.
+    static func lift(_ text: String) -> (text: String, calls: [WrittenCall]) {
+        guard text.contains("<") else { return (text, []) }
+        var calls: [WrittenCall] = []
+        var t = block.replacing(text) { m in calls += parse(m.groups[0]); return gap }
+        if let lt = t.range(of: "<", options: .backwards), openers.contains(where: { $0.hasPrefix(String(t[lt.lowerBound...])) }) { t = String(t[..<lt.lowerBound]) + gap }
+        guard t.contains(gap) else { return (text, calls) }
+        return (trim(gaps.replacing(t, with: " ")), calls)
+    }
 
     /// The calls when `text` holds nothing but calls, else none.
     static func parse(_ text: String) -> [WrittenCall] {

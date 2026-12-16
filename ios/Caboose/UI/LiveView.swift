@@ -103,7 +103,8 @@ struct LiveView: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(live.into).voice(.small, Ink.soft).lineLimit(type.isAccessibilitySize ? 2 : 1)
-                if let m = live.talker { Text("Talking with \(m)").voice(.small, Ink.soft).lineLimit(type.isAccessibilitySize ? 2 : 1).accessibilityLabel("Answered by \(m)") }
+                // Screen readers get the whole name. The details in brackets at its end, such as the card it runs on, make it too long to read at a glance.
+                if let m = live.talker { Text("Talking with \(Realtime.shownName(m))").voice(.small, Ink.soft).lineLimit(type.isAccessibilitySize ? 2 : 1).accessibilityLabel("Answered by \(m)") }
                 HStack(spacing: 8) {
                     Lamp(color: live.deaf ? Ink.faint : live.muted ? Ink.amber : Ink.red, pulse: !live.deaf && !live.muted && live.phase != .fault)
                     if live.deaf { Stencil("Mic off") } else { TimelineView(.periodic(from: live.started, by: 1)) { t in

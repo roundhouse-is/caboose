@@ -13,12 +13,18 @@ object RtWire {
     const val ASK = "ask"
 
     /**
-     * The one tool of a session whose model takes no tools, or whose window has no room for the chat's: it hands the question to the chat
-     * model, which has them all. The same bytes in both apps, see `realtime.json`.
+     * How long a pause ends the person's turn. Roundhouse's server VAD defaults to 200 ms, which split one spoken sentence in the first
+     * real run; 500 ms is OpenAI's default for server VAD. Sent, so that the turn does not depend on the server's default.
+     */
+    const val SILENCE_MS = 500
+
+    /**
+     * The one tool of every session: it hands the question to the chat model, which has the chat's tools and approvals. The voice model
+     * talks, the chat model acts. The same bytes in both apps, see `realtime.json`.
      */
     val askTool: JsonObject = buildJsonObject {
         put("type", "function"); put("name", ASK)
-        put("description", "Ask the chat model of this chat, which can use all of its tools: the web, this phone, mail, the calendar, memory and the rest. Use it for anything you cannot answer from the conversation alone. It asks the user first where a tool needs that. Say its answer to the user in your own words.")
+        put("description", "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.")
         putJsonObject("parameters") {
             put("type", "object")
             putJsonObject("properties") { putJsonObject("question") { put("type", "string"); put("description", "The whole question, with what the user said that it needs") } }
@@ -35,7 +41,8 @@ object RtWire {
             putJsonObject("audio") {
                 putJsonObject("input") {
                     putJsonObject("format") { put("type", "audio/pcm"); put("rate", c.rate) }
-                    putJsonObject("turn_detection") { put("type", "server_vad") }
+                    // The app asks for each answer itself, so that the time goes in after the person's words and before the answer.
+                    putJsonObject("turn_detection") { put("type", "server_vad"); put("silence_duration_ms", SILENCE_MS); put("create_response", false) }
                     c.transcribe?.let { m -> putJsonObject("transcription") { put("model", m) } }
                 }
                 putJsonObject("output") { putJsonObject("format") { put("type", "audio/pcm"); put("rate", c.rate) } }
@@ -51,6 +58,21 @@ object RtWire {
             putJsonArray("content") { addJsonObject { put("type", if (role == "user") "input_text" else "output_text"); put("text", text) } }
         }
     }
+
+    /** A call the model wrote into its words: it goes into the conversation as if it had made it, so that its output has a call to answer. */
+    fun functionCall(callId: String, name: String, arguments: String): JsonObject = buildJsonObject {
+        put("type", "conversation.item.create")
+        putJsonObject("item") { put("type", "function_call"); put("call_id", callId); put("name", name); put("arguments", arguments) }
+    }
+
+    /** The output of a call that the guard against runaway calls did not run. */
+    const val NOT_RUN = "Not run: too many calls for one question. Call no tool now. Ask the user in one short sentence what they meant."
+    /** The output of a call on words too few to act on. */
+    const val FRAGMENT = "Not run: the user said only a fragment. Call no tool now. Answer in a few words, or ask the user to say more."
+    /** Fewer words than this are a fragment: a filler or a sound, never a request to act on. */
+    const val LEAST_WORDS = 2
+    /** More calls than this in one turn are not run. */
+    const val MOST_CALLS = 2
 
     fun callOutput(callId: String, output: String): JsonObject = buildJsonObject {
         put("type", "conversation.item.create")
@@ -82,6 +104,13 @@ object RtWire {
             f["parameters"]?.let { put("parameters", it) }
         }
     }
+
+    /** A model's name for the screen: without the details in brackets at its end, such as the card or the engine it runs on. */
+    fun shownName(name: String): String {
+        var n = name.trim()
+        while (true) n = bracketed.find(n)?.takeIf { it.range.first > 0 }?.let { n.substring(0, it.range.first) } ?: return n
+    }
+    private val bracketed = Regex("\\s+\\([^()]*\\)$")
 
     /**
      * The words of an answer that the person heard before they spoke over it: as much of [text] as [playedMs] is of [receivedMs], back

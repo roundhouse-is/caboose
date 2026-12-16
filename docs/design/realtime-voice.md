@@ -12,7 +12,7 @@ The owner asked why Live cannot use ChatGPT's live voice "or similar endpoints w
 
 **Live is a loop over three plain HTTP jobs that every OpenAI-compatible server shares: hear (`/v1/audio/transcriptions`), think (`/v1/chat/completions`) and speak (`/v1/audio/speech`). A realtime model is another protocol, one open WebSocket that hears and speaks itself, and no code in either app speaks it yet. ChatGPT's own voice is not reachable at all: the ChatGPT plan route allows the Responses API only, and says that audio input is not supported.**
 
-Built for both apps on 16 December 2026 on OpenAI's GA events, see [realtime voice](../architecture/realtime-voice.md). Where the build differs: there is no separate probe, the first session is the probe and a refusal is kept while the app runs; of the mix of section 7 the `ask` tool is built for a model without tools and for a chat whose tools do not fit, not after two failed calls; without echo cancelling a tap on the circle speaks over an answer, not on the caption. Facts were read on 15 December 2026 from the providers' own pages, linked at the end. No account was made and no server was called but OpenRouter's public model list. See also [speech](../architecture/speech.md), [model servers](providers.md), [hosted and home servers](hosted-providers.md) and [Live vision](live-vision-widget-adaptive.md).
+Built for both apps on 16 December 2026 on OpenAI's GA events, see [realtime voice](../architecture/realtime-voice.md). Where the build differs: there is no separate probe, the first session is the probe and a refusal is kept while the app runs; of the mix of section 7 every session gets the `ask` tool alone, see below; without echo cancelling a tap on the circle speaks over an answer, not on the caption. Facts were read on 15 December 2026 from the providers' own pages, linked at the end. No account was made and no server was called but OpenRouter's public model list. See also [speech](../architecture/speech.md), [model servers](providers.md), [hosted and home servers](hosted-providers.md) and [Live vision](live-vision-widget-adaptive.md).
 
 ## 1. What each server offers
 
@@ -116,9 +116,9 @@ stateDiagram-v2
 | Topic | Rule |
 |---|---|
 | Instructions | The chat's frozen system prompt, `ContextEngine.freeze`, byte for byte, as `instructions`. Sent once when the session opens, never changed in the session (invariant 1) |
-| Tools | The chat's tool block in registry order and its tier, sent once. It only grows, as in a chat: a tool added in the session opens the next session with it, never a `session.update` of the tools |
+| Tools | One tool, `ask`, sent once, the same bytes in every session. See [the mix](#7-falling-back-and-mixing) |
 | The history | A Live in an open chat sends the replayed history as text items before the first sound, the same bytes as a chat turn |
-| Volatile context | The tail of [the context engine](../architecture/context-engine.md#rules): the time, the next days, matching memories, a folder card and the language. It goes in as one user text item after each answer, ready for the next turn, and at the start. It never goes into the instructions. So the time is that of the end of the last answer |
+| Volatile context | The tail of [the context engine](../architecture/context-engine.md#rules): the time, the next days, matching memories, a folder card and the language. In a session it is only the time and the next days, as one user text item after the person's words and before each answer, see [the session](../architecture/realtime-voice.md#the-session). It never goes into the instructions. So the time is that of the end of the last answer |
 | A call | It goes into the same gate as a call in the loop: the bottom sheet in Live, **Always allow**, auto mode, the notification with the screen off (invariant 4). Nothing runs before a yes |
 | While it waits | The model waits for the result and a new `response.create`. Speech while a question waits is heard, but it is no yes |
 | No | The same result as **Not now** in a chat |
@@ -144,10 +144,10 @@ stateDiagram-v2
 |---|---|
 | The session does not open | The loop, without a word, when it can run. Else the reason, in the app's own words |
 | The socket drops | One new session with the transcript. If that fails, the loop with the same chat, and the caption says "Switched to the usual voice" |
-| The realtime model takes no tools, or a tool call from it fails twice | **The mix.** The session gets one tool, `ask`, whose argument is the question. It runs one turn of the loop's think step, `Agent.run` on the chat model with the chat's full tool set and the same gate, and returns its answer as the result, which the realtime model says |
+| Every session | **The mix.** The session gets one tool, `ask`, whose argument is the question. It runs one turn of the loop's think step, `Agent.run` on the chat model with the chat's full tool set and the same gate, and returns its answer as the result, which the realtime model says |
 | The person turns on the camera without stated image input | The loop, see above |
 
-The mix is the "realtime speech with tools on another model" case. It is OpenAI's GPT-Live idea with Caboose as the backend [O6], and it lets a realtime model that cannot use tools well still do everything a chat can.
+The mix is the "realtime speech with tools on another model" case. It is OpenAI's GPT-Live idea with Caboose as the backend [O6]. The voice model talks, the chat model acts: the model the person chose for the chat picks the tools, and the approvals stay in one place. It is one rule for every realtime model, never a choice by its size or name. The first real sessions showed why: a small voice model with the chat's tools searched the web for nearly everything it heard, built a query from private memory on a filler word, and wrote calls into its captions. With `ask` alone, the web and every other tool run only through the chat model with the usual approvals, so a voice fragment cannot send memory text to a search.
 
 ## 8. Any model in the loop
 

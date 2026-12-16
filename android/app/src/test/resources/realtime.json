@@ -1,5 +1,5 @@
 {
- "about": "The OpenAI GA realtime events that Live sends and reads, for both apps. Written from OpenAI's realtime reference and the Roundhouse gateway's realtime handler as of 2026-12-16, not recorded from a server. The audio is silence: at the rate 1000 of these cases, 20 bytes are 10 ms.",
+ "about": "The OpenAI GA realtime events that Live sends and reads, for both apps. Written from OpenAI's realtime reference and the Roundhouse gateway's realtime handler as of 2026-12-16, not recorded from a server. The audio is silence: at the rate 1000 of these cases, 20 bytes are 10 ms. A session asks for each answer itself where the server says it waits to be asked (create_response false): the tail goes in after the person's words, then response.create.",
  "talks": [
   {
    "name": "opens, sends the history and asks for the tail",
@@ -56,7 +56,9 @@
          "rate": 1000
         },
         "turn_detection": {
-         "type": "server_vad"
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
         }
        },
        "output": {
@@ -175,7 +177,9 @@
          "rate": 24000
         },
         "turn_detection": {
-         "type": "server_vad"
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
         },
         "transcription": {
          "model": "whisper-1"
@@ -261,7 +265,9 @@
          "rate": 1000
         },
         "turn_detection": {
-         "type": "server_vad"
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
         }
        },
        "output": {
@@ -366,7 +372,9 @@
          "rate": 1000
         },
         "turn_detection": {
-         "type": "server_vad"
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
         }
        },
        "output": {
@@ -518,7 +526,9 @@
          "rate": 1000
         },
         "turn_detection": {
-         "type": "server_vad"
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
         }
        },
        "output": {
@@ -670,7 +680,9 @@
          "rate": 1000
         },
         "turn_detection": {
-         "type": "server_vad"
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
         }
        },
        "output": {
@@ -855,7 +867,9 @@
          "rate": 1000
         },
         "turn_detection": {
-         "type": "server_vad"
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
         }
        },
        "output": {
@@ -1044,7 +1058,9 @@
          "rate": 1000
         },
         "turn_detection": {
-         "type": "server_vad"
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
         }
        },
        "output": {
@@ -1258,7 +1274,9 @@
          "rate": 1000
         },
         "turn_detection": {
-         "type": "server_vad"
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
         }
        },
        "output": {
@@ -1447,7 +1465,9 @@
          "rate": 1000
         },
         "turn_detection": {
-         "type": "server_vad"
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
         }
        },
        "output": {
@@ -1626,7 +1646,9 @@
          "rate": 1000
         },
         "turn_detection": {
-         "type": "server_vad"
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
         }
        },
        "output": {
@@ -1773,7 +1795,9 @@
          "rate": 1000
         },
         "turn_detection": {
-         "type": "server_vad"
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
         }
        },
        "output": {
@@ -1899,7 +1923,9 @@
          "rate": 1000
         },
         "turn_detection": {
-         "type": "server_vad"
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
         }
        },
        "output": {
@@ -2155,7 +2181,9 @@
          "rate": 1000
         },
         "turn_detection": {
-         "type": "server_vad"
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
         }
        },
        "output": {
@@ -2346,7 +2374,9 @@
          "rate": 1000
         },
         "turn_detection": {
-         "type": "server_vad"
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
         }
        },
        "output": {
@@ -2432,7 +2462,9 @@
          "rate": 1000
         },
         "turn_detection": {
-         "type": "server_vad"
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
         }
        },
        "output": {
@@ -2657,7 +2689,9 @@
          "rate": 1000
         },
         "turn_detection": {
-         "type": "server_vad"
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
         },
         "transcription": {
          "model": "transcribe"
@@ -2728,7 +2762,7 @@
    ]
   },
   {
-   "name": "a transcript that comes after its turn was saved starts no turn",
+   "name": "a transcript that comes after its turn was saved updates that turn and starts no other",
    "config": {
     "instructions": "You are Caboose.",
     "tools": [],
@@ -2937,7 +2971,9 @@
          "rate": 1000
         },
         "turn_detection": {
-         "type": "server_vad"
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
         },
         "transcription": {
          "model": "transcribe"
@@ -2959,6 +2995,7 @@
     "play 20",
     "turn",
     "tail",
+    "reheard u1: Is it on?",
     "play 20",
     "turn",
     "tail"
@@ -2968,13 +3005,3471 @@
      "user": "[Spoken]",
      "assistant": "Yes.",
      "calls": [],
-     "cut": false
+     "cut": false,
+     "key": "u1"
     },
     {
      "user": "Thanks.",
      "assistant": "You are welcome.",
      "calls": [],
-     "cut": false
+     "cut": false,
+     "key": "u2"
+    }
+   ]
+  },
+  {
+   "name": "a server that waits to be asked gets the time after the person's words and before each answer",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 3,
+    "transcribe": "transcribe"
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1",
+       "audio": {
+        "input": {
+         "turn_detection": {
+          "type": "server_vad",
+          "silence_duration_ms": 500,
+          "create_response": false
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "What time is it in Tokyo?"
+     }
+    },
+    {
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00). Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r1",
+      "item": {
+       "id": "i1",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "It is 23:41 in Tokyo."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i1",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "played_all": true
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u2",
+      "audio_start_ms": 5000
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u2",
+      "audio_end_ms": 5900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u2"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u2",
+      "content_index": 0,
+      "transcript": "And now?"
+     }
+    },
+    {
+     "tail": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 Asia/Tokyo (GMT+09:00). Next days: Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r2",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r2",
+      "item": {
+       "id": "i2",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "It is 00:05."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r2",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i2",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "played_all": true
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        },
+        "transcription": {
+         "model": "transcribe"
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "message",
+      "role": "user",
+      "content": [
+       {
+        "type": "input_text",
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00). Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
+       }
+      ]
+     }
+    },
+    {
+     "type": "response.create"
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "message",
+      "role": "user",
+      "content": [
+       {
+        "type": "input_text",
+        "text": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 Asia/Tokyo (GMT+09:00). Next days: Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
+       }
+      ]
+     }
+    },
+    {
+     "type": "response.create"
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "play 20",
+    "turn",
+    "tail",
+    "play 20",
+    "turn"
+   ],
+   "turns": [
+    {
+     "user": "What time is it in Tokyo?",
+     "assistant": "It is 23:41 in Tokyo.",
+     "calls": [],
+     "cut": false,
+     "key": "u1"
+    },
+    {
+     "user": "And now?",
+     "assistant": "It is 00:05.",
+     "calls": [],
+     "cut": false,
+     "key": "u2"
+    }
+   ]
+  },
+  {
+   "name": "an empty tail still asks for the answer",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 3,
+    "transcribe": "transcribe"
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1",
+       "audio": {
+        "input": {
+         "turn_detection": {
+          "type": "server_vad",
+          "silence_duration_ms": 500,
+          "create_response": false
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "Hello"
+     }
+    },
+    {
+     "tail": ""
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        },
+        "transcription": {
+         "model": "transcribe"
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "response.create"
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail"
+   ],
+   "turns": []
+  },
+  {
+   "name": "words over an answer that is still made are answered once it is cancelled",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 3,
+    "transcribe": "transcribe"
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1",
+       "audio": {
+        "input": {
+         "turn_detection": {
+          "type": "server_vad",
+          "silence_duration_ms": 500,
+          "create_response": false
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "Count to five"
+     }
+    },
+    {
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00). Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r1",
+      "item": {
+       "id": "i1",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "One two "
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "three four five"
+     }
+    },
+    {
+     "played_ms": 10
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u2",
+      "audio_start_ms": 1500
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u2",
+      "audio_end_ms": 2400
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u2"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u2",
+      "content_index": 0,
+      "transcript": "Stop"
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "cancelled",
+       "output": [
+        {
+         "type": "message",
+         "id": "i1",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "tail": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 Asia/Tokyo (GMT+09:00). Next days: Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        },
+        "transcription": {
+         "model": "transcribe"
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "message",
+      "role": "user",
+      "content": [
+       {
+        "type": "input_text",
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00). Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
+       }
+      ]
+     }
+    },
+    {
+     "type": "response.create"
+    },
+    {
+     "type": "conversation.item.truncate",
+     "item_id": "i1",
+     "content_index": 0,
+     "audio_end_ms": 10
+    },
+    {
+     "type": "response.cancel"
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "message",
+      "role": "user",
+      "content": [
+       {
+        "type": "input_text",
+        "text": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 Asia/Tokyo (GMT+09:00). Next days: Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
+       }
+      ]
+     }
+    },
+    {
+     "type": "response.create"
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "play 20",
+    "play 20",
+    "stop",
+    "turn",
+    "tail"
+   ],
+   "turns": [
+    {
+     "user": "Count to five",
+     "assistant": "One two",
+     "calls": [],
+     "cut": true,
+     "key": "u1"
+    }
+   ]
+  },
+  {
+   "name": "words said while a call waits are answered after its result, with no tail of their own",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [
+     {
+      "type": "function",
+      "name": "clock",
+      "description": "The time in a place.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "zone": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "zone"
+       ]
+      }
+     }
+    ],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 3,
+    "transcribe": "transcribe"
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1",
+       "audio": {
+        "input": {
+         "turn_detection": {
+          "type": "server_vad",
+          "silence_duration_ms": 500,
+          "create_response": false
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "Time in Tokyo?"
+     }
+    },
+    {
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00). Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "completed",
+       "output": [
+        {
+         "type": "function_call",
+         "id": "fc1",
+         "call_id": "c1",
+         "name": "clock",
+         "arguments": "{\"zone\":\"Asia/Tokyo\"}"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u2",
+      "audio_start_ms": 1500
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u2",
+      "audio_end_ms": 2400
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u2"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u2",
+      "content_index": 0,
+      "transcript": "And in Lima?"
+     }
+    },
+    {
+     "results": [
+      {
+       "call_id": "c1",
+       "output": "23:41"
+      }
+     ]
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r2",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r2",
+      "item": {
+       "id": "i2",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "23:41 in Tokyo, 09:41 in Lima."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r2",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i2",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "played_all": true
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        },
+        "transcription": {
+         "model": "transcribe"
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      },
+      "tools": [
+       {
+        "type": "function",
+        "name": "clock",
+        "description": "The time in a place.",
+        "parameters": {
+         "type": "object",
+         "properties": {
+          "zone": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "zone"
+         ]
+        }
+       }
+      ],
+      "tool_choice": "auto"
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "message",
+      "role": "user",
+      "content": [
+       {
+        "type": "input_text",
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00). Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
+       }
+      ]
+     }
+    },
+    {
+     "type": "response.create"
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call_output",
+      "call_id": "c1",
+      "output": "23:41"
+     }
+    },
+    {
+     "type": "response.create"
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "calls clock",
+    "play 20",
+    "turn"
+   ],
+   "turns": [
+    {
+     "user": "Time in Tokyo? And in Lima?",
+     "assistant": "23:41 in Tokyo, 09:41 in Lima.",
+     "calls": [
+      {
+       "call_id": "c1",
+       "name": "clock",
+       "arguments": "{\"zone\":\"Asia/Tokyo\"}",
+       "output": "23:41"
+      }
+     ],
+     "cut": false,
+     "key": "u1"
+    }
+   ]
+  },
+  {
+   "name": "a call written into the words is run, goes back as a call, and is not in the saved answer",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [
+     {
+      "type": "function",
+      "name": "memory_save",
+      "description": "Remember a fact.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "text"
+       ]
+      }
+     }
+    ],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 3,
+    "transcribe": null
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "My sister is Ilsvarg."
+     }
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r1",
+      "item": {
+       "id": "i1",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "<tool_call>\n<function=memory_save>\n"
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "<parameter=text>\nMy sister's name is Ilsvarg\n</parameter>\n</function>\n</tool_call>"
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "I will remember that."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i1",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "results": [
+      {
+       "call_id": "call_text_1",
+       "output": "Remembered."
+      }
+     ]
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r2",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r2",
+      "item": {
+       "id": "i2",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "Done."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r2",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i2",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "played_all": true
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      },
+      "tools": [
+       {
+        "type": "function",
+        "name": "memory_save",
+        "description": "Remember a fact.",
+        "parameters": {
+         "type": "object",
+         "properties": {
+          "text": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "text"
+         ]
+        }
+       }
+      ],
+      "tool_choice": "auto"
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call",
+      "call_id": "call_text_1",
+      "name": "memory_save",
+      "arguments": "{\"text\":\"My sister's name is Ilsvarg\"}"
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call_output",
+      "call_id": "call_text_1",
+      "output": "Remembered."
+     }
+    },
+    {
+     "type": "response.create"
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "play 20",
+    "calls memory_save",
+    "play 20",
+    "turn",
+    "tail"
+   ],
+   "turns": [
+    {
+     "user": "My sister is Ilsvarg.",
+     "assistant": "I will remember that. Done.",
+     "calls": [
+      {
+       "call_id": "call_text_1",
+       "name": "memory_save",
+       "arguments": "{\"text\":\"My sister's name is Ilsvarg\"}",
+       "output": "Remembered.",
+       "written": true
+      }
+     ],
+     "cut": false,
+     "key": "u1"
+    }
+   ]
+  },
+  {
+   "name": "a call written into the words that the model also made runs once",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [
+     {
+      "type": "function",
+      "name": "memory_save",
+      "description": "Remember a fact.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "text"
+       ]
+      }
+     }
+    ],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 3,
+    "transcribe": null
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "Her birthday is the 9th of March."
+     }
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r1",
+      "item": {
+       "id": "i1",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "<tool_call>\n<function=memory_save>\n<parameter=text>\nIlsvarg's birthday is on the 9th of March\n</parameter>\n</function>\n</tool_call>"
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i1",
+         "role": "assistant"
+        },
+        {
+         "type": "function_call",
+         "id": "fc1",
+         "call_id": "c1",
+         "name": "memory_save",
+         "arguments": "{\"text\": \"Ilsvarg's birthday is on the 9th of March\"}"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "results": [
+      {
+       "call_id": "c1",
+       "output": "Remembered."
+      }
+     ]
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r2",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r2",
+      "item": {
+       "id": "i2",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "<tool_call>\n<function=memory_save>\n<parameter=text>\nMy sister's name is Ilsvarg\n</parameter>\n</function>\n</tool_call>"
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "I've noted that."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r2",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i2",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "results": [
+      {
+       "call_id": "call_text_1",
+       "output": "Remembered."
+      }
+     ]
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r3",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r3",
+      "item": {
+       "id": "i3",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r3",
+      "item_id": "i3",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r3",
+      "item_id": "i3",
+      "delta": "Both are saved."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r3",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i3",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "played_all": true
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      },
+      "tools": [
+       {
+        "type": "function",
+        "name": "memory_save",
+        "description": "Remember a fact.",
+        "parameters": {
+         "type": "object",
+         "properties": {
+          "text": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "text"
+         ]
+        }
+       }
+      ],
+      "tool_choice": "auto"
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call_output",
+      "call_id": "c1",
+      "output": "Remembered."
+     }
+    },
+    {
+     "type": "response.create"
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call",
+      "call_id": "call_text_1",
+      "name": "memory_save",
+      "arguments": "{\"text\":\"My sister's name is Ilsvarg\"}"
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call_output",
+      "call_id": "call_text_1",
+      "output": "Remembered."
+     }
+    },
+    {
+     "type": "response.create"
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "play 20",
+    "calls memory_save",
+    "play 20",
+    "calls memory_save",
+    "play 20",
+    "turn",
+    "tail"
+   ],
+   "turns": [
+    {
+     "user": "Her birthday is the 9th of March.",
+     "assistant": "I've noted that. Both are saved.",
+     "calls": [
+      {
+       "call_id": "c1",
+       "name": "memory_save",
+       "arguments": "{\"text\": \"Ilsvarg's birthday is on the 9th of March\"}",
+       "output": "Remembered."
+      },
+      {
+       "call_id": "call_text_1",
+       "name": "memory_save",
+       "arguments": "{\"text\":\"My sister's name is Ilsvarg\"}",
+       "output": "Remembered.",
+       "written": true
+      }
+     ],
+     "cut": false,
+     "key": "u1"
+    }
+   ]
+  },
+  {
+   "name": "a cut in the second round keeps the first round's words whole",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [
+     {
+      "type": "function",
+      "name": "clock",
+      "description": "The time in a place.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "zone": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "zone"
+       ]
+      }
+     }
+    ],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 3,
+    "transcribe": null
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "Time in Tokyo?"
+     }
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r1",
+      "item": {
+       "id": "i1",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "Let me look."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i1",
+         "role": "assistant"
+        },
+        {
+         "type": "function_call",
+         "id": "fc1",
+         "call_id": "c1",
+         "name": "clock",
+         "arguments": "{\"zone\":\"Asia/Tokyo\"}"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "played_all": true
+    },
+    {
+     "results": [
+      {
+       "call_id": "c1",
+       "output": "10:00"
+      }
+     ]
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r2",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r2",
+      "item": {
+       "id": "i2",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "It is ten "
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "in Tokyo now."
+     }
+    },
+    {
+     "played_ms": 10
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u2",
+      "audio_start_ms": 3000
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r2",
+       "status": "cancelled",
+       "output": [
+        {
+         "type": "message",
+         "id": "i2",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      },
+      "tools": [
+       {
+        "type": "function",
+        "name": "clock",
+        "description": "The time in a place.",
+        "parameters": {
+         "type": "object",
+         "properties": {
+          "zone": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "zone"
+         ]
+        }
+       }
+      ],
+      "tool_choice": "auto"
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call_output",
+      "call_id": "c1",
+      "output": "10:00"
+     }
+    },
+    {
+     "type": "response.create"
+    },
+    {
+     "type": "conversation.item.truncate",
+     "item_id": "i2",
+     "content_index": 0,
+     "audio_end_ms": 10
+    },
+    {
+     "type": "response.cancel"
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "play 20",
+    "calls clock",
+    "play 20",
+    "play 20",
+    "stop",
+    "turn",
+    "tail"
+   ],
+   "turns": [
+    {
+     "user": "Time in Tokyo?",
+     "assistant": "Let me look. It is ten",
+     "calls": [
+      {
+       "call_id": "c1",
+       "name": "clock",
+       "arguments": "{\"zone\":\"Asia/Tokyo\"}",
+       "output": "10:00"
+      }
+     ],
+     "cut": true,
+     "key": "u1"
+    }
+   ]
+  },
+  {
+   "name": "a second call with no words since the one before is not run, and the model asks what was meant",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [
+     {
+      "type": "function",
+      "name": "ask",
+      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "question": {
+         "type": "string",
+         "description": "The whole question, with what the user said that it needs"
+        }
+       },
+       "required": [
+        "question"
+       ]
+      }
+     }
+    ],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 5,
+    "transcribe": null
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "Where are we today?"
+     }
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "completed",
+       "output": [
+        {
+         "type": "function_call",
+         "id": "fc1",
+         "call_id": "c1",
+         "name": "ask",
+         "arguments": "{\"question\": \"Where are we today?\"}"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "results": [
+      {
+       "call_id": "c1",
+       "output": "In Vienna."
+      }
+     ]
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r2",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r2",
+       "status": "completed",
+       "output": [
+        {
+         "type": "function_call",
+         "id": "fc2",
+         "call_id": "c2",
+         "name": "ask",
+         "arguments": "{\"question\": \"releases this month\"}"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r3",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r3",
+      "item": {
+       "id": "i3",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r3",
+      "item_id": "i3",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r3",
+      "item_id": "i3",
+      "delta": "What did you mean?"
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r3",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i3",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "played_all": true
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      },
+      "tools": [
+       {
+        "type": "function",
+        "name": "ask",
+        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+        "parameters": {
+         "type": "object",
+         "properties": {
+          "question": {
+           "type": "string",
+           "description": "The whole question, with what the user said that it needs"
+          }
+         },
+         "required": [
+          "question"
+         ]
+        }
+       }
+      ],
+      "tool_choice": "auto"
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call_output",
+      "call_id": "c1",
+      "output": "In Vienna."
+     }
+    },
+    {
+     "type": "response.create"
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call_output",
+      "call_id": "c2",
+      "output": "Not run: too many calls for one question. Call no tool now. Ask the user in one short sentence what they meant."
+     }
+    },
+    {
+     "type": "response.create",
+     "response": {
+      "tool_choice": "none"
+     }
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "calls ask",
+    "play 20",
+    "turn",
+    "tail"
+   ],
+   "turns": [
+    {
+     "user": "Where are we today?",
+     "assistant": "What did you mean?",
+     "calls": [
+      {
+       "call_id": "c1",
+       "name": "ask",
+       "arguments": "{\"question\": \"Where are we today?\"}",
+       "output": "In Vienna."
+      }
+     ],
+     "cut": false,
+     "key": "u1"
+    }
+   ]
+  },
+  {
+   "name": "a third call in a turn is not run, also with words between",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [
+     {
+      "type": "function",
+      "name": "ask",
+      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "question": {
+         "type": "string",
+         "description": "The whole question, with what the user said that it needs"
+        }
+       },
+       "required": [
+        "question"
+       ]
+      }
+     }
+    ],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 5,
+    "transcribe": null
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "Plan my day."
+     }
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r1",
+      "item": {
+       "id": "i1",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "Let me see."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i1",
+         "role": "assistant"
+        },
+        {
+         "type": "function_call",
+         "id": "fc1",
+         "call_id": "c1",
+         "name": "ask",
+         "arguments": "{\"question\": \"calendar today\"}"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "results": [
+      {
+       "call_id": "c1",
+       "output": "Two meetings."
+      }
+     ]
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r2",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r2",
+      "item": {
+       "id": "i2",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "One more."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r2",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i2",
+         "role": "assistant"
+        },
+        {
+         "type": "function_call",
+         "id": "fc2",
+         "call_id": "c2",
+         "name": "ask",
+         "arguments": "{\"question\": \"weather today\"}"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "results": [
+      {
+       "call_id": "c2",
+       "output": "Rain."
+      }
+     ]
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r3",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r3",
+      "item": {
+       "id": "i3",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r3",
+      "item_id": "i3",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r3",
+      "item_id": "i3",
+      "delta": "And one more."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r3",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i3",
+         "role": "assistant"
+        },
+        {
+         "type": "function_call",
+         "id": "fc3",
+         "call_id": "c3",
+         "name": "ask",
+         "arguments": "{\"question\": \"traffic\"}"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r4",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r4",
+      "item": {
+       "id": "i4",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r4",
+      "item_id": "i4",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r4",
+      "item_id": "i4",
+      "delta": "What else do you need?"
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r4",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i4",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "played_all": true
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      },
+      "tools": [
+       {
+        "type": "function",
+        "name": "ask",
+        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+        "parameters": {
+         "type": "object",
+         "properties": {
+          "question": {
+           "type": "string",
+           "description": "The whole question, with what the user said that it needs"
+          }
+         },
+         "required": [
+          "question"
+         ]
+        }
+       }
+      ],
+      "tool_choice": "auto"
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call_output",
+      "call_id": "c1",
+      "output": "Two meetings."
+     }
+    },
+    {
+     "type": "response.create"
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call_output",
+      "call_id": "c2",
+      "output": "Rain."
+     }
+    },
+    {
+     "type": "response.create"
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call_output",
+      "call_id": "c3",
+      "output": "Not run: too many calls for one question. Call no tool now. Ask the user in one short sentence what they meant."
+     }
+    },
+    {
+     "type": "response.create",
+     "response": {
+      "tool_choice": "none"
+     }
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "play 20",
+    "calls ask",
+    "play 20",
+    "calls ask",
+    "play 20",
+    "play 20",
+    "turn",
+    "tail"
+   ],
+   "turns": [
+    {
+     "user": "Plan my day.",
+     "assistant": "Let me see. One more. And one more. What else do you need?",
+     "calls": [
+      {
+       "call_id": "c1",
+       "name": "ask",
+       "arguments": "{\"question\": \"calendar today\"}",
+       "output": "Two meetings."
+      },
+      {
+       "call_id": "c2",
+       "name": "ask",
+       "arguments": "{\"question\": \"weather today\"}",
+       "output": "Rain."
+      }
+     ],
+     "cut": false,
+     "key": "u1"
+    }
+   ]
+  },
+  {
+   "name": "a call on a fragment is not run, and nothing leaves the phone",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [
+     {
+      "type": "function",
+      "name": "ask",
+      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "question": {
+         "type": "string",
+         "description": "The whole question, with what the user said that it needs"
+        }
+       },
+       "required": [
+        "question"
+       ]
+      }
+     }
+    ],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 3,
+    "transcribe": "transcribe"
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "completed",
+       "output": [
+        {
+         "type": "function_call",
+         "id": "fc1",
+         "call_id": "c1",
+         "name": "ask",
+         "arguments": "{\"question\": \"heating sensor fallback\"}"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "Oh,"
+     }
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r2",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r2",
+      "item": {
+       "id": "i2",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "Yes?"
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r2",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i2",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "played_all": true
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        },
+        "transcription": {
+         "model": "transcribe"
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      },
+      "tools": [
+       {
+        "type": "function",
+        "name": "ask",
+        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+        "parameters": {
+         "type": "object",
+         "properties": {
+          "question": {
+           "type": "string",
+           "description": "The whole question, with what the user said that it needs"
+          }
+         },
+         "required": [
+          "question"
+         ]
+        }
+       }
+      ],
+      "tool_choice": "auto"
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call_output",
+      "call_id": "c1",
+      "output": "Not run: the user said only a fragment. Call no tool now. Answer in a few words, or ask the user to say more."
+     }
+    },
+    {
+     "type": "response.create",
+     "response": {
+      "tool_choice": "none"
+     }
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "play 20",
+    "turn",
+    "tail"
+   ],
+   "turns": [
+    {
+     "user": "Oh,",
+     "assistant": "Yes?",
+     "calls": [],
+     "cut": false,
+     "key": "u1"
+    }
+   ]
+  },
+  {
+   "name": "a call whose words could not be written down is not run",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [
+     {
+      "type": "function",
+      "name": "ask",
+      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "question": {
+         "type": "string",
+         "description": "The whole question, with what the user said that it needs"
+        }
+       },
+       "required": [
+        "question"
+       ]
+      }
+     }
+    ],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 3,
+    "transcribe": "transcribe"
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "completed",
+       "output": [
+        {
+         "type": "function_call",
+         "id": "fc1",
+         "call_id": "c1",
+         "name": "ask",
+         "arguments": "{\"question\": \"anything\"}"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.failed",
+      "item_id": "u1",
+      "content_index": 0,
+      "error": {
+       "type": "transcription_error",
+       "message": "no speech"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r2",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r2",
+      "item": {
+       "id": "i2",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "Sorry, say that again?"
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r2",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i2",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "played_all": true
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        },
+        "transcription": {
+         "model": "transcribe"
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      },
+      "tools": [
+       {
+        "type": "function",
+        "name": "ask",
+        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+        "parameters": {
+         "type": "object",
+         "properties": {
+          "question": {
+           "type": "string",
+           "description": "The whole question, with what the user said that it needs"
+          }
+         },
+         "required": [
+          "question"
+         ]
+        }
+       }
+      ],
+      "tool_choice": "auto"
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call_output",
+      "call_id": "c1",
+      "output": "Not run: the user said only a fragment. Call no tool now. Answer in a few words, or ask the user to say more."
+     }
+    },
+    {
+     "type": "response.create",
+     "response": {
+      "tool_choice": "none"
+     }
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "play 20",
+    "turn",
+    "tail"
+   ],
+   "turns": [
+    {
+     "user": "[Spoken]",
+     "assistant": "Sorry, say that again?",
+     "calls": [],
+     "cut": false,
+     "key": "u1"
+    }
+   ]
+  },
+  {
+   "name": "a call waits for the person's words and runs when they ask for something",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [
+     {
+      "type": "function",
+      "name": "ask",
+      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "question": {
+         "type": "string",
+         "description": "The whole question, with what the user said that it needs"
+        }
+       },
+       "required": [
+        "question"
+       ]
+      }
+     }
+    ],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 3,
+    "transcribe": "transcribe"
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "completed",
+       "output": [
+        {
+         "type": "function_call",
+         "id": "fc1",
+         "call_id": "c1",
+         "name": "ask",
+         "arguments": "{\"question\": \"Weather in Lima\"}"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "What is the weather in Lima?"
+     }
+    },
+    {
+     "results": [
+      {
+       "call_id": "c1",
+       "output": "Sunny."
+      }
+     ]
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r2",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r2",
+      "item": {
+       "id": "i2",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "Sunny in Lima."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r2",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i2",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "played_all": true
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        },
+        "transcription": {
+         "model": "transcribe"
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      },
+      "tools": [
+       {
+        "type": "function",
+        "name": "ask",
+        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+        "parameters": {
+         "type": "object",
+         "properties": {
+          "question": {
+           "type": "string",
+           "description": "The whole question, with what the user said that it needs"
+          }
+         },
+         "required": [
+          "question"
+         ]
+        }
+       }
+      ],
+      "tool_choice": "auto"
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call_output",
+      "call_id": "c1",
+      "output": "Sunny."
+     }
+    },
+    {
+     "type": "response.create"
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "calls ask",
+    "play 20",
+    "turn",
+    "tail"
+   ],
+   "turns": [
+    {
+     "user": "What is the weather in Lima?",
+     "assistant": "Sunny in Lima.",
+     "calls": [
+      {
+       "call_id": "c1",
+       "name": "ask",
+       "arguments": "{\"question\": \"Weather in Lima\"}",
+       "output": "Sunny."
+      }
+     ],
+     "cut": false,
+     "key": "u1"
     }
    ]
   }
@@ -3223,7 +6718,7 @@
  "ask": {
   "type": "function",
   "name": "ask",
-  "description": "Ask the chat model of this chat, which can use all of its tools: the web, this phone, mail, the calendar, memory and the rest. Use it for anything you cannot answer from the conversation alone. It asks the user first where a tool needs that. Say its answer to the user in your own words.",
+  "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
   "parameters": {
    "type": "object",
    "properties": {
@@ -3236,5 +6731,108 @@
     "question"
    ]
   }
- }
+ },
+ "written": [
+  {
+   "name": "a block before the words, as lfm3 wrote it",
+   "text": "<tool_call>\n<function=memory_save>\n<parameter=text>\nUser's sister's name is Ilsvarg\n</parameter>\n</function>\n</tool_call>I've noted that Ilsvarg's birthday is on the 9th of March.",
+   "shown": "I've noted that Ilsvarg's birthday is on the 9th of March.",
+   "calls": [
+    {
+     "name": "memory_save",
+     "arguments": {
+      "text": "User's sister's name is Ilsvarg"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a block between words",
+   "text": "Sure. <tool_call>{\"name\": \"clock\", \"arguments\": {\"zone\": \"Asia/Tokyo\"}}</tool_call> One moment.",
+   "shown": "Sure. One moment.",
+   "calls": [
+    {
+     "name": "clock",
+     "arguments": {
+      "zone": "Asia/Tokyo"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a block that is still written",
+   "text": "Let me look. <tool_call>\n<function=web_search>\n<parameter=query>\nTIME IN",
+   "shown": "Let me look.",
+   "calls": []
+  },
+  {
+   "name": "the start of a tag at the end",
+   "text": "It is ten. <tool_ca",
+   "shown": "It is ten.",
+   "calls": []
+  },
+  {
+   "name": "a function block alone",
+   "text": "<function=clock>\n<parameter=zone>\nAsia/Tokyo\n</parameter>\n</function>",
+   "shown": "",
+   "calls": [
+    {
+     "name": "clock",
+     "arguments": {
+      "zone": "Asia/Tokyo"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a sign that is no tag",
+   "text": "Three is < five.",
+   "shown": "Three is < five.",
+   "calls": []
+  },
+  {
+   "name": "other tags stay",
+   "text": "A <b>bold</b> word.",
+   "shown": "A <b>bold</b> word.",
+   "calls": []
+  }
+ ],
+ "names": [
+  {
+   "name": "LFM3 Audio 2B (R9700 Vulkan Realtime)",
+   "shown": "LFM3 Audio 2B"
+  },
+  {
+   "name": "Talk 2B",
+   "shown": "Talk 2B"
+  },
+  {
+   "name": "Voice (fast) (GPU 2)",
+   "shown": "Voice"
+  },
+  {
+   "name": "Qwen3 (30B) Omni",
+   "shown": "Qwen3 (30B) Omni"
+  },
+  {
+   "name": "(beta)",
+   "shown": "(beta)"
+  },
+  {
+   "name": "Talk (a (b))",
+   "shown": "Talk (a (b))"
+  }
+ ],
+ "tails": [
+  {
+   "now": "2026-12-16T23:41:00",
+   "zone": "Asia/Tokyo",
+   "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00). Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
+  },
+  {
+   "now": "2026-12-17T00:05:00",
+   "zone": "Asia/Tokyo",
+   "tail": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 Asia/Tokyo (GMT+09:00). Next days: Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
+  }
+ ]
 }
