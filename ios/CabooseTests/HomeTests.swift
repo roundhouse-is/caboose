@@ -149,11 +149,11 @@ struct HomeProgramTests {
         a.warm.metered = { false }; a.warm.now = { clock }
         c.draft = "H"; c.warm(); await a.warm.settled()
         c.draft = "Hi"; c.warm(); await a.warm.settled()
-        #expect(loads(h) == 1, "typing on gains nothing")
+        #expect(loads(h) == 1, "typing on gains nothing \(h.asked)")
         clock += 3 * 60; c.warm(); await a.warm.settled()
-        #expect(loads(h) == 1)
+        #expect(loads(h) == 1, "\(h.asked)")
         clock += 2 * 60; c.warm(); await a.warm.settled()
-        #expect(loads(h) == 2, "the program may have put the model away by now")
+        #expect(loads(h) == 2, "the program may have put the model away by now \(h.asked)")
     }
     @Test func nothingIsStartedOnMobileDataInLiveInAnImageOrWhileAnAnswerComes() async throws {
         let h = try Home(lemonade()) { _, _ in .json(200, "{}") }

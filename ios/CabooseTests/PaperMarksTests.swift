@@ -41,6 +41,12 @@ private final class Here {}
         }
     }
 
+    @Test func theRowSaysThePagesOnceTheFirstIsDrawn() {
+        for c in l(doc, "details") {
+            #expect(PaperMarks.detail(name: c["name"] as? String, kind: s(c, "kind"), pages: c["pages"] as? Int, size: s(c, "size")) == s(c, "detail"), "\(s(c, "case"))")
+        }
+    }
+
     @Test func atTheLargestTextThePictureStandsWideAboveTheWords() {
         #expect(PaperMarks.size(64, large: false) == CGSize(width: 64, height: 64))
         #expect(PaperMarks.size(40, large: false) == CGSize(width: 64, height: 64))
@@ -49,7 +55,7 @@ private final class Here {}
         #expect(PaperMarks.size(200, large: true) == CGSize(width: 168, height: 112))
     }
 
-    /// An invented letter: a dark band on top, as a letterhead, and white below it.
+    /// An invented letter of two pages: a dark band on top, as a letterhead, and white below it.
     @Test func aPageShowsItsTopNotItsMiddle() throws {
         let url = URL.temporaryDirectory.appending(path: "letter-\(UUID().uuidString).pdf")
         defer { try? FileManager.default.removeItem(at: url) }
@@ -57,9 +63,11 @@ private final class Here {}
         try UIGraphicsPDFRenderer(bounds: page).pdfData { c in
             c.beginPage()
             UIColor.black.setFill(); UIRectFill(CGRect(x: 0, y: 0, width: 600, height: 60))
+            c.beginPage()
         }.write(to: url)
         let made = try #require(PaperMarks.top(url, CGSize(width: 120, height: 120)))
-        let image = try #require(made.cgImage)
+        #expect(made.pages == 2)
+        let image = try #require(made.image.cgImage)
         #expect(image.width == 120 && image.height == 120)
         // Black at the top edge, white at the bottom: the top of the page, cut to the width.
         #expect(gray(image, 60, 2) < 60)

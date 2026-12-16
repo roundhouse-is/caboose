@@ -36,31 +36,47 @@ nonisolated enum PaperMarks {
     /// The menu at the top.
     static func menu(file: Bool, words: Bool, open: Bool) -> [String] { (words ? [says] : []) + (open ? [out] : []) + (file ? [share] : []) }
 
+    // MARK: The line under the title
+
+    static let scan = "Scan"
+    /// "Scan, 2 pages" or "PDF, 1 page, 180 KB". `name` leads in place of the kind when the title is not the name. `pages` is nil until the
+    /// first page was drawn. The size of a scan says nothing, since the phone made it, so it shows only until the pages are known.
+    static func detail(name: String?, kind: String, pages: Int?, size: String) -> String {
+        [name ?? kind, pages.map { $0 == 1 ? "1 page" : "\($0) pages" }, kind != scan || pages == nil ? size : nil].compactMap(\.self).joined(separator: ", ")
+    }
+
     // MARK: The small pictures, made on the phone
 
     /// In Caches, so they are never in a backup, and made again when iOS clears them.
     static var cache: URL { URL.cachesDirectory.appending(path: "marks") }
     private static func name(_ f: PaperFile, _ px: CGSize) -> String { "\(f.name)_\(Int(px.width))x\(Int(px.height)).png" }
+    // The number of pages is kept beside the pictures of all sizes, so that a row can say it without opening the PDF again.
+    private static func pagesName(_ f: PaperFile) -> String { "\(f.name)_pages" }
+
+    /// The picture of a paper, and how many pages it has when it is a PDF.
+    struct Made: Sendable { let image: UIImage, pages: Int? }
 
     /// The small picture of `f` at `size` points, or nil when it has none or it cannot be read, as an encrypted PDF.
-    @concurrent static func picture(_ url: URL, _ f: PaperFile, _ size: CGSize, scale: CGFloat) async -> UIImage? {
+    @concurrent static func picture(_ url: URL, _ f: PaperFile, _ size: CGSize, scale: CGFloat) async -> Made? {
         let m = mark(f.kind)
         guard m != .icon else { return nil }
-        let px = CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded()), kept = cache.appending(path: name(f, px))
-        if let d = try? Data(contentsOf: kept), let i = UIImage(data: d, scale: scale) { return i }
-        let made: UIImage? = switch m {
-        case .picture: (try? Data(contentsOf: url)).flatMap { Pictures.small($0, max(px.width, px.height) * 2) }
+        let px = CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded()), kept = cache.appending(path: name(f, px)), count = cache.appending(path: pagesName(f))
+        let known = m == .page ? (try? String(contentsOf: count, encoding: .utf8)).flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) } : nil
+        if m == .picture || known != nil, let d = try? Data(contentsOf: kept), let i = UIImage(data: d, scale: scale) { return Made(image: i, pages: known) }
+        let made: Made? = switch m {
+        case .picture: (try? Data(contentsOf: url)).flatMap { Pictures.small($0, max(px.width, px.height) * 2) }.map { Made(image: $0, pages: nil) }
         case .page: top(url, px)
         case .icon: nil
         }
         guard let made else { return nil }
         try? FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
-        try? made.pngData()?.write(to: kept, options: .atomic)
-        return made.cgImage.map { UIImage(cgImage: $0, scale: scale, orientation: .up) } ?? made
+        try? made.image.pngData()?.write(to: kept, options: .atomic)
+        if let n = made.pages { try? "\(n)".write(to: count, atomically: true, encoding: .utf8) }
+        return Made(image: made.image.cgImage.map { UIImage(cgImage: $0, scale: scale, orientation: .up) } ?? made.image, pages: made.pages)
     }
 
-    /// The top of page 1 over the whole width, on white: the letterhead and the heading. Never the middle of a letter.
-    static func top(_ url: URL, _ px: CGSize) -> UIImage? {
+    /// The top of page 1 over the whole width, on white: the letterhead and the heading. Never the middle of a letter. With it, the number of pages.
+    static func top(_ url: URL, _ px: CGSize) -> Made? {
         guard let d = PDFDocument(url: url), !d.isLocked, let page = d.page(at: 0) else { return nil }
         let box = page.bounds(for: .cropBox), turned = page.rotation % 180 != 0, size = turned ? CGSize(width: box.height, height: box.width) : box.size
         guard size.width.isFinite, size.height.isFinite, size.width > 1, size.height > 1 else { return nil }
@@ -71,7 +87,7 @@ nonisolated enum PaperMarks {
         c.translateBy(x: 0, y: CGFloat(h) - size.height * scale)
         c.scaleBy(x: scale, y: scale)
         page.draw(with: .cropBox, to: c)
-        return c.makeImage().map { UIImage(cgImage: $0) }
+        return c.makeImage().map { Made(image: UIImage(cgImage: $0), pages: d.pageCount) }
     }
 
     /// Deletes the small pictures of files that no folder holds any more.

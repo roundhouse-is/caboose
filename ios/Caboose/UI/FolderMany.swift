@@ -27,14 +27,17 @@ enum ManyWords {
     }
     /// What leads a paper: its name when it says something, else its kind and where it is from.
     static func title(_ g: PaperGroup) -> String {
-        let p = g.first, k = g.file.map(PaperWords.kind) ?? "Paper"
+        let p = g.first, k = g.file.map { kind(g, $0) } ?? "Paper"
         if FolderPapers.named(p.subject) || p.paper != .mail { return p.subject.isBlank ? k : p.subject }
         return p.own ? "\(k) you sent" : "\(k) from \(FolderWords.from(p))"
     }
-    /// The name, kind and size, when the title is not the name.
-    static func detail(_ g: PaperGroup) -> String {
+    /// A PDF that the camera made is a scan.
+    private static func kind(_ g: PaperGroup, _ f: PaperFile) -> String { g.first.paper == .camera && f.kind == PaperFile.pdf ? PaperMarks.scan : PaperWords.kind(f) }
+    /// The name when the title is not the name, else the kind, then the pages once they are known, and the size.
+    static func detail(_ g: PaperGroup, pages: Int? = nil) -> String {
         let name = g.first.subject, shown = !name.isBlank && title(g) != name
-        return [shown ? name : nil, g.file.map { shown ? PaperWords.size($0) : "\(PaperWords.kind($0)), \(PaperWords.size($0))" }].compactMap(\.self).joined(separator: ", ")
+        guard let f = g.file else { return shown ? name : "" }
+        return PaperMarks.detail(name: shown ? name : nil, kind: kind(g, f), pages: pages, size: PaperWords.size(f))
     }
     static func from(_ g: PaperGroup) -> String { g.mails <= 1 ? PaperWords.from(g.latest) : "In \(g.mails) mails, \(FolderWords.day(g.first.at)) to \(FolderWords.day(g.latest.at))" }
     /// What **Not this** takes out.
@@ -118,6 +121,8 @@ struct ConversationRow: View {
 struct PaperMark: View {
     let file: PaperFile?
     var large = false
+    /// Told how many pages a PDF has once its first page is drawn.
+    var pages: (Int) -> Void = { _ in }
     @Environment(AppModel.self) private var app
     @Environment(\.colorScheme) private var scheme
     @Environment(\.displayScale) private var scale
@@ -140,7 +145,10 @@ struct PaperMark: View {
         .accessibilityHidden(true)
         .task(id: "\(file?.name ?? "") \(size.width)x\(size.height)") {
             picture = nil
-            if let file, mark != .icon { picture = await PaperMarks.picture(FolderFiles.url(app.store, file), file, size, scale: scale) }
+            if let file, mark != .icon, let made = await PaperMarks.picture(FolderFiles.url(app.store, file), file, size, scale: scale) {
+                picture = made.image
+                made.pages.map(pages)
+            }
         }
     }
 }
@@ -149,12 +157,14 @@ struct PaperMark: View {
 struct PaperGroupLine: View {
     let group: PaperGroup
     @Environment(\.dynamicTypeSize) private var type
+    /// Known once the first page is drawn, and kept with its picture.
+    @State private var pages: Int?
     var body: some View {
-        let g = group, gone = PaperWords.missing(g.latest), detail = ManyWords.detail(g)
+        let g = group, gone = PaperWords.missing(g.latest), detail = ManyWords.detail(g, pages: pages)
         // In large text the picture goes above the words, which need the whole line.
         let line = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         line {
-            PaperMark(file: g.file, large: type.isAccessibilitySize)
+            PaperMark(file: g.file, large: type.isAccessibilitySize) { pages = $0 }
             VStack(alignment: .leading, spacing: 3) {
                 Text(ManyWords.title(g)).voice(.strong)
                 if !detail.isEmpty { Text(detail).voice(.small, Ink.soft) }

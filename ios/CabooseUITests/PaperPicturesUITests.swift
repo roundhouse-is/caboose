@@ -112,6 +112,8 @@ final class PaperPicturesUITests: ScreenTest {
         find("Add a paper").tap(); tap("Camera")
         XCTAssert(app.staticTexts["Putting the paper in"].firstMatch.waitForNonExistence(timeout: patience * 2))
         top(); reach("Scan of"); app.swipeUp(velocity: .slow)
+        // The pages are known once the first page is drawn.
+        seen("Scan, 1 page"); seen("PDF, 1 page, ")
         shot("rows\(end)")
         // Three papers, then the rest behind Show all.
         let all = button("Show all"), last = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "IMG_4459.jpg")).firstMatch
