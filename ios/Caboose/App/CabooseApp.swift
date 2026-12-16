@@ -204,8 +204,8 @@ extension ChatModel: Hashable {
             removal.finish(); now?.removal.finish()
             path = []
         }
+        // Its plan sets the reminders of the bills and letters again, in the room that iOS keeps. The restore does not wait for iOS to take them.
         timetable.restored()
-        await BillBook(store: app.store).remindAgain(); await LetterBook(store: app.store).remindAgain()
         if app.ready { new() }
         return report
     }

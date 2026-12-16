@@ -54,11 +54,6 @@ struct LetterBook {
     }
     /// The notices of all cards that are still to come.
     func ahead(_ now: Date = .now) -> [Planned] { let at = Moment(now, .current); return all.flatMap { e, n in n.ahead(at).compactMap { LetterBell.planned(e.id, n.letter, $0) } } }
-    /// After a backup was opened: iOS knows nothing of the reminders in it, and still has those of the chats that are gone.
-    func remindAgain() async {
-        await LetterBell.clear()
-        for p in ahead() { await p.add() }
-    }
 }
 
 /// The notices of letters. They come on the iPhone alone, and they can be read on a locked one, so they have no name and not what a letter is about.
@@ -93,8 +88,5 @@ enum LetterBell {
     static func drop(_ card: UUID, _ ids: [Int]) {
         let names = ids.map { name(card, $0) }
         center.removePendingNotificationRequests(withIdentifiers: names); center.removeDeliveredNotifications(withIdentifiers: names)
-    }
-    fileprivate static func clear() async {
-        center.removePendingNotificationRequests(withIdentifiers: await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(front) })
     }
 }

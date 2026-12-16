@@ -86,82 +86,90 @@ import Testing
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
     private var there: [String] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted() }
-    private func settled() async throws { await b.wait() }
-    private func signIn() async { #expect(await b.drive.signIn(DriveTests.browser)) }
+    private func settled() async throws { try await done("the backup") { [b] in await b.wait() } }
+    private func serve() async throws { try await done("the backup that iOS started") { [b] in await b.serve() } }
+    private func signIn() async throws {
+        let signed = try await done("the sign-in to Drive") { [b] in await b.drive.signIn(DriveTests.browser) }
+        #expect(signed)
+    }
+    private func look(_ file: URL) async throws -> (locked: Bool, header: BackupHeader?) { try await done("the look into \(file.lastPathComponent)") { try await BackupFile.look(file) } }
+    private func open(_ file: URL, pass: String) async throws -> BackupFile.Opened {
+        try await done("the opening of \(file.lastPathComponent)") { [folder] in try await BackupFile.open(file, pass: pass, to: folder.appending(path: "out")) }
+    }
 
     @Test func theFirstOneIsMadeWhenThereIsAPlaceAndAPassphrase() async throws {
         try b.choose(folder); try await settled()
         #expect(there.isEmpty && b.card.title == "Needs a passphrase" && seen.wake == nil)
         try b.set(pass: "a good passphrase"); try await settled()
         #expect(there == ["caboose-20261212-0214.cbk"] && b.card.line.hasSuffix("\(folder.lastPathComponent).") && seen.wake == seen.now + BackupPlan.week)
-        let seen = try await BackupFile.look(folder.appending(path: there[0]))
+        let seen = try await look(folder.appending(path: there[0]))
         #expect(seen.locked && seen.header?.chats == 1)
-        #expect(try await BackupFile.open(folder.appending(path: there[0]), pass: "a good passphrase", to: folder.appending(path: "out")).media.isEmpty)
+        #expect(try await open(folder.appending(path: there[0]), pass: "a good passphrase").media.isEmpty)
     }
     @Test func theNewestThreeStayAndThoseOfOthersToo() async throws {
         try Data("x".utf8).write(to: folder.appending(path: "caboose-20200101-0000.cbk"))
         try b.set(pass: "a good passphrase"); try b.choose(folder); try await settled()
-        for _ in 0..<4 { seen.now += BackupPlan.week; await b.serve() }
+        for _ in 0..<4 { seen.now += BackupPlan.week; try await serve() }
         #expect(there == ["caboose-20200101-0000.cbk", "caboose-20261226-0214.cbk", "caboose-20270102-0214.cbk", "caboose-20270109-0214.cbk"])
     }
     @Test func aFolderThatIsGoneIsToldOnceAndNoOtherPlaceIsTaken() async throws {
         try b.set(pass: "a good passphrase"); try b.choose(folder); try await settled()
         try FileManager.default.removeItem(at: folder)
-        for _ in 0..<3 { seen.now += BackupPlan.week; await b.serve() }
+        for _ in 0..<3 { seen.now += BackupPlan.week; try await serve() }
         #expect(b.state.fault == BackupPlace.gone.message && seen.told == 1 && b.state.failed == When.date("2026-12-19T02:14") && b.short == "Not working")
     }
     @Test func withoutWifiItWaitsAndNobodyIsTold() async throws {
         seen.wifi = false
-        try b.set(pass: "a good passphrase"); try b.choose(folder); await b.serve()
+        try b.set(pass: "a good passphrase"); try b.choose(folder); try await serve()
         #expect(there.isEmpty && seen.told == 0 && b.state.failed == nil && seen.wake == seen.now + BackupPlan.hour)
-        b.byHand(); await b.wait()
+        b.byHand(); try await settled()
         #expect(there.count == 1, "by hand it may use mobile data")
     }
     @Test func anOpenFileIsMadeOnlyWhileTheIPhoneIsUnlocked() async throws {
         seen.unlocked = false
-        b.locked = false; try b.choose(folder); await b.serve()
+        b.locked = false; try b.choose(folder); try await serve()
         #expect(there.isEmpty && b.state.failed == nil)
-        seen.unlocked = true; seen.now += BackupPlan.day; await b.serve()
+        seen.unlocked = true; seen.now += BackupPlan.day; try await serve()
         #expect(there.count == 1)
     }
     @Test func aBackupGoesToDriveAndOneThatCouldNotIsSentLater() async throws {
-        await signIn()
+        try await signIn()
         #expect(b.state.place == nil, "a sign-in to look for a backup chooses no place")
         try b.set(pass: "a good passphrase")
         google.first = { $0.hasPrefix("PUT") ? .json(503, "") : nil }
         b.chooseDrive(); try await settled()
         #expect(b.state.failed != nil && b.state.fault == DriveFault.line(.busy) && seen.told == 0 && seen.pauses == 4 && b.state.upload != nil)
         google.first = nil; google.forget(); seen.now += BackupPlan.hour
-        await b.serve()
+        try await serve()
         #expect(google.names == ["caboose-20261212-0214.cbk"] && google.puts.first?.hasPrefix("*/") == true && google.sessions.count == 1, "the same file goes on")
         #expect(b.state.upload == nil && b.card.title == "Backed up" && b.state.last?.to == "Google Drive")
         b.disconnect()
         #expect(b.state.place == nil && b.drive.account == nil && seen.wake == nil && google.names.count == 1)
     }
     @Test func aNewPassphraseDoesNotSendTheOldFile() async throws {
-        await signIn(); try b.set(pass: "a good passphrase")
+        try await signIn(); try b.set(pass: "a good passphrase")
         google.first = { $0.hasPrefix("PUT") ? .json(503, "") : nil }
         b.chooseDrive(); try await settled()
         google.first = nil
         try b.set(pass: "another passphrase"); try await settled()
-        seen.now += BackupPlan.hour; await b.serve()
+        seen.now += BackupPlan.hour; try await serve()
         let id = try #require(google.files.last { !$0.folder }?.id), file = folder.appending(path: "got.cbk")
         try #require(google.stored(id)).write(to: file)
-        #expect(try await !BackupFile.open(file, pass: "another passphrase", to: folder.appending(path: "out")).doc.isEmpty)
+        #expect(try await !open(file, pass: "another passphrase").doc.isEmpty)
         #expect(!String(decoding: try Data(contentsOf: app.store.home.appending(path: "backups.json")), as: UTF8.self).contains("passphrase"))
     }
     @Test func aRestoreTouchesNeitherThePlaceNorTheSignIn() async throws {
-        await signIn(); try b.set(pass: "a good passphrase"); try b.choose(folder); try await settled()
+        try await signIn(); try b.set(pass: "a good passphrase"); try b.choose(folder); try await settled()
         let before = b.state, r = Router(app)
-        _ = try await r.restore(folder.appending(path: there[0]), pass: "a good passphrase")
+        _ = try await done("the restore") { [folder, there] in try await r.restore(folder.appending(path: there[0]), pass: "a good passphrase") }
         #expect(b.state == before && b.keyed && b.drive.ready)
     }
     @Test func cancelLeavesNothingBehind() async throws {
-        await signIn(); try b.set(pass: "a good passphrase"); web.hold("/upload/s3"); web.hold("/upload/s4"); web.hold("/upload/s5")
+        try await signIn(); try b.set(pass: "a good passphrase"); web.hold("/upload/s3"); web.hold("/upload/s4"); web.hold("/upload/s5")
         b.chooseDrive()
         try await until { b.state.upload != nil }
         try #require(b.state.upload != nil)
-        b.cancel(); await b.wait()
+        b.cancel(); try await settled()
         #expect(b.state.upload == nil && !b.busy && b.state.failed == nil && !FileManager.default.fileExists(atPath: app.store.home.appending(path: "backup").path))
     }
 }

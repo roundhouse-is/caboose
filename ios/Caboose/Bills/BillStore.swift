@@ -44,11 +44,6 @@ struct BillBook {
         for (e, b) in all where b.account.value == p.account && b.payee.value.map(Self.key) == Self.key(p.name) { var b = b; b.forgotten = true; e.bill = b }
         try? store.context.save()
     }
-    /// After a backup was opened: iOS knows nothing of the reminders in it, and still has those of the chats that are gone.
-    func remindAgain() async {
-        await BillBell.clear()
-        for p in ahead() { await p.add() }
-    }
     /// The reminders that are still to come.
     func ahead(_ now: Date = .now) -> [Planned] { all.compactMap { e, b in b.reminder.flatMap { $0 > now ? BillBell.planned(e.id, b, $0) : nil } } }
 }
@@ -81,8 +76,5 @@ enum BillBell {
     static func drop(_ id: UUID) {
         let name = [front + id.uuidString]
         center.removePendingNotificationRequests(withIdentifiers: name); center.removeDeliveredNotifications(withIdentifiers: name)
-    }
-    fileprivate static func clear() async {
-        center.removePendingNotificationRequests(withIdentifiers: await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(front) })
     }
 }

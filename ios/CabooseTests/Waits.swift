@@ -14,6 +14,47 @@ import Testing
     }
 }
 
+/// The answer of `work`. One that has not come within `within` fails the test with `what`, and the work is cancelled and left behind, also when
+/// it never ends. `within` only bounds a test that fails.
+@MainActor func done<T: Sendable>(_ what: String, within: Duration = .seconds(30), sourceLocation: SourceLocation = #_sourceLocation,
+    _ work: @escaping @MainActor () async throws -> T) async throws -> T {
+    let first = First<T>(), task = Task { @MainActor in
+        do { first.give(.success(try await work())) } catch { first.give(.failure(error)) }
+    }
+    let late = Task {
+        try await Task.sleep(for: within)
+        guard first.give(.failure(Late(what: what, within: within))) else { return }
+        Issue.record("\(what) did not end within \(within).", sourceLocation: sourceLocation)
+        task.cancel()
+    }
+    defer { late.cancel() }
+    return try await withCheckedThrowingContinuation { first.wait($0) }
+}
+private struct Late: Error, CustomStringConvertible {
+    let what: String, within: Duration
+    var description: String { "\(what) did not end within \(within)." }
+}
+/// The first of two answers, once.
+private nonisolated final class First<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var waiting: CheckedContinuation<T, Error>?, early: Result<T, Error>?, over = false
+    func wait(_ c: CheckedContinuation<T, Error>) {
+        if let r = lock.withLock({ () -> Result<T, Error>? in if early == nil { waiting = c }; return early }) { c.resume(with: r) }
+    }
+    /// False when it was answered before.
+    @discardableResult func give(_ r: Result<T, Error>) -> Bool {
+        guard let c = lock.withLock({ () -> CheckedContinuation<T, Error>?? in
+            if over { return nil }
+            over = true
+            if waiting == nil { early = r }
+            defer { waiting = nil }
+            return .some(waiting)
+        }) else { return false }
+        c?.resume(with: r)
+        return true
+    }
+}
+
 /// True when the time was over first.
 @MainActor private func change(_ what: @escaping @MainActor () -> Bool, before end: ContinuousClock.Instant) async -> Bool {
     let sign = Sign()
