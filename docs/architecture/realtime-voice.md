@@ -56,8 +56,8 @@ sequenceDiagram
 | Opening | The session goes on at `session.created` and `session.updated`. 15 s only bound a server that never answers |
 | Pings | Every 20 s on the socket |
 | Instructions | The chat's frozen system prompt from the [context engine](context-engine.md), byte for byte, sent once |
-| Tools | The chat's tools by the same rules as a turn (core tools of the window's tier, plus what the chat has used), as plain function definitions without strict mode, sent once and never changed in the session. Cards, documents, skills, Read out and the list of more tools stay out, because they need the machinery of a turn |
-| Room | Prompt, tools and room for one answer (the tier's most output, at most 4096 tokens) must fit 85% of the model's window. The oldest history goes first. Where prompt and tools alone do not fit, Live takes the loop |
+| Tools | The chat's tools by the same rules as a turn (core tools of the window's tier, plus what the chat has used), as plain function definitions without strict mode, sent once and never changed in the session. Cards, documents, skills, Read out and the list of more tools stay out, because they need the machinery of a turn. Where the model takes no tools, or the chat's tools do not fit, the session gets the one tool `ask` instead, see below |
+| Room | Prompt, tools and room for one answer (the tier's most output, at most 4096 tokens) must fit 85% of the model's window. The oldest history goes first. Where the prompt with `ask` alone does not fit, Live takes the loop |
 | History | The chat's replayed text as user and assistant items |
 | Tail | The context engine's tail (time, matching memories, language) as one user text item: at the start and after each answer. Never in the instructions |
 | Transcription | The speech-to-text model of the same server, when it has one, so the person's words can be shown and saved |
@@ -72,6 +72,7 @@ sequenceDiagram
 | Speaking over | On `input_audio_buffer.speech_started` while an answer plays or is made: what waits to be played is dropped, `conversation.item.truncate` goes with the ms heard, and `response.cancel` while the response is still made. Its late deltas are ignored |
 | What a cut answer keeps | As much of its transcript as the ms heard are of the ms received, back to the end of a whole word |
 | Echo, Android | `VOICE_COMMUNICATION` with `AcousticEchoCanceler` where `isAvailable()`. With it or a headset the microphone always sends. Without both it sends nothing while an answer plays |
+| Tap to speak over | Without echo cancelling and headset, a tap on the circle, or on **Speak over the answer** under it, stops the answer as above: truncate, and cancel while it is still made. Then the microphone opens. It is the same input, `Interrupt`, in `RtTalk` |
 | Echo, iPhone | `AVAudioSession` in `.voiceChat` with voice processing on the input node of Live's one engine |
 | Mute | Nothing is sent. The socket stays |
 | Captions | The answer from the output transcript, the person's words from the input transcript. The last words stay until the next turn has some |
@@ -80,6 +81,10 @@ sequenceDiagram
 ## Tools and the gate
 
 A call goes through the same gate as a call in a turn: the sheet in Live, **Always allow**, auto mode, the notification with the screen off. Nothing runs before a yes. A no is the same result as **Not now** in a chat. The result is capped and marked as service text as in a chat, and goes back as a `function_call_output` item. On Android `Agent.once` is that gate, also behind **Try again** on a declined step.
+
+### `ask`
+
+A realtime model that takes no tools, or one whose window has no room for the chat's tools, gets one tool, `ask`, with the argument `question`. It runs one turn of the chat model as the loop does: `Agent.run` with the chat's full tool set, its gate and auto mode, the chat's history and the question as the last user message. The question is not written to the chat, the spoken turn is. Its tool steps show as the turn's, its cards and documents are saved, and its answer, capped, is the result that the realtime model says. Its definition is the same bytes in both apps, the `ask` object of `realtime.json`.
 
 ## Saving
 
@@ -109,4 +114,4 @@ A call goes through the same gate as a call in a turn: the sheet in Live, **Alwa
 | `ui/LiveRealtime.kt` | `Voice/RealtimeVoice.swift` | Captions, phases, the answers' sound and falling back |
 | `RealtimeStandIn` in `RtSessionTest.kt` | `StandIn/RealtimeStandIn.swift`, `RealtimeUITests` | A stand-in server on the GA events for tests |
 
-On iPhone a line under the chat title names the realtime model in place of the chip, and the drawing tool is not offered in a session.
+The chip names the realtime model by the name of the list, else by its id. On iPhone a line under the chat title does that in place of the chip, and the drawing tool is not offered in a session.

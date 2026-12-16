@@ -346,10 +346,10 @@ When your server has a model that hears and speaks by itself, and its list says 
 | What changes | How |
 |---|---|
 | The chip | Names that model |
-| Speaking over an answer | It stops at once and listens. The chat keeps the words that you heard |
+| Speaking over an answer | It stops at once and listens. The chat keeps the words that you heard. A phone without echo cancelling does not listen while it speaks: tap the circle, or **Speak over the answer**, to stop it |
 | The microphone | Sends to the server all the time Live is on and not muted, not only after each sentence |
 | The chat | Gets each question and answer as text, and when you end, one clip "Spoken answers" with the sound of the answers. Your voice is not kept |
-| Tools | The same as in the chat, with the same questions before anything is changed |
+| Tools | The same as in the chat, with the same questions before anything is changed. A model that cannot use them, or has no room for them, hands the question to the chat model, which can |
 | It does not start | Live goes on with the usual voice and says so: "The live voice did not start, so Live uses the usual voice." |
 | Look | A model that is not known to see hands over to the usual voice when you turn the camera on |
 
