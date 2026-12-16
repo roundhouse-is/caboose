@@ -46,8 +46,9 @@ internal object ManyWords {
         val mails = threads.sumOf { it.mails.size }
         return buildString {
             if (last != null) append("Last mail ${FolderWords.day(last.at, now)}, ${if (last.own) "from you" else "from ${FolderWords.from(last)}"}. ")
-            append(if (threads.size <= 1) FolderWords.mails(mails) else "${FolderWords.mails(mails)} in ${threads.size} conversations")
-            if (papers > 0) append(", ").append(if (papers == 1) "1 paper" else "$papers papers")
+            // A folder of papers alone has no mails to count.
+            if (mails > 0 || papers == 0) append(if (threads.size <= 1) FolderWords.mails(mails) else "${FolderWords.mails(mails)} in ${threads.size} conversations")
+            if (papers > 0) append(if (mails > 0 || papers == 0) ", " else "").append(if (papers == 1) "1 paper" else "$papers papers")
             append('.')
         }
     }

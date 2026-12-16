@@ -69,7 +69,7 @@ data class FolderMail(
     @ColumnInfo(defaultValue = "''") val data: String = "",
     /** When its files were kept, 0 for not yet, see [FolderFiles]. For a paper, when its words were read. */
     @ColumnInfo(defaultValue = "0") val filesAt: Long = 0,
-    /** Blank for a mail. Otherwise this is a paper and says how it came in: [ATTACHED], [CAMERA], [SHARED] or [BILL]. [subject] is its name and [text] its words. */
+    /** Blank for a mail. Otherwise this is a paper and says how it came in: [ATTACHED], [CAMERA], [SHARED], [BILL] or [DOC]. [subject] is its name and [text] its words. */
     @ColumnInfo(defaultValue = "''") val paper: String = "",
     /** The mail that the paper came with, 0 when the person put it in. */
     @ColumnInfo(defaultValue = "0") val part: Long = 0,
@@ -84,7 +84,7 @@ data class FolderMail(
     /** The person put this paper in. Nobody else has it, so it is not fetched again. */
     val added get() = isPaper && part == 0L
 
-    companion object { const val IN = "in"; const val WAITS = "waits"; const val OUT = "out"; const val ATTACHED = "mail"; const val CAMERA = "camera"; const val SHARED = "shared"; const val BILL = "bill" }
+    companion object { const val IN = "in"; const val WAITS = "waits"; const val OUT = "out"; const val ATTACHED = "mail"; const val CAMERA = "camera"; const val SHARED = "shared"; const val BILL = "bill"; /** A document or file of Library, kept as its words. */ const val DOC = "doc" }
 }
 
 /**

@@ -273,6 +273,8 @@ class MainActivity : ComponentActivity() {
                     }
                     }
                     over?.let { p -> Box(Modifier.fillMaxSize().pointerInput(Unit) {}) { Constrained(win) { DocumentReader(chat, p, beside = false, canAsk) { if (route != "chat") goChat() } } } }
+                    // Over every screen, since a document or a file can start a folder from wherever it is open.
+                    NewFolderHost()
                 }
             }
         }

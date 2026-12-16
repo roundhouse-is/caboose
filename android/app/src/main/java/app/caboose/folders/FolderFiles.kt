@@ -183,7 +183,7 @@ object FolderFiles {
     /** A paper that has only words, such as the card of a bill that came without a file. */
     suspend fun add(ctx: Context, id: Long, how: String, name: String, text: String) {
         val dao = FolderDesk.dao(ctx); if (dao.one(id)?.state != Folder.KEPT) throw PaperFault("This folder is not open any more.")
-        if (dao.mailsOnce(id).any { it.added && it.place == FolderMail.IN && it.text == text }) throw PaperFault("This paper is in the folder already.")
+        if (FolderPapers.hasWords(dao.mailsOnce(id), text)) throw PaperFault("This paper is in the folder already.")
         dao.insertMail(FolderPapers.added(id, how, MailText.header(name).take(120), System.currentTimeMillis(), MailText.clean(text))); FolderDesk.rest(ctx, id)
     }
 

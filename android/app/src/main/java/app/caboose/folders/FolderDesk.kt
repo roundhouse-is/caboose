@@ -33,10 +33,10 @@ data class FolderFound(val line: String = "", val card: String = "", val fault: 
 /**
  * The guided start of a folder while it is under way, see "Three steps" in `docs/design/folder-many.md`. It outlives the screen, so that the
  * person can connect a mailbox and come back to the same step. [off] are the mailboxes switched off, [months] is 0 for any time and null
- * until the person picks one, [line] is what gathering says now, and [made] the folder once it is there.
+ * until the person picks one, [line] is what gathering says now, and [made] the folder once it is there. [bring] goes into it once it is.
  */
 data class FolderStart(val step: Int = 1, val about: String = "", val off: Set<String> = emptySet(), val photos: Boolean = false, val months: Int? = null,
-    val line: String = "", val fault: String = "", val made: Long = 0)
+    val line: String = "", val fault: String = "", val made: Long = 0, val bring: FolderThing? = null)
 
 /** The folders of the app: their work goes on when the page is closed. */
 object FolderDesk {
@@ -96,6 +96,7 @@ object FolderDesk {
                 val boxes = MailHub.linkedAll(app).filter { it.trouble == null && it.id !in s.off }.map { it.id }.toSet()
                 val id = if (s.about.isBlank() || boxes.isEmpty() || !offered(app)) w.empty(s.about.trim().replaceFirstChar { it.uppercase() })
                     else w.begin(s.about, FolderWork.Reach(boxes, since)) { l -> start.update { it?.copy(line = l) } }
+                s.bring?.let { t -> bring(app, id, t)?.let { told.value = id to it } }
                 if (s.photos) addPaper.value = id
                 start.value = null; Links.wanted.value = Place.Folder(id)
             }
@@ -103,6 +104,16 @@ object FolderDesk {
             catch (e: Exception) { start.update { it?.copy(line = "", fault = why(e)) } }
         }
     }
+
+    /** Why something that the guided start was to bring could not go into the folder, for its page. */
+    val told = MutableStateFlow<Pair<Long, String>?>(null)
+
+    /** Puts a copy of [t] into the folder [id]. Gives why it could not, or null. */
+    suspend fun bring(ctx: Context, id: Long, t: FolderThing): String? = try {
+        if (t.path.isNotEmpty()) FolderFiles.add(ctx, id, FolderMail.SHARED, listOf(android.net.Uri.fromFile(java.io.File(t.path))), t.name)
+        else FolderFiles.add(ctx, id, FolderMail.DOC, t.name, t.text)
+        null
+    } catch (e: CancellationException) { throw e } catch (e: Exception) { e.told("It could not go into the folder.") }
 
     /** Puts a [mail] into the folder [id]. Gives what to tell the person. */
     suspend fun put(ctx: Context, id: Long, account: String, mail: Full): String = try {

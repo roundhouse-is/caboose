@@ -57,6 +57,9 @@ object FolderPapers {
         return stem.count { it.isLetter() } >= 4 && !(stem.length >= 12 && stem.all { it.isDigit() || it in 'a'..'f' || it in 'A'..'F' || it == '-' || it == '_' })
     }
 
+    /** True when a paper that the person put in and that is still [FolderMail.IN] has the words [text], as the folder keeps them. */
+    fun hasWords(papers: List<FolderMail>, text: String): Boolean { val t = app.caboose.mail.MailText.clean(text).trim(); return papers.any { it.added && it.place == FolderMail.IN && it.text.trim() == t } }
+
     /** The row for a paper that the person puts in. It is their word that it belongs. */
     fun added(folder: Long, how: String, name: String, now: Long, text: String = "") = FolderMail(folderId = folder, account = "", box = BOX, uid = 0, sender = "", subject = name, at = now, text = text,
         place = FolderMail.IN, byPerson = true, paper = how, filesAt = if (text.isEmpty()) 0 else now)
@@ -89,4 +92,16 @@ object FolderPapers {
 
     /** A name for a page from the camera, which has none. [taken] are the names there are. */
     fun name(day: LocalDate, taken: Collection<String>): String { val base = "Scan of ${FolderTrip.short(day)} ${day.year}"; return generateSequence(2) { it + 1 }.map { "$base, $it" }.let { more -> (sequenceOf(base) + more).first { it !in taken } } }
+}
+
+/**
+ * Something of Library that goes into a folder as a copy: a file to keep at [path], or else the words [text]. Taking it out of the folder
+ * leaves Library as it is.
+ */
+data class FolderThing(val name: String, val path: String = "", val text: String = "") {
+    companion object {
+        /** A document of the app, as the words a person reads in it. A table stays as it is written. */
+        fun document(name: String, kind: String, text: String) =
+            FolderThing(name, text = if (kind == app.caboose.documents.DocKind.CSV) text.trim() else app.caboose.documents.DocExport.text(name, kind, text).trim())
+    }
 }

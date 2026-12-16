@@ -46,6 +46,8 @@ import app.caboose.data.byMonth
 import app.caboose.data.humanSize
 import app.caboose.docs.DocScan
 import app.caboose.docs.DocText
+import app.caboose.folders.FolderFile
+import app.caboose.folders.FolderThing
 import app.caboose.documents.DocCard
 import app.caboose.documents.DocExport
 import app.caboose.documents.DocForm
@@ -72,6 +74,8 @@ internal class LibraryEntry(val doc: DocItem?, val media: MediaItem?, val title:
     val place = if (title.isEmpty()) null else doc?.let { Place(it.chat, doc = it.id, at = it.createdAt) } ?: media?.takeIf { it.message > 0 }?.let { Place(it.chat, it.message) }
     val from get() = listOf(title, whenLabel(at)).filter { it.isNotEmpty() }.joinToString(", ")
     val icon: ImageVector get() = if (media?.isClip == true) Ic.Wave else Ic.Doc
+    /** It can go into a folder: a document, a picture, or a file whose words or pages the app keeps. A clip cannot. */
+    val folders get() = doc != null || media!!.isImage || media.isText || media.mime in setOf(FolderFile.PDF, FolderFile.PASS)
     /** What the lines for deleting call it. */
     val what get() = if (picture && media!!.caption.isBlank()) "photo" else name
 }
@@ -86,7 +90,8 @@ internal object LibraryWords {
 
 /** What a person can do with an entry. The same in the list, in the menu of an entry and where it is open. */
 internal class LibraryActions(val open: (LibraryEntry) -> Unit, val chat: (Place) -> Unit, val share: (List<LibraryEntry>) -> Unit, val delete: (List<LibraryEntry>) -> Unit,
-    /** Starts to choose with this entry, or adds it and takes it away again. */ val choose: (LibraryEntry) -> Unit)
+    /** Starts to choose with this entry, or adds it and takes it away again. */ val choose: (LibraryEntry) -> Unit,
+    /** Asks which folder it goes into. */ val folder: (LibraryEntry) -> Unit = {})
 
 private const val FEW = 5
 
@@ -127,7 +132,7 @@ internal fun LibraryTiles(row: List<LibraryEntry>, chosen: Set<String>?, act: Li
         val on = chosen?.let { e.key in it }
         Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(C.surface2)
             .combinedClickable(onClickLabel = if (on == null) "open" else "choose", onLongClickLabel = "choose several", onLongClick = { act.choose(e) }) { if (on == null) act.open(e) else act.choose(e) }
-            .semantics(mergeDescendants = true) { if (on != null) selected = on else customActions = listOfNotNull(e.place?.let { p -> CustomAccessibilityAction("Open chat") { act.chat(p); true } }, CustomAccessibilityAction("Delete") { act.delete(listOf(e)); true }) }) {
+            .semantics(mergeDescendants = true) { if (on != null) selected = on else customActions = listOfNotNull(e.place?.let { p -> CustomAccessibilityAction("Open chat") { act.chat(p); true } }, CustomAccessibilityAction("Add to a folder") { act.folder(e); true }, CustomAccessibilityAction("Delete") { act.delete(listOf(e)); true }) }) {
             FileImage(e.media!!.path, Modifier.fillMaxSize(), 400, desc = "${e.name}. ${e.from}", fill = true)
             if (on == true) Box(Modifier.fillMaxSize().border(4.dp, C.text, RoundedCornerShape(10.dp)))
             if (on != null) Mark(on, Modifier.align(Alignment.TopEnd).padding(6.dp), 28.dp)
@@ -156,7 +161,7 @@ internal fun LibraryRow(e: LibraryEntry, near: String = "", chosen: Boolean?, ac
             near.ifBlank { e.doc?.about ?: e.media?.let { m -> if (m.isClip) "Clip" else if (m.isText) "File you attached" else humanSize(m.size) }.orEmpty() }.let { if (it.isNotBlank()) Text(it, style = T.small, color = C.text2) }
             Text(e.from, style = T.small, color = C.text2)
         }
-        if (chosen == null) MoreMenu(listOfNotNull(e.place?.let { p -> MsgAction("Open chat") { act.chat(p) } }, MsgAction("Share") { act.share(listOf(e)) }, MsgAction("Delete") { act.delete(listOf(e)) }), C.text2, "More for ${e.name}", menu)
+        if (chosen == null) MoreMenu(listOfNotNull(e.place?.let { p -> MsgAction("Open chat") { act.chat(p) } }, if (e.folders) MsgAction("Add to a folder", note = "A copy goes into it") { act.folder(e) } else null, MsgAction("Share") { act.share(listOf(e)) }, MsgAction("Delete") { act.delete(listOf(e)) }), C.text2, "More for ${e.name}", menu)
     }
     Rule()
 }
@@ -218,18 +223,22 @@ internal fun LibraryFoot(e: LibraryEntry, act: LibraryActions, ink: Color, more:
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val m = e.media ?: return
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var filing by remember(e.key) { mutableStateOf(false) }; var said by remember(e.key) { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+        if (said.isNotEmpty()) Text(said, style = T.small, color = ink, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp).then(Told))
         if (m.isImage && m.caption.isNotBlank()) Box(Modifier.heightIn(max = 110.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 8.dp)) { Text(m.caption, style = T.small, color = ink) }
         Text(e.from, style = T.small, color = ink, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             e.place?.let { p -> TextAction("Open chat", ink) { act.chat(p) } }
             more()
+            if (e.folders) TextAction("Add to a folder", ink) { filing = true }
             TextAction("Share", ink) { act.share(listOf(e)) }
             if (m.isImage) TextAction("Save", ink) { saveImage(ctx, m.path) }
             if (m.isImage) TextAction("Turn", ink) { scope.launch { if (kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.caboose.vision.Photo.turn(File(m.path)) }) app.caboose.vision.Photo.turned.let { it[m.path] = (it[m.path] ?: 0) + 1 } } }
             TextAction("Delete", ink) { act.delete(listOf(e)) }
         }
     }
+    if (filing) AddToFolderSheet(scope, { folderThing(ctx, e) }, { said = it }) { filing = false }
 }
 
 /** A picture, a clip or a file over the whole screen. */
@@ -280,6 +289,15 @@ internal suspend fun shareEntries(ctx: Context, all: List<LibraryEntry>): Intent
     val mime = mimes.singleOrNull() ?: mimes.map { it.substringBefore('/') }.distinct().singleOrNull()?.let { "$it/*" } ?: "*/*"
     val i = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0]) else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
     return i.setType(mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = ClipData.newUri(ctx.contentResolver, "files", uris[0]).also { c -> uris.drop(1).forEach { c.addItem(ClipData.Item(it)) } } }
+}
+
+/** What [e] puts into a folder: a document as its words, a picture as itself, an attached file as its PDF or else its words. Call it away from the main thread. */
+internal suspend fun folderThing(ctx: Context, e: LibraryEntry): FolderThing? {
+    if (e.doc != null) { val d = AppDb.get(ctx).documents(); val row = d.one(e.doc.id) ?: return null; return FolderThing.document(row.name, row.kind, d.newest(row.id)?.text ?: return null) }
+    val m = e.media ?: return null
+    if (!m.isText) return FolderThing(app.caboose.agent.shorten(e.name, 60), path = m.path)
+    File(DocScan.pdf(m.path)).takeIf { it.isFile }?.let { return FolderThing(e.name, path = it.path) }
+    return DocText.decode(File(m.path).readText())?.let { FolderThing(e.name, text = it.pages.joinToString("\n\n").trim()) }
 }
 
 /** Deletes [all] for good. */

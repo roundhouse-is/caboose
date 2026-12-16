@@ -27,6 +27,9 @@ import app.caboose.folders.*
 import app.caboose.mail.MailFiles
 import app.caboose.net.told
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -36,13 +39,14 @@ internal object PaperWords {
         FolderMail.ATTACHED -> if (p.own) "From your mail of $day" else "From the mail of ${FolderWords.from(p)}, $day"
         FolderMail.CAMERA -> "You took it with the camera on $day"
         FolderMail.BILL -> "From a bill in a chat, put in on $day"
+        FolderMail.DOC -> "From your Library, put in on $day"
         else -> "You put it in on $day"
     } }
     fun missing(p: FolderMail): String? = when {
         p.why == FolderPapers.BIG -> "It is larger than ${FolderPapers.MAX_MB} MB, so it stays in its mail."
         p.why == FolderPapers.FULL -> "The papers of this folder take ${FolderPapers.ROOM_MB} MB already, so it stays in its mail."
         p.why == FolderPapers.MANY -> "Its mail has more than ${FolderPapers.PER_MAIL} files, so this one stays there."
-        p.file != 0L || p.paper == FolderMail.BILL && p.text.isNotBlank() -> null
+        p.file != 0L || (p.paper == FolderMail.BILL || p.paper == FolderMail.DOC) && p.text.isNotBlank() -> null
         p.added -> "The paper is not on this phone any more. Its words are."
         else -> "It is not on this phone yet. Tap Look now while you are online."
     }
@@ -54,6 +58,7 @@ internal class PaperActs(val open: Boolean, val view: (FolderFile) -> Unit, val 
 /** Every paper that the folder keeps once, with where it is from. [missing] is how many mails were not asked for theirs yet. */
 @Composable
 internal fun PapersPart(id: Long, groups: List<FolderPapers.Group>, missing: Int, acts: PaperActs, say: suspend (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LaunchedEffect(id) { FolderDesk.told.value?.takeIf { it.first == id }?.let { FolderDesk.told.value = null; say(it.second) } }
     PaperGroupsPart(groups, missing, acts)
     if (acts.open) AddPaper(id, say)
 }
@@ -122,6 +127,27 @@ internal fun openFolders(): List<Folder>? {
 internal fun FolderSheet(folders: List<Folder>, onClose: () -> Unit, onPick: (Folder) -> Unit) = PickSheet("Keep in a folder", onClose) {
     Text("It stays there on your phone. The phone reads the words in it, and your server reads those words.", style = T.small, color = C.text2)
     folders.forEach { f -> key(f.id) { SheetRow(f.name, "") { onClose(); onPick(f) } } }
+}
+
+/**
+ * Asks which open folder something of Library goes into as a copy, or a new one that starts with it. [thing] reads it once the person
+ * chose, in [scope], which outlives the sheet. [say] hears how it went; a new folder tells its own page.
+ */
+@Composable
+internal fun AddToFolderSheet(scope: CoroutineScope, thing: suspend () -> FolderThing?, say: suspend (String) -> Unit, onClose: () -> Unit) {
+    val ctx = LocalContext.current; val l = openFolders() ?: return
+    fun pick(f: Folder?) {
+        onClose()
+        scope.launch {
+            val t = withContext(Dispatchers.IO) { try { thing() } catch (e: CancellationException) { throw e } catch (_: Exception) { null } } ?: return@launch say("It could not be read.")
+            if (f == null) newFolder(t) else say(FolderDesk.bring(ctx, f.id, t) ?: "Kept in ${f.name}")
+        }
+    }
+    PickSheet("Add to a folder", onClose) {
+        Text("A copy stays with the folder on your phone. Your server reads its words like those of a mail. Taking it out of the folder leaves it here.", style = T.small, color = C.text2)
+        l.forEach { f -> key(f.id) { SheetRow(f.name, "") { pick(f) } } }
+        SheetRow("New folder", "Start one with this in it") { pick(null) }
+    }
 }
 
 /** A button that puts something into a folder. With one folder it names it, and with none it is not there. */

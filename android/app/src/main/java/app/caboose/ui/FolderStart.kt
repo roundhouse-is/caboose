@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderSpan
 import app.caboose.folders.FolderStart
+import app.caboose.folders.FolderThing
 import app.caboose.mail.MailHub
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
@@ -28,8 +29,8 @@ import java.time.LocalDate
 /** The examples under the first step. */
 private val examples = listOf("My laptop repair", "Lisbon trip in May", "Flat deposit")
 
-/** Opens the guided start of a folder. */
-fun newFolder() { if (FolderDesk.start.value == null) FolderDesk.start.value = FolderStart() }
+/** Opens the guided start of a folder, with [bring] to go into it once it is made. */
+fun newFolder(bring: FolderThing? = null) { val s = FolderDesk.start.value; if (s == null) FolderDesk.start.value = FolderStart(bring = bring) else if (bring != null && s.line.isEmpty()) FolderDesk.start.value = s.copy(bring = bring) }
 
 /** The three steps of a new folder, over the screen while [FolderDesk.start] holds one. */
 @Composable
@@ -61,6 +62,7 @@ private fun NewFolder(s: FolderStart) {
                     1 -> {
                         Display("What is it about?", 28)
                         Text("One line is enough. Caboose names the folder and looks for what belongs to it.", style = T.body, color = C.text2)
+                        s.bring?.let { Text("It starts with \u201c${it.name}\u201d in it.", style = T.body, color = C.text) }
                         Field(s.about, "Like: my laptop repair", label = "What it is about") { v -> set { it.copy(about = v.replace("\n", " "), months = null) } }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             examples.forEach { e -> OutlineButton(e, spoken = "Take the example $e") { set { it.copy(about = e, months = null) } } }

@@ -83,4 +83,29 @@ class PapersTest {
         Regex("xref\\n([\\s\\S]*)trailer").find(more, out.size())!!.groupValues[1].lines().chunked(2).filter { it.size == 2 }.forEach { (n, at) -> assertTrue(more.startsWith(n.substringBefore(' ') + " 0 obj", at.take(10).toInt())) }
         assertEquals(FolderFile.PDF, FolderFiles.kind(tmp.newFile().apply { writeBytes(out.toByteArray()) }))
     }
+    @Test fun aDocumentGoesInAsItsWords() {
+        val md = FolderThing.document("Repair notes", app.caboose.documents.DocKind.MARKDOWN, "# Repair notes\n\n**Case** KL-4471902, the *screen* flickers.")
+        assertEquals("Repair notes", md.name); assertTrue(md.path.isEmpty()); assertTrue(md.text, "KL-4471902" in md.text && '*' !in md.text && '#' !in md.text)
+        val web = FolderThing.document("Opening hours", app.caboose.documents.DocKind.WEB, "<html><body><h1>Open</h1><p>Monday to Friday</p></body></html>")
+        assertTrue(web.text, "Monday to Friday" in web.text && '<' !in web.text)
+        assertEquals("Day,Hours\nMonday,9-17", FolderThing.document("Hours", app.caboose.documents.DocKind.CSV, "Day,Hours\nMonday,9-17\n").text)
+    }
+
+    @Test fun theSameWordsGoInOnce() {
+        val p = FolderPapers.added(1, FolderMail.DOC, "Repair notes", 5, "Case KL-4471902.\n\nThe screen flickers.").copy(id = 3)
+        assertTrue(FolderPapers.hasWords(listOf(p), "Case KL-4471902.\n\n\nThe screen flickers.  "))
+        assertFalse("other words", FolderPapers.hasWords(listOf(p), "Case KL-4471902."))
+        assertFalse("one that was taken out", FolderPapers.hasWords(listOf(p.copy(place = FolderMail.OUT)), p.text))
+    }
+
+    @Test fun aDocumentSaysItIsFromLibrary() {
+        val p = FolderPapers.added(1, FolderMail.DOC, "Repair notes", java.time.LocalDate.of(2026, 12, 14).atTime(10, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), "Case KL-4471902.")
+        assertTrue(app.caboose.ui.PaperWords.from(p), app.caboose.ui.PaperWords.from(p).startsWith("From your Library, put in on "))
+        assertNull("its words are what it is", app.caboose.ui.PaperWords.missing(p))
+    }
+
+    @Test fun aFolderOfPapersOnlyCountsNoMails() {
+        assertEquals("1 paper.", app.caboose.ui.ManyWords.facts(emptyList(), 1))
+        assertEquals("2 papers.", app.caboose.ui.ManyWords.facts(emptyList(), 2))
+    }
 }

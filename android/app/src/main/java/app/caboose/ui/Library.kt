@@ -120,6 +120,7 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, beside: MutableState<Li
     var chosen by rememberSaveable { mutableStateOf<List<String>?>(null) }
     LaunchedEffect(Unit) { Links.wanted.collect { if (it == app.caboose.surfaces.Place.Search) { q = ""; view = null; chosen = null; find.focusSoon(); Links.wanted.value = null } } }
     var asked by remember { mutableStateOf<Pair<List<LibraryEntry>, List<String>>?>(null) }
+    var filing by remember { mutableStateOf<LibraryEntry?>(null) }
     val titles = remember(convs) { convs.associate { it.id to it.title } }
     var stored by remember { mutableStateOf<List<MediaItem>?>(null) }
     LaunchedEffect(withFiles, files) { val l = withFiles ?: return@LaunchedEffect; stored = withContext(Dispatchers.IO) { mediaItems(l, files, File(ctx.filesDir, "media").path) { File(it).length() }.filter { it.size > 0 } } }
@@ -176,7 +177,8 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, beside: MutableState<Li
             val shown = l.filter { it.picture }.flatMap { documents.showing(it.media!!.path.substringAfterLast('/')) }.distinct().filter { n -> l.none { it.doc?.name == n } }
             if (shown.isEmpty()) remove(l) else asked = l to shown
         } },
-        choose = { e -> chosen = chosen.orEmpty().let { if (e.key in it) it - e.key else it + e.key } })
+        choose = { e -> chosen = chosen.orEmpty().let { if (e.key in it) it - e.key else it + e.key } },
+        folder = { filing = it })
     val current by rememberUpdatedState(entries.firstOrNull { it.key == view })
     if (beside != null) LaunchedEffect(view, entries) { if (view != null) beside.value = current?.let { LibraryOpen(it, act) { view = null; beside.value = null } } }
     BackHandler(chosen != null) { chosen = null }
@@ -189,7 +191,6 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, beside: MutableState<Li
     val choosing = chosen?.toSet()
     Box(Modifier.fillMaxSize().background(C.bg).then(if (squeezed) Modifier.statusBarsPadding() else Modifier).imePadding()) {
     Column(Modifier.fillMaxSize()) {
-        NewFolderHost()
         if (!squeezed && choosing == null) ScreenBar("Library") { IconBtn(Ic.Gear, "Settings") { onSettings("") } }
         if (choosing != null) Box(Modifier.statusBarsPadding()) { ChoosingBar(entries, choosing, act, { chosen = entries.map { it.key } }) { chosen = null } }
         else Column(Modifier.padding(horizontal = 16.dp, vertical = if (squeezed) 4.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -278,6 +279,7 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, beside: MutableState<Li
             text = { Text(LibraryWords.shown(l.count { it.picture }, shown), style = T.body, color = C.text) },
             confirmButton = { TextAction("Delete") { asked = null; remove(l) } }, dismissButton = { TextAction("Keep", C.text2) { asked = null } })
     }
+    filing?.let { e -> AddToFolderSheet(scope, { folderThing(ctx, e) }, { snack.showSnackbar(it) }) { filing = null } }
     if (beside == null) current?.let { e -> LibraryViewer(e, act) { view = null } }
 }
 

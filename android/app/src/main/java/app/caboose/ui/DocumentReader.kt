@@ -49,6 +49,7 @@ import app.caboose.documents.Csv
 import app.caboose.documents.DocKind
 import app.caboose.documents.DocPictures
 import app.caboose.documents.DocWeb
+import app.caboose.folders.FolderThing
 import app.caboose.page.LockedPage
 import app.caboose.page.PageEnd
 import app.caboose.page.PageSource
@@ -97,6 +98,8 @@ fun DocumentReader(vm: ChatVm, p: DocPage, beside: Boolean, canAsk: Boolean, onC
     val messages by vm.messages.collectAsStateWithLifecycle()
     var versions by rememberSaveable { mutableStateOf(false) }
     var out by rememberSaveable { mutableStateOf(false) }
+    var filing by remember { mutableStateOf(false) }; var said by remember(p.doc) { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(p.doc, p.at, p.version.takeIf { p.at }) { if (p.at) list.scrollToItem(0) }
     BackHandler { if (p.at) desk.show(null) else desk.close() }
     Column(Modifier.fillMaxSize().background(C.bg).then(if (beside) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars)).imePadding().pane("Document")) {
@@ -113,10 +116,11 @@ fun DocumentReader(vm: ChatVm, p: DocPage, beside: Boolean, canAsk: Boolean, onC
             }
             if (p.doc != null && !p.busy) IconBtn(Ic.Share, "Share or save") { out = true }
             p.doc?.let { id ->
-                MoreMenu(listOfNotNull(MsgAction("Versions") { versions = true }, if (beside) null else MsgAction("Show in chat") { vm.conv.value?.id?.let { vm.place.value = Place(it, doc = id) }; desk.close(); onChat() }, MsgAction("Delete") { desk.remove(id) }), C.text, "More for this document")
+                MoreMenu(listOfNotNull(MsgAction("Versions") { versions = true }, MsgAction("Add to a folder", note = "A copy goes into it") { filing = true }, if (beside) null else MsgAction("Show in chat") { vm.conv.value?.id?.let { vm.place.value = Place(it, doc = id) }; desk.close(); onChat() }, MsgAction("Delete") { desk.remove(id) }), C.text, "More for this document")
             }
         }
         BarLine()
+        if (said.isNotEmpty()) Text(said, style = T.small, color = C.text, modifier = Modifier.fillMaxWidth().background(C.surface2).padding(horizontal = 16.dp, vertical = 8.dp).then(Told))
         if (p.at) FlowRow(Modifier.fillMaxWidth().background(C.surface2).padding(start = 16.dp, end = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Version ${p.version}, not the newest", style = T.small, color = C.text, modifier = Modifier.align(Alignment.CenterVertically).padding(top = 6.dp))
             TextAction("Go back to it") { desk.back(p.doc!!, p.version) }
@@ -126,6 +130,7 @@ fun DocumentReader(vm: ChatVm, p: DocPage, beside: Boolean, canAsk: Boolean, onC
         if (line) AskForChange(vm, p, onChat)
     }
     if (out) DocumentExport(vm, p) { out = false }
+    if (filing) AddToFolderSheet(scope, { FolderThing.document(p.name, p.kind, p.text) }, { said = it }) { filing = false }
     if (versions && p.doc != null) VersionSheet(desk, p, messages) { versions = false }
 }
 
