@@ -1366,7 +1366,11 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
     val chat get() = convId
     /** The recorder is open only while listening, so every other phase is off. */
     val mic: Flow<Mic> = combine(phase, muted) { p, m -> micOf(p, m) }
-    val level: Flow<Float> get() = combine(recorder.level, speaker.level) { a, b -> maxOf(a, b) }
+    /** The level of a realtime session, whose microphone and player are its own. */
+    private val rtLevel = MutableStateFlow(0f)
+    val level: Flow<Float> get() = combine(recorder.level, speaker.level, rtLevel) { a, b, c -> maxOf(a, b, c) }
+    /** The realtime model this session talks to, empty while Live runs the loop. */
+    val realtimeModel = MutableStateFlow("")
     private var loop: Job? = null
     private var clock: Job? = null
     private var convId: String? = null
@@ -1382,12 +1386,12 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
         look.reset(); clock?.cancel()
         error.value = ""; heard.value = ""; said.value = ""; saying.value = ""; steps.value = emptyList(); folder.value = null; seconds.value = 0; wait.value = ""; waitTold = false; stepped = false; earStepped = false
         clock = viewModelScope.launch { while (true) { delay(SECOND_MS); seconds.value += 1 } }
-        loop = viewModelScope.launch(Dispatchers.Default) { runLoop() }
+        loop = viewModelScope.launch(Dispatchers.Default) { runLive() }
         into.value?.turn?.talk = loop
     }
 
     /** The next session is a new chat, unless [about] says otherwise. */
-    fun end() { loop?.cancel(); clock?.cancel(); look.cameraOff(); speaker.stop(); phase.value = LivePhase.Idle; gate.value?.decide?.complete(false); gate.value = null; convId = null; into.value = null; savedTurns = 0; ctx.stopService(android.content.Intent(ctx, app.caboose.LiveService::class.java)) }
+    fun end() { loop?.cancel(); clock?.cancel(); look.cameraOff(); speaker.stop(); phase.value = LivePhase.Idle; gate.value?.decide?.complete(false); gate.value = null; convId = null; pendingId = null; realtimeModel.value = ""; into.value = null; savedTurns = 0; ctx.stopService(android.content.Intent(ctx, app.caboose.LiveService::class.java)) }
     fun toggleMute() { muted.value = !muted.value }
     fun resolve(allow: Boolean, always: Boolean = false) {
         val g = gate.value
@@ -1405,6 +1409,32 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
     @Volatile private var stepped = false
     /** The same for what the server did not hear. */
     @Volatile private var earStepped = false
+
+    /** Realtime where the chat server has a model for it, else the loop, which also takes over when realtime ends by itself. */
+    private suspend fun runLive() {
+        val r = RtRoutes.pick(prefs.value)
+        if (r != null && !(look.state.value.camera && r.model.vision != true)) {
+            val here = into.value
+            val why = try { LiveRealtime(this, ctx, r, here?.db ?: saved, here?.agent ?: own, here?.turn?.temporary == true, rtLevel).run() }
+                catch (e: CancellationException) { throw e } catch (e: Exception) { error.value = e.told("The microphone is not available."); phase.value = LivePhase.Error; clock?.cancel(); return }
+            realtimeModel.value = ""; heard.value = ""; said.value = ""; saying.value = ""
+            wait.value = why.line
+            if (!Caps.of(prefs.value).let { it.stt && it.tts }) { error.value = if (why == RtSwitch.NoRoom) "This chat is too long for the live voice. Start a new chat." else "The live voice did not start. Try again later."; phase.value = LivePhase.Error; clock?.cancel(); return }
+        }
+        runLoop()
+    }
+
+    private var pendingId: String? = null
+    /** The chat of this session. Made the first time a [title] comes, with the prompt [sys] it was frozen with. Until then only its id is chosen. */
+    internal suspend fun chatId(title: String? = null, sys: String = ""): String {
+        convId?.let { return it }
+        val id = pendingId ?: UUID.randomUUID().toString().also { pendingId = it }
+        if (title == null) return id
+        val now = System.currentTimeMillis()
+        dao.upsert(Conversation(id, chatTitle(title.takeUnless { it.isBlank() || it == app.caboose.realtime.RtTalk.SPOKEN } ?: "Live"), now, now, sys = sys))
+        convId = id; pendingId = null; into.value?.began?.invoke(id)
+        return id
+    }
 
     private suspend fun runLoop() {
         if (WhoHears.now(prefs.value).firstOrNull() == Who.Phone) PhoneEar.hold(true)

@@ -139,14 +139,16 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
     // Kept while the screen closes, when the session has already let go of its chat.
     val where = remember { liveWhere(into != null, into?.turn?.temporary == true, into?.title.orEmpty()) }
     // Nobody hears yet, and this phone can after a download.
-    var earless by remember { mutableStateOf(WhoHears.now(vm.prefs.value).isEmpty() && PhoneEar.can == EarCan.Load) }
+    var earless by remember { mutableStateOf(WhoHears.now(vm.prefs.value).isEmpty() && PhoneEar.can == EarCan.Load && app.caboose.agent.RtRoutes.pick(vm.prefs.value) == null) }
     val firstTime = remember(earless) { val s = vm.prefs.value; val hears = WhoHears.now(s).firstOrNull(); val speaks = WhoSpeaks.now(s).firstOrNull()
         if (hears == Who.Phone && !s.phoneHearsTold || speaks == Who.Phone && !s.phoneSpeaksTold) WhoHears.live(hears, speaks) else "" }
     LaunchedEffect(heard) { if (firstTime.isNotEmpty() && heard.isNotBlank()) vm.prefs.update { it.copy(phoneSpeaksTold = true, phoneHearsTold = it.phoneHearsTold || WhoHears.now(it).firstOrNull() == Who.Phone) } }
     var denied by remember { mutableStateOf(false) }
     val view = androidx.compose.ui.platform.LocalView.current
     val still = reducedMotion()
-    val route = remember { Router.pick(Action.Live, vm.prefs.value, "").model }
+    val loopRoute = remember { Router.pick(Action.Live, vm.prefs.value, "").model }
+    val realtime by vm.realtimeModel.collectAsStateWithLifecycle()
+    val route = realtime.ifEmpty { loopRoute }
     var lastPhase by remember { mutableStateOf(LivePhase.Idle) }
     LaunchedEffect(phase, muted) {
         // Cues for turns the user can feel without looking. Muting stops them.

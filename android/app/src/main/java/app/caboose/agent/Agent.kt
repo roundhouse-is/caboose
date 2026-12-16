@@ -549,16 +549,26 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         val all = registry.all()
         val def = all.firstOrNull { it.label == step.name }
         if (def == null || !registry.enabled(def) || registry.perm(def) == "off") return step.copy(status = "failed", result = "Tool is not available.")
-        val given = runCatching { Json.parseToJsonElement(step.args.ifBlank { "{}" }).jsonObject }.getOrNull() ?: return step.copy(status = "failed", result = "Bad arguments.")
-        var args = runCatching { CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, given), attended = true) }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; return step.copy(status = "failed", result = "Error: ${it.message}") }
+        return once(def, step, chat, all, auto = false, voice = false, emit).first
+    }
+
+    /**
+     * One call of [def], asked first where that is set, then run. [auto]: auto mode may answer for the person, as in a turn. Returns the
+     * step as it ended and what the model is told. [voice]: the answer is spoken. A realtime session runs its calls here, see [app.caboose.realtime.RtSession].
+     */
+    suspend fun once(def: ToolDef, step: ToolStep, chat: String, all: List<ToolDef>, auto: Boolean, voice: Boolean, emit: suspend (AgentEvent) -> Unit): Pair<ToolStep, String> {
+        fun no(s: ToolStep) = s to (if (s.status == "denied") Answer.No.told else "Error: ${s.result}")
+        val given = runCatching { Json.parseToJsonElement(step.args.ifBlank { "{}" }).jsonObject }.getOrNull() ?: return no(step.copy(status = "failed", result = "Bad arguments."))
+        var args = runCatching { CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, given), attended = true) }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; return no(step.copy(status = "failed", result = "${it.message}")) }
         var decision = ""
         val doubt = CalendarAdd.mustAsk(def.name, args)
-        if (registry.perm(def) == "ask" || doubt) {
+        if (auto && registry.perm(def) == "ask" && !doubt && prefs.value.autoMode && !app.caboose.mail.MailHub.mustAsk(ctx, def.name, args)) decision = "auto"
+        else if (registry.perm(def) == "ask" || doubt) {
             val d = CompletableDeferred<Boolean>()
             val picks = if (doubt) CalendarAdd.picks(ctx, args) else null
             emit(if (picks != null) AgentEvent.Gate(step.copy(status = "waiting"), picks.state.value.summary, d, "", picks = picks) else AgentEvent.Gate(step.copy(status = "waiting"), summarize(def.label, args), d, def.name))
-            if (!d.await()) return step.copy(status = "denied", result = "You said no.", decision = "skipped")
-            if (picks != null) args = picks.settled() ?: return step.copy(status = "denied", result = Answer.CannotAsk.line, decision = "skipped")
+            if (!d.await()) return no(step.copy(status = "denied", result = "You said no.", decision = "skipped"))
+            if (picks != null) args = picks.settled() ?: return no(step.copy(status = "denied", result = Answer.CannotAsk.line, decision = "skipped"))
             decision = if (registry.perm(def) == "auto") "always" else "once"
         }
         PyOffer.again(chat)
@@ -566,16 +576,16 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         if (download) {
             val d = CompletableDeferred<Boolean>()
             emit(AgentEvent.Gate(step.copy(status = "waiting"), PyOffer.ASK, d, "", PyOffer.YES))
-            if (!d.await()) { PyOffer.refused(chat, Answer.No); return step.copy(status = "denied", result = "You said no.", decision = "skipped") }
+            if (!d.await()) { PyOffer.refused(chat, Answer.No); return no(step.copy(status = "denied", result = "You said no.", decision = "skipped")) }
             emit(AgentEvent.Working(PyOffer.NOTE))
         }
         val t0 = System.currentTimeMillis()
         return try {
             if (download) Builtins.python(ctx).install()
-            val r = def.run(args, registry.env(chat = chat, tools = all) { emit(it) })
-            step.copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, r).take(400), keep = StepText.mail(def.label, KeepRules.result(def.name, r)).take(400), decision = decision, ms = System.currentTimeMillis() - t0)
+            val r = def.run(args, registry.env(chat = chat, tools = all, voice = voice) { emit(it) })
+            step.copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, r).take(400), keep = StepText.mail(def.label, KeepRules.result(def.name, r)).take(400), decision = decision, ms = System.currentTimeMillis() - t0) to r
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
-        } catch (e: Exception) { step.copy(status = "failed", result = e.told("It did not work."), decision = decision) }
+        } catch (e: Exception) { no(step.copy(status = "failed", result = e.told("It did not work."), decision = decision)) }
     }
 
     private suspend fun summarize(label: String, a: JsonObject): String = when (label) {

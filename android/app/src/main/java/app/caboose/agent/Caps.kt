@@ -36,9 +36,11 @@ data class Caps(
     val skills: Boolean = true,
     /** The mail connection and its tools ride on a model that may call tools. */
     val email: Boolean = true,
+    /** The chat server lists a realtime model, which hears and speaks by itself, see [RtRoutes]. */
+    val realtime: Boolean = false,
 ) {
-    /** Live needs to hear and to speak. */
-    val live get() = stt && tts
+    /** Live needs to hear and to speak, or a model that does both. */
+    val live get() = stt && tts || realtime
 
     /** Whether the tool called [name] can work at all. */
     fun offers(name: String) = when (name) { "image_generate" -> image; ClipTool.NAME -> clips; ReadOut.NAME -> tts; in researchTools -> research; else -> true }
@@ -57,7 +59,7 @@ data class Caps(
             val voice = Jobs.use(s, ModelJob.Tts, lists) != null
             val hears = Jobs.use(s, ModelJob.Stt, lists) != null
             val jobs = Caps(image = Jobs.use(s, ModelJob.Images, lists) != null, stt = hears || ear != EarCan.No, serverHears = hears, earToLoad = !hears && ear == EarCan.Load,
-                tts = voice || phone, clips = voice, decision = Jobs.use(s, ModelJob.Decisions, lists) != null)
+                tts = voice || phone, clips = voice, decision = Jobs.use(s, ModelJob.Decisions, lists) != null, realtime = RtRoutes.pick(s, lists) != null)
             val list = lists[s.pick(ModelJob.Chat).server]
             val models = list?.models.orEmpty()
             val sees = Router.vision(s.chatModel, list)
