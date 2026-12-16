@@ -53,6 +53,9 @@ nonisolated final class StandIn: @unchecked Sendable {
     private var own: [String: @Sendable (Request) -> Reply] = [:]
     private var held: [String: [@Sendable () -> Void]] = [:]
     private var away = false
+    /// Takes over a connection that asks for a realtime session, see `RealtimeStandIn`.
+    var realtime: RealtimeStandIn? { get { lock.withLock { talks } } set { lock.withLock { talks = newValue } } }
+    private var talks: RealtimeStandIn?
     var url: String { "http://127.0.0.1:\(listener.port!.rawValue)" }
     var chats: [Request] { lock.withLock { kept.filter { $0.path == "/v1/chat/completions" } } }
     var requests: [Request] { lock.withLock { kept } }
@@ -69,6 +72,8 @@ nonisolated final class StandIn: @unchecked Sendable {
     }
     deinit { listener.cancel() }
     func add(_ reply: Reply...) { lock.withLock { replies += reply } }
+    /// Answers `/v1/models` with this list from now on.
+    func models(_ body: String) { lock.withLock { list = body } }
     /// Answers a path, without its query, in a way of the test's own.
     func on(_ path: String, _ answer: @escaping @Sendable (Request) -> Reply) { lock.withLock { own[path] = answer } }
 
@@ -93,6 +98,10 @@ nonisolated final class StandIn: @unchecked Sendable {
             guard body.count >= Int(headers["content-length"] ?? "0") ?? 0 else { if !end { read(c, all) }; return }
             let first = lines[0].split(separator: " ").map(String.init)
             let request = Request(method: first.first ?? "", path: first.dropFirst().first ?? "", headers: headers, body: String(decoding: body, as: UTF8.self), bytes: Data(body))
+            if request.path.hasPrefix("/v1/realtime"), headers["upgrade"]?.lowercased() == "websocket", let talks = realtime {
+                lock.withLock { kept.append(request) }
+                return talks.serve(c, request, queue)
+            }
             let go: @Sendable () -> Void = { [weak self] in guard let self else { return }; send(answer(request), c) }
             if lock.withLock({ held[request.path]?.append(go) != nil }) { Self.tell() } else { go() }
         }

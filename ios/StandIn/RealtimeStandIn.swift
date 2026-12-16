@@ -1,0 +1,153 @@
+import CryptoKit
+import Foundation
+import Network
+
+/// A realtime model for tests, behind `StandIn`: it speaks OpenAI's GA realtime events over a WebSocket of its own making on the
+/// connection the stand-in took. Each turn begins once it has heard enough sound, so the app's microphone, or the WAV files that stand in
+/// for it, drive it as a person would.
+nonisolated final class RealtimeStandIn: @unchecked Sendable {
+    struct Turn: Sendable {
+        var heard: String
+        /// A tool it calls before it answers, with its arguments.
+        var call: (name: String, arguments: String)?
+        var answer: String
+        /// How long the answer sounds.
+        var seconds = 3.0
+    }
+    /// A Roundhouse list with one model that states that it talks.
+    static let models = #"{"object":"list","data":[{"id":"auto","owned_by":"roundhouse-alias","modality":"text","context_length":131072,"supported_parameters":["max_tokens","tools"],"architecture":{"input_modalities":["text","image"]},"roundhouse":{"kind":"alias"}},{"id":"talk-2b","owned_by":"roundhouse","modality":"text","context_length":32768,"roundhouse":{"caps":{"tools":true,"audio_in":true,"audio_out":true,"realtime":true,"vision":false}}},{"id":"transcribe","owned_by":"roundhouse-alias","modality":"audio"},{"id":"tts","owned_by":"roundhouse-alias","modality":"speech"}]}"#
+    /// Sound it hears before a turn begins.
+    static let enough = 24_000 * 2 * 4 / 10
+
+    private let lock = NSLock()
+    private var turns: [Turn]
+    /// The error code it answers `session.update` with, to stand for a server that cannot open the session.
+    private let refuse: String?
+    private var seen: [String] = []
+    private var updates: [String] = []
+    private var heardBytes = 0, busy = false, waiting: Turn?, count = 0
+
+    init(_ turns: Turn..., refuse: String? = nil) { self.turns = turns; self.refuse = refuse }
+
+    /// The types of the events the app sent, in order, with each append once in a row.
+    var events: [String] { lock.withLock { seen } }
+    /// The `session.update` events, as they came.
+    var sessions: [String] { lock.withLock { updates } }
+
+    func serve(_ c: NWConnection, _ r: StandIn.Request, _ queue: DispatchQueue) {
+        let accept = Data(Insecure.SHA1.hash(data: Data(((r.headers["sec-websocket-key"] ?? "") + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").utf8))).base64EncodedString()
+        c.send(content: Data("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: \(accept)\r\n\r\n".utf8), completion: .contentProcessed { _ in })
+        send(c, #"{"type":"session.created","event_id":"e0","session":{"id":"s1","type":"realtime"}}"#)
+        read(c, Data())
+    }
+
+    // MARK: Frames
+
+    private func send(_ c: NWConnection, _ text: String, opcode: UInt8 = 1) {
+        let p = Data(text.utf8)
+        var f = Data([0x80 | opcode])
+        if p.count < 126 { f.append(UInt8(p.count)) } else if p.count < 65_536 { f.append(126); f.append(UInt8(p.count >> 8)); f.append(UInt8(p.count & 0xff)) }
+        else { f.append(127); for i in (0..<8).reversed() { f.append(UInt8((p.count >> (i * 8)) & 0xff)) } }
+        c.send(content: f + p, completion: .contentProcessed { _ in })
+    }
+    private func send(_ c: NWConnection, _ j: [String: Any]) {
+        send(c, String(decoding: try! JSONSerialization.data(withJSONObject: j), as: UTF8.self))
+    }
+
+    private func read(_ c: NWConnection, _ had: Data) {
+        c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { [weak self] data, _, end, error in
+            guard let self else { return }
+            var buf = had
+            if let data { buf.append(data) }
+            while let (opcode, payload, used) = Self.frame(buf) {
+                buf.removeFirst(used)
+                switch opcode {
+                case 1: take(c, payload)
+                case 8: send(c, "", opcode: 8); c.cancel(); return
+                case 9: send(c, String(decoding: payload, as: UTF8.self), opcode: 10)
+                default: break
+                }
+            }
+            if end || error != nil { c.cancel(); return }
+            read(c, buf)
+        }
+    }
+    /// One whole frame from the client, which masks it.
+    private static func frame(_ b: Data) -> (UInt8, Data, Int)? {
+        let d = [UInt8](b)
+        guard d.count >= 2 else { return nil }
+        var len = Int(d[1] & 0x7f), at = 2
+        if len == 126 { guard d.count >= 4 else { return nil }; len = Int(d[2]) << 8 | Int(d[3]); at = 4 }
+        else if len == 127 { guard d.count >= 10 else { return nil }; len = d[2..<10].reduce(0) { $0 << 8 | Int($1) }; at = 10 }
+        let masked = d[1] & 0x80 != 0, key = masked ? Array(d[at..<min(d.count, at + 4)]) : []
+        if masked { at += 4 }
+        guard d.count >= at + len else { return nil }
+        var p = Array(d[at..<(at + len)])
+        if masked { for i in p.indices { p[i] ^= key[i % 4] } }
+        return (d[0] & 0x0f, Data(p), at + len)
+    }
+
+    // MARK: Events
+
+    private func take(_ c: NWConnection, _ payload: Data) {
+        guard let e = try? JSONSerialization.jsonObject(with: payload) as? [String: Any], let type = e["type"] as? String else { return }
+        lock.withLock { if seen.last != type || type != "input_audio_buffer.append" { seen.append(type) } }
+        switch type {
+        case "session.update":
+            lock.withLock { updates.append(String(decoding: payload, as: UTF8.self)) }
+            if let refuse {
+                send(c, ["type": "error", "event_id": "e1", "error": ["type": "invalid_request_error", "code": refuse, "message": "this dispatcher cannot tunnel WebSocket sessions"]])
+                return
+            }
+            send(c, ["type": "session.updated", "event_id": "e1", "session": ["id": "s1", "type": "realtime"]])
+        case "input_audio_buffer.append":
+            let n = Data(base64Encoded: e["audio"] as? String ?? "")?.count ?? 0
+            let next: Turn? = lock.withLock {
+                heardBytes += n
+                guard !busy, heardBytes >= Self.enough, !turns.isEmpty else { return nil }
+                busy = true; heardBytes = 0
+                return turns.removeFirst()
+            }
+            if let next { begin(c, next) }
+        case "response.create":
+            if let t = lock.withLock({ let t = waiting; waiting = nil; return t }) { answer(c, t) }
+        default: break
+        }
+    }
+
+    private func id() -> String { lock.withLock { count += 1; return String(count) } }
+
+    private func begin(_ c: NWConnection, _ t: Turn) {
+        let user = "u" + id()
+        send(c, ["type": "input_audio_buffer.speech_started", "item_id": user, "audio_start_ms": 0])
+        send(c, ["type": "input_audio_buffer.speech_stopped", "item_id": user, "audio_end_ms": 900])
+        send(c, ["type": "input_audio_buffer.committed", "item_id": user])
+        send(c, ["type": "conversation.item.input_audio_transcription.completed", "item_id": user, "content_index": 0, "transcript": t.heard])
+        if let call = t.call {
+            let r = "r" + id()
+            send(c, ["type": "response.created", "response": ["id": r, "status": "in_progress"]])
+            send(c, ["type": "response.function_call_arguments.done", "response_id": r, "call_id": "c\(r)", "name": call.name, "arguments": call.arguments])
+            lock.withLock { waiting = t }
+            send(c, ["type": "response.done", "response": ["id": r, "status": "completed", "output": [["type": "function_call", "id": "f\(r)", "call_id": "c\(r)", "name": call.name, "arguments": call.arguments]]]])
+        } else {
+            answer(c, t)
+        }
+    }
+
+    private func answer(_ c: NWConnection, _ t: Turn) {
+        let r = "r" + id(), item = "i" + id()
+        send(c, ["type": "response.created", "response": ["id": r, "status": "in_progress"]])
+        send(c, ["type": "response.output_item.added", "response_id": r, "item": ["id": item, "type": "message", "role": "assistant"]])
+        // A quiet tone, so that the ring moves, in parts of 100 ms as a server sends them.
+        let rate = 24_000.0, parts = Int(t.seconds * 10)
+        for p in 0..<parts {
+            let samples = (0..<2_400).map { i in Int16(2_000 * sin(2 * .pi * 220 * Double(p * 2_400 + i) / rate)) }
+            send(c, ["type": "response.output_audio.delta", "response_id": r, "item_id": item, "delta": samples.withUnsafeBytes { Data($0) }.base64EncodedString()])
+        }
+        for w in t.answer.split(separator: " ", omittingEmptySubsequences: false).enumerated().map({ $0.offset == 0 ? String($0.element) : " " + $0.element }) {
+            send(c, ["type": "response.output_audio_transcript.delta", "response_id": r, "item_id": item, "delta": w])
+        }
+        send(c, ["type": "response.done", "response": ["id": r, "status": "completed", "output": [["type": "message", "id": item, "role": "assistant"]]]])
+        lock.withLock { busy = false }
+    }
+}
