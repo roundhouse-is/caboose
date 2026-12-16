@@ -51,7 +51,14 @@ sealed interface RtOut {
  * Both apps run the same cases, `realtime.json`. It never touches a socket, a microphone or a clock.
  */
 class RtTalk(private val c: RtConfig) {
-    private class Turn { var heard = ""; val said = StringBuilder(); val calls = mutableListOf<RtCall>(); var responded = false; var cut = false; var cutText = "" }
+    /**
+     * [words]: what the server wrote down of each input item of the turn, in the order it heard them. A person who speaks again while a
+     * call runs adds to the turn, so the words of both are kept.
+     */
+    private class Turn {
+        val words = LinkedHashMap<String, String>(); val said = StringBuilder(); val calls = mutableListOf<RtCall>(); var responded = false; var cut = false; var cutText = ""
+        val heard get() = words.values.map(String::trim).filter(String::isNotEmpty).joinToString(" ")
+    }
 
     private var updateSent = false
     var ready = false; private set
@@ -60,6 +67,8 @@ class RtTalk(private val c: RtConfig) {
     private var turn: Turn? = null
     /** A turn that was spoken over while its answer was still made: saved when that answer is done. */
     private var cutting: Turn? = null
+    /** Input items of saved turns: a transcript that comes for one later starts no turn. */
+    private val savedItems = HashSet<String>()
     private var cancelled: String? = null
     private var response: String? = null
     private var audioItem: String? = null
@@ -114,8 +123,13 @@ class RtTalk(private val c: RtConfig) {
                 out += RtOut.Ready; out += RtOut.NeedTail
             }
             "input_audio_buffer.speech_started" -> speechStarted(out)
-            "conversation.item.input_audio_transcription.delta" -> turn?.let { it.heard += e.str("delta") }
-            "conversation.item.input_audio_transcription.completed" -> (turn ?: Turn().also { turn = it }).heard = e.str("transcript").trim()
+            "input_audio_buffer.committed" -> (holder(e.str("item_id")) ?: turn ?: Turn().also { turn = it }).words.getOrPut(e.str("item_id")) { "" }
+            "conversation.item.input_audio_transcription.delta" -> e.str("item_id").takeIf { it !in savedItems }?.let { id ->
+                (holder(id) ?: turn)?.let { it.words[id] = it.words[id].orEmpty() + e.str("delta") }
+            }
+            "conversation.item.input_audio_transcription.completed" -> e.str("item_id").takeIf { it !in savedItems }?.let { id ->
+                (holder(id) ?: turn ?: Turn().also { turn = it }).words[id] = e.str("transcript").trim()
+            }
             "response.created" -> { response = rid.ifEmpty { "response" }; answerDone = false; (turn ?: Turn().also { turn = it }).responded = true }
             "response.output_item.added" -> if (e.obj("item")?.str("type") == "message") { audioItem = e.obj("item")?.str("id"); playedMs = 0; receivedBytes = 0 }
             "response.output_audio.delta", "response.audio.delta" -> {
@@ -127,6 +141,9 @@ class RtTalk(private val c: RtConfig) {
             "response.done" -> done(e.obj("response"), rid, out)
         }
     }
+
+    /** The open turn that holds input item [id]. */
+    private fun holder(id: String) = listOfNotNull(turn, cutting).firstOrNull { id in it.words }
 
     private fun speechStarted(out: MutableList<RtOut>) {
         val t = turn
@@ -181,6 +198,7 @@ class RtTalk(private val c: RtConfig) {
     /** Saves [turn] and starts a fresh one. [keepAudio]: the newer turn's sound is not touched. */
     private fun save(out: MutableList<RtOut>, keepAudio: Boolean = false) {
         val t = turn ?: return
+        savedItems += t.words.keys
         out += RtOut.Saved(RtTurn(t.heard.ifBlank { SPOKEN }, if (t.cut) t.cutText else t.said.toString().trim(), t.calls.toList(), t.cut))
         out += RtOut.NeedTail
         turn = null; answerDone = false; rounds = 0

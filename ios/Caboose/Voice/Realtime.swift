@@ -91,7 +91,16 @@ nonisolated struct RealtimeTalk {
         case send(JSON), ready, tail, play(Data), stop, calls([Call]), turn(Turn), failed(String)
     }
 
-    private struct Open { var user: String?, said = "", calls: [Call] = [], responded = false, cut = false }
+    /// [items]: the input items of the turn in the order they were heard, [words] what the server wrote down of each. A person who
+    /// speaks again while a call runs adds to the turn, so the words of both are kept.
+    private struct Open {
+        var items: [String] = [], words: [String: String] = [:], said = "", calls: [Call] = [], responded = false, cut = false
+        var user: String? {
+            let all = items.compactMap { words[$0]?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            return all.isEmpty ? nil : all.joined(separator: " ")
+        }
+        mutating func heard(_ id: String, _ text: String) { if !items.contains(id) { items.append(id) }; words[id] = text }
+    }
 
     let config: Config
     private(set) var ready = false
@@ -102,6 +111,8 @@ nonisolated struct RealtimeTalk {
     private(set) var asking = false
     private var updating = false, active: String?, cancelled: Set<String> = []
     private var turn: Open?, cutting: Open?
+    /// Input items of saved turns: a transcript that comes for one later starts no turn.
+    private var savedItems: Set<String> = []
     private var audioItem: String?, received = 0, played = 0, playedAll = false, answerDone = false, rounds = 0
 
     init(_ config: Config) { self.config = config }
@@ -164,14 +175,28 @@ nonisolated struct RealtimeTalk {
             if let out = cut() { turn = Open(); return out }
             if turn == nil || turn?.responded == true && !asking { turn = Open(); resetAnswer() }
             return []
+        case "input_audio_buffer.committed":
+            let id = e["item_id"]?.text ?? ""
+            if cutting?.items.contains(id) == true || turn?.items.contains(id) == true { return [] }
+            if turn == nil { turn = Open() }
+            turn?.items.append(id)
+            return []
         case "conversation.item.input_audio_transcription.delta":
-            heard += e["delta"]?.text ?? ""
+            let id = e["item_id"]?.text ?? ""
+            guard !savedItems.contains(id) else { return [] }
+            let delta = e["delta"]?.text ?? ""
+            heard += delta
+            if var c = cutting, c.items.contains(id) { c.heard(id, (c.words[id] ?? "") + delta); cutting = c }
+            else if var t = turn { t.heard(id, (t.words[id] ?? "") + delta); turn = t }
             return []
         case "conversation.item.input_audio_transcription.completed":
+            let id = e["item_id"]?.text ?? ""
+            guard !savedItems.contains(id) else { return [] }
             let words = (e["transcript"]?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            heard = words
+            if cutting?.items.contains(id) == true { cutting?.heard(id, words); return [] }
             if turn == nil { turn = Open() }
-            if !words.isEmpty { turn?.user = words }
+            turn?.heard(id, words)
+            heard = turn?.user ?? words
             return []
         case "response.created":
             if turn == nil { turn = Open(); resetAnswer() }
@@ -192,7 +217,11 @@ nonisolated struct RealtimeTalk {
             return []
         case "response.done":
             let r = e["response"], id = r?["id"]?.text ?? ""
-            if cancelled.remove(id) != nil { return cutting.map { c in cutting = nil; return saved(c) } ?? [] }
+            if cancelled.remove(id) != nil {
+                guard let c = cutting else { return [] }
+                cutting = nil
+                return saved(c)
+            }
             if active == id || active == "" { active = nil }
             let calls = (r?["output"]?.items ?? []).filter { $0["type"]?.text == "function_call" }.map {
                 Call(id: $0["call_id"]?.text ?? "", name: $0["name"]?.text ?? "", arguments: $0["arguments"]?.text ?? "{}", output: nil)
@@ -242,7 +271,8 @@ nonisolated struct RealtimeTalk {
         return saved(t)
     }
     private mutating func resetAnswer() { audioItem = nil; received = 0; played = 0; playedAll = false; answerDone = false; rounds = 0; asking = false }
-    private func saved(_ t: Open) -> [Effect] {
-        [.turn(Turn(user: t.user ?? Realtime.spoken, assistant: t.said.trimmingCharacters(in: .whitespacesAndNewlines), calls: t.calls, cut: t.cut)), .tail]
+    private mutating func saved(_ t: Open) -> [Effect] {
+        savedItems.formUnion(t.items)
+        return [.turn(Turn(user: t.user ?? Realtime.spoken, assistant: t.said.trimmingCharacters(in: .whitespacesAndNewlines), calls: t.calls, cut: t.cut)), .tail]
     }
 }

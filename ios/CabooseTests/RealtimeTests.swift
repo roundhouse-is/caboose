@@ -45,7 +45,7 @@ struct RealtimeTests {
     }
 
     @Test func everyTalkSendsAndSavesAsWritten() throws {
-        #expect(each("talks").count == 17)
+        #expect(each("talks").count == 19)
         for c in each("talks") {
             let name = c["name"]?.text ?? ""
             var talk = RealtimeTalk(Self.config(try #require(c["config"])))
