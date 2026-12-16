@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
@@ -11,6 +13,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.folders.*
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -21,7 +25,8 @@ import java.time.ZoneId
 /**
  * An invented claim of three mails. The person said which number is the complaint and which the case, took out a name and did the step,
  * and the two later mails name the same numbers under other labels, one doubtful, and ask for the step again. Each number shows once, as the
- * person named it, and their turn stays done. With `shots` as an instrumentation argument, each screen is also kept as a picture.
+ * person named it, their turn stays done, and the step asked again strikes nothing. Both numbers stand on top, where a long press or the
+ * screen reader puts them right. With `shots` as an instrumentation argument, each screen is also kept as a picture.
  */
 class FolderCorrectionsUiTest {
     @get:Rule val page = createComposeRule()
@@ -43,7 +48,7 @@ class FolderCorrectionsUiTest {
         fun mail(uid: Long, days: Long, text: String) = FolderMail(folderId = id, account = "1", box = "INBOX", uid = uid, sender = v, senderName = "Velo Works", subject = if (uid == 1L) subject else "Re: $subject", at = at(days), text = text,
             place = FolderMail.IN, readAt = at(days, 10), filesAt = now)
         dao.insertMails(listOf(
-            mail(1, -6, "We registered your complaint C-30117.\nYour case number is 77810452.\nIt is linked to order O-5521 and booking B-2204.\nVelo Works, claims desk\nPlease back up the bike computer before you bring it."),
+            mail(1, -6, "We registered your complaint C-30117.\nYour case number is 77810452.\nVelo Works, claims desk\nPlease back up the bike computer before you bring it."),
             mail(2, -4, "Thank you, we have the bike.\nYour case 77810452 is with our workshop.\nPlease back up the bike computer before you bring it."),
             mail(3, -2, "Your complaint C-30117 is accepted.\nVelo Works, claims desk\nThe new frame comes on ${FolderState.on(today.plusDays(5)).substringAfter(' ')}.")))
         val (one, two, three) = dao.mailsOnce(id).sortedBy { it.at }
@@ -52,9 +57,6 @@ class FolderCorrectionsUiTest {
         val l = listOf(
             number(1, one, "C-30117", "other", "Complaint ID", "We registered your complaint C-30117.").copy(fix = FolderEntry.MINE, fixedAt = fixed, was = "C-30117"),
             number(2, one, "77810452", "case", "Case number", "Your case number is 77810452.").copy(fix = FolderEntry.MINE, fixedAt = fixed, was = "77810452"),
-            // An order and a booking, so that the complaint ID is in the list, where its menu is.
-            number(12, one, "O-5521", "order", "Order number", "It is linked to order O-5521 and booking B-2204."),
-            number(13, one, "B-2204", "booking", "Booking", "It is linked to order O-5521 and booking B-2204."),
             FolderEntry(id = 3, folderId = id, kind = "person", words = "The bike shop", value = "Velo Works", quote = "Velo Works, claims desk", sourceId = one.id, at = one.at, fix = FolderEntry.GONE, fixedAt = fixed),
             step(4, one),
             FolderEntry(id = 5, folderId = id, kind = "event", label = FolderEntry.DONE, words = FolderState.did("Back up the bike computer"), quote = "Done", source = FolderEntry.SAID, sourceId = -fixed, at = fixed, fix = FolderEntry.MINE, fixedAt = fixed),
@@ -86,18 +88,34 @@ class FolderCorrectionsUiTest {
     private fun tour(theme: String, scale: Float, tag: String) {
         show(theme, scale)
         page.onNodeWithText("You did your part. Wait for Velo Works").assertExists()
+        // The step asked again in the same words is news, without a struck line of itself.
+        page.onAllNodesWithContentDescription("Before: Back up the bike computer", useUnmergedTree = true).assertCountEquals(0)
         shot("corr-$tag-1-top")
-        page.onNodeWithText("NUMBERS AND PEOPLE").performScrollTo()
-        // The case number stands on top, the complaint ID in the list.
-        page.onAllNodesWithText("C-30117").assertCountEquals(1); page.onAllNodesWithText("Case number 77810452").assertCountEquals(1)
+        page.onAllNodesWithText("Back up the bike computer").onFirst().performScrollTo(); shot("corr-$tag-1-news")
+        // Both numbers stand on top, as the person named them, and nowhere else.
+        page.onAllNodesWithText("Complaint ID C-30117").assertCountEquals(1); page.onAllNodesWithText("Case number 77810452").assertCountEquals(1)
+        page.onAllNodesWithText("NUMBERS AND PEOPLE").assertCountEquals(0)
         page.onAllNodesWithText("Customer account").assertCountEquals(0)
         page.onAllNodesWithText("Velo Works").assertCountEquals(0)
         page.onAllNodesWithText("Compare").assertCountEquals(0); page.onAllNodesWithText("New. Check it").assertCountEquals(0)
-        page.onNodeWithText("Complaint ID").performScrollTo(); shot("corr-$tag-2-numbers")
-        page.onNodeWithContentDescription("More for Complaint ID C-30117").performClick()
-        page.onNodeWithText("Not right").performClick()
-        page.onNodeWithContentDescription("Name").assertExists(); page.onAllNodesWithText("Complaint ID").onFirst().assertExists()
-        shot("corr-$tag-3-name")
+        // A chip copies with a tap and is put right with a long press, which the screen reader offers as an action of its own.
+        val chip = page.onNodeWithText("Complaint ID C-30117")
+        chip.assert(SemanticsMatcher("correct it") { it.config.getOrNull(SemanticsActions.OnLongClick)?.label == "correct it" })
+        chip.performSemanticsAction(SemanticsActions.OnLongClick)
+        page.onNodeWithText("What is right?", ignoreCase = true).assertExists(); page.onNodeWithContentDescription("Name").assertExists()
+        shot("corr-$tag-2-name")
+        page.onNodeWithContentDescription("Number").performTextReplacement("C-30118")
+        page.onNodeWithText("Save").performClick()
+        page.waitUntil(5_000) { page.onAllNodesWithText("Complaint ID C-30118").fetchSemanticsNodes().isNotEmpty() }
+        // The old number is only in the words of the mails.
+        page.onAllNodesWithText("Complaint ID C-30117").assertCountEquals(0); page.onAllNodesWithText("C-30117").assertCountEquals(0)
+        val held = runBlocking { FolderState(dao.mailsOnce(id), dao.entriesOnce(id)) }
+        assertEquals("the stored correction", listOf("C-30118" to "Complaint ID", "77810452" to "Case number"), held.numbers.map { it.value to FolderWords.label(it) })
+        assertTrue(held.numbers.all { it.mine })
+        shot("corr-$tag-3-fixed")
+        page.onNodeWithText("Case number 77810452").performScrollTo().performTouchInput { longClick() }
+        page.onNodeWithText("What is right?", ignoreCase = true).assertExists(); page.onNodeWithContentDescription("Number").assert(hasText("77810452"))
+        shot("corr-$tag-4-case")
     }
 
     @Test fun lightNormal() = tour("light", 1f, "light")

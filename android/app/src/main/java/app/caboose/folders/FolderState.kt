@@ -187,6 +187,15 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
 
         /** True when [done] is the word of the card of a letter that its step [e] is done. The words are those that the letter gave, also after the person wrote others. */
         fun same(e: FolderEntry, done: FolderEntry) = e.source == FolderEntry.LETTER && e.sourceId == done.sourceId && e.quote == done.quote && done.words == did(if (e.mine) e.was.ifEmpty { e.words } else e.words)
+        /**
+         * The step of an earlier mail that each new step of [found] would take the place of, paired with it, when their words differ. A mail
+         * with two steps of one side asks for two things, and what the person wrote or said stays theirs.
+         */
+        fun again(found: List<FolderEntry>, known: List<FolderEntry>): List<Pair<FolderEntry, FolderEntry>> =
+            found.filter { it.kind == "step" }.groupBy { it.sourceId to it.who }.values.mapNotNull { it.singleOrNull() }.mapNotNull { e ->
+                known.filter { it.kind == "step" && it.current && it.who == e.who && it.at < e.at && it.fix.isEmpty() && !it.said }.maxWithOrNull(compareBy({ it.at }, { it.id }))
+                    ?.takeIf { plain(it.words) != plain(e.words) }?.let { e to it }
+            }
         /** The last step of a chain can be about something else. */
         private fun alike(a: FolderEntry, b: FolderEntry) = plain(a.words) == plain(b.words) || a.due.isNotEmpty() && a.due == b.due && a.label == b.label
         fun did(words: String) = "Done: $words"

@@ -44,13 +44,14 @@ import Testing
     }
 
     final class Thread {
-        let store: Store, folder: Folder, box: FolderTests.Box, model: FolderTests.Model
+        let store: Store, folder: Folder, box: FolderTests.Box, model: FolderTests.Model, letters: [Letter]
         var time: Date
         private(set) var work: FolderWork!
-        init(_ t: FolderCorrectionsTests) throws {
+        init(_ t: FolderCorrectionsTests, _ letters: [Letter]? = nil, same: @escaping (String, String) async -> Bool? = { _, _ in nil }) throws {
             store = try Store.temporary(); time = t.date("2026-11-30T12:00:00+01:00")
             folder = Folder(name: "Frame claim", at: time); folder.state = .kept; store.context.insert(folder)
-            let box = FolderTests.Box([], own: t.own), zone = t.zone, thread = t.thread
+            let box = FolderTests.Box([], own: t.own), zone = t.zone, thread = letters ?? t.thread
+            self.letters = thread
             self.box = box
             model = FolderTests.Model([]) { system, user in
                 guard system.hasPrefix("You read mails") else { return "" }
@@ -63,12 +64,13 @@ import Testing
             b.id = 1
             let model = model
             work = FolderWork(store: store, mail: MailDesk(boxes: { [b] }, works: { _ in true }, found: FoundAddresses(), open: { _ in box }), model: { FolderModel(room: 8_000) { model.ask($0, $1) } }, now: { [unowned self] in time }, zone: zone, language: "English")
+            work.same = same
         }
     }
 
     func came(_ t: Thread, _ n: Int, at: String) async throws {
         t.time = date(at)
-        let l = thread[n - 1], m = mail(l)
+        let l = t.letters[n - 1], m = mail(l)
         t.box.items.append(m)
         var r = FolderMail(id: t.folder.numbered(), box: 1, uid: l.uid, messageId: m.id, refs: [], sender: shop, name: "Velo Works", subject: l.subject, at: date(l.at), text: l.text)
         r.place = .inside; r.fits = .yes; r.found = t.time
@@ -142,5 +144,75 @@ import Testing
         #expect(try step("Please bring the receipt.").isEmpty, "not in the mail")
         #expect(try step("We will call you about the frame.", "2026-12-09").map(\.doubt) == [.compare], "there, with a day it does not name")
         #expect(try step("We will call you about the frame.").map(\.doubt) == [nil], "there")
+    }
+
+    /// The thread, with the step of the second mail in other words.
+    var reworded: [Letter] {
+        thread.enumerated().map { i, l in
+            i != 1 ? l : Letter(uid: l.uid, at: l.at, subject: l.subject, text: l.text, files: l.files, answer: l.answer.map {
+                $0["words"]?.text == "Back up the bike computer" ? Self.e("todo", $0["quote"]?.text ?? "", "Save the data of your bike computer first", who: "owner") : $0
+            })
+        }
+    }
+    func step(_ words: String, _ due: String = "", at: Int = 1) -> FolderEntry {
+        FolderEntry(kind: .step, words: words, yours: true, due: due, quote: "", mail: at, at: Date(timeIntervalSince1970: Double(at)))
+    }
+    func steps(_ t: Thread) -> [FolderEntry] { state(t).timeline.filter { $0.kind == .step }.sorted { $0.at < $1.at } }
+
+    @Test func aStepAskedAgainInTheSameWordsStrikesNothing() async throws {
+        let t = try Thread(self)
+        try await came(t, 1, at: "2026-11-30T12:00:00+01:00"); try await came(t, 2, at: "2026-12-02T12:00:00+01:00")
+        let s = state(t), l = steps(t)
+        try #require(l.count == 2)
+        #expect(s.before(l[1])?.id == l[0].id, "the second takes the place of the first")
+        #expect(FolderWords.struck(s.before(l[1]), l[1]) == nil, "no struck line that is its own title")
+        #expect(FolderWords.now(s.changed(l[0]), l[0]) == nil, "no Now: line that is its own title")
+    }
+
+    @Test func aStruckLineSaysOnlyWhatIsNew() {
+        let now = step("Back up the bike computer", "2026-12-09", at: 2)
+        #expect(FolderWords.struck(step("  back up the Bike-Computer. ", "2026-12-09"), now) == nil, "case, spaces and marks")
+        #expect(FolderWords.struck(step("Bring the receipt"), now) == "Bring the receipt", "other words")
+        #expect(FolderWords.struck(step("Back up the bike computer", "2026-12-07"), now) == "By Monday 7 December 2026", "the same words with another last day")
+        #expect(FolderWords.struck(step("Back up the bike computer"), now) == nil, "the same words, no day before")
+        #expect(FolderWords.now(now, step("Back up the bike computer", "2026-12-07")) == "By Wednesday 9 December 2026", "Now: the new last day")
+        let frame = FolderEntry(kind: .deadline, words: "New frame", value: "2026-12-11", quote: "", mail: 2, at: Date(timeIntervalSince1970: 2))
+        var other = frame; other.value = "2026-12-10"
+        #expect(FolderWords.struck(other, frame) == "Thursday 10 December 2026", "a day")
+        let paid = FolderEntry(kind: .money, words: "Repair", value: "89.00 EUR", quote: "", mail: 2, at: Date(timeIntervalSince1970: 2))
+        var same = paid; same.value = "89,00 EUR"
+        #expect(FolderWords.struck(same, paid) == nil, "an amount that reads the same")
+        #expect(FolderWords.struck(nil, frame) == nil)
+    }
+
+    @Test func theDecisionModelSaysWhenAStepIsTheSameInOtherWords() async throws {
+        final class Asked { var l: [[String]] = [] }
+        let asked = Asked()
+        let t = try Thread(self, reworded) { a, b in asked.l.append([a, b]); return true }
+        try await came(t, 1, at: "2026-11-30T12:00:00+01:00"); try await came(t, 2, at: "2026-12-02T12:00:00+01:00")
+        #expect(asked.l == [["Back up the bike computer", "Save the data of your bike computer first"]], "asked once, for the two steps")
+        let new = try #require(steps(t).last)
+        #expect(new.words == "Back up the bike computer", "the words the page showed")
+        #expect(FolderWords.struck(state(t).before(new), new) == nil)
+        for said in [false, nil] as [Bool?] {
+            let t = try Thread(self, reworded) { _, _ in said }
+            try await came(t, 1, at: "2026-11-30T12:00:00+01:00"); try await came(t, 2, at: "2026-12-02T12:00:00+01:00")
+            let new = try #require(steps(t).last)
+            #expect(new.words == "Save the data of your bike computer first", "\(String(describing: said)): its own words")
+            #expect(FolderWords.struck(state(t).before(new), new) == "Back up the bike computer", "\(String(describing: said)): struck")
+        }
+    }
+
+    @Test func onlyTheStepThatANewOneWouldReplaceIsAskedAbout() {
+        var old = step("Back up the bike computer"); old.id = 1
+        #expect(FolderState.again([step("Save the data first", at: 2)], [old]).count == 1)
+        #expect(FolderState.again([step("back up the bike computer!", at: 2)], [old]).isEmpty, "the same words need no model")
+        #expect(FolderState.again([step("Save the data first", at: 2), step("Bring the receipt", at: 2)], [old]).isEmpty, "two steps of one side in a mail")
+        var theirs = step("Save the data first", at: 2); theirs.yours = false
+        #expect(FolderState.again([theirs], [old]).isEmpty, "theirs and yours")
+        var mine = old; mine.fix = .mine
+        #expect(FolderState.again([step("Save the data first", at: 2)], [mine]).isEmpty, "what the person wrote")
+        var replaced = old; replaced.replaced = 7
+        #expect(FolderState.again([step("Save the data first", at: 2)], [replaced]).isEmpty, "one that is replaced")
     }
 }

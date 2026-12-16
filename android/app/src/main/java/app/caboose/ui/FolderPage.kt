@@ -126,7 +126,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
             val trip = state.trip
             val inside = remember(state) { Conversations.of(state.inside) }
             val groups = remember(state, files) { FolderPapers.groups(state.papers, files) }
-            if (trip == null) Summary(if (entries.isNotEmpty()) f.said.trim().ifBlank { state.own() } else null, state.numbers, inside, groups.size, now?.running == true)
+            if (trip == null) Summary(if (entries.isNotEmpty()) f.said.trim().ifBlank { state.own() } else null, state.numbers, inside, groups.size, now?.running == true, if (closed) null else { e -> fixing = e.id })
             if (trip == null) OutlineButton("Ask about this") { onAsk(f) }
             // What came from a letter has no mail, so a tap shows its sentence where it can be put right.
             val show = { e: FolderEntry -> if (e.source != FolderEntry.LETTER) open = e.sourceId to e.quote else if (!closed) fixing = e.id }
@@ -248,10 +248,10 @@ private fun TimelineRow(state: FolderState, e: FolderEntry, does: RowActs, befor
             Text(FolderWords.came(e, does.paper(e)), style = T.small, color = C.text2)
             Text(e.words, style = T.bold, color = if (changed != null) C.text2 else C.text)
             val value = FolderWords.value(e)
-            val over = changed != null && e.kind != "step"; val ink = if (changed != null) C.text2 else C.text
+            val now = FolderWords.now(changed, e); val over = now != null && e.kind != "step"; val ink = if (changed != null) C.text2 else C.text
             if (value.isNotEmpty()) Text(value, style = T.body, color = ink, textDecoration = if (over) TextDecoration.LineThrough else null, modifier = if (over) Modifier.semantics { contentDescription = "No longer: $value" } else Modifier)
-            if (changed != null) Text("Now: ${if (over) FolderWords.value(changed) else changed.words}", style = T.small, color = C.text2)
-            if (old != null) (if (e.kind == "step") old.words else FolderWords.value(old)).let { Text(it, style = T.small, color = C.text2, textDecoration = TextDecoration.LineThrough, modifier = Modifier.semantics { contentDescription = "Before: $it" }) }
+            now?.let { Text("Now: $it", style = T.small, color = C.text2) }
+            FolderWords.struck(old, e)?.let { Text(it, style = T.small, color = C.text2, textDecoration = TextDecoration.LineThrough, modifier = Modifier.semantics { contentDescription = "Before: $it" }) }
             Doubt(state, e, does)
         }
     }

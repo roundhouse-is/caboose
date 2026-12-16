@@ -46,11 +46,11 @@ It opens after **Keep this folder**, and later from the card in the chat. On And
 
 | Part | What it is |
 |---|---|
-| **Where it stands** | Where the matter stands in one or two sentences, up to two numbers such as the case number, a tap copies one, and when the last mail came and how many there are. The sentences know what day it is: a day that has passed is never told as one to come, and they are written again when one passes |
+| **Where it stands** | Where the matter stands in one or two sentences, up to two numbers such as the case number, a tap copies one and a long press puts it right, and when the last mail came and how many there are. The sentences know what day it is: a day that has passed is never told as one to come, and they are written again when one passes |
 | **Your turn** or **Their turn** | The next step, and by when. A day they promised that had passed before you answered or did your part was for an earlier step, so it is not shown as their day |
 | **You decide** | A mail speaks against something you wrote or took out. See [When something is not right](#when-something-is-not-right) |
 | **No news since** | Nothing came in the time there is for an answer. See [A mail that asks for news](#a-mail-that-asks-for-news) |
-| **Since you last looked** | What new mails brought, with what it replaced struck through. Each row says where it came from and when, as in "Mail of 16 December"; the day it is about stands below. A step struck through is the same step told before, not another one |
+| **Since you last looked** | What new mails brought, with what it replaced struck through. Each row says where it came from and when, as in "Mail of 16 December"; the day it is about stands below. A step struck through is the same step told before, in other words. Told in the same words, nothing is struck through |
 | **Mail checked** | When all your mailboxes were last searched for this folder. **Look now** does it at once |
 | **Numbers and people** | Phone numbers, names and the numbers that are not in **Where it stands** already. Tap one to copy it, or to call |
 | **Timeline** | What happened, the newest first. Tap an entry to see its mail at that sentence. Something that changed shows what holds now |
@@ -193,7 +193,7 @@ When no answer came, your server writes a short mail from what is in the folder,
 
 ## When something is not right
 
-Open the menu beside an entry and tap **Not right**. Write what is right and tap **Save**, or tap **Take it out**. **Undo** is there for a few seconds after something was taken out.
+Open the menu beside an entry and tap **Not right**. A number in **Where it stands** has no menu: touch and hold it instead, or use the action **Correct it** (Android) or **Not right** (iPhone) of the screen reader. Write what is right and tap **Save**, or tap **Take it out**. **Undo** is there for a few seconds after something was taken out.
 
 Your word stands, whatever a later mail says. A number you took out does not come back, and one you corrected stays as you wrote it, also when later mails call it something else. A number of the kind **Other** has a **Name** you can write, such as "Complaint ID". A step you marked **Done** stays done when a later mail asks for it again in the same words. When a later mail names another day, or says again what you took out, the folder asks under **You decide**: **Keep mine** or **Take theirs**.
 

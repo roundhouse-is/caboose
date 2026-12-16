@@ -24,6 +24,16 @@ enum FolderWords {
     static let kinds = [("case", "Case number"), ("order", "Order number"), ("booking", "Booking number"), ("serial", "Serial number"), ("tracking", "Parcel number"), ("phone", "Phone"), ("account", "Account"), ("address", "Address")]
     /// The day, amount or last day of an entry.
     static func value(_ e: FolderEntry) -> String { e.kind == .step ? FolderCheck.date(e.due).map { "By \($0.full)" } ?? "" : FolderState.shown(e) }
+    /// The struck line under `e` for the entry `old` that it took the place of, or nil when that would only say again what `e` says.
+    static func struck(_ old: FolderEntry?, _ e: FolderEntry) -> String? { old.flatMap { new($0, e) } }
+    /// The "Now:" line under `e` for the entry `now` that took its place, or nil when that would only say again what `e` says.
+    static func now(_ now: FolderEntry?, _ e: FolderEntry) -> String? { now.flatMap { new($0, e) } }
+    /// What `x` says that `e` does not: the words of another step, else the day or amount.
+    private static func new(_ x: FolderEntry, _ e: FolderEntry) -> String? {
+        let s = x.kind == .step && !alike(x.words, e.words) ? x.words : value(x)
+        return s.isBlank || alike(s, e.words) || alike(s, value(e)) ? nil : s
+    }
+    private static func alike(_ a: String, _ b: String) -> Bool { a.filter { $0.isLetter || $0.isNumber }.lowercased() == b.filter { $0.isLetter || $0.isNumber }.lowercased() }
     /// An entry in one line, as in: Repair ready: Monday 11 January 2027.
     static func line(_ e: FolderEntry) -> String {
         let v = value(e)

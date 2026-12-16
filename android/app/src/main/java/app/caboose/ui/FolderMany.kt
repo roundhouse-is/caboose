@@ -78,7 +78,7 @@ internal object ManyWords {
 
 /** The panel on top: where it stands, the numbers to quote, and the facts that the rows give. Nothing in it is written for it. */
 @Composable
-internal fun Summary(said: String?, numbers: List<FolderEntry>, threads: List<Thread>, papers: Int, reading: Boolean) = Part("Where it stands") {
+internal fun Summary(said: String?, numbers: List<FolderEntry>, threads: List<Thread>, papers: Int, reading: Boolean, fix: ((FolderEntry) -> Unit)?) = Part("Where it stands") {
     val ctx = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!said.isNullOrBlank()) Text(said, style = T.body.copy(fontSize = 19.sp, lineHeight = 26.sp), color = C.text)
@@ -89,7 +89,9 @@ internal fun Summary(said: String?, numbers: List<FolderEntry>, threads: List<Th
                 // A chip that needs two lines, at a large text size, is a block: a pill would cut its words at the ends.
                 var lines by remember(e.id) { mutableIntStateOf(1) }
                 val shape = if (lines > 1) RoundedCornerShape(10.dp) else PillShape
-                Box(Modifier.heightIn(min = 48.dp).clip(shape).border(2.dp, C.edge, shape).focusRing(shape).clickable(onClickLabel = "copy", role = Role.Button) { copyText(ctx, e.value) }.padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.heightIn(min = 48.dp).clip(shape).border(2.dp, C.edge, shape).focusRing(shape)
+                    // A number on top is in no list, so its chip is where it is put right, as the menu of a row does.
+                    .combinedClickable(onClickLabel = "copy", role = Role.Button, onLongClickLabel = if (fix != null) "correct it" else null, onLongClick = fix?.let { { it(e) } }) { copyText(ctx, e.value) }.padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
                     Text(buildAnnotatedString { append("$label "); pushStyle(SpanStyle(fontWeight = FontWeight.Bold)); append(e.value); pop() }, style = T.body, color = C.text, onTextLayout = { lines = it.lineCount })
                 }
             }

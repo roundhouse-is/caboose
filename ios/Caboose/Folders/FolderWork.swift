@@ -14,6 +14,8 @@ struct FolderWork {
     var now: () -> Date = { .now }
     var zone = TimeZone.current
     var language = Locale.spoken
+    /// Whether two words for a step ask for the same thing, by the decision model. Nil when it has no answer.
+    var same: (_ before: String, _ now: String) async -> Bool? = { _, _ in nil }
 
     private static let terms = 4, perTerm = 20, perLook = 50, most = 40, snippet = 500
     /// How much of a mail says what it is about, and how many days before it the other mails of its sender are looked for.
@@ -433,7 +435,9 @@ struct FolderWork {
             try Task.checkCancellation()
             for p in batch { open[p.mail.id, default: 1] -= 1 }
             if let got { for e in got { found[e.mail, default: []].append(e) } } else { lost.formUnion(batch.map(\.mail.id)) }
-            let ready = batch.map(\.mail.id).grouped { $0 }.map(\.key).filter { open[$0] == 0 && !lost.contains($0) }, at = now(), f = try one(id)
+            let ready = batch.map(\.mail.id).grouped { $0 }.map(\.key).filter { open[$0] == 0 && !lost.contains($0) }
+            if !ready.isEmpty { let had = try one(id).entries; for i in ready { found[i] = await again(found[i] ?? [], had) } }
+            let at = now(), f = try one(id)
             let mails = f.mails, known = f.entries, byId = Dictionary(mails.map { ($0.id, $0) }) { a, _ in a }
             // The booking data of a mail wins over what the model read in it. What a paper says is held against its mail.
             f.entries += ready.flatMap { id -> [FolderEntry] in
@@ -445,6 +449,15 @@ struct FolderWork {
             progress(open.count { $0.value == 0 }, todo.count)
         }
         if !lost.isEmpty { throw ToolFault(lost.count == 1 ? "1 mail could not be read." : "\(lost.count) mails could not be read.") }
+    }
+
+    /// A step that a later mail asks for again in other words keeps the words that the page showed, when the decision model says it is the same.
+    private func again(_ l: [FolderEntry], _ had: [FolderEntry]) async -> [FolderEntry] {
+        var out = l
+        for (new, old) in FolderState.again(l, had) where await same(old.words, new.words) == true {
+            for i in out.indices where out[i] == new { out[i].words = old.words }
+        }
+        return out
     }
 
     /// Asks for the sentences, and once more when they hold something that no entry has. After that the app's own words stand.

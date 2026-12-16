@@ -27,6 +27,8 @@ class FolderWork(
     private val language: String = Locale.getDefault().getDisplayLanguage(Locale.ENGLISH),
     /** The days of a folder that the card of a letter takes care of, see [FolderRemind.day]. */
     internal val cards: suspend (Long) -> Set<String> = { emptySet() },
+    /** Whether two words for a step ask for the same thing, by the decision model. Null when it has no answer. */
+    internal val same: suspend (before: String, now: String) -> Boolean? = { _, _ -> null },
 ) {
     private fun row(l: Linked, box: String, f: Full): FolderMail {
         val h = f.header; val own = h.from.equals(l.address, true); val check = f.parsed.header("authentication-results")
@@ -355,6 +357,7 @@ class FolderWork(
                 batch.forEach { p -> open[p.mail.id] = open.getValue(p.mail.id) - 1 }
                 if (got == null) lost += batch.map { it.mail.id } else got.groupBy { it.sourceId }.forEach { (k, v) -> found[k] = found[k].orEmpty() + v }
                 val ready = batch.map { it.mail.id }.distinct().filter { open[it] == 0 && it !in lost }
+                if (ready.isNotEmpty()) dao.entriesOnce(id).let { had -> ready.forEach { i -> found[i] = again(found[i].orEmpty(), had) } }
                 writing.withLock {
                     val known = dao.entriesOnce(id); val papers = dao.mailsOnce(id)
                     dao.keepRead(ready.flatMap { i -> texts.getValue(i).let { m -> Bookings.join(m, found[i].orEmpty()).let { if (m.isPaper) FolderPapers.fit(m, it, papers, known, zone) else it } } }, dao.mailsOnce(id).filter { it.id in ready }.map { it.copy(readAt = clock()) })
@@ -373,6 +376,12 @@ class FolderWork(
      */
     private fun whole(m: FolderMail, l: Linked?): Pair<FolderMail, List<String>> = runCatching { l?.takeIf { it.trouble == null && !m.isPaper }?.open()?.get(m.box, m.uid) }.getOrNull()
         ?.takeIf { it.header.messageId == m.messageId }?.let { f -> m.copy(text = MailText.clean(f.parsed.text), hosts = hosts(f), data = f.parsed.data) to FolderPapers.attached(f.files).ifEmpty { f.parsed.attachments.map { MailText.header(it.name) } } } ?: (m to emptyList())
+
+    /** A step that a later mail asks for again in other words keeps the words that the page showed, when the decision model says it is the same. */
+    private suspend fun again(l: List<FolderEntry>, had: List<FolderEntry>): List<FolderEntry> {
+        val before = FolderState.again(l, had).toMap().ifEmpty { return l }
+        return l.map { e -> before[e]?.takeIf { same(it.words, e.words) == true }?.let { e.copy(words = it.words) } ?: e }
+    }
 
     /** Brings marks and replacements in line with all entries, and takes back the sentences, which may say what no longer holds. */
     internal suspend fun settled(id: Long) {

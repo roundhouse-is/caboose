@@ -52,6 +52,8 @@ struct FolderSummary: View {
     /// The size of body text at this text size, so that a number in a chip can be set in the bold face of the same font. `.bold()` does not change the app's own face.
     @ScaledMetric(relativeTo: .body) private var body17: CGFloat = 17
     let said: String?, numbers: [FolderEntry], threads: [Conversation], papers: Int, reading: Bool
+    /// Puts a number right, as the menu of a row does. A number on top is in no list. Nil in a closed folder.
+    var fix: ((FolderEntry) -> Void)?
     @State private var copied: Int?
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -69,19 +71,23 @@ struct FolderSummary: View {
     }
     private func number(_ e: FolderEntry) -> some View {
         let label = FolderWords.label(e)
-        return Button {
+        let copy = {
             UIPasteboard.general.string = e.value
             copied = e.id
             AccessibilityNotification.Announcement("Copied").post()
-        } label: {
-            let text = (Text(copied == e.id ? "Copied " : "\(label) ") + Text(e.value).font(Voice.strong.font(body17))).voice(.body).multilineTextAlignment(.leading)
-            // A chip that needs two lines, at a large text size, is a block: a pill would cut its words at the ends.
-            ViewThatFits(in: .horizontal) {
-                chip(text.fixedSize(horizontal: true, vertical: false), corner: 24)
-                chip(text.fixedSize(horizontal: false, vertical: true), corner: 10)
-            }
         }
-        .buttonStyle(.plain).accessibilityLabel(copied == e.id ? "Copied, \(label) \(e.value)" : "\(label) \(e.value)").accessibilityHint("Copies it")
+        let text = (Text(copied == e.id ? "Copied " : "\(label) ") + Text(e.value).font(Voice.strong.font(body17))).voice(.body).multilineTextAlignment(.leading)
+        // A chip that needs two lines, at a large text size, is a block: a pill would cut its words at the ends.
+        return ViewThatFits(in: .horizontal) {
+            chip(text.fixedSize(horizontal: true, vertical: false), corner: 24)
+            chip(text.fixedSize(horizontal: false, vertical: true), corner: 10)
+        }
+        // A tap copies and a long press puts it right. A button would copy as well when the long press ends.
+        .onTapGesture(perform: copy).onLongPressGesture { fix?(e) }
+        .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
+        .accessibilityLabel(copied == e.id ? "Copied, \(label) \(e.value)" : "\(label) \(e.value)").accessibilityHint("Copies it")
+        .accessibilityAction { copy() }
+        .accessibilityActions { if let fix { Button("Not right") { fix(e) } } }
     }
     private func chip(_ text: some View, corner: CGFloat) -> some View {
         text.padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 48)

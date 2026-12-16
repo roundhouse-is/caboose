@@ -107,6 +107,14 @@ nonisolated struct FolderState: Sendable {
         return e.posted && e.mail == d.mail && e.quote == d.quote && d.words == did(was.isEmpty ? e.words : was)
     }
     static func did(_ words: String) -> String { "Done: \(words)" }
+    /// The step of an earlier mail that each new step of `found` would take the place of, paired with it, when their words differ. A mail with two
+    /// steps of one side asks for two things, and what the person wrote or said stays theirs.
+    static func again(_ found: [FolderEntry], _ known: [FolderEntry]) -> [(new: FolderEntry, old: FolderEntry)] {
+        Dictionary(grouping: found.filter { $0.kind == .step }) { "\($0.mail) \($0.message?.uuidString ?? "") \($0.yours)" }.values.compactMap { $0.count == 1 ? $0[0] : nil }.compactMap { e in
+            known.filter { $0.kind == .step && $0.current && $0.yours == e.yours && $0.at < e.at && $0.fix == nil && !$0.said }.max { ($0.at, $0.id) < ($1.at, $1.id) }
+                .flatMap { plain($0.words) == plain(e.words) ? nil : (e, $0) }
+        }
+    }
     /// The last step of a chain can be about something else.
     private static func alike(_ a: FolderEntry, _ b: FolderEntry) -> Bool { plain(a.words) == plain(b.words) || !a.due.isEmpty && a.due == b.due && a.label == b.label }
 

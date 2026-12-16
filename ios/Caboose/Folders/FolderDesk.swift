@@ -24,7 +24,11 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
     /// The line under an answer that offers a folder.
     @ObservationIgnored private(set) lazy var offers = FolderOffers(app.links)
 
-    var work: FolderWork { FolderWork(store: app.store, mail: app.mail.desk, model: model) }
+    var work: FolderWork {
+        var w = FolderWork(store: app.store, mail: app.mail.desk, model: model)
+        w.same = { [app] before, now in await app.decide([FolderRead.same], FolderRead.same(before, now), seconds: FolderDesk.wait).chance(FolderRead.same.name).map { $0 >= FolderRead.sameEnough } }
+        return w
+    }
     /// The model for short jobs, as for the steps of research.
     private func model() async throws -> FolderModel {
         let name = app.list?.helper ?? app.model(.chat), server = app.server

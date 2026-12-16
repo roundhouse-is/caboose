@@ -49,7 +49,7 @@ class FolderCorrectionsTest {
     private fun row(folder: Long, m: Mail) = FolderMail(folderId = folder, account = "1", box = "all", uid = m.uid, messageId = "<m${m.uid}@veloworks.example>", sender = shop, senderName = "Velo Works",
         subject = m.subject, at = ms(m.at), text = m.text, fits = "yes", place = FolderMail.IN)
 
-    private inner class Thread {
+    private inner class Thread(val mails: List<Mail> = thread, same: suspend (String, String) -> Boolean? = { _, _ -> null }) {
         val dao = FakeFolders(); var time = ms("2026-11-30T12:00:00+01:00"); val came = ArrayList<Mail>(); val asked = ArrayList<Pair<String, String>>()
         val box = object : MailBackend {
             override val own = this@FolderCorrectionsTest.own
@@ -67,15 +67,20 @@ class FolderCorrectionsTest {
             val dates = Regex("<email_data id=\"(\\d+)\"[^\n]*\n[^\n]*\nfrom: [^\n]*\nsubject: [^\n]*\ndate: ([^\n]*)").findAll(user).map { it.groupValues[1] to it.groupValues[2] }.toList()
             return buildJsonObject { put("entries", JsonArray(dates.flatMap { (i, d) -> came.first { m -> OffsetDateTime.parse(m.at).dayOfMonth.toString() == d.split(' ')[1] }.answer.map { JsonObject(it + ("mail" to JsonPrimitive(i))) } })) }.toString()
         }
-        val work = FolderWork(dao, { listOf(Linked("1", own, MailStore(MapKv()), null) { box }) }, { FolderModel(8_000, ::reply) }, { time }, zone, "English")
+        val work = FolderWork(dao, { listOf(Linked("1", own, MailStore(MapKv()), null) { box }) }, { FolderModel(8_000, ::reply) }, { time }, zone, "English", same = same)
         val id = runBlocking { dao.insert(Folder(name = "Frame claim", state = Folder.KEPT, createdAt = time, checkedAt = time)) }
-        suspend fun mail(n: Int, at: String) { time = ms(at); val m = thread[n - 1]; came += m; dao.insertMail(row(id, m).copy(foundAt = time)); work.read(id) }
+        suspend fun mail(n: Int, at: String) { time = ms(at); val m = mails[n - 1]; came += m; dao.insertMail(row(id, m).copy(foundAt = time)); work.read(id) }
         suspend fun state() = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
         /** The requests that read mails, with what they were asked. */
         val reads get() = asked.filter { it.first.startsWith("You read mails") }
     }
 
     private fun thread(test: suspend Thread.() -> Unit) = runBlocking { Thread().test() }
+    private fun thread(mails: List<Mail>, same: suspend (String, String) -> Boolean?, test: suspend Thread.() -> Unit) = runBlocking { Thread(mails, same).test() }
+
+    /** The thread, with the step of the second mail in other words. */
+    private val reworded = thread.mapIndexed { i, m -> if (i != 1) m else Mail(m.uid, m.at, m.subject, m.text, m.files, m.answer.map { if (it["words"]?.jsonPrimitive?.content == "Back up the bike computer") e("todo", it["quote"]!!.jsonPrimitive.content, "Save the data of your bike computer first", who = "owner") else it }) }
+    private fun step(words: String, due: String = "", at: Long = 1) = FolderEntry(kind = "step", who = "person", words = words, due = due, quote = "", sourceId = at, at = at)
 
     @Test fun whatThePersonPutRightStaysRightAcrossTheThread() = thread {
         mail(1, "2026-11-30T12:00:00+01:00")
@@ -129,5 +134,54 @@ class FolderCorrectionsTest {
         assertEquals("not in the mail", emptyList<FolderEntry>(), step("Please bring the receipt."))
         assertEquals("there, with a day it does not name", listOf(FolderEntry.COMPARE), step("We will call you about the frame.", "2026-12-09").map { it.doubt })
         assertEquals("there", listOf(""), step("We will call you about the frame.").map { it.doubt })
+    }
+
+    @Test fun aStepAskedAgainInTheSameWordsStrikesNothing() = thread {
+        mail(1, "2026-11-30T12:00:00+01:00"); mail(2, "2026-12-02T12:00:00+01:00")
+        val s = state(); val (old, new) = s.timeline.filter { it.kind == "step" }.sortedBy { it.at }
+        assertEquals("the second takes the place of the first", old.id, s.before(new)?.id)
+        assertNull("no struck line that is its own title", FolderWords.struck(s.before(new), new))
+        assertNull("no Now: line that is its own title", FolderWords.now(s.changed(old), old))
+    }
+
+    @Test fun aStruckLineSaysOnlyWhatIsNew() {
+        val now = step("Back up the bike computer", "2026-12-09", 2)
+        assertNull("case, spaces and marks", FolderWords.struck(step("  back up the Bike-Computer. ", "2026-12-09"), now))
+        assertEquals("other words", "Bring the receipt", FolderWords.struck(step("Bring the receipt"), now))
+        assertEquals("the same words with another last day", "By Monday 7 December 2026", FolderWords.struck(step("Back up the bike computer", "2026-12-07"), now))
+        assertNull("the same words, no day before", FolderWords.struck(step("Back up the bike computer"), now))
+        assertEquals("Now: the new last day", "By Wednesday 9 December 2026", FolderWords.now(now, step("Back up the bike computer", "2026-12-07")))
+        val frame = FolderEntry(kind = "deadline", words = "New frame", value = "2026-12-11", quote = "", sourceId = 2, at = 2)
+        assertEquals("a day", "Thursday 10 December 2026", FolderWords.struck(frame.copy(value = "2026-12-10"), frame))
+        val paid = FolderEntry(kind = "money", words = "Repair", value = "89.00 EUR", quote = "", sourceId = 2, at = 2)
+        assertNull("an amount that reads the same", FolderWords.struck(paid.copy(value = "89,00 EUR"), paid))
+        assertNull(FolderWords.struck(null, frame))
+    }
+
+    @Test fun theDecisionModelSaysWhenAStepIsTheSameInOtherWords() {
+        val asked = ArrayList<Pair<String, String>>()
+        thread(reworded, { a, b -> asked += a to b; true }) {
+            mail(1, "2026-11-30T12:00:00+01:00"); mail(2, "2026-12-02T12:00:00+01:00")
+            assertEquals("asked once, for the two steps", listOf("Back up the bike computer" to "Save the data of your bike computer first"), asked)
+            val s = state(); val new = s.timeline.filter { it.kind == "step" }.maxBy { it.at }
+            assertEquals("the words the page showed", "Back up the bike computer", new.words)
+            assertNull(FolderWords.struck(s.before(new), new))
+        }
+        for (said in listOf(false, null)) thread(reworded, { _, _ -> said }) {
+            mail(1, "2026-11-30T12:00:00+01:00"); mail(2, "2026-12-02T12:00:00+01:00")
+            val s = state(); val new = s.timeline.filter { it.kind == "step" }.maxBy { it.at }
+            assertEquals("$said: its own words", "Save the data of your bike computer first", new.words)
+            assertEquals("$said: struck", "Back up the bike computer", FolderWords.struck(s.before(new), new))
+        }
+    }
+
+    @Test fun onlyTheStepThatANewOneWouldReplaceIsAskedAbout() {
+        val old = step("Back up the bike computer").copy(id = 1)
+        assertEquals(1, FolderState.again(listOf(step("Save the data first", at = 2)), listOf(old)).size)
+        assertEquals("the same words need no model", 0, FolderState.again(listOf(step("back up the bike computer!", at = 2)), listOf(old)).size)
+        assertEquals("two steps of one side in a mail", 0, FolderState.again(listOf(step("Save the data first", at = 2), step("Bring the receipt", at = 2)), listOf(old)).size)
+        assertEquals("theirs and yours", 0, FolderState.again(listOf(step("Save the data first", at = 2).copy(who = "them")), listOf(old)).size)
+        assertEquals("what the person wrote", 0, FolderState.again(listOf(step("Save the data first", at = 2)), listOf(old.copy(fix = FolderEntry.MINE))).size)
+        assertEquals("one that is replaced", 0, FolderState.again(listOf(step("Save the data first", at = 2)), listOf(old.copy(replacedBy = 7))).size)
     }
 }

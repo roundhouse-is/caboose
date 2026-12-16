@@ -234,7 +234,7 @@ struct FolderPage: View {
         VStack(alignment: .leading, spacing: 14) {
             if f.state == .closed { closed(f) } else if let b = desk.busy[f.id] { if b.runs { busy(b) } else { fault(f, b) } }
             if let trip = state.trip { TimelineView(.periodic(from: .now, by: 30)) { TripTop(trip: trip, now: $0.date, acts: tripActs(f.state == .kept)) } } else {
-                FolderSummary(said: state.empty ? nil : f.said.isBlank ? state.own() : f.said, numbers: state.numbers, threads: threads, papers: FolderPapers.groups(state.papers).count, reading: f.state == .kept && desk.busy[f.id]?.runs == true)
+                FolderSummary(said: state.empty ? nil : f.said.isBlank ? state.own() : f.said, numbers: state.numbers, threads: threads, papers: FolderPapers.groups(state.papers).count, reading: f.state == .kept && desk.busy[f.id]?.runs == true, fix: f.state == .kept ? { fixing = $0 } : nil)
             }
             if let n = state.next {
                 next(n).id(FolderSpot.Part.next)

@@ -41,6 +41,14 @@ object FolderWords {
     val kinds = mapOf("case" to "Case number", "order" to "Order number", "booking" to "Booking number", "serial" to "Serial number", "tracking" to "Parcel number", "phone" to "Phone", "account" to "Account", "address" to "Address")
     /** The day, amount or last day of an entry. */
     fun value(e: FolderEntry) = if (e.kind == "step") FolderCheck.date(e.due)?.let { "By ${FolderState.on(it)}" }.orEmpty() else Leg.of(e)?.let { l -> FolderState.day(e.value) + if (l.cancelled) ", cancelled" else "" } ?: FolderState.shown(e)
+    /** The struck line under [e] for the entry [old] that it took the place of, or null when that would only say again what [e] says. */
+    fun struck(old: FolderEntry?, e: FolderEntry): String? = old?.let { new(it, e) }
+    /** The "Now:" line under [e] for the entry [now] that took its place, or null when that would only say again what [e] says. */
+    fun now(now: FolderEntry?, e: FolderEntry): String? = now?.let { new(it, e) }
+    /** What [x] says that [e] does not: the words of another step, else the day or amount. */
+    private fun new(x: FolderEntry, e: FolderEntry): String? =
+        (if (x.kind == "step" && !alike(x.words, e.words)) x.words else value(x)).takeIf { it.isNotBlank() && !alike(it, e.words) && !alike(it, value(e)) }
+    private fun alike(a: String, b: String) = a.filter(Char::isLetterOrDigit).equals(b.filter(Char::isLetterOrDigit), true)
     /** What gave an entry, and on which day, so that the day is not taken for the day that the entry is about. */
     fun came(e: FolderEntry, paper: Boolean, now: Long = System.currentTimeMillis()) = when { e.said -> "Said on"; e.source == FolderEntry.LETTER -> "Letter of"; paper -> "Paper of"; else -> "Mail of" } + " " + day(e.at, now)
     /** Where an entry comes from that the person said in a chat. */
