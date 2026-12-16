@@ -27,8 +27,28 @@ nonisolated struct ServerModel: Codable, Equatable, Identifiable {
     var realtime: Bool?
     /// The name the list gives it, where that is not its id. Live says it for the model it talks to.
     var named: String?
+    /// The formats it is served in, see `Wire`. Nil when the list does not say.
+    var wires: [String]?
+    /// What it costs, when the list says. Caboose never ranks models by it.
+    var price: Price?
     /// The name for a screen.
     var shown: String { title ?? id }
+}
+
+/// Dollars for a million tokens. `output` is nil when the list gives only the price of what is read.
+nonisolated struct Price: Codable, Equatable, Sendable { var input: Double, output: Double? }
+
+/// The formats in which a server takes a chat. A list in the shape of models.dev names them for each model, OpenCode in `api`, models.dev by
+/// the AI SDK package in `provider.npm`. Caboose speaks `chat` and `responses`; a model served only in another one cannot be offered.
+nonisolated enum Wire {
+    static let chat = "chat", responses = "responses", messages = "messages", google = "google"
+    private static let names = ["chat-completions": chat, "responses": responses, "messages": messages, "generate-content": google, "interactions": google]
+    private static let packages = ["@ai-sdk/openai-compatible": chat, "@ai-sdk/openai": responses, "@ai-sdk/anthropic": messages, "@ai-sdk/google": google]
+    static func named(_ key: String) -> String? { names[key] }
+    static func packaged(_ npm: String) -> String? { packages[npm] }
+    /// False only when the list says, and says no format that Caboose speaks.
+    static func spoken(_ wires: [String]?) -> Bool { wires.map { $0.contains(chat) || $0.contains(responses) } ?? true }
+    static func onlyResponses(_ wires: [String]?) -> Bool { wires.map { !$0.contains(chat) && $0.contains(responses) } ?? false }
 }
 
 /// A server's model list, kept on the phone with the address it came from, so it never speaks for another one.
@@ -42,14 +62,22 @@ nonisolated struct ModelList: Codable, Equatable {
     var program: HomeProgram?
     /// The order of the list is the advice of the service, and its first model is the one to begin with.
     var ordered: Bool?
+    /// Found right under the address, with no `/v1`, so every path of this server leaves it out. Nil for the usual place.
+    var bare: Bool?
+    /// Models that the service keeps for its own app, and until when that counts, see `Service.closes`.
+    var closedUntil: [String: Date]?
+
+    /// Whether the service said that Caboose may not use `id`.
+    func closed(_ id: String, now: Date = .now) -> Bool { closedUntil?[id].map { now < $0 } ?? false }
 
     var service: Service? { Service.at(url) }
 
     func models(for job: Job) -> [ServerModel] {
         let job = job == .second ? .chat : job
         guard kinds || job == .chat, service?.jobs.contains(job) != false else { return [] }
-        if ordered == true { return models.filter { $0.kind == job.kind } }
-        return models.filter { $0.kind == job.kind }.sorted { ($0.alias ? 0 : 1, $0.id) < ($1.alias ? 0 : 1, $1.id) }
+        let open = models.filter { $0.kind == job.kind && !closed($0.id) }
+        if ordered == true { return open }
+        return open.sorted { ($0.alias ? 0 : 1, $0.id) < ($1.alias ? 0 : 1, $1.id) }
     }
 
     /// The decision model to ask, the same one every time.
@@ -109,8 +137,8 @@ nonisolated private struct ModelRow {
         let arch = o.object("architecture")
         params = o.texts("supported_parameters"); features = o.texts("supported_features")
         // OpenRouter, Poe, Hugging Face and llama.cpp keep these in `architecture`, LocalAI in the row.
-        reads = arch?.texts("input_modalities") ?? o.texts("input_modalities")
-        writes = arch?.texts("output_modalities") ?? o.texts("output_modalities")
+        reads = arch?.texts("input_modalities") ?? o.texts("input_modalities") ?? o.object("modalities")?.texts("input")
+        writes = arch?.texts("output_modalities") ?? o.texts("output_modalities") ?? o.object("modalities")?.texts("output")
         flags = o["capabilities"]?.fields ?? []
         words = o.texts("capabilities") ?? o.texts("labels")
         complete = words?.contains { Self.kinds[$0] == Self.chat } == true
@@ -155,6 +183,9 @@ nonisolated private struct ModelRow {
     private var tools: Bool? {
         // What the gateway states about the model comes first.
         if let said = own?["caps"]?["tools"]?.flag { return said }
+        // OpenCode, in the shape of models.dev, and models.dev itself.
+        if let said = o["capabilities"]?["tools"]?["supported"]?.flag { return said }
+        if let said = o["tool_call"]?.flag { return said }
         // Roundhouse lists the same few parameters for every model it reaches in a cloud, so tools missing from them is no answer.
         if own?["runs"]?.text == "cloud", params?.contains("tools") != true { return nil }
         // An alias that lists only encoding_format says nothing about tools: unknown, not no.
@@ -173,7 +204,8 @@ nonisolated private struct ModelRow {
     private var strict: Bool? { own?["caps"]?["structured_output"]?.flag ?? (params?.contains("structured_outputs") == true ? true : nil) }
 
     private var vision: Bool? {
-        if let reads { return reads.contains("image") }
+        // models.dev names a kind, OpenCode a type of file.
+        if let reads { return reads.contains { $0 == "image" || $0.hasPrefix("image/") } }
         if let f = flag("vision") { return f }
         if o["type"]?.text == "vlm" { return true }
         return complete ? words?.contains("vision") == true : nil
@@ -190,20 +222,37 @@ nonisolated private struct ModelRow {
             // A pool reports its largest member; what every member can take is context_min.
             own?.number("context_min"), instances?.first?["config"]?.number("context_length"), o.number("loaded_context_length"),
             // Lemonade repeats the largest here until the model is loaded.
-            usual == most ? nil : usual, o.number("context_window"), o.number("max_model_len"), o.number("context_size"), o["meta"]?.number("n_ctx"),
+            usual == most ? nil : usual, o.number("context_window"), o["limit"]?.number("context"), o.number("max_model_len"), o.number("context_size"), o["meta"]?.number("n_ctx"),
             hosts.compactMap { $0.number("context_length") }.min(), loaded == nil ? o.number("max_context_length") : nil,
         ]
         return all.compactMap(\.self).first { $0 > 0 } ?? 0
     }
 
+    /// OpenCode names each format it serves the model in, models.dev the package that speaks to it.
+    private var wires: [String]? {
+        let w = o.object("api")?.fields.map { $0.compactMap { Wire.named($0.key) } } ?? o["provider"]?["npm"]?.text.flatMap(Wire.packaged).map { [$0] }
+        return w?.isEmpty == true ? nil : w
+    }
+
+    /// OpenCode keeps prices by what is read, models.dev has them in the row of the cost. Free is a price too.
+    private var price: Price? {
+        guard let cost = o.object("cost") else { return nil }
+        let text = cost.object("text")
+        guard let input = text?["input"]?["price"]?.amount ?? cost["input"]?.amount else { return nil }
+        return Price(input: input, output: text?["output"]?["price"]?.amount ?? cost["output"]?.amount)
+    }
+
     var model: ServerModel? {
         guard let id = ["id", "key", "slug", "model"].lazy.compactMap({ o[$0]?.text }).first else { return nil }
+        let wires = wires
+        let said = o["modality"]?.text ?? (decision ? Self.decide : kind ?? Self.named(id) ?? Self.chat)
         return ServerModel(
             id: id,
-            // A decision model that states no kind is not a chat model. One that is also listed as text stays one.
-            kind: o["modality"]?.text ?? (decision ? Self.decide : kind ?? Self.named(id) ?? Self.chat),
+            // A decision model that states no kind is not a chat model. One that is also listed as text stays one. A chat model in a format
+            // Caboose does not speak can do no job here.
+            kind: said == Self.chat && !Wire.spoken(wires) ? Self.other : said,
             alias: o["owned_by"]?.text == "roundhouse-alias", window: window, tools: tools, vision: vision, strict: strict, decision: decision, loaded: loaded, seed: params?.contains("seed") == true, voices: o.texts("supported_voices"), remote: o["remote_host"] == nil ? nil : true,
-            named: (o["name"]?.text ?? o["display_name"]?.text).flatMap { $0.isBlank || $0 == id ? nil : $0 })
+            named: (o["name"]?.text ?? o["display_name"]?.text).flatMap { $0.isBlank || $0 == id ? nil : $0 }, wires: wires, price: price)
     }
 
     private static let chat = Job.chat.kind, decide = "decision"

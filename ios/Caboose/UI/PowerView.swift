@@ -179,7 +179,7 @@ private struct ChooseView: View {
     private func home(_ title: String) -> some View { ChoiceCard(title: title, line: "With Lemonade, Ollama, LM Studio or another program.") { go(.home) } }
     private func openRouter(_ title: String, _ first: String) -> some View { ChoiceCard(title: title, line: first + "Many models with one account. You pay for what you use, up to a limit you set.") { go(.openRouter) } }
     private var chatGpt: some View { ChoiceCard(title: ChatGptView.go, line: ChatGptView.row) { go(.chatGpt("")) } }
-    private func plans(_ title: String) -> some View { ChoiceCard(title: title, line: "Mammouth, Mistral, Gemini and others.") { go(.plans) } }
+    private func plans(_ title: String) -> some View { ChoiceCard(title: title, line: "Mammouth, OpenCode Go and others.") { go(.plans) } }
 }
 
 /// Short statements under a heading.
@@ -383,8 +383,11 @@ private struct PlanKeyView: View {
         if let found {
             switch found {
             case .refused, .needsKey: NoteCard(color: Ink.red, title: "\(service.name) refused this key", line: "It may be incomplete, or it was deleted there. Make a new one and paste it.")
+            case .noPlan: NoteCard(color: Ink.red, title: "This key has no \(service.name) plan", line: "Make the key in the workspace that has the plan, then paste it.")
             case .noAnswer, .noName: NoteCard(color: Ink.red, title: "Cannot reach \(service.name)", line: "Check the connection, then try again.")
-            case .listed(let l): NoteCard(color: Ink.green, title: "The key works", line: l.models.count == 1 ? "It opens 1 model." : "It opens \(l.models.count) models.")
+            case .listed(let l):
+                let n = l.models.filter { m in Job.kinds.contains { $0.kind == m.kind } }.count
+                NoteCard(color: Ink.green, title: "The key works", line: n == 1 ? "It opens 1 model." : "It opens \(n) models.")
             default: CheckCard(found: found, guessed: false)
             }
         }
@@ -398,7 +401,7 @@ private struct PlanKeyView: View {
         Task {
             let r = await Server(url: service.api, key: k).look()
             checked = k; found = r; busy = false
-            if r == .refused { key = "" }
+            if r == .refused || r == .noPlan { key = "" }
         }
     }
     @State private var checked = ""

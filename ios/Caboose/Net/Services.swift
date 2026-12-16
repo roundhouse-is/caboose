@@ -32,6 +32,14 @@ nonisolated struct Service: Identifiable, Equatable, Sendable {
     /// Its list answers without a key, so it does not show whether a key is good.
     var openList = false
     var plan: KeyPlan?
+    /// A page that says whether a key is good, and answers 403 to a key without the plan. Nil where `openList` needs another way.
+    var usage: String?
+    /// The header in which it wants one stable id per chat, sent on every request. Without it the service refuses before it reads the key.
+    var session: String?
+    /// It answers 403 for a model that only its own app may use, so a 403 to a chat closes that model and says nothing about the key.
+    var closes = false
+    /// Where a model answers that it serves only in the Responses format.
+    var responses: String?
 
     static func == (a: Service, b: Service) -> Bool { a.id == b.id }
 
@@ -78,6 +86,13 @@ nonisolated struct Service: Identifiable, Equatable, Sendable {
                    "You can set a monthly limit where you make the key."],
             data: ["Your messages go to Mammouth in France, and from there to the company that runs the model.", "Mammouth says nobody trains on them, and that these companies keep them for 30 days at most."],
             site: "mammouth.ai", way: "Settings, then API")),
+        Service(id: "opencode-go", name: "OpenCode Go", real: "https://opencode.ai/inference/go", paths: [.chat: "/openai/v1/chat/completions"], jobs: [.chat], openList: true, plan: KeyPlan(
+            cost: ["OpenCode Go is a monthly plan for open models, from 10 dollars.",
+                   "It has a limit for every five hours, every week and every month. Caboose can send several requests for one message. When you reach a limit, wait, or turn on Use balance at OpenCode."],
+            data: ["Your messages go to OpenCode, and from there to the company that runs the model, in Europe or the US.",
+                   "Depending on the model, they are kept from 0 to 55 days. By default no model may train on them."],
+            site: "opencode.ai", way: "Console, then Account, then Personal API keys, in the workspace that has Go"),
+            usage: "/v1/usage", session: "x-opencode-session", closes: true, responses: "/openai/v1/responses"),
         Service(id: "mistral", name: "Mistral", real: "https://api.mistral.ai", jobs: [.chat, .hear, .speak], plan: KeyPlan(
             cost: ["You need a Mistral account with API access. The Pro and Team plans include a monthly allowance.", "You can set a spending limit in Mistral's admin pages."],
             data: ["Your messages go to Mistral. Whether it may learn from them depends on a switch in your Mistral account."],

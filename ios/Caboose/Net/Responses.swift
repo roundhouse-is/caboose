@@ -13,23 +13,26 @@ nonisolated enum ResponsesBody {
     private static let about = "What Caboose can do on this phone and with the services the person connected."
     private static let longest = 64
 
-    static func of(_ model: String, _ messages: [JSON], tools: [JSON] = [], choice: String = "auto") -> JSON {
+    /// `grouped`: the tools go in one named group, as ChatGPT wants them. Other servers take them one by one.
+    static func of(_ model: String, _ messages: [JSON], tools: [JSON] = [], choice: String = "auto", grouped: Bool = true) -> JSON {
         let first = messages.first.flatMap { $0["role"]?.text == "system" ? $0 : nil }
         var f: [JSON.Field] = [.init("model", .string(model))]
         if let first, case let t = text(first["content"]), !t.isBlank { f.append(.init("instructions", .string(t))) }
-        if !tools.isEmpty { f += [.init("tools", grouped(tools)), .init("tool_choice", .string(choice))] }
-        return .object(f + [.init("store", .bool(false)), .init("stream", .bool(true)), .init("input", .array(input(first == nil ? messages[...] : messages.dropFirst())))])
+        if !tools.isEmpty { f += [.init("tools", grouped ? group(tools) : .array(functions(tools))), .init("tool_choice", .string(choice))] }
+        return .object(f + [.init("store", .bool(false)), .init("stream", .bool(true)), .init("input", .array(input(first == nil ? messages[...] : messages.dropFirst(), grouped: grouped)))])
     }
 
-    private static func grouped(_ tools: [JSON]) -> JSON {
-        let all = tools.compactMap { $0["function"] }.map { f in
+    private static func functions(_ tools: [JSON]) -> [JSON] {
+        tools.compactMap { $0["function"] }.map { f in
             // Left out, `strict` would mean that every field has to be filled in.
             JSON.object([.init("type", .string("function"))] + ["name", "description", "parameters"].compactMap { k in f[k].map { .init(k, $0) } } + [.init("strict", .bool(false))])
         }
-        return .array([.obj(("type", .string("namespace")), ("name", .string(group)), ("description", .string(about)), ("tools", .array(all)))])
+    }
+    private static func group(_ tools: [JSON]) -> JSON {
+        .array([.obj(("type", .string("namespace")), ("name", .string(group)), ("description", .string(about)), ("tools", .array(functions(tools))))])
     }
 
-    private static func input(_ messages: ArraySlice<JSON>) -> [JSON] {
+    private static func input(_ messages: ArraySlice<JSON>, grouped: Bool) -> [JSON] {
         // Some servers count their calls from 0 in every round. Here an id has to be the only one, so a later one gets a number.
         var seen: [String: Int] = [:], now: [String: String] = [:]
         func fresh(_ id: String) -> String {
@@ -48,8 +51,8 @@ nonisolated enum ResponsesBody {
                 let said = text(m["content"])
                 return (said.isBlank ? [] : [.obj(("role", .string("assistant")), ("content", .string(said)))]) + (m["tool_calls"]?.items ?? []).map { c in
                     let f = c["function"]
-                    return .obj(("type", .string("function_call")), ("call_id", .string(fresh(c["id"]?.text ?? ""))), ("name", .string(f?["name"]?.text ?? "")),
-                                ("namespace", .string(group)), ("arguments", .string(f?["arguments"]?.text ?? "")))
+                    let call: [JSON.Field] = [.init("type", .string("function_call")), .init("call_id", .string(fresh(c["id"]?.text ?? ""))), .init("name", .string(f?["name"]?.text ?? ""))]
+                    return .object(call + (grouped ? [.init("namespace", .string(group))] : []) + [.init("arguments", .string(f?["arguments"]?.text ?? ""))])
                 }
             default:
                 let parts = m["content"]?.items?.compactMap(part)

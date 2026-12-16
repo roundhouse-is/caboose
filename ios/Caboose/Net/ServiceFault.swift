@@ -10,6 +10,10 @@ nonisolated enum ServiceFault: String, Sendable {
     case busy
     case signedOut
     case message
+    /// The service knows the key and has no plan for it.
+    case noPlan
+    /// The service keeps this model for its own app, see `Service.closes`.
+    case closed
     /// The last five are ChatGPT's, see `ChatGptFault`. The plan is used up, or what was set for Caboose.
     case usage
     /// This account may not be used in other apps.
@@ -28,6 +32,8 @@ nonisolated enum ServiceFault: String, Sendable {
         case .busy: "Too many at once"
         case .signedOut: "Signed out"
         case .message: "This message was refused"
+        case .noPlan: "No plan for this key"
+        case .closed: "This model is closed to Caboose"
         case .usage: "ChatGPT usage limit reached"
         case .notCovered: "This ChatGPT account cannot be used here"
         case .planOff: "Your ChatGPT plan is not in use yet"
@@ -57,6 +63,9 @@ nonisolated enum ServiceFault: String, Sendable {
             return switch e.code {
             case 402: fault(.plan, "\(n) reports that a limit or your credit is used up.\(kept)")
             case 429: fault(.plan, "\(n) takes no more for now. Try again later.\(quote)\(kept)")
+            // The usage page checked the plan, so another 403 is about the model.
+            case 403 where e.type == "EntitlementError": fault(.noPlan, "\(n) says this key has no plan. Paste a key from the workspace that has it.\(kept)")
+            case 403 where service.closes: fault(.closed, "\(n) lets only its own app use this model. Choose another chat model in Settings.\(kept)")
             default: e
             }
         }

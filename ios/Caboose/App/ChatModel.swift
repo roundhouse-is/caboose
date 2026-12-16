@@ -527,7 +527,10 @@ import SwiftData
                     }
                 } }
             }
-            do { try await run(photos: caps.vision) } catch let e as ServerError where caps.vision && full.isEmpty && steps.isEmpty && PhotoRefusal.told(e) && (seeing != nil || entries.contains(where: { $0.role == .user && ($0.file != nil || $0.files.contains { !$0.shots.isEmpty }) })) {
+            do { try await run(photos: caps.vision) } catch let e as ServerError where e.service == .closed {
+                app.closed(model, on: on)
+                throw e
+            } catch let e as ServerError where caps.vision && full.isEmpty && steps.isEmpty && PhotoRefusal.told(e) && (seeing != nil || entries.contains(where: { $0.role == .user && ($0.file != nil || $0.files.contains { !$0.shots.isEmpty }) })) {
                 app.refusedPhoto(model, on: on)
                 // It was to stand in, so the message waits for the computer instead.
                 if on != nil, let typed, hadPhoto(), !app.caps(of: model, on: on).vision, takeBack(typed) { held = true; return }

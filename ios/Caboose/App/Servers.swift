@@ -18,7 +18,10 @@ import Foundation
     }
     subscript(_ url: String) -> State { all[url] ?? State() }
 
+    /// What a service said about models it keeps for its own app stays when a new list comes.
     func set(_ url: String, list: ModelList) {
+        var list = list
+        if list.closedUntil == nil, let was = all[url]?.list, was.url == list.url { list.closedUntil = was.closedUntil }
         guard all[url]?.list != list else { return }
         all[url, default: State()].list = list; save()
     }
@@ -45,7 +48,7 @@ extension AppModel {
     func list(of job: Job) -> ModelList? { states[settings.of(job).url].list }
     func link(of job: Job) -> Link { link(of: settings.of(job)) }
     func link(of s: ModelServer) -> Link { s.needsKey ? .refused : states[s.url].link }
-    func client(_ s: ModelServer) -> Server { Server(url: s.url, key: states[s.url].key, roundhouse: states[s.url].list?.roundhouse ?? true, name: settings.label(s), accounts: chatGpt) }
+    func client(_ s: ModelServer) -> Server { Server(url: s.url, key: states[s.url].key, roundhouse: states[s.url].list?.roundhouse ?? true, name: settings.label(s), accounts: chatGpt, list: states[s.url].list) }
     func client(_ job: Job) -> Server { client(settings.of(job)) }
 
     /// At the start of a line.
@@ -255,7 +258,7 @@ extension AppModel {
         case .listed(let new): states.set(at, link: .ok); states.set(at, list: new)
         // An empty list never replaces one with models: the server may only be starting.
         case .noList, .empty, .trouble, .notAServer: states.set(at, link: .ok)
-        case .refused, .needsKey: states.set(at, link: .refused)
+        case .refused, .needsKey, .noPlan: states.set(at, link: .refused)
         case .noAnswer, .noName, .shut: states.set(at, link: .down)
         }
         if states[at].link == .ok { await voices(at) }

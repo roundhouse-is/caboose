@@ -55,6 +55,8 @@ nonisolated enum Address {
 /// What one look at an address found.
 nonisolated enum Checked: Equatable {
     case listed(ModelList), noList, empty, refused, needsKey, notAServer, trouble(Int), noAnswer, noName
+    /// The service knows the key, and it has no plan there.
+    case noPlan
     /// The computer is there and no program listens, or one answers only its own computer.
     case shut
 }
@@ -70,13 +72,28 @@ nonisolated struct Server: ChatBackend, Sendable {
     let name: String
     /// Who has the tokens of a ChatGPT plan.
     private let accounts: ChatGptAccounts?
+    /// It keeps its endpoints right under its address, with no `/v1`, as its list showed.
+    private let bare: Bool
+    /// The models its list says it serves only in the Responses format.
+    private let responsesOnly: Set<String>
 
-    init(url: String, key: String, roundhouse: Bool = true, name: String = "", accounts: ChatGptAccounts? = nil) {
+    /// `list` is the last one of this address: what it says about paths and formats counts for every request.
+    init(url: String, key: String, roundhouse: Bool = true, name: String = "", accounts: ChatGptAccounts? = nil, list: ModelList? = nil) {
         self.url = url; self.key = key; self.name = name; self.accounts = accounts
         service = Service.at(url)
         self.roundhouse = roundhouse && service == nil
+        let mine = list?.url == url ? list : nil
+        bare = service == nil && mine?.bare == true
+        responsesOnly = Set(mine?.models.filter { Wire.onlyResponses($0.wires) }.map(\.id) ?? [])
     }
-    private func path(_ job: Job) -> String { service?.paths[job] ?? job.paths[0] }
+    private func path(_ job: Job) -> String { service?.paths[job] ?? Self.under(job.paths[0], bare) }
+    private static func under(_ path: String, _ bare: Bool) -> String { bare && path.hasPrefix("/v1/") ? String(path.dropFirst(3)) : path }
+    private var listPath: String { service?.list ?? Self.under("/v1/models", bare) }
+
+    /// A name of its own. A library's name can get a request refused by a service that tells its clients apart.
+    static let agent = "Caboose/\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0") (iPhone)"
+    /// The session of what belongs to no chat: a look, a key check.
+    static let noChat = "caboose"
 
     /// Nothing of a request or an answer is written to the disk.
     private static let session: URLSession = {
@@ -94,6 +111,9 @@ nonisolated struct Server: ChatBackend, Sendable {
         if let timeout { r.timeoutInterval = timeout }
         if !key.isEmpty { r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
         if roundhouse { r.setValue(intent, forHTTPHeaderField: "x-roundhouse-intent") }
+        r.setValue(Self.agent, forHTTPHeaderField: "User-Agent")
+        // A chat puts its own id here.
+        if let h = service?.session { r.setValue(Self.noChat, forHTTPHeaderField: h) }
         return r
     }
 
@@ -116,10 +136,19 @@ nonisolated struct Server: ChatBackend, Sendable {
 
     // MARK: Models
 
+    /// A typed server with no list at the usual place is asked once more without `/v1`, since some keep their endpoints right under the
+    /// address. The list then says so.
     func look() async -> Checked {
         if service == .chatGpt { return await account() }
+        let c = await listed()
+        guard c == .noList || c == .notAServer, service == nil, !bare else { return c }
+        if case .listed(var l) = await Server(url: url, key: key, roundhouse: roundhouse, name: name, list: ModelList(url: url, bare: true)).listed() { l.bare = true; return .listed(l) }
+        return c
+    }
+
+    private func listed() async -> Checked {
         do {
-            let (data, resp) = try await Self.session.data(for: request(service?.list ?? "/v1/models", timeout: 15))
+            let (data, resp) = try await Self.session.data(for: request(listPath, timeout: 15))
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             switch code {
             // Google says this about a key it does not know.
@@ -131,7 +160,7 @@ nonisolated struct Server: ChatBackend, Sendable {
             case 200..<300:
                 guard let list = await Self.read(data, url) else { return .notAServer }
                 if list.models.isEmpty { return .empty }
-                if service?.openList == true, try await !keyIsGood() { return key.isEmpty ? .needsKey : .refused }
+                if service?.openList == true, let wrong = try await keyCheck() { return wrong }
                 guard let service else { return .listed(await HomeReader.read(list) { await page($0, $1) }) }
                 if let p = service.pictures, let said = await page(p, nil) { return .listed(list.drawing(said)) }
                 return .listed(list)
@@ -176,15 +205,21 @@ nonisolated struct Server: ChatBackend, Sendable {
     /// A long list takes a moment, so it is read beside the screen.
     @concurrent private static func read(_ data: Data, _ url: String) async -> ModelList? { ModelList.parse(data, url: url) }
 
-    /// For a service whose list says nothing about the key. It asks for what costs nothing: the account at OpenRouter, elsewhere an answer
-    /// from no model at all. Only a clear no counts.
-    private func keyIsGood() async throws -> Bool {
-        if key.isEmpty { return false }
-        if service == .openRouter { return await !OpenRouter.account(url, key: key).signedOut }
-        var r = try request(path(.chat), timeout: 15)
-        r.httpMethod = "POST"; r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        r.httpBody = Data(#"{"model":"","messages":[]}"#.utf8)
-        return (try await Self.session.data(for: r).1 as? HTTPURLResponse)?.statusCode != 401
+    /// For a service whose list says nothing about the key: nil when the key is good, else what is wrong with it. It asks for what costs
+    /// nothing: the account at OpenRouter, the usage page of a plan, elsewhere an answer from no model at all. Only a clear no counts.
+    private func keyCheck() async throws -> Checked? {
+        if key.isEmpty { return .needsKey }
+        if service == .openRouter { return await OpenRouter.account(url, key: key).signedOut ? .refused : nil }
+        let code: Int?
+        if let usage = service?.usage {
+            code = (try await Self.session.data(for: request(usage, timeout: 15)).1 as? HTTPURLResponse)?.statusCode
+        } else {
+            var r = try request(path(.chat), timeout: 15)
+            r.httpMethod = "POST"; r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            r.httpBody = Data(#"{"model":"","messages":[]}"#.utf8)
+            code = (try await Self.session.data(for: r).1 as? HTTPURLResponse)?.statusCode
+        }
+        return code == 401 ? .refused : code == 403 && service?.usage != nil ? .noPlan : nil
     }
 
     /// Sends one fixed line to a model whose name was typed. Nil when it answered, else why not.
@@ -208,7 +243,7 @@ nonisolated struct Server: ChatBackend, Sendable {
     }
 
     func voices() async -> [String] {
-        guard service == nil, let r = try? request("/v1/audio/voices", timeout: 15), let (data, _) = try? await send(r),
+        guard service == nil, let r = try? request(Self.under("/v1/audio/voices", bare), timeout: 15), let (data, _) = try? await send(r),
               let root = try? JSONSerialization.jsonObject(with: data) else { return [] }
         let o = root as? [String: Any]
         let rows = (o?["voices"] ?? o?["data"] ?? root) as? [Any] ?? []
@@ -223,6 +258,7 @@ nonisolated struct Server: ChatBackend, Sendable {
                 var started = false
                 do {
                     if service == .chatGpt { try await responses(ask) { out.yield($0) }; out.finish(); return }
+                    if responsesOnly.contains(ask.model) { try await answers(ask) { out.yield($0) }; out.finish(); return }
                     do { try await once(ask) { started = true; out.yield($0) } } catch let e as ServerError where e.kind != .refused && !started {
                         // Nothing was shown yet, so one more try costs nothing the user can see.
                         try await once(ask) { out.yield($0) }
@@ -325,6 +361,38 @@ nonisolated struct Server: ChatBackend, Sendable {
         }
     }
 
+    /// `once` for a model that its server's list says it serves only in the Responses format, with a key.
+    private func answers(_ ask: ChatRequest, _ emit: (ChatEvent) -> Void) async throws {
+        var r = try request(service?.responses ?? path(.chat).replacing(/chat\/completions$/, with: "responses"), intent: ask.intent)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        if roundhouse { r.setValue(ask.session, forHTTPHeaderField: "x-roundhouse-session") }
+        if let h = service?.session { r.setValue(ask.session, forHTTPHeaderField: h) }
+        r.httpBody = Data(ResponsesBody.of(ask.model, ask.messages, tools: ask.tools, choice: ask.toolChoice, grouped: false).encoded.utf8)
+        let bytes: URLSession.AsyncBytes, resp: URLResponse
+        do { (bytes, resp) = try await Self.session.bytes(for: r) } catch {
+            try Task.checkCancellation()
+            throw ServerError.unreachable.by(name)
+        }
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        if !(200..<300).contains(code) {
+            var body = Data()
+            for try await b in bytes { body.append(b); if body.count > 20_000 { break } }
+            throw await explained(.refused(code, body: body))
+        }
+        var reader = ResponsesReader()
+        do {
+            for try await line in bytes.lines { Silence.current?.heard(); for e in reader.take(line) { emit(e) }; if reader.end != nil { break } }
+        } catch { try Task.checkCancellation(); throw ServerError.lost.by(name) }
+        try Task.checkCancellation()
+        switch reader.end {
+        case .whole, .short: return
+        case .failed(let e, let said): throw await explained(e == .null ? .refused(0, said) : .refused(0, error: e))
+        case .broken, nil: throw ServerError.lost.by(name)
+        }
+    }
+
     private func once(_ ask: ChatRequest, _ emit: (ChatEvent) -> Void) async throws {
         if ask.model.isEmpty { throw Job.chat.unnamed }
         var r = try request(path(.chat), intent: ask.intent)
@@ -332,6 +400,7 @@ nonisolated struct Server: ChatBackend, Sendable {
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         if roundhouse { r.setValue(ask.session, forHTTPHeaderField: "x-roundhouse-session") }
+        if let h = service?.session { r.setValue(ask.session, forHTTPHeaderField: h) }
         r.httpBody = Data(ask.body(marks: CacheMarks.wanted(service, ask.model)).utf8)
         let bytes: URLSession.AsyncBytes, resp: URLResponse
         do { (bytes, resp) = try await Self.session.bytes(for: r) } catch {
@@ -412,7 +481,7 @@ nonisolated struct Server: ChatBackend, Sendable {
     func editProbe(_ model: String) async -> Int {
         do { _ = try await form(edits, [("model", model)], timeout: 8); return 200 } catch { return (error as? ServerError)?.code ?? 0 }
     }
-    private var edits: String { service?.edits ?? "/v1/images/edits" }
+    private var edits: String { service?.edits ?? Self.under("/v1/images/edits", bare) }
     private func picture(_ data: Data) throws -> Data {
         let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         CostMeter.current?.add(((o?["usage"] as? [String: Any])?["cost"] as? NSNumber)?.doubleValue)

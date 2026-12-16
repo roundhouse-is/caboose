@@ -159,6 +159,13 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     private var blind: [String: Date] = [:] { didSet { save(blind, "blind") } }
     private func sight(_ model: String, _ s: ModelServer? = nil) -> String { "\(s?.url ?? settings.url) \(model)" }
     private func listed(_ model: String, _ s: ModelServer?) -> ServerModel? { states[s?.url ?? settings.url].list?.models.first { $0.id == model } }
+    /// The service of the server keeps `model` for its own app, so it is not offered for a day.
+    func closed(_ model: String, on s: ModelServer? = nil) {
+        let url = s?.url ?? settings.url
+        guard var l = states[url].list else { return }
+        l.closedUntil = (l.closedUntil ?? [:]).merging([model: .now + 86_400]) { $1 }
+        states.set(url, list: l)
+    }
     func refusedPhoto(_ model: String, on s: ModelServer? = nil) {
         // One model behind an alias says nothing about the next.
         if listed(model, s)?.alias != true { blind[sight(model, s)] = .now + 86_400 }
@@ -285,6 +292,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     /// Said over a chat that has no model, or one that the server no longer lists.
     var chatModelGone: String? {
         if ready, model(.chat).isEmpty { return "Choose a chat model for \(serverName)." }
+        if list?.closed(model(.chat)) == true { return "\(called(settings.of(.chat))) lets only its own app use \(model(.chat)). Choose another chat model." }
         guard chat(at: settings.url, list).gone else { return nil }
         return "\(called(settings.of(.chat))) does not list \(model(.chat))."
     }

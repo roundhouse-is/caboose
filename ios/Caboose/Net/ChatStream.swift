@@ -34,6 +34,8 @@ nonisolated struct ServerError: Told, Equatable {
     var field = ""
     /// Which limit OpenRouter says was reached, and where it is set.
     var limit: Limit?
+    /// The kind of error the server names, such as OpenCode's `EntitlementError`.
+    var type = ""
     /// Set when a known service said no for a reason of its own.
     var service: ServiceFault?
     struct Limit: Equatable { var source: String, dollars: Double? }
@@ -74,6 +76,7 @@ nonisolated struct ServerError: Told, Equatable {
     static func refused(_ code: Int, error: JSON) -> ServerError {
         var e = refused(code, words(error))
         e.field = error["param"]?.text ?? error.items?.first?["loc"]?.items?.last?.text ?? ""
+        e.type = error["type"]?.text ?? ""
         if let m = error["metadata"], let source = m["limit_source"]?.text { e.limit = Limit(source: source, dollars: m["limit_usd"]?.amount) }
         return e
     }

@@ -93,6 +93,50 @@ final class PowerUITests: ScreenTest {
         seen("Caboose uses Mammouth.")
         seen("Not from this server.")
     }
+    /// Keeps a picture of the screen. `CABOOSE_TEXT_SIZE` in the runner, as `TEST_RUNNER_CABOOSE_TEXT_SIZE` to xcodebuild, starts the app at that text size.
+    private func shot(_ name: String) { let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
+    private func sized() {
+        if let size = ProcessInfo.processInfo.environment["CABOOSE_TEXT_SIZE"] { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
+    }
+    func testOpenCodeGoChecksItsKeyOnItsUsagePage() {
+        // Like the service: 400 before the key is read when the session or Caboose's own agent is missing.
+        let gate: @Sendable (StandIn.Request) -> Bool = { r in r.headers["x-opencode-session"] != nil && r.headers["user-agent"]?.hasPrefix("Caboose/") == true }
+        server.on("/opencode-go/v1/models") { r in gate(r) ? .json(200, #"{"object":"list","data":[{"id":"glm-6","name":"GLM 6","api":{"chat-completions":{}},"capabilities":{"tools":{"supported":true}},"modalities":{"input":["text"],"output":["text"]},"limit":{"context":200000}},{"id":"claude-haiku-5-5","api":{"messages":{}},"modalities":{"input":["text"],"output":["text"]}}]}"#) : .json(400, #"{"type":"error","error":{"type":"BadRequest","message":"Missing session"}}"#) }
+        server.on("/opencode-go/v1/usage") { r in
+            !gate(r) ? .json(400, "{}") : r.headers["authorization"] == "Bearer go-key-0123456789" ? .json(200, #"{"rolling":{"status":"ok"}}"#)
+                : r.headers["authorization"] == "Bearer zen-key-0123456789" ? .json(403, #"{"type":"error","error":{"type":"EntitlementError","message":"No Go"}}"#) : .json(401, "{}")
+        }
+        sized()
+        start()
+        tap("I have an AI plan already")
+        shot("plans")
+        tap("OpenCode Go")
+        seen("kept from 0 to 55 days")
+        shot("go")
+        tap("Agree and go on")
+        seen("in the workspace that has Go")
+        let key = app.secureTextFields["Key"]
+        key.tap(); key.typeText("zen-key-0123456789\n")
+        seen("This key has no OpenCode Go plan")
+        shot("no-plan")
+        key.tap(); key.typeText("go-key-0123456789\n")
+        seen("It opens 1 model.")
+        shot("key")
+    }
+    func testAnyServerIsFoundWithoutV1() {
+        server.on("/bare/models") { _ in .json(200, #"{"data":[{"id":"local-chat","capabilities":{"tools":{"supported":true}},"modalities":{"input":["text"],"output":["text"]},"limit":{"context":32768}}]}"#) }
+        sized()
+        start()
+        tap("Type an address")
+        let address = app.textFields["Server address"]
+        XCTAssert(address.waitForExistence(timeout: patience))
+        shot("address")
+        address.tap(); write(server.url + "/bare")
+        app.buttons["Connect"].tap()
+        seen("Connected, 1 model")
+        shot("address-found")
+        XCTAssert(server.paths.contains("/bare/models"))
+    }
     func testTheExampleNeedsNoServer() {
         start()
         tap("See an example")
@@ -101,6 +145,6 @@ final class PowerUITests: ScreenTest {
         seen("I did not set the timer, because you said no.")
         XCTAssertEqual(server.paths, [])
         tap("Connect Caboose")
-        XCTAssert(app.buttons["I have an AI plan already, Mammouth, Mistral, Gemini and others."].waitForExistence(timeout: patience))
+        XCTAssert(app.buttons["I have an AI plan already, Mammouth, OpenCode Go and others."].waitForExistence(timeout: patience))
     }
 }

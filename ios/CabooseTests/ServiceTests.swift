@@ -23,8 +23,8 @@ struct ServiceTests {
     }
     /// A store app may not lead to a page that takes money, so the one key page that also sells credit has no link.
     @Test func noLinkLeadsToAPageThatSells() throws {
-        #expect(Service.plans.map(\.name) == ["Mammouth", "Mistral", "Gemini", "Ollama Cloud"])
-        #expect(Service.plans.filter { $0.plan?.page == nil }.map(\.id) == ["mammouth"])
+        #expect(Service.plans.map(\.name) == ["Mammouth", "OpenCode Go", "Mistral", "Gemini", "Ollama Cloud"])
+        #expect(Service.plans.filter { $0.plan?.page == nil }.map(\.id) == ["mammouth", "opencode-go"])
         for s in Service.plans { #expect(s.plan?.page.map { $0.scheme == "https" && !$0.path.contains("billing") && !$0.path.contains("credits") } ?? true) }
     }
     @Test func aJobTheServiceDoesNotDocumentIsHidden() throws {

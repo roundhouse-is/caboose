@@ -172,6 +172,7 @@ struct CheckCard: View {
         case .empty: return (Ink.amber, "Connected, no models", "Add a model on the server, then check again.")
         case .refused: return (Ink.red, "The server refused this key", "")
         case .needsKey: return (Ink.red, "This server needs a key", "")
+        case .noPlan: return (Ink.red, "This key has no plan there", "Make a key in the workspace that has the plan, then paste it.")
         case .notAServer: return (Ink.red, "No model server at this address", "Something answered, but not with a model list.")
         case .trouble(let code): return (Ink.red, "The server has a fault", "It answered with error \(code). Check again in a moment.")
         case .noAnswer: return (Ink.red, "Cannot reach this address", guessed ? "Only https was tried. A server at home often uses http." : "")
