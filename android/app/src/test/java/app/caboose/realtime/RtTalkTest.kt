@@ -20,6 +20,7 @@ class RtTalkTest {
         "server" in e -> RtIn.Server(e["server"]!!.jsonObject)
         "played_ms" in e -> RtIn.Played(e["played_ms"]!!.jsonPrimitive.long)
         "played_all" in e -> RtIn.PlayedAll
+        "interrupt" in e -> RtIn.Interrupt
         "results" in e -> RtIn.Results(e["results"]!!.jsonArray.map { it.jsonObject.let { r -> r.s("call_id") to r.s("output") } })
         else -> RtIn.Tail(e.s("tail"))
     }
@@ -62,6 +63,8 @@ class RtTalkTest {
     @Test fun aChatToolBecomesARealtimeTool() {
         for (case in each("tools")) assertEquals(case.s("name"), case["realtime"], RtWire.tool(case["chat"]!!.jsonObject))
     }
+
+    @Test fun theAskToolIsTheSameInBothApps() = assertEquals(cases["ask"], RtWire.askTool)
 
     @Test fun aCutAnswerKeepsTheWholeWordsThatWereHeard() {
         for (case in each("cut")) assertEquals(case.s("text"), case.s("kept"), RtWire.kept(case.s("text"), case["played_ms"]!!.jsonPrimitive.long, case["received_ms"]!!.jsonPrimitive.long))

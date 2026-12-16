@@ -1371,6 +1371,8 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
     val level: Flow<Float> get() = combine(recorder.level, speaker.level, rtLevel) { a, b, c -> maxOf(a, b, c) }
     /** The realtime model this session talks to, empty while Live runs the loop. */
     val realtimeModel = MutableStateFlow("")
+    /** Set while a realtime session runs on a phone that cannot hear the person over the answer: a tap on the circle speaks over it. */
+    val speakOver = MutableStateFlow<(() -> Unit)?>(null)
     private var loop: Job? = null
     private var clock: Job? = null
     private var convId: String? = null
@@ -1415,7 +1417,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
         val r = RtRoutes.pick(prefs.value)
         if (r != null && !(look.state.value.camera && r.model.vision != true)) {
             val here = into.value
-            val why = try { LiveRealtime(this, ctx, r, here?.db ?: saved, here?.agent ?: own, here?.turn?.temporary == true, rtLevel).run() }
+            val why = try { LiveRealtime(this, ctx, r, here?.db ?: saved, here?.agent ?: own, here?.turn?.temporary == true, here != null, rtLevel).run() }
                 catch (e: CancellationException) { throw e } catch (e: Exception) { error.value = e.told("The microphone is not available."); phase.value = LivePhase.Error; clock?.cancel(); return }
             realtimeModel.value = ""; heard.value = ""; said.value = ""; saying.value = ""
             wait.value = why.line

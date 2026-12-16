@@ -28,6 +28,8 @@ sealed interface RtIn {
     data object PlayedAll : RtIn
     data class Results(val results: List<Pair<String, String>>) : RtIn
     data class Tail(val text: String) : RtIn
+    /** The person tapped to speak over the answer, where the phone cannot hear them over it. */
+    data object Interrupt : RtIn
 }
 
 sealed interface RtOut {
@@ -86,6 +88,7 @@ class RtTalk(private val c: RtConfig) {
             RtIn.PlayedAll -> { audioItem = null; if (answerDone) save(out) }
             is RtIn.Results -> results(input.results, out)
             is RtIn.Tail -> out += RtOut.Send(RtWire.item("user", input.text))
+            RtIn.Interrupt -> if (waiting.isEmpty()) cut(out)
         }
         return out
     }
@@ -124,17 +127,24 @@ class RtTalk(private val c: RtConfig) {
     private fun speechStarted(out: MutableList<RtOut>) {
         val t = turn
         if (waiting.isNotEmpty()) return
-        val playing = audioItem != null
-        if (t != null && (playing || response != null)) {
+        if (cut(out)) turn = Turn()
+        else if (t == null || t.responded) turn = Turn()
+    }
+
+    /** Stops the answer that plays or is made, and keeps what was heard of it. False when there was none. */
+    private fun cut(out: MutableList<RtOut>): Boolean {
+        val t = turn
+        if (t != null && (audioItem != null || response != null)) {
             out += RtOut.Stop
             audioItem?.let { out += RtOut.Send(RtWire.truncate(it, playedMs)) }
             t.cut = true
             t.cutText = RtWire.kept(t.said.toString(), playedMs, receivedBytes * 1000 / (c.rate * 2L))
             audioItem = null
-            if (response != null) { out += RtOut.Send(RtWire.cancel()); cancelled = response; response = null; cutting = t }
+            if (response != null) { out += RtOut.Send(RtWire.cancel()); cancelled = response; response = null; cutting = t; turn = null }
             else save(out)
-            turn = Turn()
-        } else if (t == null || t.responded) turn = Turn()
+            return true
+        }
+        return false
     }
 
     private fun done(r: JsonObject?, rid: String, out: MutableList<RtOut>) {

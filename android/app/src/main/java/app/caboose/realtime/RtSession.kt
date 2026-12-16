@@ -65,12 +65,20 @@ class RtSession(
         data class In(val input: RtIn) : Box
         data class Text(val text: String) : Box
         data class Gone(val status: Int, val reason: String, val opened: Boolean) : Box
+        data object Tap : Box
     }
     private val inbox = Channel<Box>(Channel.UNLIMITED)
     @Volatile private var socket: WebSocket? = null
     @Volatile private var opened = false
     /** Turns saved in this session. */
     @Volatile var turns = 0; private set
+
+    /**
+     * Where the phone cannot hear the person over the answer, the microphone is closed while it plays, and a tap is how they speak over
+     * it. Then it stops, the server forgets what was not heard, and the microphone opens.
+     */
+    val tapToSpeak: Boolean get() = !source.duplex
+    fun interrupt() { inbox.trySend(Box.Tap) }
 
     /** Runs until the socket closes, the server refuses, or the coroutine is cancelled (End). */
     suspend fun run(): RtEnd = coroutineScope {
@@ -92,6 +100,7 @@ class RtSession(
                 val outs = when (box) {
                     is Box.Gone -> return@coroutineScope if (box.opened) RtEnd.Dropped else RtEnd.Refused(if (box.status > 0) "http_${box.status}" else box.reason.ifBlank { "closed" }, box.status)
                     is Box.In -> talk.step(box.input)
+                    Box.Tap -> { talk.step(RtIn.Played(sink.playedMs())); talk.step(RtIn.Interrupt) }
                     is Box.Text -> {
                         val e = runCatching { Json.parseToJsonElement(box.text) as? JsonObject }.getOrNull() ?: continue
                         val type = (e["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content

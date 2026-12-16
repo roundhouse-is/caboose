@@ -149,6 +149,8 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
     val loopRoute = remember { Router.pick(Action.Live, vm.prefs.value, "").model }
     val realtime by vm.realtimeModel.collectAsStateWithLifecycle()
     val route = realtime.ifEmpty { loopRoute }
+    val speakOver by vm.speakOver.collectAsStateWithLifecycle()
+    val tapOver = speakOver.takeIf { phase == LivePhase.Speaking && !muted }
     var lastPhase by remember { mutableStateOf(LivePhase.Idle) }
     LaunchedEffect(phase, muted) {
         // Cues for turns the user can feel without looking. Muting stops them.
@@ -217,7 +219,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
         // A short window has no height for the turntable above the captions, so it goes beside them, scaled to fit. The camera takes its place.
         if (short && filming) Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) { lookUi.Preview(short = true) }
         else if (short) BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-            Box(Modifier.requiredSize(280.dp).scale(minOf(1f, maxHeight / 280.dp, maxWidth / 280.dp))) { Turntable(level, phase, muted, still) }
+            Box(Modifier.requiredSize(280.dp).scale(minOf(1f, maxHeight / 280.dp, maxWidth / 280.dp)).then(if (tapOver != null) Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Speak over the answer") { tapOver() } else Modifier)) { Turntable(level, phase, muted, still) }
         }
         // Scrolls so a large font size never pushes the controls off screen.
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
@@ -226,8 +228,14 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(16.dp))
             // In large text it would push the way out of a missing microphone below the screen.
-            if (!short && dial > 0.dp && folder == null && !(denied && bigText()) && !earless) { Turntable(level, phase, muted, still, dial); Spacer(Modifier.height(20.dp)) }
+            if (!short && dial > 0.dp && folder == null && !(denied && bigText()) && !earless) {
+                Box(if (tapOver != null) Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Speak over the answer") { tapOver() } else Modifier) { Turntable(level, phase, muted, still, dial) }
+                Spacer(Modifier.height(20.dp))
+            }
             if (phaseWord.isNotEmpty()) Text(phaseWord, style = T.label.copy(letterSpacing = 1.6.sp), color = DarkC.text3, modifier = Modifier.padding(bottom = 8.dp))
+            // Without echo cancelling the phone would hear its own answer, so it does not listen while it speaks.
+            // The circle is not drawn in every layout, so the same is a button too.
+            if (tapOver != null) CompositionLocalProvider(LocalC provides DarkC) { TextAction("Speak over the answer") { tapOver() } }
             when {
                 earless -> CompositionLocalProvider(LocalC provides DarkC) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

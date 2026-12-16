@@ -61,18 +61,17 @@ class RtSessionTest {
     @After fun close() { stands.forEach { it.server.shutdown() } }
     private fun stand(script: RealtimeStandIn.(String, JsonObject, WebSocket) -> Unit) = RealtimeStandIn(script).also { stands += it; it.upgrade() }
 
-    private class Source(val parts: Int = 3) : RtSource {
-        override val duplex = true
+    private class Source(val parts: Int = 3, override val duplex: Boolean = true) : RtSource {
         override suspend fun run(part: (ByteArray) -> Unit) { repeat(parts) { part(ByteArray(1_920)) }; awaitCancellation() }
     }
     private class Sink(val heard: Long = 0) : RtSink {
-        val played = CopyOnWriteArrayList<Int>(); @Volatile var stopped = 0
+        val played = CopyOnWriteArrayList<Int>(); @Volatile var stopped = 0; val first = CompletableDeferred<Unit>()
         // One that is still heard has not played all.
-        override fun play(pcm: ByteArray) { played += pcm.size; if (heard == 0L) Thread { drained() }.start() }
+        override fun play(pcm: ByteArray) { played += pcm.size; first.complete(Unit); if (heard == 0L) Thread { drained() }.start() }
         override fun stop() { stopped++ }
         override fun mark() {}
         override fun playedMs() = heard
-        override val playing get() = heard > 0 && stopped == 0
+        override val playing get() = heard > 0 && played.isNotEmpty() && stopped == 0
         override var drained: () -> Unit = {}
     }
     private class Host(val results: (RtCall) -> String = { "" }) : RtHost {
@@ -84,7 +83,7 @@ class RtSessionTest {
         override fun muted() = false
     }
     private val config = RtConfig("You are Caboose.", JsonArray(emptyList()), listOf("user" to "Hi", "assistant" to "Hello."), maxRounds = 3, transcribe = "whisper-1")
-    private fun session(s: RealtimeStandIn, host: RtHost, sink: RtSink = Sink(), openMs: Long = RtSession.OPEN_MS) = RtSession(s.url, "rh-test", "lfm3-audio-2b", config, Source(), sink, host, openMs = openMs)
+    private fun session(s: RealtimeStandIn, host: RtHost, sink: RtSink = Sink(), openMs: Long = RtSession.OPEN_MS, source: RtSource = Source()) = RtSession(s.url, "rh-test", "lfm3-audio-2b", config, source, sink, host, openMs = openMs)
 
     @Test fun aSpokenTurnIsAnsweredPlayedAndSaved() = runBlocking {
         val s = stand { type, _, ws ->
@@ -151,6 +150,32 @@ class RtSessionTest {
         assertEquals("i1", cut["item_id"]!!.jsonPrimitive.content)
         assertEquals(40L, cut["audio_end_ms"]!!.jsonPrimitive.long)
         assertTrue(s.types().indexOf("response.cancel") > s.types().indexOf("conversation.item.truncate"))
+        assertEquals(1, sink.stopped)
+        assertTrue(turn!!.cut)
+    }
+
+    @Test fun aTapSpeaksOverWhereThePhoneCannotHearOverTheAnswer() = runBlocking {
+        val s = stand { type, _, ws ->
+            when (type) {
+                "session.update" -> ws.send(RealtimeStandIn.ev("session.updated"))
+                "input_audio_buffer.append" -> if (parts == 1) {
+                    ws.send(RealtimeStandIn.ev("response.created") { putJsonObject("response") { put("id", "r1") } })
+                    ws.send(RealtimeStandIn.ev("response.output_item.added") { putJsonObject("item") { put("id", "i1"); put("type", "message") } })
+                    ws.send(RealtimeStandIn.ev("response.output_audio.delta") { put("response_id", "r1"); put("item_id", "i1"); put("delta", RealtimeStandIn.SOUND) })
+                }
+                "response.cancel" -> ws.send(RealtimeStandIn.ev("response.done") { putJsonObject("response") { put("id", "r1"); put("status", "cancelled") } })
+            }
+        }
+        val host = Host(); val sink = Sink(heard = 40)
+        val session = session(s, host, sink, source = Source(duplex = false))
+        assertTrue(session.tapToSpeak)
+        val job = async(Dispatchers.IO) { session.run() }
+        withTimeout(10_000) { sink.first.await() }
+        session.interrupt()
+        val turn = withContext(Dispatchers.IO) { host.saved.poll(10, TimeUnit.SECONDS) }
+        job.cancel()
+        assertEquals(40L, s.got.first { it["type"]!!.jsonPrimitive.content == "conversation.item.truncate" }["audio_end_ms"]!!.jsonPrimitive.long)
+        assertTrue("response.cancel" in s.types())
         assertEquals(1, sink.stopped)
         assertTrue(turn!!.cut)
     }

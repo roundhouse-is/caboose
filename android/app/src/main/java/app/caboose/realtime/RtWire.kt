@@ -10,6 +10,22 @@ object RtWire {
     /** 40 ms of sound in each append. */
     const val PART_MS = 40
 
+    const val ASK = "ask"
+
+    /**
+     * The one tool of a session whose model takes no tools, or whose window has no room for the chat's: it hands the question to the chat
+     * model, which has them all. The same bytes in both apps, see `realtime.json`.
+     */
+    val askTool: JsonObject = buildJsonObject {
+        put("type", "function"); put("name", ASK)
+        put("description", "Ask the chat model of this chat, which can use all of its tools: the web, this phone, mail, the calendar, memory and the rest. Use it for anything you cannot answer from the conversation alone. It asks the user first where a tool needs that. Say its answer to the user in your own words.")
+        putJsonObject("parameters") {
+            put("type", "object")
+            putJsonObject("properties") { putJsonObject("question") { put("type", "string"); put("description", "The whole question, with what the user said that it needs") } }
+            putJsonArray("required") { add("question") }
+        }
+    }
+
     fun sessionUpdate(c: RtConfig): JsonObject = buildJsonObject {
         put("type", "session.update")
         putJsonObject("session") {

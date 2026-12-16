@@ -40,14 +40,17 @@ object RtRoutes {
     internal fun forget() = refused.clear()
 }
 
-/** A chat made ready for a realtime session: what it sends once, and what its calls may use. */
-class RtPlan(val config: RtConfig, val defs: List<ToolDef>, val all: List<ToolDef>, val budget: Budget, val system: String)
+/** A chat made ready for a realtime session: what it sends once, and what its calls may use. [ask]: its one tool is [RtWire.askTool]. */
+class RtPlan(val config: RtConfig, val defs: List<ToolDef>, val all: List<ToolDef>, val budget: Budget, val system: String, val ask: Boolean = false)
 
 /** Builds the session of a chat from the same parts as a turn: the frozen prompt, the chat's tools, its history and its tail. */
 class RtSetup(private val ctx: Context, private val db: AppDb, private val agent: Agent, temporary: Boolean = false) {
     private val engine = ContextEngine(ctx, db, temporary)
 
-    /** Null when the frozen prompt and the tools leave no room to talk in the model's window. Then Live takes the loop. */
+    /**
+     * The chat's own tools where the model takes tools and they fit, else the one tool `ask`, which hands a question to the chat model.
+     * Null only when the frozen prompt alone leaves no room to talk in the model's window. Then Live takes the loop.
+     */
     suspend fun plan(route: RtRoute, chat: String, s: Settings, transcribe: String?): RtPlan? {
         val window = ContextWindow.of(ctx, route.server.url, route.model.id, route.model)
         val budget = Budget.forCtx(window, toolsUnknown = route.model.tools == null)
@@ -65,12 +68,15 @@ class RtSetup(private val ctx: Context, private val db: AppDb, private val agent
         val defs = planTools(usable, budget, extra)
         val tools = JsonArray(registry.spec(defs, budget.tier).mapNotNull { (it as? JsonObject)?.let(RtWire::tool) })
         val reserve = minOf(budget.maxOut ?: 2_048, 4_096)
-        val fixed = estTokens(system) + estTokens(tools.toString()) + reserve
-        if (fixed > budget.ctx * 85 / 100) return null
+        val limit = budget.ctx * 85 / 100
+        val own = defs.isNotEmpty() && estTokens(system) + estTokens(tools.toString()) + reserve <= limit
+        val sent = if (own) tools else JsonArray(listOf(RtWire.askTool))
+        val fixed = estTokens(system) + estTokens(sent.toString()) + reserve
+        if (fixed > limit) return null
         // The oldest words go first where the whole chat does not fit. It is still all in the chat, and a summary is in the prompt.
-        var room = budget.ctx * 85 / 100 - fixed
+        var room = limit - fixed
         val kept = history.asReversed().takeWhile { m -> (estTokens(m.content) + 4).let { room -= it; room >= 0 } }.asReversed()
-        return RtPlan(RtConfig(system, tools, kept.map { it.role to it.content }, RtWire.RATE, budget.maxRounds, transcribe), defs, all, budget, system)
+        return RtPlan(RtConfig(system, sent, kept.map { it.role to it.content }, RtWire.RATE, budget.maxRounds, transcribe), if (own) defs else emptyList(), all, budget, system, ask = !own)
     }
 
     suspend fun tail(chat: String, lastUser: String, system: String): String = engine.tail(chat, lastUser, system)
@@ -84,7 +90,31 @@ class RtSetup(private val ctx: Context, private val db: AppDb, private val agent
         return done to WebText.wrap(def, capResult(raw, plan.budget.toolResultChars))
     }
 
+    /**
+     * The `ask` tool: one turn of the chat model, as the loop would run it, with the chat's whole tool set and its approvals. [question] is
+     * its last user message; it is not written to the chat, where the spoken turn is. Returns the answer, for the realtime model to say.
+     */
+    suspend fun ask(plan: RtPlan, chat: String, question: String, inChat: Boolean, emit: suspend (AgentEvent) -> Unit): String {
+        val history = db.dao().messagesOnce(chat) + app.caboose.data.Message(conversationId = chat, role = "user", content = question, createdAt = System.currentTimeMillis())
+        val full = StringBuilder()
+        agent.run(chat, history, null, useTools = true, action = Action.Live, inChat = inChat) { ev ->
+            when (ev) {
+                is AgentEvent.Text -> full.append(ev.delta)
+                is AgentEvent.Unsay -> ev.from(full)
+                is AgentEvent.Reworded -> { full.setLength(0); full.append(ev.text) }
+                else -> {}
+            }
+            emit(ev)
+        }
+        val answer = full.toString().trim()
+        return if (answer.isEmpty()) "The chat model gave no answer in words. What it made is in the chat." else capResult(answer, plan.budget.toolResultChars)
+    }
+
     companion object {
+        /** The question of an `ask` call, or null when its arguments have none. */
+        fun question(arguments: String): String? = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(arguments) }.getOrNull()
+            .let { (it as? JsonObject)?.get("question") as? kotlinx.serialization.json.JsonPrimitive }?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+
         /** Tools that need the machinery of a turn of the loop: cards, documents, a skill's session, sound that would play over the talk, and the list of more tools, which a session cannot grow. */
         val LEFT_OUT = setOf(UiShow.NAME, app.caboose.documents.DocWrite.NAME, app.caboose.skills.SkillTool.NAME, ReadOut.NAME, MoreTools.NAME)
     }

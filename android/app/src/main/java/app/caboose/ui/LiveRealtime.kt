@@ -8,12 +8,14 @@ import app.caboose.data.AppDb
 import app.caboose.data.Message
 import app.caboose.data.ModelJob
 import app.caboose.data.SavedSteps
+import app.caboose.net.told
 import app.caboose.realtime.*
 import app.caboose.turns.Away
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import java.io.File
 
 /** How a realtime Live ended, when it did not end by End. Each is a line on the screen, then the loop goes on. */
@@ -32,7 +34,7 @@ enum class RtSwitch(val line: String) {
  * Live through a realtime model: one session that hears and speaks, with the chat's prompt, tools and gate. It writes into the same flows
  * of [LiveVm] as the loop, so the screen stays one. Returns why the loop has to take over.
  */
-internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, private val route: RtRoute, private val db: AppDb, private val agent: Agent, private val temporary: Boolean, private val level: MutableStateFlow<Float>) {
+internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, private val route: RtRoute, private val db: AppDb, private val agent: Agent, private val temporary: Boolean, private val inChat: Boolean, private val level: MutableStateFlow<Float>) {
     private val setup = RtSetup(ctx, db, agent, temporary)
     private val dao get() = db.dao()
     /** What the tools of the turn that is answered now did. */
@@ -47,7 +49,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
             val chat = vm.chatId()
             val p = setup.plan(route, chat, vm.prefs.value, transcriber()) ?: return RtSwitch.NoRoom
             plan = p
-            vm.realtimeModel.value = route.model.id
+            vm.realtimeModel.value = route.model.name.ifBlank { route.model.id }
             val sound = File(ctx.cacheDir, "live_${System.nanoTime()}.pcm")
             val end = try { session(p, chat, sound) } finally { withContext(NonCancellable) { keepSound(sound) } }
             when (end) {
@@ -80,6 +82,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
         }
         val session = RtSession(route.server.url, route.server.key, route.model.id, p.config, mic, player, host)
         // Look needs a model that reads pictures. Where the list does not say so, the loop takes over.
+        if (session.tapToSpeak) vm.speakOver.value = session::interrupt
         val looks = if (route.model.vision == true) null else async { vm.look.state.map { it.camera }.first { it } }
         try {
             val ran = async { session.run() }
@@ -88,6 +91,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
                 looks.onAwait { ran.cancel(); null }
             }
         } finally {
+            vm.speakOver.value = null
             levels.cancel(); looks?.cancel(); player.close(); level.value = 0f
             withContext(NonCancellable + Dispatchers.IO) { runCatching { synchronized(out) { out.close() } } }
         }
@@ -95,6 +99,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
 
     private suspend fun call(p: RtPlan, c: RtCall): String {
         val id = vm.chatId(vm.heard.value, p.system).also { wrote = it }
+        if (p.ask && c.name == RtWire.ASK) return ask(p, id, c)
         turnSteps += ToolStep(c.callId, c.name, c.arguments, "running"); vm.steps.value = turnSteps.toList()
         vm.phase.value = LivePhase.Thinking
         val (step, output) = setup.call(p, id, c) { ev ->
@@ -107,6 +112,26 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
         vm.gate.value = null
         turnSteps[turnSteps.indexOfLast { it.id == c.callId }] = step; vm.steps.value = turnSteps.toList()
         return output
+    }
+
+    /** The chat model answers with every tool of the chat. Its steps show as the turn's own, and its gate is the same. */
+    private suspend fun ask(p: RtPlan, id: String, c: RtCall): String {
+        val question = RtSetup.question(c.arguments) ?: return "Error: say the question in the argument question."
+        vm.phase.value = LivePhase.Thinking
+        val before = turnSteps.toList()
+        return try {
+            setup.ask(p, id, question, inChat) { ev ->
+                when (ev) {
+                    is AgentEvent.Steps -> { turnSteps.clear(); turnSteps += before + ev.steps; vm.steps.value = turnSteps.toList(); vm.gate.update { g -> g?.takeUnless { it.decide.isCompleted } } }
+                    is AgentEvent.Gate -> { vm.gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.picks); Away.ask(ev, Away.front.map { !it }, id, temporary) }
+                    is AgentEvent.Card -> dao.insert(Message(conversationId = id, role = "system", content = ev.stored ?: UiShow.textCard(ev.fallback.orEmpty()), createdAt = System.currentTimeMillis(), kind = "ui"))
+                    is AgentEvent.Doc -> dao.insert(ev.card.row(id, System.currentTimeMillis()))
+                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.Events, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.Offer -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
+                    else -> {}
+                }
+            }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { "Error: the chat model did not answer. ${e.told("")}".trim() }
+        finally { vm.gate.value = null }
     }
 
     private suspend fun save(t: RtTurn, p: RtPlan) {
