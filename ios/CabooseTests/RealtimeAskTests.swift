@@ -1,0 +1,79 @@
+import Foundation
+import Testing
+@testable import Caboose
+
+/// The `ask` hand-off from end to end, without sound: a realtime model that takes no tools calls `ask`, the chat model answers it with the
+/// chat's tools and approvals, and the realtime stand-in gets the answer back as the output of its call.
+@MainActor @Suite(.serialized) struct RealtimeAskTests {
+    /// The chat model takes tools, the realtime one states that it does not, so its one tool is `ask`.
+    private static let models = #"{"object":"list","data":[{"id":"auto","owned_by":"roundhouse-alias","modality":"text","context_length":131072,"supported_parameters":["max_tokens","tools"],"architecture":{"input_modalities":["text","image"]},"roundhouse":{"kind":"alias"}},{"id":"talk-2b","name":"Talk 2B","owned_by":"roundhouse","modality":"text","context_length":32768,"roundhouse":{"caps":{"tools":false,"audio_in":true,"audio_out":true,"realtime":true,"vision":false}}}]}"#
+
+    @Test(.timeLimit(.minutes(1))) func askRunsTheChatModelWithItsToolsAndApprovals() async throws {
+        let question = "Remember that I like tea."
+        let server = try StandIn(.call("memory_save", #"{"text":"Likes tea"}"#), .words("Saved: you like tea."), models: Self.models)
+        let talks = RealtimeStandIn(.init(heard: question, call: (Realtime.ask, #"{"question":"\#(question)"}"#), answer: "I will remember that.", seconds: 0.2))
+        server.realtime = talks
+        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        try a.connect(url: server.url, key: "", list: ModelList.parse(Data(Self.models.utf8), url: server.url), chatModel: "auto")
+        a.settings.levels["memory_save"] = .ask
+        let c = ChatModel(a)
+        let m = try #require(a.list?.models.first { $0.id == "talk-2b" })
+        let setup = try #require(await c.realtimeSetup(m))
+        #expect(setup.asks && setup.config.tools == [Realtime.askTool])
+
+        // The session as RealtimeVoice runs it, with no player: what comes is heard at once.
+        let session = Task { @MainActor () throws -> RealtimeTalk.Turn? in
+            let socket = RealtimeSocket(setup.url, key: setup.key)
+            defer { socket.close() }
+            var talk = RealtimeTalk(setup.config), steps: [Step] = [], speaks = false, saved: RealtimeTalk.Turn?
+            func apply(_ all: [RealtimeTalk.Effect]) async throws {
+                for out in all {
+                    switch out {
+                    case .send(let j): try await socket.send(j)
+                    case .ready: speaks = true
+                    case .tail: try await apply(talk.take(.tail(c.realtimeTail(talk.heard, setup))))
+                    case .calls(let calls):
+                        var results: [(id: String, output: String)] = []
+                        for call in calls { results.append((call.id, await c.realtimeRun(call, setup, &steps, heard: talk.heard))) }
+                        try await apply(talk.take(.results(results)))
+                    case .turn(let t): saved = t
+                    case .failed(let why): Issue.record("the session failed: \(why)")
+                    default: break
+                    }
+                }
+            }
+            for try await e in socket.open() {
+                try await apply(talk.take(.server(e)))
+                if speaks { speaks = false; for _ in 0..<13 { try await socket.send(Realtime.append(Data(count: Realtime.part))) } }
+                if e["type"]?.text == "response.done" { try await apply(talk.take(.playedAll)) }
+                if saved != nil { break }
+            }
+            return saved
+        }
+
+        // The chat model's call asks first, as in the chat.
+        try await until(within: .seconds(30)) { c.approval != nil }
+        #expect(c.approval?.step.tool == "memory_save")
+        c.resolve(.once)
+        let turn = try #require(try await session.value)
+
+        // The chat model was sent the question with the chat's tools, and then what its tool said.
+        let chats = server.chats.map(\.body)
+        #expect(chats.count == 2)
+        let body = try #require(chats.first), first = try #require(JSON.parse(body))
+        #expect(first["messages"]?.items?.last?["content"]?.text?.contains(question) == true)
+        let tools = first["tools"]?.items?.compactMap { $0["function"]?["name"]?.text } ?? []
+        #expect(tools.contains("memory_save") && !tools.contains(Realtime.ask))
+        #expect(chats.last?.contains(#""role":"tool""#) == true && a.memories.all.map(\.text) == ["Likes tea"])
+
+        // The realtime model got the answer as the output of its own call, and then answered.
+        let call = try #require(turn.calls.first)
+        #expect(turn.calls.count == 1 && call.name == Realtime.ask && call.output == "Saved: you like tea." && turn.assistant == "I will remember that.")
+        let outputs = talks.created.compactMap { JSON.parse($0)?["item"] }.filter { $0["type"]?.text == "function_call_output" }
+        #expect(outputs.count == 1 && outputs.first?["call_id"]?.text == call.id && outputs.first?["output"]?.text == "Saved: you like tea.")
+        let e = talks.events, asked = try #require(e.lastIndex(of: "response.create"))
+        #expect(e[asked - 1] == "conversation.item.create")
+        let sent = try #require(talks.sessions.first.flatMap(JSON.parse))
+        #expect(talks.sessions.count == 1 && sent["session"]?["tools"]?.items?.compactMap { $0["name"]?.text } == [Realtime.ask])
+    }
+}

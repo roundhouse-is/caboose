@@ -25,6 +25,7 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
     private let refuse: String?
     private var seen: [String] = []
     private var updates: [String] = []
+    private var items: [String] = []
     private var heardBytes = 0, busy = false, waiting: Turn?, count = 0
 
     init(_ turns: Turn..., refuse: String? = nil) { self.turns = turns; self.refuse = refuse }
@@ -33,6 +34,8 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
     var events: [String] { lock.withLock { seen } }
     /// The `session.update` events, as they came.
     var sessions: [String] { lock.withLock { updates } }
+    /// The `conversation.item.create` events, as they came.
+    var created: [String] { lock.withLock { items } }
 
     func serve(_ c: NWConnection, _ r: StandIn.Request, _ queue: DispatchQueue) {
         let accept = Data(Insecure.SHA1.hash(data: Data(((r.headers["sec-websocket-key"] ?? "") + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").utf8))).base64EncodedString()
@@ -93,6 +96,8 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
         guard let e = try? JSONSerialization.jsonObject(with: payload) as? [String: Any], let type = e["type"] as? String else { return }
         lock.withLock { if seen.last != type || type != "input_audio_buffer.append" { seen.append(type) } }
         switch type {
+        case "conversation.item.create":
+            lock.withLock { items.append(String(decoding: payload, as: UTF8.self)) }
         case "session.update":
             lock.withLock { updates.append(String(decoding: payload, as: UTF8.self)) }
             if let refuse {
