@@ -19,6 +19,8 @@ tags: [ci, github, contribution]
 
 The hooks, the docs and the Android checks are those of `make check`, so a change that passes on your computer passes there. `make check` does not run the iPhone tests.
 
+The `ios` job uses the machine and the Xcode of `release.yml`, set as `DEVELOPER_DIR` in both, so the tests compile what ships. Another Xcode can refuse Swift that this one takes. Change both together.
+
 All interface tests take an hour or more on the machines of GitHub, so a push gets only the unit tests and `FirstRunTests`. Start the workflow by hand for all of them, or run the ones that fit your change on a Mac. A test that runs for more than three minutes is stopped as stuck: the slowest one takes under two. A failed test gets no second try.
 
 ## When a download fails

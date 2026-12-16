@@ -127,9 +127,12 @@ jobs:
     if: >-
       ${{ !cancelled() && needs.changes.outputs.ios != 'false'
       && (!github.event.repository.private || github.event_name == 'workflow_dispatch') }}
-    runs-on: macos-26
+    # The machine and the Xcode of the build-ios job in release.yml, so the tests compile what ships. Xcode 26
+    # refuses Swift that Xcode 27 takes, such as a memberwise init beside a private stored property.
+    runs-on: xcode-27
     timeout-minutes: 120
     env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:

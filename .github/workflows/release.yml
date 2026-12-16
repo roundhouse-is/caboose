@@ -116,7 +116,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 45
     env:
-      # Xcode 26 refuses code in a release build that this one takes.
+      # Xcode 26 refuses code in a release build that this one takes. The ios job in ci.yml tests with the same one.
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
