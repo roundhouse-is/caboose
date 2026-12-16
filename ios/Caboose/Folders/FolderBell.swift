@@ -11,14 +11,15 @@ nonisolated struct FolderSpot: Equatable {
 enum FolderBell {
     nonisolated static let front = "folder:", done = "folder done", later = "folder later", close = "folder close"
     nonisolated private static let about = "about", step = "step", kinds = ["folder", "folder later", "folder turn"]
-    private static var center: UNUserNotificationCenter { .current() }
+    private static var center: any NoticeCenter { Notices.center }
 
     /// What iOS allows. Its name and what is due stand in a notice only where a locked iPhone hides them.
     struct Leave {
         var may: Bool, named: Bool
         init(may: Bool, named: Bool) { self.may = may; self.named = named }
-        init(_ s: UNNotificationSettings) { self.init(may: s.authorizationStatus == .authorized, named: s.showPreviewsSetting != .always) }
-        static func now() async -> Leave { Leave(await center.notificationSettings()) }
+        init(_ s: NoticeSettings) { self.init(may: s.may, named: s.previews != .always) }
+        /// Nothing may come when iOS did not say in time.
+        static func now() async -> Leave { await center.settings().map(Leave.init) ?? Leave(may: false, named: false) }
     }
 
     /// A folder has one notice a day, so a new one takes the place of the last.
@@ -43,13 +44,13 @@ enum FolderBell {
     /// What a button of the notice with `info` is about.
     nonisolated static func read(_ info: [AnyHashable: Any]) -> (about: [String], step: Int?) { (info[about] as? [String] ?? [], info[step] as? Int) }
 
-    static func post(_ id: String, _ c: UNMutableNotificationContent) async { try? await center.add(UNNotificationRequest(identifier: id, content: c, trigger: nil)) }
+    static func post(_ id: String, _ c: UNMutableNotificationContent) async { _ = await center.add(UNNotificationRequest(identifier: id, content: c, trigger: nil)) }
     /// Takes away what is shown of the folders that are not in `keep`.
     static func clear(but keep: Set<UUID> = []) async {
-        center.removeDeliveredNotifications(withIdentifiers: await center.deliveredNotifications().map(\.request.identifier).filter { folder($0).map { !keep.contains($0) } ?? false })
+        center.drop(shown: (await center.shown() ?? []).filter { folder($0).map { !keep.contains($0) } ?? false })
     }
     static func clear(_ id: UUID) async {
-        center.removeDeliveredNotifications(withIdentifiers: await center.deliveredNotifications().map(\.request.identifier).filter { folder($0) == id })
+        center.drop(shown: (await center.shown() ?? []).filter { folder($0) == id })
     }
     /// A folder that is closed, deleted or silent says nothing any more.
     static func tidy() async { if let keep = Router.speaking { await clear(but: keep) } }

@@ -22,8 +22,9 @@ struct Planned {
         // In a test it has come before its time is over, and must not come again.
         if Debug.notice != nil, turn > 0, !Self.tried.insert("\(id) \(content.body)").inserted { return true }
         #endif
-        return (try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))) != nil
+        return await Notices.center.add(request)
     }
+    var request: UNNotificationRequest { UNNotificationRequest(identifier: id, content: content, trigger: trigger) }
     fileprivate func same(_ r: UNNotificationRequest) -> Bool {
         let c = r.content
         guard c.title == content.title, c.body == content.body, c.categoryIdentifier == content.categoryIdentifier, c.threadIdentifier == content.threadIdentifier, c.summaryArgument == content.summaryArgument else { return false }
@@ -36,7 +37,7 @@ struct Planned {
 /// is looked at whenever the app opens, something changes, or iOS starts the timetable.
 enum PlannedNotices {
     nonisolated static let most = 64
-    private static var center: UNUserNotificationCenter { .current() }
+    private static var center: any NoticeCenter { Notices.center }
     private static var last: Task<Void, Never>?, wait: Task<Void, Never>?
 
     /// The names of the nearest of `all`, when others already take up `taken` places.
@@ -56,12 +57,12 @@ enum PlannedNotices {
         wait = Task { wait = nil; Router.timetable?.plan() }
     }
     private static func once() async {
-        let now = await center.notificationSettings()
-        guard let all = Router.notices(FolderBell.Leave(now)) else { return }
-        let there = await center.pendingNotificationRequests(), mine = there.filter { r in [RunBell.front, BillBell.front, LetterBell.front, FolderBell.front].contains { r.identifier.hasPrefix($0) } }
+        // What iOS has not said in time is looked at again at the next change.
+        guard let now = await center.settings(), let all = Router.notices(FolderBell.Leave(now)), let there = await center.pending() else { return }
+        let mine = there.filter { r in [RunBell.front, BillBell.front, LetterBell.front, FolderBell.front].contains { r.identifier.hasPrefix($0) } }
         // A place alert has no time and keeps its place.
         let pick = nearest(all.map { ($0.id, $0.at) }, taken: there.count - mine.count)
-        center.removePendingNotificationRequests(withIdentifiers: mine.map(\.identifier).filter { !pick.contains($0) })
+        center.drop(pending: mine.map(\.identifier).filter { !pick.contains($0) })
         for n in all where pick.contains(n.id) && !mine.contains(where: { $0.identifier == n.id && n.same($0) }) { await n.add() }
         Router.planned(pick)
         await FolderBell.tidy()

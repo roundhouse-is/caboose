@@ -19,7 +19,7 @@ struct BackupPhone {
     var tell: @MainActor () async -> Void = {
         let c = UNMutableNotificationContent()
         c.title = "Backup not made"; c.body = "Open Caboose to see why."; c.sound = .default
-        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: notice, content: c, trigger: nil))
+        _ = await Notices.center.add(UNNotificationRequest(identifier: notice, content: c, trigger: nil))
     }
     /// Asks iOS to start Caboose at this time or later. Nil takes the wish back.
     var wake: @MainActor (Date?) -> Void = { ask($0) }

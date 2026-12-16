@@ -51,7 +51,6 @@ struct BillBook {
 /// The reminder of a bill. It comes on the iPhone alone, and it can be read on a locked one, so it has no name and no amount.
 enum BillBell {
     nonisolated static let front = "bill:"
-    private static var center: UNUserNotificationCenter { .current() }
 
     /// Two days before it is due at nine, else as late as there is still time. Without a date in a week.
     static func day(_ due: String?, now: Date = .now, calendar: Calendar = .current) -> Date {
@@ -68,13 +67,8 @@ enum BillBell {
         c.title = words(b.due.value, at: at); c.body = "Tap to open it."; c.sound = .default
         return Planned(id: front + id.uuidString, at: at, content: c)
     }
-    /// False when iOS does not let Caboose tell anybody.
-    static func set(_ id: UUID, _ b: Bill, _ at: Date) async -> Bool {
-        guard await center.notificationSettings().authorizationStatus == .authorized else { return false }
-        return await planned(id, b, at).add()
-    }
     static func drop(_ id: UUID) {
         let name = [front + id.uuidString]
-        center.removePendingNotificationRequests(withIdentifiers: name); center.removeDeliveredNotifications(withIdentifiers: name)
+        Notices.center.drop(pending: name); Notices.center.drop(shown: name)
     }
 }

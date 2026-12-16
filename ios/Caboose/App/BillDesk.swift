@@ -215,8 +215,10 @@ extension ChatModel {
         guard let b = e.bill, !temporary else { return false }
         let at = BillBell.day(b.due.value)
         await Bell.ask()
-        guard await BillBell.set(e.id, b, at) else { return false }
+        guard await Bell.may() else { return false }
         change(e) { $0.reminder = at }
+        // It comes with the other notices, within the room that iOS has.
+        PlannedNotices.soon()
         return true
     }
     func forgetReminder(_ e: Entry) { BillBell.drop(e.id); change(e) { $0.reminder = nil } }

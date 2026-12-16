@@ -230,8 +230,8 @@ extension ChatModel: Hashable {
 #if DEBUG
 /// The app around the unit tests. It reads no setting and starts no work, so that it calls no server that was set up before while they run.
 private struct TestHost: App {
-    /// The tests plan background work too.
-    init() { CabooseApp.wakes() }
+    /// The tests plan background work too. Their notices stay in memory, since the service of iOS can stall for minutes on a simulator.
+    init() { Notices.center = KeptNotices(); CabooseApp.wakes() }
     var body: some Scene { WindowGroup { Color.clear } }
 }
 #endif

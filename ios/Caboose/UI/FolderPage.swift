@@ -102,7 +102,7 @@ struct FolderPage: View {
     }
     private func ask() async {
         told = app.kept(Self.toldKey) ?? false
-        leave = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        leave = await Notices.center.settings()?.status
     }
     private func asked() { app.keep(true, Self.toldKey); Task { await ask(); router.timetable.plan() } }
     private func later(_ n: Nudge) {

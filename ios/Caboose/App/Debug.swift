@@ -18,7 +18,7 @@ enum Debug {
     static func reset() {
         Keychain.clear()
         Inbox.shared()?.clear()
-        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+        Notices.center.dropAllPending()
         UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? "")
         try? FileManager.default.removeItem(at: .applicationSupportDirectory.appending(path: "Caboose"))
     }

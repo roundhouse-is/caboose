@@ -35,11 +35,10 @@ enum RunBell {
     static func stacked(_ c: UNMutableNotificationContent, _ title: String) {
         c.threadIdentifier = stack; c.summaryArgument = title; c.summaryArgumentCount = 1
     }
-    private static var center: UNUserNotificationCenter { .current() }
+    private static var center: any NoticeCenter { Notices.center }
 
     static func plan(_ all: [RunPhone.Timed], keep: Set<String>) async {
-        let shown = await center.deliveredNotifications().map(\.request.identifier)
-        center.removeDeliveredNotifications(withIdentifiers: shown.filter { $0.hasPrefix(front) && !keep.contains($0) })
+        center.drop(shown: (await center.shown() ?? []).filter { $0.hasPrefix(front) && !keep.contains($0) })
         planned = all.map { t in
             let c = UNMutableNotificationContent()
             c.title = t.title; c.body = due; c.sound = .default; c.categoryIdentifier = waiting; stacked(c, t.title)
@@ -52,15 +51,15 @@ enum RunBell {
     /// iOS lights the screen and plays a sound again for a notice that takes the place of another. One that is still unread has done both, so
     /// the result then only stands in its place.
     static func post(_ id: String, _ thread: String, _ title: String, _ text: String, _ reply: Bool) async {
-        let c = UNMutableNotificationContent(), unread = await center.deliveredNotifications().contains { $0.request.identifier == id }
+        let c = UNMutableNotificationContent(), unread = await center.shown()?.contains(id) ?? false
         c.title = title; c.body = text; stacked(c, title)
         c.categoryIdentifier = reply ? answered : waiting
         if unread { c.interruptionLevel = .passive } else { c.sound = .default }
-        try? await center.add(UNNotificationRequest(identifier: id, content: c, trigger: nil))
+        _ = await center.add(UNNotificationRequest(identifier: id, content: c, trigger: nil))
     }
     static func drop(_ id: String, shown: Bool) {
-        center.removePendingNotificationRequests(withIdentifiers: [id])
-        if shown { center.removeDeliveredNotifications(withIdentifiers: [id]) }
+        center.drop(pending: [id])
+        if shown { center.drop(shown: [id]) }
     }
 }
 

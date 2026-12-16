@@ -101,6 +101,16 @@ import UIKit
         #expect(e.bill?.paid != nil && BillBook(store: a.store).payees.isEmpty)
         #expect(await !c.remind(e))
     }
+    /// The reminder is kept at once, and the timetable gives it to iOS with the other notices. Paid takes it back from iOS.
+    @Test func aReminderIsKeptAndPaidTakesItBack() async throws {
+        let notices = try #require(Notices.center as? KeptNotices, "the tests never reach the notices of iOS")
+        let s = try StandIn(), (_, c) = try saved(s), e = c.put(BillRead.read([], codes: [BillEyeTests.epc], today: "2026-12-14"))
+        #expect(await c.remind(e) && e.bill?.reminder == BillBell.day(e.bill?.due.value))
+        let name = BillBell.front + e.id.uuidString
+        _ = await notices.add(BillBell.planned(e.id, try #require(e.bill), try #require(e.bill?.reminder)).request)
+        c.handed(e); c.paid(e)
+        #expect(e.bill?.reminder == nil && !notices.waiting.contains { $0.identifier == name })
+    }
     @Test func theReminderSaysNoNameAndNoAmount() throws {
         var t = Calendar(identifier: .gregorian)
         t.timeZone = .current

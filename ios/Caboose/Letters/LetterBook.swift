@@ -28,18 +28,10 @@ struct LetterBook {
         if !store.temporary {
             let old = Set(was.reminders.map(\.id)), stay = Set(new.reminders.map(\.id))
             LetterBell.drop(e.id, Array(old.subtracting(stay)))
+            // The new ones come with the others, within the room that iOS has.
             PlannedNotices.soon()
-            let fresh = new.reminders.filter { !old.contains($0.id) }
-            if !fresh.isEmpty { Task { await ring(e, new.letter, fresh) } }
         }
         return (was, new)
-    }
-    private func ring(_ e: Entry, _ l: Letter, _ times: [LetterTime]) async {
-        for t in times {
-            await LetterBell.set(e.id, l, t)
-            // The card may have changed in the meantime.
-            if e.isDeleted || e.letter?.reminders.contains(t) != true { LetterBell.drop(e.id, [t.id]) }
-        }
     }
 
     private func entry(_ id: UUID) -> Entry? { try? store.context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.id == id })).first }
@@ -59,7 +51,6 @@ struct LetterBook {
 /// The notices of letters. They come on the iPhone alone, and they can be read on a locked one, so they have no name and not what a letter is about.
 enum LetterBell {
     nonisolated static let front = "letter:", kind = "letter", done = "done"
-    private static var center: UNUserNotificationCenter { .current() }
 
     nonisolated static func name(_ card: UUID, _ id: Int) -> String { "\(front)\(card.uuidString):\(id)" }
     nonisolated static func parts(_ name: String) -> (card: UUID, id: Int)? {
@@ -84,9 +75,8 @@ enum LetterBell {
         #endif
         return p
     }
-    static func set(_ card: UUID, _ l: Letter, _ t: LetterTime) async { await planned(card, l, t)?.add() }
     static func drop(_ card: UUID, _ ids: [Int]) {
         let names = ids.map { name(card, $0) }
-        center.removePendingNotificationRequests(withIdentifiers: names); center.removeDeliveredNotifications(withIdentifiers: names)
+        Notices.center.drop(pending: names); Notices.center.drop(shown: names)
     }
 }

@@ -14,18 +14,17 @@ struct NearPhone {
     enum Location { case exact, approximate, none }
     nonisolated static let chat = "nearChat"
     private nonisolated static let name = "nearName", address = "nearAddress"
-    private static var center: UNUserNotificationCenter { .current() }
 
     var location: @MainActor () -> Location = {
         let m = CLLocationManager()
         guard [.authorizedWhenInUse, .authorizedAlways].contains(m.authorizationStatus) else { return .none }
         return m.accuracyAuthorization == .fullAccuracy ? .exact : .approximate
     }
-    var mayNotify: @MainActor () async -> Bool = { await center.notificationSettings().authorizationStatus == .authorized }
+    var mayNotify: @MainActor () async -> Bool = { await Notices.center.settings()?.may == true }
     /// iOS shows its question once.
     var askToNotify: @MainActor () async -> Void = { await Bell.ask() }
     var waiting: @MainActor () async -> [NearAlert] = {
-        await center.pendingNotificationRequests().compactMap { r in
+        (await Notices.center.pending() ?? []).compactMap { r in
             guard let at = (r.trigger as? UNLocationNotificationTrigger)?.region as? CLCircularRegion, let id = UUID(uuidString: r.identifier) else { return nil }
             let i = r.content.userInfo
             return NearAlert(id: id, name: i[name] as? String ?? PlaceText.point, address: i[address] as? String ?? "", spot: Spot(lat: at.center.latitude, lon: at.center.longitude), metres: at.radius, chat: (i[chat] as? String).flatMap(UUID.init) ?? UUID())
@@ -37,15 +36,16 @@ struct NearPhone {
         c.userInfo = [chat: a.chat.uuidString, name: a.name, address: a.address]
         let around = CLCircularRegion(center: CLLocationCoordinate2D(latitude: a.spot.lat, longitude: a.spot.lon), radius: a.metres, identifier: a.id.uuidString)
         around.notifyOnEntry = true; around.notifyOnExit = false
-        try await center.add(UNNotificationRequest(identifier: a.id.uuidString, content: c, trigger: UNLocationNotificationTrigger(region: around, repeats: false)))
+        guard await Notices.center.add(UNNotificationRequest(identifier: a.id.uuidString, content: c, trigger: UNLocationNotificationTrigger(region: around, repeats: false))) else { throw NearAlerts.refused }
     }
-    var remove: @MainActor ([UUID]) -> Void = { center.removePendingNotificationRequests(withIdentifiers: $0.map(\.uuidString)) }
+    var remove: @MainActor ([UUID]) -> Void = { Notices.center.drop(pending: $0.map(\.uuidString)) }
 }
 
 /// The places that iOS watches for. iOS keeps them, so there is no second list that could say something else.
 @Observable final class NearAlerts {
     /// iOS watches 20 places for one app, and nobody follows that many.
     static let most = 5
+    static let refused = ToolFault("Not started. iOS did not take it. Try again.")
     private(set) var all: [NearAlert] = []
     /// Why iOS would not tell the person now, or nil.
     private(set) var held: String?
@@ -77,7 +77,7 @@ struct NearPhone {
         try await phone.add(a)
         end(same.map(\.id))
         await look()
-        guard all.contains(where: { $0.id == a.id }) else { throw ToolFault("Not started. iOS did not take it. Try again.") }
+        guard all.contains(where: { $0.id == a.id }) else { throw Self.refused }
         return !same.isEmpty
     }
 }
