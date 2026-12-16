@@ -30,7 +30,7 @@ Steps 1 to 5 and 7 of the [build plan](#9-build-plan) are built on Android, and 
 | 2, marked Recommended | Yes, Roundhouse | Your own computers, joined into one private AI service that you run yourself. | Connect Roundhouse | The same people make Caboose |
 | 3 | Yes, on my computer | With Lemonade, Ollama, LM Studio or another program. | My own computer | Free to run and private |
 | 4 | Continue with ChatGPT | Needs ChatGPT Plus or Pro, not the free plan. For chats and photos. | Your ChatGPT plan | The wording that OpenAI asks for. Its own row, because it is a sign-in and not a key |
-| 5 | I have an AI plan already | Mammouth, Mistral, Gemini and others. | Your AI plan | People look for the name of what they already pay for |
+| 5 | I have an AI plan already | Mammouth, OpenCode Go and others. | Your AI plan | People look for the name of what they already pay for |
 | Quiet lines | See an example, Type an address | | An example, Type an address | For looking around, and for people who know their server |
 
 The page used to ask "How do you want to power Caboose?", with Roundhouse first. A walk through the app as a new person showed that the four answers were product names, and the marked one needs a computer that runs models. Who has none could not tell what to choose.
@@ -45,7 +45,7 @@ The table below ranks the work, not the choices on the page.
 | 2 | OpenRouter | One sign-in | The only service found that has an open sign-in for any app, needs no registration or secret, and does every job: chat, photos, pictures, voice. The person sets a spending limit on the way in |
 | 3 | My own computer: Ollama, LM Studio, Lemonade | Two steps | Free to run and private. Caboose already speaks their language. Needs three small readers, not three features |
 | 4 | ChatGPT plan | One sign-in | The only large consumer plan whose owner invites other apps in. Chat and photos only, and it needs its own request format. One question must be answered first: does it work from a phone |
-| 5 | Guided key: Mistral, Mammouth, Ollama Cloud, Gemini | Copy and paste | No sign-in for other apps was found, but the paid plans include some use of the key |
+| 5 | Guided key: Mistral, Mammouth, OpenCode Go, Ollama Cloud, Gemini | Copy and paste | No sign-in for other apps was found, but the paid plans include some use of the key. OpenCode Go is sold for coding agents; the owner decided on 16 December 2026 to offer it [O1] |
 | 6 | Poe | One sign-in | Uses the points of a Poe plan. The owner must register the app first. Pictures and voice need an adapter |
 
 The home path ranks above ChatGPT because it is smaller and certain. If the phone question is answered well, ChatGPT can move up: far more people have that plan (inferred).
@@ -57,7 +57,6 @@ The home path ranks above ChatGPT because it is smaller and certain. If the phon
 | Claude Free, Pro, Max | Anthropic: it "does not permit third-party developers to offer Claude.ai login into their own applications, or to route requests through Free, Pro, Max, or Ultra plan credentials" [A1] | Claude models through OpenRouter, or a separately paid API key [A2] |
 | Gemini app, by signing in | Google calls using the Gemini CLI sign-in in other software a violation of its terms [G1], and the Antigravity terms forbid using their sign-in tokens in other tools [G2] | An AI Studio key. AI Pro and Ultra include a monthly API credit [G3] |
 | Z.ai GLM Coding Plan | "Strictly limited to use within officially supported tools". Breaking this can freeze the account [Z1] | A normal pay-as-you-go key |
-| opencode Go | Made for coding agents that send similar requests, and traffic is watched [O1]. A general assistant does not fit (inferred) | A pay-as-you-go key from the same company |
 | Kimi Code, MiniMax M Plan | A key for other tools exists, but both are sold for developers and coding tools [K1][M1]. Whether an assistant is allowed: unknown | Ask the provider. Not offered until then |
 | GitHub Copilot | Other apps may use a person's plan through the Copilot SDK [C1], but the SDK runs the Copilot program, which does not run on a phone (inferred), and its sign-in is shown with a server-side exchange | Nothing in Caboose for now |
 | Vercel AI Gateway | Signing in for other apps: no sign-in that grants gateway use was found | Paste a key as an own server |

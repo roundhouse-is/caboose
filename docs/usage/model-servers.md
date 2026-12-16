@@ -78,8 +78,8 @@ Setup asks whether you have an AI server, which is what runs the models that ans
 | **Yes, Roundhouse**, recommended | Paste the address and your key. Everyone who uses a Roundhouse has their own key |
 | **Yes, on my computer** | For Lemonade, Ollama, LM Studio and others. The page names the one setting that lets the phone in. Type the computer's address. Without a port, Caboose asks the usual ones |
 | **Continue with ChatGPT** | Use your own ChatGPT plan, see [below](#your-chatgpt-plan) |
-| **I have an AI plan already** | Mammouth, Mistral, Gemini or Ollama Cloud. Make a key on their page, come back and tap **Paste key** |
-| **Type an address** | Any other server |
+| **I have an AI plan already** | Mammouth, OpenCode Go, Mistral, Gemini or Ollama Cloud. Make a key on their page, come back and tap **Paste key** |
+| **Type an address** | Any other server that speaks like OpenAI: the address, and a key if it needs one. Caboose finds the model list with or without `/v1` in the address, reads what each model can do, and names the server after its address. You can add as many as you like |
 | **See an example** | A short chat with fixed words and an approval to try. Nothing is sent, done or saved |
 
 **Ready** then says what works with it. It comes by itself when nothing is left to ask, and again if you closed the app before the first message. A job the service has nothing for is not offered. When the server has no model named `auto` and several for chats, setup asks for one before it goes on. With only one, Caboose uses that. When there is no list, type a name and tap **Test with a short message**, which sends "Reply with OK".
@@ -111,6 +111,7 @@ Caboose takes nothing. Your account pays, and one message can take several reque
 
 - **OpenRouter** starts with a model it picks for each message. The limit you chose is a limit of Caboose's key there.
 - **Mammouth** plans include a small credit for other apps, apart from the Mammouth app, and a limit for every three hours. Only chat is offered, because their documentation gives no usual path for pictures and speech.
+- **OpenCode Go** is a monthly plan with a limit for every five hours, week and month. Make a personal key in the OpenCode Console, under Account, in the workspace that has Go; a key without Go is refused with **This key has no OpenCode Go plan**. Your messages go to OpenCode and on to the company that runs the model, in Europe or the US, and are kept from 0 to 55 days depending on the model. Go has no models for pictures or voice, so only chat is offered. Models that Go serves only in a format Caboose does not speak are not listed. A free model that Go keeps for its own app says so the first time and is then not offered.
 
 ### When a service says no
 
@@ -170,4 +171,4 @@ It works in the same way, with these differences:
 | Decisions, and finding by meaning | Always on the server that chats run on, because both read the words of chats. There is no row for them |
 | Listening and speaking | Who steps in is under [Who speaks](voice.md#who-speaks) and [Who listens](voice.md#who-listens). Live needs the servers with those jobs only where the iPhone does not do it |
 | When a server is away | Only what needs it waits. When chats run on your own computer, Caboose can [ask another server](own-computer.md#when-the-computer-is-asleep-or-off) after your yes |
-| Unusual paths | Only the standard ones. A server that needs others works from Android |
+| Unusual paths | A server without `/v1` is found by itself. Other paths that differ work from Android |

@@ -24,6 +24,30 @@ The open app loads the list. A worker, the notification listener and the mail se
 | `pool` | gateway block | Tells the app that an alias can be served by several models. |
 | `decision` | `roundhouse.caps.decision` | A decision model. Without a stated kind it is not offered for chat. Asked by the sensor. |
 
+Other servers say the same things in fields of their own; `ModelRow` in `net/ModelList.kt` (`ModelList.swift` on iPhone) is the one place that knows them, and both apps are held to the recorded lists under `src/test/resources/servers/`. A list in the shape of [models.dev](https://models.dev), as OpenCode sends it, is read so:
+
+| Fact | Field | Unknown when |
+|---|---|---|
+| Tools | `capabilities.tools.supported`, or `tool_call` | Neither is there |
+| Photos | `modalities.input`: `image`, or a type such as `image/png` | No `modalities` |
+| Window | `limit.context` | No `limit` |
+| Price | `cost.text.input.price` and `.output.price`, or `cost.input` and `cost.output`, in dollars for a million tokens. Free is a price | No price for what is read |
+| Format | The keys of `api` (`chat-completions`, `responses`, `messages`, `generate-content`), or the package in `provider.npm` | Neither is there, or the package is not one of the four |
+
+Nothing is guessed: a row that does not say stays unknown, and an unknown format is chat completions.
+
+## Formats
+
+Caboose speaks chat completions and, for a model whose list names only that, the Responses format. A chat model whose list names only other formats, such as Anthropic's messages or Google's, can do no job and is not offered (invariant 2). This goes by what the list states, not by the name of the model or of its maker.
+
+| The list says | Sent to | Body |
+|---|---|---|
+| Nothing, or `chat-completions` among others | The chat path of the server | Chat completions |
+| `responses` only | The Responses path: the service's own, else the chat path with `chat/completions` replaced by `responses` | `ResponsesBody` with the tools one by one, `store` false, the system prompt as `instructions`. The same bytes per turn as chat completions |
+| Only formats Caboose does not speak | Not offered | |
+
+OpenCode's documentation says its chat completions path translates for every text model. Measurements of the service showed GPT and Grok answering only in Responses and Claude only in messages, so the formats each row names count, not the promise.
+
 ## Tool support
 
 | Evidence | Result |

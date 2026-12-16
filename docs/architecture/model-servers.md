@@ -30,7 +30,7 @@ A server at the address of a known service behaves a little differently: [servic
 
 ## Paths
 
-`ModelServer.paths` holds only what differs from `ModelJob.path`. Images have a second one, `ModelServer.edits`, for changing a picture. `Rh` and `Decide` take the path from the server they were made with. `Address.path` decides what can be a path. `Rh.test(job, model)` sends the smallest real request of a job and is run only when a person asks for it.
+`ModelServer.paths` holds only what differs from `ModelJob.path`. Images have a second one, `ModelServer.edits`, for changing a picture, and the model list and the Responses format have `list` and `responses`. A typed server whose list is not under `/v1` is asked once more without it; when that answers, every path of the server leaves `/v1` out (`ModelServer.BARE`). The iPhone keeps that fact with the list (`ModelList.bare`). A known service is never asked so. `Rh` and `Decide` take the path from the server they were made with. `Address.path` decides what can be a path. `Rh.test(job, model)` sends the smallest real request of a job and is run only when a person asks for it.
 
 ## Storage
 

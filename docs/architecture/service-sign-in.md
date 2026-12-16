@@ -180,6 +180,8 @@ Code: `Net/ChatGpt.swift`, `Net/IdToken.swift`, `Net/ChatGptFault.swift`, `Net/R
 | 401 | SignedOut | **Sign in again** or **Paste a new key** |
 | 403 with no name | Message | The message was refused, not the key |
 | 402 or 429 from a plan | Plan | Its own words are quoted. Mammouth does not document what it sends when its three hours or its credit are used up |
+| 403 `EntitlementError` | NoPlan | The key is known and has no plan there. Setup says so on the usage page |
+| 403 from a service that keeps models for its own app (OpenCode Go) | Closed | The service lets only its own app use this model. The model is not offered for a day, and chats say why over the message box. The key is not blamed |
 
 A ChatGPT plan has codes of its own:
 
@@ -205,6 +207,9 @@ An answer that [Ask another model](queue-and-ladder.md#ask-another-model) asked 
 | Voice | A voice the list names for that model, or none | OpenRouter |
 | Cache marks | `cache_control` on the system prompt and on the last answer before the newest message, and one on the request during tool rounds | Claude models at OpenRouter |
 | Cost | Nothing. `usage.cost` is added up for a turn and shown under the answer only when it was sent | Any server |
+| User agent | `Caboose/<version> (Android)` or `(iPhone)`, never a library's name | Any server |
+| Session | The id of the chat in `x-opencode-session`, as a header and never in the prompt: the same bytes on every request of a chat, a new one after the model changes or the chat is compacted. A look or a key check, which belongs to no chat, sends `caboose`. Without it OpenCode answers 400 before it reads the key | OpenCode Go |
+| Key check | `/v1/usage`, since the model list answers without a key. 401 is a bad key, 403 a key without Go | OpenCode Go |
 
 Marks are added when a request is written and are never stored. Taking them away gives the same bytes as before, so the [prefix](context-engine.md) stays stable, and a mark that moves with the chat leaves the text before it alone. Every other server gets the body it always got.
 
@@ -228,6 +233,9 @@ Marks are added when a request is written and are never stored. Taking them away
 | `ResponsesTest` | The cases in `src/test/resources/chatgpt.json`: requests, streams, errors, the list. They are there for both apps and were written from the pages, not recorded |
 | `ServicesTest`, `HomeServerTest` | Paths, jobs, starting model, usual ports |
 | `ServiceFaultTest` | Every row above, cost, pictures and voices |
+| `OpenCodeGoTest` | Against a stand-in that answers 400 without the session or with a library's agent: the session and agent on every request and the same bytes per chat, the key check, a free model's 403, a model served only in Responses, formats that are not offered |
+| `FreeFormServerTest` | A typed server found with `/v1` and without |
+| `ModelsDevShapeTest` | The fields of models.dev and OpenCode, and that unknown stays unknown |
 | `CacheMarksTest` | Where marks go, that nothing else changes, and that other servers get none |
 | `ServicePagesTest`, one for each flavor | `play` has no page that takes money, also not in shared code |
 
