@@ -1,5 +1,61 @@
 # Changelog
 
+## [0.7.0](https://github.com/roundhouse-is/caboose/compare/v0.6.0...v0.7.0) (2026-12-16)
+
+
+### Features
+
+* **android:** add a document to a folder ([5e9fb4a](https://github.com/roundhouse-is/caboose/commit/5e9fb4a075c0adf72ff8b1911a3eb57f721835bd))
+* **android:** keep read audio as AAC in m4a ([b5331d1](https://github.com/roundhouse-is/caboose/commit/b5331d1688efe34d1a8700ac6c821657573b5d99))
+* **android:** Live talks to a realtime model ([6b846be](https://github.com/roundhouse-is/caboose/commit/6b846be82a09b2dd0d4589b749fe70d89ff0a9ab))
+* **android:** play Read aloud in the service ([423c196](https://github.com/roundhouse-is/caboose/commit/423c196e5fe73bbc1947e1946c8b63419e569ccf))
+* **android:** read pages and files out loud ([e4953b9](https://github.com/roundhouse-is/caboose/commit/e4953b99eb798f4a68d4fcf5fa3f070760c362da))
+* **android:** realtime asks the chat model ([0bc5586](https://github.com/roundhouse-is/caboose/commit/0bc55860abc6b60d0fd51cdb0540b4766c5615b5))
+* **android:** realtime events and model discovery ([49a08cd](https://github.com/roundhouse-is/caboose/commit/49a08cd40513d8812f4f82356fa8607dcd327fd4))
+* **android:** realtime session over a WebSocket ([6a82c03](https://github.com/roundhouse-is/caboose/commit/6a82c03e2689ddb91a2bdbe6ceb4bb8a517b0fb6))
+* **android:** run tool calls written as text ([4d8fd50](https://github.com/roundhouse-is/caboose/commit/4d8fd50531cf9bc880e7a4e5e5b4cf4e6f5b572d))
+* **android:** share read audio under its title ([141324b](https://github.com/roundhouse-is/caboose/commit/141324b4cd1a9dccc26c2f76e9e692ca77ffc97a))
+* **android:** show a long folder as conversations ([39b5492](https://github.com/roundhouse-is/caboose/commit/39b54920dd007ac5695e30c60abbdedd0d6a23c9))
+* **android:** start a folder in three steps ([ab27481](https://github.com/roundhouse-is/caboose/commit/ab2748137fdb51dee00a59f155b5e06a359ac7ae))
+* **android:** strict tools and tools in words ([99905f5](https://github.com/roundhouse-is/caboose/commit/99905f53bddff2de33c7f39f9f2d1bd66c6f175f))
+* **ios:** a folder page for many mails ([1810aa4](https://github.com/roundhouse-is/caboose/commit/1810aa49e74fe3efd7b2843f14c1a27c62ce76cc))
+* **ios:** add a document to a folder ([dcab12f](https://github.com/roundhouse-is/caboose/commit/dcab12fa2cc11a5c6ec415afb7e249c690cdc7f2))
+* **ios:** Live talks in one realtime session ([0063774](https://github.com/roundhouse-is/caboose/commit/0063774b31875eeaa79d8b9176ff1ffee6df710f))
+* **ios:** mails of a folder as conversations ([db0e2ac](https://github.com/roundhouse-is/caboose/commit/db0e2acc6903bcb0ac77b3afc3aa5adee53d6663))
+* **ios:** match Android's read-out audio ([ad6b3a6](https://github.com/roundhouse-is/caboose/commit/ad6b3a69a192e2f01ab7ec8fc8d361e8c563bd40))
+* **ios:** read pages out and make audio clips ([8a44fb9](https://github.com/roundhouse-is/caboose/commit/8a44fb9eaae419b275a625a78f0a098dff142167))
+* **ios:** realtime asks the chat model ([cd6b895](https://github.com/roundhouse-is/caboose/commit/cd6b895bf7f6ff1f0f724544c660fb05e4fbd58a))
+* **ios:** realtime socket and stand-in server ([292fc63](https://github.com/roundhouse-is/caboose/commit/292fc63dfbfd23a01a59bc45a700e972288e60b9))
+* **ios:** realtime talk and model discovery ([a22f643](https://github.com/roundhouse-is/caboose/commit/a22f643b68b85e8404cbd36bac05e62611c402a0))
+* **ios:** remember a model that refuses tools ([dd9e3e7](https://github.com/roundhouse-is/caboose/commit/dd9e3e779ce131d2f40469eef8d639bb0011de30))
+* **ios:** run tool calls written as text ([fff595d](https://github.com/roundhouse-is/caboose/commit/fff595daae2b3f77fd032534d6b6c87f9d8b6c25))
+* **ios:** stack timetable results in one summary ([4a4c6a4](https://github.com/roundhouse-is/caboose/commit/4a4c6a479b0b7138be5b611c0d19b7ba426c5dae))
+* **ios:** start a folder from one line ([e299faa](https://github.com/roundhouse-is/caboose/commit/e299faa283f9ff425c6ec731883daf3b5ba1e5d3))
+* **ios:** strict tools and tools in words ([0f3cd0a](https://github.com/roundhouse-is/caboose/commit/0f3cd0a81d813aa1cf72d3640f0c85c409e4f0b5))
+* **ios:** the same paper once in a folder ([b405d0b](https://github.com/roundhouse-is/caboose/commit/b405d0b231ba4072f25626951d1fccbdd0e6de01))
+* say when a model takes no tools ([c93d248](https://github.com/roundhouse-is/caboose/commit/c93d2489178fe98a30567bff171e630c1a891a4c))
+* say when the server sends nothing ([b78ab0f](https://github.com/roundhouse-is/caboose/commit/b78ab0ff3a5daf307e685ead58c79f468d9d0ea7))
+* **site:** a download button for each phone ([19bf02e](https://github.com/roundhouse-is/caboose/commit/19bf02eaeae16457cb036439a406b0e3b0864aa8))
+
+
+### Bug Fixes
+
+* **android:** ask about mail with a small tool set ([118ee95](https://github.com/roundhouse-is/caboose/commit/118ee95e0a26e119e56a08036ccd6609e33af706))
+* **android:** send reasoning_content back ([213345c](https://github.com/roundhouse-is/caboose/commit/213345c94ea0b0789282c4bf61c9c2bb25c8e785))
+* **android:** show keyboard for a focused composer ([ec952b2](https://github.com/roundhouse-is/caboose/commit/ec952b2baa6f37e62b4c07746f8b8219b0718528))
+* **ios:** a number chip on two lines is a block ([144e0b8](https://github.com/roundhouse-is/caboose/commit/144e0b8d8e0fb030a13d4618c33cbaad3ae1e648))
+* **ios:** keep own replies in their conversation ([ff3b5df](https://github.com/roundhouse-is/caboose/commit/ff3b5dfb50499b25ed9d12c93689e2c077f2b71e))
+* **ios:** send reasoning_content back ([59e941e](https://github.com/roundhouse-is/caboose/commit/59e941e8d00fe505b6e427e37900aaa3785dc80b))
+* **ios:** set a chip's number in the bold face ([2cb309b](https://github.com/roundhouse-is/caboose/commit/2cb309b24982a5d2f0ad3fe894af83a3cc50817e))
+* **ios:** share audio whole and under its title ([6d3873b](https://github.com/roundhouse-is/caboose/commit/6d3873bea7ced3c5ef93a63286ed6646e1325af9))
+* **ios:** show the key numbers once ([75e4cf4](https://github.com/roundhouse-is/caboose/commit/75e4cf4f19d163a2a15497d15f8e869205feb0c7))
+* **ios:** stop audio on cancel without a weak hop ([d9dbed3](https://github.com/roundhouse-is/caboose/commit/d9dbed31f3bff7370f24e2739f4ad713cf7c72ef))
+* leave the mail notice out of step previews ([55c595e](https://github.com/roundhouse-is/caboose/commit/55c595e328ba1b1c7f2fdb459b6432999be2ca7f))
+* leave tools unknown for Roundhouse cloud rows ([813503d](https://github.com/roundhouse-is/caboose/commit/813503d1eb614df0b2cf08d99183e3643d86bd48))
+* say how to search a span of mail ([1adc956](https://github.com/roundhouse-is/caboose/commit/1adc9567813b490963bdcd269a8084b24a37e51b))
+* say plainly when a mail asks to act ([7a1a1e9](https://github.com/roundhouse-is/caboose/commit/7a1a1e9acedea62a03e7bb9734af8669c609a61d))
+* show mail steps without the data envelope ([85c951f](https://github.com/roundhouse-is/caboose/commit/85c951f6a308e1f005cd66b35c745e7a0b5a3f7f))
+
 ## [0.6.0](https://github.com/roundhouse-is/caboose/compare/v0.5.0...v0.6.0) (2026-12-15)
 
 
