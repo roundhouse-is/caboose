@@ -23,6 +23,8 @@ nonisolated struct ServerModel: Codable, Equatable, Identifiable {
     var remote: Bool?
     /// What it is called for people, when the list has another name for that.
     var title: String?
+    /// It hears and speaks in one session, see `Realtime`. Nil when the list does not say so.
+    var realtime: Bool?
     /// The name for a screen.
     var shown: String { title ?? id }
 }
@@ -72,8 +74,10 @@ nonisolated struct ModelList: Codable, Equatable {
         // llama.cpp sends both, and `data` says more there.
         guard let data = (o["data"] ?? o["models"])?.items else { return nil }
         let rows = data.filter { $0.fields != nil }.map(ModelRow.init)
-        let models = rows.compactMap(\.model)
+        var models = rows.compactMap(\.model)
         if models.isEmpty && !data.isEmpty { return nil }
+        let talks = Set(Realtime.candidates(data))
+        for i in models.indices where talks.contains(models[i].id) { models[i].realtime = true }
         return ModelList(models: models, kinds: models.isEmpty || rows.contains { $0.kind != nil }, roundhouse: rows.isEmpty || rows.contains(where: \.roundhouse), url: url, program: rows.contains { $0.lemonade } ? .lemonade : nil)
     }
 }

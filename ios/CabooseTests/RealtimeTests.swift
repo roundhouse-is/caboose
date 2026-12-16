@@ -1,0 +1,96 @@
+import Foundation
+import Testing
+@testable import Caboose
+
+/// The same JSON with the keys of each object in order, since the two apps may write them in another one.
+func sorted(_ j: JSON) -> JSON {
+    switch j {
+    case .object(let f): .object(f.map { JSON.Field($0.key, sorted($0.value)) }.sorted { $0.key < $1.key })
+    case .array(let a): .array(a.map(sorted))
+    default: j
+    }
+}
+
+/// The cases of `realtime.json`, which the Android app runs too.
+struct RealtimeTests {
+    private let cases: JSON
+    init() throws { cases = try vectors("realtime") }
+    private func each(_ k: String) -> [JSON] { cases[k]?.items ?? [] }
+
+    static func config(_ c: JSON) -> RealtimeTalk.Config {
+        RealtimeTalk.Config(instructions: c["instructions"]?.text ?? "", tools: c["tools"]?.items ?? [],
+                            history: (c["history"]?.items ?? []).map { ($0["role"]?.text ?? "", $0["text"]?.text ?? "") },
+                            rate: c["rate"]?.count ?? Realtime.rate, maxRounds: c["max_rounds"]?.count ?? 3, transcribe: c["transcribe"]?.text)
+    }
+    static func input(_ e: JSON) -> RealtimeTalk.Input? {
+        if let s = e["server"] { return .server(s) }
+        if let ms = e["played_ms"]?.count { return .played(ms: ms) }
+        if e["played_all"] != nil { return .playedAll }
+        if let r = e["results"]?.items { return .results(r.map { ($0["call_id"]?.text ?? "", $0["output"]?.text ?? "") }) }
+        if let t = e["tail"]?.text { return .tail(t) }
+        return nil
+    }
+    static func word(_ e: RealtimeTalk.Effect) -> String? {
+        switch e {
+        case .send: nil
+        case .ready: "ready"
+        case .tail: "tail"
+        case .play(let d): "play \(d.count)"
+        case .stop: "stop"
+        case .calls(let c): "calls " + c.map(\.name).joined(separator: ",")
+        case .turn: "turn"
+        case .failed(let why): "failed \(why)"
+        }
+    }
+
+    @Test func everyTalkSendsAndSavesAsWritten() throws {
+        #expect(each("talks").count == 13)
+        for c in each("talks") {
+            let name = c["name"]?.text ?? ""
+            var talk = RealtimeTalk(Self.config(try #require(c["config"])))
+            var sent: [JSON] = [], effects: [String] = [], turns: [RealtimeTalk.Turn] = []
+            for e in c["events"]?.items ?? [] {
+                for out in talk.take(try #require(Self.input(e), "\(name)")) {
+                    if case .send(let j) = out { sent.append(j) }
+                    if case .turn(let t) = out { turns.append(t) }
+                    if let w = Self.word(out) { effects.append(w) }
+                }
+            }
+            #expect(sent.map { sorted($0).encoded } == (c["sent"]?.items ?? []).map { sorted($0).encoded }, "\(name)")
+            #expect(effects == (c["effects"]?.items ?? []).compactMap(\.text), "\(name)")
+            let want = (c["turns"]?.items ?? []).map { t in
+                RealtimeTalk.Turn(user: t["user"]?.text ?? "", assistant: t["assistant"]?.text ?? "", calls: (t["calls"]?.items ?? []).map {
+                    RealtimeTalk.Call(id: $0["call_id"]?.text ?? "", name: $0["name"]?.text ?? "", arguments: $0["arguments"]?.text ?? "", output: $0["output"]?.text)
+                }, cut: t["cut"]?.flag ?? false)
+            }
+            #expect(turns == want, "\(name)")
+        }
+    }
+    @Test func onlyStatedFactsMakeACandidate() {
+        #expect(each("lists").count == 6)
+        for c in each("lists") {
+            #expect(Realtime.candidates(c["body"]?["data"]?.items ?? []) == (c["candidates"]?.items ?? []).compactMap(\.text), "\(c["name"]?.text ?? "")")
+        }
+    }
+    @Test func theListMarksItsRealtimeModels() throws {
+        let body = try #require(each("lists").first?["body"]).encoded
+        let list = try #require(ModelList.parse(Data(body.utf8)))
+        #expect(list.models.filter { $0.realtime == true }.map(\.id) == ["lfm3-audio-2b"])
+        #expect(list.models.first { $0.id == "lfm3-audio-2b" }?.vision != true)
+    }
+    @Test func aChatToolBecomesFlat() {
+        for c in each("tools") {
+            #expect(Realtime.tool(c["chat"] ?? .null).map { sorted($0).encoded } == c["realtime"].map { sorted($0).encoded })
+        }
+    }
+    @Test func theCutKeepsWholeWords() {
+        #expect(each("cut").count == 5)
+        for c in each("cut") {
+            #expect(Realtime.kept(c["text"]?.text ?? "", played: c["played_ms"]?.count ?? 0, received: c["received_ms"]?.count ?? 0) == c["kept"]?.text)
+        }
+    }
+    @Test func theSessionOpensWhereTheServerIs() {
+        #expect(Realtime.url("https://rh.example/", model: "lfm3-audio-2b")?.absoluteString == "wss://rh.example/v1/realtime?model=lfm3-audio-2b")
+        #expect(Realtime.url("http://127.0.0.1:8080", model: "a b")?.absoluteString == "ws://127.0.0.1:8080/v1/realtime?model=a%20b")
+    }
+}
