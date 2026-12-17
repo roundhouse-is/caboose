@@ -155,6 +155,7 @@ enum Debug {
             app.settings.servers = [ModelServer(id: ModelServer.first, url: "http://127.0.0.1:1/", name: "Stand-in")]
             app.settings.out = false
         }
+        app.greeting = false
         let ctx = app.store.context
         let q = "Which free euro checking account in Germany offers instant SEPA, physical card fees included, and mobile-first support?"
         let chat = Chat(title: "Checking account comparison", system: "")
@@ -199,7 +200,6 @@ enum Debug {
             run.expected = ResearchRun.estimate(.normal).shown
             run.paidBy = "Tavily"
             run.perspectives = ["Consumer test criticism", "Fee edge cases"]
-            run.forYou = "Focuses on accounts with zero conditional salary mandate and transparent card pricing."
             let card = Entry(order: 1, role: .system, kind: .research, text: run.text)
             ctx.insert(card); card.chat = chat
             try? ctx.save()
@@ -213,6 +213,8 @@ enum Debug {
             run.stage = "Reading pages"
             run.started = Date.now.addingTimeInterval(-125)
             run.found = 9
+            run.checkedClaims = 8
+            run.disagreements = 1
             run.depth = ResearchDepth.normal.key
             run.depthChosen = true
             run.lines = [
@@ -262,9 +264,7 @@ enum Debug {
             confidence: "clear",
             verdict: "Nordbank has 0 EUR monthly fees with 0 EUR outgoing SEPA Instant and a one-time 4.90 EUR debit card fee [1][3][4]. FinanzPlus stays free only above 700 EUR monthly inflows [2], while GiroDirect charges 1.90 EUR per month for a physical card [3].",
             sections: [
-                ReportSection(heading: "Monthly account fees and free SEPA instant rules", answer: "Nordbank keeps a 0 EUR base fee without an income rule [1]. FinanzPlus charges 4.90 EUR below 700 EUR monthly inflows [2]. All three process outgoing SEPA Instant transfers at 0 EUR [4]."),
-                ReportSection(heading: "Physical debit card issue and ATM withdrawal limits", answer: "Nordbank sends a physical Visa debit card for a single 4.90 EUR fee [1]. GiroDirect charges 1.90 EUR every month for its physical card [3]."),
-                ReportSection(heading: "App-only support channels and outage reports", answer: "Nordbank staffs in-app chat daily from 07:00 to 22:00 CET alongside a 24/7 card-blocking line [1], though independent testing noted weekend waits [4]."),
+                ReportSection(heading: "Fees, cards, and support", answer: "Nordbank keeps a 0 EUR base fee with a single 4.90 EUR physical card dispatch [1]. FinanzPlus charges 4.90 EUR below 700 EUR inflows [2], and GiroDirect charges 1.90 EUR/month for its card [3]. All three support 0 EUR outgoing SEPA Instant and daily app support, though weekend waits vary [4]."),
             ],
             table: table,
             claims: claims,

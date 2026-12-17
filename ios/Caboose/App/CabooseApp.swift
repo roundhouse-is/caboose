@@ -293,6 +293,9 @@ struct CabooseApp: App {
         router.takeWishes()
         #if DEBUG
         Debug.seed(app, router: router)
+        if Debug.researchSeed != nil {
+            Debug.seedResearch(app: app, router: router)
+        }
         #endif
         _router = State(initialValue: router)
         Self.wakes()
@@ -342,15 +345,12 @@ struct RootView: View {
         }
         .task {
             #if DEBUG
-            if !app.ready { await Debug.connect(app); Debug.search(app) }
-            if Debug.researchSeed != nil && !app.ready {
-                app.settings.servers = [ModelServer(id: ModelServer.first, url: "http://127.0.0.1:1/", name: "Stand-in")]
-                app.settings.out = false
+            if Debug.researchSeed == nil {
+                if !app.ready { await Debug.connect(app); Debug.search(app) }
+                Debug.seed(app, router: router)
+                if Debug.seedScreen == nil { await app.refresh() }
+                Debug.ask()
             }
-            Debug.seed(app, router: router)
-            if Debug.seedScreen == nil { await app.refresh() }
-            Debug.ask()
-            Debug.seedResearch(app: app, router: router)
             #else
             await app.refresh()
             #endif

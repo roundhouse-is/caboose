@@ -35,30 +35,30 @@ object ResearchSeed {
                 id = "L1",
                 question = "Monthly account fees and free SEPA instant rules",
                 avenues = listOf(
-                    PlanAvenue("price sheets and tariff PDFs", "official fee pages"),
-                    PlanAvenue("BaFin or consumer guidance on instant SEPA", "consumer tests"),
+                    PlanAvenue(SourceKind.Official.key, "price sheets and tariff PDFs", "official fee pages"),
+                    PlanAvenue(SourceKind.Independent.key, "BaFin or consumer guidance on instant SEPA", "consumer tests"),
                 ),
             ),
             ResearchLineState(
                 id = "L2",
                 question = "Physical debit card issue and ATM withdrawal limits",
                 avenues = listOf(
-                    PlanAvenue("debit card pricing schedules", "bank schedules"),
-                    PlanAvenue("cash withdrawal fee exceptions", "card terms"),
+                    PlanAvenue(SourceKind.Official.key, "debit card pricing schedules", "bank schedules"),
+                    PlanAvenue(SourceKind.Independent.key, "cash withdrawal fee exceptions", "card terms"),
                 ),
             ),
             ResearchLineState(
                 id = "L3",
                 question = "App-only support channels and outage reports",
                 avenues = listOf(
-                    PlanAvenue("documented support hours and phone fallback", "support pages"),
-                    PlanAvenue("recent service incident summaries", "incident history"),
+                    PlanAvenue(SourceKind.Official.key, "documented support hours and phone fallback", "support pages"),
+                    PlanAvenue(SourceKind.Press.key, "recent service incident summaries", "incident history"),
                 ),
             ),
         )
 
         if (kind == "plan") {
-            val prefs = Prefs.get(ctx).flow.value
+            Prefs.get(ctx).flow.value
             val run = ResearchRun(
                 question = q,
                 status = ResearchRun.PLAN,
@@ -68,7 +68,6 @@ object ResearchSeed {
                 expected = ResearchJob.estimate(ResearchDepth.Normal, emptyList()).first,
                 paidBy = "Tavily",
                 perspectives = listOf("Consumer test criticism", "Fee edge cases"),
-                forYou = "Focuses on accounts with zero conditional salary mandate and transparent card pricing.",
             )
             dao.insert(Message(conversationId = chatId, role = "system", kind = ResearchJob.KIND, content = ResearchJob.encode(run), createdAt = now - 400_000L))
             return chatId to 0L
@@ -86,6 +85,8 @@ object ResearchSeed {
                 stage = "Reading pages",
                 startedAt = now - 125_000L,
                 found = 9,
+                checkedClaims = 8,
+                disagreements = 1,
                 subs = runLines.map { it.question },
                 lines = runLines,
                 depth = ResearchDepth.Normal.key,
@@ -127,11 +128,9 @@ object ResearchSeed {
             date = LocalDate.of(2026, 12, 17),
             light = LightResult(false, emptyList()),
             confidence = "Clear",
-            verdict = "Nordbank has 0 EUR monthly fees with 0 EUR outgoing SEPA Instant and a one-time 4.90 EUR debit card fee [C1][C3][C4]. FinanzPlus stays free only above 700 EUR monthly inflows [C2], while GiroDirect charges 1.90 EUR per month for a physical card [C5].",
+            verdict = "Nordbank has 0 EUR monthly fees with 0 EUR outgoing SEPA Instant and a one-time 4.90 EUR debit card fee [1][3][4]. FinanzPlus stays free only above 700 EUR monthly inflows [2], while GiroDirect charges 1.90 EUR per month for a physical card [3].",
             sections = listOf(
-                ReportSection("Monthly account fees and free SEPA instant rules", "Nordbank keeps a 0 EUR base fee without an income rule [C1]. FinanzPlus charges 4.90 EUR below 700 EUR monthly inflows [C2]. All three process outgoing SEPA Instant transfers at 0 EUR [C3]."),
-                ReportSection("Physical debit card issue and ATM withdrawal limits", "Nordbank sends a physical Visa debit card for a single 4.90 EUR fee [C4]. GiroDirect charges 1.90 EUR every month for its physical card [C5]."),
-                ReportSection("App-only support channels and outage reports", "Nordbank staffs in-app chat daily from 07:00 to 22:00 CET alongside a 24/7 card-blocking line [C6], though independent testing noted weekend waits [C7]."),
+                ReportSection("Fees, cards, and support", "Nordbank keeps a 0 EUR base fee with a single 4.90 EUR physical card dispatch [1]. FinanzPlus charges 4.90 EUR below 700 EUR inflows [2], and GiroDirect charges 1.90 EUR/month for its card [3]. All three support 0 EUR outgoing SEPA Instant and daily app support, though weekend waits vary [4]."),
             ),
             table = table,
             claims = claims,
