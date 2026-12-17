@@ -291,6 +291,10 @@ Impact on the way to the first answer and on noise later, against cost. Each is 
 | 14 | Check that Tools hides **Draw an image** and **Make an audio clip** when the server has no model for them | Medium | S | Android |
 | 11 | When the list does not say which model chats, try a one-word message on each model and keep the first that answers, instead of asking; the choice shows behind **What works** and stays changeable in Settings | Medium | M | Both |
 
+## Decisions
+
+Owner, 17 December 2026: the suggestion rules are accepted, with one addition: a single **Suggestions** switch in Settings turns every suggestion off. The rest of the design waits for the owner's review before it is built.
+
 ## Open questions for the owner
 
 | Question | Recommended answer |
@@ -299,4 +303,4 @@ Impact on the way to the first answer and on noise later, against cost. Each is 
 | Fold ChatGPT, AI plans, Type an address and See an example under **Other ways**, keeping the order of the first three? | Yes. Seven ways at once is the heaviest screen of the way in; the decided order and the Recommended mark stay |
 | One suggestion a day and two a week, each kind once, **No thanks** forever? | Yes. It replaces the Connections rule of three **Not now**, which can show the same offer three times |
 | Drop the Ready page as a page? | Yes. Its list stays one tap away, behind the green line and in Settings |
-| A switch to turn all suggestions off? | No. **No thanks** per kind and the budget are enough; a switch is one more lever |
+| A switch to turn all suggestions off? | Owner, 17 December 2026: yes. One switch, **Suggestions**, on by default, in Settings beside notifications; off means no suggestion card of any kind. Per-kind **No thanks** and the budget stay |
