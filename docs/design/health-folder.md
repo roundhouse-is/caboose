@@ -1,28 +1,28 @@
 ---
 type: Design
 title: A folder for your health
-description: A discovery for a folder made for one person's medicines, repeat orders, practice, appointments, letters and results, with what Apple Health, Health Connect and the two stores allow, health data law, where medical device rules start, reading lab papers, reading a practice's website politely, how a repeat is ordered by country, what Germany's E-Rezept allows an app, finding a doctor with research and a card per candidate, the flows, what stays on the phone, lock, export and delete, options, a phased plan, risks and open questions.
+description: A discovery for a folder made for one person's medicines, repeat orders, practice, appointments, letters and results, with what Apple Health, Health Connect and the two stores allow, health data law, where medical device rules start, reading lab papers, reading a practice's website politely, how a repeat is ordered by country, what Germany's E-Rezept allows an app, finding a doctor with research and a card per candidate, explaining a report in a chat, a history of diagnoses as letters state them, bringing in papers kept in a drive, the flows, what stays on the phone, lock, export and delete, options, a phased plan, risks and open questions.
 status: draft
 tags: [design, folder, health, privacy, reminders, regulation]
 ---
 
 # A folder for your health
 
-A discovery, not a build spec. The owner forgets to order a repeat prescription at the practice in time, and keeps letters and results in many places. Caboose already has [folders](dossiers.md) that gather mails and papers around one matter, and [Your turn](actions.md) that gathers what the person has to do. This page asks what a folder made for one person's health would be, and what stands in its way. Sources were read on 17 December 2026 and are listed at the end. Every person, practice, medicine and value here is invented.
+A discovery, not a build spec. The owner forgets to order a repeat prescription at the practice in time, and keeps letters and results in many places. Caboose already has [folders](dossiers.md) that gather mails and papers around one matter, and [Your turn](actions.md) that gathers what the person has to do. This page asks what a folder made for one person's health would be, and what stands in its way. On 17 December the owner added a second need: reports and letters, often in German, that the person wants translated, explained and put in proportion, and a history of diagnoses with the medicines that go with them; see [Explain this report](#explain-this-report) and [Diagnoses](#diagnoses-as-the-letters-state-them). Sources were read on 17 December 2026 and are listed at the end. Every person, practice, medicine and value here is invented.
 
 Mock: `design/mocks/health-folder.html`, light and dark, at the normal and the largest text size.
 
 ## Recommendation
 
-**A health folder is a folder that the person starts with one tap, with four parts of its own: medicines with repeat orders, the practice, appointments, and results. It stays a record keeper and a reminder: it shows what the papers say and never says what they mean.**
+**A health folder is a folder that the person starts with one tap, with four parts of its own: medicines with repeat orders, the practice, appointments, and results. It stays a record keeper and a reminder: it shows what the papers say and never says what they mean. Understanding happens in a chat: **Explain this report** opens one on a paper, where the person's assistant translates and explains it, as it would any letter.**
 
 | | What | Why first |
 |---|---|---|
-| Phase 1 | Start by a tap. Papers, letters and mail in. Medicines with the day to order, in Your turn, and the order as a draft the person sends the practice's way. In Germany, then a step to redeem the E-Rezept in the app the person uses. Doctors and the practice. Lock, share as PDF, delete | Solves the owner's real miss, the late repeat order, with what is built: folders, reminders, Your turn, reading a paper. Nothing in it reads or judges a value |
+| Phase 1 | Start by a tap. Papers, letters and mail in, and the papers the person already keeps in a drive or in files, brought in once. Medicines with the day to order, in Your turn, and the order as a draft the person sends the practice's way. In Germany, then a step to redeem the E-Rezept in the app the person uses. Doctors and the practice. **Diagnoses** as the letters state them, with the medicines a letter or the person links. **Explain this report** in a chat. Lock, share as PDF, delete | Solves the owner's two real misses, the late repeat order and the German report read in another app, with what is built: folders, reminders, Your turn, reading a paper, chats. Nothing in the folder reads or judges a value |
 | Phase 2 | The practice's notices from its own website, once a day. Appointments and check-ups due. **Find a doctor**: research for a kind of doctor the person names, a card per candidate, booking the practice's way | One more source, with its own checks. It changes only when a reminder comes, and only earlier. Finding a doctor uses research, which is built, and needs no health permission |
 | Phase 3 | Results read from papers, each value confirmed by the person, and a view over time with each lab's own range | The hard part: misread numbers and the line to a medical device. Only after phases 1 and 2 show the reading is trusted |
 | Phase 4 | Health Connect and Apple Health, read only: medicines, results and clinical records where offered | Store declarations and, on Android, a store policy for medical records that Google says is still being written [4] |
-| Not planned | Telling what a value means, flags of its own, which kind of doctor fits a complaint, ranking doctors by skill | That is where software becomes a medical device [9][10][12] |
+| Not planned | Telling what a value means, flags of its own, which kind of doctor fits a complaint, ranking doctors by skill. A diagnosis, a grade of how serious a case is, a chronic mark or a medicine linked to a condition that no letter and not the person stated | That is where software becomes a medical device [9][10][12][58][59] |
 | Not planned | Reading or sending an E-Rezept inside Caboose | German law opens it only to the gematik app, insurers, pharmacies and approved platforms [29] |
 
 ## Who it is for
@@ -46,6 +46,12 @@ Checked in the code on 17 December 2026.
 | Backup | Folders only in a locked backup ([Storage](../architecture/storage.md)) | The same | Keeps working |
 | Filing in a drive | `folders/FolderFiling.kt`, Google Drive after a yes | Not built | Off for a health folder, see [Storage](#what-stays-on-the-phone) |
 | Apple Health, Health Connect | Nothing | Nothing | New, phase 4 |
+| Words of a scan, on the phone | `scan/PaperPages.kt`, Tesseract with German, no model needed | `Files/PageEye.swift`, Vision | The second reading of a report's numbers, sides and "no", see [Reading a scanned report](#reading-a-scanned-report) |
+| A file shared into Caboose | `share/ShareFiles.kt`, the share sheet for text, pictures and PDF | `ios/Share/ShareController.swift`, the share extension | **Explain this report** from a file in any app |
+| Picking files | `ui/Chat.kt` picks several with the system picker; `ui/FolderPapersUi.kt` one | `UI/ChatScreen.swift`, `UI/FolderPapersView.swift` | Bringing in the papers kept in a drive, see [Bringing in papers](#bringing-in-papers-you-already-keep) |
+| Google Drive sign-in | `drive/DriveAuth.kt`, scope `drive.file` only: files the app made or the person opened with it | `Drive/DriveAuth.swift` | Cannot list the person's own scans; the system picker can |
+| Ask about this | `ui/FolderPage.kt` opens a chat on a folder | The same | The way into a chat that **Explain this report** extends |
+| The answer's language | The person's language, also when the paper is in another ([context engine](../architecture/context-engine.md#the-language-of-the-answer)) | The same | A German report is explained in English with no setting |
 
 ## The challenges, from public sources
 
@@ -101,6 +107,59 @@ The person's own model server receives the words of letters they add. That is th
 | US, FDA General Wellness and CDS guidance, both January 2026 | Updated; their changes were not read in detail | [19][20] |
 
 So the safe side is: keep, show, convert units by a fixed rule that the person can check, and remind. The other side is: say high or low by Caboose's own judgement, say what a value means, warn of a disease, suggest a dose, or pick a specialist from a complaint. The words matter as much as the code: the store text, the screens and the onboarding make the intended purpose [16]. No "monitor your condition", "spot problems early" or "know when something is wrong".
+
+### Explaining a person's own report
+
+The owner, on 17 December 2026: "one aspect that might be missing is diagnosis, medical image reports etc that i normally scan and store in drive. the thing typically is that its in german and i normally talk to an ai about it to translate it and also explain it to me and give me insights on how serious something could be based on it and kind of help me calm down etc. would be good if caboose can takeover that role rather than me having to go to another app for it. would also be good to keep a diagnosis history, identifying chronic issues or medication mapping to conditions etc." [57]
+
+#### Is a chat that explains a report a medical device?
+
+| Source | What it says | For Caboose |
+|---|---|---|
+| EU MDR, Article 2(12) and Recital 19 | The intended purpose is what the maker states on the label, in the instructions, in promotional material and in its statements. Software "for general purposes, even when used in a healthcare setting" is not a medical device; software "specifically intended by the manufacturer" for a medical purpose is [58] | A general assistant that a person asks about their own letter is general purpose. A button, a screen or a store line that promises a medical purpose can change that |
+| MDCG 2019-11 rev. 1 | Software that processes, analyses or interprets medical information "for the benefit of individual patients" for a medical purpose is a device. Storage, communication and simple search are not [15] | Translating words and explaining terms is communication. Saying what a finding means for this person, or how serious it is for them, is interpretation |
+| MHRA, blog on large language models | A developer's claim that a language model serves a medical purpose likely makes the product a medical device; a model of general purpose without such claims is not, by itself [59] | The claims decide, as the MHRA software guidance already said [16] |
+| OpenAI, ChatGPT Health | A space in a general assistant for health records and questions, launched 7 January 2026, said "not meant to diagnose or treat"; at launch not offered in the EEA, Switzerland or the UK [60] | A large maker kept a general assistant on the general side by its words, and kept it out of Europe at first. Why it stayed out was not stated |
+
+**Finding.** No source rules on a general assistant that explains a paper the person brings. By the rules above it stays general purpose when three things hold: the words of the app and the store offer translation and plain words, never a judgement; the answer never states a diagnosis of its own or grades the person's case; and nothing in the folder interprets. The risky part is the button, not the chat: **Explain this report** on a health folder is Caboose's own screen and its own claim. So its words are held to the [wording rules](#words-on-screens-and-in-the-store), and a regulatory reading looks at them before a store release, as for the rest of the page. **Unknown** until that reading.
+
+#### What others do
+
+| Who | What | What it does not do | Source |
+|---|---|---|---|
+| Was hab' ich? (Germany) | Medical students from the eighth semester, with doctors in the background, translate a report sent in anonymously into plain German, free. About 70,000 translations by hand since 2011, sometimes with a waiting list. Its fact sheet says no AI model yet gives such explanations reliably | No diagnosis, no second opinion, no treatment advice; the person removes their name first | [61] |
+| Befunddolmetscher | A glossary of about 10,000 terms, by the Bertelsmann Stiftung with Was hab' ich?; a finished project | Terms only, not a whole report | [62] |
+| Patientenbrief | A discharge letter in plain words, made from the hospital's coded data and texts doctors wrote; a pilot in 2026 says it uses no generative AI | Only for hospitals that take part | [63] |
+| AOK guide | Chatbots mostly gave correct, coherent translations in tests; ask the practice when unsure | | [73] |
+| Patient portals in the US | Reports reach patients at once since the Cures Act. Radiologists report less waiting anxiety for some and confusion over terms for others | Most portals show the report as written | [64] |
+| ChatGPT Health | Records and questions in one place, asks before it uses them in an answer, not for diagnosis or treatment | Not in Europe at launch | [60] |
+
+What Caboose takes: the plain words and the questions for the doctor, as Was hab' ich? does; never a diagnosis, as all of them say; and the person's own server instead of a service of ours.
+
+#### Safety, from studies
+
+| Finding | Source | Rule for the chat |
+|---|---|---|
+| Radiologists found most simplified reports correct, but some had wrong statements, missed findings and passages that could harm; the model never said it was unsure | [65] | Every sentence of the explanation rests on a line of the report, which is one tap away. Unsure parts are said to be unsure |
+| A review in 2026: harmful errors in 0 to 10 % of simplified reports, by task and model | [66] | One in ten is too many to be the only reading: the report stays beside the explanation, and the doctor is the one to ask |
+| People with a language model did no better than people with a search engine at naming a condition or choosing whom to call, though the models alone did well | [67] | What to do in an emergency is never left to the conversation: a fixed card, not words of the model |
+| A dropped "kein" or a left read as right turns a finding around | | The second reading checks "no", sides and numbers, see [Reading a scanned report](#reading-a-scanned-report) |
+| Being told late, and being told badly, both raise worry | [64] | Calm and plain, never "nothing to worry about" and never "this could be cancer" unless the report says so |
+
+#### Reading a scanned report
+
+A report is mostly words, unlike a lab paper. The model reads the whole text; the [two-readings rule](#reading-lab-papers) applies only where a wrong sign changes the meaning:
+
+| What | Example | Rule |
+|---|---|---|
+| Numbers and units | "12 mm", "Grad II", a lab value in a letter | The phone's own reading and the server's must agree; else the line shows **Check on the paper** |
+| Sides and levels | "links", "rechts", "L4/5" | The same |
+| No and not | "kein Nachweis", "ohne", "nicht" | The same: a negation one reading has and the other lacks marks the sentence |
+| Diagnosis codes | "M51.2 G" | The same, letter by letter, with the mark of certainty |
+| Dates | "02.12.2026" | The country and the other dates decide, as for lab papers |
+| Handwriting | A note in the margin | Not read; the explanation says a note is there and was not read |
+
+Where the phone cannot read a page by itself, the explanation says once: "Read by your server only. Check numbers and sides on the paper."
 
 ### Reading lab papers
 
@@ -177,6 +236,7 @@ At the end one line says what goes where: "Letters and photos you add are read b
 | **The practice** | Its name, the newest notice, how fresh it is | No practice given |
 | **Appointments** | The next one, then check-ups due | None |
 | **Results** | One row per test, with the newest value and the count. Phase 3 | None, or before phase 3 |
+| **Diagnoses** | Chronic ones first, then the newest, each with its code and certainty as printed and the medicines linked. See [Diagnoses](#diagnoses-as-the-letters-state-them) | None: one line "Diagnoses from your letters show here" |
 | **People** | The GP, preferred doctors, specialists from letters, the pharmacy, and **Find a doctor** (phase 2) | None: only **Find a doctor** |
 | **Papers**, **Mails**, Not sure about | As in any folder | As before |
 
@@ -308,7 +368,142 @@ An appointment comes from a letter or mail, a calendar entry the person picks, o
 | Units | One unit per view. A converted point is drawn hollow and says "converted from 5.9 %" |
 | Words | "Your own results, as your papers state them. Caboose does not say what they mean for you. Ask your doctor about them." On the view, once, not on each row |
 | **Take these to my appointment** | A PDF of the values with their papers, for the doctor |
-| In a chat | **Ask about this** gives the values, as for any folder. The answer is the model's, in a chat, not the folder's; the folder adds no reading of its own |
+| In a chat | **Ask about this** gives the values, as for any folder. The answer is the model's, in a chat, not the folder's; the folder adds no reading of its own. A lab report as a whole is explained by [Explain this report](#explain-this-report) |
+
+### Explain this report
+
+**The folder keeps; a chat explains.** **Explain this report** opens a chat on one paper: a radiology report, a discharge letter, a lab report, a doctor's letter, in German or any language. The person's own assistant translates it into the person's language, explains the words, says what the report itself says about how urgent it is, says what such findings usually mean in general, and lists questions for the next appointment. It is careful and calm, and it never makes a diagnosis of its own.
+
+#### Where it starts
+
+| From | How | Hidden when |
+|---|---|---|
+| A paper in the health folder | **Explain this report** on the paper, under **Ask about this** | No server |
+| A file shared into Caboose | The share sheet offers **Explain this report** beside **Add to a folder** when the file is a PDF or a picture | No server |
+| A chat | "What does this say?" with a report attached. The same guide loads when the model sees a medical paper | |
+| A diagnosis in [Diagnoses](#diagnoses-as-the-letters-state-them) | **Explain the letter** opens the paper it came from | |
+
+A chat opened from a shared file asks once, at its end: **Keep in Your health?** It is kept only on a tap.
+
+#### How the chat is made
+
+The guide for explaining is a built-in [skill](skills.md), loaded with the paper's text in the first message, so the system prompt stays the same as in every chat ([Invariant 1](../architecture/context-engine.md)). The answer is in the person's language by the rule that already holds; the person can ask for another. The model is the one the person uses for chats: nothing picks one by name or size.
+
+#### The shape of the answer
+
+One answer, in parts, always in this order. Each part can be skipped by the model when the report has nothing for it, except the last.
+
+| Part | Holds | Rule |
+|---|---|---|
+| The paper | Kind, date, who wrote it, the question it answers ("Fragestellung") | From the paper; a missing date is said |
+| In short | Two or three sentences: what the report found, with the weight the report gives it | No word stronger or softer than the report's |
+| The report in your words | The translation, paragraph by paragraph. Under each, **Show the German**, which opens the original lines | Below, not side by side: a phone is narrow and the largest text is twice as wide. The original is one tap away for every paragraph |
+| Words in it | Each medical term with plain words: "Protrusion: the disc bulges a little beyond its usual edge" | General meaning only |
+| What the report says about urgency | Only the report's own words, quoted and explained: a follow-up time ("Kontrolle in 12 Monaten"), "kein Nachweis einer Raumforderung", "Zufallsbefund", "zeitnahe Vorstellung" | When the report says nothing: "The report does not say how urgent this is. Your doctor can." Never a grade of the model's own |
+| In general | What such a finding usually means for people in general, and what usually happens next, labelled "In general, not about you" | No odds, no outcome for this person |
+| Questions for your doctor | Three to six, from the report's own open points: "Is the nerve contact the cause of my leg pain?" **Copy** and **Add to my appointment** | Added to the next appointment's notes only on a tap |
+| When to call whom | A fixed card, written by the app, not the model: "An emergency: 112. Out of hours, not an emergency: 116117. About this report: your doctor." By the phone's country: 112 and 116117 in Germany, 112 in the EU, 999 and 111 in the UK [71]. Elsewhere only the emergency number the phone's dialler knows | Always there, small, at the end. Moved to the top, with **Call 112** and **Call 116117**, when the report asks for prompt care or the person describes something urgent |
+
+Who decides that something is urgent: the model, by the guide, from the report and the person's words, and it says why in one line. There is no list of trigger words. Because people do worse at choosing whom to call than models alone [67], the card itself is never the model's: the numbers and their words are fixed and checked in tests.
+
+#### The guide's rules
+
+| Always | Never |
+|---|---|
+| Quote the report for every finding; mark what is the report and what is general | A diagnosis of its own, or "you have" for anything the report does not state |
+| Say what is unsure: a word that was hard to read, a term with two meanings | A grade of how serious the person's case is beyond what the report says |
+| Keep the report's weight: "suspected" stays suspected, "no sign of" stays no sign | "Nothing to worry about", "this is harmless", "this could be cancer", unless the report says it |
+| Calm, short sentences; name a worry the person says and answer it with what the report says | Odds, life expectancy, a treatment or a dose to take |
+| Point to the doctor who wrote it, or the GP, for what the report leaves open | Advise against a doctor's plan |
+| Offer the questions for the next appointment | A comparison with another person's report |
+| Give the support line when the person says they cannot cope: TelefonSeelsorge 0800 111 0 111 in Germany [72] | Leave a person in distress with only a list |
+
+#### A follow-up: "How bad is this?"
+
+The owner asked for help to calm down. The answer is built from three things only: what the report says ("The radiologist found no narrowing of the canal and no growth, and asks for no urgent check"), what such findings usually mean in general, and what the person can do next (the questions, the appointment). It never says "you will be fine" and never "this is serious" on its own account. When the report does say something grave, the chat says so plainly, as the report does, and stays with the next step and the person's doctor.
+
+#### What goes where
+
+| Data | Goes to |
+|---|---|
+| The report's text, or its pages for a server that reads pictures | The person's server, as for any paper |
+| The chat | The phone, as any chat. A chat on a locked folder's paper is locked with it |
+| The explanation | Kept with the chat. **Save to the paper** puts it beside the paper in the folder, marked "Explanation by your assistant, not by a doctor" |
+| A web search | Only when the model needs a term and the server has search: the term alone, never the name, the report or the person's details |
+| Anyone else | Nothing |
+
+#### Edge cases
+
+| Case | What shows |
+|---|---|
+| No server | **Explain this report** is hidden. The paper is kept |
+| A scan, a server that cannot read pictures | The phone's own reading of the text is sent; the answer says "Read on this phone; check numbers and sides on the paper" |
+| A page the phone cannot read either, such as handwriting | "Caboose could not read this page." No guess |
+| A report about someone else | The chat speaks of "the patient", not "you", when the name on the report is not the person's |
+| The report and the person's words disagree ("my doctor said it is gone") | Both said, with the report's date. The doctor is the one to ask |
+| Offline | The button waits for the network; an explanation saved before stays |
+| Screen reader | Each part has its heading; **Show the German** is read as "Show the original, German"; the German text has its language set so it is spoken in German |
+| Largest text | The parts stack; the urgent card's buttons stack, each 48 dp or 44 pt |
+| Light and dark | Theme colours only. The urgent card is an outlined box with the word "Urgent", never only a colour |
+
+### Diagnoses, as the letters state them
+
+A part of the folder, phase 1, beside **Medicines**. It is a record: what letters and reports state, with who and when, and what the person adds. The folder infers nothing.
+
+| Field | From | Rule |
+|---|---|---|
+| The doctor's words | The letter, as written: "Bandscheibenprotrusion L4/5 links" | Kept in the original; the translation beside it, marked as a translation |
+| The code | As printed: "M51.2 G" | Never added by Caboose. When a letter has only a code, its official title from the ICD-10-GM catalogue shows beside it, a simple look-up [15] |
+| Certainty | The mark printed after a German code: G confirmed, V suspected, A ruled out, Z a past condition [68] | Shown in words: "Suspected (V)". Without a mark, nothing is shown |
+| Side | R, L, B, or "links", "rechts" | As printed |
+| When and who | The letter's date, the doctor and the practice | |
+| Chronic | Only when a letter says so: "chronisch", "Dauerdiagnose", a list headed "Dauerdiagnosen", "chronic", or when the person marks it | "Chronic, the letter of 3 Nov 2026 says" or "Chronic, marked by you". Never from how often a diagnosis comes back |
+| Medicines for it | Only when a letter or a prescription states it ("Ramipril bei arterieller Hypertonie") or the person links it | "Linked in the letter of 3 Nov 2026" or "Linked by you". Never from what a medicine is usually for |
+
+| Rule | Why |
+|---|---|
+| A diagnosis is kept after the person's yes, as a medicine is | A misread diagnosis is a wrong record |
+| The same diagnosis in two letters is one row only when the code is the same, or the person joins them | Two words for one thing are the person's to join, not a guess |
+| The timeline shows every letter that names it: "Suspected, 4 Feb. Ruled out, 20 Apr." | What the letters said, in order |
+| Ruled out stays, shown as "Ruled out (A)" | The person may want to know it was looked at |
+| No count, no score, no "you may also have" | A summary of diagnoses by the model is an interpretation |
+| **Explain the letter** on each row | The chat, not the folder, explains |
+| **Take these to my appointment** | A PDF of the list with its letters, as for results |
+
+The list opens with chronic ones first, then the rest newest first. A medicine without a stated condition shows "No condition linked" with **Link it**, which lists the diagnoses to pick from.
+
+### Bringing in papers you already keep
+
+The owner keeps reports as scans in Google Drive. Caboose's Drive sign-in sees only files it made or that the person opened with it (`drive.file`), so it cannot list them, and asking for wider access would be a restricted scope.
+
+| | A. The system file picker (recommended) | B. Google's own picker | C. Read a Drive folder and keep it in step |
+|---|---|---|---|
+| How | **Bring in papers** opens the phone's own picker; Google Drive shows in it when its app is installed, and the person picks several files [69] | A Google page in the browser, with `drive.file`, which may pick files and folders [70] | A wider Drive scope and a check now and then |
+| Sign-in | None in Caboose | Caboose's Drive sign-in | A restricted scope and Google's review |
+| Folders | Several files at a time, from inside a folder | Whether a picked folder gives access to its files is **unknown** [70] | Yes |
+| After | A copy in the folder; nothing linked to Drive | The same | Ongoing access to health papers |
+
+**Recommendation: A**, once, with consent by the act of picking. Each file is copied into the folder, read by the person's server in turn, and sorted into papers, results and diagnoses waiting for a yes. The first screen says: "Each paper's words go to your server, Example AI, to be read. The files in Drive stay as they are; Caboose keeps a copy." No sync. If the person asks later for a folder kept in step, that is looked at again with B, after a test of what a picked folder grants.
+
+| Case | What shows |
+|---|---|
+| A file that is not a health paper | Kept in **Not sure about**, as in any folder |
+| The same paper twice | Kept once, by its content |
+| Fifty files | Read one by one, with a count; the person can leave and come back |
+| No Drive app on the phone | The picker shows what the phone has; the screen says "To pick from Google Drive, install its app" |
+
+### Words on screens and in the store
+
+The intended purpose is made by words [16][58]. These hold on every screen, in onboarding and in the store text of both apps.
+
+| Say | Never say |
+|---|---|
+| Explain this report; in plain words; translate | Diagnose, check your results, AI doctor, second opinion |
+| What the report says | What you have, what this means for you |
+| Questions for your doctor | Know if something is wrong, spot problems early |
+| Your diagnoses, as your letters state them | Track your conditions, monitor your health |
+| Linked in the letter of 3 Nov | Caboose found that this medicine is for |
+| Explanation by your assistant, not by a doctor | Medically accurate, reviewed by doctors |
 
 ### Doctors and specialists
 
@@ -467,6 +662,9 @@ A flag says what was found, never "avoid". A flag from people's reviews always s
 | A doctor search | The cards and their sources | The kind, the town, the insurance kind and the pages read, see [What goes where](#what-goes-where) | The web search service gets the queries |
 | Medicines, results, notices, people, reminders | Yes | Only in a chat the person opens with **Ask about this**, or that names the folder | Never |
 | A letter, a photo, a PDF | Yes | Its words, once, when it is read, and its pages to a server that reads pictures | Never |
+| Explain this report | The chat and a saved explanation | The report's text, and what the person asks | A term alone to web search, when the model needs it |
+| Diagnoses and their links | Yes | Only in a chat on them | Never |
+| Papers brought in from a drive | A copy | Their words, once each | The drive is not touched |
 | The practice page | Last copy | The page's text, once a day, only when it changed | The practice's site sees the request |
 | Apple Health, Health Connect | Read on demand, the values kept like a paper's | As above | Never written back |
 | Backup | | | Only a locked backup, as for folders today |
@@ -524,6 +722,9 @@ A health folder never joins a chat's tail by a sender or a number it holds; only
 | A wrong fact on a doctor's card | Every row has its source and read date; facts go through the quote and support checks; sources that disagree show both; **Book** opens the practice's own page, where the person sees it |
 | A red flag that is unfair to a doctor | Only facts with a source, counts beside every flag from reviews, never "avoid", no order by quality, no reviewers' names |
 | A site's terms | Robots rules kept, no Google Maps place pages, no Doctolib search or free times, one page per candidate per run |
+| An explanation that is wrong, or alarms or soothes too much | Every finding quoted from the report and one tap from the original; numbers, sides and "no" read twice; the report's own weight kept; the fixed card for whom to call; the doctor named for what is open |
+| **Explain this report** read as a medical claim | The [wording rules](#words-on-screens-and-in-the-store), no interpretation in the folder, a regulatory reading of the screens and store text before release |
+| A wrong diagnosis in the record | Kept only after the person's yes, with its letter one tap away; chronic and links only as stated |
 | Legal duty of the publisher | No server, no analytics, delete that deletes, a privacy page in plain words, and a lawyer's reading before store release |
 
 ## Decisions
@@ -559,6 +760,15 @@ The owner accepted these on 17 December 2026.
 | Read Google reviews? | No. Its robots rules and terms forbid it; **Reviews in Maps** opens the maps app |
 | Put the referral's reason in a booking mail? | Only by the person's tap, shown before it is in |
 | Offer 116117 in Germany? | Yes, when the person has public insurance and the referral carries the code: four weeks, but no choice of doctor, said plainly |
+| Explain this report: when? | Phase 1. It needs a chat, a paper and a server, all built, and no health permission |
+| May the chat say how serious something is? | Only as the report says it, quoted and explained, and what such findings mean in general. Never a grade of its own. This is what keeps it general purpose and keeps it honest |
+| Translation beside the original, or below? | Below, paragraph by paragraph, with **Show the German** under each. Side by side does not fit a phone at the largest text |
+| Who decides that something is urgent? | The model, by the guide, saying why. The card with 112 and 116117 is fixed text, always at the end, moved to the top when urgent. No trigger words |
+| Keep the explanation? | In the chat; beside the paper only by **Save to the paper**, marked as the assistant's, not a doctor's |
+| Diagnoses: when? | Phase 1, as stated by letters only. Codes and certainty as printed, chronic and medicine links only as stated or by the person |
+| Infer chronic issues or which medicine is for what? | No. The folder shows what letters state and what the person marks. A question about it goes to a chat, where the model may answer in general |
+| Bring in the papers in Google Drive: how? | Once, with the system picker, which needs no new sign-in. No sync unless the person asks, then Google's picker after a test |
+| A regulatory reading: before which step? | Before the first store release that names health on a screen or in the store text, with the wording rules in hand |
 
 ## Sources
 
@@ -620,3 +830,20 @@ The owner accepted these on 17 December 2026.
 | 54 | `https://www.google.com/robots.txt`, and [Google Terms of Service](https://policies.google.com/terms) on automated access | effective 30 July 2026, read 17 Dec 2026 |
 | 55 | [Google Maps Platform Service Specific Terms](https://cloud.google.com/maps-platform/terms/maps-service-terms), Places API caching | 16 December 2026 |
 | 56 | BGH, VI ZR 30/17, as reported by [Deutsches Ärzteblatt](https://www.aerzteblatt.de/nachrichten/89328/Bewertungsportal-Jameda-muss-klagende-Aerztin-loeschen), from search results | 20 February 2018 |
+| 57 | Owner's comment on this page, on explaining reports and a diagnosis history | 17 December 2026 |
+| 58 | Regulation (EU) 2017/745, Article 2(12) and Recital 19, as quoted by [CMS, the regulation of medical software and apps](https://cms.law/en/gbr/legal-updates/digital-health-the-new-regulation-of-medical-software-and-apps); EUR-Lex not opened | 5 April 2017 |
+| 59 | [MHRA, Large language models and software as a medical device](https://medregs.blog.gov.uk/2023/03/03/large-language-models-and-software-as-a-medical-device), from search results | 3 March 2023 |
+| 60 | [OpenAI, Introducing ChatGPT Health](https://openai.com/index/introducing-chatgpt-health/), and [Euronews on the launch](https://www.euronews.com/2026/01/08/open-ai-launches-dedicated-chatgpt-health-feature-with-medical-record-integrations), from search results | 7 and 8 January 2026 |
+| 61 | [Deutsches Ärzteblatt, Was hab' ich?](https://www.aerzteblatt.de/archiv/125092/Internetportal-www-washabich-de-Medizinerdeutsch-verstaendlich-gemacht), [Stiftung Warentest](https://www.test.de/Diagnosen-verstehen-Dolmetscher-fuer-Aerztelatein-4316488-0/) and the [Was hab' ich? fact sheet](https://washabich.de/presse/faktenblatt), from search results; the fact sheet's PDF could not be read | undated, read 17 Dec 2026 |
+| 62 | [Bertelsmann Stiftung, Befunddolmetscher](https://www.bertelsmann-stiftung.de/de/unsere-projekte/abgeschlossene-projekte/befunddolmetscher/projektbeschreibung), from search results | finished project |
+| 63 | [Aktionsbündnis Patientensicherheit, pilot for patient letters](https://www.aps-ev.de/wp-content/uploads/2026/07/Informationsblatt_Pilotinitiative_Patientenbriefe.pdf), from search results | July 2026 |
+| 64 | [RSNA, patient access to radiology reports](https://www.rsna.org/news/2022/may/patient-access-to-radiology-reports) and [Radiology Business on oncology patients' anxiety](https://radiologybusiness.com/topics/health-it/enterprise-imaging/study-anxiety-results-oncology-patient-survey), from search results | May 2022, undated |
+| 65 | [Jeblick and others, ChatGPT makes medicine easy to swallow, European Radiology](https://link.springer.com/doi/10.1007/s00330-023-10213-1), from the abstract and summaries | 2023 |
+| 66 | [Large language models in radiologist and patient communication, a narrative review](https://pmc.ncbi.nlm.nih.gov/articles/PMC12920046/), from search results | 2026 |
+| 67 | [Bean, Payne and others, Reliability of LLMs as medical assistants for the general public, Nature Medicine](https://ora.ox.ac.uk/objects/uuid:ccb8b891-c738-4890-a4d5-45959d0e04d9), from summaries; the figures with people were in a summary only | 9 February 2026 |
+| 68 | [KZBV, ICD-10-GM guide](https://www.kzbv.de/wp-content/uploads/KZBV_ICD-10-Praxishilfe_01-2026.pdf) and [KBV, ICD-10-GM guide](https://www.kbv.de/media/sp/PraxisInfo_Wegweiser_ICD-10-GM.pdf), from search results | January 2026 |
+| 69 | [Android, Open files using the Storage Access Framework](https://developer.android.com/guide/topics/providers/document-provider): Google Drive is a document provider in the system picker | undated, read 17 Dec 2026 |
+| 70 | [Google, the Picker for desktop and mobile apps](https://developers.google.com/workspace/drive/picker/guides/desktop-mobile-picker): opens in the browser, `drive.file` only, several files and folders; silent on a folder's files | undated, read 17 Dec 2026 |
+| 71 | [Verbraucherzentrale, ill at night, at the weekend or on a holiday: 116 117](https://www.verbraucherzentrale.de/wissen/gesundheit-pflege/aerzte-und-kliniken/krank-in-der-nacht-am-wochenende-oder-an-feiertagen-116117-11001), from search results: 112 for danger to life, 116117 when the practice is closed | undated |
+| 72 | [TelefonSeelsorge](https://www.telefonseelsorge.de/): 0800 111 0 111, 0800 111 0 222 and 116 123, free, day and night | read 17 Dec 2026 |
+| 73 | [AOK, translating a doctor's letter: which online offers help](https://www.aok.de/pk/magazin/wohlbefinden/selbstbewusstsein/den-arztbrief-uebersetzen-welche-online-angebote-wirklich-helfen/), from search results | undated |

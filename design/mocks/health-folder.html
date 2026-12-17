@@ -102,6 +102,13 @@ td.n{font-family:var(--font-mono);font-size:13px}
 .chip.tap{min-height:48px;display:inline-flex;align-items:center}
 .chip.on{border-color:var(--text);background:var(--text);color:var(--bg)}
 .mail{border:2px solid var(--edge);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.45;background:var(--surface-2)}
+.me{align-self:flex-end;max-width:88%;background:var(--surface-2);border-radius:var(--r-card);padding:10px 14px}
+.tr{border-left:3px solid var(--edge);padding:2px 0 2px 10px;display:flex;flex-direction:column;gap:4px}
+.tr .more{min-height:44px}
+.orig{background:var(--surface-2);border-radius:10px;padding:8px 10px;font-size:14px;color:var(--text-2);line-height:1.4}
+.call{border:2px solid var(--edge);border-radius:var(--r-card);padding:10px 12px;font-size:14px;line-height:1.4;display:flex;flex-direction:column;gap:8px}
+.call b{display:block;font-size:15px}
+.call.up{border-color:var(--accent-text);background:var(--red-bg)}
 /* largest text: about twice the letter size */
 .big .phone{min-height:0}
 .big .cap{min-height:0}
@@ -143,6 +150,9 @@ td.n{font-family:var(--font-mono);font-size:13px}
 .big .seg span{font-size:27px;min-height:64px;border-left:0;border-top:2px solid var(--edge)}
 .big .seg span:first-child{border-top:0}
 .big .sec{flex-direction:column}
+.big .me{font-size:31px;max-width:100%}
+.big .orig,.big .call{font-size:27px}
+.big .call b{font-size:29px}
 </style>
 </head>
 <body>
@@ -469,6 +479,122 @@ td.n{font-family:var(--font-mono);font-size:13px}
         <button class="btn" type="button">Book through 116117</button>
       </div>
       <button class="btn" type="button">I booked</button>
+    </div></div>
+  </section>
+
+  <!-- 16 a paper, explain -->
+  <section data-n="16">
+    <div class="cap"><b>16. A report in the folder</b>A German MRI report, scanned and kept. <b style="display:inline">Explain this report</b> opens a chat on it. The same button shows in the share sheet for a PDF or a picture from any app.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>MRI, lower back<span class="lk">2 Dec 2026</span></div><div class="body">
+      <div class="paper" lang="de" aria-label="The report, in German">
+        RADIOLOGIE AM MUSTERPLATZ<br>
+        MRT der LWS vom 02.12.2026<br>
+        Fragestellung: Lumboischialgie links<br>
+        Befund: Mediolaterale Bandscheiben&shy;protrusion L4/5 links mit Kontakt zur Nervenwurzel L5. Keine Spinalkanal&shy;stenose. Osteochondrose L5/S1.<br>
+        Beurteilung: Protrusion L4/5 links mit Wurzelkontakt L5. Kein Nachweis einer Raumforderung.<br>
+        Dr. med. P. Beispiel
+      </div>
+      <div class="row"><div class="m"><b>From Radiologie am Musterplatz</b><span class="d">Brought in from Google Drive on 17 Dec. Read on this phone and by your server.</span></div></div>
+      <button class="btn p" type="button">Explain this report</button>
+      <button class="btn" type="button">Ask about this</button>
+      <div class="box"><p class="st">Found in it</p><p class="small" style="color:var(--text)">1 diagnosis waits for your check. <u>Check it</u></p></div>
+    </div></div>
+  </section>
+
+  <!-- 17 explained: short and translation -->
+  <section data-n="17">
+    <div class="cap"><b>17. The report in your words</b>In the person's language, paragraph by paragraph, with the original under each, one tap away. "In short" keeps the report's own weight, no stronger and no softer.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Chat</div><div class="body">
+      <div class="me">Explain this report<br><span class="chip" style="display:inline-block;margin-top:6px">MRI lower back, 2 Dec</span></div>
+      <p class="small">MRI of the lower back, 2 Dec 2026, Radiologie am Musterplatz. Asked: pain from the back into the left leg.</p>
+      <p class="st">In short</p>
+      <p>A disc between the 4th and 5th lumbar bones bulges a little to the left and touches a nerve root. The canal for the nerves is not narrowed. No growth was seen.</p>
+      <p class="st">The report in your words</p>
+      <div class="tr">
+        <p><b>Findings.</b> The disc at L4/5 bulges slightly to the left side and touches the L5 nerve root. The spinal canal is not narrowed. Wear of the bone and disc at L5/S1.</p>
+        <span class="more">Hide the German</span>
+        <p class="orig" lang="de">Mediolaterale Bandscheibenprotrusion L4/5 links mit Kontakt zur Nervenwurzel L5. Keine Spinalkanalstenose. Osteochondrose L5/S1.</p>
+      </div>
+      <div class="tr">
+        <p><b>Assessment.</b> Bulging disc at L4/5 on the left, touching the L5 root. No sign of a growth.</p>
+        <span class="more">Show the German</span>
+      </div>
+    </div></div>
+  </section>
+
+  <!-- 18 terms, urgency, questions, card -->
+  <section data-n="18">
+    <div class="cap"><b>18. Words, urgency, questions</b>Urgency comes only from the report's own words. "In general" is marked as not about the person. The card at the end is fixed text by the phone's country, never the model's.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Chat</div><div class="body">
+      <p class="st">Words in it</p>
+      <div class="fact"><span>Protrusion</span><span>The disc bulges a little beyond its usual edge</span></div>
+      <div class="fact"><span>Nerve root</span><span>Where a nerve leaves the spine; L5 runs into the leg and foot</span></div>
+      <div class="fact"><span>Osteo&shy;chondrose</span><span>Wear of a disc and the bone next to it</span></div>
+      <p class="st">What the report says about urgency</p>
+      <p class="quote"><span lang="de">"Kein Nachweis einer Raumforderung"</span>: no sign of a growth. The report asks for no urgent check and gives no follow-up date.</p>
+      <div class="boundary"><b>In general, not about you</b>Bulging discs that touch a nerve are common on MRI, also in people without pain. What is done about one depends on the symptoms, which your doctor weighs.</div>
+      <p class="st">Questions for your doctor</p>
+      <p class="small" style="color:var(--text)">1. Is the nerve contact the cause of my leg pain?<br>2. What should I do, and what should I avoid?<br>3. When should I come back if it does not get better?</p>
+      <div class="btns"><button class="btn" type="button">Copy</button><button class="btn" type="button">Add to my appointment</button></div>
+      <div class="call"><b>When to call whom</b>An emergency: 112. Out of hours, not an emergency: 116117. About this report: your doctor.</div>
+    </div></div>
+  </section>
+
+  <!-- 19 how bad, urgent -->
+  <section data-n="19">
+    <div class="cap"><b>19. "How bad is this?"</b>Calm, from what the report says and the next step; never "you will be fine" and never a grade of its own. When the person's words describe something urgent, the fixed card comes first, with the model's one line on why. Its heading, numbers and words are fixed.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Chat</div><div class="body">
+      <div class="me">I'm scared. How bad is this?</div>
+      <p>That is a normal thing to feel after a report full of Latin. What it says: a disc touches one nerve root, the canal is not narrowed, and no growth was seen. The radiologist asks for no urgent check.</p>
+      <p>What it means for you, your doctor can say; the three questions above are a good start. Shall I add them to your appointment on 7 January?</p>
+      <div class="me">Since this morning my left foot hangs and I can't lift it.</div>
+      <div class="call up" role="alert"><b>Get help now</b><span class="small" style="color:var(--text)">Why: you describe new weakness in your leg since this morning. That should be seen by a doctor today.</span>
+        <div class="btns"><button class="btn" type="button">Call 112</button><button class="btn" type="button">Call 116117</button></div>
+        <span class="small" style="color:var(--text)">112 for an emergency. 116117 when your practice is closed and it cannot wait. Or call your practice now.</span></div>
+    </div></div>
+  </section>
+
+  <!-- 20 diagnoses -->
+  <section data-n="20">
+    <div class="cap"><b>20. Diagnoses, as your letters state them</b>The doctor's words, the code and its certainty as printed, who and when. Chronic only where a letter says so or the person marked it; a medicine only where a letter links it or the person did.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Diagnoses</div><div class="body">
+      <p class="st">Chronic</p>
+      <div class="card"><div class="cb" style="gap:6px">
+        <b>High blood pressure</b>
+        <span class="small" lang="de">"Arterielle Hypertonie", I10.90 G</span>
+        <span class="small">Confirmed (G). Chronic: "Dauerdiagnose", letter of 3 Nov 2026, Dr A. Rowan</span>
+        <span class="small" style="color:var(--text)">Ramipril 5 mg, linked in the letter of 3 Nov</span>
+      </div></div>
+      <div class="card"><div class="cb" style="gap:6px">
+        <b>High cholesterol</b>
+        <span class="small" lang="de">"Hypercholesterinämie", E78.0 G</span>
+        <span class="small">Chronic, marked by you</span>
+        <span class="small" style="color:var(--text)">Atorvastatin 20 mg, linked by you</span>
+      </div></div>
+      <p class="st">Newest</p>
+      <div class="row"><div class="m"><b>Bulging disc L4/5, left</b><span class="d">MRI report of 2 Dec 2026. No code on it. Waits for your check</span></div></div>
+      <div class="row"><div class="m"><b>Thyroid nodule</b><span class="d">Suspected (V), 4 Feb 2026. Ruled out (A), 20 Apr 2026</span></div></div>
+      <p class="small">From your letters only. Caboose adds no diagnosis and does not say what they mean. <u>Explain the letter</u> opens a chat.</p>
+    </div></div>
+  </section>
+
+  <!-- 21 bring in -->
+  <section data-n="21">
+    <div class="cap"><b>21. Bring in papers you keep</b>Once, with the phone's own file picker, where Google Drive shows when its app is installed. No sign-in, no sync: Caboose keeps a copy and Drive stays as it is.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Bring in papers</div><div class="body">
+      <p class="q">12 files from Google Drive, folder "Befunde"</p>
+      <div class="row"><span class="lamp" style="margin-top:6px"></span><div class="m"><b>7 read</b><span class="d">4 reports, 2 letters, 1 lab paper</span></div></div>
+      <div class="row"><span class="lamp a" style="margin-top:6px"></span><div class="m"><b>5 waiting</b><span class="d">Read one by one. You can leave this screen.</span></div></div>
+      <div class="row"><span class="lamp g" style="margin-top:6px"></span><div class="m"><b>1 not sure</b><span class="d">"Kfz-Versicherung.pdf" looks like no health paper. Kept in Not sure about</span></div></div>
+      <div class="box">
+        <p class="st">Goes to your server</p>
+        <p class="small" style="color:var(--text)">Each paper's words, once, to Example AI, to be read. Nothing else, and nothing to us.</p>
+        <p class="st">Stays as it was</p>
+        <p class="small" style="color:var(--text)">Your files in Google Drive. Caboose keeps a copy and does not look again.</p>
+      </div>
+      <p class="small">Diagnoses and medicines found wait for your check before they are kept.</p>
+      <div class="sp"></div>
+      <button class="btn" type="button">Pick more files</button>
     </div></div>
   </section>
 
