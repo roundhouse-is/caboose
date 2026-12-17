@@ -22,6 +22,7 @@
 - [Cards, pictures, clips and research](rich-chat.md) - Cards from the model, what to write and what to pick, several images at once, asking another model, the offline queue, and how a research job runs.
 - [Backup and restore](backup-and-restore.md) - Back up to Google Drive or a folder you pick, lock it, and restore it at setup or later.
 - [Layouts on tablets, foldables and large text](adaptive-layouts.md) - Bar, rail or sidebar by window width, two panes, the details panel, keyboard shortcuts, large text and TalkBack.
+- [WhatsApp and SMS help](whatsapp.md) - Keep what WhatsApp and SMS notifications showed for 7 days, summarise a chat for a range, and draft a reply on demand.
 - [Pay a bill](pay-a-bill.md) - Scan or share a bill, check one card, and open your bank app with the transfer filled in.
 - [What a letter wants](what-a-letter-wants.md) - Take a photo of a letter and see what it wants, by when, and what to do next.
 - [Timetable](timetable.md) - How scheduled runs are drafted, edited, fired and approved, and plain reminders.

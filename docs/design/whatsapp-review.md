@@ -86,6 +86,24 @@ What a phone test must settle before building: how many messages WhatsApp puts i
 
 **What this means.** Caboose can only ever know what WhatsApp chose to show. A muted group, a chat read on a computer first, and everything the person types in WhatsApp itself are invisible. Summaries must say so every time. "Since my last unread" can be known well: it is the time WhatsApp last took that chat's notification away by itself. Auto-messaging is against WhatsApp's terms, which is one more reason to keep auto-send narrow.
 
+### Assumptions the phone test must confirm
+
+Steps 3 to 7 are built on what Android documents about `MessagingStyle` and grouped conversations, not on a measurement on a phone. These assumptions are covered by gap lines where they can fail:
+
+| Assumption | What Caboose does if it is wrong |
+|---|---|
+| A `MessagingStyle` notification carries more than the last line, and each `Message` has its own timestamp | With only one line, the read tool and summary show what was seen; a count gap records how many WhatsApp said there were |
+| WhatsApp puts the last unread lines in the notification and fills `Notification.number` with the conversation's new count | If the number is missing, no count gap is recorded; if it is present and higher than the parsed lines, the count gap says so |
+| A group notification has `isGroupConversation` and a conversation title, and each sender has a `Person` name | A missing title falls back to the notification title or `Group`; a missing sender keeps an empty sender and a names gap says "Some names were missing in this group" |
+| `shortcutId` is the same on the posted and removed notification, and stays stable across restarts | A removed notification with a different id cannot mark the chat read, so "since I last opened it" keeps more lines until the next cancel with the id |
+| `REASON_APP_CANCEL` means the chat was opened or read, and `REASON_CANCEL` means a swipe | A swipe is not a read. If WhatsApp cancels for another reason, a read mark can be early; the gap line still reports what was kept |
+| A listener disconnect is delivered before the process ends, and reconnect follows when access returns | If the process dies without a disconnect, that listening gap is not recorded; hidden and count gaps still are |
+| Photo and voice notes arrive as media data with a MIME type, or as short text | A media line with no MIME type is kept as its shown text; a MIME type of image or audio becomes the placeholder `Photo` or `Voice note` |
+| The reply action is still on the chat's notification when the person taps Send, also into a group | When the action is gone, **Copy and open WhatsApp** appears and the draft is copied instead of sent |
+| Android 15 redaction hides only codes and unknown numbers for our listener | Every redacted notification from an added chat records a hidden gap and keeps no text |
+
+The phone test also checks how long WhatsApp keeps a chat's notification and whether it reposts older lines, which the deduplication by chat, sender, time and text already tolerates.
+
 ## Options
 
 | | A. Polish as is | B. Quiet recorder, on demand (recommended) | C. Drop it |

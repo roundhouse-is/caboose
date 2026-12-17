@@ -25,6 +25,8 @@ Rows point at the source that raised them (a chat or run approval, a folder's ne
 | Later | Dated items two or more days away | **Done** or **Open** |
 | No day | Undated steps and folder `You decide` questions | **Done** or **Open** |
 
+A draft of a reply that you asked for and did not send waits under **Today** for 24 hours at most. **Open** goes to its card or the WhatsApp page; **Dismiss** removes it. It never becomes overdue.
+
 Approvals in **Your turn** keep the same gate choices as a chat (never **Allow all**). Future reminders wait for their own day instead of appearing in Tomorrow or Later. If a letter is kept in a folder and lists the same next step, **Your turn** keeps the letter step so it is not listed twice.
 
 A run is a saved instruction plus a repeat. Say it in plain words and Caboose drafts it; nothing runs until you add it.

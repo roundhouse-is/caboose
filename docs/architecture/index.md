@@ -27,7 +27,7 @@
 - [Scheduling](scheduling.md) - How timed runs are computed and fired, how plain reminders ring, and how approvals reach a background run.
 - [Calendar events](calendar-events.md) - How several events are added after one OK, which calendar is picked, what always asks, and what Undo takes out.
 - [Skills](skills.md) - Skill data model, the skill tool, deterministic index selection, versioning, telemetry, import validation, limits and test vectors.
-- [Message replies](messages.md) - How the notification listener drafts replies for allowed senders and sends only after a tap or an undo window.
+- [Message replies](messages.md) - How the quiet recorder keeps what WhatsApp and SMS notifications showed for 7 days, summarises and drafts on demand, and sends only on a tap.
 - [Missed calls](missed-calls.md) - How the full flavor recognises a missed call from a notification and hands over to the user's own apps.
 - [In-app browser lane](browser-lane.md) - The four browser tools, tasks side by side, the site list, approvals, untrusted page text, sign-ins and stop.
 - [Screen lane](screen-lane.md) - How the full flavor drives other apps: one tool, the allow-list, approvals, what is never read, pause and stop.

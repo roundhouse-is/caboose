@@ -70,9 +70,9 @@ All but the last open the app, so every approval is on the screen as usual. Befo
 
 ### Share to Caboose
 
-Caboose is in the share sheet for text, one link, or up to four pictures and files together. Its page shows what you share. Tap the tick to keep it, then open Caboose: it is in the message box of a new chat. iOS does not let a share page open the app for you.
+Caboose is in the share sheet for text, one link, or up to four pictures and files together. Its page shows what you share. Tap the tick to keep it, then open Caboose: it is in the message box of a new chat. For shared text alone, **Summarise** or **Draft a reply** asks Caboose on your server when you open it. There is no per-sender Shortcuts automation for messages. iOS does not let a share page open the app for you.
 
-- It is never sent for you, and the share page itself does not contact your server.
+- **Add** is never sent for you, and the share page itself does not contact your server. **Summarise** and **Draft a reply** are explicit taps that ask the server for that request.
 - Share again before you open Caboose and the text is added to the same draft. Pictures are added too. A message takes four, and when there are more, Caboose says that the others were left out.
 - A draft that you had started in a new chat stays, and what you shared comes after it. A temporary chat is never used for it.
 - If your chat model cannot read pictures, the picture is left out and the chat says so.

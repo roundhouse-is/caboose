@@ -25,6 +25,7 @@ Debug builds read these `am start` extras. Release builds ignore them. They are 
 | `seed_actions` | string | With `demo`, seeds invented **Your turn** items across Waiting for your OK, Overdue, Today, Tomorrow, Later and No day (`ActionsBuild` in debug builds). With `empty`, removes seeded demo items. |
 | `seed_connections`, `seed_screen` | string | With `demo` / `fresh` / `settings` / `offer` (`ConnSeed` in debug builds), seeds invented Connections states (server, Kagi, Mem, mail, services and Wikipedia-only offer chat) and lands directly on `tools`, `settings`, `settings_suggestions` or `chat`. |
 | `seed_selfhelp`, `selfhelp_theme` | string | With `fault`, `well`, `change` or `undo` (`SelfHelpBuild` in debug builds), seeds the self-help state card in a chat (a fault with its fix, all well, an `app_change` approval gate, or a done `app_change` receipt with Undo) and optionally sets the look to `light` or `dark`. |
+| `seed_messages`, `messages_theme`, `seed_page` | string | With `chats`, `summary`, `nothing` or `draft` (`MessagesBuild` in debug builds), seeds invented kept WhatsApp chats, a listening and count gap, or a requested draft card in a chat, optionally sets the look to `light` or `dark`, and opens the chat list or the page named by `seed_page` such as `chat:fam:WhatsApp:summarise`. |
 
 Debug builds also log a per-message hash and length for each request under the tag `CabooseReq`, never message text, so prompt-prefix stability can be checked.
 
@@ -76,6 +77,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 | `CABOOSE_RESEARCH_SEED` | Open a pre-seeded research chat or report (`plan`, `running`, or `report`) for layout and screenshot checks |
 | `CABOOSE_MAIL_ADD_SEED` | Open **Add an account** pre-seeded with `address:<email>` or `microsoft:<email>` for layout and screenshot checks |
 | `CABOOSE_SEED_SELFHELP`, `CABOOSE_SEED_THEME` | With `fault`, `well`, `change` or `undo`, seeds the self-help state card (a fault with its fix, all well, an `app_change` approval gate, or a done `app_change` receipt with Undo) in a chat for screenshots; `CABOOSE_SEED_THEME=light` or `dark` sets the look |
+| `CABOOSE_SEED_MESSAGES`, `CABOOSE_SEED_THEME` | With `draft`, seeds a chat with an invented requested draft card for layout and screenshot checks; `CABOOSE_SEED_THEME=light` or `dark` sets the look |
 | `CABOOSE_TEST_HOST` | Start as the app that holds the unit tests: no setting is read, no work is started and notices stay in memory. The test action of the `Caboose` scheme sets it |
 
 Debug builds log the same realtime line per answer to the unified log, subsystem `is.roundhouse.caboose`, category `realtime`, numbers only. Console on a Mac shows it for an iPhone on its cable.
