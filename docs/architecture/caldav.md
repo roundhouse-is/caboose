@@ -36,7 +36,7 @@ Both apps read VCALENDAR text the same way: folded lines, escaped text, `DATE`, 
 | All-day | A date keeps its date in every zone. Android stores midnight to midnight UTC like `CalendarContract`; iPhone stores the start of the local day like EventKit. The shared vectors compare the day, not the encoding |
 | Repeats | `RRULE` supports `DAILY`, `WEEKLY`, `MONTHLY`, `YEARLY`, `INTERVAL`, `COUNT`, `UNTIL`, `BYDAY` with an ordinal, `BYMONTHDAY`, `BYMONTH` and `WKST`. Each occurrence keeps its local wall time in the event's zone, so a weekly 09:00 event stays at 09:00 across a clock change while its UTC instant moves |
 | Exceptions | `EXDATE` removes an occurrence, `RDATE` adds one, and a `RECURRENCE-ID` override replaces that occurrence (for example a moved and renamed meeting). `STATUS:CANCELLED` is skipped |
-| Output | `Occurrence` records title, place, notes, begin, end, all day, calendar, free (`TRANSP:TRANSPARENT`), answer and UID. The UID is shown to the model with a remote event so a later call can change it |
+| Output | `Occurrence` records title, place, notes, begin, end, all day, calendar, free (`TRANSP:TRANSPARENT`), answer and UID. The UID is shown to the model with a remote event so a later call can change it, never to a person: screens and notices show the event line with the calendar name in plain words and without model-only annotations |
 
 Reading is bounded to the requested window, at most 366 days and 60 events, like the phone's calendars. Recurrence expansion stops after a bounded number of candidates and occurrences.
 
@@ -48,7 +48,7 @@ A remote event carries its UID. `calendar_add` with that `uid` changes the event
 
 ## Proton share links
 
-A Proton calendar can be added by a share link from the address step of **Add an account**. The link is treated as a password: sealed with the Android Keystore (`calendar_links` preferences file, excluded from backup and device transfer) or kept in the iPhone Keychain for this device only (drawer `calendar-links`). Only the name, time and fault line stay in the calendar store; the link itself never does.
+A Proton calendar can be added by a share link from the address step of **Add an account** or from **Paste calendar link** under **Calendars** in Tools. It is listed with the other calendars under **Calendars** and marked `Proton calendar · read only, by its link` so its name cannot be mistaken for a calendar of a mail account. The link is treated as a password: sealed with the Android Keystore (`calendar_links` preferences file, excluded from backup and device transfer) or kept in the iPhone Keychain for this device only (drawer `calendar-links`). Only the name, time and fault line stay in the calendar store; the link itself never does.
 
 The link is read only. It is checked when added, then each time the calendar is read with the same iCalendar reader. A 401, 403, 404 or 410 shows "Proton no longer shares this calendar." and the link can be replaced. It never asks for approval because it cannot change anything. A Proton link shares the calendar with anyone who has it, so the screen says read only everywhere.
 
@@ -56,7 +56,7 @@ The link is read only. It is checked when added, then each time the calendar is 
 
 `calendar_read` is offered only when there is a calendar to read: one on the phone that Caboose may read, one found through a mail account, or a Proton link. `calendar_add` is offered only when at least one writable calendar exists. Adding an account's calendars does not add a new tool or change the tool block while the calendar exists; the existing tool definitions stay byte-stable.
 
-The calendars appear where the phone's calendars do: the calendar tools, scheduled runs in the Timetable, and the dates a letter or trip puts into the calendar. In Tools, `Calendars` lists the phone's calendars and the ones from accounts and links, each with a switch. The switches for remote calendars are not in a backup.
+The calendars appear where the phone's calendars do: the calendar tools, scheduled runs in the Timetable, and the dates a letter or trip puts into the calendar. In Tools, `Calendars` lists the phone's calendars and the ones from accounts and links, each with a switch; add or remove a Proton link there too. The switches for remote calendars are not in a backup.
 
 ## Tests
 

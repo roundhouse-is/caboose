@@ -30,7 +30,7 @@ Reading a calendar through an account expands repeats on the phone, keeps each e
 
 ## Proton calendar by link
 
-Proton does not let other apps in from a phone, so a Proton address step says so and offers **Paste calendar link**. In Proton Calendar on the web, open the calendar's menu, choose Share, Share with anyone, and copy the link. Caboose checks the link, names the calendar, and keeps the link sealed like a password. It is read only and never asks for an approval; it is listed in the calendar switches and in the account list as "Read only, by its link". When Proton stops sharing it, the row says "Proton no longer shares this calendar." and **Replace link** takes a new one.
+Proton does not let other apps in from a phone, so a Proton address step says so and offers **Paste calendar link**, and **Paste calendar link** is also under **Calendars** in Tools. In Proton Calendar on the web, open the calendar's menu, choose Share, Share with anyone, and copy the link. Caboose checks the link, names the calendar, and keeps the link sealed like a password. It is read only and never asks for an approval; it is listed with the other calendars under **Calendars**, marked "Proton calendar · read only, by its link" so it is told apart from a calendar of the same name. When Proton stops sharing it, the row says "Proton no longer shares this calendar." and **Replace link** takes a new one.
 
 ## Add events
 
