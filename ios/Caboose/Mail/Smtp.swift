@@ -79,12 +79,25 @@ nonisolated final class SmtpClient {
         throw MailFault(.other, "The mail server refused the message (\(r.code)).")
     }
 
-    /// `greets` is false when the greeting came before TLS.
-    func send(greets: Bool, _ user: String, _ password: String, from: String, to: [String], _ message: Data) async throws {
+    /// `greets` is false when the greeting came before TLS. With `oauth` the password is an access token and login uses AUTH XOAUTH2.
+    func send(greets: Bool, _ user: String, _ password: String, from: String, to: [String], _ message: Data, oauth: Bool = false) async throws {
         if greets { try expect([220], await reply()) }
         let can = try await need(250, say: "EHLO \(Self.name)").uppercased()
         func code(_ s: String) -> String { Data(s.utf8).base64EncodedString() }
-        if can.contains("AUTH"), can.contains("PLAIN") { try await need(235, say: "AUTH PLAIN \(code("\0\(user)\0\(password)"))") } else {
+        if oauth {
+            guard can.contains("XOAUTH2") else { throw MailFault(.other, "This mail server has no sign-in for sending.") }
+            try await wire.say("AUTH XOAUTH2 \(ImapClient.xoauth2(user, password))")
+            let r = try await reply()
+            if r.code == 334 {
+                try await wire.say("")
+                _ = try? await reply()
+                throw MailFault.oauthRefusal("authentication failed")
+            }
+            if r.code != 235 {
+                if [530, 534, 535].contains(r.code) { throw MailFault.oauthRefusal("authentication failed") }
+                try expect([235], r)
+            }
+        } else if can.contains("AUTH"), can.contains("PLAIN") { try await need(235, say: "AUTH PLAIN \(code("\0\(user)\0\(password)"))") } else {
             try await need(334, say: "AUTH LOGIN")
             try await need(334, say: code(user))
             try await need(235, say: code(password))

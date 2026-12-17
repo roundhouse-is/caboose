@@ -22,8 +22,8 @@ nonisolated struct Connection: Codable, Identifiable, Equatable, Hashable {
     }
 }
 
-/// What is kept secret for one server: a fixed key, or a sign-in.
-nonisolated struct Secret: Codable, Equatable { var key = "", signIn: SignIn? }
+/// What is kept secret for one server or mailbox: a fixed key, an MCP sign-in, or a mail OAuth token.
+nonisolated struct Secret: Codable, Equatable { var key = "", signIn: SignIn? = nil, mailOAuth: MailOAuthToken? = nil }
 
 /// Where the secrets are. Reading the Keychain takes time and fails while the phone is locked, so what was read is remembered.
 final class Secrets {

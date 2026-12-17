@@ -3,15 +3,15 @@ import Network
 
 /// Why a mail connection failed. The words never carry an address, a subject or a password.
 nonisolated struct MailFault: Told, Equatable {
-    enum Kind: String, Codable { case passwordRefused, appPasswordsOff, needsAppPassword, cert, offline, slow, other, unsure }
+    enum Kind: String, Codable { case passwordRefused, appPasswordsOff, needsAppPassword, signInAgain, cert, offline, slow, other, unsure }
     let kind: Kind, errorDescription: String?
     init(_ kind: Kind, _ words: String) { self.kind = kind; errorDescription = words }
     static let offline = MailFault(.offline, "No connection.")
     /// The text of a mail was on its way and the server never said what became of it.
     static let unsure = MailFault(.unsure, "The connection ended while the mail was being sent. It may have gone out. Look in Sent before you send it again.")
     static let slow = MailFault(.slow, "The mail server asked Caboose to slow down.")
-    /// The password was the problem, so help with app passwords is of use.
-    var refused: Bool { [.passwordRefused, .appPasswordsOff, .needsAppPassword].contains(kind) }
+    /// The password or sign-in was refused, so reading or sending cannot continue until fixed.
+    var refused: Bool { [.passwordRefused, .appPasswordsOff, .needsAppPassword, .signInAgain].contains(kind) }
 
     private static let throttle = Finder(#"(?i)(\[LIMIT\]|too many|throttl|rate.?limit|try again later|\[UNAVAILABLE\]|temporar)"#)
     /// What Google says to the normal password of an account that could use an app password.
@@ -24,6 +24,11 @@ nonisolated struct MailFault: Told, Equatable {
         if normalPassword.hit(text) { return MailFault(.needsAppPassword, "That is your normal password. This account needs an app password, made for Caboose only.") }
         if closed.hit(text) { return MailFault(.appPasswordsOff, "This account does not let mail apps in with an app password. In an organisation, an administrator can allow it.") }
         return MailFault(.passwordRefused, "The mail server refused the password. It may have been revoked.")
+    }
+
+    /// A refused XOAUTH2 login. A fresh token that is refused means the sign-in ended, never a password.
+    static func oauthRefusal(_ text: String) -> MailFault {
+        throttle.hit(text) ? slow : MailFault(.signInAgain, "The mail server ended this sign-in. Sign in again.")
     }
 
     private static let certificate: Set<OSStatus> = [errSSLXCertChainInvalid, errSSLBadCert, errSSLUnknownRootCert, errSSLNoRootCert, errSSLCertExpired, errSSLCertNotYetValid, errSSLHostNameMismatch]

@@ -1,21 +1,59 @@
 import Foundation
 
-/// One mailbox that the user added. Its password is in the Keychain of this iPhone under `key`.
+/// What a mailbox authenticates with. Never logged.
+nonisolated enum MailCredential: Sendable, Equatable, CustomStringConvertible {
+    case password(String)
+    case oauth(String)
+
+    var secret: String { switch self { case .password(let s), .oauth(let s): s } }
+    var isOAuth: Bool { if case .oauth = self { true } else { false } }
+    var description: String { isOAuth ? "MailCredential.oauth(redacted)" : "MailCredential.password(redacted)" }
+}
+
+/// One mailbox that the user added. Its password or OAuth token is in the Keychain of this iPhone under `key`.
 nonisolated struct Mailbox: Codable, Identifiable, Equatable, Hashable, Sendable {
-    /// How the last connection went. A password that was refused takes the tools away, anything else is likely to pass.
+    /// How the last connection went. A password or sign-in that was refused takes the tools away, anything else is likely to pass.
     enum State: Codable, Equatable, Hashable { case ready, failed(MailFault.Kind) }
+    enum Kind: String, Codable, Equatable, Hashable, Sendable { case password = "imap_password", oauth = "imap_oauth" }
+
     var id = 0, key = UUID()
+    var kind = Kind.password
     var address: String, imap: String, imapPort = 993, smtp: String, smtpPort = 465, user: String, provider = "Other"
     /// The name that signed in for reading, when it is not `user`.
     var imapUser: String?
+    var oauthProvider = ""
     var read = true, send = false
     /// In auto mode it still asks before a mail goes to an address that was only found in a mail.
     var asksFound = true
     var state = State.ready, checked: Date?
+    var signInNote = ""
 
-    init(_ address: String, _ p: Provider, user: String? = nil, imapPort: Int = 993) {
-        self.address = address; imap = p.imap; smtp = p.smtp; smtpPort = p.smtpPort; provider = p.name; self.user = user ?? address; self.imapPort = imapPort
+    init(_ address: String, _ p: Provider, user: String? = nil, imapPort: Int? = nil) {
+        self.address = address; imap = p.imap; smtp = p.smtp; smtpPort = p.smtpPort; provider = p.name; self.user = user ?? address; self.imapPort = imapPort ?? p.imapPort
     }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(Int.self, forKey: .id) ?? 0
+        key = try c.decodeIfPresent(UUID.self, forKey: .key) ?? UUID()
+        kind = try c.decodeIfPresent(Kind.self, forKey: .kind) ?? .password
+        address = try c.decode(String.self, forKey: .address)
+        imap = try c.decode(String.self, forKey: .imap)
+        imapPort = try c.decodeIfPresent(Int.self, forKey: .imapPort) ?? 993
+        smtp = try c.decode(String.self, forKey: .smtp)
+        smtpPort = try c.decodeIfPresent(Int.self, forKey: .smtpPort) ?? 465
+        user = try c.decode(String.self, forKey: .user)
+        provider = try c.decodeIfPresent(String.self, forKey: .provider) ?? "Other"
+        imapUser = try c.decodeIfPresent(String.self, forKey: .imapUser)
+        oauthProvider = try c.decodeIfPresent(String.self, forKey: .oauthProvider) ?? ""
+        read = try c.decodeIfPresent(Bool.self, forKey: .read) ?? true
+        send = try c.decodeIfPresent(Bool.self, forKey: .send) ?? false
+        asksFound = try c.decodeIfPresent(Bool.self, forKey: .asksFound) ?? true
+        state = try c.decodeIfPresent(State.self, forKey: .state) ?? .ready
+        checked = try c.decodeIfPresent(Date.self, forKey: .checked)
+        signInNote = try c.decodeIfPresent(String.self, forKey: .signInNote) ?? ""
+    }
+
     /// The port where SMTP changes to TLS before anything is said. Every other one is secure from the start.
     var startTLS: Bool { smtpPort == 587 }
 }
@@ -46,13 +84,31 @@ nonisolated protocol MailBackend: Sendable {
 
 /// The servers of one mailbox. Each call opens a connection and closes it.
 nonisolated struct MailServer: MailBackend {
-    let box: Mailbox, password: String
+    let box: Mailbox
+    let credentialProvider: @Sendable () async throws -> MailCredential
+
+    init(box: Mailbox, password: String) {
+        self.box = box
+        self.credentialProvider = { .password(password) }
+    }
+    init(box: Mailbox, credential: MailCredential) {
+        self.box = box
+        self.credentialProvider = { credential }
+    }
+    init(box: Mailbox, credentialProvider: @escaping @Sendable () async throws -> MailCredential) {
+        self.box = box
+        self.credentialProvider = credentialProvider
+    }
 
     private func open<T>(_ act: (ImapClient) async throws -> T) async throws -> T {
+        let cred = try await credentialProvider()
         let c = ImapClient(try await MailSocket.open(box.imap, box.imapPort))
         do {
             try await c.greeting()
-            try await c.login(box.imapUser ?? box.user, password)
+            switch cred {
+            case .password(let password): try await c.login(box.imapUser ?? box.user, password)
+            case .oauth(let token): try await c.authenticateXoauth2(box.imapUser ?? box.user, token)
+            }
             let r = try await act(c)
             await c.close()
             return r
@@ -96,9 +152,10 @@ nonisolated struct MailServer: MailBackend {
     }
     @concurrent func saveDraft(_ raw: Data) async throws { try await open { c in try await c.append(try await c.special("\\Drafts", or: "Drafts"), raw) } }
     @concurrent func send(_ to: [String], _ raw: Data) async throws {
+        let cred = try await credentialProvider()
         let c = SmtpClient(try await MailSocket.open(box.smtp, box.smtpPort, startTLS: box.startTLS))
         defer { c.close() }
-        try await c.send(greets: !box.startTLS, box.user, password, from: box.address, to: to, raw)
+        try await c.send(greets: !box.startTLS, box.user, cred.secret, from: box.address, to: to, raw, oauth: cred.isOAuth)
     }
 }
 
@@ -109,18 +166,28 @@ nonisolated struct MailServer: MailBackend {
     private var saved: Saved { didSet { try? JSONEncoder().encode(saved).write(to: file, options: .atomic) } }
     private(set) var checking: Set<Int> = []
     private let file: URL, secrets: Secrets
+    private let oauthHosts: MailOAuthHosts, now: () -> Date, oauthSession: URLSession
+    @ObservationIgnored private var renewing: [Int: Task<MailCredential, Error>] = [:]
     let found = FoundAddresses(), opened = OpenedFile()
 
-    init(folder: URL, secrets: Secrets) {
+    init(folder: URL, secrets: Secrets, oauthHosts: MailOAuthHosts = .init(), now: @escaping () -> Date = { .now }, oauthSession: URLSession = MailOAuth.defaultSession) {
         file = folder.appending(path: "mail.json"); self.secrets = secrets
+        self.oauthHosts = oauthHosts; self.now = now; self.oauthSession = oauthSession
         saved = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) } ?? Saved()
     }
 
     var all: [Mailbox] { saved.all }
     subscript(id: Int) -> Mailbox? { all.first { $0.id == id } }
     func password(_ b: Mailbox) -> String { secrets[b.key].key }
+    func oauthToken(_ b: Mailbox) -> MailOAuthToken? { secrets[b.key].mailOAuth }
+    func hasCredential(_ b: Mailbox) -> Bool {
+        switch b.kind {
+        case .password: !password(b).isEmpty
+        case .oauth: oauthToken(b).map { !$0.access.isEmpty || !$0.refresh.isEmpty } ?? false
+        }
+    }
     /// Whether it can be used, as far as anybody knows. Being offline changes nothing, so a weak network does not change the prompt.
-    func works(_ b: Mailbox) -> Bool { if case .failed(let k) = b.state, MailFault(k, "").refused { return false }; return !password(b).isEmpty }
+    func works(_ b: Mailbox) -> Bool { if case .failed(let k) = b.state, MailFault(k, "").refused { return false }; return hasCredential(b) }
     /// The mailbox of an address, however it is written.
     func find(_ address: String) -> Mailbox? { all.first { Providers.key($0.address) == Providers.key(address) } }
     func change(_ id: Int, _ f: (inout Mailbox) -> Void) { if let i = all.firstIndex(where: { $0.id == id }) { f(&saved.all[i]) } }
@@ -132,32 +199,102 @@ nonisolated struct MailServer: MailBackend {
     }
     func keep(_ new: Mailbox, _ password: String) throws -> Int {
         var b = new
-        b.state = .ready; b.checked = .now
+        b.kind = .password; b.oauthProvider = ""; b.state = .ready; b.checked = .now; b.signInNote = ""
         if let old = find(new.address) { b.id = old.id; b.key = old.key; b.read = old.read; b.send = old.send; b.asksFound = old.asksFound } else { b.id = saved.next }
         try secrets.put(b.key, Secret(key: password))
         if self[b.id] != nil { change(b.id) { $0 = b } } else { saved = Saved(next: saved.next + 1, all: all + [b]) }
         return b.id
     }
+    func keepOAuth(_ new: Mailbox, token: MailOAuthToken, send: Bool = false) throws -> Int {
+        var b = new
+        b.kind = .oauth; b.state = .ready; b.checked = .now; b.signInNote = ""
+        if let old = find(new.address) {
+            b.id = old.id; b.key = old.key; b.read = old.read; b.send = old.send || send; b.asksFound = old.asksFound
+        } else {
+            b.id = saved.next; b.send = send
+        }
+        try secrets.put(b.key, Secret(mailOAuth: token))
+        if self[b.id] != nil { change(b.id) { $0 = b } } else { saved = Saved(next: saved.next + 1, all: all + [b]) }
+        return b.id
+    }
     func remove(_ b: Mailbox) {
+        renewing[b.id]?.cancel(); renewing[b.id] = nil
         secrets.remove(b.key)
         saved.all.removeAll { $0.id == b.id }
         opened.forget()
         if all.isEmpty { found.forget() }
     }
+    func freshCredential(for id: Int) async throws -> MailCredential {
+        if let ongoing = renewing[id] { return try await ongoing.value }
+        guard let b = self[id] else { throw MailFault(.passwordRefused, "Mail is not connected.") }
+        if b.kind == .password {
+            let pw = password(b)
+            guard !pw.isEmpty else { throw MailFault(.passwordRefused, "Mail is not connected.") }
+            return .password(pw)
+        }
+        guard let token = oauthToken(b) else {
+            throw signInAgain(id, MailOAuth.endedNote)
+        }
+        switch TokenPlan.decide(expiresAt: token.expiresAt, now: now(), hasRefresh: !token.refresh.isEmpty) {
+        case .use:
+            return .oauth(token.access)
+        case .signIn:
+            throw signInAgain(id, MailOAuth.endedNote)
+        case .refresh:
+            break
+        }
+        let hosts = oauthHosts, clock = now, session = oauthSession
+        let task = Task<MailCredential, Error> {
+            let outcome = await MailOAuth.refresh(clientId: token.clientId, tenant: token.tenant, refreshToken: token.refresh, prevScope: token.scope, hosts: hosts, now: clock(), session: session)
+            switch outcome {
+            case .ok(let access, let refresh, let expiresAt, let scope):
+                // Do not resurrect an account that was removed while the refresh was in flight.
+                guard let current = self[id], current.key == b.key else {
+                    throw MailFault(.passwordRefused, "Mail is not connected.")
+                }
+                let updated = MailOAuthToken(access: access, refresh: refresh, expiresAt: expiresAt, scope: scope, clientId: token.clientId, tenant: token.tenant)
+                try secrets.put(current.key, Secret(mailOAuth: updated))
+                return .oauth(access)
+            case .signInAgain, .needsAdmin:
+                throw self.signInAgain(id, MailOAuth.endedNote)
+            case .config(let line):
+                throw self.signInAgain(id, line)
+            case .transient(let line):
+                throw MailFault(.offline, line)
+            }
+        }
+        renewing[id] = task
+        defer { renewing[id] = nil }
+        return try await task.value
+    }
+    private func signInAgain(_ id: Int, _ line: String) -> MailFault {
+        change(id) { $0.signInNote = line; $0.state = .failed(.signInAgain) }
+        return MailFault(.signInAgain, line)
+    }
     func check(_ b: Mailbox) async {
-        guard !password(b).isEmpty, checking.insert(b.id).inserted else { return }
+        guard hasCredential(b), checking.insert(b.id).inserted else { return }
         defer { checking.remove(b.id) }
-        do { try await MailServer(box: b, password: password(b)).check(); heard(b, nil) } catch { heard(b, error) }
+        do {
+            try await MailServer(box: b) { try await self.freshCredential(for: b.id) }.check()
+            heard(b, nil)
+        } catch {
+            heard(b, error)
+        }
     }
     /// How a connection went. Stopping one, or a mail in doubt, says nothing about the mailbox.
     func heard(_ b: Mailbox, _ e: Error?) {
         guard e == nil || e is MailFault, (e as? MailFault)?.kind != .unsure else { return }
-        change(b.id) { $0.state = (e as? MailFault).map { .failed($0.kind) } ?? .ready; $0.checked = .now }
+        change(b.id) {
+            let kind = (e as? MailFault)?.kind
+            $0.state = kind.map { .failed($0) } ?? .ready
+            if kind == nil { $0.signInNote = "" }
+            $0.checked = .now
+        }
     }
 
     /// What the tools use.
     var desk: MailDesk {
-        MailDesk(boxes: { self.all }, works: works, found: found, open: { b in MailServer(box: b, password: self.password(b)) }, heard: heard, opened: opened)
+        MailDesk(boxes: { self.all }, works: works, found: found, open: { b in MailServer(box: b) { try await self.freshCredential(for: b.id) } }, heard: heard, opened: opened)
     }
     /// The mail tools that the mailboxes allow. One that allows a tool is enough.
     var offered: Set<String> {

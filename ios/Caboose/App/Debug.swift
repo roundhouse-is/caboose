@@ -149,6 +149,22 @@ enum Debug {
     static func ask() { if let q = env["CABOOSE_ASK"], !q.isBlank { try? Wish.grant(.ask(q)) } }
     static var researchSeed: String? { env["CABOOSE_RESEARCH_SEED"].flatMap { $0.isEmpty ? nil : $0 } }
     static var connSeed: String? { env["CABOOSE_SEED_CONNECTIONS"].flatMap { $0.isEmpty ? nil : $0 } }
+    static var mailAddSeed: String? { env["CABOOSE_MAIL_ADD_SEED"].flatMap { $0.isEmpty ? nil : $0 } }
+
+    @MainActor
+    static func seedMailAdd(app: AppModel, router: Router) {
+        guard mailAddSeed != nil else { return }
+        let url = "http://127.0.0.1:1/"
+        if !app.ready {
+            app.settings.servers = [ModelServer(id: ModelServer.first, url: url, name: "Stand-in")]
+            app.settings.out = false
+        }
+        app.states.set(url, list: ModelList(models: [ServerModel(id: "model-1", tools: true)], url: url))
+        app.states.set(url, link: .ok)
+        app.greeting = false
+        router.settingsFocus = .mailAdd
+        router.showSettings = true
+    }
 
     @MainActor
     static func seedConnections(app: AppModel, router: Router) {

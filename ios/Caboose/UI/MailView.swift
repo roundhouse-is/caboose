@@ -1,19 +1,30 @@
+import AuthenticationServices
 import SwiftUI
+import UIKit
 
 /// What one mailbox shows: a lamp, a line that says the same in words, and what can be done about a fault.
 nonisolated struct MailShown: Equatable {
     enum Light { case green, amber, red }
-    enum Act: String { case password = "Replace password", again = "Try again" }
+    enum Act: String { case password = "Replace password", signIn = "Sign in", again = "Try again" }
     var light = Light.red, line: String, act: Act?
 
     init(_ b: Mailbox, hasPassword: Bool, checking: Bool) {
         let name = b.provider == "Other" ? "The mail server" : b.provider
         if checking { (light, line) = (.amber, "Checking the account"); return }
-        guard hasPassword else { (light, line, act) = (.amber, "The password is missing. Enter it again.", .password); return }
+        guard hasPassword else {
+            if b.kind == .oauth {
+                (light, line, act) = (.amber, "The sign-in is missing. Sign in again.", .signIn)
+            } else {
+                (light, line, act) = (.amber, "The password is missing. Enter it again.", .password)
+            }
+            return
+        }
         switch b.state {
         case .ready: (light, line) = (.green, "Connected")
         case .failed(.offline): (light, line, act) = (.amber, "No connection.", .again)
         case .failed(.slow): (light, line, act) = (.amber, "\(name) asked Caboose to slow down.", .again)
+        case .failed(.signInAgain):
+            (light, line, act) = (.amber, b.signInNote.isEmpty ? "\(name) needs you to sign in again." : b.signInNote, .signIn)
         case .failed(.passwordRefused): (line, act) = ("\(name) refused the app password. It may have been revoked.", .password)
         case .failed(.needsAppPassword): (line, act) = ("\(name) wants an app password, not your normal one.", .password)
         case .failed(.appPasswordsOff): (line, act) = ("This account does not let mail apps in with an app password. In an organisation, an administrator can allow it.", .password)
@@ -30,7 +41,7 @@ nonisolated struct MailShown: Equatable {
 }
 private extension MailShown {
     var color: Color { switch light { case .green: Ink.green; case .amber: Ink.amber; case .red: Ink.red } }
-    init(_ b: Mailbox, _ m: Mailboxes) { self.init(b, hasPassword: !m.password(b).isEmpty, checking: m.checking.contains(b.id)) }
+    init(_ b: Mailbox, _ m: Mailboxes) { self.init(b, hasPassword: m.hasCredential(b), checking: m.checking.contains(b.id)) }
 }
 
 private extension String { var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) } }
@@ -68,10 +79,14 @@ struct MailSection: View {
 
 // MARK: Add
 
-/// The address first. Caboose finds the servers, helps with the password and tries it before anything is saved.
+/// The address first. Caboose finds the service, helps with the sign-in or password and tries it before anything is saved.
 struct AddMailView: View {
-    /// The mailbox that gets a new password.
+    /// The mailbox that gets a new password or sign-in.
     var old: Mailbox?
+    /// Pre-enables "Allow sending" when upgrading a Microsoft account's scopes.
+    var requestSend = false
+    /// Debug seed for screenshot capture (`address:<email>` or `microsoft:<email>`).
+    var seed: String? = nil
     /// Called with the number of a mailbox that is ready to be opened.
     var open: (Int) -> Void = { _ in }
 
@@ -79,6 +94,8 @@ struct AddMailView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var browse
+    @Environment(\.webAuthenticationSession) private var web
+    @Environment(\.dynamicTypeSize) private var type
     @State private var stage = Stage.address
     @State private var address = ""
     @State private var provider = Providers.gmail
@@ -90,21 +107,33 @@ struct AddMailView: View {
     @State private var user = ""
     @State private var bad = false
     @State private var job: Task<Void, Never>?
+    @State private var lookedUp: (address: String, route: Providers.Route)?
+    @State private var allowSend = false
+    @State private var ownClientId = ""
+    @State private var tenant = ""
+    @State private var showClient = false
+    @State private var showAdmin = false
+    @State private var signIn = MailSignIn()
     @FocusState private var field: Int?
 
     private static let twoStep = "https://myaccount.google.com/signinoptions/two-step-verification", google = "https://myaccount.google.com/apppasswords", help = "https://support.google.com/accounts/answer/185833"
     private var there: Mailbox? { old == nil ? app.mail.find(address) : nil }
     private var isGoogle: Bool { provider.name == Providers.gmail.name }
+    private var trimmedAddress: String { address.trimmed }
+    private var effectiveRoute: Providers.Route? {
+        guard MailBuilder.valid(trimmedAddress) else { return nil }
+        if let r = Providers.route(trimmedAddress) { return r }
+        if let lookedUp, lookedUp.address.caseInsensitiveCompare(trimmedAddress) == .orderedSame { return lookedUp.route }
+        return nil
+    }
+    private var isMicrosoftDomain: Bool { Providers.microsoft.contains(Providers.domain(trimmedAddress)) }
 
     var body: some View {
         NavigationStack {
             Group {
                 switch stage {
                 case .address: start
-                case .microsoft:
-                    SetupPage(title: "This one cannot be added") {
-                        Text("Microsoft takes no app password for mail, and it is the only way in that Caboose for iPhone has. A mailbox at another provider works.").voice(.body)
-                    } foot: { Button("Use another address") { stage = .address }.buttonStyle(MainButton()) }
+                case .microsoft: microsoft
                 case .google(let went): if went { copied } else { google }
                 case .password: password
                 case .servers: servers
@@ -124,10 +153,31 @@ struct AddMailView: View {
             }
         }
         .onAppear {
-            guard let old, address.isEmpty else { return }
-            address = old.address; user = old.user; imap = old.imap; smtp = old.smtp; imapPort = "\(old.imapPort)"; smtpPort = "\(old.smtpPort)"
-            provider = Providers.all.first { $0.name == old.provider } ?? Provider(name: old.provider, imap: old.imap, smtp: old.smtp, smtpPort: old.smtpPort)
-            stage = ask
+            if let old, address.isEmpty {
+                address = old.address; user = old.user; imap = old.imap; smtp = old.smtp; imapPort = "\(old.imapPort)"; smtpPort = "\(old.smtpPort)"
+                if old.kind == .oauth {
+                    provider = MailOAuth.outlook
+                    let token = app.mail.oauthToken(old)
+                    allowSend = requestSend || old.send
+                    ownClientId = (token?.clientId == MailOAuth.msClient ? "" : token?.clientId) ?? ""
+                    tenant = (token?.tenant == "common" ? "" : token?.tenant) ?? ""
+                    stage = .microsoft
+                } else {
+                    provider = Providers.all.first { $0.name == old.provider } ?? Provider(name: old.provider, imap: old.imap, smtp: old.smtp, imapPort: old.imapPort, smtpPort: old.smtpPort, starttls: old.startTLS)
+                    stage = ask
+                }
+                return
+            }
+            if let seed, address.isEmpty {
+                if seed.hasPrefix("address:") {
+                    address = String(seed.dropFirst("address:".count))
+                    stage = .address
+                } else if seed.hasPrefix("microsoft:") {
+                    address = String(seed.dropFirst("microsoft:".count))
+                    provider = MailOAuth.outlook
+                    stage = .microsoft
+                }
+            }
         }
         .onDisappear { job?.cancel() }
     }
@@ -139,23 +189,135 @@ struct AddMailView: View {
         case .google(went: true): .google(went: false)
         case .servers: .password
         case .working, .failed: isGoogle ? .google(went: true) : .password
-        case .microsoft, .google, .password: old == nil ? .address : nil
+        case .microsoft: old == nil ? .address : nil
+        case .google, .password: old == nil ? .address : nil
         }
     }
 
     private var start: some View {
-        SetupPage(title: "Add mail") {
-            Text("Caboose can read and search this mailbox when you ask, and the text goes to your server. It asks before it sends.").voice(.body, Ink.soft)
-            TextField("", text: $address, prompt: Text(verbatim: "you@example.com").foregroundStyle(Ink.faint)).keyboardType(.emailAddress).textContentType(.emailAddress).submitLabel(.next)
-                .focused($field, equals: 0).entry(field == 0).accessibilityLabel("Mail address").onSubmit(find)
-            if let there { NoteCard(color: Ink.green, title: "Already added", line: there.address) }
+        SetupPage(title: "Add an account") {
+            if !type.isAccessibilitySize {
+                Text("Caboose can read and search this account when you ask, and the text goes to your server. It asks before it sends.").voice(.body, Ink.soft)
+            }
+            if !type.isAccessibilitySize { Stencil("Your address", Ink.soft) }
+            TextField("", text: $address, prompt: Text(verbatim: "you@example.com").foregroundStyle(Ink.faint))
+                .keyboardType(.emailAddress).textContentType(.emailAddress).autocapitalization(.none).autocorrectionDisabled()
+                .submitLabel(.next).focused($field, equals: 0).entry(field == 0).accessibilityLabel("Mail address").onSubmit { addressAction() }
+                .onChange(of: address) {
+                    if let lookedUp, lookedUp.address.caseInsensitiveCompare(address.trimmed) != .orderedSame {
+                        self.lookedUp = nil
+                    }
+                }
+            if let there {
+                NoteCard(color: Ink.green, title: "Already added", line: there.address)
+            } else if let route = effectiveRoute {
+                serviceBox(route)
+            }
         } foot: {
-            if let there { Button("Open it") { open(there.id); dismiss() }.buttonStyle(MainButton()) }
-            else { Button("Continue", action: find).buttonStyle(MainButton()).disabled(!MailBuilder.valid(address.trimmed)) }
+            if let there {
+                Button("Open it") { open(there.id); dismiss() }.buttonStyle(MainButton())
+            } else {
+                switch effectiveRoute {
+                case .unsupported:
+                    EmptyView()
+                case .microsoft:
+                    Button("Sign in with Microsoft") { openMicrosoft() }.buttonStyle(MainButton())
+                case .known(let p):
+                    Button("Continue") { openKnown(p) }.buttonStyle(MainButton())
+                case .other, nil:
+                    Button("Continue", action: find).buttonStyle(MainButton()).disabled(!MailBuilder.valid(trimmedAddress))
+                }
+            }
         }
     }
+
+    @ViewBuilder private func serviceBox(_ route: Providers.Route) -> some View {
+        let fromRecords = lookedUp?.address.caseInsensitiveCompare(trimmedAddress) == .orderedSame
+        switch route {
+        case .known(let p):
+            let note = fromRecords
+                ? "Found from the mail records of \(Providers.domain(trimmedAddress))."
+                : p.name == Providers.gmail.name
+                    ? "App password made only for Caboose."
+                    : "One app password, made on \(p.name)'s own page."
+            serviceCard(
+                title: p.name,
+                mailYes: true,
+                mailLine: type.isAccessibilitySize ? "Mail" : "Mail: read, search, send with your OK",
+                note: type.isAccessibilitySize ? nil : note,
+                spoken: "\(p.name). Mail: read, search, send with your OK."
+            )
+        case .microsoft:
+            let title = isMicrosoftDomain ? "Outlook" : "Microsoft 365"
+            let note = fromRecords
+                ? "Found from the mail records of \(Providers.domain(trimmedAddress)). One sign-in with Microsoft."
+                : "One sign-in with Microsoft."
+            serviceCard(
+                title: title,
+                mailYes: true,
+                mailLine: type.isAccessibilitySize ? "Mail" : "Mail: read, search, send with your OK",
+                note: type.isAccessibilitySize ? nil : note,
+                spoken: "\(title). Mail: read, search, send with your OK."
+            )
+        case .unsupported(let u):
+            serviceCard(
+                title: u.name,
+                mailYes: false,
+                mailLine: "Mail: \(u.reason)",
+                note: nil,
+                spoken: "\(u.name). Mail cannot be reached from a phone. \(u.reason)"
+            )
+        case .other:
+            EmptyView()
+        }
+    }
+
+    private func serviceCard(title: String, mailYes: Bool, mailLine: String, note: String?, spoken: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).voice(.strong)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: mailYes ? "checkmark" : "xmark")
+                    .font(.body.weight(.bold))
+                    .foregroundStyle(mailYes ? Ink.green : Ink.faint)
+                    .accessibilityHidden(true)
+                Text(mailLine).voice(.small).fixedSize(horizontal: false, vertical: true)
+            }
+            if let note {
+                Text(note).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
+        .accessibilityElement(children: .combine).accessibilityLabel(spoken)
+    }
+
+    private func addressAction() {
+        if let there { open(there.id); dismiss(); return }
+        switch effectiveRoute {
+        case .unsupported: break
+        case .microsoft: openMicrosoft()
+        case .known(let p): openKnown(p)
+        case .other, nil: find()
+        }
+    }
+
+    private func openMicrosoft() {
+        address = trimmedAddress
+        guard MailBuilder.valid(address), there == nil else { return }
+        provider = MailOAuth.outlook
+        signIn.reset(); showAdmin = false
+        move(.microsoft)
+    }
+
+    private func openKnown(_ p: Provider) {
+        address = trimmedAddress
+        guard MailBuilder.valid(address), there == nil else { return }
+        provider = p; user = address; imap = p.imap; smtp = p.smtp; imapPort = "\(p.imapPort)"; smtpPort = "\(p.smtpPort)"
+        secret = ""; bad = false
+        move(ask)
+    }
+
     private func find() {
-        address = address.trimmed
+        address = trimmedAddress
         guard MailBuilder.valid(address), there == nil else { return }
         field = nil; secret = ""; bad = false; job?.cancel()
         job = Task {
@@ -165,10 +327,107 @@ struct AddMailView: View {
             let r = await Providers.find(address)
             guard !Task.isCancelled else { return }
             switch r {
-            case .microsoft: stage = .microsoft
-            case .known(let p), .other(let p):
-                provider = p; user = address; imap = p.imap; smtp = p.smtp; imapPort = "993"; smtpPort = "\(p.smtpPort)"
+            case .microsoft, .unsupported:
+                lookedUp = (address, r)
+                stage = .address
+            case .known(let p):
+                lookedUp = (address, r)
+                if Providers.route(address) == nil {
+                    stage = .address
+                } else {
+                    provider = p; user = address; imap = p.imap; smtp = p.smtp; imapPort = "\(p.imapPort)"; smtpPort = "\(p.smtpPort)"
+                    stage = ask
+                }
+            case .other(let p):
+                provider = p; user = address; imap = p.imap; smtp = p.smtp; imapPort = "\(p.imapPort)"; smtpPort = "\(p.smtpPort)"
                 stage = ask
+            }
+        }
+    }
+
+    // MARK: Microsoft
+
+    private var microsoft: some View {
+        SetupPage(title: "Sign in with Microsoft") {
+            mailAddress(address).voice(.mono, Ink.soft)
+            if !type.isAccessibilitySize {
+                Text("Caboose asks Microsoft to read your mail over IMAP. It asks for the sending scope only if you switch on sending below.").voice(.body, Ink.soft)
+            }
+            if type.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Allow sending").voice(.body)
+                    Toggle("Allow sending", isOn: $allowSend).labelsHidden().tint(Ink.green)
+                }
+                .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
+                .accessibilityElement(children: .combine)
+            } else {
+                Toggle(isOn: $allowSend) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Allow sending").voice(.strong)
+                        Text("Asks you before each mail").voice(.small, Ink.soft)
+                    }
+                }
+                .tint(Ink.green).padding(14).card()
+            }
+
+            if showClient || !ownClientId.isEmpty || !tenant.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Stencil("My own Microsoft client", Ink.soft)
+                    line("Client id (blank for built-in)", $ownClientId, 10, .asciiCapable)
+                    line("Tenant (blank for common)", $tenant, 11, .asciiCapable)
+                    Text("App registration with a mobile and desktop redirect, public client flows on, and no secret. Redirect: \(MailOAuth.redirectMs).").voice(.small, Ink.soft)
+                }
+                .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
+            } else {
+                Button("Use my own Microsoft client") { showClient = true }.buttonStyle(WordButton(color: Ink.soft))
+            }
+
+            switch signIn.status {
+            case .waiting:
+                NoteCard(color: Ink.amber, title: "Waiting for the browser to come back")
+            case .working:
+                NoteCard(color: Ink.amber, title: "Checking the account")
+            case .failed(let line):
+                NoteCard(color: Ink.red, title: "Not connected", line: line)
+            case .needsAdmin:
+                EmptyView()
+            case .idle, .done:
+                EmptyView()
+            }
+
+            if showAdmin || signIn.status == .needsAdmin {
+                AdminApprovalCard(
+                    clientId: MailOAuth.clientId(ownClientId),
+                    tenant: tenant,
+                    address: address,
+                    send: allowSend
+                )
+            } else if MailAdminApproval.possible(address: address),
+                      signIn.status == .waiting || (signIn.status != .idle && signIn.status != .working) {
+                Button("Microsoft asks for an administrator") { showAdmin = true }.buttonStyle(WordButton())
+            }
+        } foot: {
+            Button("Sign in with Microsoft") { startMicrosoftSignIn() }
+                .buttonStyle(MainButton())
+                .disabled(signIn.status == .working)
+        }
+    }
+
+    private func startMicrosoftSignIn() {
+        field = nil; job?.cancel()
+        job = Task {
+            await Keyboard.away()
+            guard !Task.isCancelled else { return }
+            if let id = await signIn.run(
+                address: address,
+                send: allowSend,
+                ownClientId: ownClientId,
+                tenant: tenant,
+                mailboxes: app.mail,
+                old: old,
+                browser: web.signIn
+            ) {
+                if old != nil { dismiss() } else { stage = .allow(id) }
             }
         }
     }
@@ -218,7 +477,7 @@ struct AddMailView: View {
                 Text("If your provider has app passwords, make one for Caboose in your account there. Otherwise use the password of the mailbox.").voice(.body, Ink.soft)
                 PasteWords { secret = $0.trimmed; connect() }
                 typed
-                VStack(alignment: .leading, spacing: 4) { Stencil("Mail servers", Ink.soft); Text(imap).voice(.mono); if smtp != imap { Text(smtp).voice(.mono) } }
+                VStack(alignment: .leading, spacing: 4) { Stencil("Mail servers", Ink.soft); Text("\(imap):\(imapPort)").voice(.mono); Text("\(smtp):\(smtpPort)").voice(.mono) }
                     .padding(14).frame(maxWidth: .infinity, alignment: .leading).card().accessibilityElement(children: .combine)
                 Button("Use other servers") { move(.servers) }.buttonStyle(WordButton())
             }
@@ -235,7 +494,7 @@ struct AddMailView: View {
     private func line(_ name: String, _ text: Binding<String>, _ n: Int, _ keys: UIKeyboardType = .URL, spoken: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Stencil(name, Ink.soft).accessibilityHidden(true)
-            TextField("", text: text).keyboardType(keys).focused($field, equals: n).entry(field == n).accessibilityLabel(spoken ?? name)
+            TextField("", text: text).keyboardType(keys).autocapitalization(.none).autocorrectionDisabled().focused($field, equals: n).entry(field == n).accessibilityLabel(spoken ?? name)
         }
     }
     /// To another page once the keyboard is gone.
@@ -247,7 +506,7 @@ struct AddMailView: View {
     private func connect() {
         guard !secret.isBlank else { return }
         secret = isGoogle ? AppPassword.of(secret) ?? secret.trimmed : secret
-        let servers = Provider(name: provider.name, imap: imap.trimmed, smtp: smtp.trimmed, smtpPort: port(smtpPort) ?? 465)
+        let servers = Provider(name: provider.name, imap: imap.trimmed, smtp: smtp.trimmed, imapPort: port(imapPort) ?? 993, smtpPort: port(smtpPort) ?? 465)
         let box = Mailbox(address, servers, user: user.trimmed, imapPort: port(imapPort) ?? 993)
         field = nil; job?.cancel()
         job = Task {
@@ -273,6 +532,25 @@ struct AddMailView: View {
     private func go(_ page: String) { if let u = URL(string: page) { browse(u) } }
 }
 
+private struct AdminApprovalCard: View {
+    let clientId: String, tenant: String, address: String, send: Bool
+    var body: some View {
+        let text = MailAdminApproval.message(clientId: clientId, tenant: tenant, address: address, send: send)
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Your organisation has to approve Caboose").voice(.strong)
+            Text("Only an administrator there can do it. Send them this message. Caboose sends nothing by itself.").voice(.small, Ink.soft)
+            Text(text).voice(.small).textSelection(.enabled).padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Ink.ground, in: .rect(cornerRadius: 10))
+            ShareLink(item: text, subject: Text(MailAdminApproval.subject)) {
+                Label("Share message", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(MainButton())
+            Button("Copy message") { UIPasteboard.general.string = text }.buttonStyle(OutlineButton())
+            Text("When they have approved it, come back and sign in again.").voice(.small, Ink.soft)
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber)
+    }
+}
+
 /// What to do when Google's page has no app passwords. Folded, because most people do not need it.
 private struct NoAppPasswords: View {
     let twoStep: () -> Void
@@ -295,11 +573,24 @@ private struct NoAppPasswords: View {
 
 private struct MailSwitches: View {
     let id: Int
+    var onNeedsSendSignIn: () -> Void = {}
     @Environment(AppModel.self) private var app
     var body: some View {
         if let b = app.mail[id] {
             row("Read and search", "When you ask in a chat", \.read, b)
-            row("Send", Tools.named(MailTools.send).map { MailShown.sending(app.settings.level($0), auto: app.settings.autoMode, asksFound: b.asksFound) } ?? "", \.send, b)
+            Toggle(isOn: Binding { b.send } set: { v in
+                if v, b.kind == .oauth, !MailOAuth.covers(granted: app.mail.oauthToken(b)?.scope ?? "", send: true) {
+                    onNeedsSendSignIn()
+                } else {
+                    app.mail.change(id) { $0.send = v }
+                }
+            }) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Send").voice(.body)
+                    Text(Tools.named(MailTools.send).map { MailShown.sending(app.settings.level($0), auto: app.settings.autoMode, asksFound: b.asksFound) } ?? "").voice(.small, Ink.soft)
+                }
+            }
+            .tint(Ink.green).frame(minHeight: 48)
         }
     }
     private func row(_ title: String, _ line: String, _ key: WritableKeyPath<Mailbox, Bool>, _ b: Mailbox) -> some View {
@@ -316,6 +607,7 @@ struct MailboxView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var removing = false
     @State private var replacing = false
+    @State private var upgradingSend = false
 
     var body: some View {
         Form {
@@ -328,9 +620,23 @@ struct MailboxView: View {
                             VStack(alignment: .leading, spacing: 2) { mailAddress(b.address).voice(.mono); Text(s.line).voice(.small, Ink.soft) }
                         }
                         .accessibilityElement(children: .combine)
-                        if let a = s.act { Button(a.rawValue) { if a == .password { replacing = true } else { Task { await app.mail.check(b) } } }.voice(.strong, Ink.redText) }
+                        if let a = s.act {
+                            Button(a.rawValue) {
+                                if a == .password || a == .signIn {
+                                    upgradingSend = false
+                                    replacing = true
+                                } else {
+                                    Task { await app.mail.check(b) }
+                                }
+                            }.voice(.strong, Ink.redText)
+                        }
                     }
-                    Section { MailSwitches(id: id) } header: { head("What Caboose may do") }
+                    Section {
+                        MailSwitches(id: id) {
+                            upgradingSend = true
+                            replacing = true
+                        }
+                    } header: { head("What Caboose may do") }
                     if b.read || b.send { Section {
                         ForEach(MailTools.all.filter { $0.name == MailTools.send ? b.send : b.read }) { LevelRow(tool: $0) }
                         if b.send {
@@ -343,10 +649,14 @@ struct MailboxView: View {
                     Section {
                         Button("Remove this mailbox") { removing = true }.voice(.body, Ink.redText)
                             .choices($removing, "Remove \(b.address) from this iPhone?", note: "Nothing in the mailbox is touched.") { [Choice(label: "Remove", red: true) { dismiss(); app.mail.remove(b) }] }
-                    } footer: { foot("The app password is in the Keychain of this iPhone and in no backup. On another iPhone you add the mailbox again.") }
+                    } footer: {
+                        foot(b.kind == .oauth
+                             ? "The Microsoft sign-in is in the Keychain of this iPhone and in no backup. On another iPhone you sign in again."
+                             : "The app password is in the Keychain of this iPhone and in no backup. On another iPhone you add the mailbox again.")
+                    }
                 }
                 .listRowBackground(Ink.surface)
-                .sheet(isPresented: $replacing) { AddMailView(old: b) }
+                .sheet(isPresented: $replacing) { AddMailView(old: b, requestSend: upgradingSend) }
                 .task { await app.mail.check(b) }
             }
         }

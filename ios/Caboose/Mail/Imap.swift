@@ -78,6 +78,25 @@ nonisolated final class ImapClient {
         guard (user + password).unicodeScalars.allSatisfy({ !"\r\n\0".unicodeScalars.contains($0) }) else { throw MailFault(.passwordRefused, "The password has a character a mail server cannot take.") }
         try await need("LOGIN \(ImapSearch.quote(user)) \(ImapSearch.quote(password))")
     }
+    /// XOAUTH2 initial response: `user=<address>^Aauth=Bearer <token>^A^A`, base64 encoded.
+    static func xoauth2(_ user: String, _ token: String) -> String {
+        Data("user=\(user)\u{01}auth=Bearer \(token)\u{01}\u{01}".utf8).base64EncodedString()
+    }
+    func authenticateXoauth2(_ user: String, _ token: String) async throws {
+        n += 1
+        let tag = "A\(n) "
+        try await wire.say("\(tag)AUTHENTICATE XOAUTH2 \(Self.xoauth2(user, token))")
+        while true {
+            let l = try await wire.line()
+            // A refusal arrives as a continuation holding a base64 error; an empty line asks for the tagged NO.
+            if l.hasPrefix("+") { try await wire.say(""); continue }
+            if l.hasPrefix(tag) {
+                let rest = l.dropFirst(tag.count)
+                if rest.uppercased().hasPrefix("OK") { return }
+                throw MailFault.oauthRefusal(String(rest))
+            }
+        }
+    }
     func examine(_ folder: String = "INBOX") async throws { try await need("EXAMINE \(ImapSearch.quote(folder))") }
     func search(_ criteria: String) async throws -> [Int] {
         try await need("UID SEARCH \(criteria)").lines.filter { $0.text.hasPrefix("* SEARCH") }.flatMap { $0.text.split(separator: " ").compactMap { Int($0) } }.sorted()

@@ -281,18 +281,102 @@ nonisolated private final class FakeMail: MailBackend, @unchecked Sendable {
     }
     @Test func theServersAreFoundFromTheAddressOrTheRecordsOfItsDomain() {
         #expect(Providers.route("sam@gmail.com") == .known(Providers.gmail) && Providers.route("sam@hotmail.com") == .microsoft && Providers.route("sam@work.example") == nil)
-        func of(_ mail: [String], imap: [MailLookup.Service] = [], smtps: [MailLookup.Service] = [], smtp: [MailLookup.Service] = []) -> Providers.Route { Providers.route("work.example", mail: mail, imap: imap, smtps: smtps, smtp: smtp) }
+        func of(_ mail: [String], imap: [MailLookup.Service] = [], smtps: [MailLookup.Service] = [], smtp: [MailLookup.Service] = [], xml: String? = nil) -> Providers.Route {
+            Providers.route("work.example", mail: mail, imap: imap, smtps: smtps, smtp: smtp, autoconfigXml: xml)
+        }
         #expect(of(["aspmx.l.google.com"]) == .known(Providers.gmail) && of(["work-example.mail.protection.outlook.com"]) == .microsoft && of(["in1-smtp.messagingengine.com"]) == .known(Providers.all[2]))
         #expect(of(["mx.notgoogle.com"]) == .other(Provider(name: "Other", imap: "imap.work.example", smtp: "smtp.work.example")))
-        #expect(of(["mx.host.example"], imap: [.init(host: "mail.host.example", port: 993)], smtp: [.init(host: "out.host.example", port: 587)]) == .other(Provider(name: "Other", imap: "mail.host.example", smtp: "out.host.example", smtpPort: 587)))
+        #expect(of(["mx.host.example"], imap: [.init(host: "mail.host.example", port: 993)], smtp: [.init(host: "out.host.example", port: 587)]) == .other(Provider(name: "Other", imap: "mail.host.example", smtp: "out.host.example", smtpPort: 587, starttls: true)))
         #expect(MailLookup.name([4] + Array("Mail".utf8) + [7] + Array("example".utf8) + [0]) == "mail.example" && MailLookup.name([0]).isEmpty && MailLookup.name([9, 65]).isEmpty)
         #expect(Mailbox("a@icloud.com", Providers.all[1]).startTLS && !Mailbox("a@gmail.com", Providers.gmail).startTLS)
+    }
+    @Test func sharedProviderAndLookupVectorsMatch() throws {
+        final class BundleTag {}
+        let url = try #require(Bundle(for: BundleTag.self).url(forResource: "mail-providers", withExtension: "json"))
+        let root = try #require(JSON.parse(String(contentsOf: url, encoding: .utf8)))
+        let addresses = try #require(root["addresses"]?.items)
+        for item in addresses {
+            let addr = try #require(item["address"]?.text)
+            let expected = try #require(item["route"]?.text)
+            switch expected {
+            case "invalid":
+                #expect(!MailBuilder.valid(addr), "Expected invalid: \(addr)")
+            case "lookup":
+                #expect(MailBuilder.valid(addr) && Providers.route(addr) == nil, "Expected lookup: \(addr)")
+            case "microsoft":
+                #expect(Providers.route(addr) == .microsoft, "Expected microsoft: \(addr)")
+            case "known":
+                guard case .known(let p)? = Providers.route(addr) else { Issue.record("Expected known for \(addr)"); continue }
+                #expect(p.name == item["provider"]?.text && p.imap == item["imap"]?.text && p.imapPort == item["imap_port"]?.count && p.smtp == item["smtp"]?.text && p.smtpPort == item["smtp_port"]?.count && p.starttls == item["starttls"]?.flag)
+            case "unsupported":
+                guard case .unsupported(let u)? = Providers.route(addr) else { Issue.record("Expected unsupported for \(addr)"); continue }
+                let needle = try #require(item["reason_contains"]?.text)
+                #expect(u.name == item["provider"]?.text && u.reason.localizedCaseInsensitiveContains(needle))
+            default:
+                Issue.record("Unknown route \(expected)")
+            }
+        }
+        let lookups = try #require(root["lookups"]?.items)
+        func srvs(_ key: String, in o: JSON) -> [MailLookup.Service] {
+            (o[key]?.items ?? []).compactMap { s in
+                guard let h = s["host"]?.text, let p = s["port"]?.count else { return nil }
+                return MailLookup.Service(host: h, port: p)
+            }
+        }
+        for item in lookups {
+            let domain = try #require(item["domain"]?.text)
+            let mx = (item["mx"]?.items ?? []).compactMap(\.text)
+            let got = Providers.route(domain, mail: mx, imap: srvs("srv_imap", in: item), smtps: srvs("srv_submissions", in: item), smtp: srvs("srv_submission", in: item), autoconfigXml: item["autoconfig_xml"]?.text)
+            switch try #require(item["route"]?.text) {
+            case "microsoft":
+                #expect(got == .microsoft)
+            case "known":
+                guard case .known(let p) = got else { Issue.record("Expected known for \(domain)"); continue }
+                #expect(p.name == item["provider"]?.text && p.imap == item["imap"]?.text && p.smtp == item["smtp"]?.text && p.smtpPort == item["smtp_port"]?.count && p.starttls == item["starttls"]?.flag)
+            case "unsupported":
+                guard case .unsupported(let u) = got else { Issue.record("Expected unsupported for \(domain)"); continue }
+                let needle = try #require(item["reason_contains"]?.text)
+                #expect(u.name == item["provider"]?.text && u.reason.localizedCaseInsensitiveContains(needle))
+            case "other":
+                guard case .other(let p) = got else { Issue.record("Expected other for \(domain)"); continue }
+                #expect(p.imap == item["imap"]?.text && p.imapPort == item["imap_port"]?.count && p.smtp == item["smtp"]?.text && p.smtpPort == item["smtp_port"]?.count && p.starttls == item["starttls"]?.flag)
+            default:
+                Issue.record("Unknown lookup route")
+            }
+        }
+    }
+    @Test func autoconfigFetchUsesHttpsOnlyAndParsesEncryptedServers() async throws {
+        let web = try StandIn()
+        let xml = """
+        <clientConfig version="1.1"><emailProvider id="example.test">
+          <incomingServer type="imap"><hostname>imap.cfg.test</hostname><port>993</port><socketType>SSL</socketType></incomingServer>
+          <outgoingServer type="smtp"><hostname>smtp.cfg.test</hostname><port>587</port><socketType>STARTTLS</socketType></outgoingServer>
+        </emailProvider></clientConfig>
+        """
+        web.on("/first.xml") { _ in StandIn.Reply.json(404, "{}") }
+        web.on("/second.xml") { _ in StandIn.Reply(type: "application/xml", pieces: [Data(xml.utf8)]) }
+
+        let u1 = try #require(URL(string: "\(web.url)/first.xml"))
+        let u2 = try #require(URL(string: "\(web.url)/second.xml"))
+        let session = URLSession(configuration: .ephemeral)
+        let got = await MailLookup.autoconfig("example.test", urls: [u1, u2], allowLocalHttp: true, session: session)
+        let parsed = try #require(got.flatMap(MailLookup.parseAutoconfigXml))
+        #expect(parsed == MailLookup.Autoconfig(imapHost: "imap.cfg.test", imapPort: 993, smtpHost: "smtp.cfg.test", smtpPort: 587, smtpStarttls: true))
+
+        // Plain HTTP is refused when allowLocalHttp is false
+        #expect(await MailLookup.autoconfig("example.test", urls: [u2], allowLocalHttp: false, session: session) == nil)
     }
     @Test func everyFaultSaysWhatCanBeDone() {
         func shown(_ s: Mailbox.State) -> MailShown { MailShown(box(1, "a@gmail.com") { $0.provider = "Gmail"; $0.state = s }, hasPassword: true, checking: false) }
         #expect(shown(.ready).light == .green && shown(.failed(.offline)).light == .amber && shown(.failed(.cert)).light == .red && shown(.ready).act == nil)
         #expect(shown(.failed(.needsAppPassword)).line == "Gmail wants an app password, not your normal one." && shown(.failed(.needsAppPassword)).act == .password && shown(.failed(.passwordRefused)).act == .password)
         #expect(MailShown(box(1, "a@gmail.com"), hasPassword: false, checking: false).act == .password)
+        var ms = box(2, "sam@outlook.com") { $0.kind = .oauth; $0.provider = "Outlook"; $0.state = .failed(.signInAgain); $0.signInNote = "Microsoft ended it." }
+        let s1 = MailShown(ms, hasPassword: true, checking: false)
+        #expect(s1.light == .amber && s1.line == "Microsoft ended it." && s1.act == .signIn)
+        ms.state = .ready
+        let s2 = MailShown(ms, hasPassword: false, checking: false)
+        #expect(s2.light == .amber && s2.line == "The sign-in is missing. Sign in again." && s2.act == .signIn)
         #expect(MailShown.sending(.ask, auto: false, asksFound: true).hasPrefix("Asks first") && MailShown.sending(.ask, auto: true, asksFound: true).contains("found in mail") && MailShown.sending(.auto, auto: true, asksFound: true).hasPrefix("Sends without asking"))
     }
     // MARK: What a step shows

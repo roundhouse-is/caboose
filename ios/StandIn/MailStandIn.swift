@@ -4,6 +4,7 @@ import Network
 /// A small IMAP and SMTP server for tests, without TLS. It holds a few mails and keeps what it was sent.
 nonisolated final class MailStandIn: @unchecked Sendable {
     let password: String
+    let oauthToken: String?
     /// A file of a mail. With an `id` it stands inside the mail with that Content-ID, as a logo does, else it is an attachment.
     struct File { let name: String, type: String, data: Data; var id: String? }
     /// The files of each mail, by its number from 1.
@@ -16,6 +17,7 @@ nonisolated final class MailStandIn: @unchecked Sendable {
     /// The two ports, as the app is told them.
     var ports: String { "\(imap.port!.rawValue):\(smtp.port!.rawValue)" }
     var imapPort: Int { Int(imap.port!.rawValue) }
+    var smtpPort: Int { Int(smtp.port!.rawValue) }
     /// What the app said to both, without the password.
     var commands: [String] { lock.withLock { said } }
     private var mails: [String] { lock.withLock { held } }
@@ -25,11 +27,11 @@ nonisolated final class MailStandIn: @unchecked Sendable {
     /// What the app put into a folder of the mailbox, such as a draft.
     var saved: [String] { lock.withLock { put } }
 
-    convenience init(password: String, _ mails: String..., files: [File] = []) throws { try self.init(password: password, mails: mails, files: files) }
+    convenience init(password: String, oauthToken: String? = nil, _ mails: String..., files: [File] = []) throws { try self.init(password: password, oauthToken: oauthToken, mails: mails, files: files) }
     /// `files` go with the last mail, `each` with the mail of that number from 1.
     /// With `sifts` a search by sender, receiver, subject or words finds only the mails that have them, as a real server does.
-    init(password: String, mails: [String], files: [File] = [], each: [Int: [File]] = [:], sifts: Bool = false) throws {
-        self.password = password; self.sifts = sifts
+    init(password: String, oauthToken: String? = nil, mails: [String], files: [File] = [], each: [Int: [File]] = [:], sifts: Bool = false) throws {
+        self.password = password; self.oauthToken = oauthToken; self.sifts = sifts
         var all = each
         if !files.isEmpty, !mails.isEmpty { all[mails.count, default: []] += files }
         self.files = all
@@ -45,7 +47,7 @@ nonisolated final class MailStandIn: @unchecked Sendable {
     }
     deinit { imap.cancel(); smtp.cancel() }
 
-    private final class Talk { let c: NWConnection, imap: Bool; var fresh = true, had = "", data: String?, tag = "", left = 0; init(_ c: NWConnection, imap: Bool) { self.c = c; self.imap = imap } }
+    private final class Talk { let c: NWConnection, imap: Bool; var fresh = true, had = "", data: String?, tag = "", left = 0, oauthPending = false; init(_ c: NWConnection, imap: Bool) { self.c = c; self.imap = imap } }
     private func say(_ c: NWConnection, _ lines: String...) { c.send(content: Data((lines.joined(separator: "\r\n") + "\r\n").utf8), completion: .contentProcessed { _ in }) }
     private func listen(_ t: Talk) {
         t.c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) { [weak self] d, _, end, e in
@@ -94,11 +96,31 @@ nonisolated final class MailStandIn: @unchecked Sendable {
     }
     private static func uid(_ command: Substring) -> Int { command.firstMatch(of: /^UID FETCH (\d+)\s/).flatMap { Int($0.1) } ?? 0 }
 
+    private static func bearerMatches(_ b64: String, expected: String) -> Bool {
+        guard let d = Data(base64Encoded: b64) else { return false }
+        let s = String(decoding: d, as: UTF8.self)
+        return s.contains("\u{01}auth=Bearer \(expected)\u{01}\u{01}")
+    }
+
     private func read(_ l: String, _ t: Talk) {
+        if t.oauthPending {
+            t.oauthPending = false
+            return say(t.c, "\(t.tag) NO [AUTHENTICATIONFAILED] Invalid credentials")
+        }
         let tag = l.prefix { $0 != " " }, rest = l.dropFirst(tag.count + 1)
         if rest.hasPrefix("LOGIN") {
             note("LOGIN")
             return say(t.c, rest.hasSuffix("\"\(password)\"") ? "\(tag) OK in" : "\(tag) NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)")
+        }
+        if rest.hasPrefix("AUTHENTICATE XOAUTH2 ") {
+            note("AUTHENTICATE XOAUTH2")
+            let token = oauthToken ?? password
+            let payload = String(rest.dropFirst("AUTHENTICATE XOAUTH2 ".count))
+            if Self.bearerMatches(payload, expected: token) {
+                return say(t.c, "\(tag) OK in")
+            }
+            t.tag = String(tag); t.oauthPending = true
+            return say(t.c, "+ eyJzdGF0dXMiOiI0MDEifQ==")
         }
         note(String(rest))
         if rest.hasPrefix("APPEND"), let m = rest.firstMatch(of: /\{(\d+)\}$/), let n = Int(m.1) {
@@ -132,6 +154,10 @@ nonisolated final class MailStandIn: @unchecked Sendable {
         say(t.c, "\(t.tag) OK APPEND done")
     }
     private func take(_ l: String, _ t: Talk) {
+        if t.oauthPending {
+            t.oauthPending = false
+            return say(t.c, "535 5.7.8 Authentication unsuccessful")
+        }
         if let d = t.data {
             guard l == "." else { t.data = d + l + "\r\n"; return }
             lock.withLock { mail.append(d) }
@@ -140,8 +166,20 @@ nonisolated final class MailStandIn: @unchecked Sendable {
         }
         note(l.hasPrefix("AUTH") ? "AUTH" : l)
         switch l.prefix(4) {
-        case "EHLO": say(t.c, "250-stand-in", "250 AUTH PLAIN")
-        case "AUTH": say(t.c, Data(base64Encoded: String(l.dropFirst(11))).map { String(decoding: $0, as: UTF8.self).hasSuffix("\0\(password)") } == true ? "235 in" : "535 5.7.8 Username and Password not accepted")
+        case "EHLO": say(t.c, "250-stand-in", "250 AUTH PLAIN XOAUTH2")
+        case "AUTH":
+            if l.hasPrefix("AUTH XOAUTH2 ") {
+                let token = oauthToken ?? password
+                let payload = String(l.dropFirst("AUTH XOAUTH2 ".count))
+                if Self.bearerMatches(payload, expected: token) {
+                    say(t.c, "235 in")
+                } else {
+                    t.oauthPending = true
+                    say(t.c, "334 eyJzdGF0dXMiOiI0MDEifQ==")
+                }
+            } else {
+                say(t.c, Data(base64Encoded: String(l.dropFirst(11))).map { String(decoding: $0, as: UTF8.self).hasSuffix("\0\(password)") } == true ? "235 in" : "535 5.7.8 Username and Password not accepted")
+            }
         case "DATA": t.data = ""; say(t.c, "354 go")
         case "QUIT": say(t.c, "221 bye")
         default: say(t.c, "250 ok")

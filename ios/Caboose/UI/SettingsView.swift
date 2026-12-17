@@ -92,7 +92,13 @@ struct SettingsView: View {
                     ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() }.tint(Ink.button) }
                 }
                 .navigationDestination(isPresented: $pushSearch) { SearchView() }
-                .sheet(isPresented: $addMail) { AddMailView() }
+                .sheet(isPresented: $addMail) {
+                    #if DEBUG
+                    AddMailView(seed: Debug.mailAddSeed)
+                    #else
+                    AddMailView()
+                    #endif
+                }
                 .onAppear {
                     guard let focus else { return }
                     switch focus {
@@ -112,7 +118,12 @@ struct SettingsView: View {
                 }
             }
         }
-        .task { await app.refresh() }
+        .task {
+            #if DEBUG
+            if Debug.mailAddSeed != nil { return }
+            #endif
+            await app.refresh()
+        }
     }
 
     @ViewBuilder private var servers: some View {

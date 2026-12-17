@@ -157,11 +157,17 @@ struct ConnectionsSection: View {
         } else if checking {
             state = .checking
             detail = ""
+        } else if box.kind == .oauth && !app.mail.hasCredential(box) {
+            state = .needsSignIn
+            detail = ""
         } else {
             switch box.state {
             case .ready:
                 state = .connected
                 detail = box.send ? "Reads and sends" : "Connected"
+            case .failed(.signInAgain):
+                state = .needsSignIn
+                detail = ""
             case .failed(.offline):
                 state = .offline
                 detail = ""

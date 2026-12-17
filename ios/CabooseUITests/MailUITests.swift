@@ -80,4 +80,26 @@ final class MailUITests: ScreenTest {
         XCTAssert(mail.commands.contains { $0.contains("PEEK[2]") } && server.chats[3].body.contains("Notice: three months."))
         shot("mail-attachment")
     }
+
+    /// Shows the address step for Gmail, Outlook, Kagi, Proton (nothing to tap), and the Microsoft sign-in screen.
+    func testAddAccountAddressAndMicrosoftSignIn() {
+        let cases: [(seed: String, waitFor: String, name: String, proton: Bool)] = [
+            ("address:sam@gmail.com", "Gmail", "address-gmail", false),
+            ("address:sam@outlook.com", "Outlook", "address-outlook", false),
+            ("address:sam@kagimail.com", "Kagi Mail", "address-kagi", false),
+            ("address:sam@proton.me", "Proton Bridge", "address-proton", true),
+            ("microsoft:sam@outlook.com", "Allow sending", "microsoft-signin", false),
+        ]
+        for c in cases {
+            app.launchEnvironment["CABOOSE_MAIL_ADD_SEED"] = c.seed
+            app.launch()
+            seen(c.waitFor)
+            if c.proton {
+                XCTAssertFalse(app.buttons["Continue"].exists, "Proton must offer nothing to tap")
+                XCTAssertFalse(app.buttons["Sign in with Microsoft"].exists, "Proton must offer nothing to tap")
+            }
+            shot(c.name)
+            app.terminate()
+        }
+    }
 }

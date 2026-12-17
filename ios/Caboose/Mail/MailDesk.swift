@@ -26,10 +26,12 @@ struct MailDesk {
     var most = 20.0
 
     private static let signIn = "needs a new password, see Settings, Services"
+    private static let signInAgain = "needs you to sign in again, see Settings, Connections"
     private enum Use { case read, send
         var off: String { self == .read ? "Read and search" : "Sending" }
         func on(_ b: Mailbox) -> Bool { self == .read ? b.read : b.send }
     }
+    private func signInLine(_ b: Mailbox) -> String { b.kind == .oauth ? Self.signInAgain : Self.signIn }
     private func names(_ l: [Mailbox]) -> String { l.map(\.address).joined(separator: ", ") }
     private func some() throws -> [Mailbox] {
         let l = boxes()
@@ -37,7 +39,7 @@ struct MailDesk {
         return l
     }
     @discardableResult private func usable(_ b: Mailbox, _ use: Use) throws -> Mailbox {
-        guard works(b) else { throw ToolFault("\(b.address) \(Self.signIn).") }
+        guard works(b) else { throw ToolFault("\(b.address) \(signInLine(b)).") }
         guard use.on(b) else { throw ToolFault("\(use.off) is switched off for \(b.address).") }
         return b
     }
@@ -72,7 +74,11 @@ struct MailDesk {
     private func ask<T>(_ b: Mailbox, _ act: (MailBackend) async throws -> T) async throws -> T {
         do { let r = try await act(open(b)); heard(b, nil); return r } catch {
             heard(b, error)
-            throw (error as? MailFault)?.refused == true ? ToolFault("\(error.told("")) A new one goes in at Settings, Services.") : error
+            if let f = error as? MailFault, f.refused {
+                let place = f.kind == .signInAgain ? "Sign in again at Settings, Connections." : "A new one goes in at Settings, Services."
+                throw ToolFault("\(error.told("")) \(place)")
+            }
+            throw error
         }
     }
     /// Asks several at the same time. One that fails or hangs is named and holds up nobody. It is an error only when all fail.
@@ -106,7 +112,7 @@ struct MailDesk {
         if use.isEmpty { try usable(named[0], .read) }
         let (got, missed) = try await ask(use) { try await $0.list(all: all, criteria, limit) }
         // Said with every result that does not cover all of them, so that "nothing found" is never more than was looked at.
-        let out = named.filter { !works($0) }.map { "\($0.address) (\(Self.signIn))" } + missed.map { "\($0.box.address) (\($0.why))" }, gaps = out.isEmpty ? "" : "Not searched: \(out.joined(separator: ", ")).\n"
+        let out = named.filter { !works($0) }.map { "\($0.address) (\(signInLine($0)))" } + missed.map { "\($0.box.address) (\($0.why))" }, gaps = out.isEmpty ? "" : "Not searched: \(out.joined(separator: ", ")).\n"
         let hits = Array(got.flatMap { b, l in l.map { (b, $0) } }.sorted { got.count > 1 && ($0.1.date ?? .distantPast) > ($1.1.date ?? .distantPast) }.prefix(limit))
         let place = boxes().count > 1 ? " Searched \(names(got.map(\.0)))." : ""
         if hits.isEmpty { return "\(gaps)No messages found.\(place)" }
@@ -169,7 +175,7 @@ struct MailDesk {
         }
         // One that just refused its password is known by now.
         let refused = boxes().filter { $0.read && !works($0) }, away = missed.filter { m in !refused.contains { $0.id == m.box.id } }
-        return (got.flatMap { b, l in l.map { (b, $0) } }, refused.map { "\($0.address) \(Self.signIn)." } + away.map { "\($0.box.address) could not be reached." })
+        return (got.flatMap { b, l in l.map { (b, $0) } }, refused.map { "\($0.address) \(signInLine($0))." } + away.map { "\($0.box.address) could not be reached." })
     }
     /// The mails that tools named by `ids`, as a search lists them, with the id of each. What is gone or may not be read is left out.
     func listed(_ ids: [String]) async throws -> [(id: String, box: Mailbox, mail: Mail)] {
