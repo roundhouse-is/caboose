@@ -5,3 +5,4 @@ Entries from December 2026.
 - [A design for reading a web page and its pictures](17-reading-a-page-and-its-pictures.md)
 - [WhatsApp kept, summarised and drafted on demand](17-whatsapp-on-demand.md)
 - [Calendars by CalDAV and Proton links](17-caldav-and-proton-calendar.md)
+- [Read-out drops markup, hidden parts and code](18-read-out-skips-markup-and-code.md)

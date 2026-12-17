@@ -42,11 +42,13 @@ Words on the card: `Making audio · 2:10 so far`, `Could not make audio.`, `Audi
 
 | Source | Android | iPhone |
 |---|---|---|
-| Web address | `WebPages.page`: the main region of the page (`main` or `article`), without menus, headers, footers, forms and scripts. PDF pages too | `WebPages` and its readable text, the same rules |
+| Web address | `WebPages.page`: the page text without scripts, styles, templates, JSON islands, hidden parts, menus, headers, footers, forms or buttons, with `article` ahead of `main`. PDF pages too | `WebPages` and its readable text, the same rules |
 | File or document in the chat | `DocTool.whole`, the same file names as `document_read` | The text of the attached file or document |
 | `answer` | The newest answer in the chat with words | The same |
 
 The title is that of the page, the name of the file, or the first line of the answer. The words go through `Speakable` as for Read aloud, so numbers, links and marks are said the same way.
+
+The page reader is the same one that `web_fetch` uses for the model, so neither the model nor the voice sees HTML tags, script, JSON of a framework page, hidden menus, cookies notices or footers. A code block or inline code is not read symbol by symbol: the voice says once "A code example is shown on the page." and goes on. Tables read as rows in words. Images are not loaded and their alt text is not read.
 
 ## Making the sound
 

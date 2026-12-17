@@ -73,7 +73,7 @@ The runtime is in both flavors, for arm64 only and compressed. Its package comes
 
 | Step | Code | What it does |
 |---|---|---|
-| Words | `Speakable` | Uses the parser that draws the answer. A heading, list item, table row or line ends like a sentence. A link is read by its words and a bare address by its host. Code blocks, emoji, source numbers and the source list are left out. |
+| Words | `Speakable` | Uses the parser that draws the answer. A heading, list item, table row or line ends like a sentence. A link is read by its words and a bare address by its host. Code blocks and inline code are named once with "A code example is shown on the page." instead of being read symbol by symbol. Tables read as rows in words. Emoji, source numbers and the source list are left out. |
 | Numbers | `SpokenNumbers`, `IcuNumbers` | Writes numbers as words in the language of the text. See below. |
 | Parts | `ReadAloud.parts` | Cuts at a line, sentence, clause or word. The first part is short so that sound starts soon, and each next one is up to three times larger. |
 | Places to breathe | `ReadAloud.breaths` | Puts a comma in a stretch that is too long, at a dash, bracket or word near its middle. It changes marks, never words. |
@@ -179,7 +179,7 @@ Who speaks follows the same table, in `WhoSpeaks.swift`. `PhoneVoice.swift` is t
 | Read aloud | Makes the next part while one plays, into a WAV that is not kept, and plays it through `Listen` like a reading, so it goes on in the background. Stop cancels both. |
 | Clips | Joins all parts into one clip, and says so when a part is missing. |
 | [Read this to me](../design/read-to-me.md) | Writes each part to one WAV file that grows, whose header is written again after each part, plays it as it grows through `Listen`, and turns it into AAC in an m4a at the end, in a `mediaPlayback` service with a media session. The next part is made while one is written. A part from the phone takes the rate of the first one. |
-| Live | Speaks each sentence as it arrives. Words that turn out to be [thinking](context-engine.md#thinking-that-comes-as-text) end the speech, and the answer is spoken instead. A code block is left out from its first fence to its last, and so is a card that the model wrote as text: the voice waits until an open object is whole. |
+| Live | Speaks each sentence as it arrives. Words that turn out to be [thinking](context-engine.md#thinking-that-comes-as-text) end the speech, and the answer is spoken instead. A code block is named once at its first line of content and the rest is left out, and so is a card that the model wrote as text: the voice waits until an open object is whole. |
 
 ## Voice and speed
 
