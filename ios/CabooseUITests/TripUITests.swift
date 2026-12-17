@@ -40,11 +40,11 @@ final class TripUITests: ScreenTest {
         mail = try MailStandIn(password: "abcdefghijklmnop", mails: all.map(\.raw))
         app.launchEnvironment["CABOOSE_MAIL_PORTS"] = mail.ports
         server.on("/v1/chat/completions") { Self.reply($0, all) }
-        open(); openSettings(); tap("Services"); tap("Add mail")
-        write("alex@gmail.com", into: app.textFields["Mail address"]); tap("Continue"); tap("I have one already")
-        app.secureTextFields["App password"].tap(); app.typeText("abcd efgh ijkl mnop"); tap("Connect"); tap("Done")
+        open(); openSettings(); openAddMail()
+        write("alex@gmail.com", into: mailAddressField); tap("Continue"); tap("I have one already")
+        app.secureTextFields["App password"].tap(); app.typeText("abcd efgh ijkl mnop"); tap("Connect"); tapSheetDone()
         seen("Connected")
-        app.buttons["BackButton"].firstMatch.tap(); app.buttons["Done"].tap(); app.buttons["New chat"].tap()
+        app.buttons["Done"].tap(); app.buttons["New chat"].tap()
         say("Keep track of my Lisbon trip")
         seen("Not kept yet")
         find("Keep this folder").tap()

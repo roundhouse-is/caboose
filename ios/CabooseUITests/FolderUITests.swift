@@ -64,7 +64,7 @@ final class FolderUITests: ScreenTest {
         mail = try MailStandIn(password: "abcdefghijklmnop", mails: raws, files: files)
         app.launchEnvironment["CABOOSE_MAIL_PORTS"] = mail.ports
         server.on("/v1/chat/completions") { reply($0, every) }
-        open(); openSettings(); tap("Services"); tap("Add mail")
+        open(); openSettings(); openAddMail()
         signIn()
         if sends {
             seen("What Caboose may do")
@@ -72,16 +72,16 @@ final class FolderUITests: ScreenTest {
             send.switches.firstMatch.tap()
             XCTAssertEqual(send.value as? String, "1")
         }
-        tap("Done")
+        tapSheetDone()
         seen("Connected")
-        app.buttons["BackButton"].firstMatch.tap(); app.buttons["Done"].tap(); app.buttons["New chat"].tap()
+        app.buttons["Done"].tap(); app.buttons["New chat"].tap()
         guard folder else { return }
         say("Keep track of my laptop repair")
         seen("Not kept yet")
     }
     /// The steps of **Add mail** up to the switches.
     private func signIn() {
-        write("alex@gmail.com", into: app.textFields["Mail address"]); tap("Continue"); tap("I have one already")
+        write("alex@gmail.com", into: mailAddressField); tap("Continue"); tap("I have one already")
         app.secureTextFields["App password"].tap(); app.typeText("abcd efgh ijkl mnop"); tap("Connect")
     }
     private func back() { app.buttons["BackButton"].firstMatch.tap() }
@@ -817,8 +817,8 @@ final class FolderUITests: ScreenTest {
         server.on("/v1/chat/completions") { Self.manyReply($0, cases) }
         open()
         if connected {
-            openSettings(); tap("Services"); tap("Add mail"); signIn(); tap("Done"); seen("Connected")
-            app.buttons["BackButton"].firstMatch.tap(); app.buttons["Done"].tap()
+            openSettings(); openAddMail(); signIn(); tapSheetDone(); seen("Connected")
+            app.buttons["Done"].tap()
         } else { back() }
     }
     /// The three steps, from the list of chats: the example, the mailbox, how far back, and the page while it gathers.
