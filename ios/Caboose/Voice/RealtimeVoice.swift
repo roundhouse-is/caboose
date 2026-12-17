@@ -59,7 +59,7 @@ import Foundation
     func run() async -> End {
         guard let first = await chat.realtimeSetup(model), !Task.isCancelled else { return Task.isCancelled ? .ended : .fallback(Self.didNotStart) }
         setup = first; sees = first.sees
-        do { try audio.open() } catch { return .fallback(Self.didNotStart) }
+        do { try await audio.open() } catch { return .fallback(Self.didNotStart) }
         let stream = audio.gate.open()
         audio.drained = { [weak self] in self?.apply(self?.talk?.take(.playedAll) ?? []) ; self?.tell() }
         let sending = Task { [weak self] in for await p in stream { self?.heard(p) } }

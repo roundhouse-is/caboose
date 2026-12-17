@@ -4,25 +4,49 @@ import SwiftUI
 
 /// What Caboose may do on the phone. iOS asks its own question the first time, after the user approved the call.
 enum Phone {
-    private static func refused(_ what: String) -> ToolFault {
+    nonisolated private static func refused(_ what: String) -> ToolFault {
         ToolFault("iOS does not let Caboose use \(what). Allow it in the Settings app under Caboose.", settings: true)
     }
 
     // MARK: Events
 
     /// What was added since the app started. Access that can only add finds nothing again, so the events are held here for Undo.
-    private static let events = EKEventStore()
+    nonisolated(unsafe) private static let events = EKEventStore()
     private static var added: [String: EKEvent] = [:]
+    /// An event as EventKit made it, which crosses from the calendar's queue.
+    private nonisolated struct Made: @unchecked Sendable, Hashable {
+        let event: EKEvent, id: String
+        init(_ e: EKEvent) { event = e; id = e.eventIdentifier ?? UUID().uuidString }
+        static func == (a: Made, b: Made) -> Bool { a.event === b.event }
+        func hash(into h: inout Hasher) { h.combine(ObjectIdentifier(event)) }
+    }
+    nonisolated static let unsureEvents = ToolFault("I could not confirm it was saved. The calendar of this iPhone did not answer in time, so it may be there or not. Do not say that it was added or that it failed. A new try looks first and does not add it twice.")
+    private static let eventSaves = Unsure<Made>(unsureEvents)
+    nonisolated private static func key(_ p: PlannedEvent) -> String { "\(p.title)|\(p.span.start.timeIntervalSince1970)|\(p.span.end.timeIntervalSince1970)|\(p.span.allDay)" }
 
-    /// Writes all of them or none.
-    static func addEvents(_ a: Arguments, _ done: ([String]) -> Void) async throws -> String {
+    /// Writes all of them or none. Those that an earlier try wrote late are not written again.
+    static func addEvents(_ a: Arguments, within: Duration = .seconds(20), _ done: ([String]) -> Void) async throws -> String {
         let plan = try EventPlan(a)
         guard plan.open == 0 else { throw ToolFault("The day of an event is not clear. Nothing was added. Ask the user.") }
         guard try await events.requestWriteOnlyAccessToEvents() else { throw refused("the calendar") }
+        let all = plan.events, byKey = Dictionary(all.map { (key($0), $0) }, uniquingKeysWith: { a, _ in a })
+        let got = try await eventSaves.save(all.map(key), within: within, there: { made in
+            // Access that can only add cannot look, and what iOS took then is trusted.
+            guard CalendarRead.allowed else { return Set(made) }
+            return try? await CalendarRead.bounded { Set(made.filter { events.event(withIdentifier: $0.id) != nil }) }
+        }) { keys in try await Patience.on(CalendarRead.queue) { try write(keys.compactMap { byKey[$0] }) } }
+        let made = all.compactMap { got.new[key($0)] ?? got.before[key($0)] }
+        for m in made { added[m.id] = m.event }
+        done(made.map(\.id))
+        let late = got.before.isEmpty ? "" : got.new.isEmpty ? " An earlier try had added it after all, so nothing was added twice." : " \(got.before.count) of them an earlier try had added after all, and they were not added twice."
+        return (all.count == 1 ? "Added \"\(all[0].title)\" to the calendar for \(plan.when(all[0]))." : "Added \(all.count) events to the calendar:\n" + all.map { "- \($0.title), \(plan.when($0))" }.joined(separator: "\n")) + late
+    }
+    /// On the calendar's queue.
+    nonisolated private static func write(_ plan: [PlannedEvent]) throws -> [String: Made] {
         guard let calendar = events.defaultCalendarForNewEvents else { throw ToolFault("This iPhone has no calendar to add to.") }
-        var new: [EKEvent] = []
+        var new: [(String, EKEvent)] = []
         do {
-            for p in plan.events {
+            for p in plan {
                 let e = EKEvent(eventStore: events)
                 e.calendar = calendar
                 e.title = p.title
@@ -34,56 +58,67 @@ enum Phone {
                 e.location = p.place.isEmpty ? nil : p.place
                 e.notes = p.notes.isEmpty ? nil : p.notes
                 try events.save(e, span: .thisEvent, commit: false)
-                new.append(e)
+                new.append((key(p), e))
             }
             try events.commit()
         } catch {
             events.reset()
             throw ToolFault("iOS did not take the events. Nothing was added.")
         }
-        let ids = new.map { $0.eventIdentifier ?? UUID().uuidString }
-        for (id, e) in zip(ids, new) { added[id] = e }
-        done(ids)
-        let all = plan.events
-        return all.count == 1 ? "Added \"\(all[0].title)\" to the calendar for \(plan.when(all[0]))." : "Added \(all.count) events to the calendar:\n" + all.map { "- \($0.title), \(plan.when($0))" }.joined(separator: "\n")
+        return Dictionary(new.map { ($0.0, Made($0.1)) }, uniquingKeysWith: { a, _ in a })
     }
     private static func find(_ id: String) -> EKEvent? { (CalendarRead.allowed ? events.event(withIdentifier: id) : nil) ?? added[id] }
     /// Whether any of them is known to be there.
     static func canTakeBack(_ ids: [String]) -> Bool { ids.contains { find($0) != nil } }
-    /// Takes them out of the calendar again. iOS is asked for full access only when it does not let go of them without.
+    /// Takes them out of the calendar again. iOS is asked for full access only when it does not let go of them without. False also when the
+    /// calendar did not answer in time: then the person looks in Calendar.
     static func takeBack(_ ids: [String]) async -> Bool {
-        if remove(ids) { return true }
+        if await remove(ids) { return true }
         guard !CalendarRead.allowed, await CalendarRead.ask() else { return false }
         events.reset()
-        return remove(ids)
+        return await remove(ids)
     }
-    private static func remove(_ ids: [String]) -> Bool {
-        let all = ids.compactMap(find)
+    private static func remove(_ ids: [String]) async -> Bool {
+        let all = ids.compactMap(find).map(Made.init)
         guard !all.isEmpty else { return false }
-        do {
-            for e in all { try events.remove(e, span: .thisEvent, commit: false) }
-            try events.commit()
-        } catch { events.reset(); return false }
-        ids.forEach { added[$0] = nil }
-        return true
+        let gone = (try? await CalendarRead.bounded {
+            do {
+                for m in all { try events.remove(m.event, span: .thisEvent, commit: false) }
+                try events.commit()
+                return true
+            } catch { events.reset(); return false }
+        }) ?? false
+        if gone { ids.forEach { added[$0] = nil } }
+        return gone
     }
 
-    static func addReminder(_ a: Arguments) async throws -> String {
-        guard !a.text("title").isEmpty else { throw ToolFault("There was nothing to be reminded of.") }
+    nonisolated static let unsureReminder = ToolFault("I could not confirm it was saved. Reminders of this iPhone did not answer in time, so the reminder may be there or not. Do not say that it was added or that it failed. A new try looks first and does not add it twice.")
+    private static let reminderSaves = Unsure<String>(unsureReminder)
+    nonisolated(unsafe) private static let reminders = EKEventStore()
+
+    static func addReminder(_ a: Arguments, within: Duration = .seconds(20)) async throws -> String {
+        let title = a.text("title")
+        guard !title.isEmpty else { throw ToolFault("There was nothing to be reminded of.") }
         let due = When.date(a.text("due"))
         if !a.text("due").isEmpty, due == nil { throw ToolFault("I could not read the time \"\(a.text("due"))\". Use 2026-12-19T21:40.") }
-        let store = EKEventStore()
-        guard try await store.requestFullAccessToReminders() else { throw refused("Reminders") }
-        guard let list = store.defaultCalendarForNewReminders() else { throw ToolFault("This iPhone has no reminder list to add to.") }
-        let r = EKReminder(eventStore: store)
-        r.title = a.text("title")
-        r.calendar = list
-        if let due {
-            r.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: due)
-            r.addAlarm(EKAlarm(absoluteDate: due))
+        guard try await reminders.requestFullAccessToReminders() else { throw refused("Reminders") }
+        let got = try await reminderSaves.save(["\(title)|\(due?.timeIntervalSince1970 ?? 0)"], within: within, there: { ids in
+            try? await CalendarRead.bounded { Set(ids.filter { reminders.calendarItem(withIdentifier: $0) != nil }) }
+        }) { keys in
+            try await Patience.on(CalendarRead.queue) {
+                guard let list = reminders.defaultCalendarForNewReminders() else { throw ToolFault("This iPhone has no reminder list to add to.") }
+                let r = EKReminder(eventStore: reminders)
+                r.title = title
+                r.calendar = list
+                if let due {
+                    r.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: due)
+                    r.addAlarm(EKAlarm(absoluteDate: due))
+                }
+                do { try reminders.save(r, commit: true) } catch { reminders.reset(); throw ToolFault("iOS did not take the reminder. Nothing was added.") }
+                return [keys[0]: r.calendarItemIdentifier]
+            }
         }
-        try store.save(r, commit: true)
-        return "Added the reminder \"\(a.text("title"))\"" + (due.map { " for \(When.full($0))" } ?? "") + "."
+        return "Added the reminder \"\(title)\"" + (due.map { " for \(When.full($0))" } ?? "") + "." + (got.before.isEmpty ? "" : " An earlier try had added it after all, so it was not added twice.")
     }
 
     // MARK: Alarms
@@ -98,16 +133,27 @@ enum Phone {
         if state == .notDetermined, let said = try? await manager.requestAuthorization() { state = said }
         if state == .denied { throw refused("alarms") }
     }
-    /// A timer is an alarm at the moment it ends. A countdown on the Lock Screen needs a widget, which the app does not have yet.
-    static func ring(at date: Date, title: String) async throws -> UUID {
-        let manager = AlarmManager.shared
-        let id = UUID()
+    /// An alarm as it was set.
+    nonisolated struct Rung: Hashable, Sendable { let id: UUID, at: Date }
+    nonisolated static let unsureAlarm = ToolFault("I could not confirm it was saved. iOS did not answer in time, so the alarm may be set or not. Do not say that it was set or that it failed. A new try looks first and does not set it twice.")
+    private static let alarmSaves = Unsure<Rung>(unsureAlarm)
+    nonisolated static let setLate = " An earlier try had set it after all, so it was not set twice."
+
+    /// A timer is an alarm at the moment it ends. A countdown on the Lock Screen needs a widget, which the app does not have yet. `key` names
+    /// the alarm, for a new try after one that iOS did not confirm: `late` when that one was set after all, and it is not set twice.
+    static func ring(at date: Date, title: String, key: String) async throws -> (Rung, late: Bool) {
         let look = AlarmAttributes<NoDetails>(presentation: AlarmPresentation(alert: .init(title: "\(title)")), tintColor: Color("Brand"))
-        do { _ = try await manager.schedule(id: id, configuration: .alarm(schedule: .fixed(date), attributes: look)) } catch {
-            throw manager.authorizationState == .denied ? refused("alarms") : ToolFault("iOS did not take it. Try again.")
+        let got = try await alarmSaves.save([key], there: { all in Set(all.filter { stillSet($0.id) }) }) { keys in
+            let manager = AlarmManager.shared, id = UUID()
+            do { _ = try await manager.schedule(id: id, configuration: .alarm(schedule: .fixed(date), attributes: look)) } catch {
+                throw manager.authorizationState == .denied ? refused("alarms") : ToolFault("iOS did not take it. Try again.")
+            }
+            return [keys[0]: Rung(id: id, at: date)]
         }
-        return id
+        if let r = got.before[key] { return (r, true) }
+        guard let r = got.new[key] else { throw unsureAlarm }
+        return (r, false)
     }
-    static func stillSet(_ id: UUID) -> Bool { (try? AlarmManager.shared.alarms.contains { $0.id == id }) ?? false }
+    nonisolated static func stillSet(_ id: UUID) -> Bool { (try? AlarmManager.shared.alarms.contains { $0.id == id }) ?? false }
     static func cancel(_ id: UUID) { try? AlarmManager.shared.cancel(id: id) }
 }

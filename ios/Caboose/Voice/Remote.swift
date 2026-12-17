@@ -16,12 +16,9 @@ final class Remote {
     static let skip = 15.0
     private var owner: Owner?, token = 0, ready = false, cut = false
 
-    /// Plays as iOS plays a podcast, also while the iPhone is set to silent and with the screen off.
-    static func listen() {
-        let s = AVAudioSession.sharedInstance()
-        try? s.setCategory(.playback, mode: .spokenAudio)
-        try? s.setActive(true)
-    }
+    /// Plays as iOS plays a podcast, also while the iPhone is set to silent and with the screen off. For a tap that plays at once, so nothing
+    /// waits for it: a stall leaves the sound under the way it was set before.
+    static func listen() { AudioSession.soon(.listen) }
 
     /// Makes `o` the one that the buttons reach. The number lets it show itself and leave, and nothing that came after it.
     func take(_ o: Owner) -> Int {
@@ -84,5 +81,37 @@ final class Remote {
         case .ended: if cut, resumes { o.play() }; cut = false
         default: break
         }
+    }
+}
+
+/// The audio session of iOS. Its calls are synchronous and go to the media server of iOS, which can hold them for seconds on a busy iPhone. So
+/// they leave from a queue of their own, in order, and never hold the screen. Who waits for one waits `within`, then gets `stalled`.
+nonisolated enum AudioSession {
+    enum Use: Sendable {
+        /// Speech and podcasts, also while the iPhone is set to silent.
+        case listen
+        /// The microphone, with the answer on the loudspeaker.
+        case record
+        /// The microphone and the answer at once, with the echo of the loudspeaker taken out.
+        case call
+    }
+    static let stalled = ToolFault("The sound of this iPhone did not start in time. Try again.")
+    static let queue = DispatchQueue(label: "is.roundhouse.caboose.audio", qos: .userInitiated)
+
+    /// Sets it up for `use` and starts it. What iOS throws when it refuses, `stalled` when it does not answer.
+    static func start(_ use: Use, within: Duration = .seconds(10)) async throws {
+        try await Patience.off(queue, within: within, stalled: stalled) { try set(use) }
+    }
+    static func soon(_ use: Use) { queue.async { try? set(use) } }
+    /// Lets other apps play on. Nothing waits for it.
+    static func stop() { queue.async { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) } }
+    private static func set(_ use: Use) throws {
+        let s = AVAudioSession.sharedInstance()
+        switch use {
+        case .listen: try s.setCategory(.playback, mode: .spokenAudio)
+        case .record: try s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
+        case .call: try s.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
+        }
+        try s.setActive(true)
     }
 }

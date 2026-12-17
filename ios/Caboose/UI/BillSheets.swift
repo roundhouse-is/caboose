@@ -1,3 +1,4 @@
+import CryptoKit
 import Photos
 import SwiftUI
 
@@ -8,14 +9,36 @@ enum BillFile {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return (try? d.write(to: u, options: .completeFileProtection)) == nil ? nil : u
     }
-    /// False when iOS does not let Caboose add to Photos.
-    static func photo(_ d: Data) async -> Bool {
-        guard [.authorized, .limited].contains(await PHPhotoLibrary.requestAuthorization(for: .addOnly)) else { return false }
-        return await add(d)
+    static let off = "Photos is off for Caboose. Turn it on in the Settings app, or copy the details."
+    nonisolated static let unsure = ToolFault("I could not confirm it was saved. Photos did not answer in time. Saving again looks first and does not save it twice.")
+    private static let saves = Unsure<String>(unsure)
+    /// Nil when it is in Photos, else what to tell. A new try after one that Photos did not confirm does not save the same picture twice.
+    static func photo(_ d: Data) async -> String? {
+        guard [.authorized, .limited].contains(await PHPhotoLibrary.requestAuthorization(for: .addOnly)) else { return off }
+        let key = SHA256.hash(data: d).map { String(format: "%02x", $0) }.joined()
+        do { _ = try await saves.save([key], there: there) { keys in [keys[0]: try await add(d)] } } catch { return error.told(off) }
+        return nil
     }
-    @concurrent private nonisolated static func add(_ d: Data) async -> Bool {
-        (try? await PHPhotoLibrary.shared().performChanges { PHAssetCreationRequest.forAsset().addResource(with: .photo, data: d, options: nil) }) != nil
+    /// The local identifier of the new picture.
+    @concurrent private nonisolated static func add(_ d: Data) async throws -> String {
+        let made = Made()
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                let r = PHAssetCreationRequest.forAsset()
+                r.addResource(with: .photo, data: d, options: nil)
+                made.id = r.placeholderForCreatedAsset?.localIdentifier ?? ""
+            }
+        } catch { throw ToolFault("Photos did not take the picture. Try again, or copy the details.") }
+        return made.id
     }
+    /// Access that can only add cannot look, and what Photos took then is trusted.
+    nonisolated private static func there(_ ids: [String]) async -> Set<String>? {
+        guard [.authorized, .limited].contains(PHPhotoLibrary.authorizationStatus(for: .readWrite)) else { return Set(ids) }
+        var found = Set<String>()
+        PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil).enumerateObjects { a, _, _ in found.insert(a.localIdentifier) }
+        return found
+    }
+    private nonisolated final class Made: @unchecked Sendable { var id = "" }
 }
 
 /// Each detail with a button of its own. The sheet stays, because a bank app asks for one after the other.

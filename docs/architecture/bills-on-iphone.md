@@ -29,6 +29,7 @@ The iPhone's part of paying a bill. What a person sees is in [Pay a bill on iPho
 | The tool block stays the same between turns | `bill_read` and `letter_read` stand last in `Tools.all` and are there whether or not a paper is attached |
 | The picture says what the card says | `PaymentPicture.draw` reads its own code again and gives nothing when it differs |
 | A link opens a bank app or nothing | payme links are opened with `universalLinksOnly`, so never in a browser |
+| **Save picture** is not saved twice | Photos gets 20 s. Then the card says "I could not confirm it was saved." A second tap waits for the first save and looks at it before it saves the same picture, see [Calendar events](calendar-events.md#on-iphone) |
 
 A code that was read and not changed is handed on sign for sign. After a change a new EPC code is made. EPC is for euros, so a Swiss bill without its code can only be copied.
 

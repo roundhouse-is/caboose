@@ -168,22 +168,26 @@ nonisolated struct CalendarRead {
     }
 
     static let stalled = ToolFault("The calendar of this iPhone did not answer in time. Try again.")
-    private static let queue = DispatchQueue(label: "is.roundhouse.caboose.calendar", qos: .userInitiated)
+    /// Reads and writes of the calendar, one after the other.
+    static let queue = DispatchQueue(label: "is.roundhouse.caboose.calendar", qos: .userInitiated)
     /// What `read` gives, else `stalled` after `within`. The calendar of iOS answers from a service of its own, which can stall, and a call
     /// into it cannot be stopped. So it leaves from a queue of its own and is left behind.
     static func bounded<T: Sendable>(within: Duration = .seconds(20), _ read: @escaping @Sendable () throws -> T) async throws -> T {
-        let got = await first(within: within) { await withCheckedContinuation { c in queue.async { c.resume(returning: Result(catching: read)) } } }
-        guard let got else { throw stalled }
-        return try got.get()
+        try await Patience.off(queue, within: within, stalled: stalled, read)
     }
 
     /// What is in the calendar between two moments, for a look before something is added. Nil when iOS does not let Caboose read it: the card
-    /// comes before any question of iOS. Holidays and birthdays are in nobody's way.
-    @MainActor static func there(off: Set<String>) -> EventPlan.Look? {
+    /// comes before any question of iOS. Holidays and birthdays are in nobody's way. A look gives nil after `within` too.
+    static func there(off: Set<String>, within: Duration = .seconds(10)) -> EventPlan.Look? {
         guard allowed else { return nil }
-        let store = EKEventStore(), read = CalendarRead(), use = store.calendars(for: .event).filter { !off.contains($0.calendarIdentifier) && $0.type != .birthday && $0.type != .subscription }
-        guard !use.isEmpty else { return nil }
-        return { from, to in store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: use)).filter { $0.status != .canceled }.map(read.occurrence) }
+        return { from, to in
+            try? await bounded(within: within) { () -> [Occurrence]? in
+                let store = EKEventStore(), read = CalendarRead()
+                let use = store.calendars(for: .event).filter { !off.contains($0.calendarIdentifier) && $0.type != .birthday && $0.type != .subscription }
+                guard !use.isEmpty else { return nil }
+                return store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: use)).filter { $0.status != .canceled }.map(read.occurrence)
+            }
+        }
     }
 
     @concurrent static func calendars() async -> [PhoneCalendar] {

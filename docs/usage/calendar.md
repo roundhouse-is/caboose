@@ -84,7 +84,7 @@ Photograph a letter, attach it or ask about a mail, and say "put the dates into 
 | "This is already in your calendar." | An event with that name and start is there |
 | "This is over." | The time has passed, which can mean a wrong year |
 | "Where it is" with day and time | The event is in another time zone. The other line is your time |
-| "Clashes are not shown" | Caboose may only add to your calendar, or not read it yet. Ask what is on, and iOS asks you for full access |
+| "Clashes are not shown" | Caboose may only add to your calendar, or not read it yet. Ask what is on, and iOS asks you for full access. On iPhone also when the calendar did not answer in time |
 
 **Undo** under the answer takes them out again. When Caboose may only add, that works until the app is closed, and iOS asks for full access only if it does not let go of them.
 

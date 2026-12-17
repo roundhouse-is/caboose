@@ -227,7 +227,7 @@ struct BillCard: View {
         fault = nil
         Task {
             guard let d = await PaymentPicture.draw(bill) else { fault = "The payment picture could not be made. Copy the details instead."; return }
-            fault = await BillFile.photo(d) ? nil : "Photos is off for Caboose. Turn it on in the Settings app, or copy the details."
+            fault = await BillFile.photo(d)
             if fault == nil { AccessibilityNotification.Announcement("Saved to Photos").post(); handed() }
         }
     }

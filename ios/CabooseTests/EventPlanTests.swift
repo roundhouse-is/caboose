@@ -8,8 +8,13 @@ import Testing
     private let berlin = calendar("Europe/Berlin")
     private func at(_ s: String, _ c: Calendar? = nil) -> Date { When.date(s, zone: (c ?? berlin).timeZone)! }
     /// Monday 14 December 2026, 10:00.
-    private func plan(_ events: String..., there: @escaping (Date, Date) -> [Occurrence]? = { _, _ in [] }, in c: Calendar? = nil) throws -> EventPlan {
+    private func plan(_ events: String..., there: EventPlan.Look? = { _, _ in [] }, in c: Calendar? = nil) throws -> EventPlan {
         try EventPlan(#require(Arguments("{\"events\":[\(events.joined(separator: ","))]}")), now: at("2026-12-14T10:00"), calendar: c ?? berlin, there: there)
+    }
+    private func looked(_ events: String..., there: @escaping EventPlan.Look) async throws -> EventPlan {
+        let p = try EventPlan(#require(Arguments("{\"events\":[\(events.joined(separator: ","))]}")), now: at("2026-12-14T10:00"), calendar: berlin, there: there)
+        await p.look()
+        return p
     }
     private func one(_ start: String, _ more: String = "") -> String { #"{"title":"Trip","start":"\#(start)"\#(more)}"# }
     private func fault(_ f: () throws -> Void) -> String { do { try f(); return "" } catch { return error.told("") } }
@@ -51,9 +56,9 @@ import Testing
         #expect(p.events[0].days == ["2026-01-14", "2027-01-14"] && p.name("2027-01-14").contains("2027"))
         #expect(try plan(one("2026-02-03")).notes(try plan(one("2026-02-03")).events[0]) == ["This is over."])
     }
-    @Test func anOpenDayIsAskedInAutoModeToo() throws {
+    @Test func anOpenDayIsAskedInAutoModeToo() async throws {
         let c = ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" })
-        let s = try EventPlan.settle(#require(Arguments(#"{"title":"Trip","start":"2026-12-18","weekday":"Thursday"}"#)), c)
+        let s = try await EventPlan.settle(#require(Arguments(#"{"title":"Trip","start":"2026-12-18","weekday":"Thursday"}"#)), c)
         #expect(s.plan?.open == 1)
     }
 
@@ -83,15 +88,28 @@ import Testing
 
     // MARK: Clashes
 
-    @Test func clashesAreNamedAndWhatIsInNobodysWayIsNot() throws {
+    @Test func clashesAreNamedAndWhatIsInNobodysWayIsNot() async throws {
         func there(_ t: String, _ b: String, _ e: String, allDay: Bool = false, free: Bool = false, answer: Occurrence.Answer? = nil) -> Occurrence { Occurrence(title: t, begin: at(b), end: at(e), allDay: allDay, free: free, answer: answer) }
         let all = [there("Dentist", "2026-12-17T15:30", "2026-12-17T16:30"), there("Before", "2026-12-17T14:00", "2026-12-17T15:00"), there("Holiday", "2026-12-17", "2026-12-18", allDay: true, free: true),
                    there("No", "2026-12-17T15:00", "2026-12-17T16:00", answer: .declined), there("Away", "2026-12-17", "2026-12-19", allDay: true)]
-        let p = try plan(one("2026-12-17T15:00"), one("2026-12-17"), there: { _, _ in all })
+        let p = try await looked(one("2026-12-17T15:00"), one("2026-12-17"), there: { _, _ in all })
         let day = try #require(p.events.first { $0.span.allDay }), timed = try #require(p.events.first { !$0.span.allDay })
         #expect(timed.clashes?.count == 2 && timed.clashes?.contains { $0.hasPrefix("Dentist, ") } == true && day.clashes == ["Away, all day"])
-        #expect(try plan(one("2026-12-17T15:00"), there: { _, _ in [there("trip", "2026-12-17T15:00", "2026-12-17T16:00")] }).summary.contains("already in your calendar"))
-        #expect(try plan(one("2026-12-17"), there: { _, _ in nil }).summary.hasSuffix(EventPlan.blind), "it does not claim that there is room")
+        let trip = there("trip", "2026-12-17T15:00", "2026-12-17T16:00")
+        #expect(try await looked(one("2026-12-17T15:00"), there: { _, _ in [trip] }).summary.contains("already in your calendar"))
+        #expect(try await looked(one("2026-12-17"), there: { _, _ in nil }).summary.hasSuffix(EventPlan.blind), "it does not claim that there is room")
+    }
+    /// The look before the card leaves the main thread, and a calendar that does not answer holds the card for one bound, not one per event.
+    @Test func aCalendarThatStallsLeavesTheCardBlindInTime() async throws {
+        let held = DispatchSemaphore(value: 0), asked = Count(), start = ContinuousClock.now
+        defer { for _ in 0..<3 { held.signal() } }
+        let p = try await done("the look", within: .seconds(20)) {
+            try await self.looked(self.one("2026-12-17T15:00"), self.one("2026-12-18T15:00"), self.one("2026-12-19T15:00")) { _, _ in
+                asked.add()
+                return try? await CalendarRead.bounded(within: .milliseconds(300)) { () -> [Occurrence]? in held.wait(); return [] }
+            }
+        }
+        #expect(!p.looked && p.summary.hasSuffix(EventPlan.blind) && asked.n == 1 && ContinuousClock.now - start < .seconds(3))
     }
 
     // MARK: Taking back

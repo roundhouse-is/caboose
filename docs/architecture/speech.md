@@ -170,6 +170,7 @@ Who speaks follows the same table, in `WhoSpeaks.swift`. `PhoneVoice.swift` is t
 | Language | Told by `NLLanguageRecognizer`, with the same limits and the same help from the question |
 | Sound | `AVSpeechSynthesizer.write` gives pieces of PCM, which are joined and played like those of a server |
 | Stalls | The engine can stall: on a busy GitHub Mac its list of voices took minutes. Its calls leave from a queue of their own. The list counts as not there after 20 s, and speech after a silence of 20 s or 0.05 s per character of the text, whichever is longer, counted from the last piece. Then the server's voice reads, or the fault is told. See `EnginePatience` |
+| Sound | The audio session of iOS starts on a queue of its own, `AudioSession` in `Voice/Remote.swift`, and never on the main thread: on a busy iPhone it can take seconds. Read aloud, the microphone and Live wait 10 s, then "The sound of this iPhone did not start in time. Try again." A tap on a kept clip plays at once and waits for nothing |
 
 ## The three users
 

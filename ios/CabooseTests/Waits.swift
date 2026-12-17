@@ -115,3 +115,11 @@ nonisolated final class Stuck: @unchecked Sendable {
     }
     func free() { for c in lock.withLock({ freed = true; defer { held = [] }; return held }) { c.resume() } }
 }
+
+/// How often something happened, from any thread.
+nonisolated final class Count: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    var n: Int { lock.withLock { count } }
+    func add() { lock.withLock { count += 1 } }
+}

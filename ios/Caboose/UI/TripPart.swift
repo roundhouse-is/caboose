@@ -212,11 +212,11 @@ struct TripCalendar: View {
                 }
             }
         }
-        .onAppear(perform: look)
+        .task { await look() }
     }
-    private func look() {
+    private func look() async {
         guard plan == nil, let a = TripEvents.arguments(stops) else { return }
-        do { plan = try EventPlan(a, there: CalendarRead.there(off: app.settings.calendarsOff)); call = a } catch { fault = error.localizedDescription }
+        do { let p = try EventPlan(a, there: CalendarRead.there(off: app.settings.calendarsOff)); plan = p; call = a; await p.look() } catch { fault = error.localizedDescription }
     }
     private func add(_ p: EventPlan) async {
         guard let call else { return }

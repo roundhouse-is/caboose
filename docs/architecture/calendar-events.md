@@ -64,3 +64,23 @@ There is no "Add anyway" any more, since a doubtful date is never written as it 
 ## Undo
 
 Each id is deleted only while title and start are as they were written. The event's own address takes no conditions, so the delete goes to the list of events with the id as one of them. The row of the chat that held **Undo** then becomes a note, shown below the answer that added the events and kept there. The kept turn is changed too: the result of that `calendar_add` call, found by the call id that each written event carries, now says "Added, but the user took it out of the calendar again." When only some could be taken out, it names those that are still there. Only a stored result changes, so the system prompt and the tool block stay as they were.
+
+## On iPhone
+
+`Agent/EventPlan.swift` makes the card and `Agent/Phone.swift` writes. The calendar of iOS answers from a service of its own, which can stall, and a call into it cannot be stopped. So every read and write leaves from the calendar's own queue, one after the other, and the app waits a bounded time.
+
+| Wait | Bound | Then |
+|---|---|---|
+| The look before the card | 10 s for each event. After a look that gives nothing, the others are not tried | The card says "Clashes are not shown" |
+| Adding events, a reminder, setting an alarm or a timer | 20 s | "I could not confirm it was saved." It is told neither as added nor as failed |
+| **Undo** | 20 s | "Not taken back. Delete it in the Calendar app." |
+
+A write that was not confirmed may still land. `Unsure` (in `Core/Patience.swift`) keeps it, by title and time, until a new try has looked at it:
+
+| The earlier write | The new try |
+|---|---|
+| Still under way | Waits for it within the same bound, else "I could not confirm it was saved" again. Nothing is written |
+| Landed, and is still there | Writes nothing for it and says that an earlier try added it after all |
+| Failed, or is gone again | Writes it |
+
+It is looked up by its identifier. Access that can only add cannot look, and then what iOS answered is trusted. A timer is known by its length and label, since its end moves with each try.

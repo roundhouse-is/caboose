@@ -29,7 +29,7 @@ There is one package with code of others, `ios/Hearing`, the speech runtime. Xco
 
 `IOS_SIMULATOR` picks the simulator by name, `iPhone 17` when it is not set. When `xcode-select` points at the command line tools, put `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` in front.
 
-The test against the real calendar runs only when the app may read it: `xcrun simctl privacy booted grant calendar is.roundhouse.caboose`.
+The tests against the real calendar and reminders run only when the app may read them: `xcrun simctl privacy booted grant calendar is.roundhouse.caboose`, and the same with `reminders`.
 
 When interface tests wait a minute at each step and log "App animations complete notification not received", something moved for longer than a minute. First look for something of ours that never rests, such as a lamp that blinks in a row nobody sees. A lamp may blink while the app really waits, such as behind a question of iOS, and the notice stays lost for the rest of the test even when the app is still. So run the tests with **Reduce Motion** on, which keeps the lamps still, and start the simulator again after the change:
 

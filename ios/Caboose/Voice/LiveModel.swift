@@ -147,7 +147,7 @@ nonisolated struct Quiet {
         chat.heard = nil; chat.unheard = nil
         chat.resolve(.stopped); chat.stop()
         chat.app.ear.hold(false)
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        AudioSession.stop()
     }
 
     private func run() async {
@@ -162,7 +162,7 @@ nonisolated struct Quiet {
         while !Task.isCancelled {
             // After a call the microphone is closed until somebody wants it again.
             if !muted || note != Self.called {
-                do { try microphone.open(); opened = true } catch { problem = error.told("The microphone is not available."); phase = .fault; return }
+                do { try await microphone.open(); opened = true } catch { problem = error.told("The microphone is not available."); phase = .fault; return }
             }
             if muted { phase = .idle; await turnedOn(); continue }
             phase = .listening; show()

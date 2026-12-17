@@ -73,12 +73,8 @@ private nonisolated final class MicParts: @unchecked Sendable {
         return first.db
     }
 
-    func open() throws {
-        do {
-            let s = AVAudioSession.sharedInstance()
-            try s.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
-            try s.setActive(true)
-        } catch { throw ToolFault("The microphone is not available.") }
+    func open() async throws {
+        do { try await AudioSession.start(.call) } catch let f as ToolFault { throw f } catch { throw ToolFault("The microphone is not available.") }
         engine.attach(player)
         engine.connect(player, to: engine.mainMixerNode, format: format)
         #if DEBUG

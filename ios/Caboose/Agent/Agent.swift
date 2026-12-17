@@ -299,7 +299,7 @@ struct Agent {
         context.events = { events = $0 }; context.call = c.id
         var question = tool.ask(args), always = false, plan: EventPlan?
         if let settle = tool.settle {
-            do { let s = try settle(args, context); args = s.arguments; question = s.question; always = s.asks; plan = s.plan; step.arguments = args.json.encoded } catch {
+            do { let s = try await settle(args, context); args = s.arguments; question = s.question; always = s.asks; plan = s.plan; step.arguments = args.json.encoded } catch {
                 end(.failed, error.told("It did not work."))
                 return "Error: \(error.told("It did not work."))"
             }

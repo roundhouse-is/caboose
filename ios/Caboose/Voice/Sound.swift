@@ -108,17 +108,15 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
     @ObservationIgnored private var changes: Task<Void, Never>?
     var runs: Bool { engine?.isRunning == true }
 
-    func open() throws {
+    func open() async throws {
         #if DEBUG
         if Debug.speaksForMicrophone { return }
         #endif
         guard !runs else { return }
+        do { try await AudioSession.start(.record) } catch let f as ToolFault { throw f } catch { throw ToolFault("The microphone is not available.") }
+        // Another open may have run meanwhile.
+        guard !runs else { return }
         close()
-        do {
-            let s = AVAudioSession.sharedInstance()
-            try s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
-            try s.setActive(true)
-        } catch { throw ToolFault("The microphone is not available.") }
         let engine = AVAudioEngine(), format = engine.inputNode.outputFormat(forBus: 0)
         guard format.sampleRate > 0, let tap = Tap(format, gate) else { throw ToolFault("The microphone is not available.") }
         listen(engine.inputNode, tap)
@@ -128,7 +126,7 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
         changes = Task { [weak self] in
             for await _ in NotificationCenter.default.notifications(named: .AVAudioEngineConfigurationChange, object: engine).map({ _ in }) {
                 guard let self, self.engine === engine else { return }
-                if (try? self.open()) == nil { self.gate.close() }
+                if (try? await self.open()) == nil { self.gate.close() }
                 return
             }
         }
@@ -174,7 +172,8 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
 
     /// Plays as iOS plays a podcast, also while the iPhone is set to silent and with the screen off.
     func play(aloud s: Sound, speed: Double) async throws {
-        Remote.listen()
+        // Only a stall stops it: a refusal of iOS leaves the sound as it was set, as Remote.listen does.
+        do { try await AudioSession.start(.listen) } catch let f as ToolFault { throw f } catch {}
         await going()
         try Task.checkCancellation()
         try await play(s, speed: speed)

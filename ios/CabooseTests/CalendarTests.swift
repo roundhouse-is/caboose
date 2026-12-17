@@ -161,6 +161,7 @@ struct CalendarTests {
         }
         #expect(try await CalendarRead.run("tomorrow", "", String(name.suffix(8)), off: []).contains("- all day since"), "an event that was added lasts to the end of its last day")
         let there = CalendarRead.there(off: []), again = try EventPlan(call, there: there)
+        await again.look()
         #expect(again.looked && again.events.allSatisfy(\.again), "a page that is read twice says so")
         #expect(ids.count == 2 && Phone.canTakeBack(ids))
         #expect(await Phone.takeBack(ids) && !Phone.canTakeBack(ids))

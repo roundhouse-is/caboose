@@ -54,8 +54,8 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
     /// The days that the person picked, by event.
     private(set) var picks: [Int: String] = [:]
     private let now: Date, calendar: Calendar
-    /// What is in the calendar between two moments. Nil when Caboose cannot read it.
-    typealias Look = (Date, Date) -> [Occurrence]?
+    /// What is in the calendar between two moments. Nil when Caboose cannot read it or it did not answer in time.
+    typealias Look = @Sendable (Date, Date) async -> [Occurrence]?
     private let there: Look?
 
     init(_ a: Arguments, now: Date = .now, calendar: Calendar = .current, there: Look? = nil) throws {
@@ -75,7 +75,6 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
         }
         guard !events.isEmpty else { throw ToolFault("There was no event to add.") }
         events.sort { $0.span.start < $1.span.start }
-        for i in events.indices { look(i) }
     }
 
     /// The events of a call: those of the list, or the one that stands by itself.
@@ -112,20 +111,30 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
         let from = moved(events[i].from), to = moved(events[i].to)
         guard let span = When.Span(from, to, calendar: calendar) else { return }
         events[i].from = from; events[i].to = to; events[i].span = span
+        events[i].clashes = nil; events[i].again = false
         picks[id] = day
-        look(i)
+        Task { await look(i) }
     }
 
     // MARK: What is there
 
-    private func look(_ i: Int) {
+    /// Looks at the calendar for every event. After the first look that gives nothing, the others are not tried: a calendar that did not
+    /// answer would hold each of them as long.
+    func look() async {
+        for i in events.indices { guard await look(i) else { return } }
+    }
+    /// False when nothing was read.
+    @discardableResult private func look(_ i: Int) async -> Bool {
         let s = events[i].span, range = s.range(calendar)
-        guard let all = there?(range.lowerBound, range.upperBound) else { events[i].clashes = nil; return }
+        guard let there, let all = await there(range.lowerBound, range.upperBound) else { return false }
+        // The person may have picked another day meanwhile.
+        guard events.indices.contains(i), events[i].span == s else { return true }
         let same = all.filter { $0.allDay == s.allDay && $0.begin == range.lowerBound && $0.title.caseInsensitiveCompare(events[i].title) == .orderedSame }
         events[i].again = !same.isEmpty
         events[i].clashes = all.filter { Self.clashes(s, range, $0) && !same.contains($0) }.map { e in
             CalendarRead.flat(e.title.isEmpty ? "(no title)" : e.title, 80) + (e.allDay ? ", all day" : ", \(time(e.begin)) to \(time(e.end))")
         }
+        return true
     }
     /// A whole day leaves room for what has a time. What is marked as free or was declined is in nobody's way.
     nonisolated private static func clashes(_ s: When.Span, _ range: Range<Date>, _ e: Occurrence) -> Bool {
@@ -160,7 +169,7 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
         return l
     }
     var title: String { events.count == 1 ? "Add this to your calendar?" : "Add \(events.count) events to your calendar?" }
-    static let blind = "Clashes are not shown, because Caboose cannot read your calendar."
+    static let blind = "Clashes are not shown, because Caboose could not read your calendar."
     /// All of the card in words, for a notification and for VoiceOver.
     var summary: String {
         ([title] + events.map { e in ([e.title, when(e), e.place, e.notes].filter { !$0.isEmpty } + notes(e)).joined(separator: "\n") } + (looked ? [] : [Self.blind])).joined(separator: "\n")
@@ -195,8 +204,9 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
     }()
     nonisolated static let name = "calendar_add"
     nonisolated static let description = "Add events to the user's calendar. Several go into one call with events. Times are local, like 2026-12-19T21:40."
-    static func settle(_ a: Arguments, _ c: ToolContext) throws -> Settled {
+    static func settle(_ a: Arguments, _ c: ToolContext) async throws -> Settled {
         let p = try EventPlan(a, there: CalendarRead.there(off: c.calendarsOff))
+        await p.look()
         return Settled(arguments: a, question: p.summary, plan: p)
     }
 }
