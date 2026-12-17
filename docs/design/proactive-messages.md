@@ -27,6 +27,9 @@ After using WhatsApp help the owner reported doubled notifications, drafts that 
 
 The sections below are kept as they were accepted, for the parts that still hold; where they disagree with the table above, the table wins.
 
+
+**Owner, 17 December 2026:** auto-send is removed; every reply is sent by the person. See [WhatsApp help, reviewed](whatsapp-review.md#decisions).
+
 ## Verdict
 
 **Recommendation: one suggestion, two places, the same three choices.** A drafted reply or a call-back comes as a notification, as today, and also stands in the [Your turn](actions.md) list under **Today** until it is answered, dismissed or a day old. The person turns it on per app with one switch each, and per person by adding them. Nothing is sent without a tap, except for one person whose page says so, on Android, in WhatsApp, inside the limits that exist. iPhone cannot read other apps, so it gets a Shortcuts automation for Messages that the person makes once per person, and the share sheet for every other app. iPhone gets no call-backs and no auto-send.

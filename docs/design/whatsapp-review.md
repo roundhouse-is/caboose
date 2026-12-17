@@ -180,6 +180,10 @@ No new notification, no quick settings tile. Adding a button to WhatsApp's own n
 | Light and dark | Solid grounds; a gap is an amber card with words, never colour alone |
 | iPhone | No change in what it can read. Share from WhatsApp to Caboose for a summary or draft, as in [proactive-messages](proactive-messages.md#iphone) |
 
+## Decisions
+
+Owner, 17 December 2026: build the proposal as designed, in the order below, with the recommended answers, except one: **auto-send is removed**, for every person and app. Every reply is sent by the person, which keeps Caboose clearly inside WhatsApp's terms against automated messaging. The auto-send parts of [Replies and call-backs](proactive-messages.md) are withdrawn with it.
+
 ## Order to build
 
 Ranked by what the owner gets for the work. Each is one build.
