@@ -57,10 +57,10 @@ internal class PaperActs(val open: Boolean, val view: (FolderFile) -> Unit, val 
 
 /** Every paper that the folder keeps once, with where it is from. [missing] is how many mails were not asked for theirs yet. */
 @Composable
-internal fun PapersPart(id: Long, groups: List<FolderPapers.Group>, missing: Int, acts: PaperActs, say: suspend (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+internal fun PapersPart(id: Long, groups: List<FolderPapers.Group>, missing: Int, acts: PaperActs, showAddButton: Boolean = true, say: suspend (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     LaunchedEffect(id) { FolderDesk.told.value?.takeIf { it.first == id }?.let { FolderDesk.told.value = null; say(it.second) } }
     PaperGroupsPart(groups, missing, acts)
-    if (acts.open) AddPaper(id, say)
+    if (acts.open && showAddButton) AddPaper(id, say)
 }
 
 /** Puts a paper into a folder: pages from the camera, photos or a file. */

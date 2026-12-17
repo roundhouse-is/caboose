@@ -316,7 +316,64 @@ class FolderWork(
             if (f.checkedAt > 0 && FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone).passed(day(f.checkedAt), day(at))) writing.withLock { if (dao.one(id)?.said?.isNotEmpty() == true) dao.setSaid(id, "") }
             dao.setChecked(id, at)
         }
+        lookReceipts(id, at)
         return missed
+    }
+
+    /** Looks for trip-day receipt mails in the mailbox while a trip runs and for a week after, offering them with one tap. */
+    private suspend fun lookReceipts(id: Long, at: Long) {
+        val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return
+        val existingMails = dao.mailsOnce(id)
+        val state = FolderState(existingMails, dao.entriesOnce(id), zone)
+        val win = FolderExpenses.receiptWindow(state.trip, Instant.ofEpochMilli(at).atZone(zone).toLocalDate()) ?: return
+        val told = FolderTold.of(f)
+        val queries = FolderExpenses.queryTerms().map { ImapSearch.build(text = it, after = win.first.toString(), before = win.second.toString()) }
+        val (found, _) = runCatching { search(queries, 15) }.getOrNull() ?: return
+        val seenIds = existingMails.mapNotNull { it.messageId.ifBlank { null } }.toSet()
+        val seenUids = existingMails.filter { it.uid != 0L }.map { "${it.account}:${it.uid}" }.toSet()
+        val dismissed = told.notReceipts.toSet()
+        val candidates = same(found).filter { m ->
+            val key = m.messageId.ifBlank { "${m.account}:${m.uid}" }
+            m.messageId !in seenIds && "${m.account}:${m.uid}" !in seenUids &&
+                key !in dismissed && m.messageId !in dismissed &&
+                !m.own && !m.failed && FolderExpenses.isReceiptCandidate(m.subject, m.sender, m.text)
+        }.map { m ->
+            val amt = app.caboose.scan.Amounts.of(m.text).maxByOrNull { it.value }?.let { "${it.text} ${it.currency ?: "EUR"}" }.orEmpty()
+            ReceiptOffer(m.account, m.box, m.uid, m.messageId, m.subject, m.sender, m.senderName, m.at, amt)
+        }
+        val merged = (told.receipts + candidates).distinctBy { it.messageId.ifBlank { "${it.account}:${it.uid}" } }.take(12)
+        if (merged != told.receipts) writing.withLock {
+            dao.one(id)?.let { cur -> dao.setTold(id, FolderTold.write(FolderTold.of(cur).copy(receipts = merged))) }
+        }
+    }
+
+    /** Adds selected trip-day [offers] to the folder and removes them from pending offers. */
+    suspend fun acceptReceipts(id: Long, offers: List<ReceiptOffer>) {
+        val boxes = accounts().associateBy { it.id }
+        for (o in offers) {
+            val l = boxes[o.account] ?: continue
+            val full = runCatching { l.open().get(o.box, o.uid) }.getOrNull() ?: continue
+            addMail(id, l.id, full)
+        }
+        val acceptedKeys = offers.map { it.messageId.ifBlank { "${it.account}:${it.uid}" } }.toSet()
+        writing.withLock {
+            dao.one(id)?.let { cur ->
+                val t = FolderTold.of(cur)
+                dao.setTold(id, FolderTold.write(t.copy(receipts = t.receipts.filterNot { it.messageId.ifBlank { "${it.account}:${it.uid}" } in acceptedKeys })))
+            }
+        }
+    }
+
+    /** Dismisses [offers] so they are not offered again. */
+    suspend fun dismissReceipts(id: Long, offers: List<ReceiptOffer>) = writing.withLock {
+        val keys = offers.map { it.messageId.ifBlank { "${it.account}:${it.uid}" } }.toSet()
+        dao.one(id)?.let { cur ->
+            val t = FolderTold.of(cur)
+            dao.setTold(id, FolderTold.write(t.copy(
+                receipts = t.receipts.filterNot { it.messageId.ifBlank { "${it.account}:${it.uid}" } in keys },
+                notReceipts = (t.notReceipts + keys).distinct().takeLast(60),
+            )))
+        }
     }
 
     /** The person's yes to the card. [ticked] are the mails that belong, and [without] is what they said and do not want in it. */
@@ -438,7 +495,18 @@ class FolderWork(
                 if (ready.isNotEmpty()) dao.entriesOnce(id).let { had -> ready.forEach { i -> found[i] = again(found[i].orEmpty(), had) } }
                 writing.withLock {
                     val known = dao.entriesOnce(id); val papers = dao.mailsOnce(id)
-                    dao.keepRead(ready.flatMap { i -> texts.getValue(i).let { m -> Bookings.join(m, found[i].orEmpty()).let { if (m.isPaper) FolderPapers.fit(m, it, papers, known, zone) else it } } }, dao.mailsOnce(id).filter { it.id in ready }.map { it.copy(readAt = clock()) })
+                    dao.keepRead(ready.flatMap { i -> texts.getValue(i).let { m ->
+                        val checked = found[i].orEmpty().map { e ->
+                            if (m.isPaper && m.added && e.kind == "money" && e.label == "paid") {
+                                val pc = FolderExpenses.verifyPhotoAmount(e.value, m.text)
+                                if (pc.agreed) e else e.copy(
+                                    doubt = FolderEntry.COMPARE,
+                                    plan = FolderExpenses.encodeInfo(FolderExpenses.parseInfo(e).copy(otherAmount = pc.otherAmount, readings = 2)),
+                                )
+                            } else e
+                        }
+                        Bookings.join(m, checked).let { if (m.isPaper) FolderPapers.fit(m, it, papers, known, zone) else it }
+                    } }, dao.mailsOnce(id).filter { it.id in ready }.map { it.copy(readAt = clock()) })
                     settled(id)
                 }
                 progress(open.count { it.value == 0 }, todo.size)

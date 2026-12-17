@@ -33,10 +33,18 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.caboose.data.AppDb
 import app.caboose.folders.*
 import app.caboose.share.ShareFiles
+import app.caboose.surfaces.Links
+import app.caboose.surfaces.Place
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 
 /** Lives as long as the page can be gone back to. A folder deleted on it is gone for good after that. */
 class FolderVm(app: Application) : AndroidViewModel(app) {
@@ -64,6 +72,8 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
     /** The mail that is open, with the sentence to show in it. */
     var open by rememberSaveable { mutableStateOf<Pair<Long, String>?>(null) }
     var fixing by rememberSaveable { mutableStateOf<Long?>(null) }
+    var addingAt by remember { mutableStateOf<Pair<AddChoice, LocalDate?>?>(null) }
+    LaunchedEffect(id) { if (FolderDesk.addPaper.value == id) { FolderDesk.addPaper.value = null; addingAt = AddChoice.Photo to null } }
     BackHandler(open != null) { open = null }
     val state = remember(mails, entries) { FolderState(mails, entries) }
     val scroll = rememberScrollState(); val snack = remember { SnackbarHostState() }
@@ -129,14 +139,39 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
             val inside = remember(state) { Conversations.of(state.inside) }
             val groups = remember(state, files) { FolderPapers.groups(state.papers, files) }
             if (trip == null) Summary(if (entries.isNotEmpty()) f.said.trim().ifBlank { state.own() } else null, state.numbers, inside, groups.size, now?.running == true, if (closed) null else { e -> fixing = e.id })
-            if (trip == null) OutlineButton("Ask about this") { onAsk(f) }
+            if (trip == null) {
+                if (closed) OutlineButton("Ask about this") { onAsk(f) }
+                else if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlineButton("Ask about this", Modifier.fillMaxWidth()) { onAsk(f) }
+                    OutlineButton("Add", Modifier.fillMaxWidth()) { addingAt = AddChoice.Menu to null }
+                } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlineButton("Ask about this") { onAsk(f) }
+                    OutlineButton("Add") { addingAt = AddChoice.Menu to null }
+                }
+            }
             // What came from a letter has no mail, so a tap shows its sentence where it can be put right.
             val show = { e: FolderEntry -> if (e.source != FolderEntry.LETTER) open = e.sourceId to e.quote else if (!closed) fixing = e.id }
             val sure = { e: FolderEntry -> FolderDesk.word(ctx, id) { it.confirm(id, e.id) } }
             val does = RowActs(!closed, { state.mail(it)?.isPaper == true }, show, sure) { fixing = it.id }
-            val acts = TripActs(!closed, show, { fixing = it.id }, { viewed.value = it.id }) { scope.launch { dao.setState(id, Folder.CLOSED) } }; val clock = if (trip != null) rememberNow() else null
+            val openChat: (Long) -> Unit = { msgId ->
+                scope.launch {
+                    val cid = withContext(Dispatchers.IO) { AppDb.get(ctx).dao().message(msgId)?.conversationId }
+                    if (cid != null) Links.wanted.value = Place.Chat(cid)
+                }
+            }
+            val acts = TripActs(!closed, show, { fixing = it.id }, { viewed.value = it.id }, addOnDay = { d -> addingAt = AddChoice.Event to d }, openChat = openChat) { scope.launch { dao.setState(id, Folder.CLOSED) } }
+            val clock = if (trip != null) rememberNow() else null
             if (trip != null && clock != null) TripTop(trip, clock, files, acts)
-            if (trip != null) OutlineButton("Ask about this") { onAsk(f) }
+            if (trip != null) {
+                if (closed) OutlineButton("Ask about this") { onAsk(f) }
+                else if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlineButton("Ask about this", Modifier.fillMaxWidth()) { onAsk(f) }
+                    OutlineButton("Add", Modifier.fillMaxWidth()) { addingAt = AddChoice.Menu to null }
+                } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlineButton("Ask about this") { onAsk(f) }
+                    OutlineButton("Add") { addingAt = AddChoice.Menu to null }
+                }
+            }
             state.next?.let { Column(spot.mark(FolderSpot.NEXT), verticalArrangement = Arrangement.spacedBy(8.dp)) { Next(it, show); if (!closed) TurnButtons(id, it, remind, ::away) } }
             if (!closed) ReminderParts(f, mails, remind, at, spot, snack, ::away)
             if (!closed && state.asks.isNotEmpty()) Part("You decide") { state.asks.forEachIndexed { i, e -> if (i > 0) Rule(); AskRow(state, e, { show(e) }, { away("Left as it was") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }) { sure(e) } } }
@@ -151,6 +186,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
                 }
             } }
             if (trip != null && clock != null) TripDays(trip, clock, files, acts)
+            ExpensesPart(f, state, files, closed = closed, busy = now?.running == true, onAddExpense = { addingAt = AddChoice.Expense to null }, onFix = { fixing = it.id }, onSnack = { scope.launch { snack.showSnackbar(it) } })
             val old = !closed && System.currentTimeMillis() - f.checkedAt > 86_400_000L
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Text(FolderWords.checked(f.checkedAt), style = T.small, color = if (old) C.amberText else C.text2, modifier = Modifier.padding(vertical = 4.dp))
@@ -162,7 +198,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
             // The bookings of a trip have their days above.
             val rest = if (trip == null) state.timeline else state.timeline.filter { it.kind != Leg.KIND || !it.sure }
             if (rest.isNotEmpty()) Part("Timeline") { Some(rest, spot.room(rest, 5), whole = true) { e -> Box(spot.mark(FolderSpot.entry(e.id))) { TimelineRow(state, e, does) } } }
-            PapersPart(id, groups, if (now?.running == true || closed) 0 else FolderFiles.missing(mails).size, PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis)) { snack.showSnackbar(it) }
+            PapersPart(id, groups, if (now?.running == true || closed) 0 else FolderFiles.missing(mails).size, PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis), showAddButton = false) { snack.showSnackbar(it) }
             ThreadsPart(inside, !closed, { t -> open = t.latest.id to "" }) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) }
             if (!closed && state.waiting.isNotEmpty()) Part("Not sure about") {
                 Some(state.waiting) { m ->
@@ -186,7 +222,28 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
         scope.launch { if (snack.offerUndo(ctx, said)) FolderDesk.restoreGiven(ctx, id, old) }
     }
     entries.firstOrNull { it.id == fixing }?.let { e ->
-        FixSheet(e, state.mail(e), { fixing = null }, { fixing = null; away("Taken out") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }) { new -> fixing = null; FolderDesk.word(ctx, id) { it.correct(id, new) } }
+        FixSheet(e, state.mail(e), { fixing = null }, { fixing = null; away("Taken out") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }) { new ->
+            fixing = null
+            away("Saved") { w -> val old = w.correct(id, new); { it.undo(id, entries = old) } }
+        }
+    }
+    val addChoice = addingAt
+    if (addChoice != null && f != null) {
+        FolderAddSheet(
+            folderId = id,
+            folderName = f.shown,
+            initialChoice = addChoice.first,
+            dayPrefill = addChoice.second,
+            onClose = { addingAt = null },
+            onAdded = { msg, undoId ->
+                if (undoId != null) {
+                    scope.launch { if (snack.offerUndo(ctx, msg)) FolderDesk.word(ctx, id) { it.dropTyped(id, listOf(undoId)) } }
+                } else {
+                    scope.launch { snack.showSnackbar(msg) }
+                }
+            },
+            onFault = { err -> scope.launch { snack.showSnackbar(err) } },
+        )
     }
 }
 
@@ -286,24 +343,63 @@ private fun AskRow(state: FolderState, e: FolderEntry, onOpen: () -> Unit, onMin
 private fun FixSheet(e: FolderEntry, mail: FolderMail?, onClose: () -> Unit, onOut: () -> Unit, onSave: (FolderEntry) -> Unit) {
     val ctx = LocalContext.current
     val named = e.kind == "number" || e.kind == "person"; val plan = Leg.of(e); val dated = e.kind == "deadline" || e.kind == "appointment" || plan != null; val step = e.kind == "step"
-    var words by rememberSaveable { mutableStateOf(e.words) }; var value by rememberSaveable { mutableStateOf(e.value) }; var label by rememberSaveable { mutableStateOf(e.label) }
-    var who by rememberSaveable { mutableStateOf(e.who) }; var due by rememberSaveable { mutableStateOf(e.due) }
+    val isExpense = e.kind == "money" && (e.label == "paid" || FolderExpenses.parseInfo(e) != ExpenseInfo())
+    val initialInfo = remember(e.id) { FolderExpenses.parseInfo(e) }
+    var words by rememberSaveable(e.id) { mutableStateOf(if (plan != null) plan.title(e.words) else e.words) }
+    var value by rememberSaveable(e.id) { mutableStateOf(e.value) }
+    var label by rememberSaveable(e.id) { mutableStateOf(e.label) }
+    var who by rememberSaveable(e.id) { mutableStateOf(e.who) }
+    var due by rememberSaveable(e.id) { mutableStateOf(e.due) }
+    var address by rememberSaveable(e.id) { mutableStateOf(plan?.from?.address.orEmpty()) }
+    var expDay by rememberSaveable(e.id) { mutableStateOf(initialInfo.day.ifEmpty { Instant.ofEpochMilli(e.at).atZone(ZoneId.systemDefault()).toLocalDate().toString() }) }
+    var paidWith by rememberSaveable(e.id) { mutableStateOf(initialInfo.paidWith) }
     fun day(now: String, set: (LocalDate) -> Unit) = (FolderCheck.date(now) ?: LocalDate.now()).let { d -> DatePickerDialog(ctx, { _, y, m, x -> set(LocalDate.of(y, m + 1, x)) }, d.year, d.monthValue - 1, d.dayOfMonth).show() }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Display("What is right?", 28)
-                if (e.said) Text(FolderWords.said(e), style = T.small, color = C.text2)
+                if (e.added) Text("You added this", style = T.small, color = C.text2)
+                else if (e.said) Text(FolderWords.said(e), style = T.small, color = C.text2)
                 if (mail != null && FolderCheck.find(mail.text, e.quote) != null) Text("${if (mail.isPaper) "The paper" else "The mail"} says: \"${e.quote}\"", style = T.small, color = C.text2)
                 if (e.source == FolderEntry.LETTER && e.quote.isNotEmpty()) Text("From the letter: \"${e.quote}\"", style = T.small, color = C.text2)
-                if (plan != null) Text(plan.title(e.words), style = T.bold, color = C.text)
-                else if (!named) { Stencil(if (step) "What to do" else "What it is"); Field(words, "Words", singleLine = false, label = "What it is") { words = it.replace("\n", " ") } }
+                if (e.kind == "money" && e.doubt == FolderEntry.COMPARE && initialInfo.otherAmount.isNotEmpty()) {
+                    Panel(border = C.amber, fill = C.amberBg) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Compare readings", style = T.bold, color = C.amberText)
+                            Text("Server read ${e.value}; phone read ${initialInfo.otherAmount}", style = T.small, color = C.text)
+                            ButtonPair {
+                                OutlineButton("Use ${e.value}") { value = e.value }
+                                OutlineButton("Use ${initialInfo.otherAmount}") { value = initialInfo.otherAmount }
+                            }
+                        }
+                    }
+                }
+                if (plan != null) {
+                    Stencil("Title"); Field(words, "Title", label = "Title") { words = it.replace("\n", " ") }
+                    Stencil("Address"); Field(address, "Address", singleLine = false, label = "Address") { address = it.replace("\n", " ") }
+                } else if (e.kind == "number" && label == "address") {
+                    Stencil("Place"); Field(words, "Name", label = "Place") { words = it.replace("\n", " ") }
+                } else if (isExpense) {
+                    Stencil("Merchant"); Field(words, "Merchant", label = "Merchant") { words = it.replace("\n", " ") }
+                } else if (!named) {
+                    Stencil(if (step) "What to do" else "What it is"); Field(words, "Words", singleLine = false, label = "What it is") { words = it.replace("\n", " ") }
+                }
                 if (named || e.kind == "money") {
                     if (e.kind == "number") KindPick(label) { label = it }
                     // Of another kind the number is shown by its name, which the person may know better, such as the complaint ID.
                     if (e.kind == "number" && label !in FolderWords.kinds) { Stencil("Name"); Field(words, "Like: Claim number", label = "Name") { words = it.replace("\n", " ") } }
-                    val title = when (e.kind) { "person" -> "Name"; "money" -> "Amount"; else -> "Number" }
+                    val title = when {
+                        e.kind == "person" -> "Name"
+                        e.kind == "money" -> "Amount"
+                        e.kind == "number" && label == "address" -> "Address"
+                        else -> "Number"
+                    }
                     Stencil(title); Field(value, if (e.kind == "money") "89.00 EUR" else title, label = title) { value = it }
+                }
+                if (isExpense) {
+                    val pickedDay = FolderCheck.date(expDay) ?: LocalDate.now()
+                    Stencil("Day"); OutlineButton(FolderState.on(pickedDay), spoken = "Day, ${FolderState.on(pickedDay)}") { day(expDay) { d -> expDay = d.toString() } }
+                    Stencil("Paid with"); Field(paidWith, "Card ending 4417", label = "Paid with") { paidWith = it.replace("\n", " ") }
                 }
                 if (step) {
                     Stencil("Whose turn"); Segmented(listOf("Yours", "Theirs"), if (who == "person") "Yours" else "Theirs") { who = if (it == "Yours") "person" else "them" }
@@ -316,17 +412,47 @@ private fun FixSheet(e: FolderEntry, mail: FolderMail?, onClose: () -> Unit, onO
                     val time = FolderCheck.time(value)
                     Stencil("Day"); ButtonPair {
                         (FolderCheck.date(value)?.let(FolderState::on) ?: "Choose a day").let { OutlineButton(it, spoken = "Day, $it") { day(value) { d -> value = d.toString() + (time?.let { t -> "T$t" } ?: "") } } }
-                        if (time != null) OutlineButton("$time", spoken = "Time, $time") { TimePickerDialog(ctx, { _, h, m -> value = value.take(10) + "T%02d:%02d".format(h, m) }, time.hour, time.minute, true).show() }
+                        OutlineButton(time?.toString() ?: "Add time", spoken = "Time") {
+                            val t0 = time ?: LocalTime.of(12, 0)
+                            TimePickerDialog(ctx, { _, h, m -> value = value.take(10) + "T%02d:%02d".format(h, m) }, t0.hour, t0.minute, true).show()
+                        }
                     }
+                    if (plan != null && time != null) TextAction("No time", C.text2) { value = value.take(10) }
                 }
                 Spacer(Modifier.height(2.dp))
             }
             val whole = when { e.kind == "money" -> FolderCheck.amount(value) != null; named -> value.isNotBlank(); dated -> FolderCheck.date(value) != null && words.isNotBlank(); else -> words.isNotBlank() }
-            ButtonPair(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                OutlineButton("Take it out", Modifier.heightIn(min = 52.dp), onClick = onOut)
-                // What the gate and the landing were belongs to the old time.
-                val kept = if (plan == null || value == e.value) e.plan else plan.copy(end = if (plan.type == Leg.STAY) plan.end else "", boards = "", closes = "").text
-                PrimaryButton("Save", enabled = whole) { onSave(e.copy(plan = kept, words = words.trim(), value = value.trim(), label = label, who = who, due = due)) }
+            val nextPlan = when {
+                plan != null -> {
+                    val updatedLeg = plan.copy(
+                        name = words.trim().ifBlank { plan.name },
+                        from = plan.from.copy(address = address.trim()),
+                        end = if (value == e.value || plan.type == Leg.STAY) plan.end else "",
+                        boards = if (value == e.value) plan.boards else "",
+                        closes = if (value == e.value) plan.closes else "",
+                    )
+                    updatedLeg.text
+                }
+                isExpense -> FolderExpenses.encodeInfo(initialInfo.copy(day = expDay, merchant = words.trim(), paidWith = paidWith.trim()))
+                else -> e.plan
+            }
+            val buildSaved = {
+                e.copy(plan = nextPlan, words = words.trim(), value = value.trim(), label = label, who = who, due = due)
+            }
+            if (bigText()) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrimaryButton("Save", Modifier.fillMaxWidth(), enabled = whole) { onSave(buildSaved()) }
+                    OutlineButton("Take it out", Modifier.fillMaxWidth(), onClick = onOut)
+                    OutlineButton("Cancel", Modifier.fillMaxWidth(), onClick = onClose)
+                }
+            } else {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ButtonPair {
+                        OutlineButton("Take it out", Modifier.heightIn(min = 52.dp), onClick = onOut)
+                        PrimaryButton("Save", enabled = whole) { onSave(buildSaved()) }
+                    }
+                    TextAction("Cancel", C.text2, onClose)
+                }
             }
         }
     }

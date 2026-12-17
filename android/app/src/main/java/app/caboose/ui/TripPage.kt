@@ -29,7 +29,15 @@ import java.time.temporal.ChronoUnit
 private const val TRIP_TICK_MS = 20_000L
 
 /** What the rows of a trip can do. Nothing is changed in a closed folder. */
-class TripActs(val open: Boolean, val show: (FolderEntry) -> Unit, val fix: (FolderEntry) -> Unit, val file: (FolderFile) -> Unit, val close: () -> Unit)
+class TripActs(
+    val open: Boolean,
+    val show: (FolderEntry) -> Unit,
+    val fix: (FolderEntry) -> Unit,
+    val file: (FolderFile) -> Unit,
+    val addOnDay: ((LocalDate) -> Unit)? = null,
+    val openChat: ((Long) -> Unit)? = null,
+    val close: () -> Unit,
+)
 
 /** The time, which goes on while the page is looked at. */
 @Composable
@@ -74,7 +82,10 @@ internal fun TripDays(t: FolderTrip, now: Instant, files: List<FolderFile>, acts
     if (from > 0 && !all) OutlineButton(if (from == 1) "Show the day before" else "Show the $from days before") { all = true }
     t.days.drop(if (all) 0 else from).forEach { d ->
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(FolderTrip.on(d.day), style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text, modifier = Modifier.semantics { heading() })
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(FolderTrip.on(d.day), style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text, modifier = Modifier.weight(1f).semantics { heading() })
+                if (acts.open && acts.addOnDay != null) TextAction("Add", C.accentText, "Add to ${FolderTrip.on(d.day)}") { acts.addOnDay.invoke(d.day) }
+            }
             Panel { d.rows.forEachIndexed { i, r -> if (i > 0) Rule(); StopRow(t, r, files, acts, if (calendar && !r.stop.leg.cancelled && !r.ends) ({ adding = listOf(r.stop) }) else null) } }
         }
     }
@@ -90,20 +101,24 @@ private fun zone(m: Moment): String = Zones.shown(if (m.words.startsWith("Lands"
 private fun StopRow(t: FolderTrip, r: TripRow, files: List<FolderFile>, acts: TripActs, onCalendar: (() -> Unit)?) {
     val ctx = LocalContext.current; val s = r.stop; val l = s.leg; val title = l.title(s.entry.words); val stay = l.type == Leg.STAY; val car = l.type == Leg.CAR
     val menu = buildList {
-        if (!s.entry.said) add(MsgAction(if (t.paper(s)) "Open its paper" else "Open its mail") { acts.show(s.entry) })
+        if (!s.entry.said && !s.entry.added) add(MsgAction(if (t.paper(s)) "Open the paper" else "Open the mail") { acts.show(s.entry) })
+        if (s.entry.said && acts.openChat != null && s.entry.sourceId > 0L) add(MsgAction("Open the chat") { acts.openChat.invoke(s.entry.sourceId) })
         if (l.booking.isNotEmpty()) add(MsgAction("Copy booking number", note = l.booking) { copyText(ctx, l.booking) })
         if (onCalendar != null) add(MsgAction("Add to your calendar", note = "It asks before anything is added") { onCalendar() })
-        if (acts.open) add(MsgAction("Not right", note = "Correct it or take it out") { acts.fix(s.entry) })
+        if (acts.open) add(MsgAction("Edit", note = "Correct it or take it out") { acts.fix(s.entry) })
     }
+    val rowMod = if (s.entry.said || s.entry.added) {
+        if (acts.open) Modifier.opens("edit") { acts.fix(s.entry) } else Modifier.line()
+    } else Modifier.opens("open its mail") { acts.show(s.entry) }
     WithMenu(menu, "More for $title") { row ->
         Column(row) {
-            Column(if (s.entry.said) Modifier.line() else Modifier.opens("open its mail") { acts.show(s.entry) }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(rowMod, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (l.cancelled) Text("Cancelled", style = T.bold, color = C.amberText)
                 val time = if (r.ends) s.endTime?.toString() else s.time?.toString(); val z = Zones.shown(if (r.ends) l.last.zone else l.from.zone)
                 val old = if (r.ends || l.cancelled) "" else s.before
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     if (time != null) Text((if (r.ends) "By " else if (stay) "From " else "") + time, style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = if (l.cancelled) C.text2 else C.text, textDecoration = if (l.cancelled) TextDecoration.LineThrough else null)
-                    if (old.isNotEmpty()) { val o = was(old, s.day); Struck(o, "Before it was $o") }
+                    if (old.isNotEmpty()) { val o = was(old, s.day); Text("Was $o", style = T.small, color = C.text2, textDecoration = TextDecoration.LineThrough, modifier = Modifier.semantics { contentDescription = "Was $o" }) }
                     if (time != null) Text(z, style = T.small, color = C.text2)
                 }
                 Text(if (r.ends) (if (car) "Return: $title" else "Check out: ${l.name.ifEmpty { title }}") else if (car) "Pick up: $title" else if (stay) "Check in: ${l.name.ifEmpty { title }}" else title, style = T.bold, color = if (l.cancelled) C.text2 else C.text)
@@ -119,9 +134,11 @@ private fun StopRow(t: FolderTrip, r: TripRow, files: List<FolderFile>, acts: Tr
                 if (l.from.address.isNotEmpty() && !l.moves) Text(if (r.ends) l.last.address.ifEmpty { l.from.address } else l.from.address, style = T.body, color = C.text)
                 val who = l.people.map { p -> listOf(p.name, if (p.seat.isEmpty()) "" else "seat\u00a0${p.seat}").filter { it.isNotEmpty() }.joinToString(", ") }
                 if (!r.ends) listOf(if (l.booking.isEmpty()) "" else "Booking ${l.booking}", who.joinToString("; ")).filter { it.isNotEmpty() }.forEach { Text(it, style = T.small, color = C.text2) }
-                if (s.entry.mine) Text("You wrote this", style = T.small, color = C.text2)
+                val fromText = t.from(s)
+                if (fromText.isNotEmpty()) Text(fromText, style = T.small, color = C.text2)
+                if (s.entry.mine && !s.entry.said && !s.entry.added) Text("You wrote this", style = T.small, color = C.text2)
             }
-            if (!l.cancelled) Box(Modifier.padding(start = 14.dp)) { StopActions(t, s, if (r.ends) emptyList() else files, acts, r.ends) }
+            Box(Modifier.padding(start = 14.dp)) { StopActions(t, s, if (r.ends || l.cancelled) emptyList() else files, acts, r.ends, l.cancelled) }
         }
     }
 }
@@ -152,15 +169,18 @@ private fun Lands(s: Stop) {
 
 /** The map, the dialler, the tickets and the booking number. All of it works without a connection, as far as the other app does. */
 @Composable
-private fun StopActions(t: FolderTrip, s: Stop, files: List<FolderFile>, acts: TripActs, ends: Boolean = false) {
+private fun StopActions(t: FolderTrip, s: Stop, files: List<FolderFile>, acts: TripActs, ends: Boolean = false, cancelled: Boolean = false) {
     val ctx = LocalContext.current; val l = s.leg; val at = if (ends) l.last else l.from
-    val mails = t.mails(s); val own = files.filter { it.mailId in mails }
-    val place = if (l.moves) (if (l.from.known) at.address.ifEmpty { if (l.type == Leg.FLIGHT && at.code.isNotEmpty()) "${at.name} ${at.code}" else at.name } else "") else listOf(l.name, at.address.ifEmpty { at.name }).filter { it.isNotEmpty() }.distinct().joinToString(", ").takeIf { at.address.isNotEmpty() || at.name.isNotEmpty() }.orEmpty()
-    if (own.isEmpty() && place.isEmpty() && at.phone.isEmpty()) return
+    val mails = t.mails(s); val own = if (cancelled) emptyList() else files.filter { it.mailId in mails }
+    val place = if (cancelled) "" else if (l.moves) (if (l.from.known) at.address.ifEmpty { if (l.type == Leg.FLIGHT && at.code.isNotEmpty()) "${at.name} ${at.code}" else at.name } else "") else listOf(l.name, at.address.ifEmpty { at.name }).filter { it.isNotEmpty() }.distinct().joinToString(", ").takeIf { at.address.isNotEmpty() || at.name.isNotEmpty() }.orEmpty()
+    val hasSourceAction = !s.entry.added && (!s.entry.said || (acts.openChat != null && s.entry.sourceId > 0L))
+    if (own.isEmpty() && place.isEmpty() && at.phone.isEmpty() && !hasSourceAction) return
     // The words of a text button stand 8 dp inside of it, and here they line up with the rest.
     FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         own.take(3).forEach { f -> FileAction(f, named = own.count { it.mime == f.mime } > 1, acts.file) }
         if (place.isNotEmpty()) TextAction("Map", C.text, "Map of $place") { if (!ShareFiles.start(ctx, android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(MapLinks.geo(place))), false)) copyText(ctx, place) }
-        if (at.phone.isNotEmpty()) TextAction("Call", C.text, "Call ${at.phone}") { dial(ctx, at.phone) }
+        if (!cancelled && at.phone.isNotEmpty()) TextAction("Call", C.text, "Call ${at.phone}") { dial(ctx, at.phone) }
+        if (s.entry.said && acts.openChat != null && s.entry.sourceId > 0L) TextAction("Open the chat", C.text, "Open the chat") { acts.openChat.invoke(s.entry.sourceId) }
+        else if (!s.entry.said && !s.entry.added && s.entry.source == FolderEntry.MAIL) TextAction(if (t.paper(s)) "Open the paper" else "Open the mail", C.text, "Open source") { acts.show(s.entry) }
     }
 }

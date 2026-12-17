@@ -24,6 +24,14 @@ object Csv {
         return rows.map { r -> List(width) { r.getOrElse(it) { "" } } }
     }
 
+    /** Writes [rows] as RFC 4180 CSV with standard commas and doubled-quote escaping. */
+    fun format(rows: List<List<String>>): String = rows.joinToString("\r\n") { row ->
+        row.joinToString(",") { cell ->
+            if (cell.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"" + cell.replace("\"", "\"\"") + "\""
+            else cell
+        }
+    }
+
     /** The sign that stands most often in the first line outside of quotes. */
     private fun separator(text: String): Char {
         var quoted = false; val n = mutableMapOf(',' to 0, ';' to 0, '\t' to 0)

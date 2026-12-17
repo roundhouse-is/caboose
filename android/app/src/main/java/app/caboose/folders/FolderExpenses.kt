@@ -1,0 +1,288 @@
+package app.caboose.folders
+
+import android.content.Context
+import app.caboose.documents.Csv
+import app.caboose.mail.MailText
+import app.caboose.scan.Amounts
+import app.caboose.share.ChatPdf
+import app.caboose.share.Paper
+import app.caboose.share.PdfSheet
+import app.caboose.share.Piece
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/**
+ * Trip expenses: photo two-reading verification, mail receipt window, mail+photo deduplication,
+ * per-currency and per-day summaries, CSV export, and claim PDF generation.
+ */
+object FolderExpenses {
+    data class PhotoCheck(val agreed: Boolean, val serverValue: String, val otherAmount: String)
+    data class ExpenseItem(
+        val id: Long,
+        val entry: FolderEntry,
+        val amount: BigDecimal,
+        val currency: String,
+        val day: LocalDate,
+        val merchant: String,
+        val paidWith: String,
+        val otherAmount: String,
+        val needsCompare: Boolean,
+        val sourceLabel: String,
+        val isPaper: Boolean,
+        val isMail: Boolean,
+        val mailId: Long,
+        val fileId: Long,
+        val duplicateNote: String = "",
+    ) {
+        val counted: Boolean get() = !needsCompare
+        val shown: String get() = shownAmount(amount, currency)
+    }
+
+    data class CurrencyTotal(val currency: String, val total: BigDecimal) {
+        val shown: String get() = shownAmount(total, currency)
+    }
+
+    data class DayExpenses(val day: LocalDate, val items: List<ExpenseItem>, val totals: List<CurrencyTotal>)
+
+    private val json = Json { ignoreUnknownKeys = true }
+    private val totalLabel = Regex("\\b(total|summe|gesamt|betrag|zu\\s+zahlen|amount\\s+due|total\\s+due|paid|balance\\s+due)\\b", RegexOption.IGNORE_CASE)
+    private val receiptQuery = listOf("receipt", "invoice", "uber", "bolt", "taxi", "restaurant", "hotel", "rechnung", "quittung")
+    private val receiptWord = Regex("\\b(receipt|invoice|uber|bolt|taxi|restaurant|hotel|rechnung|quittung|beleg|payment|paid|order confirmation)\\b", RegexOption.IGNORE_CASE)
+    private val dayFmt = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
+
+    fun parseInfo(e: FolderEntry): ExpenseInfo =
+        if (e.plan.isBlank() || !e.plan.trimStart().startsWith('{')) ExpenseInfo()
+        else runCatching { json.decodeFromString(ExpenseInfo.serializer(), e.plan) }.getOrDefault(ExpenseInfo())
+
+    fun encodeInfo(info: ExpenseInfo): String =
+        if (info == ExpenseInfo()) "" else json.encodeToString(ExpenseInfo.serializer(), info)
+
+    fun currency(value: String): String {
+        val upper = value.trim().uppercase()
+        Regex("\\b([A-Z]{3})\\b").find(upper)?.groupValues?.get(1)?.let { return it }
+        return when {
+            "€" in value || "EUR" in upper -> "EUR"
+            "£" in value || "GBP" in upper -> "GBP"
+            "CHF" in upper || "FR." in upper -> "CHF"
+            "$" in value || "USD" in upper -> "USD"
+            else -> "EUR"
+        }
+    }
+
+    fun shownAmount(amount: BigDecimal, currency: String): String =
+        "${amount.setScale(2, RoundingMode.HALF_UP).toPlainString()} $currency"
+
+    /**
+     * Checks a server-read amount [serverValue] against the phone's own reading of [ocrText].
+     * When the phone finds a total and both agree on the amount (and currency if both specify one), returns agreed = true.
+     * Otherwise agreed = false with [PhotoCheck.otherAmount] set to what the phone read (if any).
+     */
+    fun verifyPhotoAmount(serverValue: String, ocrText: String): PhotoCheck {
+        val serverAmount = FolderCheck.amount(serverValue) ?: return PhotoCheck(false, serverValue, "")
+        val serverCur = currency(serverValue)
+        val lines = ocrText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val lineAmounts = lines.map { Amounts.of(it) }
+        val totalCandidates = ArrayList<app.caboose.scan.Money>()
+        for (i in lines.indices) {
+            if (!totalLabel.containsMatchIn(lines[i])) continue
+            val m = lineAmounts[i].lastOrNull()
+                ?: lineAmounts.getOrNull(i + 1)?.singleOrNull()?.takeIf { lines[i + 1].count(Char::isLetter) <= 6 }
+            if (m != null) totalCandidates += m
+        }
+        val picked = totalCandidates.lastOrNull() ?: lineAmounts.flatten().maxByOrNull { it.value }
+        if (picked == null) return PhotoCheck(false, serverValue, "")
+        val sameAmount = picked.value.compareTo(serverAmount) == 0
+        val sameCurrency = picked.currency == null || picked.currency.equals(serverCur, ignoreCase = true)
+        if (sameAmount && sameCurrency) return PhotoCheck(true, serverValue, "")
+        val other = "${picked.value.setScale(2, RoundingMode.HALF_UP).toPlainString()} ${picked.currency ?: serverCur}"
+        return PhotoCheck(false, serverValue, other)
+    }
+
+    private fun normMerchant(s: String): String = s.lowercase().filter { it.isLetterOrDigit() }
+
+    /**
+     * Extracts live paid expenses from [state], deduplicating when a mail receipt and a photo receipt share
+     * day + merchant + amount. Items marked Compare are excluded from totals until resolved.
+     */
+    fun items(state: FolderState, zone: ZoneId): List<ExpenseItem> {
+        val raw = state.timeline.filter { it.kind == "money" && (it.label == "paid" || it.said || it.added) }
+            .mapNotNull { e ->
+                if (e.label.isNotEmpty() && e.label != "paid") return@mapNotNull null
+                val amt = FolderCheck.amount(e.value) ?: return@mapNotNull null
+                val cur = currency(e.value)
+                val info = parseInfo(e)
+                val day = FolderCheck.date(info.day) ?: Instant.ofEpochMilli(e.at).atZone(zone).toLocalDate()
+                val m = state.mail(e)
+                val merchant = info.merchant.ifBlank {
+                    m?.takeIf { !it.isPaper && !it.own }?.let { it.senderName.ifBlank { it.sender } }
+                        ?: e.words
+                }.trim()
+                val isPaper = m?.isPaper == true
+                val isMail = m != null && !m.isPaper
+                val srcLabel = when {
+                    e.added -> "Added by hand"
+                    e.said -> "You said this"
+                    isPaper -> m!!.subject.ifBlank { "Photo receipt" }
+                    m != null -> m.senderName.ifBlank { m.subject.ifBlank { "Mail" } }
+                    else -> "Added by hand"
+                }
+                ExpenseItem(
+                    id = e.id,
+                    entry = e,
+                    amount = amt,
+                    currency = cur,
+                    day = day,
+                    merchant = merchant,
+                    paidWith = info.paidWith,
+                    otherAmount = info.otherAmount,
+                    needsCompare = e.doubt == FolderEntry.COMPARE && !e.sure,
+                    sourceLabel = srcLabel,
+                    isPaper = isPaper,
+                    isMail = isMail,
+                    mailId = m?.id ?: 0L,
+                    fileId = m?.file ?: 0L,
+                )
+            }.sortedWith(compareBy({ it.day }, { it.id }))
+
+        val out = ArrayList<ExpenseItem>(raw.size)
+        for (item in raw) {
+            val mNorm = normMerchant(item.merchant)
+            val dupIndex = out.indexOfFirst { existing ->
+                existing.day == item.day &&
+                    existing.currency == item.currency &&
+                    existing.amount.compareTo(item.amount) == 0 &&
+                    (existing.isMail && item.isPaper || existing.isPaper && item.isMail) &&
+                    mNorm.isNotEmpty() && normMerchant(existing.merchant).let { en -> en.isNotEmpty() && (en == mNorm || en in mNorm || mNorm in en) }
+            }
+            if (dupIndex < 0) {
+                out += item
+            } else {
+                val prev = out[dupIndex]
+                // Prefer mail-sourced (or agreed) row as primary, note the matched paper/mail.
+                val preferNew = (!prev.isMail && item.isMail) || (prev.needsCompare && !item.needsCompare)
+                val kept = if (preferNew) item else prev
+                val extra = if (preferNew) prev else item
+                val note = if (extra.isPaper) "Also matched photo: ${extra.sourceLabel}" else "Also matched mail: ${extra.sourceLabel}"
+                out[dupIndex] = kept.copy(
+                    duplicateNote = note,
+                    fileId = if (kept.fileId != 0L) kept.fileId else extra.fileId,
+                )
+            }
+        }
+        return out
+    }
+
+    fun totals(items: List<ExpenseItem>): List<CurrencyTotal> {
+        val map = LinkedHashMap<String, BigDecimal>()
+        for (it in items) {
+            if (!it.counted) continue
+            map[it.currency] = (map[it.currency] ?: BigDecimal.ZERO) + it.amount
+        }
+        return map.entries.map { CurrencyTotal(it.key, it.value) }
+    }
+
+    fun byDay(items: List<ExpenseItem>): List<DayExpenses> =
+        items.groupBy { it.day }.toSortedMap().entries.map { (day, list) ->
+            DayExpenses(day, list, totals(list))
+        }
+
+    /**
+     * When [trip] is running or ended within the past 7 days at [today], returns the date window
+     * `firstDay..lastDay.plusDays(1)` for searching mail receipts; null otherwise.
+     */
+    fun receiptWindow(trip: FolderTrip?, today: LocalDate): Pair<LocalDate, LocalDate>? {
+        val t = trip ?: return null
+        val first = t.days.minOfOrNull { it.day } ?: return null
+        val last = t.days.maxOfOrNull { it.day } ?: return null
+        if (today.isBefore(first) || today.isAfter(last.plusDays(7))) return null
+        return first to last.plusDays(1)
+    }
+
+    fun isReceiptCandidate(subject: String, sender: String, text: String): Boolean {
+        val hay = "$subject\n$sender\n${text.take(600)}"
+        return receiptWord.containsMatchIn(hay)
+    }
+
+    fun queryTerms(): List<String> = receiptQuery
+
+    fun csv(items: List<ExpenseItem>): String {
+        val header = listOf("Day", "Merchant", "Amount", "Currency", "Paid with", "Source", "Status")
+        val rows = items.map { it ->
+            listOf(
+                it.day.toString(),
+                it.merchant,
+                it.amount.setScale(2, RoundingMode.HALF_UP).toPlainString(),
+                it.currency,
+                it.paidWith,
+                it.sourceLabel,
+                if (it.needsCompare) "Compare (${it.otherAmount.ifEmpty { "check amount" }})" else "Counted",
+            )
+        }
+        return Csv.format(listOf(header) + rows)
+    }
+
+    /** Writes an expense claim PDF (summary by currency, per-day list, and attached receipts). */
+    fun writeClaimPdf(
+        ctx: Context,
+        folderName: String,
+        items: List<ExpenseItem>,
+        files: List<FolderFile>,
+        out: File,
+        today: LocalDate = LocalDate.now(),
+        alive: () -> Unit = {},
+    ): String {
+        val receiptFiles = ArrayList<Pair<Int, FolderMail>>()
+        val fileById = files.associateBy { it.id }
+        val rowNumbers = HashMap<Long, String>()
+        var n = 0
+        for (item in items) {
+            val f = fileById[item.fileId]
+            if (item.fileId != 0L && f != null && f.mime != FolderFile.PASS) {
+                n += 1
+                rowNumbers[item.id] = "#$n"
+                receiptFiles += n to FolderMail(
+                    folderId = item.entry.folderId, account = "", box = FolderPapers.BOX, uid = 0,
+                    sender = "", subject = item.merchant.ifBlank { "Receipt #$n" }, at = item.entry.at,
+                    text = "", paper = FolderMail.SHARED, file = f.id,
+                )
+            }
+        }
+        val totalsList = totals(items)
+        val byDayList = byDay(items)
+        val pieces = buildList {
+            add(Piece.Head("$folderName - Expense claim", 1))
+            add(Piece.Words("Prepared with Caboose on ${today.format(dayFmt)}.", quiet = true))
+            if (totalsList.isNotEmpty()) {
+                add(Piece.Head("Totals by currency", 2))
+                add(Piece.Table(listOf("Currency", "Total"), totalsList.map { listOf(it.currency, it.shown) }))
+            }
+            val uncounted = items.count { it.needsCompare }
+            if (uncounted > 0) {
+                add(Piece.Words("$uncounted item(s) still marked Compare were not included in totals.", quiet = true))
+            }
+            if (byDayList.isNotEmpty()) {
+                add(Piece.Head("Expenses", 2))
+                val tableRows = byDayList.flatMap { d ->
+                    d.items.map { it ->
+                        listOf(
+                            d.day.toString(),
+                            MailText.header(it.merchant.ifBlank { "Expense" }),
+                            it.shown,
+                            it.paidWith,
+                            rowNumbers[it.id] ?: MailText.header(it.sourceLabel),
+                        )
+                    }
+                }
+                add(Piece.Table(listOf("Day", "Merchant", "Amount", "Paid with", "Receipt"), tableRows))
+            }
+        }
+        return FolderPdf.writeSheets(ctx, "$folderName - Expense claim", pieces, receiptFiles, files, out, alive)
+    }
+}

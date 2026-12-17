@@ -16,6 +16,20 @@ import java.util.Locale
 @Serializable
 data class FolderDraft(val about: String, val facts: Int, val mail: Long, val to: String, val subject: String, val body: String)
 
+/** A candidate receipt mail found in trip dates, offered with one tap and never added silently. */
+@Serializable
+data class ReceiptOffer(
+    val account: String,
+    val box: String,
+    val uid: Long,
+    val messageId: String,
+    val subject: String,
+    val sender: String,
+    val senderName: String,
+    val at: Long,
+    val amount: String = "",
+)
+
 /** What a folder knows about its reminders. Days are as 2027-01-04. It is kept with the folder, so a restore does not say everything once more. */
 @Serializable
 data class FolderTold(
@@ -32,6 +46,10 @@ data class FolderTold(
     val draft: FolderDraft? = null,
     /** The day of a second notice, for a booking that changed shortly before it. */
     val more: String = "",
+    /** Trip-day receipt mails found in the mailbox, offered for one-tap add. */
+    val receipts: List<ReceiptOffer> = emptyList(),
+    /** Message keys dismissed with "Not these", so they are not offered again. */
+    val notReceipts: List<String> = emptyList(),
 ) {
     fun say(keys: Collection<String>, day: LocalDate) = copy(said = (said - keys.toSet() + keys.map { it to (said[it] ?: "$day") }).entries.toList().takeLast(MOST).associate { it.key to it.value })
     fun move(about: String, to: LocalDate) = copy(moved = (moved - about + (about to "$to")).entries.toList().takeLast(MOST).associate { it.key to it.value }, out = emptyList())

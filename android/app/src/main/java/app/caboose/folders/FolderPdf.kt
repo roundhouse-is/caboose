@@ -29,10 +29,22 @@ internal object FolderPdf {
     fun can(p: FolderMail, files: List<FolderFile>) = files.firstOrNull { it.id == p.file }?.let { it.mime != FolderFile.PASS } ?: p.text.isNotBlank()
 
     /** Writes the document to [out] and gives what did not fit, or a blank. */
-    fun write(ctx: Context, name: String, book: FolderBook, files: List<FolderFile>, out: File, alive: () -> Unit): String {
+    fun write(ctx: Context, name: String, book: FolderBook, files: List<FolderFile>, out: File, alive: () -> Unit): String =
+        writeSheets(ctx, name, book.pieces(), book.chosen, files, out, alive)
+
+    /** Writes any list of [pieces] with appended numbered [chosen] paper sheets to [out]. */
+    fun writeSheets(
+        ctx: Context,
+        name: String,
+        pieces: List<app.caboose.share.Piece>,
+        chosen: List<Pair<Int, FolderMail>>,
+        files: List<FolderFile>,
+        out: File,
+        alive: () -> Unit,
+    ): String {
         val dir = File(ctx.cacheDir, "folder-pages-${System.nanoTime()}").apply { mkdirs() }; val sheets = ArrayList<PdfSheet>(); val lost = ArrayList<String>(); val paper = Paper.here()
         try {
-            for ((n, p) in book.chosen) {
+            for ((n, p) in chosen) {
                 val f = files.firstOrNull { it.id == p.file && it.mime != FolderFile.PASS } ?: continue; val from = FolderFiles.file(ctx, f); val title = "$n. ${p.subject}"
                 try {
                     if (f.mime != FolderFile.PDF) {
@@ -53,7 +65,7 @@ internal object FolderPdf {
                     }
                 } catch (e: java.io.IOException) { lost += p.subject } catch (e: SecurityException) { lost += p.subject }
             }
-            out.outputStream().use { ChatPdf(alive, paper).book(name, book.pieces(), sheets, it) }
+            out.outputStream().use { ChatPdf(alive, paper).book(name, pieces, sheets, it) }
         } finally { dir.deleteRecursively() }
         return if (lost.isEmpty()) "" else "Not or only partly in it: ${lost.distinct().joinToString(", ")}. A document has room for $MOST pages of papers."
     }

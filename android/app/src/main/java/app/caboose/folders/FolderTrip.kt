@@ -71,6 +71,8 @@ class FolderTrip private constructor(private val state: FolderState, val stops: 
                 Moment(s, if (l.type == Leg.CAR) "Pick up the rental car$stop" else "Check in at ${l.name.ifEmpty { "your hotel" }}" + (s.time?.let { " from $it" } ?: ""), s.day, start, end(s.day, from)),
                 s.endDay?.let { d -> val t = s.endTime; Moment(s, (if (l.type == Leg.CAR) "Return the rental car" else "Check out of ${l.name.ifEmpty { "your hotel" }}") + (t?.let { " by $it" } ?: ""), d, lands(s)!!, if (t == null) end(d, l.last.zone) else lands(s)!!) },
             )
+            // Untimed other events stay on their day without appearing in Next.
+            s.time == null -> emptyList()
             else -> listOf(Moment(s, l.title(s.entry.words) + stop, s.day, start, if (s.time == null) end(s.day, from) else start))
         }
     }
@@ -109,10 +111,13 @@ class FolderTrip private constructor(private val state: FolderState, val stops: 
 
     /** Whose word it is, and that nobody looks at the board of the airport. */
     fun from(s: Stop): String {
-        if (s.entry.mine) return "You wrote this." + if (s.leg.moves) " Check the board." else ""
+        val board = if (s.leg.moves) " Check the board." else ""
+        if (s.entry.added) return "You added this." + board
+        if (s.entry.said) return "You said this in a chat on ${short(state.day(s.entry.at))}." + board
+        if (s.entry.mine) return "You wrote this." + board
         val m = state.mail(s.entry) ?: return ""
-        if (m.isPaper) return "From the paper \"${m.subject}\"." + if (s.leg.moves) " Check the board." else ""
-        return "From ${if (m.own) "your own" else m.senderName.ifBlank { Mime.domain(m.sender) } + "'s"} mail of ${short(state.day(m.at))}." + if (s.leg.moves) " Check the board." else ""
+        if (m.isPaper) return "From the paper \"${m.subject}\"." + board
+        return "From ${if (m.own) "your own" else m.senderName.ifBlank { Mime.domain(m.sender) } + "'s"} mail of ${short(state.day(m.at))}." + board
     }
 
     fun paper(s: Stop) = state.mail(s.entry)?.isPaper == true
@@ -139,7 +144,9 @@ class FolderTrip private constructor(private val state: FolderState, val stops: 
                 val steps = state.chain(e).runningFold(null as Pair<String, Leg>?) { old, n -> val l = Leg.of(n) ?: return@runningFold old; if (old == null) n.value to l else FolderState.held(old.first, n.value).let { it to old.second.with(l, it == old.first) } }.filterNotNull()
                 val (start, leg) = steps.lastOrNull() ?: return@mapNotNull null
                 if (FolderCheck.date(start) == null || !leg.from.known && !leg.to.known && leg.name.isEmpty()) return@mapNotNull null
-                Stop(e, leg, start, steps.lastOrNull { it.first != start && it.first.length > 10 || it.first.take(10) != start.take(10) }?.first.orEmpty(), steps.lastOrNull { it.second.end.isNotEmpty() && it.second.end != leg.end }?.second?.end.orEmpty(), steps.first().first, steps.firstOrNull { it.second.end.isNotEmpty() }?.second?.end.orEmpty())
+                val chainBefore = steps.lastOrNull { it.first != start && (it.first.length > 10 || it.first.take(10) != start.take(10)) }?.first.orEmpty()
+                val before = chainBefore.ifEmpty { if (e.mine && e.was.isNotEmpty() && e.was != start && FolderCheck.date(e.was) != null) e.was else "" }
+                Stop(e, leg, start, before, steps.lastOrNull { it.second.end.isNotEmpty() && it.second.end != leg.end }?.second?.end.orEmpty(), steps.first().first, steps.firstOrNull { it.second.end.isNotEmpty() }?.second?.end.orEmpty())
             }
             if (stops.size < least) return null
             val known = stops.flatMap { listOf(it.leg.from, it.leg.to) }.filter { it.zone.isNotEmpty() && it.name.isNotEmpty() }
