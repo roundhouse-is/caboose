@@ -65,10 +65,29 @@ import WebKit
         #expect(Set(s.paths).isDisjoint(with: ["/photo.png", "/clicked", "/window", "/position"]), "\(s.paths)")
         #expect(try await read(s, search: "Lugano").contains("Lugano leaves") && s.paths.count { $0 == "/rows" } == 1, "it is kept like any other page")
     }
-    /// What one page leaves behind is not there for the next, and nothing is left in the window.
+    /// What one page leaves behind is not there for the next, from the same site or another, and nothing is left in the window. A view of
+    /// WebKit is used again, so this is what keeps them apart.
     @Test func aDrawnPageHasNoPast() async throws {
-        let s = try site("<body><div id=root></div><script>root.textContent = 'Cookies: ' + document.cookie + ' Store: ' + (localStorage.was ?? ''); document.cookie = 'was=here'; localStorage.was = 'here'</script></body>")
-        for _ in 1...2 { #expect(try await read(s).hasSuffix("Cookies: Store:")) }
+        let s = try site("""
+        <body><div id=root></div><script>
+        const had = 'Cookies: ' + document.cookie + ' Store: ' + (localStorage.was ?? '') + ' Session: ' + (sessionStorage.was ?? '') + ' Name: ' + window.name;
+        const show = base => root.textContent = had + ' Base: ' + base + '. ' + 'Words to read, enough that the page counts as loaded. '.repeat(5);
+        document.cookie = 'was=here'; localStorage.was = 'here'; sessionStorage.was = 'here'; window.name = 'here';
+        const open = indexedDB.open('past');
+        open.onupgradeneeded = () => open.result.createObjectStore('was');
+        open.onerror = () => show('failed');
+        open.onsuccess = () => {
+            const store = open.result.transaction('was', 'readwrite').objectStore('was'), get = store.get(1);
+            get.onsuccess = () => { show(get.result ?? ''); store.put('here', 1); };
+        };
+        </script></body>
+        """)
+        let sites = ["http://127.0.0.1", "http://localhost"].map { s.url.replacingOccurrences(of: "http://127.0.0.1", with: $0) }
+        for n in 0..<5 {
+            let said = try await WebPages.read("\(sites[n % 2])/page", search: "", parts: "", room: 6_000)
+            #expect(said.contains("Cookies: Store: Session: Name: Base: ."), "page \(n + 1): \(said.suffix(400))")
+        }
+        withExtendedLifetime(s) {}
         #expect(!UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.contains { $0.subviews.contains { $0 is WKWebView } })
     }
     /// A script that never lets go holds the process of the page, and WebKit answers nothing. The reading ends with a fault in time.
