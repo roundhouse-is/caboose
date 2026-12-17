@@ -631,7 +631,7 @@ final class FolderUITests: ScreenTest {
             r.beginPage()
             (text as NSString).draw(in: CGRect(x: 60, y: 60, width: 475, height: 700), withAttributes: [.font: UIFont.systemFont(ofSize: 15)])
         }
-        return (.init(name: "offer.pdf", type: "application/pdf", data: pdf), Case(c.merging(["subject": "Attachment offer.pdf", "date": last["date"] ?? ""]) { _, b in b }))
+        return (.init(name: "offer.pdf", type: "application/pdf", data: pdf), Case(c.merging(["subject": "offer.pdf", "date": last["date"] ?? ""]) { _, b in b }))
     }
     /// A photo of a page, for the camera.
     private func photo(_ lines: [String]) throws -> String {
@@ -658,11 +658,11 @@ final class FolderUITests: ScreenTest {
         try start(files: [file], more: [read])
         find("Keep this folder").tap()
         seen("The screen is late.")
-        let asked = expectation(for: NSPredicate { _, _ in self.server.chats.contains { $0.body.contains("Attachment offer.pdf") } }, evaluatedWith: nil)
+        let asked = expectation(for: NSPredicate { _, _ in self.server.chats.contains { $0.body.contains("subject: offer.pdf") && $0.body.contains("Offer 2027-118") } }, evaluatedWith: nil)
         wait(for: [asked], timeout: patience * 3)
         reach("offer.pdf")
         shot("papers\(end)")
-        XCTAssert(server.chats.contains { $0.body.contains("Attachment offer.pdf") && $0.body.contains("Offer 2027-118") }, "the server reads the words of the paper")
+        XCTAssert(server.chats.contains { $0.body.contains(#"file=\"attached\""#) && $0.body.contains("subject: offer.pdf") && $0.body.contains("Offer 2027-118") }, "the server reads the words of the paper")
         XCTAssertFalse(server.chats.contains { $0.body.contains("JVBERi") }, "and never the file")
         find("More for the paper offer.pdf").tap(); tap("What it says")
         seen("Offer 2027-118")
