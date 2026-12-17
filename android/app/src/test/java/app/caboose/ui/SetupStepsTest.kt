@@ -21,6 +21,11 @@ class SetupStepsTest {
         val s = with(home).copy(restored = true).goOn()
         assertTrue(s.onboarded); assertFalse(s.restored)
     }
+    @Test fun welcomeOffersTheRestoreBeforeAnyServerQuestion() {
+        // The welcome page goes to restore first; from there the backup asks for a server only when it has none.
+        val s = Settings(restored = true).goOn()
+        assertFalse(s.onboarded); assertEquals("choose", firstStep(s))
+    }
     @Test fun aRestoreWithoutAServerAsksForOne() {
         val s = Settings(restored = true).goOn()
         assertFalse(s.onboarded); assertEquals("choose", firstStep(s))

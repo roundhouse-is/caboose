@@ -206,6 +206,9 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
                     Text("Your assistant, on your phone. Chats and memory stay here. You choose who does the thinking.", style = T.body.copy(fontSize = 19.sp, lineHeight = 26.sp), color = C.text2)
                 }
                 PrimaryButton("Get started", Modifier.fillMaxWidth()) { step = "choose" }
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TextAction("I used Caboose before", C.text) { step = "restore" }
+                }
             }
             step == "choose" -> SetupPage("Do you have an AI server?", if (top) null else ::back) {
                 Text(if (s.restored) "Your chats are back. Now Caboose needs a server, which runs the models that answer you." else "It runs the models that answer you. You can add more ways later.", style = T.body, color = C.text2)
