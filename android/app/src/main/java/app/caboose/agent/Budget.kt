@@ -90,6 +90,7 @@ data class SubBudget(val rounds: Int, val tokens: Int, val answerChars: Int, val
 data class ResearchBudget(
     val maxQueries: Int = 6,
     val perQuery: Int = 2,
+    val avenuesPerLine: Int = 3,
     val maxSources: Int = 8,
     val concurrency: Int = 3,
     val timeMs: Long = 5 * 60_000L,

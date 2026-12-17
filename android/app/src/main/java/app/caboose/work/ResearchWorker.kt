@@ -10,9 +10,11 @@ import androidx.core.app.NotificationCompat
 import androidx.work.*
 import app.caboose.R
 import app.caboose.agent.Catalog
+import app.caboose.agent.PlanLine
 import app.caboose.agent.ResearchRun
 import app.caboose.agent.Research
 import app.caboose.agent.ResearchJob
+import app.caboose.agent.ResearchPrep
 import app.caboose.data.AppDb
 import app.caboose.data.Message
 import app.caboose.data.Prefs
@@ -59,13 +61,43 @@ class ResearchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p
             unreachable()?.let { return it }
             job = job.copy(status = ResearchRun.WORKING, stage = "Starting", startedAt = start); write(m, job); running(app, note, job, id, conv)
             Catalog.load(Prefs.get(app).value)
-            val report = Research.run(app, conv, ResearchJob.asked(job), inputData.getString(MODEL).orEmpty(), job.subs.ifEmpty { null }) { line ->
-                job = job.copy(status = ResearchJob.statusOf(line), stage = line)
+            val plannedLines = job.lines.takeIf { it.isNotEmpty() }?.map { PlanLine(it.question, it.avenues) }
+                ?: job.subs.takeIf { it.isNotEmpty() }?.map { PlanLine(it, ResearchPrep.defaultAvenues(it)) }
+            val report = Research.run(
+                ctx = app,
+                convId = conv,
+                question = ResearchJob.asked(job),
+                model = inputData.getString(MODEL).orEmpty(),
+                depth = job.parsedDepth,
+                lines = plannedLines,
+                planFallback = job.planFallback,
+            ) { p ->
+                job = job.copy(
+                    status = ResearchJob.statusOf(p.stage),
+                    stage = p.stage,
+                    lines = if (p.lines.isNotEmpty()) p.lines else job.lines,
+                    checkedClaims = p.checkedClaims,
+                    disagreements = p.disagreements,
+                )
                 write(m, job); running(app, note, job, id, conv)
             }
             // Nothing could be read because the connection went: that is not an answer about the sources.
-            if (report.sources.isEmpty()) unreachable()?.let { return it }
-            job = ResearchJob.ended(job, report.sources.size, report.partial, System.currentTimeMillis(), report.refused)
+            if (report.sources.isEmpty() && report.checkedClaims == 0) unreachable()?.let { return it }
+            job = ResearchJob.ended(
+                j = job.copy(
+                    lines = report.lines.ifEmpty { job.lines },
+                    checkedClaims = report.checkedClaims,
+                    disagreements = report.disagreements,
+                    deepModel = report.deepModel,
+                ),
+                sources = report.sources.size,
+                partial = report.partial,
+                now = System.currentTimeMillis(),
+                refused = report.refused,
+                light = report.light.isLight,
+                lightReasons = report.light.reasons,
+                docId = report.docId,
+            )
             return if (job.status == ResearchRun.DONE) end(ResearchJob.doneTitle(job), ResearchJob.doneText(job)) else end("No report", job.reason)
         } catch (e: CancellationException) {
             withContext(NonCancellable) {

@@ -44,6 +44,7 @@ import app.caboose.net.ModelSignIn
 import app.caboose.net.Service as ModelService
 import app.caboose.net.ServiceBuild
 import app.caboose.ui.*
+import app.caboose.agent.ResearchSeed
 import app.caboose.surfaces.Handoff
 import app.caboose.surfaces.IconMenu
 import app.caboose.surfaces.Links
@@ -133,6 +134,7 @@ class MainActivity : ComponentActivity() {
         // Before the first page is chosen: whoever closed the app after a restore is not asked to set it up again.
         Prefs.get(this).update { it.goOn() }
         // Debug builds only: preload a gateway from adb so a test device skips typing.
+        var researchSeed: String? = null
         if (BuildConfig.DEBUG) intent?.let { i ->
             app.caboose.drive.DriveBuild.read(this, i)
             ServiceBuild.read(this, i)
@@ -141,6 +143,8 @@ class MainActivity : ComponentActivity() {
             i.getStringExtra("rh_drop")?.let { app.caboose.ui.DebugDrop.modalities = it.split(',').toSet() }
             if (!u.isNullOrBlank() && !k.isNullOrBlank()) Prefs.get(this).update { it.at(u, k).copy(onboarded = true) }
             ActionsBuild.read(this, i)
+            researchSeed = i.getStringExtra("rh_research_seed")?.takeIf { it.isNotBlank() }
+            if (researchSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
         }
         // Debug builds only: compact the newest chat as if it were on an 8k model, to exercise the summary path.
         if (BuildConfig.DEBUG && intent?.getBooleanExtra("rh_compact", false) == true) {
@@ -241,8 +245,9 @@ class MainActivity : ComponentActivity() {
                         onPalette = { palette.value = true }, onNewChat = newChat, onOpen = { id -> chat.open(id); goChat() }, onTrack = if (remember { chat.tracks() }) ({ id -> chat.open(id); goChat(); chat.keepTrack() }) else null, onDelete = { chat.deleteChat(it) })
                     // The bar carries the gesture inset on a phone. Beside a rail or sidebar nothing does, so the screens get it here.
                     Column(Modifier.weight(1f).fillMaxHeight().semantics { isTraversalGroup = true }.then(if (route != "live" && win.nav != NavKind.Bar) Modifier.navigationBarsPadding() else Modifier)) {
+                    if (researchSeed != null) LaunchedEffect(researchSeed) { ResearchSeed.apply(this@MainActivity, researchSeed!!, chat) }
                     NavHost(nav, startDestination = "chat", modifier = Modifier.weight(1f)) {
-                        composable("chat") { ThreadWithPanel(win, chat, panel, page, canAsk) { ChatScreen(chat, app, onSkills = { nav.navigate("skills") }, onSettings = { goSettings("") }, onModels = { goSettings("Models") }, onPage = { nav.navigate("server/$it") { launchSingleTop = true } }, onTalk = talk, onLibrary = if (win.nav != NavKind.Bar) null else ({ goDest(Dest.Library) }), actions = actions, onYourTurn = { goDest(Dest.Timetable) }) } }
+                        composable("chat") { ThreadWithPanel(win, chat, panel, page, canAsk, onModels = { goSettings("Models") }) { ChatScreen(chat, app, onSkills = { nav.navigate("skills") }, onSettings = { goSettings("") }, onModels = { goSettings("Models") }, onPage = { nav.navigate("server/$it") { launchSingleTop = true } }, onTalk = talk, onLibrary = if (win.nav != NavKind.Bar) null else ({ goDest(Dest.Library) }), actions = actions, onYourTurn = { goDest(Dest.Timetable) }) } }
                         composable("library", deepLinks = listOf(navDeepLink { uriPattern = "app://library" })) {
                             // Split: the list picks a chat and the thread shows beside it, so opening needs no navigation.
                             val shown = remember { mutableStateOf<LibraryOpen?>(null) }; val image = shown.value
@@ -287,7 +292,7 @@ class MainActivity : ComponentActivity() {
                     if (chrome && win.nav == NavKind.Bar && !imeUp) NavBar(route, live = caps.live, timetableCount = actions.count, timetableOverdue = actions.overdueCount) { d -> goDest(d) }
                     }
                     }
-                    over?.let { p -> Box(Modifier.fillMaxSize().pointerInput(Unit) {}) { Constrained(win) { DocumentReader(chat, p, beside = false, canAsk) { if (route != "chat") goChat() } } } }
+                    over?.let { p -> Box(Modifier.fillMaxSize().pointerInput(Unit) {}) { Constrained(win) { DocumentReader(chat, p, beside = false, canAsk, onChat = { if (route != "chat") goChat() }, onModels = { goSettings("Models") }) } } }
                     // Over every screen, since a document or a file can start a folder from wherever it is open.
                     NewFolderHost()
                 }

@@ -80,7 +80,7 @@ class ResponsesTest {
         val l = ChatGpt.list(m.getValue("body").toString())!!
         assertEquals(m.getValue("shown").jsonArray.map { it.jsonArray.map { x -> x.jsonPrimitive.content } }, l.forJob(ModelJob.Chat).map { listOf(it.id, l.title(it.id)) })
         assertEquals(ListState.Full, l.state); assertTrue(l.models.all { it.tools == true && it.vision == null })
-        ModelJob.entries.filter { it != ModelJob.Chat && it != ModelJob.Second }.forEach { assertTrue(it.name, l.forJob(it).isEmpty()) }
+        ModelJob.entries.filter { it != ModelJob.Chat && it != ModelJob.Second && it != ModelJob.Research }.forEach { assertTrue(it.name, l.forJob(it).isEmpty()) }
         assertNull(ChatGpt.list("""{"data":[]}""")); assertNull(ChatGpt.list("<html>"))
     }
 }

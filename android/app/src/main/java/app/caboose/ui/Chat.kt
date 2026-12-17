@@ -35,6 +35,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import app.caboose.agent.Jobs
+import app.caboose.agent.ResearchDepth
 import app.caboose.agent.Modes
 import app.caboose.data.AppDb
 import app.caboose.agent.AnswerTag
@@ -730,10 +731,31 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                         m.kind == DocCard.KIND -> DocumentRow(m, DocCard.of(m)?.doc.let { id -> papers == null || papers!!.any { it.id == id } }, vm.papers::open)
                         papers?.let { Reports.of(m, it) } != null -> papers?.let { Reports.of(m, it) }?.let { d -> ReportRow(d, vm.papers::open) }
                         m.kind == "ui" -> UiCardView(m, picks[m.id], enabled = !busy, files = vm::sharing) { vm.pickCard(m, it) }
-                        m.kind == ResearchJob.KIND -> ResearchCard(m, onAnswer = { vm.answerResearch(m, it) }, onEdit = { vm.editResearch(m, it) }, onStart = {
-                            if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            vm.startResearch(m)
-                        }, onCancel = { vm.cancelResearch(m) })
+                        m.kind == ResearchJob.KIND -> {
+                            val rRun = remember(m.content) { ResearchJob.decode(m.content) }
+                            val rUse = remember(s) { Jobs.research(s) }
+                            val rHist = remember(s, rRun?.depth, rUse) {
+                                rRun?.let { s.researchMinutes[ResearchDepth.historyKey(it.parsedDepth, rUse.server, rUse.model)].orEmpty() }.orEmpty()
+                            }
+                            val canPickResearch = remember(s, lists) { ServerLogic.shown(s, ModelJob.Research, lists) }
+                            ResearchCard(
+                                m = m,
+                                onAnswer = { vm.answerResearch(m, it) },
+                                onEdit = { vm.editResearch(m, it) },
+                                onStart = {
+                                    if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    vm.startResearch(m)
+                                },
+                                onCancel = { vm.cancelResearch(m) },
+                                historyMinutes = rHist,
+                                canPickResearchModel = canPickResearch,
+                                onDepth = { vm.setResearchDepth(m, it) },
+                                onStopLine = { vm.stopResearchLine(it) },
+                                onOpenReport = { vm.papers.open(it) },
+                                onRunDeeper = { q, d -> vm.runResearchDeeper(q, d) },
+                                onChooseModel = onModels,
+                            )
+                        }
                         m.kind == "audio" -> AudioRow(m, m.id in making, m.conversationId.takeIf { !temporary }, vm::sharing) { vm.remakeAudio(m) }
                         m.role == "user" -> UserRow(m, vm) { viewImage = it }
                         else -> AssistantRow(m, last = m.id == lastAssistant && !busy, first = m.id in firsts, vm = vm, app = app, onPage = onPage, speaking = speaking == m.id, canSpeak = caps.tts, canDraw = caps.image, skills = skillsOn, onSkills = onSkills, unsearched = m.id in unsearched,

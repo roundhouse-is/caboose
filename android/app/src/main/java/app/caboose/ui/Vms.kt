@@ -1037,17 +1037,27 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     }
 
     /** Puts the card in the chat and fills it in beside whatever runs. */
-    private suspend fun openPlan(id: String, q: String) {
+    private suspend fun openPlan(id: String, q: String, forcedDepth: ResearchDepth? = null) {
         val now = System.currentTimeMillis()
-        val m = Message(conversationId = id, role = "system", content = ResearchJob.encode(ResearchRun(question = q, status = ResearchRun.PREP, stage = "Checking the question", startedAt = now)), createdAt = now, kind = ResearchJob.KIND)
+        val run = ResearchRun(
+            question = q,
+            status = ResearchRun.PREP,
+            stage = "Checking the question",
+            startedAt = now,
+            depth = forcedDepth?.key ?: ResearchDepth.Normal.key,
+            depthChosen = forcedDepth != null,
+        )
+        val m = Message(conversationId = id, role = "system", content = ResearchJob.encode(run), createdAt = now, kind = ResearchJob.KIND)
         val row = m.copy(id = research.insert(m))
-        viewModelScope.launch(Dispatchers.IO) { prepare(row, askFirst = true) }
+        viewModelScope.launch(Dispatchers.IO) { prepare(row, askFirst = forcedDepth == null) }
     }
 
     /** One short call to see if the question is clear; then the plan. A failed call goes straight to a plan from the question. */
     private suspend fun prepare(m: Message, askFirst: Boolean) {
         val j = ResearchJob.decode(m.content) ?: return
-        val s = prefs.value; val model = s.chatModel
+        val s = prefs.value
+        val used = Jobs.research(s)
+        val model = used.model
         suspend fun save(n: ResearchRun) = research.update(m.copy(content = ResearchJob.encode(n)))
         try {
             if (askFirst) {
@@ -1055,8 +1065,29 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 if (qs.isNotEmpty()) { save(j.copy(status = ResearchRun.CLARIFY, stage = "", questions = qs)); return }
             }
             save(j.copy(status = ResearchRun.PREP, stage = "Drafting the plan", startedAt = System.currentTimeMillis()))
-            val d = ResearchPrep.draft(s, ResearchJob.asked(j), model)
-            save(j.copy(status = ResearchRun.PLAN, stage = "", subs = d.subs, sources = d.sources, expected = d.expected, paidBy = Prefs.get(ctx).value.searchKind.takeIf { it.billed }?.label.orEmpty()))
+            val words = j.question.lowercase().split(Regex("\\W+")).filter { it.length >= 4 }.toSet()
+            val mems = runCatching { dao.memoriesOnce() }.getOrDefault(emptyList())
+            val relevant = mems.filter { mem -> words.any { w -> w in mem.text.lowercase() } }.ifEmpty { mems.take(2) }
+            val memNote = relevant.take(2).joinToString(", ") { it.text.trim().take(60) }.take(120)
+            val d = ResearchPrep.draftDeep(s, ResearchJob.asked(j), memNote)
+            val depth = if (j.depthChosen) j.parsedDepth else ResearchDepth.defaultFor(d.lines.size)
+            val listModel = Catalog.lists.value[used.server.id]?.models?.firstOrNull { it.id == model }
+            val deepModel = listModel?.searches == true
+            val lineStates = d.lines.mapIndexed { i, l -> ResearchLineState("L${i + 1}", l.question, l.avenues) }
+            save(j.copy(
+                status = ResearchRun.PLAN,
+                stage = "",
+                subs = d.lines.map { it.question },
+                lines = lineStates,
+                perspectives = d.perspectives,
+                forYou = d.forYou,
+                expected = d.expected,
+                planFallback = d.fallback,
+                depth = depth.key,
+                deepModel = deepModel,
+                priceNote = depth.priceEstimate(listModel?.price),
+                paidBy = Prefs.get(ctx).value.searchKind.takeIf { it.billed }?.label.orEmpty(),
+            ))
         } catch (e: CancellationException) { throw e
         } catch (e: Exception) { save(j.copy(status = ResearchRun.FAILED, stage = "", reason = e.told("Caboose could not make a plan for this question. Try again, or ask it another way.").take(120))) }
     }
@@ -1070,9 +1101,42 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     /** The user's edit of the plan: the sub-questions that will be searched. */
     fun editResearch(m: Message, subs: List<String>) {
         val j = ResearchJob.decode(m.content)?.takeIf { it.status == ResearchRun.PLAN } ?: return
-        val clean = subs.map { it.trim().take(200) }.filter { it.length >= 3 }.distinct().take(ResearchPlan.MAX)
+        val max = j.parsedDepth.maxLines
+        val clean = subs.map { it.trim().take(200) }.filter { it.length >= 3 }.distinct().take(max)
         if (clean.isEmpty()) return
-        viewModelScope.launch(Dispatchers.IO) { research.update(m.copy(content = ResearchJob.encode(j.copy(subs = clean)))) }
+        val existingByQ = j.lines.associateBy { it.question.lowercase() }
+        val nextLines = clean.mapIndexed { i, q ->
+            existingByQ[q.lowercase()]?.copy(id = "L${i + 1}") ?: ResearchLineState("L${i + 1}", q, ResearchPrep.defaultAvenues(q))
+        }
+        val nextDepth = if (j.depthChosen) j.parsedDepth else ResearchDepth.defaultFor(clean.size)
+        val used = Jobs.research(prefs.value)
+        val listModel = Catalog.lists.value[used.server.id]?.models?.firstOrNull { it.id == used.model }
+        viewModelScope.launch(Dispatchers.IO) {
+            research.update(m.copy(content = ResearchJob.encode(j.copy(subs = clean, lines = nextLines, depth = nextDepth.key, priceNote = nextDepth.priceEstimate(listModel?.price)))))
+        }
+    }
+
+    fun setResearchDepth(m: Message, depth: ResearchDepth) {
+        val j = ResearchJob.decode(m.content)?.takeIf { it.status == ResearchRun.PLAN } ?: return
+        val used = Jobs.research(prefs.value)
+        val listModel = Catalog.lists.value[used.server.id]?.models?.firstOrNull { it.id == used.model }
+        val nextSubs = j.subs.take(depth.maxLines)
+        val nextLines = j.lines.take(depth.maxLines)
+        viewModelScope.launch(Dispatchers.IO) {
+            research.update(m.copy(content = ResearchJob.encode(j.copy(depth = depth.key, depthChosen = true, subs = nextSubs, lines = nextLines, priceNote = depth.priceEstimate(listModel?.price)))))
+        }
+    }
+
+    fun stopResearchLine(stopKey: String) {
+        ResearchLines.stop(stopKey)
+    }
+
+    fun runResearchDeeper(question: String, depth: ResearchDepth) {
+        val id = conv.value?.id ?: return
+        if (temp != null) return
+        viewModelScope.launch(Dispatchers.IO) {
+            openPlan(id, question, forcedDepth = depth)
+        }
     }
 
     /** Start is the approval. It works only from an approved plan, or reruns a stopped or failed one. */
@@ -1082,8 +1146,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         if (j.active || j.status == ResearchRun.PREP || j.status == ResearchRun.CLARIFY) return
         viewModelScope.launch(Dispatchers.IO) {
             if (j.subs.isEmpty()) { prepare(m.copy(content = ResearchJob.encode(j.copy(status = ResearchRun.PREP, startedAt = System.currentTimeMillis()))), askFirst = false); return@launch }
-            research.update(m.copy(content = ResearchJob.encode(j.copy(status = ResearchRun.QUEUED, stage = "Waiting to start", startedAt = System.currentTimeMillis(), endedAt = 0, reason = ""))))
-            ResearchWorker.enqueue(ctx, m.conversationId, m.id, prefs.value.chatModel)
+            research.update(m.copy(content = ResearchJob.encode(j.copy(status = ResearchRun.QUEUED, stage = "Waiting to start", startedAt = System.currentTimeMillis(), endedAt = 0, reason = "", checkedClaims = 0, disagreements = 0, light = false, lightReasons = emptyList()))))
+            ResearchWorker.enqueue(ctx, m.conversationId, m.id, "")
         }
     }
 

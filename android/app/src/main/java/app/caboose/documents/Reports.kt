@@ -3,6 +3,7 @@ package app.caboose.documents
 import android.content.Context
 import androidx.room.withTransaction
 import app.caboose.agent.ResearchJob
+import app.caboose.agent.ResearchReport
 import app.caboose.agent.ResearchRun
 import app.caboose.agent.shorten
 import app.caboose.data.AppDb
@@ -20,14 +21,27 @@ object Reports {
     private const val NEAR_MS = 60_000L
 
     suspend fun store(dao: DocumentDao, chat: String, text: String, now: Long): DocCard {
-        val name = DocCall.titleOf(text) ?: "Report"; val about = DocCall.about(MARK.replace(text, ""))
+        val name = ResearchReport.titleOf(text) ?: DocCall.titleOf(text) ?: "Report"
+        val rawAbout = if ("\nRESEARCH · " in text) lead(text) else MARK.replace(text, "")
+        val about = DocCall.about(rawAbout).ifBlank { shorten(lead(text), 90) }
         val id = dao.insert(Document(conversationId = chat, name = name, about = about, kind = DocKind.MARKDOWN, createdAt = now, updatedAt = now))
         dao.insert(DocVersion(documentId = id, number = 1, text = text.take(DocWrite.MAX_CHARS), createdAt = now))
         return DocCard(id, name, about)
     }
 
     /** What stands in the chat in the place of a report. The numbers of its sources mean nothing there. */
-    fun lead(text: String): String = parseBlocks(text).firstNotNullOfOrNull { b -> (b as? Block.Para)?.text?.let { shorten(MARK.replace(it, "").trim(), 600) }?.ifBlank { null } } ?: "The report is ready."
+    fun lead(text: String): String {
+        val blocks = parseBlocks(text)
+        val verdict = blocks.firstNotNullOfOrNull { b ->
+            (b as? Block.Quote)?.text?.lines()?.dropWhile { l -> l.startsWith("**Clear") || l.startsWith("**Partly") || l.startsWith("**Open") }
+                ?.joinToString(" ")?.takeIf { !b.text.startsWith("**Light report:") }?.let { shorten(MARK.replace(it, "").trim(), 600) }?.ifBlank { null }
+        }
+        if (verdict != null) return verdict
+        return blocks.firstNotNullOfOrNull { b ->
+            (b as? Block.Para)?.text?.takeUnless { it.startsWith("RESEARCH · ") }
+                ?.let { shorten(MARK.replace(it, "").trim(), 600) }?.ifBlank { null }
+        } ?: "The report is ready."
+    }
 
     /** A whole report in a message, as the app wrote them before they were documents. */
     fun isReport(m: Message) = m.role == "assistant" && m.kind == "text" && m.content.startsWith("# ") && "\n## Sources\n" in m.content

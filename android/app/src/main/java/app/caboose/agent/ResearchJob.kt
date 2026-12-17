@@ -1,8 +1,64 @@
 package app.caboose.agent
 
+import app.caboose.net.Price
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.util.concurrent.ConcurrentHashMap
+
+/** One parallel line of a research run, shown as a row while running. */
+@Serializable
+data class ResearchLineState(
+    val id: String,
+    val question: String,
+    val avenues: List<PlanAvenue> = emptyList(),
+    val status: String = WAITING,
+    val detail: String = "",
+    val claims: Int = 0,
+    val sources: Int = 0,
+    val views: Int = 0,
+    @Transient val stopKey: String = "",
+) {
+    val ended get() = status == DONE || status == SPENT || status == STOPPED
+
+    companion object {
+        const val WAITING = "waiting"
+        const val WORKING = "working"
+        const val DONE = "done"
+        const val SPENT = "spent"
+        const val STOPPED = "stopped"
+    }
+}
+
+/** Active research lines that the person can stop individually without stopping the whole run. */
+object ResearchLines {
+    private val running = ConcurrentHashMap<String, Job>()
+
+    fun stop(key: String) {
+        if (key.isNotEmpty()) running[key]?.cancel(CancellationException("Stopped by user"))
+    }
+
+    suspend fun <R> stoppable(key: String, block: suspend CoroutineScope.() -> R): R? = coroutineScope {
+        val work = async(block = block)
+        if (key.isNotEmpty()) running[key] = work
+        try {
+            work.await()
+        } catch (e: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            null
+        } finally {
+            if (key.isNotEmpty()) running.remove(key)
+        }
+    }
+}
 
 /**
  * A research run as it shows in the thread. It lives in one message (`kind = "research"`, role `system`, so no
@@ -27,6 +83,20 @@ data class ResearchRun(
     val expected: String = "",
     /** The search service that bills the user for this plan, named on its card. Blank when searching is free. */
     val paidBy: String = "",
+    /** Selected depth key: quick | normal | deep */
+    val depth: String = ResearchDepth.Normal.key,
+    val depthChosen: Boolean = false,
+    val lines: List<ResearchLineState> = emptyList(),
+    val perspectives: List<String> = emptyList(),
+    val forYou: String = "",
+    val planFallback: Boolean = false,
+    val checkedClaims: Int = 0,
+    val disagreements: Int = 0,
+    val light: Boolean = false,
+    val lightReasons: List<String> = emptyList(),
+    val deepModel: Boolean = false,
+    val docId: Long = 0,
+    val priceNote: String = "",
 ) {
     companion object {
         /** Checking whether the question needs clarifying, then drafting the plan. Nothing is searched. */
@@ -40,13 +110,14 @@ data class ResearchRun(
         const val DONE = "done"
         const val STOPPED = "stopped"
         const val FAILED = "failed"
-        /** A run takes 5 minutes at most. A job still "running" long after that was cut off with its process. */
-        const val STALE_MS = 20 * 60_000L
+        /** Deep runs allow up to 35 minutes; a job still "running" long after that was cut off with its process. */
+        const val STALE_MS = 45 * 60_000L
         const val PREP_STALE_MS = 2 * 60_000L
     }
 
     val active get() = status == QUEUED || status == WORKING || status == WRITING
     val preparing get() = status == PREP
+    val parsedDepth get() = ResearchDepth.of(depth)
 }
 
 object ResearchJob {
@@ -69,9 +140,20 @@ object ResearchJob {
         if (cancelled) j.copy(status = ResearchRun.STOPPED, stage = "", endedAt = now) else waiting(j, "Waiting to start again")
 
     /** The end of a run that read [sources] pages. A run that read none has no report. [refused] says why the search itself did not work. */
-    fun ended(j: ResearchRun, sources: Int, partial: Boolean, now: Long, refused: String = "") =
-        if (sources == 0) j.copy(status = ResearchRun.FAILED, stage = "", endedAt = now, found = 0, reason = refused.ifBlank { "No usable sources were found, so there is no report." })
-        else j.copy(status = ResearchRun.DONE, stage = "", endedAt = now, found = sources, gaps = partial)
+    fun ended(
+        j: ResearchRun,
+        sources: Int,
+        partial: Boolean,
+        now: Long,
+        refused: String = "",
+        light: Boolean = false,
+        lightReasons: List<String> = emptyList(),
+        docId: Long = 0,
+    ) = if (sources == 0) {
+        j.copy(status = ResearchRun.FAILED, stage = "", endedAt = now, found = 0, reason = refused.ifBlank { "No usable sources were found, so there is no report." })
+    } else {
+        j.copy(status = ResearchRun.DONE, stage = "", endedAt = now, found = sources, gaps = partial, light = light, lightReasons = lightReasons, docId = docId)
+    }
 
     /** A job that was running when its process died shows as failed instead of working for ever. One that waits may wait long. */
     fun effective(j: ResearchRun, now: Long): ResearchRun =
@@ -89,7 +171,7 @@ object ResearchJob {
         ResearchRun.QUEUED -> "WAITING"
         ResearchRun.WORKING -> "WORKING"
         ResearchRun.WRITING -> "WRITING"
-        ResearchRun.DONE -> if (j.gaps) "DONE, GAPS" else "DONE"
+        ResearchRun.DONE -> if (j.gaps || j.light) "DONE, GAPS" else "DONE"
         ResearchRun.STOPPED -> "STOPPED"
         else -> "FAILED"
     }
@@ -98,11 +180,14 @@ object ResearchJob {
     fun estimate(b: ResearchBudget = ResearchBudget()) =
         "Up to ${b.timeMs / 60_000} min, from up to ${b.maxSources} sources."
 
+    fun estimate(depth: ResearchDepth, historyMinutes: List<Int> = emptyList(), price: Price? = null): Pair<String, String> =
+        depth.estimate(historyMinutes) to depth.priceEstimate(price)
+
     /** The engine's progress lines mapped to a status. */
-    fun statusOf(stage: String) = if (stage.startsWith("Writing")) ResearchRun.WRITING else ResearchRun.WORKING
+    fun statusOf(stage: String) = if (stage.startsWith("Writing") || stage.startsWith("Check and write")) ResearchRun.WRITING else ResearchRun.WORKING
 
     /** "Report ready" and its gap variant, for the notification. */
-    fun doneTitle(j: ResearchRun) = if (j.gaps) "Report ready, with gaps" else "Report ready"
+    fun doneTitle(j: ResearchRun) = if (j.gaps || j.light) "Report ready, with gaps" else "Report ready"
 
     fun doneText(j: ResearchRun): String {
         val mins = ((j.endedAt - j.startedAt) / 60_000L).coerceAtLeast(1)

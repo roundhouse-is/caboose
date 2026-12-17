@@ -27,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ColorFilter
@@ -42,8 +43,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.agent.Catalog
 import app.caboose.agent.PastChats
+import app.caboose.agent.ResearchDepth
+import app.caboose.agent.ResearchJob
+import app.caboose.data.ModelJob
 import app.caboose.data.Message
+import app.caboose.data.Prefs
 import app.caboose.data.VersionHead
 import app.caboose.documents.Csv
 import app.caboose.documents.DocKind
@@ -90,7 +96,7 @@ object DocRules {
 /** The open document of the chat in [vm]. [onChat] brings that chat to the screen when the document was opened elsewhere. [beside] the chat it has no text box of its own, because the chat has one. [canAsk]: the model can change it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DocumentReader(vm: ChatVm, p: DocPage, beside: Boolean, canAsk: Boolean, onChat: () -> Unit = {}) {
+fun DocumentReader(vm: ChatVm, p: DocPage, beside: Boolean, canAsk: Boolean, onChat: () -> Unit = {}, onModels: () -> Unit = {}) {
     val desk = vm.papers
     val list = rememberLazyListState()
     val web = remember(p.doc) { PageState() }
@@ -126,7 +132,11 @@ fun DocumentReader(vm: ChatVm, p: DocPage, beside: Boolean, canAsk: Boolean, onC
             TextAction("Go back to it") { desk.back(p.doc!!, p.version) }
         }
         val line = !beside && canAsk && !p.at && p.doc != null
-        if (p.kind == DocKind.WEB) WebBody(p, web, list, vm, Modifier.weight(1f)) else DocumentBody(p, list, vm, canAsk && !p.at, Modifier.weight(1f)) { if (!beside && !line) { desk.close(); onChat() }; vm.askAbout(it) }
+        val researchRun = remember(messages) { messages.lastOrNull { it.kind == ResearchJob.KIND }?.content?.let(ResearchJob::decode) }
+        if (p.kind == DocKind.WEB) WebBody(p, web, list, vm, Modifier.weight(1f))
+        else DocumentBody(p, list, vm, canAsk && !p.at, Modifier.weight(1f), researchRun = researchRun, onRunDeeper = { q, d -> desk.close(); onChat(); vm.runResearchDeeper(q, d) }, onModels = { desk.close(); onModels() }) {
+            if (!beside && !line) { desk.close(); onChat() }; vm.askAbout(it)
+        }
         if (line) AskForChange(vm, p, onChat)
     }
     if (out) DocumentExport(vm, p) { out = false }
@@ -135,7 +145,21 @@ fun DocumentReader(vm: ChatVm, p: DocPage, beside: Boolean, canAsk: Boolean, onC
 }
 
 @Composable
-private fun DocumentBody(p: DocPage, list: androidx.compose.foundation.lazy.LazyListState, vm: ChatVm, canAsk: Boolean, modifier: Modifier, ask: (String) -> Unit) {
+private fun DocumentBody(
+    p: DocPage,
+    list: androidx.compose.foundation.lazy.LazyListState,
+    vm: ChatVm,
+    canAsk: Boolean,
+    modifier: Modifier,
+    researchRun: app.caboose.agent.ResearchRun? = null,
+    onRunDeeper: (String, ResearchDepth) -> Unit = { _, _ -> },
+    onModels: () -> Unit = {},
+    ask: (String) -> Unit,
+) {
+    val ctx = LocalContext.current
+    val settings by remember { Prefs.get(ctx).flow }.collectAsStateWithLifecycle()
+    val lists by Catalog.lists.collectAsStateWithLifecycle()
+    val canPickResearch = remember(settings, lists) { ServerLogic.shown(settings, ModelJob.Research, lists) }
     val dir = remember(p.doc) { vm.filesDir() }
     val show: suspend (String) -> String? = { at -> p.doc?.let { vm.papers.picture(it, at, dir) } }
     val label = if (canAsk) "Change this" else "Ask about this"
@@ -171,13 +195,75 @@ private fun DocumentBody(p: DocPage, list: androidx.compose.foundation.lazy.Lazy
         }
         else -> {
             val blocks = remember(p.text) { parseBlocks(p.text) }
-            val parts = remember(blocks) { DocRules.pieces(blocks) }
-            val first = remember(parts) { parts.runningFold(0) { n, b -> n + DocRules.boxes(b) } }
-            LazyColumn(modifier.fillMaxWidth(), list, contentPadding = pad) {
-                if ((blocks.firstOrNull() as? Block.Heading)?.level != 1) item("title") { Title() }
-                itemsIndexed(parts) { i, b ->
-                    val tick = p.doc?.takeIf { !p.busy && !p.at }?.let { id -> { n: Int -> vm.papers.tick(id, n) } }
-                    Selectable(b, label, vm::sharing, ask) { Blocks(b, Modifier.padding(bottom = 10.dp), page = PageStyle(first[i], tick) { DocumentPicture(it, dir, if (tick == null) null else show) }) }
+            val isReport = remember(p.text) { "\nRESEARCH · " in p.text }
+            if (isReport) {
+                var checkedOpen by rememberSaveable(p.doc) { mutableStateOf(false) }
+                val checkIdx = remember(blocks) { blocks.indexOfFirst { it is Block.Heading && it.text.equals("How this was checked", ignoreCase = true) } }
+                val mainBlocks = remember(blocks, checkIdx) { if (checkIdx >= 0) blocks.take(checkIdx) else blocks }
+                val checkedBody = remember(blocks, checkIdx) { if (checkIdx >= 0) blocks.drop(checkIdx + 1) else emptyList() }
+                LazyColumn(modifier.fillMaxWidth(), list, contentPadding = pad, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if ((mainBlocks.firstOrNull() as? Block.Heading)?.level != 1) item("title") { Title() }
+                    itemsIndexed(mainBlocks) { _, b ->
+                        when {
+                            b is Block.Quote && b.text.startsWith("**Light report:**") -> {
+                                val why = b.text.removePrefix("**Light report:**").trim()
+                                Column(Modifier.fillMaxWidth().clip(CardShape).background(C.amberBg).border(2.dp, C.amber, CardShape).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Stencil("Light report", C.text)
+                                    Text(why, style = T.small, color = C.text)
+                                    val depthNow = researchRun?.parsedDepth ?: ResearchDepth.Quick
+                                    ResearchDepth.next(depthNow)?.let { next ->
+                                        OutlineButton("Run deeper", Modifier.fillMaxWidth()) { onRunDeeper(researchRun?.question ?: p.name, next) }
+                                    }
+                                    if (canPickResearch) OutlineButton("Choose a research model", Modifier.fillMaxWidth(), onClick = onModels)
+                                }
+                            }
+                            b is Block.Quote && (b.text.startsWith("**Clear answer**") || b.text.startsWith("**Partly answered**") || b.text.startsWith("**Open question**")) -> {
+                                val head = b.text.lineSequence().first().trim('*')
+                                val bodyText = b.text.lineSequence().drop(1).joinToString(" ").trim()
+                                val clear = head.startsWith("Clear")
+                                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp)).background(if (clear) C.greenBg else C.amberBg)) {
+                                    Box(Modifier.width(6.dp).fillMaxHeight().background(if (clear) C.green else C.amber))
+                                    Column(Modifier.weight(1f).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Stencil(head, C.text)
+                                        Blocks(listOf(Block.Para(bodyText)), page = PageStyle(0, null) { DocumentPicture(it, dir, null) })
+                                    }
+                                }
+                            }
+                            else -> {
+                                val single = listOf(b)
+                                Selectable(single, label, vm::sharing, ask) { Blocks(single, page = PageStyle(0, null) { DocumentPicture(it, dir, null) }) }
+                            }
+                        }
+                    }
+                    if (checkIdx >= 0) {
+                        item("how_checked") {
+                            Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                                Rule(thick = true)
+                                Row(
+                                    Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing().clickable(role = Role.Button) { checkedOpen = !checkedOpen }
+                                        .semantics { stateDescription = if (checkedOpen) "Expanded" else "Collapsed" }.padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text("How this was checked", style = T.bold, color = C.text)
+                                    androidx.compose.foundation.Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text2), modifier = Modifier.size(18.dp).rotate(if (checkedOpen) 90f else 0f))
+                                }
+                                if (checkedOpen && checkedBody.isNotEmpty()) {
+                                    Blocks(checkedBody, Modifier.padding(bottom = 8.dp), color = C.text2, page = PageStyle(0, null) { DocumentPicture(it, dir, null) })
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                val parts = remember(blocks) { DocRules.pieces(blocks) }
+                val first = remember(parts) { parts.runningFold(0) { n, b -> n + DocRules.boxes(b) } }
+                LazyColumn(modifier.fillMaxWidth(), list, contentPadding = pad) {
+                    if ((blocks.firstOrNull() as? Block.Heading)?.level != 1) item("title") { Title() }
+                    itemsIndexed(parts) { i, b ->
+                        val tick = p.doc?.takeIf { !p.busy && !p.at }?.let { id -> { n: Int -> vm.papers.tick(id, n) } }
+                        Selectable(b, label, vm::sharing, ask) { Blocks(b, Modifier.padding(bottom = 10.dp), page = PageStyle(first[i], tick) { DocumentPicture(it, dir, if (tick == null) null else show) }) }
+                    }
                 }
             }
         }

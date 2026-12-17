@@ -1,0 +1,368 @@
+package app.caboose.agent
+
+import app.caboose.data.ModelJob
+import app.caboose.data.ModelServer
+import app.caboose.data.one
+import app.caboose.documents.Reports
+import app.caboose.net.RhModel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
+
+class DeepResearchEngineTest {
+    private fun sse(text: String) = MockResponse()
+        .setHeader("Content-Type", "text/event-stream")
+        .setBody("data: {\"choices\":[{\"delta\":{\"content\":${JsonPrimitive(text)}}}]}\n\ndata: [DONE]\n\n")
+
+    @Test fun unfindableQuoteIsDroppedAndCountedUnfounded() {
+        MockWebServer().use { s ->
+            s.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val body = request.body.readUtf8()
+                    return when {
+                        "Write a grounded research report" in body -> sse("{\"title\":\"Bank fee\",\"confidence\":\"open\",\"verdict\":\"Nordbank gives 99% bonus [C1].\"}")
+                        "Write 1 to 3 short web search queries" in body -> sse("{\"queries\":[]}")
+                        else -> sse("{\"source_kind\":\"official\",\"page_date\":\"12 Dec 2026\",\"claims\":[{\"claim\":\"Nordbank gives a 99% bonus.\",\"quote\":\"Nordbank gives a 99% bonus\",\"kind\":\"fact\"}]}")
+                    }
+                }
+            }
+            val r = runBlocking {
+                Research.execute(
+                    s = one(url = s.url("/").toString(), key = "k"),
+                    question = "Does Nordbank pay a balance bonus?",
+                    chatModel = "m",
+                    depth = ResearchDepth.Quick,
+                    plannedLines = listOf(PlanLine("Balance bonus terms", listOf(PlanAvenue("official", "nordbank bonus")))),
+                    search = { listOf(Builtins.Hit("Nordbank", "https://nordbank.example/terms", "")) },
+                    fetch = { Web.Page(it, "Nordbank", "Nordbank standard checking has a 0 EUR base fee.", emptyList(), false) },
+                    decide = { _, _ -> SupportVerdict.Yes },
+                )
+            }
+            assertEquals(0, r.checkedClaims)
+            assertEquals(1, r.unfoundedClaims)
+            assertTrue(r.light.isLight)
+            assertFalse("99%" in r.text)
+        }
+    }
+
+    @Test fun decisionEndpointAndModelFallbackDropUnsupportedAndUnsureClaims() {
+        // Part 1: Decision API /v1/systemone returns 0.2 (No) and 0.5 (Unsure).
+        MockWebServer().use { s ->
+            var decideCall = 0
+            s.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    if (request.path == "/v1/systemone") {
+                        val score = if (decideCall++ == 0) 0.2 else 0.5
+                        return MockResponse().setHeader("Content-Type", "application/json")
+                            .setBody("{\"answers\":{\"answer\":{\"noul\":$score}}}")
+                    }
+                    val body = request.body.readUtf8()
+                    return when {
+                        "Write 1 to 3 short web search queries" in body -> sse("{\"queries\":[]}")
+                        "Write a grounded research report" in body -> sse("{\"title\":\"Fees\",\"confidence\":\"open\",\"verdict\":\"Done.\"}")
+                        else -> sse("{\"source_kind\":\"official\",\"claims\":[{\"claim\":\"Claim A\",\"quote\":\"Nordbank costs 0 EUR per month.\",\"kind\":\"fact\"},{\"claim\":\"Claim B\",\"quote\":\"Card shipping is 4.90 EUR once.\",\"kind\":\"fact\"}]}")
+                    }
+                }
+            }
+            val r = runBlocking {
+                Research.execute(
+                    s = one(url = s.url("/").toString(), key = "k").choose(ModelJob.Decisions, "decide-m", ModelServer.FIRST),
+                    question = "What does Nordbank charge?",
+                    chatModel = "m",
+                    depth = ResearchDepth.Quick,
+                    plannedLines = listOf(PlanLine("Nordbank costs", listOf(PlanAvenue("official", "nordbank costs")))),
+                    search = { listOf(Builtins.Hit("Nordbank", "https://nordbank.example/costs", "")) },
+                    fetch = { Web.Page(it, "Nordbank", "Nordbank costs 0 EUR per month. Card shipping is 4.90 EUR once.", emptyList(), false) },
+                    decide = null,
+                )
+            }
+            assertEquals(0, r.checkedClaims)
+            assertTrue(r.light.isLight)
+        }
+
+        // Part 2: Decision API missing (404) -> fallback model returns "no", "unsure", "yes". Only "yes" survives.
+        MockWebServer().use { s ->
+            var wordCall = 0
+            s.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    if (request.path == "/v1/systemone") return MockResponse().setResponseCode(404)
+                    val body = request.body.readUtf8()
+                    return when {
+                        "Answer with one word and nothing else: yes, no or unsure." in body -> {
+                            val word = when (wordCall++) { 0 -> "no"; 1 -> "unsure"; else -> "yes" }
+                            sse(word)
+                        }
+                        "Write 1 to 3 short web search queries" in body -> sse("{\"queries\":[]}")
+                        "Write a grounded research report" in body -> sse("{\"title\":\"Nordbank charges\",\"confidence\":\"partly\",\"verdict\":\"Third verified: card shipping costs 4.90 EUR [C1][C2].\"}")
+                        else -> sse("{\"source_kind\":\"official\",\"claims\":[{\"claim\":\"First unsupported\",\"quote\":\"Nordbank costs 0 EUR per month.\",\"kind\":\"fact\"},{\"claim\":\"Second unsure\",\"quote\":\"SEPA instant is available daily.\",\"kind\":\"fact\"},{\"claim\":\"Third verified: card shipping costs 4.90 EUR.\",\"quote\":\"Card shipping is 4.90 EUR once.\",\"kind\":\"fact\"}]}")
+                    }
+                }
+            }
+            val r = runBlocking {
+                Research.execute(
+                    s = one(url = s.url("/").toString(), key = "k").choose(ModelJob.Decisions, "decide-m", ModelServer.FIRST),
+                    question = "What does Nordbank charge?",
+                    chatModel = "m",
+                    depth = ResearchDepth.Quick,
+                    plannedLines = listOf(PlanLine("Nordbank costs", listOf(PlanAvenue("official", "nordbank costs")))),
+                    search = { listOf(Builtins.Hit("Nordbank", "https://nordbank.example/costs", "")) },
+                    fetch = { Web.Page(it, "Nordbank", "Nordbank costs 0 EUR per month. SEPA instant is available daily. Card shipping is 4.90 EUR once.", emptyList(), false) },
+                    decide = null,
+                )
+            }
+            assertEquals(1, r.checkedClaims)
+            assertTrue("4.90 EUR" in r.text)
+            assertFalse("First unsupported" in r.text)
+            assertFalse("Second unsure" in r.text)
+        }
+    }
+
+    @Test fun emptyAndFailedPagesMoveLineOnToNextHitAndAvenue() {
+        MockWebServer().use { s ->
+            s.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val body = request.body.readUtf8()
+                    return when {
+                        "Write 1 to 3 short web search queries" in body -> sse("{\"queries\":[]}")
+                        "Write a grounded research report" in body -> sse("{\"title\":\"Card terms\",\"confidence\":\"partly\",\"verdict\":\"ATM fee is 2 EUR [C1].\"}")
+                        "Nordbank portal landing text" in body -> sse("{\"source_kind\":\"official\",\"claims\":[]}")
+                        else -> sse("{\"source_kind\":\"independent\",\"claims\":[{\"claim\":\"ATM fee outside euro is 2 EUR.\",\"quote\":\"ATM fee outside euro is 2 EUR\",\"kind\":\"fact\"}]}")
+                    }
+                }
+            }
+            var finalState: List<ResearchLineState> = emptyList()
+            val r = runBlocking {
+                Research.execute(
+                    s = one(url = s.url("/").toString(), key = "k"),
+                    question = "What are ATM fees outside euro?",
+                    chatModel = "m",
+                    depth = ResearchDepth.Normal,
+                    plannedLines = listOf(
+                        PlanLine(
+                            "Abroad ATM charges",
+                            listOf(PlanAvenue("official", "nordbank atm portal"), PlanAvenue("independent", "nordbank atm test")),
+                        )
+                    ),
+                    progress = { finalState = it.lines },
+                    search = { q ->
+                        if ("portal" in q) listOf(
+                            Builtins.Hit("Broken", "https://nordbank.example/broken", ""),
+                            Builtins.Hit("Empty", "https://nordbank.example/empty", ""),
+                        ) else listOf(
+                            Builtins.Hit("Test", "https://geldtest.example/atm", "")
+                        )
+                    },
+                    fetch = { url ->
+                        when (url) {
+                            "https://nordbank.example/broken" -> throw IOException("timeout")
+                            "https://nordbank.example/empty" -> Web.Page(url, "Portal", "Nordbank portal landing text", emptyList(), false)
+                            else -> Web.Page(url, "Geldtest", "Measured ATM fee outside euro is 2 EUR per cash withdrawal.", emptyList(), false)
+                        }
+                    },
+                    decide = { _, _ -> SupportVerdict.Yes },
+                )
+            }
+            assertEquals(1, r.checkedClaims)
+            assertEquals(1, finalState.size)
+            assertEquals(ResearchLineState.DONE, finalState.first().status)
+            assertEquals(1, finalState.first().claims)
+        }
+    }
+
+    @Test fun quickChosenOnShortPlansAndNormalOnLongerPlans() {
+        assertEquals(ResearchDepth.Quick, ResearchDepth.defaultFor(1))
+        assertEquals(ResearchDepth.Quick, ResearchDepth.defaultFor(2))
+        assertEquals(ResearchDepth.Normal, ResearchDepth.defaultFor(3))
+        val parsedShort = ResearchPrep.parseDeepDraft(
+            "{\"perspectives\":[\"Official terms\"],\"lines\":[{\"question\":\"Monthly fee\",\"avenues\":[{\"kind\":\"official\",\"label\":\"terms\",\"query\":\"fee\"}]}],\"expected\":\"Quick fee check\"}",
+            "What is the fee?",
+        )
+        assertEquals(1, parsedShort.lines.size)
+        assertEquals(ResearchDepth.Quick, ResearchDepth.defaultFor(parsedShort.lines.size))
+    }
+
+    @Test fun deepResearchModelUnverifiedClaimsDroppedAndReportMarkedLight() {
+        Catalog.put(
+            ModelServer.FIRST,
+            SavedList(
+                listOf(RhModel("deep-research-v1", "text", "Deep Research", alias = false, searches = true)),
+                url = "https://rh.example",
+            ),
+            keep = false,
+        )
+        try {
+            MockWebServer().use { s ->
+                s.dispatcher = object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse {
+                        val body = request.body.readUtf8()
+                        return when {
+                            "Research the question thoroughly." in body -> sse(
+                                "{\"claims\":[" +
+                                    "{\"claim\":\"Verified fee is 0 EUR.\",\"quote\":\"Monthly fee is strictly 0 EUR\",\"url\":\"https://nordbank.example/fee\",\"title\":\"Nordbank Fee\",\"source_kind\":\"official\",\"date\":\"12 Dec 2026\"}," +
+                                    "{\"claim\":\"Invented cashback is 5%.\",\"quote\":\"Customers receive 5% unlimited cashback\",\"url\":\"https://nordbank.example/fee\",\"title\":\"Nordbank Fee\",\"source_kind\":\"official\",\"date\":\"12 Dec 2026\"}" +
+                                    "]}"
+                            )
+                            "Write a grounded research report" in body -> sse("{\"title\":\"Nordbank check\",\"confidence\":\"partly\",\"verdict\":\"Verified fee is 0 EUR [C1].\"}")
+                            else -> sse("{}")
+                        }
+                    }
+                }
+                val r = runBlocking {
+                    Research.execute(
+                        s = one(url = s.url("/").toString(), key = "k"),
+                        question = "Does Nordbank charge monthly fees?",
+                        chatModel = "deep-research-v1",
+                        depth = ResearchDepth.Normal,
+                        fetch = { Web.Page(it, "Nordbank Fee", "Monthly fee is strictly 0 EUR for active accounts.", emptyList(), false) },
+                        decide = { _, _ -> SupportVerdict.Yes },
+                    )
+                }
+                assertTrue(r.deepModel)
+                assertEquals(1, r.checkedClaims)
+                assertEquals(1, r.unfoundedClaims)
+                assertTrue(r.light.isLight)
+                assertFalse("5% unlimited cashback" in r.text)
+                assertTrue("Light report:" in r.text)
+            }
+        } finally {
+            Catalog.forget(ModelServer.FIRST)
+        }
+    }
+
+    @Test fun titleOver70CharsNeverCutAndPromptPrefixByteStable() {
+        val longQ = "Which free euro checking account in Germany offers instant SEPA transfers without a monthly income requirement and free physical cards?"
+        val longTitleReport = ResearchReport.assemble(
+            ReportAssembly(
+                question = longQ,
+                proposedTitle = "A much too long generated report title that goes well past the seventy character cap...",
+                depth = ResearchDepth.Normal,
+                pagesRead = 4,
+                minutes = 2,
+                date = java.time.LocalDate.of(2026, 12, 17),
+                light = LightResult(false, emptyList()),
+                confidence = "clear",
+                verdict = "Nordbank offers 0 EUR checking [1].",
+                sections = emptyList(),
+                table = null,
+                claims = emptyList(),
+                disagreements = emptyList(),
+                unknowns = emptyList(),
+                sources = listOf(SourceRecord(1, "https://nordbank.example", "Nordbank", "nordbank.example", SourceKind.Official, "12 Dec 2026", SourceRecord.USED)),
+                extractedCount = 1,
+                unfoundedCount = 0,
+                notConfirmedCount = 0,
+                modelName = "m",
+            )
+        )
+        assertEquals(longQ, ResearchReport.titleOf(longTitleReport))
+        assertTrue(Reports.lead(longTitleReport).startsWith("Nordbank offers 0 EUR checking"))
+
+        // Byte-stable prompt prefix across all extraction calls.
+        val systemPrompts = CopyOnWriteArrayList<String>()
+        val userPrefixes = CopyOnWriteArrayList<String>()
+        MockWebServer().use { s ->
+            s.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val raw = request.body.readUtf8()
+                    val msgs = Json.parseToJsonElement(raw).jsonObject["messages"]!!.jsonArray
+                    val sys = msgs[0].jsonObject["content"]!!.jsonPrimitive.content
+                    val user = msgs[1].jsonObject["content"]!!.jsonPrimitive.content
+                    if ("Read the page text" in sys) {
+                        systemPrompts += sys
+                        userPrefixes += user.substringBefore("<web_text")
+                        return sse("{\"source_kind\":\"official\",\"claims\":[{\"claim\":\"Fee is 0 EUR.\",\"quote\":\"Fee is 0 EUR on page\",\"kind\":\"fact\"}]}")
+                    }
+                    if ("Write 1 to 3 short web search queries" in sys) return sse("{\"queries\":[]}")
+                    return sse("{\"title\":\"Fees\",\"confidence\":\"partly\",\"verdict\":\"Fee is 0 EUR [C1].\"}")
+                }
+            }
+            runBlocking {
+                Research.execute(
+                    s = one(url = s.url("/").toString(), key = "k"),
+                    question = "What are bank fees?",
+                    chatModel = "m",
+                    depth = ResearchDepth.Quick,
+                    plannedLines = listOf(
+                        PlanLine("Account A", listOf(PlanAvenue("official", "q1"))),
+                        PlanLine("Account B", listOf(PlanAvenue("official", "q2"))),
+                    ),
+                    search = { q ->
+                        if (q == "q1") listOf(Builtins.Hit("A", "https://a.example/1", ""))
+                        else listOf(Builtins.Hit("B", "https://b.example/2", ""))
+                    },
+                    fetch = { Web.Page(it, "Bank", "Fee is 0 EUR on page.", emptyList(), false) },
+                    decide = { _, _ -> SupportVerdict.Yes },
+                )
+            }
+            assertEquals(2, systemPrompts.size)
+            assertEquals(systemPrompts[0], systemPrompts[1])
+            assertEquals(userPrefixes[0], userPrefixes[1])
+        }
+    }
+
+    @Test fun perLineStopCancelsOnlyTargetedLine() {
+        val gate = CompletableDeferred<Unit>()
+        val stopped = CompletableDeferred<Unit>()
+        MockWebServer().use { s ->
+            s.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val body = request.body.readUtf8()
+                    return when {
+                        "Write 1 to 3 short web search queries" in body -> sse("{\"queries\":[]}")
+                        "Write a grounded research report" in body -> sse("{\"title\":\"Fees\",\"confidence\":\"partly\",\"verdict\":\"Line two finished [C1].\"}")
+                        else -> sse("{\"source_kind\":\"official\",\"claims\":[{\"claim\":\"Line two finished cleanly.\",\"quote\":\"Line two finished cleanly\",\"kind\":\"fact\"}]}")
+                    }
+                }
+            }
+            var finalLines: List<ResearchLineState> = emptyList()
+            runBlocking {
+                val job = async {
+                    Research.execute(
+                        s = one(url = s.url("/").toString(), key = "k"),
+                        question = "Bank check",
+                        chatModel = "m",
+                        depth = ResearchDepth.Quick,
+                        plannedLines = listOf(
+                            PlanLine("Slow line", listOf(PlanAvenue("official", "slow"))),
+                            PlanLine("Fast line", listOf(PlanAvenue("official", "fast"))),
+                        ),
+                        progress = { p ->
+                            finalLines = p.lines
+                            p.lines.firstOrNull { it.id == "L1" && it.stopKey.isNotEmpty() }?.let { l1 ->
+                                ResearchLines.stop(l1.stopKey)
+                                stopped.complete(Unit)
+                            }
+                        },
+                        search = { q ->
+                            if (q == "slow") { gate.await(); listOf(Builtins.Hit("S", "https://s.example", "")) }
+                            else { stopped.await(); listOf(Builtins.Hit("F", "https://f.example", "")) }
+                        },
+                        fetch = { Web.Page(it, "Bank", "Line two finished cleanly.", emptyList(), false) },
+                        decide = { _, _ -> SupportVerdict.Yes },
+                    )
+                }
+                stopped.await()
+                gate.complete(Unit)
+                val r = job.await()
+                assertEquals(1, r.checkedClaims)
+                assertEquals(ResearchLineState.STOPPED, finalLines.first { it.id == "L1" }.status)
+                assertEquals(ResearchLineState.DONE, finalLines.first { it.id == "L2" }.status)
+            }
+        }
+    }
+}

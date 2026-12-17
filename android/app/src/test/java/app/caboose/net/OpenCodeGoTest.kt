@@ -60,7 +60,7 @@ class OpenCodeGoTest {
         val c = Rh(sv).look() as Checked.Listed
         assertEquals(listOf("/opencode-go/v1/models", "/opencode-go/v1/usage"), List(s.requestCount) { s.takeRequest().path })
         assertEquals(23, c.list.forJob(ModelJob.Chat).size)
-        assertEquals("only chat: pictures and voice have no model there", listOf(ModelJob.Chat, ModelJob.Second), ModelJob.entries.filter { ServerLogic.can(sv, c.list, it) })
+        assertEquals("only chat: pictures and voice have no model there", listOf(ModelJob.Chat, ModelJob.Second, ModelJob.Research), ModelJob.entries.filter { ServerLogic.can(sv, c.list, it) })
     }
 
     @Test fun aKeyWithoutGoAndABadKeyAreToldApart() {

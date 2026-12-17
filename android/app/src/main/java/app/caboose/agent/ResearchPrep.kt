@@ -2,6 +2,7 @@ package app.caboose.agent
 
 import app.caboose.data.Settings
 import app.caboose.net.*
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -9,6 +10,20 @@ import java.util.Locale
 
 /** What the plan card shows before anything is searched. */
 data class PlanDraft(val subs: List<String>, val sources: List<String>, val expected: String)
+
+@Serializable
+data class PlanAvenue(val kind: String, val query: String, val label: String = "")
+
+@Serializable
+data class PlanLine(val question: String, val avenues: List<PlanAvenue> = emptyList())
+
+data class DeepPlanDraft(
+    val lines: List<PlanLine>,
+    val perspectives: List<String>,
+    val expected: String,
+    val forYou: String = "",
+    val fallback: Boolean = false,
+)
 
 /**
  * The steps before a research run: decide whether the question needs clarifying, then draft the plan the user
@@ -25,6 +40,9 @@ object ResearchPrep {
         "Otherwise ask at most 3 tight questions that would change what is searched, each under 120 characters. Reply with JSON only: {\"questions\":[\"...\"]}"
     private const val DRAFT = "Plan a web research job. Reply with JSON only: {\"sub_questions\":[3 to 6 short search queries from different angles]," +
         "\"sources\":[up to 4 kinds of source to try, like official docs or news],\"expected\":\"one sentence on what the report will contain\"}"
+    private const val DEEP_DRAFT = "Plan a web research job with parallel lines and diverse perspectives. Reply with JSON only: " +
+        "{\"perspectives\":[2 to 4 viewpoints to check],\"lines\":[{\"question\":\"sub-question\",\"avenues\":[{\"kind\":\"official|independent|people|press|aggregator\",\"label\":\"short source kind label\",\"query\":\"short search query\"}]}]," +
+        "\"expected\":\"one sentence on what the report will contain\"}"
 
     fun parseQuestions(raw: String): List<String> {
         val from = raw.indexOf('{'); val to = raw.lastIndexOf('}')
@@ -44,6 +62,48 @@ object ResearchPrep {
         val alt = (o?.get("sub_questions") as? JsonArray)?.let { a -> ResearchPlan.parse("{\"queries\":$a}", question) }
         val expected = (o?.get("expected") as? JsonPrimitive)?.takeIf { it.isString }?.content?.replace(Regex("\\s+"), " ")?.trim()?.let { shorten(it, 300) }?.takeIf { it.isNotBlank() }
         return PlanDraft(alt ?: subs, sources, expected ?: DEFAULT_EXPECTED)
+    }
+
+    fun parseDeepDraft(raw: String, question: String, maxLines: Int = 8, forYou: String = ""): DeepPlanDraft {
+        val q = question.trim().replace(Regex("\\s+"), " ").take(300)
+        val from = raw.indexOf('{'); val to = raw.lastIndexOf('}')
+        val o = if (from < 0 || to < from) null else runCatching { Json.parseToJsonElement(raw.substring(from, to + 1)).jsonObject }.getOrNull()
+        val perspectives = (o?.get("perspectives") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.trim()?.takeIf { s -> s.isNotEmpty() } }?.distinct()?.take(4).orEmpty()
+        val expected = (o?.get("expected") as? JsonPrimitive)?.takeIf { it.isString }?.content?.replace(Regex("\\s+"), " ")?.trim()?.let { shorten(it, 300) }?.takeIf { it.isNotBlank() } ?: DEFAULT_EXPECTED
+        val parsedLines = (o?.get("lines") as? JsonArray)?.mapNotNull { el ->
+            val obj = el as? JsonObject ?: return@mapNotNull null
+            val lq = ((obj["question"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: "").replace(Regex("\\s+"), " ").trim().take(200)
+            if (lq.length < 3) return@mapNotNull null
+            val avenues = (obj["avenues"] as? JsonArray)?.mapNotNull { av ->
+                val aObj = av as? JsonObject ?: return@mapNotNull null
+                val kind = SourceKind.of((aObj["kind"] as? JsonPrimitive)?.contentOrNull)?.key ?: "official"
+                val aq = ((aObj["query"] as? JsonPrimitive)?.contentOrNull ?: "").replace(Regex("\\s+"), " ").trim().take(200)
+                val label = ((aObj["label"] as? JsonPrimitive)?.contentOrNull ?: "").trim().take(60).ifBlank { avenueLabel(kind) }
+                if (aq.length < 3) null else PlanAvenue(kind, aq, label)
+            }.orEmpty().ifEmpty { defaultAvenues(lq) }
+            PlanLine(lq, avenues.take(4))
+        }.orEmpty().distinctBy { it.question.lowercase() }.take(maxLines)
+        if (parsedLines.isNotEmpty()) return DeepPlanDraft(parsedLines, perspectives, expected, forYou, fallback = false)
+        val flat = (o?.get("sub_questions") as? JsonArray)?.let { a -> ResearchPlan.parse("{\"queries\":$a}", question, maxLines) }
+            ?: (o?.get("queries") as? JsonArray)?.let { a -> ResearchPlan.parse("{\"queries\":$a}", question, maxLines) }
+        if (!flat.isNullOrEmpty() && !(flat.size == 1 && flat[0].equals(q, ignoreCase = true))) {
+            return DeepPlanDraft(flat.map { PlanLine(it, defaultAvenues(it)) }, perspectives, expected, forYou, fallback = false)
+        }
+        return DeepPlanDraft(listOf(PlanLine(q, defaultAvenues(q))), perspectives, expected, forYou, fallback = true)
+    }
+
+    fun defaultAvenues(subQuestion: String): List<PlanAvenue> = listOf(
+        PlanAvenue(SourceKind.Official.key, subQuestion, "official pages"),
+        PlanAvenue(SourceKind.Independent.key, "$subQuestion comparison test", "independent tests"),
+        PlanAvenue(SourceKind.People.key, "$subQuestion experience problems", "people's experience"),
+    )
+
+    fun avenueLabel(kind: String): String = when (kind) {
+        SourceKind.Official.key -> "official pages"
+        SourceKind.Independent.key -> "independent tests"
+        SourceKind.People.key -> "people's experience"
+        SourceKind.Aggregator.key -> "comparison sites"
+        else -> "press reports"
     }
 
     /** The question with the user's answers appended, as the engine and the plan see it. */
@@ -68,17 +128,33 @@ object ResearchPrep {
     /** Without the date a model plans for the year it was trained in. */
     fun dated(question: String, on: LocalDate): String = question + "\n\nToday is " + on.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)) + "."
 
-    suspend fun clarify(s: Settings, question: String, chatModel: String): List<String> {
-        val pick = Router.pick(Action.Background, s, chatModel.ifBlank { s.chatModel })
+    suspend fun clarify(s: Settings, question: String, chatModel: String = ""): List<String> {
+        val use = Jobs.research(s)
+        val model = chatModel.ifBlank { use.model }
+        val sv = if (chatModel.isBlank()) use.server else s.of(app.caboose.data.ModelJob.Chat)
         val state = buildJsonObject { put("question", question.take(500)) }
         return clarify(question, { Decide.of(s).score(VAGUE, state, 5_000, "interactive") }) { q ->
-            Rh(s).ask(pick.model, CLARIFY, dated(q, LocalDate.now()), "research-prep", pick.intent, 250, Tally(4_000))
+            Rh(sv).ask(model, CLARIFY, dated(q, LocalDate.now()), "research-prep", "interactive", 250, Tally(4_000))
         }
     }
 
     suspend fun draft(s: Settings, question: String, chatModel: String): PlanDraft {
-        val pick = Router.pick(Action.Background, s, chatModel.ifBlank { s.chatModel })
-        val raw = runCatching { Rh(s).ask(pick.model, DRAFT, dated(question, LocalDate.now()), "research-prep", pick.intent, 400, Tally(4_000)) }.getOrDefault("")
+        val use = Jobs.research(s)
+        val model = chatModel.ifBlank { use.model }
+        val sv = if (chatModel.isBlank()) use.server else s.of(app.caboose.data.ModelJob.Chat)
+        val raw = runCatching { Rh(sv).ask(model, DRAFT, dated(question, LocalDate.now()), "research-prep", "interactive", 400, Tally(4_000)) }.getOrDefault("")
         return parseDraft(raw, question.lineSequence().first().trim())
+    }
+
+    suspend fun draftDeep(s: Settings, question: String, memoryNote: String = ""): DeepPlanDraft {
+        val use = Jobs.research(s)
+        val prompt = buildString {
+            append(question.trim())
+            if (memoryNote.isNotBlank()) append("\n\nUser context (for planning only, never a claim source): ").append(memoryNote.take(300))
+        }
+        val raw = runCatching {
+            Rh(use.server).ask(use.model, DEEP_DRAFT, dated(prompt, LocalDate.now()), "research-prep", "interactive", 700, Tally(4_000))
+        }.getOrDefault("")
+        return parseDeepDraft(raw, question.lineSequence().first().trim(), ResearchDepth.Deep.maxLines, forYou = memoryNote.take(120))
     }
 }

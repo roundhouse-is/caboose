@@ -37,7 +37,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import app.caboose.agent.ChartData
+import app.caboose.agent.Part
+import app.caboose.agent.ResearchDepth
+import app.caboose.agent.ResearchLineState
+import app.caboose.agent.ResearchPrep
 import app.caboose.agent.ResearchRun
 import app.caboose.agent.ResearchJob
 import app.caboose.agent.ResearchPlan
@@ -234,16 +242,31 @@ private fun NoteView(c: UiShow.Note, picked: List<Int>?, enabled: Boolean, onPic
 // ---- research --------------------------------------------------------------------------------------
 
 /** Questions, plan, progress and result of one research run, in one card that updates in place. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ResearchCard(m: Message, onAnswer: (String) -> Unit, onEdit: (List<String>) -> Unit, onStart: () -> Unit, onCancel: () -> Unit) {
+fun ResearchCard(
+    m: Message,
+    onAnswer: (String) -> Unit,
+    onEdit: (List<String>) -> Unit,
+    onStart: () -> Unit,
+    onCancel: () -> Unit,
+    historyMinutes: List<Int> = emptyList(),
+    canPickResearchModel: Boolean = false,
+    onDepth: (ResearchDepth) -> Unit = {},
+    onStopLine: (String) -> Unit = {},
+    onOpenReport: (Long) -> Unit = {},
+    onRunDeeper: (String, ResearchDepth) -> Unit = { _, _ -> },
+    onChooseModel: () -> Unit = {},
+) {
     val raw = remember(m.content) { ResearchJob.decode(m.content) } ?: return
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(raw.status) { while (raw.active || raw.preparing) { delay(RESEARCH_TICK_MS); now = System.currentTimeMillis() } }
     val j = ResearchJob.effective(raw, now)
-    val lamp = when { j.active || j.preparing -> C.amber; j.status == ResearchRun.DONE -> C.green; j.status == ResearchRun.FAILED -> C.accent; j.status == ResearchRun.CLARIFY -> C.amber; else -> C.text3 }
+    val lamp = when { j.active || j.preparing -> C.amber; j.status == ResearchRun.DONE -> if (j.light || j.gaps) C.amber else C.green; j.status == ResearchRun.FAILED -> C.accent; j.status == ResearchRun.CLARIFY -> C.amber; else -> C.text3 }
+    val large = bigText()
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         AnswerMark(shown = false)
-        Column(Modifier.weight(1f).clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f).clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Lamp(lamp, pulse = j.active || j.preparing)
                 Stencil(when (j.status) { ResearchRun.CLARIFY -> "Research, a few questions"; else -> "Research" }, C.text)
@@ -266,29 +289,42 @@ fun ResearchCard(m: Message, onAnswer: (String) -> Unit, onEdit: (List<String>) 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { PrimaryButton("Continue", onClick = { onAnswer(text) }); OutlineButton("Skip", onClick = { onAnswer("") }); OutlineButton("Cancel", onClick = onCancel) }
                 }
                 j.status == ResearchRun.PLAN -> {
-                    // Start is in view at once. What can be changed opens on a tap.
                     var changing by rememberSaveable(m.id) { mutableStateOf(false) }
                     var adding by remember { mutableStateOf("") }
+                    val depth = j.parsedDepth
+                    val lines = j.lines.ifEmpty { j.subs.mapIndexed { i, s -> ResearchLineState("L${i + 1}", s) } }
                     fun add() { onEdit(j.subs + adding); adding = "" }
-                    j.subs.forEachIndexed { i, q ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("${i + 1}. $q", style = T.small, color = C.text, modifier = Modifier.weight(1f))
-                            if (changing && j.subs.size > 1) IconBtn(Ic.Close, "Remove question ${i + 1}", C.text3) { onEdit(j.subs.filterIndexed { k, _ -> k != i }) }
+                    if (j.forYou.isNotBlank()) Text("For you: ${j.forYou}", style = T.small, color = C.text2)
+                    lines.forEachIndexed { i, line ->
+                        if (i > 0) Rule()
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("${i + 1}", style = T.mono, color = C.text2)
+                            Column(Modifier.weight(1f)) {
+                                Text(line.question, style = T.bold, color = C.text)
+                                val sub = line.avenues.map { it.label.ifBlank { ResearchPrep.avenueLabel(it.kind) } }.distinct().joinToString(", ")
+                                if (sub.isNotBlank()) Text(sub, style = T.small, color = C.text2)
+                            }
+                            if (changing && lines.size > 1) IconBtn(Ic.Close, "Remove line ${i + 1}", C.text3) { onEdit(j.subs.filterIndexed { k, _ -> k != i }) }
                         }
                     }
                     if (changing) {
-                        if (j.subs.size < ResearchPlan.MAX) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (j.subs.size < depth.maxLines) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(Modifier.weight(1f).clip(CardShape).background(C.surface2).padding(12.dp).heightIn(min = 24.dp), contentAlignment = Alignment.CenterStart) {
-                                if (adding.isEmpty()) Text("Add a question", style = T.small, color = C.text3)
-                                androidx.compose.foundation.text.BasicTextField(adding, { adding = it.take(200) }, textStyle = T.small.copy(color = C.text), cursorBrush = androidx.compose.ui.graphics.SolidColor(C.accent), modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Add a question" })
+                                if (adding.isEmpty()) Text("Add a line", style = T.small, color = C.text3)
+                                androidx.compose.foundation.text.BasicTextField(adding, { adding = it.take(200) }, textStyle = T.small.copy(color = C.text), cursorBrush = androidx.compose.ui.graphics.SolidColor(C.accent), modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Add a line" })
                             }
                             if (adding.trim().length >= 3) TextAction("Add") { add() }
                         }
-                        if (j.sources.isNotEmpty()) { Stencil("Sources to try"); j.sources.forEach { Text(it, style = T.small, color = C.text) } }
-                        Stencil("The report"); Text(j.expected, style = T.small, color = C.text)
+                        if (j.perspectives.isNotEmpty()) { Stencil("Perspectives"); Text(j.perspectives.joinToString(", "), style = T.small, color = C.text) }
+                        if (j.expected.isNotBlank()) { Stencil("The report"); Text(j.expected, style = T.small, color = C.text) }
                     }
-                    if (j.paidBy.isNotEmpty()) Text("Searches with ${j.paidBy}, on your key. ${j.subs.size} paid search${if (j.subs.size == 1) "" else "es"}.", style = T.small, color = C.text2)
-                    Text(ResearchJob.estimate() + " It goes on if you leave the app.", style = T.small, color = C.text2)
+                    Stencil("How deep", C.text2)
+                    DepthSelector(depth, large, onDepth)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(ResearchJob.estimate(depth, historyMinutes).first + " It goes on if you leave the app.", style = T.small, color = C.text2)
+                        if (j.priceNote.isNotBlank()) Text(j.priceNote, style = T.mono, color = C.text2)
+                        if (j.paidBy.isNotBlank()) Text("Searches with ${j.paidBy}, on your key. ${lines.size} lines.", style = T.small, color = C.text2)
+                    }
                     ButtonPair(even = false) {
                         OutlineButton(if (changing) "Done" else "Change") { if (changing && adding.trim().length >= 3) add(); changing = !changing }
                         PrimaryButton("Start research", onClick = onStart)
@@ -296,16 +332,118 @@ fun ResearchCard(m: Message, onAnswer: (String) -> Unit, onEdit: (List<String>) 
                     TextAction("Cancel", C.text2, onCancel)
                 }
                 j.active -> {
-                    Text(j.stage.ifBlank { "Waiting for a connection" } + "  " + ResearchJob.elapsed(j, now), style = T.mono, color = C.text2)
+                    if (j.deepModel) {
+                        Text("Researching on the server  " + ResearchJob.elapsed(j, now), style = T.mono, color = C.text2)
+                    } else if (j.lines.isNotEmpty()) {
+                        val done = j.lines.count { it.ended }
+                        Panel {
+                            val headTitle = @Composable { Text("${j.lines.size} lines", style = T.bold, color = C.text) }
+                            val headCount = @Composable { Text("$done done, ${ResearchJob.elapsed(j, now)}", style = T.small, color = C.text2) }
+                            if (large) Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { headTitle(); headCount() }
+                            else Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { headTitle(); headCount() }
+                            Rule()
+                            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Lamp(C.green, 9.dp)
+                                    Text("${j.checkedClaims} claims checked", style = T.small, color = C.text)
+                                }
+                                if (j.disagreements > 0) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Lamp(C.amber, 9.dp)
+                                    Text("${j.disagreements} disagreement${if (j.disagreements == 1) "" else "s"}", style = T.small, color = C.text)
+                                }
+                            }
+                            j.lines.forEach { line ->
+                                Rule()
+                                ResearchLineRow(line, large) { onStopLine(line.stopKey) }
+                            }
+                            Rule()
+                            val writeState = if (j.status == ResearchRun.WRITING) Part.WORKING else Part.WAITING
+                            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                                Mark(Part("Check and write", writeState), running = true)
+                                Column(Modifier.weight(1f)) {
+                                    Text("Check and write", style = T.bold, color = C.text)
+                                    Text(if (j.status == ResearchRun.WRITING) j.stage.ifBlank { "Writing the report" } else "After the lines", style = T.small, color = C.text2)
+                                }
+                            }
+                        }
+                        Text("You can leave the app. Caboose tells you when the report is ready.", style = T.small, color = C.text2)
+                    } else {
+                        Text(j.stage.ifBlank { "Waiting for a connection" } + "  " + ResearchJob.elapsed(j, now), style = T.mono, color = C.text2)
+                    }
                     OutlineButton("Cancel", onClick = onCancel)
                 }
-                j.status == ResearchRun.DONE -> Text("Report ready. ${j.found} source${if (j.found == 1) "" else "s"}, ${ResearchJob.elapsed(j, now)}." + if (j.gaps) " Some sources could not be read; the report says so." else "", style = T.small, color = C.text2)
+                j.status == ResearchRun.DONE -> {
+                    Text("Report ready. ${j.found} source${if (j.found == 1) "" else "s"}, ${ResearchJob.elapsed(j, now)}." + if (j.gaps) " Some areas stayed open." else "", style = T.small, color = C.text2)
+                    if (j.docId > 0) TextAction("Open report") { onOpenReport(j.docId) }
+                    if (j.light) {
+                        Column(Modifier.fillMaxWidth().clip(CardShape).background(C.amberBg).border(2.dp, C.amber, CardShape).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Stencil("Light report", C.text)
+                            val why = j.lightReasons.joinToString(", ").replaceFirstChar { it.uppercase() }
+                            if (why.isNotBlank()) Text("$why.", style = T.small, color = C.text)
+                            ResearchDepth.next(j.parsedDepth)?.let { next ->
+                                OutlineButton("Run deeper", Modifier.fillMaxWidth()) { onRunDeeper(j.question, next) }
+                            }
+                            if (canPickResearchModel) OutlineButton("Choose a research model", Modifier.fillMaxWidth(), onClick = onChooseModel)
+                        }
+                    }
+                }
                 else -> {
                     Text(j.reason.ifBlank { if (j.status == ResearchRun.STOPPED) "Stopped." else "Research stopped." }, style = T.small, color = C.text2)
                     OutlineButton("Run again", onClick = onStart)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DepthSelector(current: ResearchDepth, large: Boolean, onDepth: (ResearchDepth) -> Unit) {
+    val shape = if (large) CardShape else PillShape
+    if (large) {
+        Column(Modifier.fillMaxWidth().clip(shape).border(2.dp, C.edge, shape).selectableGroup()) {
+            ResearchDepth.entries.forEachIndexed { i, d ->
+                if (i > 0) Rule(thick = true, color = C.edge)
+                val on = d == current
+                Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).background(if (on) C.inv else Color.Transparent)
+                    .selectable(on, role = Role.RadioButton) { onDepth(d) }.padding(horizontal = 14.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+                    Text(d.label, style = T.bold, color = if (on) C.onInv else C.text)
+                }
+            }
+        }
+    } else {
+        Row(Modifier.fillMaxWidth().clip(shape).border(2.dp, C.edge, shape).selectableGroup().height(IntrinsicSize.Min)) {
+            ResearchDepth.entries.forEachIndexed { i, d ->
+                if (i > 0) Box(Modifier.width(2.dp).fillMaxHeight().background(C.edge))
+                val on = d == current
+                Box(Modifier.weight(1f).heightIn(min = 48.dp).background(if (on) C.inv else Color.Transparent)
+                    .selectable(on, role = Role.RadioButton) { onDepth(d) }.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                    Text(d.label, style = T.bold, color = if (on) C.onInv else C.text, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResearchLineRow(line: ResearchLineState, large: Boolean, onStop: () -> Unit) {
+    val partState = when (line.status) {
+        ResearchLineState.WAITING -> Part.WAITING
+        ResearchLineState.WORKING -> Part.WORKING
+        ResearchLineState.DONE -> Part.DONE
+        else -> Part.STOPPED
+    }
+    val canStop = !line.ended && line.stopKey.isNotEmpty()
+    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+        Mark(Part(line.question, partState), running = true)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(line.question, style = T.bold, color = C.text)
+            if (line.detail.isNotBlank()) Text(line.detail, style = T.small, color = C.text2)
+            if (canStop && large) {
+                Spacer(Modifier.height(6.dp))
+                OutlineButton("Stop this line", Modifier.fillMaxWidth(), onClick = onStop)
+            }
+        }
+        if (canStop && !large) StopPart(line.question, onStop)
     }
 }
 

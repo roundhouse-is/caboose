@@ -149,6 +149,8 @@ data class Settings(
     val searchLogins: Map<String, SearchLogin> = emptyMap(),
     /** The bank app that scanned bills open in. Not in a backup: another phone has other apps. */
     val bank: app.caboose.bills.BankPick = app.caboose.bills.BankPick(),
+    /** Last five run minutes per depth, server and model, for time estimates. Not in a backup. */
+    val researchMinutes: Map<String, List<Int>> = emptyMap(),
 ) {
     val searchKind: app.caboose.agent.SearchKind get() = app.caboose.agent.SearchKind.of(searchBy)
     fun searchLogin(k: app.caboose.agent.SearchKind): SearchLogin = searchLogins[k.id] ?: SearchLogin()
@@ -222,6 +224,12 @@ data class Settings(
         }
     }
 
+    fun recordResearchMinutes(depth: app.caboose.agent.ResearchDepth, sv: ModelServer, model: String, mins: Int): Settings {
+        val k = app.caboose.agent.ResearchDepth.historyKey(depth, sv, model)
+        val next = ((researchMinutes[k].orEmpty()) + mins.coerceAtLeast(1)).takeLast(5)
+        return copy(researchMinutes = researchMinutes + (k to next))
+    }
+
     /** A data class prints every field. The keys and the passphrase must never reach a log or a crash report that way. */
     override fun toString() = "Settings(servers=$servers, backupPass=${if (backupPass.isEmpty()) "" else "***"}, chatModel=${named(ModelJob.Chat)})"
 }
@@ -286,6 +294,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         searchBy = sp.getString("searchBy", "") ?: "",
         searchLogins = SearchLogin.read(open("searchLogins")),
         bank = sp.getString("bank", null)?.let { runCatching { Json.decodeFromString<app.caboose.bills.BankPick>(it) }.getOrNull() } ?: app.caboose.bills.BankPick(),
+        researchMinutes = runCatching { Json.decodeFromString<Map<String, List<Int>>>(sp.getString("researchMinutes", "").orEmpty()) }.getOrDefault(emptyMap()),
     )
 
     /** One change at a time: workers write here too, and one that started from older settings must not undo a new key. */
@@ -293,7 +302,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         val n = f(_s.value).let { x -> x.copy(servers = x.servers.map { it.copy(url = it.url.trim().trimEnd('/'), key = it.key.trim()) }) }
         sp.edit().also { store.write(it, n.servers, n.jobs) }
             .putLong("secondOffer", n.secondOffer).putString("askedServer", n.lastAsked.server).putString("askedModel", n.lastAsked.model)
-            .putString("spares", Json.encodeToString(n.spares)).putString("bank", Json.encodeToString(n.bank))
+            .putString("spares", Json.encodeToString(n.spares)).putString("bank", Json.encodeToString(n.bank)).putString("researchMinutes", Json.encodeToString(n.researchMinutes))
             .putString("ttsVoice", n.ttsVoice).putFloat("ttsSpeed", n.ttsSpeed).putString("theme", n.theme)
             .putBoolean("phoneSpeaks", n.phoneSpeaks).putBoolean("phoneSpeaksTold", n.phoneSpeaksTold).putBoolean("phoneHears", n.phoneHears).putBoolean("phoneHearsTold", n.phoneHearsTold).putString("phoneVoices", Json.encodeToString(n.phoneVoices)).putString("liveWays", Json.encodeToString(n.liveWays))
             .putString("instructions", n.instructions).putString("language", n.language).putString("saidIn", n.saidIn).putBoolean("speakReplies", n.speakReplies).putBoolean("autoMode", n.autoMode)
