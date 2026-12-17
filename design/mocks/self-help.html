@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: helps set itself up and fix itself (mock)</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#5d5d55;color:#f6f3ea;font:16px/1.45 var(--font-body)}
+h1,h2,h3,p{margin:0}
+.wrap{padding:24px 24px 48px}
+.intro{max-width:90ch;margin:8px 0 8px;color:#ece8db}
+.opt{margin:32px 0 12px;font:900 28px/1 var(--font-display);font-stretch:68%;text-transform:uppercase}
+.opt small{display:block;font:400 15px/1.4 var(--font-body);text-transform:none;color:#ece8db;margin-top:6px;max-width:90ch}
+.sheet{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.cap{font:800 12px/1.2 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:#fffbf2;margin:0 0 6px}
+
+/* A phone. Everything inside is in em, so .big doubles it as Android's largest font scale does. */
+.phone{width:360px;height:760px;border-radius:28px;overflow:hidden;background:var(--bg);color:var(--text);border:6px solid #0c0c0a;display:flex;flex-direction:column;font-size:16px;line-height:1.4;position:relative}
+.phone.ios{width:390px;height:800px;border-radius:40px}
+.phone.big{font-size:32px}
+.status{height:24px;flex:none;font:600 12px/24px var(--font-body);padding:0 16px;color:var(--text-2);display:flex;justify-content:space-between}
+.ios .status{height:40px;line-height:40px;padding:0 28px}
+.bar{flex:none;display:flex;align-items:center;justify-content:space-between;padding:8px 16px;border-bottom:2px solid var(--line);gap:8px;min-height:56px}
+.ios .bar{border-bottom:0}
+.title{font:900 28px/1 var(--font-display);font-stretch:68%;text-transform:uppercase;letter-spacing:-.005em}
+.big .title{font-size:40px}
+.ico{width:48px;height:48px;display:grid;place-items:center;color:var(--text);flex:none}
+.ico svg{width:24px;height:24px}
+.scroll{flex:1;overflow:hidden;padding:0 16px;display:flex;flex-direction:column;gap:.7em;padding-top:.8em}
+.scroll.top{justify-content:flex-start}
+.scroll.end{justify-content:flex-end}
+.st{font:800 .75em/1.2 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-3);margin:.4em 0 0;display:flex;align-items:center;gap:.5em}
+.lamp{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
+.big .lamp{width:18px;height:18px}
+.lamp.red{background:var(--accent)}.lamp.amb{background:var(--lamp-amber)}.lamp.grn{background:var(--lamp-green)}.lamp.off{border:2px solid var(--edge)}
+.btn{min-height:44px;min-width:48px;padding:.35em .9em;border:2px solid var(--edge);border-radius:999px;font:700 .9375em/1.2 var(--font-body);color:var(--text);background:none;display:inline-flex;align-items:center;justify-content:center;flex:none;text-align:center}
+.btn.main{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+.btn.plain{border-color:transparent;padding:.35em .4em}
+.meta{font-size:.875em;color:var(--text-2)}
+.what{font-weight:700}
+.meta,.what,.say,.me{overflow-wrap:anywhere}
+
+/* Chat */
+.me{align-self:flex-end;max-width:85%;background:var(--surface-2);border-radius:18px 18px 4px 18px;padding:.5em .8em}
+.say{max-width:100%}
+.say p+p{margin-top:.4em}
+.step{display:flex;align-items:center;gap:.5em;font-size:.875em;color:var(--text-2);min-height:32px}
+.step .tick{width:18px;height:18px;border-radius:50%;background:var(--lamp-green);flex:none;display:grid;place-items:center;color:var(--bg);font:900 12px/1 var(--font-body)}
+.big .step .tick{width:28px;height:28px;font-size:18px}
+
+/* The state card: drawn by the app, never by the model */
+.card{border:2px solid var(--line);background:var(--surface);border-radius:14px;padding:.7em .8em;display:grid;gap:.35em}
+.card.red{border-color:var(--accent);background:var(--red-bg)}
+.card.amb{border-color:var(--lamp-amber);background:var(--amber-bg)}
+.card.grn{border-color:var(--lamp-green);background:var(--green-bg)}
+.card .head{display:flex;align-items:center;gap:.5em;font:800 .75em/1.2 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2)}
+.card .state{display:flex;align-items:center;gap:.5em;font-weight:700}
+.card .btns{display:flex;gap:.5em;flex-wrap:wrap;margin-top:.25em}
+.big .card .btns .btn{flex-basis:100%}
+.card .from{font-size:.75em;color:var(--text-2)}
+.jobs{display:grid;gap:.25em;font-size:.875em}
+.jobs div{display:flex;gap:.5em;align-items:baseline}
+.jobs b{min-width:6.5em;flex:none}
+.big .jobs div{display:block}
+.big .jobs b{display:block}
+.big .scroll.end{justify-content:flex-start}
+
+.gate{border:2px solid var(--lamp-amber);background:var(--amber-bg);border-radius:14px;padding:.7em .8em;display:grid;gap:.35em}
+.gate .btns{display:flex;gap:.5em;flex-wrap:wrap;margin-top:.2em}
+.big .gate .btns .btn{flex-basis:100%}
+.receipt{border:2px solid var(--lamp-green);background:var(--green-bg);border-radius:14px;padding:.5em .8em;display:flex;gap:.6em;align-items:center;font-weight:600}
+.receipt .u{margin-left:auto;font-weight:700;text-decoration:underline;min-height:44px;display:flex;align-items:center}
+.big .receipt{flex-wrap:wrap}
+
+.notice{border:2px solid var(--accent);background:var(--red-bg);border-radius:14px;padding:.6em .8em;display:grid;gap:.4em}
+
+/* Settings screen */
+.field{border:2px solid var(--edge);border-radius:10px;min-height:48px;display:flex;align-items:center;padding:0 .8em;color:var(--text-3);font-family:var(--font-mono);font-size:.875em}
+.chips{display:flex;flex-wrap:wrap;gap:.4em}
+.chip{min-height:40px;padding:.25em .8em;border:2px solid var(--edge);border-radius:999px;font-weight:700;font-size:.875em;display:inline-flex;align-items:center}
+.chip.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+.row{display:flex;gap:.6em;align-items:center;padding:.55em 0;border-bottom:2px solid var(--line);min-height:48px}
+.row .txt{flex:1;min-width:0}
+
+.tabs{flex:none;display:flex;border-top:2px solid var(--text);background:var(--surface);height:72px;align-items:flex-end;padding-bottom:8px;position:relative}
+.big .tabs{height:84px}
+.tab{flex:1;display:grid;justify-items:center;gap:2px;font:700 12px/1 var(--font-body);color:var(--text-2);position:relative}
+.big .tab{font-size:16px}
+.tab .i{width:56px;height:28px;border-radius:14px;display:grid;place-items:center}
+.tab.on{color:var(--text)}.tab.on .i{background:var(--surface-2)}
+.tab svg{width:22px;height:22px}
+.arch{width:64px;height:58px;border-radius:999px 999px 6px 6px;background:var(--accent);margin-top:-30px;display:grid;place-items:center;color:var(--on-accent)}
+.composer{flex:none;margin:8px 12px 12px;border:2px solid var(--edge);border-radius:28px;min-height:52px;display:flex;align-items:center;gap:8px;padding:4px 6px 4px 14px;color:var(--text-3)}
+.composer .send{margin-left:auto;width:44px;height:44px;border-radius:999px 999px 6px 6px;background:var(--accent);flex:none}
+.ios .composer{margin-bottom:28px}
+.label{font:800 .75em/1.2 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-3)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1 class="title" style="font-size:44px;color:#fffbf2">Caboose helps set itself up and fix itself</h1>
+<p class="intro">Mocks for <code>docs/design/self-help.md</code>. Today is Thursday 17 December 2026. Every name, address and amount is invented. Each flow is shown light and dark, at the normal text size and at the largest (Android's 200 %, iPhone's largest accessibility size). The cards with a lamp are drawn by the app from its real state; the model writes only the words above them.</p>
+
+<h2 class="opt">1. "Why does search not work?" (option B, recommended)<small>The model reads the state of web search with <code>app_status</code> and answers from it. The app's card shows the same facts, the one fix and the way to the screen. Said in words, the fix goes through the usual gate.</small></h2>
+<div class="sheet" id="s1"></div>
+
+<h2 class="opt">2. Setting up: a key goes to a screen, never into the chat<small>The card opens the right screen with the service chosen. Later this is the Kagi setup (#9, #10), the mailbox screens (#11) or the one place for connections (#13). Back in the chat, the card shows the new state.</small></h2>
+<div class="sheet" id="s2"></div>
+
+<h2 class="opt">3. Other questions, the same way<small>A run that did not come, and which model reads photos: facts from the lists, never a ranking. When the server does not answer, no model can help, and the app's own notice is the help.</small></h2>
+<div class="sheet" id="s3"></div>
+
+<h2 class="opt">Options not chosen<small>A: words only, the person finds the screen by hand. C: a check screen in Settings, and the chat only links to it.</small></h2>
+<div class="sheet" id="s4"></div>
+</div>
+
+<script>
+const I={
+ gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>',
+ chat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v11H9l-5 4z"/></svg>',
+ lib:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4v16M10 4v16M15 5l4 15"/></svg>',
+ time:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="15"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+ tools:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4l6 6-10 10H4v-6z"/></svg>',
+ live:'<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v10M8 10a4 4 0 0 0 8 0M12 18v2"/></svg>',
+ back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg>',
+ menu:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>'
+};
+function tabs(on){
+ const t=[['chat','Chat'],['lib','Library'],['live','Live'],['time','Timetable'],['tools','Tools']];
+ return `<nav class="tabs" aria-label="Main">`+t.map(([k,l])=>k==='live'
+  ?`<div class="tab"><div class="arch">${I.live}</div>${l}</div>`
+  :`<div class="tab ${l===on?'on':''}"><div class="i">${I[k]}</div>${l}</div>`).join('')+`</nav>`;
+}
+function phone(theme,big,inner,ios){
+ return `<div class="phone ${ios?'ios':''} ${big?'big':''}" data-theme="${theme}"><div class="status"><span>9:41</span><span>${ios?'':'5G ▮'}</span></div>${inner}</div>`;
+}
+function frame(id,cap,html){document.getElementById(id).insertAdjacentHTML('beforeend',`<figure style="margin:0"><figcaption class="cap">${cap}</figcaption>${html}</figure>`)}
+const chatBar=(t='')=>`<div class="bar"><span class="ico">${I.menu}</span><h2 class="title" style="flex:1;font-size:20px">${t}</h2><span class="ico" aria-label="Settings">${I.gear}</span></div>`;
+const iosBar=(t='')=>`<div class="bar"><span class="ico">${I.back}</span><h2 class="title" style="flex:1;font-size:20px;text-align:center">${t}</h2><span class="ico"></span></div>`;
+const comp=`<div class="composer">Message<span class="send"></span></div>`;
+const me=t=>`<div class="me">${t}</div>`;
+const step=t=>`<div class="step"><span class="tick" aria-hidden="true">✓</span>${t}</div>`;
+const say=t=>`<div class="say">${t}</div>`;
+function card(tone,head,state,why,btns,from=true){
+ return `<div class="card ${tone}" role="group" aria-label="${head}"><div class="head"><span class="lamp ${tone}" aria-hidden="true"></span>${head}</div><div class="state">${state}</div>${why?`<div class="meta" style="color:var(--text)">${why}</div>`:''}${btns.length?`<div class="btns">${btns.map((b,i)=>`<span class="btn ${i===0&&btns.length>1?'main':''}">${b}</span>`).join('')}</div>`:''}${from?'<div class="from">From Caboose, as it is now</div>':''}</div>`;
+}
+
+/* 1. Why does search not work? */
+const q1=me('Why does search not work?');
+const a1=say('<p>Kagi says your account has no credit left, so since 09:12 the built-in search has answered instead. It is sometimes turned away and then searches only Wikipedia.</p><p>Add credit on the Kagi website, or use the built-in search for now.</p>');
+const c1=card('red','Web search','Kagi · Not working','No credit left on your Kagi account since 09:12. The built-in search answered instead, 4 times.',['Use the built-in search','Open Web search']);
+const chat1=(big)=>chatBar()+`<div class="scroll end">${big?c1:q1+step('Checked web search')+a1+c1}</div>`+comp+(big?'':tabs('Chat'));
+frame('s1','Android · dark · normal',phone('dark',0,chat1(0)));
+const gate1=`<div class="gate" role="group" aria-label="Waiting for your OK"><div class="what">Use the built-in search instead of Kagi?</div><div class="meta" style="color:var(--text)">Every web search, in chats, runs and research. Kagi and its key stay saved.</div><div class="btns"><span class="btn main">Allow once</span><span class="btn">Not now</span><span class="btn plain">Always for this tool</span></div></div>`;
+const chatGate=(big)=>chatBar()+`<div class="scroll end">${big?me('Yes, switch it back for now')+gate1:a1+me('Yes, switch it back for now')+gate1}</div>`+comp+(big?'':tabs('Chat'));
+frame('s1','Android · light · normal · said in words, the gate',phone('light',0,chatGate(0)));
+const rec=`<div class="receipt" role="status"><span class="lamp grn" aria-hidden="true"></span>Built-in search in use.<span class="u">Undo</span></div>`;
+const chatDone=chatBar()+`<div class="scroll end">${me('Yes, switch it back for now')+step('Changed web search, you allowed it once')+rec+card('grn','Web search','Built in · Working','The last search answered at 09:44.',['Open Web search'])}</div>`+comp+tabs('Chat');
+frame('s1','Android · dark · normal · after the fix',phone('dark',0,chatDone));
+frame('s1','Android · light · largest · the card',phone('light',1,chat1(1)));
+frame('s1','Android · dark · largest · the gate',phone('dark',1,chatGate(1)));
+const iosChat1=(big)=>iosBar(big?'':'Search')+`<div class="scroll end">${big?c1:q1+step('Checked web search')+a1+c1}</div>`+comp;
+frame('s1','iPhone · light · normal',phone('light',0,iosChat1(0),1));
+frame('s1','iPhone · dark · largest',phone('dark',1,iosChat1(1),1));
+
+/* 2. Setting up */
+const q2=me('Set up Kagi for my searches');
+const a2=say('<p>Kagi needs a key from your Kagi account. Tap <b>Set up Kagi</b> and paste it there, not here: there it is locked on this phone. Kagi bills each search to your account.</p>');
+const c2=card('amb','Web search','Built in · Kagi not set up','Kagi needs a key from your Kagi account. Each search is billed there.',['Set up Kagi']);
+const chat2=(big)=>chatBar()+`<div class="scroll end">${big?q2+c2:q2+step('Checked web search')+a2+c2}</div>`+comp+(big?'':tabs('Chat'));
+frame('s2','Android · light · normal',phone('light',0,chat2(0)));
+const screen2=(big)=>`<div class="bar">${`<span class="ico">${I.back}</span>`}<h2 class="title" style="flex:1">Web search</h2></div><div class="scroll top">
+ ${big?'':'<div class="meta">Who answers when Caboose searches the web.</div>'}
+ <div class="chips"><span class="chip">Built in</span><span class="chip on">Kagi</span>${big?'':'<span class="chip">Tavily</span><span class="chip">Staan</span><span class="chip">SearXNG</span>'}</div>
+ <div class="meta">Caboose uses Kagi for every web search, in chats, runs and research. Kagi bills each one to your account.</div>
+ <div class="label">Key</div><div class="field">Key</div>
+ ${big?'':'<div class="label">Address (optional)</div><div class="field">https://kagi.com/api/v1</div>'}
+ <div style="display:flex;gap:.6em;align-items:center;flex-wrap:wrap"><span class="btn main">Save and check</span><span class="meta"><span class="lamp off" aria-hidden="true"></span> Not in use</span></div>
+ ${big?'':'<div class="meta">The check is one search. Kagi bills it. The key stays locked on this phone and never in a backup.</div>'}
+ </div>`;
+frame('s2','Android · dark · normal · the screen it opens',phone('dark',0,screen2(0)));
+const chat2b=chatBar()+`<div class="scroll end">${q2+step('Checked web search')+card('grn','Web search','Kagi · Working','Saved and checked at 09:51. It answers.',['Open Web search'])+me('Thanks. What is the weather in Ghent tomorrow?')+step('Searched the web with Kagi')}</div>`+comp+tabs('Chat');
+frame('s2','Android · light · normal · back in the chat',phone('light',0,chat2b));
+frame('s2','Android · dark · largest · the screen',phone('dark',1,screen2(1)));
+const iosChat2=(big)=>iosBar(big?'':'Search')+`<div class="scroll end">${big?q2+c2:q2+step('Checked web search')+a2+c2}</div>`+comp;
+frame('s2','iPhone · dark · normal',phone('dark',0,iosChat2(0),1));
+frame('s2','iPhone · light · largest',phone('light',1,iosChat2(1),1));
+
+/* 3. Other questions */
+const q3=me('Why did my morning run not come?');
+const a3=say('<p>It started at 07:30 and wanted to send a mail to Kestrel Laptops. That asks first, and nobody answered the notice in 5 minutes, so it stopped and sent nothing.</p>');
+const c3=card('amb','Run · Morning mail','Stopped today 07:30','It waited for your OK to send a mail, and nobody answered in 5 minutes.',['Run it now','Open the run']);
+const iosChat3=(big)=>iosBar(big?'':'Morning')+`<div class="scroll end">${big?c3:q3+step('Checked your runs')+a3+c3}</div>`+comp;
+frame('s3','iPhone · dark · normal · a run',phone('dark',0,iosChat3(0),1));
+frame('s3','iPhone · light · largest · a run',phone('light',1,iosChat3(1),1));
+const q4=me('Which model reads photos?');
+const a4=say('<p>Photos in chats go to <b>studio-chat</b>: your server\'s list says it takes images. The others do not read them, or the list does not say.</p>');
+const c4=`<div class="card grn" role="group" aria-label="Models"><div class="head"><span class="lamp grn" aria-hidden="true"></span>Models</div><div class="jobs">
+ <div><b>Chat</b><span>studio-chat · takes images, the list says</span></div>
+ <div><b>Pictures</b><span>studio-draw</span></div>
+ <div><b>Hearing</b><span>This phone</span></div>
+ <div><b>Short jobs</b><span>studio-small · the list does not say about images</span></div></div>
+ <div class="btns"><span class="btn">Open Models</span></div><div class="from">From Caboose, as it is now</div></div>`;
+const chat4=(big)=>chatBar()+`<div class="scroll end">${big?c4:q4+step('Checked your models')+a4+c4}</div>`+comp+(big?'':tabs('Chat'));
+frame('s3','Android · light · normal · models',phone('light',0,chat4(0)));
+frame('s3','Android · dark · largest · models',phone('dark',1,chat4(1)));
+const down=chatBar()+`<div class="scroll end">${me('Why does nothing answer?')}<div class="notice" role="status"><div class="what"><span class="lamp red" aria-hidden="true"></span> Your server is not answering.</div><div class="meta" style="color:var(--text)">studio.example.net did not answer since 09:30. No model can help until it does.</div><div class="btns" style="display:flex"><span class="btn">Open the server</span></div></div>`+`</div>`+comp+tabs('Chat');
+frame('s3','Android · dark · normal · the server is down',phone('dark',0,down));
+
+/* 4. Options not chosen */
+const optA=chatBar()+`<div class="scroll end">${q1+step('Checked web search')+say('<p>Kagi says your account has no credit left, so the built-in search answers instead.</p><p>To switch back: open Settings with the gear at the top, then Web search, then pick Built in.</p>')}</div>`+comp+tabs('Chat');
+frame('s4','A · words only · light',phone('light',0,optA));
+const R=(lamp,what,meta)=>`<div class="row"><span class="lamp ${lamp}" aria-hidden="true"></span><div class="txt"><div class="what">${what}</div><div class="meta">${meta}</div></div></div>`;
+const optC=`<div class="bar"><span class="ico">${I.back}</span><h2 class="title" style="flex:1">Check Caboose</h2></div><div class="scroll top" style="gap:0">`+
+ R('grn','Server','studio.example.net · 12 models')+R('red','Web search','Kagi · no credit left')+R('grn','Services','Readwise · ready')+R('amb','Mail','Home mail · sign in again')+R('amb','Runs','Morning mail · stopped 07:30')+R('grn','Notifications','Allowed')+`</div>`;
+frame('s4','C · a check screen · dark',phone('dark',0,optC));
+</script>
+</body>
+</html>
