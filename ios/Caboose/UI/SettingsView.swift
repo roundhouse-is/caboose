@@ -3,38 +3,42 @@ import SwiftUI
 struct SettingsView: View {
     /// Apple asks for the policy inside the app as well as on the page in the store.
     static let privacy = URL(string: "https://caboose.roundhouse.is/privacy/")!
+    var focus: ConnectionsFocus? = nil
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var signOut = false
     @State private var power: PowerSheet?
+    @State private var pushSearch = false
+    @State private var addMail = false
 
     var body: some View {
         @Bindable var app = app
         NavigationStack {
-            Form {
-                Group {
-                    servers
+            ScrollViewReader { proxy in
+                Form {
+                    Group {
+                        servers
 
-                    Section {
-                        ForEach(Job.allCases.filter(shown)) { job in
-                            NavigationLink { ModelPicker(job: job) } label: { row(job) }
-                            if job == .chat { spares }
-                        }
-                        if let lacking = app.lacking { missingRow(lacking) }
-                    } header: { head("Models") } footer: { foot((app.unlisted ? "Your server has no list of its models. Give the name of one to use it for pictures or speech. " : "") + "Every chat uses the chat model, also chats that are open.") }
-
-                    ListenSection()
-                    VoiceSection()
-
-                    if app.caps.tools {
                         Section {
-                            Toggle(isOn: $app.settings.autoMode) { Text("Auto mode").voice(.body) }.tint(Ink.green)
-                            if app.settings.levels["web_search"] != .off { NavigationLink { SearchView() } label: { valueRow("Web search", app.settings.search.label) } }
-                            NavigationLink { ConnectionsView() } label: { valueRow("Services", app.connections.all.isEmpty && app.mail.all.isEmpty && app.settings.mem.url.isEmpty ? "None" : "\(app.connections.all.count(where: \.on) + app.mail.all.count + (app.mem.active ? 1 : 0)) on") }
-                            if app.skilled() { NavigationLink { SkillsView() } label: { valueRow("Skills", { let n = app.skills.ready.count; return n == 0 ? "None" : "\(n) on" }()) } }
-                            NavigationLink { ToolsView() } label: { Text("What Caboose may do").voice(.body) }
-                        } header: { head("Tools") } footer: { foot("Auto mode grants every approval until you turn it off.") }
-                    }
+                            ForEach(Job.allCases.filter(shown)) { job in
+                                NavigationLink { ModelPicker(job: job) } label: { row(job) }
+                                if job == .chat { spares }
+                            }
+                            if let lacking = app.lacking { missingRow(lacking) }
+                        } header: { head("Models") } footer: { foot((app.unlisted ? "Your server has no list of its models. Give the name of one to use it for pictures or speech. " : "") + "Every chat uses the chat model, also chats that are open.") }
+
+                        ConnectionsSection()
+
+                        ListenSection()
+                        VoiceSection()
+
+                        if app.caps.tools {
+                            Section {
+                                Toggle(isOn: $app.settings.autoMode) { Text("Auto mode").voice(.body) }.tint(Ink.green)
+                                if app.skilled() { NavigationLink { SkillsView() } label: { valueRow("Skills", { let n = app.skills.ready.count; return n == 0 ? "None" : "\(n) on" }()) } }
+                                NavigationLink { ToolsView() } label: { Text("What Caboose may do").voice(.body) }
+                            } header: { head("Tools") } footer: { foot("Auto mode grants every approval until you turn it off.") }
+                        }
 
                     Section {
                         NavigationLink { LanguagePicker() } label: { valueRow("Language", app.settings.language.isEmpty ? "As the iPhone" : app.settings.spoken) }
@@ -58,13 +62,29 @@ struct SettingsView: View {
                     } header: { head("About") }
                 }
                 .listRowBackground(Ink.surface)
-            }
-            .tint(Ink.soft)
-            .scrollContentBackground(.hidden).grounded()
-            .toolbarTitleDisplayMode(.inline).navigationTitle("Settings")
-            .toolbar {
-                ToolbarItem(placement: .principal) { Text("SETTINGS").voice(.display(24)).accessibilityLabel("Settings") }
-                ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() }.tint(Ink.button) }
+                }
+                .tint(Ink.soft)
+                .scrollContentBackground(.hidden).grounded()
+                .toolbarTitleDisplayMode(.inline).navigationTitle("Settings")
+                .toolbar {
+                    ToolbarItem(placement: .principal) { Text("SETTINGS").voice(.display(24)).accessibilityLabel("Settings") }
+                    ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() }.tint(Ink.button) }
+                }
+                .navigationDestination(isPresented: $pushSearch) { SearchView() }
+                .sheet(isPresented: $addMail) { AddMailView() }
+                .onAppear {
+                    guard let focus else { return }
+                    switch focus {
+                    case .connections:
+                        DispatchQueue.main.async {
+                            withAnimation { proxy.scrollTo("connections", anchor: .top) }
+                        }
+                    case .search:
+                        pushSearch = true
+                    case .mailAdd:
+                        addMail = true
+                    }
+                }
             }
         }
         .task { await app.refresh() }

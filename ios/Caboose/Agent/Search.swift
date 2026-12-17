@@ -25,7 +25,12 @@ nonisolated enum SearchKind: String, CaseIterable, Identifiable {
 }
 
 /// Why a service gave no results, in words that finish the sentence "Kagi could not be used: ...". Never holds the key or the query.
-nonisolated struct SearchFault: Told, Equatable { let why: String; var errorDescription: String? { why } }
+nonisolated struct SearchFault: Told, Equatable {
+    let why: String
+    let refused: Bool
+    init(why: String, refused: Bool = false) { self.why = why; self.refused = refused }
+    var errorDescription: String? { why }
+}
 
 /// One way to ask each service. Formats, read in December 2026: help.kagi.com/kagi/api, docs.tavily.com, docs.staan.ai, docs.searxng.org.
 nonisolated struct SearchProvider: Sendable {
@@ -51,7 +56,7 @@ nonisolated struct SearchProvider: Sendable {
             throw SearchFault(why: (error as? URLError)?.code == .timedOut ? "it did not answer in time" : "it could not be reached")
         }
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(code) else { throw SearchFault(why: Self.reason(kind, code)) }
+        guard (200..<300).contains(code) else { throw SearchFault(why: Self.reason(kind, code), refused: code == 401 || (code == 403 && kind != .searxng)) }
         return try Self.parse(kind, data)
     }
 
@@ -61,7 +66,7 @@ nonisolated struct SearchProvider: Sendable {
         var base = url.isEmpty ? kind.base : url
         while base.hasSuffix("/") { base.removeLast() }
         guard Address.whole(base), let at = URL(string: base) else { throw SearchFault(why: "its address is not valid") }
-        if kind.needsKey, key.isEmpty { throw SearchFault(why: "it needs a key") }
+        if kind.needsKey, key.isEmpty { throw SearchFault(why: "it needs a key", refused: true) }
         if key.unicodeScalars.contains(where: { !(33...126).contains($0.value) }) { throw SearchFault(why: "the key has a character that does not belong there") }
         func get(_ path: String, _ items: KeyValuePairs<String, String>) -> URLRequest {
             URLRequest(url: at.appending(path: path).appending(queryItems: items.map { URLQueryItem(name: $0.key, value: $0.value) }))
@@ -117,20 +122,28 @@ nonisolated struct SearchProvider: Sendable {
 final class WebSearches {
     private let label: String
     private let chosen: ((String) async throws -> [WebHit])?
-    private let usual: (String) async throws -> String, find: (String) async throws -> WebFound
-    private var failure: String?
+    private let usual: (String) async throws -> String
+    private let find: (String) async throws -> WebFound
+    private let onStatus: ((SearchStatusKind) -> Void)?
+    private(set) var failure: String?
     /// What there is to say about the service that was chosen.
     var note: String? { failure.map { "\(label) could not be used: \($0). The built-in search answered instead." } }
 
-    init(_ label: String, chosen: ((String) async throws -> [WebHit])?, usual: @escaping (String) async throws -> String, find: @escaping (String) async throws -> WebFound = { try await Web.find($0) }) {
-        self.label = label; self.chosen = chosen; self.usual = usual; self.find = find
+    init(_ label: String, chosen: ((String) async throws -> [WebHit])?, usual: @escaping (String) async throws -> String, find: @escaping (String) async throws -> WebFound = { try await Web.find($0) }, onStatus: ((SearchStatusKind) -> Void)? = nil) {
+        self.label = label; self.chosen = chosen; self.usual = usual; self.find = find; self.onStatus = onStatus
     }
 
     private func own(_ query: String) async throws -> [WebHit]? {
         guard let chosen, failure == nil else { return nil }
-        do { return try await chosen(query) } catch {
+        do {
+            let hits = try await chosen(query)
+            onStatus?(.ok)
+            return hits
+        } catch {
             try Task.checkCancellation()
-            failure = (error as? SearchFault)?.why ?? "it gave an error"
+            let fault = error as? SearchFault
+            failure = fault?.why ?? "it gave an error"
+            onStatus?(fault?.refused == true ? .keyRefused : .failed)
             return nil
         }
     }

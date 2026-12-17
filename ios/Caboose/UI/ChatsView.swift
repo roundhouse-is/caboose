@@ -80,6 +80,7 @@ struct ChatsView: View {
         }
         .navigationTitle("Chats").toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
         .sheet(isPresented: $settings) { SettingsView() }
+        .sheet(isPresented: Bindable(router).showSettings, onDismiss: { router.settingsFocus = nil }) { SettingsView(focus: router.settingsFocus) }
         .background { Color.clear.choices($asks, more?.title ?? "") { more.map(actions) ?? [] } }
         .task(id: typed) {
             near = nil

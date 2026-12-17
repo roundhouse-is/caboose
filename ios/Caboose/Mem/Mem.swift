@@ -47,8 +47,13 @@ nonisolated struct MemSettings: Codable, Equatable {
 /// The one way to Nowledge Mem. Each call first looks whether it is on, so nothing here uses the network while it is off. What a chat reads
 /// gives nothing when it fails: Mem never breaks a chat.
 @Observable final class Mem {
-    enum Status { case unknown, checking, connected, unreachable, refused }
+    nonisolated enum Status { case unknown, checking, connected, unreachable, refused }
     private(set) var status = Status.unknown
+    private(set) var lastStatus = Status.unknown
+    private(set) var checkedAt: Date?
+    #if DEBUG
+    func seedStatus(_ s: Status) { status = s; lastStatus = s; checkedAt = .now }
+    #endif
     private(set) var spaces = MemSpaces.unknown
     private let app: AppModel, secrets: Secrets
     @ObservationIgnored private(set) lazy var sync = MemSync(app, self)
@@ -88,7 +93,7 @@ nonisolated struct MemSettings: Codable, Equatable {
         }
         var s = settings.moved(at.url)
         let fresh = !s.active
-        s.on = true; app.settings.mem = s; status = .connected
+        s.on = true; app.settings.mem = s; status = .connected; lastStatus = .connected; checkedAt = .now
         if fresh { sync.fromNow() }
         await settle(); await refresh()
         sync.plan()
@@ -102,14 +107,23 @@ nonisolated struct MemSettings: Codable, Equatable {
     }
     func remove() {
         try? secrets.put("", in: .mem)
-        app.settings.mem = MemSettings(); status = .unknown; spaces = .unknown
+        app.settings.mem = MemSettings(); status = .unknown; lastStatus = .unknown; checkedAt = nil; spaces = .unknown
         skills = []; sync.forget(); sync.plan()
     }
     /// Whether it answers now.
     func look() async {
         guard active, status != .checking else { return }
         status = .checking
-        do { try await call { try await $0.check() }; status = .connected; await settle() } catch { status = (error as? MemFault)?.kind == .refused ? .refused : .unreachable }
+        do {
+            try await call { try await $0.check() }
+            status = .connected; lastStatus = .connected; checkedAt = .now
+            await settle()
+        } catch {
+            let next: Status = (error as? MemFault)?.kind == .refused ? .refused : .unreachable
+            status = next
+            if next == .refused { lastStatus = next }
+            checkedAt = .now
+        }
     }
     /// Asks which spaces there are. If the chosen one is gone, the default one takes its place.
     func settle() async {

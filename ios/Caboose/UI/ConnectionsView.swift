@@ -68,7 +68,7 @@ struct ConnectionsView: View {
 
 // MARK: Add
 
-private struct AddServerView: View {
+struct AddServerView: View {
     enum Stage: Equatable { case form, working(String), ask(Connection), client(Connection, String), failed(String) }
     /// Called with a server that is ready.
     let ready: (Connection) -> Void
@@ -206,7 +206,7 @@ private struct ClientFields: View {
 
 // MARK: One server
 
-private struct ConnectionView: View {
+struct ConnectionView: View {
     let connection: Connection
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss

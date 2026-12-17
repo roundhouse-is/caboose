@@ -56,10 +56,28 @@ final class Secrets {
 @Observable final class SignIns {
     enum State { case added, checking, signIn, ready, partial, fault }
     /// `detail` is a short line for the screen and never holds a token.
-    struct Status: Equatable { var state: State, detail = "" }
+    struct Status: Equatable {
+        var state: State, detail = "", checkedAt: Date? = nil, lastState: State? = nil
+    }
     enum Outcome: Equatable { case done, open, needsClient(String), failed(String) }
 
     private(set) var states: [UUID: Status] = [:]
+    #if DEBUG
+    func seedState(_ id: UUID, _ s: State, detail: String = "") { setStatus(id, s, detail: detail) }
+    #endif
+    private func setStatus(_ id: UUID, _ state: State, detail: String = "") {
+        let prev = states[id]
+        let keptLast: State? = switch state {
+        case .added, .checking, .fault: prev?.lastState ?? prev?.state
+        case .ready, .partial, .signIn: state
+        }
+        states[id] = Status(
+            state: state,
+            detail: detail,
+            checkedAt: state == .checking || state == .added ? prev?.checkedAt : .now,
+            lastState: keptLast
+        )
+    }
     /// Servers whose sign-in ended by itself. A chat says so until it is back or the user closes the line. Signing out is not in here.
     private(set) var lost: Set<UUID> = []
     private let secrets: Secrets, oauth: OAuth, now: () -> Date
@@ -90,11 +108,11 @@ final class Secrets {
 
     /// Told after each list of tools and each call that failed.
     func report(_ id: UUID, _ e: Error?) {
-        guard let e else { if states[id]?.state != .partial { states[id] = Status(state: .ready) }; return }
+        guard let e else { if states[id]?.state != .partial { setStatus(id, .ready) }; return }
         if (e as? MCPFault)?.code == 401 {
             // The reason a lost sign-in gave is worth more than the 401 that follows it.
-            if !lost.contains(id) { states[id] = Status(state: .signIn) }
-        } else { states[id] = Status(state: .fault, detail: e.told("It did not answer as expected.")) }
+            if !lost.contains(id) { setStatus(id, .signIn) }
+        } else { setStatus(id, .fault, detail: e.told("It did not answer as expected.")) }
     }
 
     /// One whole sign-in. `browser` shows the page and gives back the address it ended on.

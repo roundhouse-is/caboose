@@ -10,6 +10,23 @@ struct ToolsView: View {
     var body: some View {
         Form {
             Group {
+                Section {
+                    NavigationLink { SearchView() } label: {
+                        HStack {
+                            Text("Web search").voice(.body)
+                            Spacer()
+                            Text(app.settings.search.label).voice(.small, Ink.faint)
+                        }
+                    }
+                    NavigationLink { MemView() } label: {
+                        HStack {
+                            Text("Memory").voice(.body)
+                            Spacer()
+                            Text(app.settings.mem.url.isEmpty ? "On this phone" : (app.settings.mem.on ? "Nowledge Mem" : "Off")).voice(.small, Ink.faint)
+                        }
+                    }
+                } header: { head("In Connections") } footer: { foot("Choose what searches the web and where long-term memory lives.") }
+
                 Section { ForEach(tools.filter { !Self.phone.contains($0.name) }) { LevelRow(tool: $0) } } header: { head("Web, memory, pictures and skills") }
                 Section {
                     ForEach(on(Self.phone)) { LevelRow(tool: $0) }

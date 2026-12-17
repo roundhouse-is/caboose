@@ -424,6 +424,8 @@ import SwiftData
         var served: String?, why: String?, service: ServiceFault?, room: (budget: Budget, block: Int)?
         let another = asking, on = askingAt, model = another ?? app.model(.chat), caps = app.caps(of: model, on: on)
         let at = entries.lastIndex { $0.role == .user } ?? 0, above = entries[at...].dropFirst().filter { $0.kind == .text && !$0.text.isEmpty }
+        let turnAskedId = entries.last { $0.role == .user }?.id
+        if another == nil { pendingMailOfferForAsked = nil }
         do {
             if model.isEmpty { throw Job.chat.unnamed }
             let before = app.budget.tier
@@ -570,6 +572,10 @@ import SwiftData
             let e = Entry(order: 0, role: .assistant, text: words)
             e.steps = looked + steps; e.model = served; e.asked = model; e.cost = meter.total
             add(e)
+            if another == nil, let turnAskedId, pendingMailOfferForAsked == turnAskedId {
+                mailOfferEntries.insert(e.id)
+                pendingMailOfferForAsked = nil
+            }
         }
         cards.forEach { add(Entry(order: 0, role: .system, kind: .card, text: $0)) }
         written.cards.forEach { add(Entry(order: 0, role: .system, kind: .document, text: $0.kept)) }
@@ -694,15 +700,32 @@ import SwiftData
     }
     /// The questions that the decision model was asked about. One that is answered again has what it got then.
     @ObservationIgnored private var sensed: Set<UUID> = []
+    private(set) var mailOfferEntries: Set<UUID> = []
+    private(set) var offeredInChat: [OfferKind: UUID] = [:]
+    private(set) var dismissedInChat: Set<OfferKind> = []
+    @ObservationIgnored private var pendingMailOfferForAsked: UUID?
+
+    func recordOfferShown(_ kind: OfferKind, entryId: UUID) {
+        if offeredInChat[kind] == nil { offeredInChat[kind] = entryId }
+    }
+    func dismissOffer(_ kind: OfferKind) {
+        dismissedInChat.insert(kind)
+        app.settings.connOfferNotNow[kind.rawValue, default: 0] += 1
+    }
+
     /// Gives the chat the tools that a question needs and the chat lacks, see `Sensor`.
     private func sense(_ asked: Entry, _ tools: [Tool], _ budget: Budget) async {
         guard app.list?.decider != nil, Sensor.worth(asked.text), !sensed.contains(asked.id) else { return }
+        let checkMail = !temporary && app.mail.all.isEmpty && app.caps.tools
         let kit = ToolKit.of(tools, budget, extra: carried), missing = ToolKit.asked(kit.missing)
-        guard !missing.isEmpty else { return }
+        guard !missing.isEmpty || checkMail else { return }
         sensed.insert(asked.id)
-        let said = await app.decide(Sensor.questions(missing.map { ($0.name, $0.description) }), Sensor.state(asked.text), seconds: Sensor.seconds)
-        // Those that the chat has from the start stay before what comes now, so that it cannot push them out.
-        if !Task.isCancelled { carry(kit.added + kit.add(Sensor.wanted(said, missing.map(\.name)))) }
+        let said = await app.decide(Sensor.questions(missing.map { ($0.name, $0.description) }, checkMissingMail: checkMail), Sensor.state(asked.text), seconds: Sensor.seconds)
+        if !Task.isCancelled {
+            // Those that the chat has from the start stay before what comes now, so that it cannot push them out.
+            if !missing.isEmpty { carry(kit.added + kit.add(Sensor.wanted(said, missing.map(\.name)))) }
+            if checkMail, Sensor.wantsMailOffer(said) { pendingMailOfferForAsked = asked.id }
+        }
     }
     /// About how many tokens a turn reads, without the tools.
     private func size(_ turns: [Turn]) -> Int { turns.reduce(Budget.tokens(sent)) { $0 + $1.tokens } }

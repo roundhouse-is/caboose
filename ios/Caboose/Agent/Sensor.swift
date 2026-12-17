@@ -15,13 +15,24 @@ nonisolated enum Sensor {
 
     static func worth(_ text: String) -> Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).count >= least }
     static func state(_ text: String) -> JSON { .obj(("message", .string(String(text.prefix(1_500))))) }
+    static let missingMail = "missing:mail"
+    static let missingMailQuestion = Question(name: missingMail, words: "Is the user asking about their own email, inbox or messages, which requires connecting a mail account?")
     static func questions(_ tools: [(name: String, about: String)]) -> [Question] {
+        questions(tools, checkMissingMail: false)
+    }
+    static func questions(_ tools: [(name: String, about: String)], checkMissingMail: Bool) -> [Question] {
         [Question(name: needs, words: "Does answering this message require an action or fresh information that only a tool can provide? A greeting, an opinion, a rewrite or general knowledge needs no tool.")]
+            + (checkMissingMail ? [missingMailQuestion] : [])
             + tools.map { Question(name: name($0.name), words: "Is the tool \"\($0.name)\" needed to answer this message? The tool: \($0.about.prefix(160))") }
     }
     /// The tools to add. An answer that is missing, broken or low is a no.
     static func wanted(_ said: Scored, _ tools: [String]) -> [String] {
         if let any = said.chance(needs), any < needsAt { return [] }
         return tools.filter { (said.chance(name($0)) ?? 0) >= addAt }
+    }
+    /// Whether the decision model says answering needs a mail connection that is missing.
+    static func wantsMailOffer(_ said: Scored) -> Bool {
+        if let any = said.chance(needs), any < needsAt { return false }
+        return (said.chance(missingMail) ?? 0) >= addAt
     }
 }

@@ -9,6 +9,8 @@ extension ChatModel: Hashable {
 
 /// Which chat is open. Chats are the root and an open chat stands on top, so a swipe back leads to the history.
 @Observable final class Router {
+    var showSettings = false
+    var settingsFocus: ConnectionsFocus? = nil
     let app: AppModel
     enum Page: Hashable { case files, timetable, run(Int), chat(ChatModel), folder(UUID), mail(FolderPlace), newFolder }
     var path: [Page] = [] {
@@ -293,6 +295,9 @@ struct CabooseApp: App {
         router.takeWishes()
         #if DEBUG
         Debug.seed(app, router: router)
+        if Debug.connSeed != nil {
+            Debug.seedConnections(app: app, router: router)
+        }
         if Debug.researchSeed != nil {
             Debug.seedResearch(app: app, router: router)
         }
@@ -345,7 +350,7 @@ struct RootView: View {
         }
         .task {
             #if DEBUG
-            if Debug.researchSeed == nil {
+            if Debug.researchSeed == nil && Debug.connSeed == nil {
                 if !app.ready { await Debug.connect(app); Debug.search(app) }
                 Debug.seed(app, router: router)
                 if Debug.seedScreen == nil { await app.refresh() }

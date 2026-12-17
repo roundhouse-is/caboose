@@ -148,6 +148,73 @@ enum Debug {
     /// Asks this in a new chat, as the Shortcut does, so that a screen can be seen without a test runner.
     static func ask() { if let q = env["CABOOSE_ASK"], !q.isBlank { try? Wish.grant(.ask(q)) } }
     static var researchSeed: String? { env["CABOOSE_RESEARCH_SEED"].flatMap { $0.isEmpty ? nil : $0 } }
+    static var connSeed: String? { env["CABOOSE_SEED_CONNECTIONS"].flatMap { $0.isEmpty ? nil : $0 } }
+
+    @MainActor
+    static func seedConnections(app: AppModel, router: Router) {
+        guard let kind = connSeed else { return }
+        let url = "http://127.0.0.1:1/"
+        app.settings.servers = [ModelServer(id: ModelServer.first, url: url, name: "Roundhouse")]
+        app.settings.out = false
+        app.greeting = false
+        let models = (1...42).map { i in ServerModel(id: "model-\(i)", tools: true) }
+        app.states.set(url, list: ModelList(models: models, url: url))
+        app.states.set(url, link: .ok)
+
+        for b in app.mail.all { app.mail.remove(b) }
+        for c in app.connections.all { app.connections.remove(c) }
+        app.settings.connOfferNotNow = [:]
+
+        if kind == "empty" || kind == "fresh" {
+            app.mem.remove()
+            app.removeSearch(app.settings.search)
+        } else if kind == "demo" || kind == "settings" {
+            try? app.useSearch(SearchProvider(.kagi, url: "", key: "kagi-key"))
+            app.recordSearch(.ok)
+            app.settings.mem = MemSettings(on: true, url: "https://mem.example.com", space: "Work", spaceName: "Work")
+            app.mem.seedStatus(.refused)
+            let box = Mailbox("alex@example.com", Provider(name: "Fastmail", imap: "imap.example.com", smtp: "smtp.example.com"), user: "alex@example.com")
+            _ = try? app.mail.keep(box, "pass")
+            if let s1 = try? app.connections.add(name: "alphaXiv", url: "https://api.alphaxiv.org/mcp/v1", key: "") {
+                app.connections.signIns.seedState(s1.id, .ready)
+            }
+            if let s2 = try? app.connections.add(name: "Readwise", url: "https://mcp2.readwise.io/mcp", key: "") {
+                app.connections.signIns.seedState(s2.id, .signIn)
+            }
+            if let s3 = try? app.connections.add(name: "My notes", url: "https://notes.example.org/mcp", key: "") {
+                app.connections.turn(s3, on: false)
+            }
+        } else if kind == "offer" {
+            app.removeSearch(app.settings.search)
+            let ctx = app.store.context
+            let chat = Chat(title: "Leeds timetable", system: "")
+            ctx.insert(chat)
+            let userEntry = Entry(order: 0, role: .user, text: "What changed in the Leeds timetable this week?")
+            ctx.insert(userEntry); userEntry.chat = chat
+            let ans = Entry(
+                order: 1,
+                role: .assistant,
+                text: "Here are the service notes found from Wikipedia for the Leeds area this week."
+            )
+            ans.steps = [
+                Step(
+                    id: "s1",
+                    tool: "web_search",
+                    arguments: #"{"query":"Leeds timetable changes this week"}"#,
+                    state: .done,
+                    result: "\(Web.refusedNote), so only Wikipedia was searched.\n1. West Yorkshire Metro — Regional bus and rail overview"
+                )
+            ]
+            ctx.insert(ans); ans.chat = chat
+            try? ctx.save()
+            router.open(router.model(chat))
+        }
+
+        if seedScreen == "settings" {
+            router.settingsFocus = .connections
+            router.showSettings = true
+        }
+    }
 
     static func seedResearch(app: AppModel, router: Router) {
         guard let kind = researchSeed else { return }

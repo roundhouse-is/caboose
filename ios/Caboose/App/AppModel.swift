@@ -43,6 +43,8 @@ nonisolated struct Settings: Codable, Equatable {
     var mem = MemSettings()
     /// Minutes taken by the last 5 completed research runs per depth/server/model key.
     var researchMinutes: [String: [Int]] = [:]
+    /// Per-kind "Not now" dismissals for chat missing-connection offers.
+    var connOfferNotNow: [String: Int] = [:]
 
     mutating func recordResearchMinutes(_ depth: ResearchDepth, _ sv: ModelServer, _ model: String, _ mins: Int) {
         let k = ResearchDepth.historyKey(depth, server: sv, model: model)
@@ -67,6 +69,7 @@ nonisolated struct Settings: Codable, Equatable {
         phoneHears = read(.phoneHears, usual.phoneHears); phoneHearsTold = read(.phoneHearsTold, usual.phoneHearsTold)
         speed = read(.speed, usual.speed); spares = read(.spares, usual.spares); bankTold = read(.bankTold, usual.bankTold); mem = read(.mem, usual.mem)
         researchMinutes = read(.researchMinutes, usual.researchMinutes)
+        connOfferNotNow = read(.connOfferNotNow, usual.connOfferNotNow)
         if servers.isEmpty { try adopt(decoder) }
     }
     private enum Old: CodingKey { case url, models, lastURL }
@@ -92,7 +95,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
 
 /// The server, the settings and the stores. One for the whole app.
 @Observable final class AppModel {
-    enum Link { case unknown, checking, ok, down, refused }
+    nonisolated enum Link { case unknown, checking, ok, down, refused }
 
     let defaults: UserDefaults
     let store: Store
@@ -111,6 +114,9 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     var key: String { states[settings.url].key }
     var link: Link { link(of: .chat) }
     var last: LastTurn?
+    private(set) var searchStatus: SearchStatusKind = .ok
+    private(set) var searchLastStatus: SearchStatusKind = .ok
+    private(set) var searchCheckedAt: Date?
     /// The built-in search. A test puts its own here, so it does not reach the web.
     @ObservationIgnored var search: @MainActor (String) async throws -> String = { try await Web.search($0) }
     /// The same search and the pages for research.
@@ -366,18 +372,30 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         try Keychain.save(p.key, for: p.kind.rawValue, in: .search)
         settings.searchURLs[p.kind.rawValue] = p.url.isEmpty ? nil : p.url
         settings.searchBy = p.kind.rawValue
+        resetSearchStatus()
     }
     func removeSearch(_ k: SearchKind) {
         Keychain.remove(k.rawValue, in: .search)
         settings.searchURLs[k.rawValue] = nil
         if settings.search == k { settings.searchBy = "" }
+        resetSearchStatus()
+    }
+    func recordSearch(_ s: SearchStatusKind) {
+        searchStatus = s
+        if s == .ok || s == .keyRefused { searchLastStatus = s }
+        searchCheckedAt = .now
+    }
+    func resetSearchStatus() {
+        searchStatus = .ok; searchLastStatus = .ok; searchCheckedAt = nil
     }
     /// The searches of one answer.
     func searching() -> WebSearches {
         let k = settings.search, login = searchLogin(k)
         guard k != .builtIn else { return WebSearches(k.label, chosen: nil, usual: search, find: find) }
         let service = SearchProvider(k, url: login.url, key: login.key)
-        return WebSearches(k.label, chosen: { try await service.hits($0) }, usual: search, find: find)
+        return WebSearches(k.label, chosen: { try await service.hits($0) }, usual: search, find: find) { [weak self] s in
+            Task { @MainActor in self?.recordSearch(s) }
+        }
     }
 
     // MARK: My own computer

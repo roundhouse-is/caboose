@@ -10,6 +10,7 @@ struct ChatScreen: View {
     @State private var live: LiveModel?
     @State private var picture: Entry?
     @State private var settings = false
+    @State private var settingsFocus: ConnectionsFocus? = nil
     @State private var choosing = false
     @State private var parts = PartPicker()
     @State private var position = ScrollPosition(edge: .bottom)
@@ -31,7 +32,7 @@ struct ChatScreen: View {
         Group { if chat.empty { start } else { thread } }
             .grounded()
             .safeAreaInset(edge: .top, spacing: 0) { notices }
-            .safeAreaInset(edge: .bottom, spacing: 0) { Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty ? nil : { follow(); withAnimation { toEnd() } }) { live = LiveModel(chat) } }
+            .safeAreaInset(edge: .bottom, spacing: 0) { Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty ? nil : { follow(); withAnimation { toEnd() } }, onConnections: { settingsFocus = .connections; settings = true }) { live = LiveModel(chat) } }
             .navigationBarTitleDisplayMode(.inline).navigationTitle(chat.title)
             .toolbar {
                 ToolbarItem(placement: .principal) { Text(chat.empty ? "" : chat.title).voice(.smallStrong).lineLimit(1).accessibilityAddTraits(.isHeader).accessibilityHidden(chat.empty) }
@@ -49,7 +50,7 @@ struct ChatScreen: View {
             .fullScreenCover(item: $live) { LiveView(live: $0) }
             .sheet(item: $picture, content: opened)
             .sheet(item: $chat.reading) { _ in DocumentSheet(chat: chat, removal: chat.removal) }
-            .sheet(isPresented: $settings) { SettingsView() }
+            .sheet(isPresented: $settings, onDismiss: { settingsFocus = nil }) { SettingsView(focus: settingsFocus) }
             .sheet(isPresented: $choosing) {
                 NavigationStack { ModelPicker(job: .chat).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { choosing = false }.tint(Ink.text) } } }
             }
@@ -302,6 +303,7 @@ private struct Composer: View {
     var typing: FocusState<Bool>.Binding
     /// Set while the end of the chat is out of sight. The button stands over the box, so it never covers a word, a link or a table.
     let toEnd: (() -> Void)?
+    var onConnections: (() -> Void)? = nil
     let goLive: () -> Void
     @Environment(AppModel.self) private var app
     @State private var picks: [PhotosPickerItem] = []
@@ -450,6 +452,7 @@ private struct Composer: View {
         if has(Research.name), chat.files.isEmpty, chat.photos.isEmpty { mode(.research, "Plans the research first") }
         if caps.tools { all.append(Choice(label: "Auto mode", detail: "Runs every tool without asking", icon: "checkmark.circle", on: auto) { app.settings.autoMode.toggle() }) }
         if caps.aloud { all.append(Choice(label: "Read answers aloud", detail: "Speaks each new answer", icon: "speaker.wave.2", on: aloud) { app.settings.readAnswers.toggle() }) }
+        all.append(Choice(label: "Connections", detail: "Search, memory, mail and services", icon: "powerplug", on: false) { onConnections?() })
         return all
     }
 

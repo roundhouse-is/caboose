@@ -229,6 +229,8 @@ struct EntryView: View {
     @State private var wrote = false
     @State private var picks = false
     @State private var asks = false
+    @State private var openSearch = false
+    @State private var openAddMail = false
     var body: some View {
         if let by = chat.heads(entry) { VStack(alignment: .leading, spacing: 12) { AnotherAnswer(model: by); item } } else { item }
     }
@@ -382,6 +384,7 @@ struct EntryView: View {
                 if newest, let f = aloud.fault { Text(f).voice(.small, Ink.redText) }
                 if newest, let next = chat.next { Text(next).voice(.small, Ink.faint) }
                 if newest { FolderOfferLine(chat: chat, answer: entry) }
+                if newest { connOffers }
             }
         }
     }
@@ -412,6 +415,48 @@ struct EntryView: View {
         .sheet(isPresented: $reports) { ReportView(entry: entry, store: chat.store) }
         .background { Color.clear.sheet(isPresented: $decides) { DecisionView(answer: entry.text) } }
         .background { Color.clear.sheet(isPresented: $picks) { AskAnotherSheet(chat: chat) } }
+        .background { Color.clear.sheet(isPresented: $openSearch) { NavigationStack { SearchView() } } }
+        .background { Color.clear.sheet(isPresented: $openAddMail) { AddMailView() } }
+    }
+
+    @ViewBuilder
+    private var connOffers: some View {
+        let searchOffer = ConnOffers.eligible(
+            kind: .search,
+            isNewest: newest,
+            temporary: chat.temporary,
+            canUseTools: chat.app.caps.tools,
+            alreadyConnected: chat.app.settings.search != .builtIn,
+            offeredAtMessageId: chat.offeredInChat[.search]?.uuidString,
+            currentMessageId: entry.id.uuidString,
+            dismissedInChat: chat.dismissedInChat.contains(.search),
+            notNowCount: chat.app.settings.connOfferNotNow[OfferKind.search.rawValue] ?? 0,
+            triggered: ConnOffers.searchTriggered(entry.steps)
+        )
+        let mailOffer = ConnOffers.eligible(
+            kind: .mail,
+            isNewest: newest,
+            temporary: chat.temporary,
+            canUseTools: chat.app.caps.tools,
+            alreadyConnected: !chat.app.mail.all.isEmpty,
+            offeredAtMessageId: chat.offeredInChat[.mail]?.uuidString,
+            currentMessageId: entry.id.uuidString,
+            dismissedInChat: chat.dismissedInChat.contains(.mail),
+            notNowCount: chat.app.settings.connOfferNotNow[OfferKind.mail.rawValue] ?? 0,
+            triggered: chat.mailOfferEntries.contains(entry.id)
+        )
+        Color.clear
+            .frame(height: 0)
+            .task(id: "\(entry.id.uuidString)-\(searchOffer != nil)-\(mailOffer != nil)") {
+                if searchOffer != nil { chat.recordOfferShown(.search, entryId: entry.id) }
+                if mailOffer != nil { chat.recordOfferShown(.mail, entryId: entry.id) }
+            }
+        if let searchOffer {
+            ConnOfferCard(offer: searchOffer, onAccept: { openSearch = true }, onNotNow: { chat.dismissOffer(.search) })
+        }
+        if let mailOffer {
+            ConnOfferCard(offer: mailOffer, onAccept: { openAddMail = true }, onNotNow: { chat.dismissOffer(.mail) })
+        }
     }
     /// Nobody can read aloud now: the server with the voice is away, and the iPhone has none.
     private var mute: Bool { let a = chat.app; return !a.phone.ready && aloud.reading != entry.id && a.away(.speak) != nil }

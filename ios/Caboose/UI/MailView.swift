@@ -310,7 +310,7 @@ private struct MailSwitches: View {
     }
 }
 
-private struct MailboxView: View {
+struct MailboxView: View {
     let id: Int
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
