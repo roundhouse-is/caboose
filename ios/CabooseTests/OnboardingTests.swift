@@ -33,6 +33,10 @@ import Testing
         #expect(Starters.list(all).first == Starters.news)
         #expect(Starters.list(Starters.State(listLoaded: true, webSearch: true, reminders: true, calendar: true)) == [Starters.news, Starters.reminder, Starters.calendar])
     }
+    @Test func otherWaysFoldsTheRest() {
+        #expect(FirstRunChoices.mainLines.count == 3)
+        #expect(FirstRunChoices.otherTitles == ["Continue with ChatGPT", FirstRunChoices.planTitle, FirstRunChoices.example, FirstRunChoices.address])
+    }
     @Test func aSettingsValueFromBeforeTheLineHasItOff() throws {
         let old = Settings()
         #expect(!old.connectedLine)

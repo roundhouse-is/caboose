@@ -24,6 +24,12 @@ class StartersTest {
         assertEquals("no reminder in a temporary chat", listOf(Starters.NEWS, Starters.PLAN), Starters.list(Starters.State(listLoaded = true, webSearch = true, reminders = true, temporary = true)).map { it.text })
     }
 
+    @Test fun theQuestionKeepsItsThreeWaysAndFoldsTheRest() {
+        assertEquals(listOf("No, or I am not sure", "Yes, Roundhouse", "Yes, on my computer"), FirstRunChoices.main.map { it.title })
+        assertEquals("Recommended", FirstRunChoices.main[1].tag)
+        assertEquals(listOf("Continue with ChatGPT", "I have an AI plan already", "See an example", "Type an address"), FirstRunChoices.other.map { it.title })
+        assertTrue(FirstRunChoices.main.all { it.line.length <= 44 })
+    }
     @Test fun theCalendarReplacesThePlanOnceAllowed() {
         assertEquals(listOf(Starters.NEWS, Starters.REMINDER, Starters.CALENDAR), Starters.list(all.copy(calendar = true)).map { it.text })
     }

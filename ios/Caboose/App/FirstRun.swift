@@ -29,3 +29,14 @@ nonisolated enum Starters {
         return Array(all.prefix(3))
     }
 }
+
+
+/// The first question: the ways in front and the rest under Other ways.
+nonisolated enum FirstRunChoices {
+    static let other = "Other ways"
+    static let planTitle = "I have an AI plan already"
+    static let example = "See an example"
+    static let address = "Type an address"
+    static let mainLines = ["Use OpenRouter. You pay for what you use.", "On your own computers.", "With Lemonade, Ollama or LM Studio."]
+    static let otherTitles = ["Continue with ChatGPT", planTitle, example, address]
+}

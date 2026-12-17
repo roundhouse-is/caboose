@@ -154,32 +154,36 @@ private struct ChooseView: View {
     let goal: PowerGoal
     let go: (PowerPage) -> Void
     @Environment(AppModel.self) private var app
+    @State private var others = false
     private var change: Bool { goal != .setup }
     private var why: String {
         if case .add(let job?) = goal { return "For \(job.noun). Your other jobs stay where they are." }
-        return change ? "What you have stays as it is. You say what the new one does when it works." : "It runs the models that answer you. You can change this later."
+        return change ? "What you have stays as it is. You say what the new one does when it works." : "It runs the models that answer you."
     }
     var body: some View {
         // In Settings a person has a server already, so only the first run asks whether there is one.
         SetupPage(title: change ? "Add a server" : "Do you have an AI server?") {
             Text(why).voice(.body, Ink.soft)
             if change {
-                roundhouse("Roundhouse"); home("My own computer"); openRouter("Sign in with OpenRouter", ""); chatGpt; plans("Use another AI plan")
+                roundhouse("Roundhouse"); home("My own computer"); openRouter("Sign in with OpenRouter", ""); chatGptChoice; plans("Use another AI plan")
             } else {
                 // After a sign-out the server is still known and only needs its key.
                 if case let url = app.settings.url, !url.isEmpty { ChoiceCard(title: "Go on with \(Service.at(url)?.name ?? Address.host(url))", line: ChatGpt.owns(url) ? "Sign in again." : "Enter its key again.") { go(.again(url)) } }
-                openRouter("No, or I am not sure", "Use OpenRouter on the internet. "); roundhouse("Yes, Roundhouse"); home("Yes, on my computer"); chatGpt; plans("I have an AI plan already")
+                openRouter("No, or I am not sure", ""); roundhouse("Yes, Roundhouse"); home("Yes, on my computer")
+                Button(FirstRunChoices.other) { others.toggle() }.buttonStyle(WordButton(color: Ink.text)).frame(maxWidth: .infinity)
             }
-            Pair {
-                if !change { Button("See an example") { go(.example) }.buttonStyle(WordButton(color: Ink.soft)).frame(maxWidth: .infinity) }
-                Button("Type an address") { go(.address) }.buttonStyle(WordButton(color: Ink.soft)).frame(maxWidth: .infinity)
+            if change { Button(FirstRunChoices.address) { go(.address) }.buttonStyle(WordButton(color: Ink.soft)).frame(maxWidth: .infinity) }
+            else if others {
+                chatGptChoice; plans(FirstRunChoices.planTitle)
+                Button(FirstRunChoices.example) { go(.example) }.buttonStyle(WordButton(color: Ink.soft)).frame(maxWidth: .infinity)
+                Button(FirstRunChoices.address) { go(.address) }.buttonStyle(WordButton(color: Ink.soft)).frame(maxWidth: .infinity)
             }
         }
     }
-    private func roundhouse(_ title: String) -> some View { ChoiceCard(title: title, line: "Your own computers, joined into one private AI service that you run yourself.", tag: "Recommended") { go(.roundhouse) } }
-    private func home(_ title: String) -> some View { ChoiceCard(title: title, line: "With Lemonade, Ollama, LM Studio or another program.") { go(.home) } }
-    private func openRouter(_ title: String, _ first: String) -> some View { ChoiceCard(title: title, line: first + "Many models with one account. You pay for what you use, up to a limit you set.") { go(.openRouter) } }
-    private var chatGpt: some View { ChoiceCard(title: ChatGptView.go, line: ChatGptView.row) { go(.chatGpt("")) } }
+    private func roundhouse(_ title: String) -> some View { ChoiceCard(title: title, line: "On your own computers.", tag: "Recommended") { go(.roundhouse) } }
+    private func home(_ title: String) -> some View { ChoiceCard(title: title, line: "With Lemonade, Ollama or LM Studio.") { go(.home) } }
+    private func openRouter(_ title: String, _ first: String) -> some View { ChoiceCard(title: title, line: first + "Use OpenRouter. You pay for what you use.") { go(.openRouter) } }
+    private var chatGptChoice: some View { ChoiceCard(title: ChatGptView.go, line: "Needs ChatGPT Plus or Pro, not the free plan.") { go(.chatGpt("")) } }
     private func plans(_ title: String) -> some View { ChoiceCard(title: title, line: "Mammouth, OpenCode Go and others.") { go(.plans) } }
 }
 

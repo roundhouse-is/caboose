@@ -210,18 +210,34 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
                     TextAction("I used Caboose before", C.text) { step = "restore" }
                 }
             }
-            step == "choose" -> SetupPage("Do you have an AI server?", if (top) null else ::back) {
-                Text(if (s.restored) "Your chats are back. Now Caboose needs a server, which runs the models that answer you." else "It runs the models that answer you. You can add more ways later.", style = T.body, color = C.text2)
-                // After a sign-out the server is still known and only needs its key. After a restore there can be others that work.
-                (listOf(s.asked) + if (s.restored) s.servers.filter { it.ready && it.id != s.asked.id } else emptyList()).filter { it.url.isNotBlank() }.forEach { was -> ChoiceCard("Go on with ${was.name}", if (was.ready) "It is connected." else if (was.login.isNotEmpty()) "Sign in again." else "Enter its key again.") { if (was.ready) connected(was.id) else step = keyStep(was) } }
-                ChoiceCard("No, or I am not sure", "Use OpenRouter on the internet. Many models with one account. You pay for what you use, up to a limit you set.") { step = Service.OpenRouter.id }
-                ChoiceCard("Yes, Roundhouse", "Your own computers, joined into one private AI service that you run yourself.", tag = "Recommended") { step = "roundhouse" }
-                ChoiceCard("Yes, on my computer", "With Lemonade, Ollama, LM Studio or another program.") { step = HOME }
-                ChoiceCard(CONTINUE, PLAN_ROW) { step = Service.ChatGpt.id }
-                ChoiceCard("I have an AI plan already", "Mammouth, OpenCode Go and others.") { step = PLANS }
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    TextAction("See an example", C.text2) { step = "example" }
-                    TextAction("Type an address", C.text2) { step = "address" }
+            step == "choose" -> {
+                var others by rememberSaveable { mutableStateOf(false) }
+                SetupPage("Do you have an AI server?", if (top) null else ::back) {
+                    Text(if (s.restored) "Your chats are back. Now Caboose needs a server." else "It runs the models that answer you.", style = T.body, color = C.text2)
+                    // After a sign-out the server is still known and only needs its key. After a restore there can be others that work.
+                    (listOf(s.asked) + if (s.restored) s.servers.filter { it.ready && it.id != s.asked.id } else emptyList()).filter { it.url.isNotBlank() }.forEach { was -> ChoiceCard("Go on with ${was.name}", if (was.ready) "It is connected." else if (was.login.isNotEmpty()) "Sign in again." else "Enter its key again.") { if (was.ready) connected(was.id) else step = keyStep(was) } }
+                    FirstRunChoices.main.forEach { c ->
+                        ChoiceCard(c.title, c.line, tag = c.tag) {
+                            when (c.id) {
+                                FirstRunChoices.OPENROUTER -> step = Service.OpenRouter.id
+                                FirstRunChoices.ROUNDHOUSE -> step = "roundhouse"
+                                else -> step = HOME
+                            }
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        TextAction(FirstRunChoices.OTHER, C.text) { others = !others }
+                    }
+                    if (others) FirstRunChoices.other.forEach { c ->
+                        ChoiceCard(c.title, c.line) {
+                            when (c.id) {
+                                FirstRunChoices.CHATGPT -> step = Service.ChatGpt.id
+                                FirstRunChoices.PLAN -> step = PLANS
+                                FirstRunChoices.EXAMPLE -> step = "example"
+                                else -> step = "address"
+                            }
+                        }
+                    }
                 }
             }
             step == "example" -> SetupPage("An example", ::back, foot = {
