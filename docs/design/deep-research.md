@@ -2,7 +2,7 @@
 type: Design
 title: Deeper, grounded research
 description: How a research run becomes deeper and more trustworthy on both apps. A plan of parallel lines, reading that does not stop at an empty page, each claim checked against the text it cites, a pass for the other side, a report with a verdict, tables and charts, one depth choice, and a research model the person can choose.
-status: draft
+status: stable
 tags: [design, ux, research, grounding, models]
 ---
 
@@ -271,16 +271,16 @@ What is measured on the recorded cases, per research model the person tries, nev
 | Who reads pages | The research model; the model for short jobs | **The research model**, until the cases show the short-jobs model gives as many checked claims |
 | Unsupported claims | Dropped; marked in the text | **Dropped from the text**, named under unknowns or disagreement |
 
-## Open questions for the owner
+## Decisions
 
-| Question | Recommended answer |
-|---|---|
-| Should the app pick Quick for a plan of one or two lines, or always Normal? | Pick Quick then. The person sees it and can change it |
-| May Normal spend more than today's 120k tokens? | Yes, 200k. Depth is the person's choice of how much |
-| Should Deep warn on mobile data? | No. It is a few megabytes of text |
-| When grounding drops most of a deep-research model's report, show it anyway? | No. Show what was checked and mark the run light |
-| Retire the five-stop track of [research](research.md#4-live-progress) for lines? | Yes |
-| Should the source kind show on every source row? | Yes, it is how a person sees that the verdict rests on the seller alone |
+Approved on 17 Dec 2026 to build as designed, accepting all six recommendations:
+
+1. **Quick for short plans:** Default depth is Quick for a 1-2 line plan; the person sees it and can change it.
+2. **Normal token budget:** Normal may spend up to 200k tokens.
+3. **No mobile-data warning for Deep:** Deep shows no mobile-data warning; it is a few megabytes of text.
+4. **Deep-research model grounding:** Parts of a deep-research model's report that fail the grounding check are hidden/dropped, and the run is marked light.
+5. **Lines replace the five-stop track:** Retire the five-stop track of [research](research.md#4-live-progress) in favour of parallel lines.
+6. **Source kind on every row:** Show the source kind on every source row so the person sees when a verdict rests on one kind alone.
 
 ## Sources
 
