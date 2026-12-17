@@ -76,8 +76,8 @@ struct SettingsView: View {
                     guard let focus else { return }
                     switch focus {
                     case .connections:
-                        DispatchQueue.main.async {
-                            withAnimation { proxy.scrollTo("connections", anchor: .top) }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                            proxy.scrollTo("connections", anchor: UnitPoint(x: 0.5, y: 0.15))
                         }
                     case .search:
                         pushSearch = true

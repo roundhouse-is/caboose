@@ -48,14 +48,28 @@ struct ConnLamp: View {
 /// Section header for Connections showing only `Needs you` count.
 struct ConnectionsHeaderView: View {
     let needsYou: Int
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 4) {
-            Stencil("Connections", Ink.soft)
-            if needsYou == 1 {
-                Stencil("· 1 needs you", Ink.amberText)
-            } else if needsYou > 1 {
-                Stencil("· \(needsYou) need you", Ink.amberText)
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    Stencil("Connections", Ink.soft)
+                    if needsYou == 1 {
+                        Stencil("1 needs you", Ink.amberText)
+                    } else if needsYou > 1 {
+                        Stencil("\(needsYou) need you", Ink.amberText)
+                    }
+                }
+            } else {
+                HStack(spacing: 4) {
+                    Stencil("Connections", Ink.soft)
+                    if needsYou == 1 {
+                        Stencil("· 1 needs you", Ink.amberText)
+                    } else if needsYou > 1 {
+                        Stencil("· \(needsYou) need you", Ink.amberText)
+                    }
+                }
             }
         }
         .accessibilityElement(children: .combine)
@@ -63,18 +77,23 @@ struct ConnectionsHeaderView: View {
     }
 }
 
-/// Unified row inside Connections: lamp, name, status line (up to 3 lines at large text),
+/// Unified row inside Connections: lamp, name, status line,
 /// and either a state word or a trailing/stacked action pill.
 struct ConnectionRowView: View {
     let row: ConnRow
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    private var stackTrailing: Bool {
+        typeSize.isAccessibilitySize || (row.action?.count ?? 0) > 12
+    }
+
     var body: some View {
         Group {
-            if typeSize.isAccessibilitySize {
+            if stackTrailing {
                 VStack(alignment: .leading, spacing: 8) {
                     mainBody
                     trailingBadge
+                        .padding(.leading, 21)
                 }
             } else {
                 HStack(alignment: .center, spacing: 12) {
@@ -97,11 +116,10 @@ struct ConnectionRowView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.name)
                     .voice(row.monoName ? .mono : .body, Ink.text)
-                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
                 if !row.line.isEmpty {
                     Text(row.line)
                         .voice(.small, Ink.faint)
-                        .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -173,7 +191,11 @@ struct ConnOfferCard: View {
     private var buttons: some View {
         Button(offer.button) { onAccept() }
             .buttonStyle(OutlineButton())
-        Button("Not now") { onNotNow() }
-            .buttonStyle(WordButton())
+        Button { onNotNow() } label: {
+            Text("Not now")
+                .voice(.smallStrong, Ink.soft)
+                .padding(.vertical, 6)
+        }
+        .buttonStyle(.plain)
     }
 }
