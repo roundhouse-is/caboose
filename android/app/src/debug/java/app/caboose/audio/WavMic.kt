@@ -15,11 +15,11 @@ interface MicClock {
 
 /**
  * Recorded sound in place of the microphone, at the pace of one: [GAP_MS] of silence, the sound that [next] gives, and again, until
- * it gives none; then silence. A part is given once the clock has passed its last frame, counted from the opening, so the pace is that
- * of the frames and does not drift.
+ * it gives none; then silence. A part is given once the clock has passed its last frame, counted from the first read, so the pace is
+ * that of the frames and does not drift. Counted from the opening, a read that came late would get sound before its time.
  */
 class WavMic(private val rate: Int, private val next: () -> ByteArray?, private val clock: MicClock = MicClock.System) : MicIn {
-    private val start = clock.now()
+    private var start = 0L
     private var frames = 0L
     private var quiet = gap()
     private var sound: ByteArray? = null
@@ -31,6 +31,7 @@ class WavMic(private val rate: Int, private val next: () -> ByteArray?, private 
         val n = len and 1.inv()
         if (closed) return -1
         if (n == 0) return 0
+        if (frames == 0L) start = clock.now()
         clock.waitUntil(start + (frames + n / 2) * 1_000_000_000L / rate)
         if (closed) return -1
         var i = 0

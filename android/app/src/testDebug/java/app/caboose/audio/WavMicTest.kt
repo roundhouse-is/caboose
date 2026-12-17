@@ -24,6 +24,14 @@ class WavMicTest {
         assertEquals((1..50).map { 5_000L + it * 40_000_000L }, clock.waits)
     }
 
+    @Test fun thePaceIsCountedFromTheFirstReadNotTheOpening() {
+        val clock = Clock()
+        val mic = WavMic(rate, { null }, clock)
+        clock.t += 300_000_000L
+        parts(mic, 2)
+        assertEquals(listOf(1L, 2L).map { 5_000L + 300_000_000L + it * 40_000_000L }, clock.waits)
+    }
+
     @Test fun thePaceComesFromTheFramesSoALateReadDoesNotDrift() {
         val clock = Clock()
         val mic = WavMic(rate, { null }, clock)
@@ -52,6 +60,7 @@ class WavMicTest {
         assertEquals(-1, mic.read(ByteArray(part), 0, part))
     }
 
+    /** What only the real clock shows: that its wait holds. A slow machine only makes it longer, so there is no upper bound. */
     @Test fun theSystemClockHoldsEachPartForItsTime() {
         val mic = WavMic(rate, { null })
         val began = System.nanoTime()
