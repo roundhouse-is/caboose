@@ -12,6 +12,7 @@ Add "Caboose" from the launcher's widget list. The default size is 4x2. It follo
 
 | Part | Tap result |
 |---|---|
+| Top count line (when **Your turn** count > 0): `Your turn: N` or `Your turn: N, M overdue` | Timetable (**Your turn**); hidden when count is 0 and never shows item words |
 | Top area: the next run, its day and time, and how long until it | Timetable |
 | `Ask Caboose` field | A new chat with the keyboard up. A message you had not sent yet is still there |
 | Red arch button (`Talk to Caboose`) | Live opens and listens. Nothing is recorded before the Live screen is up and ON AIR shows |
@@ -37,7 +38,7 @@ The voice button follows the same rule as the Live tab: it is drawn only when th
 
 ## On iPhone
 
-Hold an empty place of the home screen, tap **Edit**, **Add Widget** and look for Caboose. It comes in two sizes with the same three buttons.
+Hold an empty place of the home screen, tap **Edit**, **Add Widget** and look for Caboose. It comes in two sizes with the three action buttons, plus a count-only **Your turn** button (`Your turn: N` or `Your turn: N, M overdue`) on top whenever items wait for your OK, are overdue or are due today. Tapping that line opens **Timetable**; it stays hidden at zero and never carries item text.
 
 | Button | Opens |
 |---|---|

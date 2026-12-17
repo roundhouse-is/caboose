@@ -21,6 +21,7 @@ Debug builds read these `am start` extras. Release builds ignore them. They are 
 | `svc_no_listener` | boolean | Sign in as on a phone that lets no app listen: the page ends with a code to paste. |
 | `mic_wav` | string | WAV files with `:` between them, by full path or by name in the app's files folder. Live, realtime or not, and dictation hear them in place of the microphone, at the pace of a microphone: 2 seconds of silence, a file, 2 seconds of silence, the next file, and silence after the last. Each file is heard once. Any rate and mono or stereo, made 16-bit mono at the rate the app records at. Blank turns it off. For an emulator, which has no sound. |
 | `drive_base` | string | Use a stand-in for Google at this address for [Drive backup](../architecture/drive-backup.md): `/auth`, `/token`, `/drive/v3` and `/upload/drive/v3` below it. Kept until it is set to blank or the app's data is cleared, because the backup job also starts without the app. The build needs a [Google client](../usage/build-and-run.md#google-drive), and a made-up id is enough. |
+| `seed_actions` | string | With `demo`, seeds invented **Your turn** items across Waiting for your OK, Overdue, Today, Tomorrow, Later and No day (`ActionsBuild` in debug builds). With `empty`, removes seeded demo items. |
 
 Debug builds also log a per-message hash and length for each request under the tag `CabooseReq`, never message text, so prompt-prefix stability can be checked.
 
@@ -66,6 +67,8 @@ Debug builds read these from the launch environment. Release builds do not have 
 | `CABOOSE_CAMERA` | Pictures on the Mac with `:` between them, which stand in for the camera that a simulator does not have. In a chat each is a page, and Live sees the first |
 | `CABOOSE_EAR_URL` | Load `words.txt` from this address in place of the speech model. The iPhone then hears its words each time |
 | `CABOOSE_ASK` | Asks this in a new chat once the app is connected, as the Shortcut does |
+| `CABOOSE_SEED_ACTIONS` | With `demo`, seeds invented **Your turn** items (stopped run, overdue bill, today folder step, tomorrow letter, later bill and `You decide` ask) offline for screenshots. With `empty`, clears seeded items |
+| `CABOOSE_SEED_SCREEN` | Used with `CABOOSE_SEED_ACTIONS` (`timetable`, `chats`, `newchat`) to land directly on that screen and suppress startup prompts and background refresh |
 | `CABOOSE_TEST_HOST` | Start as the app that holds the unit tests: no setting is read, no work is started and notices stay in memory. The test action of the `Caboose` scheme sets it |
 
 Debug builds log the same realtime line per answer to the unified log, subsystem `is.roundhouse.caboose`, category `realtime`, numbers only. Console on a Mac shows it for an iPhone on its cable.

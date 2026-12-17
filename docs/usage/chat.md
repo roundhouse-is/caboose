@@ -10,7 +10,7 @@ tags: [chat, consent, accessibility]
 
 ## Approvals
 
-A gated tool shows an amber card that takes focus when it appears. After a choice it collapses to one receipt line.
+A gated tool shows an amber card that takes focus when it appears. Open approvals also surface at the top of [Timetable](timetable.md#your-turn) (and **Your turn** at the top of Chats on iPhone) with the same three choices (`Allow once`, `Not now`, `Always for this tool`, never `Allow all`), so answering in either place closes the original gate. After a choice it collapses to one receipt line. On iPhone, an empty non-temporary new chat shows a one-line button with the live **Your turn** count while items need you today or earlier.
 
 | Choice | Effect |
 |---|---|

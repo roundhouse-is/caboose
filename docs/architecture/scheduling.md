@@ -8,7 +8,15 @@ tags: [scheduling, workmanager, alarms]
 
 # Scheduling
 
-Pure rules live in `surfaces/Schedule.kt` and are unit tested. The Android glue is `work/Work.kt` and `surfaces/Receivers.kt`.
+Pure rules live in `surfaces/Schedule.kt` and `actions/ActionRules.kt`, and are unit tested against shared vectors (`android/app/src/test/resources/actions.json` for **Your turn**). The Android glue is `work/Work.kt`, `surfaces/Receivers.kt`, `actions/ActionsStore.kt` and `actions/MorningAlarm.kt`.
+
+## Your turn and morning notices
+
+**Your turn** keeps no copy or Room table of its own:
+
+- `ActionRules` (`actions/ActionRules.kt` on Android, `ios/Caboose/Actions/ActionRules.swift` on iPhone) classifies active pointers into `Waiting for your OK`, `Overdue`, `Today`, `Tomorrow`, `Later` and `No day`, sorts within each group, counts only `OK + Overdue + Today`, and gathers same-day morning reminders with `MorningNotice.plan`.
+- `ActionsStore` (`Android`) and `ActionsDesk` (`iPhone`) aggregate live pointers from open gates (`Gates.openFlow` / `ChatModel.approval`), stopped runs (`status = open` / `RunEnd.open`), folders (`next`, `asks`, `silence`), letter steps (`LetterBook`), bills (`BillStore`) and reminders (`PlainReminder`, `Mail` reminders). **Done** and **Later** mutate the original store (`LaterStore` stores only opaque IDs and tomorrow's date for letters and bills).
+- Morning reminders due on the same calendar day at 09:00 (`MorningAlarm` on Android, `MorningBell` in `PlannedNotices` on iPhone) collapse into one `"N things for you"` notice (locked screen: `"Reminder"` / `"Unlock to read it"`), leaving timed notices separate and dropping completed or snoozed items.
 
 ## Next run
 
@@ -134,4 +142,4 @@ The chat of a run carries `ChatModel.Run`: its title, its tools, and what to do 
 
 A run may begin while the iPhone is locked. The keys in the Keychain can therefore be read from the first unlock after a restart, on this device only.
 
-`TimetableTests` covers the starts, the notices and the ends with a stand-in for iOS. The simulator starts no background task, so when iOS does it is only seen on a real iPhone.
+`TimetableTests` covers the starts, the notices and the ends with a stand-in for iOS. `ActionsTests` tests `ActionRules`, `MorningNotice`, `MorningBell`, `TurnBadge` and pointer mutations against `actions.json`. The simulator starts no background task, so when iOS does it is only seen on a real iPhone.

@@ -12,7 +12,7 @@ The widget is an `AppWidgetProvider` that draws `RemoteViews`. Jetpack Glance is
 
 | Piece | Role |
 |---|---|
-| `WidgetLogic` | Pure: automations, setup flag, Live flag, lock-screen flag and the clock in; a `WidgetModel` of plain text and flags out. Unit tested. It reuses `Plan.nextRun` and `Plan.nextIndex` |
+| `WidgetLogic` | Pure: automations, setup flag, Live flag, lock-screen flag, `Your turn` count and overdue count, and the clock in; a `WidgetModel` of plain text and flags out. Unit tested. It reuses `Plan.nextRun`, `Plan.nextIndex` and `ActionRules.widgetLine` |
 | `WidgetSync` | Reads the automation table, builds the model, updates every widget. Triggered by the provider, by a collector on the automation table and the setup flag, by a capability change, by `TextSizeWork` and by the hourly platform update |
 | `TextSizeWork` | One WorkManager job with a content trigger on the `font_scale` setting. It draws the widget and sets the next watch. Started by `onUpdate`, ended when the last widget is removed |
 | `CabooseWidget` | The provider, registered in the manifest |
@@ -23,7 +23,7 @@ The launcher inflates the widget and enlarges its words by itself. Which lines h
 
 ## State
 
-The widget keeps one value of its own: whether Live is offered, a boolean in a private preferences file written from `Caps.live` by `MainActivity`. The default is true, so nothing is hidden before the model list loads. The run title, time and fault flag are read from the database at every draw and are not copied anywhere. The prompt, the last result and chat text are never read.
+The widget keeps one flag for whether Live is offered and the numeric `Your turn` count (`ActionsStore.count` on Android, App Group `TurnBadge` via `group.is.roundhouse.caboose` on iPhone). On iPhone, tapping the count button triggers `OpenYourTurn` (`Wish.yourTurn`). Item titles, prompts, results and chat text are never written to shared widget storage or shown in the widget.
 
 ## Taps
 

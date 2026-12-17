@@ -10,6 +10,23 @@ tags: [timetable, automation]
 
 This page is about the Android app. [On iPhone](#on-iphone) says what differs there.
 
+Timetable opens on **Your turn**, the single list of what waits for you, with saved **Runs** below it. The Timetable tab badge shows how many items are in **Waiting for your OK**, **Overdue** and **Today**; when any of them is overdue, its lamp turns red.
+
+## Your turn
+
+Rows point at the source that raised them (a chat or run approval, a folder's next step or `You decide` question, a folder waiting with no reply, a letter card, a bill, or a reminder). Nothing is copied: **Done**, **Later** and approvals change the original and leave an **Undo** bar for steps and bills. Tomorrow, Later and No day appear in the list without adding to the tab badge.
+
+| Group | What lands here | Main button |
+|---|---|---|
+| Waiting for your OK | Live chat approvals and runs waiting for you | Inline **Allow once** / **Not now** / **Always for this tool**, or **Go on** for a stopped run |
+| Overdue | Dated items from earlier days, longest overdue first | **Done**, **Open** or **Read it** |
+| Today | Items due today, timed before untimed | **Done**, **Open** or **Read it** |
+| Tomorrow | Steps, bills and letters due tomorrow | **Done** or **Open** |
+| Later | Dated items two or more days away | **Done** or **Open** |
+| No day | Undated steps and folder `You decide` questions | **Done** or **Open** |
+
+Approvals in **Your turn** keep the same gate choices as a chat (never **Allow all**). Future reminders wait for their own day instead of appearing in Tomorrow or Later. If a letter is kept in a folder and lists the same next step, **Your turn** keeps the letter step so it is not listed twice.
+
 A run is a saved instruction plus a repeat. Say it in plain words and Caboose drafts it; nothing runs until you add it.
 
 ## Draft card
@@ -53,7 +70,9 @@ Each row shows its next-run date.
 
 | Case | What happens |
 |---|---|
-| Locked phone | The notice says "Reminder" and "Unlock to read it". If you set Android to show everything on the lock screen, it shows the words |
+| `1` morning item | Its own title and body |
+| `2` or more same-day morning items | Gathered into one notice titled `"N things for you"`, with each label listed inside. Locked screen: `"Reminder"` and `"Unlock to read it"` |
+| Locked phone (single reminder) | The notice says "Reminder" and "Unlock to read it". If you set Android to show everything on the lock screen, it shows the words |
 | The phone was off or restarted | It comes when you first unlock the phone. One you did not answer comes back without a sound |
 | Notices of Caboose are off | It only shows in the Timetable, which says so. Caboose asks for notices when you set the first one |
 | You force-stopped Caboose | It comes when you open the app again |
@@ -88,7 +107,7 @@ Runs and reminders fire at the exact minute when the Alarms and reminders permis
 
 ## On iPhone
 
-**Timetable** is in Chats, above the list. Drafting, the repeats, the tools of a run and the last 20 runs are the same. What differs is the start, because iOS promises no app a time at which it may run by itself.
+**Timetable** opens from **Chats**, above the list, and **Chats** opens directly with the top three **Your turn** items at the top (plus **See all N** when more wait). An empty non-temporary new chat also shows one button with the live **Your turn** count (`Your turn: N` or `Your turn: N, M overdue`) when items need you today or earlier. The Timetable row in Chats shows the live count and overdue status, and the app badge tracks it too. Drafting, the repeats, the tools of a run and the last 20 runs are the same. What differs is the start, because iOS promises no app a time at which it may run by itself.
 
 | What starts a run | When |
 |---|---|
