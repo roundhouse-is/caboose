@@ -236,10 +236,14 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
         // The camera takes height, and the words are what people are here for, so the turntable gives way to them.
         val dial = Adaptive.dialDp(maxHeight.value - if (still) 20f else 0f, big).dp
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+        val scroll = rememberScrollState()
+        // The newest words are at the end: as an answer grows past the room above the controls, the view follows it.
+        LaunchedEffect(scroll) { snapshotFlow { scroll.maxValue }.collect { if (it > 0) scroll.animateScrollTo(it) } }
+        Column(Modifier.fillMaxSize().verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(16.dp))
             // In large text it would push the way out of a missing microphone below the screen.
-            if (!short && dial > 0.dp && folder == null && !(denied && bigText()) && !earless) {
+            // In large text the words of an answer need the room more than the turntable does.
+            if (!short && dial > 0.dp && folder == null && !(denied && bigText()) && !(bigText() && said.isNotBlank()) && !earless) {
                 Box(if (tapOver != null) Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Speak over the answer") { tapOver() } else Modifier) { Turntable(level, phase, muted, still, dial) }
                 Spacer(Modifier.height(20.dp))
             }
@@ -291,7 +295,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
             } } }
             CompositionLocalProvider(LocalC provides DarkC) { PageButtons(steps, "", Modifier.padding(top = 14.dp)) }
             if (look) lookUi.Receipt()
-            if (short && !denied && !earless) Text(BACKGROUND_NOTE, style = T.small, color = DarkC.text3, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
+            if ((short || bigText()) && !denied && !earless) Text(BACKGROUND_NOTE, style = T.small, color = DarkC.text3, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
             Spacer(Modifier.height(12.dp))
         }
         }
@@ -316,6 +320,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
             }
             if (earless) Unit else if (look) lookUi.CameraToggle() else Spacer(Modifier.size(64.dp))
         }
-        if (!short && !denied && !earless) Text(BACKGROUND_NOTE, style = T.small, color = DarkC.text3, textAlign = TextAlign.Center)
+        // In large text it is three lines that the words need, so it scrolls with them.
+        if (!short && !bigText() && !denied && !earless) Text(BACKGROUND_NOTE, style = T.small, color = DarkC.text3, textAlign = TextAlign.Center)
     }
 }

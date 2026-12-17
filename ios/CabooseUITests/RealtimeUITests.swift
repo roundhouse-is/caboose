@@ -8,6 +8,7 @@ final class RealtimeUITests: ScreenTest {
     func testTheWrittenCallInTheLargestText() throws { largest(); try written("large-") }
     func testLiveTakesTheUsualVoiceWhenTheSessionIsRefused() throws { try refused("") }
     func testTheRefusalInTheLargestText() throws { largest(); try refused("large-") }
+    func testALongAnswerInTheLargestTextStaysAboveTheButtons() throws { largest(); try long("large-") }
     func testTheWayToTalkIsChosenInASheet() throws { try choose("") }
     func testTheWayToTalkInTheLargestText() throws { largest(); try choose("large-") }
 
@@ -69,6 +70,20 @@ final class RealtimeUITests: ScreenTest {
         // The session is not asked for again.
         XCTAssertEqual(talks.sessions.count, 1)
         app.buttons["End Live"].tap()
+    }
+
+    /// The caption of a long answer in the largest text scrolls with the newest words, above the buttons and never under them.
+    private func long(_ mark: String) throws {
+        let answer = "Tomorrow in Berlin is expected to be mostly sunny with a high of three degrees. The rest of the week turns grey, with rain on Thursday and Friday, and the wind comes from the west at the weekend, so take a coat when you go to the station."
+        let talks = RealtimeStandIn(.init(heard: "What is the weather this week?", answer: answer, seconds: 12))
+        server.models(RealtimeStandIn.models); server.realtime = talks
+        try start()
+        said("go to the station")
+        let last = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "go to the station")).firstMatch, end = app.buttons["End Live"]
+        XCTAssert(last.isHittable, "the newest words are not on the screen")
+        XCTAssertLessThanOrEqual(last.frame.maxY, end.frame.minY, "the caption runs under the buttons")
+        shot(mark + "long-answer")
+        end.tap()
     }
 
     /// The chip opens the two ways. One at a time moves the same Live to the loop at once, and the choice is kept for the next Live.

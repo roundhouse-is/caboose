@@ -138,7 +138,9 @@ struct LiveView: View {
                 content(dial: dial)
                 content(dial: dial * 0.45)
                 if !inMiddle { content(dial: nil) }
-                ScrollView { content(dial: inMiddle ? 128 : nil).frame(maxWidth: .infinity) }.scrollIndicatorsFlash(onAppear: true).scrollIndicatorsFlash(trigger: live.caption)
+                // The newest words are at the end, so it starts there and follows the answer as it grows, and never runs under the buttons.
+                ScrollView { content(dial: inMiddle ? 128 : nil).frame(maxWidth: .infinity) }.defaultScrollAnchor(.bottom).defaultScrollAnchor(.bottom, for: .sizeChanges)
+                    .scrollIndicatorsFlash(onAppear: true).scrollIndicatorsFlash(trigger: live.caption)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
