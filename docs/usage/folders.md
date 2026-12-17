@@ -57,6 +57,7 @@ The page is written in your language, whatever language the mails are in: the on
 | **Numbers and people** | Phone numbers, names and the numbers that are not in **Where it stands** already. Tap one to copy it, or to call |
 | **Timeline** | What happened, the newest first. Tap an entry to see its mail at that sentence. Something that changed shows what holds now |
 | **Papers** | The PDF files, pictures and passes of this matter, each once, see [Papers](#papers) |
+| **Add** | At the top of an open folder, and on each day of a trip: add a mail, a photo or file, an event or appointment, a place, an expense or a note |
 | **Mails** | One row for each conversation, see [Conversations](#conversations). **Not this**, in its menu, takes out all its mails with all they say |
 | **Not sure about** | Mails that wait for you. **Belongs here** takes one in, **Not this** leaves it out |
 | **Reminders** | The switch for the [reminders](#reminders) of this folder, and when the next one can come |
@@ -90,24 +91,49 @@ Say "Keep track of my Lisbon trip". When the mails hold at least two bookings wi
 | Part | What it is |
 |---|---|
 | **Next** | What comes first from now on, such as "Gate closes 06:50, terminal 1" or "Check in at Casa Azulina from 15:00", and what comes after it |
-| Below it | Which mail says so and of which day. Caboose has no live flight data, so check the board at the airport |
-| The days | Each day with its times, places, booking numbers and seats. Days that are over are folded away |
+| Below it | Which mail says so and of which day, with **Map** when it has an address. Caboose has no live flight data, so check the board at the airport |
+| The days | Each day with its times, places, addresses, booking numbers, seats and where each came from, plus **Add** to put another booking or note on that day. Days that are over are folded away |
 | **Less time between two parts** | A change left you less time for the next flight or train. Both times are there, and you judge |
+| **Expenses** | Typed or read from receipts, with per-currency and per-day totals and **Share for an expense claim**, see [Expenses](#expenses) |
 | **Papers** | The tickets and passes from the mails, see [Papers](#papers) |
 
 Times are those of the place, such as "Lisbon time". When neither the mail nor the place says which, it says "local time", and nothing is converted. A time that changed stands beside the old one, which is struck through. A cancelled part stays, marked as cancelled.
 
-Below a booking are its tickets, **Map** and **Call**. The menu beside it has:
+Below a booking are its tickets, **Map**, **Open the mail** (or **Open the paper**) and **Call**. The menu beside it has:
 
-- **Open its mail**
+- **Open its mail** (or **Open its paper**)
 - **Add to your calendar**, which shows what goes in and asks once. The menu at the top does it for the whole trip
-- **Not right**, see [below](#when-something-is-not-right)
+- **Edit**, to change its title, address, day or time, or take it out
 
 The page, the addresses and the tickets open without a connection. The map app may need one. A pass shows its code to scan; show the original in another app if the gate does not take it.
 
 The [reminders](#reminders) tell you of each booking the evening before, and when one was moved or cancelled.
 
 From the day after the last one, the page offers **Close folder**. It does not close by itself, since a refund may still come.
+
+## Add from the folder page
+
+Tap **Add** near the top of an open folder (or beside a day on a trip) to add anything yourself:
+
+| Choice | What it does |
+|---|---|
+| **A mail** | Searches your mailboxes and adds a thread (hidden when no mailbox is connected) |
+| **A photo or file** | Camera, photos, or a PDF, picture or pass from your phone |
+| **An event or appointment** | Title, day, optional clock time, and place or address |
+| **A place** | Name and address |
+| **An expense** | Merchant, amount, currency, day and card or payment note, or take/pick a receipt photo |
+| **A note** | What happened or what to remember |
+
+Events, places, expenses and notes work without a connection and need no model. Everything you add can be changed or taken out later from its menu, with **Undo** when taken out.
+
+## Expenses
+
+Trips group their expenses by day and show a **Total** box with one line per currency.
+
+- **Receipt mails from your trip days**: new mails on the days of the trip that look like receipts are offered under **Expenses**, never added silently. Tap **Add**, **Add both** or **Add all**, **Pick** to choose some, or **Not these** to dismiss them.
+- **Amounts from photos and files**: counted in the totals only when two readings agree (what your server read and what your phone read on the image). When they disagree, the expense is marked **Compare**, left out of the totals, and its edit sheet shows both amounts so you can pick one.
+- **Duplicate suppression**: the same receipt as a mail and as an added paper is shown once.
+- **Share for an expense claim**: creates a PDF (totals by currency, day-by-day list, and numbered receipt images or documents) and a CSV file you can preview and share.
 
 ## Papers
 
@@ -156,7 +182,12 @@ When your message names a folder, or a number or sender in it, Caboose sends a s
 
 **Ask about this** on the page of a folder opens a new chat about it. The folder stands above the text box, so you need not name it: "When is it ready?" Press **x** there to take it off, or the name to open the page.
 
-Tell it what no mail says: "I called them, they promised Friday". Caboose notes it and shows a card with **Undo**. On the page it stands with "You said this" and the day. It counts like something you corrected, so a later mail that says otherwise asks first. When your words do not name a day for sure, no day is noted.
+Add, change or remove things directly from any chat without an extra approval prompt:
+
+- "Add the SPRIND winter summit email to this trip" searches for the mail and adds it to the folder (not the calendar, unless you name the calendar). A receipt card shows what was added with **Undo** and, when it has a date and time, **Add to calendar**.
+- "Move dinner to 21:00" or "Take out the Tuesday taxi" updates or removes the entry from your own message and shows a receipt card with **Undo**.
+- Adding an event to your calendar inside a folder chat keeps the calendar approval prompt and adds **Also add to ...** on its receipt when it fits the folder.
+- "I called them, they promised Friday" notes plans, promises or expenses. Caboose shows a card with **Undo**. On the page it stands with "You said this" and the day. It counts like something you corrected, so a later mail that says otherwise asks first. When your words do not name a day for sure, no day is noted.
 
 "Take that back" does the same as **Undo**.
 
@@ -207,7 +238,7 @@ When no answer came, your server writes a short mail from what is in the folder,
 
 ## When something is not right
 
-Open the menu beside an entry and tap **Not right**. A number in **Where it stands** has no menu: touch and hold it instead, or use the action **Correct it** (Android) or **Not right** (iPhone) of the screen reader. Write what is right and tap **Save**, or tap **Take it out**. **Undo** is there for a few seconds after something was taken out.
+Open the menu beside an entry and tap **Not right** (or **Edit** on a booking in a trip). A number in **Where it stands** has no menu: touch and hold it instead, or use the action **Correct it** (Android) or **Not right** (iPhone) of the screen reader. Change the fields and tap **Save**, or tap **Take it out**. **Undo** is there for a few seconds after saving or taking something out.
 
 Your word stands, whatever a later mail says. A number you took out does not come back, and one you corrected stays as you wrote it, also when later mails call it something else. A number of the kind **Other** has a **Name** you can write, such as "Complaint ID". A step you marked **Done** stays done when a later mail asks for it again in the same words. When a later mail names another day, or says again what you took out, the folder asks under **You decide**: **Keep mine** or **Take theirs**.
 
@@ -247,7 +278,7 @@ You can start folders, follow them, correct them, ask them and tell them somethi
 | **Keep track of this** for the last answer | **More** below the answer |
 | Your iPhone's own backup | Folders are not in it, nor their papers. Use a [locked backup](backup-and-restore.md#on-iphone), which an Android phone opens too. The papers you put in are in it when it has files |
 
-A [trip](#a-trip) shows itself on iPhone too. **Add to your calendar** shows the events on the same card as in a chat and asks once. A time is put in with the clocks of its place, and the calendar shows it in those of your iPhone.
+A [trip](#a-trip) shows itself on iPhone too, with the same day details (**Map** and where each entry came from), the **Add** sheet, the edit form on every entry, and [Expenses](#expenses) (**Add both** / **Pick** / **Not these** for receipt mails, **Compare** on uncertain photo amounts, per-currency totals, and **Share for an expense claim** as PDF and CSV). **Add to your calendar** shows the events on the same card as in a chat and asks once. A time is put in with the clocks of its place, and the calendar shows it in those of your iPhone.
 
 These are not there yet:
 

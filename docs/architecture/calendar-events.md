@@ -12,14 +12,14 @@ Code: `calendar/CalendarAdd.kt`, with the rules as pure functions. Reading is in
 
 ## One call
 
-`calendar_add` takes a list of events. A date without a time is an all-day event, and its `end` is the last day. `weekday` is the word that the source writes beside the date, and is left out when there is none.
+`calendar_add` takes a list of events. A date without a time is an all-day event, and its `end` is the last day. `weekday` is the word that the source writes beside the date, and is left out when there is none. Its fixed description tells the model to send "add something to a folder or a trip" calls to `folder` instead, and to call `calendar_add` only when the user names the calendar.
 
 | Step | What happens |
 |---|---|
 | `pin`, before the card | Asks for `WRITE_CALENDAR` with its reason, when it is missing and somebody is there. Settles the calendar and puts it in the arguments, so the card and the write use the same one |
 | `summary` | The card. Title, time, place, note, what is at the same time, and what is doubtful |
 | `run` | One batch: all events or none. What is there already is left out. A calendar through a mail account is written over CalDAV, and an event with a `uid` is changed there instead of added |
-| Row in the chat | A message of the kind `events` holds the ids. It carries **Undo** and is not sent to the model |
+| Row in the chat | A message of the kind `events` holds the ids. It carries **Undo**, **Also add to ...** when added inside a folder chat that it fits, and is not sent to the model |
 
 A "Not now" to the app's own question holds until the app starts again. Without the permission the calendar app opens for each event, one at a time, and the result says that nothing is saved yet.
 

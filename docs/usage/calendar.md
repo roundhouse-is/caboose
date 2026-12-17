@@ -49,7 +49,7 @@ Caboose picks the calendar by itself: the one it used before, or else the one wi
 
 If the question comes as a notification, or anywhere else that cannot show the days, it only leads into the chat. A date that is in doubt is never written without a day picked there.
 
-**Undo** stands in the chat under what was added. It takes out those events, except for one that was changed since. A short note below the answer then says that they are out, and the next answer knows that they are not in the calendar, and which are, if some could not be taken out. Events come without an alert, and Caboose does not invite guests, set repeats, or change or delete other events.
+**Undo** stands in the chat under what was added. It takes out those events, except for one that was changed since. A short note below the answer then says that they are out, and the next answer knows that they are not in the calendar, and which are, if some could not be taken out. Events come without an alert, and Caboose does not invite guests, set repeats, or change or delete other events. Asking to add something to a folder or a trip puts it in the [folder](folders.md#ask-and-tell) instead, unless you also name the calendar; when an event is added to your calendar inside a folder chat, its receipt offers **Also add to ...**.
 
 Say **Not now** to the question about adding, and it goes as before: your calendar app opens with each event filled in, one after the other, and you save it there. **Allow adding** on the Calendar row in Tools changes that later.
 
