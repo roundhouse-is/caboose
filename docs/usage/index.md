@@ -4,7 +4,7 @@
 - [Model servers](model-servers.md) - Use one server for everything, or give chats, images, speech or decisions a server of their own, and what happens when a server is away.
 - [Use your own computer](own-computer.md) - Connect Caboose to Lemonade, Ollama, LM Studio or another program on a computer at home, and what to do when it does not answer or forgets early.
 - [Features follow the server](capabilities-follow-the-server.md) - The app hides features the connected server has no model for.
-- [Services](connections.md) - Connect services that give Caboose more tools, sign in, set tool permissions, and turn on Nowledge Mem.
+- [Connections](connections.md) - Everything Caboose connects to: servers, search, Nowledge Mem, mail, other services, phone permissions and tool levels.
 - [Web search](web-search.md) - Use the built-in search, or Kagi, Tavily, Staan or your own SearXNG.
 - [Calendar](calendar.md) - Ask what is on or when you are free, allow it, choose the calendars, and use it in a scheduled run.
 - [Location](location.md) - Ask where you are, what is near, how far or how to get there, follow a trip, allow it, and see where your position goes.

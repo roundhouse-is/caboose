@@ -8,7 +8,19 @@ tags: [mcp, memory, consent]
 
 # Connections
 
-The Tools tab lists the built-in tools in groups, then Connections: MCP servers and, when it has an address, Nowledge Mem. Design: [Connections](../design/connections.md). Sign-in protocol: [MCP sign-in](../architecture/mcp-auth.md).
+Everything Caboose connects to lives under **Connections**. On Android, the **Tools** tab opens on Connections (`Server`, `Web search`, `Memory`, `Mail`, `Other services`, `This phone`), with Skills and **What Caboose may do** below it; **Settings** keeps a **Connections** pointer row at the top that opens Tools. On iPhone, the same groups (`Web search`, `Memory`, `Mail`, `Other services`, `This phone`) form one **Connections** section directly under **Models** in Settings. Design: [Connections](../design/connections.md). Sign-in protocol: [MCP sign-in](../architecture/mcp-auth.md).
+
+## Rows and states
+
+| State | Meaning |
+|---|---|
+| `On` | Connected and ready |
+| `Off` | Switched off; tools or polling do not run |
+| `Needs you` | Needs a key, a new sign-in, or an allowed permission |
+| `Not working` | Unreachable online while a fallback still answers where one exists |
+| `Set up` / `Not asked` | Not configured yet (shows a setup button) or a phone permission not yet asked |
+
+The **Connections** heading counts only rows in `Needs you` (`Connections · 2 need you`); `Not working` and `Set up` do not raise the count, and the Tools tab shows no dot. In a chat, the **+** menu always keeps **Connections** as its fixed last row, and a missing search or mail connection is offered at most once per kind per chat (never in a temporary chat, and never again after three **Not now** taps).
 
 ## Servers
 
@@ -16,7 +28,7 @@ The Tools tab lists the built-in tools in groups, then Connections: MCP servers 
 |---|---|
 | Add | Paste an address, with **Paste** next to the field. An open server ends READY with its tool count. A server that needs sign-in shows a sign-in step first, then opens a Custom Tab. A server with no automatic registration asks for a client id. Advanced takes a key for servers that want one, and the name of the header it goes in. With no name the key is sent as `Authorization: Bearer`. With a name it is sent in that header exactly as typed. |
 | Suggested | alphaXiv and Readwise, filled with their public addresses. No key or client id ships in the app. Search services such as Kagi are not servers here, see [web search](web-search.md). |
-| Row | Lamp and tag: READY, SIGN IN, CHECKING, NOT WELL, FAILED or OFF, with one line of reason. A failed add stays in the list. |
+| Row | Lamp and state: `On`, `Off`, `Needs you`, `Not working` or `Set up`, with one line of reason and an action button (`Fix the key`, `Sign in`, `Sign in again`, `Add mail`, `Use Nowledge Mem`) when an action fixes it. A failed add stays in the list. |
 | Detail | Switch, refresh, sign in or sign out, a level for all tools and, behind **More**, the list of tools with a level for each. Remove asks once and deletes the sign-in. |
 
 A signed-out, failed or disabled server adds no tools to a request.
@@ -56,7 +68,7 @@ A tool is shown by the title its server gives it. Without one it is shown by its
 
 ## Nowledge Mem
 
-Settings, Nowledge Mem, holds one global switch, the address and a write-only key. The key is sealed like the gateway key and is not in backups.
+Open Tools, **Connections**, **Memory** on Android (or Settings, **Connections**, **Memory** on iPhone). When Mem has no address yet, the row reads **On this phone** with **Use Nowledge Mem**. Once an address is set, it holds one global switch, the address and a write-only key sealed like the gateway key and excluded from backups.
 
 When your Mem has more than one space, the row **Space** lists them. "Default" is chosen at first. Tap another one, and the card, searches and what is saved use that space from then on. A chat that is open keeps what it read from Mem at its start. Chats that are already in Mem stay in their space, and new ones go to the chosen one. If the space is deleted in Mem, Caboose goes back to the default space and says so. If Mem cannot list its spaces, you can type a name.
 
@@ -86,21 +98,21 @@ When your Mem has more than one space, the row **Space** lists them. "Default" i
 
 ## On iPhone
 
-Settings, **Services** lists the connected services. What is above about them, about levels and when a change reaches a chat holds here too, with these differences:
+Settings shows one **Connections** section directly under **Models** listing Web search, Memory, Mail, Other services and This phone. What is above about states, levels and when a change reaches a chat holds here too, with these differences:
 
 | Part | On iPhone |
 |---|---|
-| State | A lamp and one line, such as "Ready, 12 tools" or "Sign in to use this service." There is no tag |
+| State | Same five states (`On`, `Off`, `Needs you`, `Not working`, `Set up` / `Not asked`), lamp and action pill (`Fix the key`, `Sign in`, `Sign in again`, `Add mail`, `Use Nowledge Mem`) |
 | Sign-in | iOS asks whether Caboose may use the service to sign in, then shows its page in a sheet. The sheet closes by itself |
 | Keys and sign-ins | In the Keychain, for this iPhone only. Removing the service deletes them |
 | Levels | **Automatic**, **Asks first** and **Off**. "All tools" reads Mixed when they differ |
 | Tools in a chat | A chat has the tools of all services from the start when they take no more than half of the room for tools. With more, the model is given the list of names and gets the ones it asks for |
 | Two services with one name | The second gets a number, because the names of its tools start with it |
-| Nowledge Mem | A row of its own in Services, see below |
+| Nowledge Mem | Opens from the **Memory** row under Settings, **Connections**, see below |
 
 ### Nowledge Mem on iPhone
 
-Open Settings, **Services**, **Nowledge Mem**. Type the address of your Mem and paste its key, then tap **Save and check**. What is above about [Nowledge Mem](#nowledge-mem) and [sync](#sync-chats-to-mem) holds here too, with these differences:
+Open Settings, **Connections**, **Memory**. Type the address of your Mem and paste its key, then tap **Save and check**. What is above about [Nowledge Mem](#nowledge-mem) and [sync](#sync-chats-to-mem) holds here too, with these differences:
 
 | Part | On iPhone |
 |---|---|

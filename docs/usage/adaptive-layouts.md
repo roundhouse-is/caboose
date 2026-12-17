@@ -24,8 +24,8 @@ A landscape phone is wide but short, so it gets the rail, never the sidebar. Liv
 |---|---|---|
 | Library | Chats, memory and files | The chat or image you pick. Picking does not leave Library, except for a document: that opens beside its chat |
 | Timetable | The board | The run you pick: its next five times, prompt, last 20 runs and actions. Until you pick one, the run that fires next |
-| Tools | Servers, mail and groups of built-in tools | The one you pick. Until then, every tool by what it may do: runs alone, asks first or off |
-| Settings | The sections | The section you pick |
+| Tools | Connections (`Server`, `Web search`, `Memory`, `Mail`, `Other services`, `This phone`), Skills and tool groups | The connection or tool group you pick |
+| Settings | The sections, starting with the Connections pointer row that opens Tools | The section you pick |
 
 On a phone Settings opens on that list, with the state of each section on its row, such as `Connected` or `Off`. A red lamp marks a section that needs you. Tap one to open it and use Back to return. About, the last one, holds the version, what your server offers and the figures of the last answer.
 

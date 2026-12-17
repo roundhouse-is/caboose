@@ -8,7 +8,9 @@ tags: [search, settings, usage]
 
 # Web search
 
-Caboose searches the web in chats, in Live, in scheduled runs and in [research](rich-chat.md). **Settings, Web search** says who answers. One choice holds for all of them.
+Caboose searches the web in chats, in Live, in scheduled runs and in [research](rich-chat.md). The **Web search** row under Tools, **Connections** on Android (or Settings, **Connections** on iPhone) says who answers. One choice holds for all of them.
+
+When the built-in search is turned away and falls back to Wikipedia-only results in a chat, an inline card under that answer offers **Set up a search service** (at most once per chat, never in a temporary chat, and stops after three **Not now** taps).
 
 | Service | Needs | Cost |
 |---|---|---|

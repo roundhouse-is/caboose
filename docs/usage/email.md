@@ -10,7 +10,7 @@ tags: [email, consent, privacy]
 
 This page is about the Android app. [On iPhone](#on-iphone) says what differs there.
 
-Tools, then Services, then Mail. Caboose reads your mailbox over IMAP and sends over SMTP, directly, signed in with Google or Microsoft, or with an app password. Mail text goes only to your own gateway. Design: [Email](../design/email.md). Contract and test vectors: [Email architecture](../architecture/email.md).
+Tools, **Connections**, **Mail**. Caboose reads your mailbox over IMAP and sends over SMTP, directly, signed in with Google or Microsoft, or with an app password. Mail text goes only to your own gateway. Design: [Email](../design/email.md). Contract and test vectors: [Email architecture](../architecture/email.md).
 
 The Mail row is absent when the gateway lists no model that can call tools. It returns when one appears.
 
@@ -167,7 +167,7 @@ The app password, or the Google or Microsoft access and refresh tokens, are seal
 
 ## On iPhone
 
-Settings, then Services, then **Add mail**. The iPhone app has the same tools for searching, reading, drafting and sending, with the same approvals and the same choice of mailbox.
+Settings, **Connections**, **Add mail**. The iPhone app has the same tools for searching, reading, drafting and sending, with the same approvals and the same choice of mailbox.
 
 | Step | What you do |
 |---|---|

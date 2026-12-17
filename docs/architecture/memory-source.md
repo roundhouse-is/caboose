@@ -8,7 +8,7 @@ tags: [memory, context, security]
 
 # Nowledge Mem source
 
-Code: `mem/MemClient.kt` (REST), `mem/MemHub.kt` (the one door, status), `mem/MemSpaces.kt` (which space), `agent/MemTools.kt` (tools), `mem/MemText.kt` (its text made readable), `ui/MemCard.kt` (card and whole text), `ui/MemUi.kt` and `ui/MemSpaceUi.kt` (settings, decision sheet). Thread sync is in `mem/MemSync.kt` (rules and one pass), `mem/MemSyncState.kt` (stored state), `mem/MemSyncWork.kt` (WorkManager) and `ui/MemSyncUi.kt`. Settings are `memOn`, `memUrl`, `memKey`, `memCard`, `memSync`, `memSpace` and `memSpaceName` in `Prefs`.
+Code: `mem/MemClient.kt` (REST), `mem/MemHub.kt` (the one door, status and check timestamp), `mem/MemSpaces.kt` (which space), `agent/MemTools.kt` (tools), `mem/MemText.kt` (its text made readable), `ui/MemCard.kt` (card and whole text), `ui/MemUi.kt` and `ui/MemSpaceUi.kt` (reached from Tools, Connections on Android). Thread sync is in `mem/MemSync.kt` (rules and one pass), `mem/MemSyncState.kt` (stored state), `mem/MemSyncWork.kt` (WorkManager) and `ui/MemSyncUi.kt`. Settings are `memOn`, `memUrl`, `memKey`, `memCard`, `memSync`, `memSpace` and `memSpaceName` in `Prefs`.
 
 ## Calls
 
