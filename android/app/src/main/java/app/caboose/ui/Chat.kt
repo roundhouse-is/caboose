@@ -128,6 +128,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.ToolStep
 import app.caboose.automation.ScreenLane
 import app.caboose.skills.SkillPrefs
+import app.caboose.turns.NoticeAsk
 import app.caboose.turns.NoticeOffer
 import app.caboose.turns.Turns
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -565,9 +566,15 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     LaunchedEffect(temporary) { if (temporary && mode == "Research") mode = "Text" }
     val making by vm.making.collectAsStateWithLifecycle()
     val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    // A reminder is of no use without its notice, so the question comes right after the first one is set.
+    // A reminder is of no use without its notice, so the question comes once, right after the first one is set, and never again.
     val reminded = live?.steps?.any { it.name == Reminders.LABEL && it.status == "done" } == true
-    LaunchedEffect(reminded) { if (reminded && android.os.Build.VERSION.SDK_INT >= 33 && !Notif.canPost(ctx)) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS) }
+    LaunchedEffect(reminded) {
+        val asked = Manifest.permission.POST_NOTIFICATIONS in app.prefs.value.askedPerms
+        if (reminded && NoticeAsk.systemQuestion(android.os.Build.VERSION.SDK_INT, Notif.canPost(ctx), asked)) {
+            app.prefs.update { it.copy(askedPerms = it.askedPerms + Manifest.permission.POST_NOTIFICATIONS) }
+            notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     var attach by vm.attached
     var showAttach by remember { mutableStateOf(false) }
     var camUri by rememberSaveable { mutableStateOf<String?>(null) }
@@ -839,11 +846,18 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                                 onAnswer = { vm.answerResearch(m, it) },
                                 onEdit = { vm.editResearch(m, it) },
                                 onStart = {
-                                    if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                                    val asked = Manifest.permission.POST_NOTIFICATIONS in app.prefs.value.askedPerms
+                                    if (NoticeAsk.systemQuestion(android.os.Build.VERSION.SDK_INT, Notif.canPost(ctx), asked)) {
                                         app.prefs.update { it.copy(askedPerms = it.askedPerms + Manifest.permission.POST_NOTIFICATIONS) }
                                         notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
                                     }
                                     vm.startResearch(m)
+                                },
+                                needsNotices = NoticeAsk.systemQuestion(android.os.Build.VERSION.SDK_INT, Notif.canPost(ctx), Manifest.permission.POST_NOTIFICATIONS in s.askedPerms),
+                                noticeLine = NoticeAsk.RESEARCH,
+                                onAllowNotices = {
+                                    app.prefs.update { it.copy(askedPerms = it.askedPerms + Manifest.permission.POST_NOTIFICATIONS) }
+                                    notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 },
                                 onCancel = { vm.cancelResearch(m) },
                                 historyMinutes = rHist,

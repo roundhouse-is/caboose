@@ -157,6 +157,8 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
         guard await center.settings()?.status == .notDetermined else { return }
         await center.ask()
     }
+    /// iOS still has its one question to ask.
+    static func needsAsk() async -> Bool { await center.settings()?.status == .notDetermined }
     nonisolated private static let asks = "approval", yes = "allow", no = "not now"
     /// The buttons under a question. Both need the iPhone unlocked. Until then the notice says only that there is one.
     static func prepare() {
@@ -209,4 +211,11 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
             Task { if let id = Router.holds(chat) { _ = await Self.ring(.late, id) }; done() }
         }
     }
+}
+
+
+/// When the notice offer stands: after coming back from leaving an answer, never on leaving.
+nonisolated enum NoticeTiming {
+    static let reason = "You can leave while an answer is written. Shall Caboose tell you when it is ready?"
+    static func offer(leftDuringAnswer: Bool, alreadyAnswered: Bool) -> Bool { leftDuringAnswer && !alreadyAnswered }
 }

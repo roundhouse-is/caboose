@@ -13,6 +13,13 @@ import Testing
         c.submit("Hi"); await c.wait()
         #expect(!a.settings.connectedLine && c.entries.contains { $0.role == .assistant })
     }
+    @Test func noticeOfferStandsAfterComingBackNotOnLeaving() async throws {
+        let s = try StandIn(.words("Slow answer", gap: 0.03)), a = try fresh(), c = ChatModel(a)
+        #expect(NoticeTiming.offer(leftDuringAnswer: true, alreadyAnswered: false))
+        #expect(!NoticeTiming.offer(leftDuringAnswer: false, alreadyAnswered: false))
+        #expect(!NoticeTiming.offer(leftDuringAnswer: true, alreadyAnswered: true))
+        _ = s; _ = c
+    }
     @Test func aSettingsValueFromBeforeTheLineHasItOff() throws {
         let old = Settings()
         #expect(!old.connectedLine)

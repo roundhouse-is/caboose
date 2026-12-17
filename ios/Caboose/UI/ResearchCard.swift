@@ -11,6 +11,7 @@ struct ResearchCard: View {
     @State private var editing = false
     @State private var lines: [String] = []
     @State private var pickModel = false
+    @State private var needsNotices = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -33,6 +34,7 @@ struct ResearchCard: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(border, fill: Ink.surface)
+        .task { needsNotices = await Bell.needsAsk() }
         .sheet(isPresented: $pickModel) {
             NavigationStack {
                 ModelPicker(job: .research)
@@ -160,12 +162,20 @@ struct ResearchCard: View {
                     .voice(.small, Ink.faint)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if needsNotices {
+                HStack(spacing: 8) {
+                    Text("Caboose tells you when the report is ready.").voice(.small, Ink.soft)
+                    Spacer(minLength: 4)
+                    Button("Allow") { Task { await Bell.ask(); needsNotices = await Bell.needsAsk() } }.buttonStyle(WordButton(color: Ink.text))
+                }
+            }
             Wrap(gap: 10) {
                 Button(editing ? "Save lines" : "Start research") {
                     if editing {
                         desk.edit(entry, lines)
                         editing = false
                     } else {
+                        if needsNotices { Task { await Bell.ask(); needsNotices = await Bell.needsAsk() } }
                         desk.start(entry)
                     }
                 }

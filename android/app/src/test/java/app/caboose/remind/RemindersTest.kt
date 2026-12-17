@@ -30,7 +30,7 @@ class RemindersTest {
 
     @Test fun theCardSaysWhatAndWhen() {
         val c = Reminders.summary(Json.parseToJsonElement("""{"title":"Call the dentist","due":"2026-12-18T15:30"}""").jsonObject)
-        assertEquals("Remind you: Call the dentist\nFri 18 Dec 2026, 15:30", c)
+        assertEquals("Remind you: Call the dentist\nFri 18 Dec 2026, 15:30\nCaboose shows a notice then.", c)
     }
 
     @Test fun askingForOneFindsTheTool() {

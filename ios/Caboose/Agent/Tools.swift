@@ -160,7 +160,7 @@ enum Tools {
              ask: { EventPlan.about($0) }, settle: { try await EventPlan.settle($0, $1) }, receipt: "Added to your calendar", schema: EventPlan.schema) { a, c in try await Phone.addEvents(a, c.events) },
         Tool(name: "reminder_add", label: "Add a reminder", icon: "checklist", description: "Add a reminder to the user's list. Give a time only when the user wants one. Times are local, like 2026-12-19T21:40.", usual: .ask,
              parameters: [("title", "What to be reminded of", true), ("due", "When, local ISO time (optional)", false)],
-             ask: { a in "Remind you: \(a.text("title"))" + (a.text("due").isEmpty ? "" : "\n\(When.words(a.text("due")))") }, receipt: "Reminder added") { a, _ in try await Phone.addReminder(a) },
+             ask: { a in "Remind you: \(a.text("title"))" + (a.text("due").isEmpty ? "" : "\n\(When.words(a.text("due")))") + "\nCaboose shows a notice then." }, receipt: "Reminder added") { a, _ in try await Phone.addReminder(a) },
         Tool(name: "alarm_set", label: "Set an alarm", icon: "alarm", description: "Set an alarm on the phone for the next time the clock shows this time.", usual: .ask,
              parameters: [("hour_n", "Hour, 0 to 23", true), ("minute_n", "Minute, 0 to 59", true), ("label", "Label (optional)", false)],
              ask: { a in "Set an alarm for \(When.clock(a.int("hour_n") ?? 0, a.int("minute_n") ?? 0))" + (a.text("label").isEmpty ? "" : "\n\(a.text("label"))") }, receipt: "Alarm set") { a, c in

@@ -164,6 +164,10 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     var network = true
     /// Setup has found a server and still shows what works now.
     var greeting = false
+    /// An answer was on its way when the app was left, so the notice offer stands on return.
+    var noticeOffer = false
+    /// The notice offer was declined on this run.
+    var noticeOfferDeclined = false
     var service: Service? { Service.at(settings.url) }
     /// What a sentence calls the server.
     var serverName: String {

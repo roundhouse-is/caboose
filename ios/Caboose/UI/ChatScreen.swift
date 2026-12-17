@@ -13,6 +13,7 @@ struct ChatScreen: View {
     @State private var settingsFocus: ConnectionsFocus? = nil
     @State private var choosing = false
     @State private var readySheet = false
+    @State private var showNoticeOffer = false
     @State private var parts = PartPicker()
     @State private var position = ScrollPosition(edge: .bottom)
     /// The thread follows the answer until the reader scrolls back.
@@ -57,6 +58,7 @@ struct ChatScreen: View {
                 NavigationStack { ModelPicker(job: .chat).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { choosing = false }.tint(Ink.text) } } }
             }
             .onAppear(perform: begin)
+            .onChange(of: phase) { _, now in if now == .active, app.noticeOffer { app.noticeOffer = false; Task { if await Bell.needsAsk() { showNoticeOffer = true } } } }
             .onDisappear { aloud.stop() }
             .onChange(of: settings) { if settings { chat.watchSettings() } }
             .onChange(of: choosing) { if choosing { chat.watchSettings(["models"]) } }
@@ -98,6 +100,16 @@ struct ChatScreen: View {
     @ViewBuilder private var notices: some View {
         VStack(spacing: 0) {
             if chat.temporary { notice(Ink.amber, "Temporary chat. Nothing is saved, and it is gone when you close the app or start another chat.") }
+            if showNoticeOffer, !chat.temporary {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 10) { Lamp(color: Ink.amber); Text(NoticeTiming.reason).voice(.small).frame(maxWidth: .infinity, alignment: .leading) }
+                    HStack(spacing: 0) {
+                        Button("No thanks") { showNoticeOffer = false; app.noticeOffer = false; app.noticeOfferDeclined = true }.buttonStyle(WordButton(color: Ink.soft))
+                        Button("Tell me") { showNoticeOffer = false; app.noticeOffer = false; Task { await Bell.ask() } }.buttonStyle(WordButton(color: Ink.text))
+                    }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 6).background(Ink.raised)
+            }
             if app.settings.connectedLine, app.link == .ok, !chat.temporary, !chat.entries.contains(where: { $0.role == .assistant }) {
                 HStack(spacing: 10) {
                     Lamp(color: Ink.green)

@@ -257,6 +257,9 @@ fun ResearchCard(
     onOpenReport: (Long) -> Unit = {},
     onRunDeeper: (String, ResearchDepth) -> Unit = { _, _ -> },
     onChooseModel: () -> Unit = {},
+    needsNotices: Boolean = false,
+    noticeLine: String = "",
+    onAllowNotices: () -> Unit = {},
 ) {
     val raw = remember(m.content) { ResearchJob.decode(m.content) } ?: return
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -324,6 +327,10 @@ fun ResearchCard(
                         Text(ResearchJob.estimate(depth, historyMinutes).first + " It goes on if you leave the app.", style = T.small, color = C.text2)
                         if (j.priceNote.isNotBlank()) Text(j.priceNote, style = T.mono, color = C.text2)
                         if (j.paidBy.isNotBlank()) Text("Searches with ${j.paidBy}, on your key. ${lines.size} lines.", style = T.small, color = C.text2)
+                    }
+                    if (needsNotices && noticeLine.isNotBlank()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(noticeLine, style = T.small, color = C.text2, modifier = Modifier.weight(1f))
+                        TextAction("Allow", C.text, onAllowNotices)
                     }
                     ButtonPair(even = false) {
                         OutlineButton(if (changing) "Done" else "Change") { if (changing && adding.trim().length >= 3) add(); changing = !changing }

@@ -79,7 +79,8 @@ object Reminders {
         return PlainReminder(text = text, at = at)
     }
 
-    fun summary(a: JsonObject): String = runCatching { of(a, 0) }.map { "Remind you: ${it.text}\n${time(it.at)}" }.getOrDefault("Remind you: ${a.word("title").take(MAX_TEXT)}")
+    fun summary(a: JsonObject, notice: String = "Caboose shows a notice then."): String =
+        runCatching { of(a, 0) }.map { "Remind you: ${it.text}\n${time(it.at)}\n$notice" }.getOrDefault("Remind you: ${a.word("title").take(MAX_TEXT)}\n$notice")
 
     /** Not the database of the chat: that of a temporary one is gone when the reminder is due. */
     private fun dao(ctx: Context) = AppDb.get(ctx).reminders()
