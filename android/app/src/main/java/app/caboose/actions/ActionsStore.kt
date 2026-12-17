@@ -332,6 +332,22 @@ object ActionsStore {
             }
         }
 
+        // A draft the person asked for and did not send waits under Today for a day at most.
+        for (draft in app.caboose.messages.ChatKeep.drafts(app.caboose.messages.ChatStore.get(ctx).data(now.toInstant().toEpochMilli()), now.toInstant().toEpochMilli())) {
+            val zdt = Instant.ofEpochMilli(draft.at).atZone(zone)
+            out += ActionInput(
+                id = "draft:${draft.id}",
+                kind = ActionKind.REPLY_DRAFT,
+                title = "Reply to ${draft.name}",
+                fromKind = app.caboose.messages.Say.app(draft.app),
+                fromName = "",
+                at = draft.at,
+                dueDay = today,
+                dueTime = zdt.toLocalTime().withSecond(0).withNano(0),
+                target = ActionTarget.ReplyDraft(draft.id, draft.chatId.ifBlank { null }),
+            )
+        }
+
         return out
     }
 
@@ -565,6 +581,14 @@ object ActionsStore {
             runCatching { WidgetSync.render(ctx) }
         }
         undo
+    }
+
+    /** Takes a requested draft off Your turn. */
+    fun dismissDraft(ctx: Context, row: ActionRow) {
+        val t = row.input.target as? ActionTarget.ReplyDraft ?: return
+        val now = System.currentTimeMillis()
+        app.caboose.messages.ChatStore.get(ctx).update({ app.caboose.messages.ChatKeep.removeDraft(it, t.draftId, now) }, now)
+        bump()
     }
 
     suspend fun clearRunOpen(db: AppDb, automationId: Long) {

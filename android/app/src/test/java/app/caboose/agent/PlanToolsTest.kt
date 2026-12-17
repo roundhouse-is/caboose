@@ -13,9 +13,9 @@ class PlanToolsTest {
 
     @Test fun newToolsAreRegisteredLastAndBuiltIn() {
         // ui_show, the four browser tools document_write, clip_make, bill_read, letter_read and read_out come after them.
-        assertEquals(listOf("delegate", "research", "ui_show"), all.dropLast(11).takeLast(3).map { it.name })
-        assertTrue(all.dropLast(11).takeLast(3).all { it.group == "Built in" })
-        assertEquals(listOf("browser_open", "browser_read", "browser_click", "browser_type", "document_write", "clip_make", "bill_read", "letter_read", "read_out", "app_status", "app_change"), all.takeLast(11).map { it.name })
+        assertEquals(listOf("delegate", "research", "ui_show"), all.dropLast(13).takeLast(3).map { it.name })
+        assertTrue(all.dropLast(13).takeLast(3).all { it.group == "Built in" })
+        assertEquals(listOf("browser_open", "browser_read", "browser_click", "browser_type", "document_write", "clip_make", "bill_read", "letter_read", "read_out", "app_status", "app_change", "messages_read", "messages_draft"), all.takeLast(13).map { it.name })
         assertEquals("auto", all.first { it.name == "web_fetch" }.defaultPerm)
         assertEquals("read", all.first { it.name == "web_fetch" }.risk)
     }

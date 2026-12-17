@@ -15,7 +15,8 @@ enum class ActionKind(val key: String) {
     LETTER_STEP("letter_step"),
     BILL("bill"),
     REMINDER("reminder"),
-    MAIL_REMINDER("mail_reminder");
+    MAIL_REMINDER("mail_reminder"),
+    REPLY_DRAFT("reply_draft");
 
     companion object {
         fun of(key: String): ActionKind? = entries.firstOrNull { it.key == key }
@@ -41,6 +42,7 @@ sealed interface ActionTarget {
     data class BillPay(val messageId: Long) : ActionTarget
     data class Plain(val reminderId: Long) : ActionTarget
     data class Mail(val accountId: String, val reminderId: String) : ActionTarget
+    data class ReplyDraft(val draftId: String, val chatId: String?) : ActionTarget
     data object None : ActionTarget
 }
 
@@ -169,6 +171,7 @@ object ActionRules {
 
     private fun groupOf(item: ActionInput, today: LocalDate): ActionGroup = when {
         item.kind == ActionKind.APPROVAL || item.kind == ActionKind.RUN -> ActionGroup.OK
+        item.kind == ActionKind.REPLY_DRAFT -> ActionGroup.TODAY
         item.dueDay == null -> ActionGroup.NO_DAY
         item.dueDay < today -> ActionGroup.OVERDUE
         item.dueDay == today -> ActionGroup.TODAY
@@ -191,6 +194,7 @@ object ActionRules {
     fun whenLabel(item: ActionInput, group: ActionGroup): String = when {
         item.kind == ActionKind.APPROVAL -> ""
         item.kind == ActionKind.RUN -> item.dueTime?.let { "Run at ${it.format(timeFmt)}" } ?: ""
+        item.kind == ActionKind.REPLY_DRAFT -> item.dueTime?.let { "Today ${it.format(timeFmt)}" } ?: "Today"
         group == ActionGroup.OVERDUE && item.dueDay != null -> "Was due ${item.dueDay.format(dayFmt)}"
         group == ActionGroup.TODAY -> item.dueTime?.let { "Today ${it.format(timeFmt)}" } ?: "Today"
         group == ActionGroup.TOMORROW -> item.dueTime?.let { "Tomorrow ${it.format(timeFmt)}" } ?: "Tomorrow"
@@ -221,6 +225,7 @@ object ActionRules {
         ActionKind.FOLDER_STEP, ActionKind.LETTER_STEP, ActionKind.REMINDER -> "Done"
         ActionKind.BILL, ActionKind.FOLDER_DECIDE -> "Open"
         ActionKind.MAIL_REMINDER, ActionKind.FOLDER_SILENCE -> "Read it"
+        ActionKind.REPLY_DRAFT -> "Open"
     }
 
     fun menuFor(kind: ActionKind): List<String> = when (kind) {
@@ -231,6 +236,7 @@ object ActionRules {
         ActionKind.BILL, ActionKind.MAIL_REMINDER, ActionKind.FOLDER_SILENCE -> listOf("Done", "Later")
         ActionKind.REMINDER -> listOf("Later")
         ActionKind.FOLDER_DECIDE -> emptyList()
+        ActionKind.REPLY_DRAFT -> listOf("Dismiss")
     }
 
     fun widgetLine(count: Int, overdue: Int): String = when {

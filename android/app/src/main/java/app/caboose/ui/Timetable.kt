@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.actions.ActionBoard
+import app.caboose.messages.MessagesActivity
 import app.caboose.actions.ActionKind
 import app.caboose.actions.ActionRow
 import app.caboose.actions.ActionTarget
@@ -204,6 +205,7 @@ fun TimetableScreen(
             }
             is ActionTarget.Plain -> {}
             is ActionTarget.Mail -> onOpenMail(t.accountId)
+            is ActionTarget.ReplyDraft -> if (t.chatId != null) onOpenChat(t.chatId) else ctx.startActivity(Intent(ctx, MessagesActivity::class.java))
             ActionTarget.None -> {}
         }
     }
@@ -225,6 +227,7 @@ fun TimetableScreen(
                         ActionKind.FOLDER_STEP, ActionKind.LETTER_STEP, ActionKind.REMINDER -> markDone(row)
                         ActionKind.BILL, ActionKind.FOLDER_DECIDE, ActionKind.MAIL_REMINDER, ActionKind.FOLDER_SILENCE, ActionKind.RUN -> openSource(row)
                         ActionKind.APPROVAL -> {}
+                        ActionKind.REPLY_DRAFT -> openSource(row)
                     }
                 },
                 onUndo = ::undoRow,
@@ -233,6 +236,7 @@ fun TimetableScreen(
                         "Done" -> markDone(row)
                         "Later" -> markLater(row)
                         "Open the run" -> detailId = (row.input.target as? ActionTarget.RunStop)?.automationId
+                        "Dismiss" -> { ActionsStore.dismissDraft(ctx, row); openSource(row) }
                         else -> openSource(row)
                     }
                 },

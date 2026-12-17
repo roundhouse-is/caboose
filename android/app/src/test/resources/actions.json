@@ -322,6 +322,30 @@
         },
         "overdueIds": []
       }
+    },
+    {
+      "id": "reply-draft-today",
+      "why": "A draft the person asked for and did not send waits under Today, with Open and Dismiss, never overdue.",
+      "items": [
+        {
+          "id": "draft:abc123",
+          "kind": "reply_draft",
+          "title": "Reply to Sam",
+          "fromKind": "WhatsApp",
+          "fromName": "",
+          "at": 1765959600000,
+          "dueDay": "2026-12-17",
+          "dueTime": "11:00"
+        }
+      ],
+      "expect": {
+        "count": 1,
+        "overdueCount": 0,
+        "groups": ["today"],
+        "order": ["draft:abc123"],
+        "when": { "draft:abc123": "Today 11:00" },
+        "overdueIds": []
+      }
     }
   ],
   "morningNotices": [
@@ -435,6 +459,7 @@
     "reminder": { "primary": "Done", "menu": ["Later"] },
     "mail_reminder": { "primary": "Read it", "menu": ["Done", "Later"] },
     "folder_silence": { "primary": "Read it", "menu": ["Done", "Later"] },
-    "folder_decide": { "primary": "Open", "menu": [] }
+    "folder_decide": { "primary": "Open", "menu": [] },
+    "reply_draft": { "primary": "Open", "menu": ["Dismiss"] }
   }
 }

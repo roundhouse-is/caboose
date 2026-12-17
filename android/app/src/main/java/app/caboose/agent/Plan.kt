@@ -26,6 +26,8 @@ private val intents = listOf(
     "alarm_set" to Regex("\\b(alarm|wake me|wake up)", RegexOption.IGNORE_CASE),
     "timer_set" to Regex("\\b(timer|countdown|in \\d+ ?(min|sec|hour))", RegexOption.IGNORE_CASE),
     "message_draft" to Regex("\\b(text|sms|message|whatsapp|tell (him|her|them|\\w+) )", RegexOption.IGNORE_CASE),
+    app.caboose.messages.ChatTools.READ to Regex("\\b(whatsapp|sms|messages?|chat|group|said|summar|unread|repl(y|ied)|since)\\b", RegexOption.IGNORE_CASE),
+    app.caboose.messages.ChatTools.DRAFT to Regex("\\b(whatsapp|sms|messages?|chat|group|draft|repl(y|ied)|write back|say)\\b", RegexOption.IGNORE_CASE),
     "open_url" to Regex("(\\bopen\\b|\\blaunch\\b|https?://|\\bwebsite\\b)", RegexOption.IGNORE_CASE),
     "device_info" to Regex("\\b(battery|charging|wi-?fi|network|connection)", RegexOption.IGNORE_CASE),
     // Research and URL intent. Trigger words are listed in docs/architecture/research-and-subagents.md.
