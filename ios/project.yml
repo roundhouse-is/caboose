@@ -13,7 +13,7 @@ settings:
     SWIFT_VERSION: "6.0"
     SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
     SWIFT_APPROACHABLE_CONCURRENCY: YES
-    MARKETING_VERSION: "0.8.0" # x-release-please-version
+    MARKETING_VERSION: "0.9.0" # x-release-please-version
     CURRENT_PROJECT_VERSION: "1"
 targets:
   Caboose:
