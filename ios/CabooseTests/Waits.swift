@@ -99,3 +99,19 @@ nonisolated func hang() async throws {
     withExtendedLifetime(kept) {}
     throw CancellationError()
 }
+
+/// Holds whoever comes until it is freed, and does not hear a stop.
+nonisolated final class Stuck: @unchecked Sendable {
+    private let lock = NSLock()
+    private var held: [CheckedContinuation<Void, Never>] = [], freed = false
+    func here() async {
+        await withCheckedContinuation { c in
+            let go = lock.withLock { () -> Bool in
+                if !freed { held.append(c) }
+                return freed
+            }
+            if go { c.resume() }
+        }
+    }
+    func free() { for c in lock.withLock({ freed = true; defer { held = [] }; return held }) { c.resume() } }
+}

@@ -71,6 +71,14 @@ import WebKit
         for _ in 1...2 { #expect(try await read(s).hasSuffix("Cookies: Store:")) }
         #expect(!UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.contains { $0.subviews.contains { $0 is WKWebView } })
     }
+    /// A script that never lets go holds the process of the page, and WebKit answers nothing. The reading ends with a fault in time.
+    @Test func aPageThatHoldsWebKitIsLeftInTime() async throws {
+        let s = try site("<body><div id=root></div><script>for (;;) {}</script></body>"), start = ContinuousClock.now
+        let said = try await done("A page that holds WebKit", within: .seconds(60)) { () async -> String in
+            do { return try await self.read(s) } catch { return error.told("") }
+        }
+        #expect(said == DrawnPage.stalled.errorDescription && ContinuousClock.now - start < .seconds(45), "\(said.suffix(200))")
+    }
     /// Only a page without a word is opened. One that says something is taken at its word.
     @Test func aPageWithWordsRunsNoScript() async throws {
         let s = try site("<body><p>Closed today.</p><script>fetch('/ran')</script></body>")

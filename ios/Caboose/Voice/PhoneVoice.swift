@@ -121,7 +121,7 @@ nonisolated struct EnginePatience: Equatable, Sendable {
             listing = nil
         }
         listing = reading
-        _ = try? await Patience.wait(quiet: patience.list) { _ in await reading.value }
+        _ = try? await Patience.wait(quiet: patience.list, stalled: PhoneVoices.stalled) { _ in await reading.value }
     }
     func speak(_ text: String, language: String?, chosen: [String: String]) async throws -> Sound {
         if voices == nil { await look() }
@@ -132,56 +132,7 @@ nonisolated struct EnginePatience: Equatable, Sendable {
     /// Throws `PhoneVoices.stalled` when the engine is silent for longer than `patience` allows.
     func say(_ text: String, _ v: LocalVoice) async throws -> Sound {
         let make = make
-        return try await Patience.wait(quiet: patience.quiet(text)) { moved in try await make(text, v, moved) }
-    }
-}
-
-/// Waiting for a call into iOS that can stall.
-enum Patience {
-    /// What `work` gives, while it calls `moved` at least every `quiet` seconds, else `PhoneVoices.stalled`. A call into iOS that hangs
-    /// cannot be stopped, so work that stalls is cancelled and left behind, and a stop of the caller does not wait for it either.
-    static func wait<T: Sendable>(quiet: Double, _ work: @escaping (@escaping @Sendable () -> Void) async throws -> T) async throws -> T {
-        let watch = Watch<T>(quiet: .seconds(quiet))
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { c in
-                guard watch.wait(c) else { return }
-                watch.held(Task { do { watch.give(.success(try await work { watch.moved() })) } catch { watch.give(.failure(error)) } })
-                watch.held(Task.detached {
-                    while let until = watch.until() { try? await Task.sleep(until: until, clock: .continuous) }
-                    watch.give(.failure(PhoneVoices.stalled))
-                })
-            }
-        } onCancel: { watch.give(.failure(CancellationError())) }
-    }
-}
-
-/// The first of an answer, a stall and a stop.
-private nonisolated final class Watch<T: Sendable>: @unchecked Sendable {
-    private let lock = NSLock(), quiet: Duration
-    private var waiting: CheckedContinuation<T, Error>?, early: Result<T, Error>?, done = false, last = ContinuousClock.now, tasks: [Task<Void, Never>] = []
-    init(quiet: Duration) { self.quiet = quiet }
-
-    /// The work and the clock, which end with the first.
-    func held(_ t: Task<Void, Never>) { if lock.withLock({ tasks.append(t); return done }) { t.cancel() } }
-    /// False when it ended before it was waited for.
-    func wait(_ c: CheckedContinuation<T, Error>) -> Bool {
-        guard let r = lock.withLock({ () -> Result<T, Error>? in if early == nil { waiting = c }; return early }) else { return true }
-        c.resume(with: r)
-        return false
-    }
-    func moved() { lock.withLock { last = .now } }
-    /// When the work stalls, or nil when it did or has ended.
-    func until() -> ContinuousClock.Instant? { lock.withLock { let at = last + quiet; return done || at <= .now ? nil : at } }
-    func give(_ r: Result<T, Error>) {
-        let (c, ended) = lock.withLock { () -> (CheckedContinuation<T, Error>?, [Task<Void, Never>]) in
-            if done { return (nil, []) }
-            done = true
-            if waiting == nil { early = r }
-            defer { waiting = nil }
-            return (waiting, tasks)
-        }
-        for t in ended { t.cancel() }
-        c?.resume(with: r)
+        return try await Patience.wait(quiet: patience.quiet(text), stalled: PhoneVoices.stalled) { moved in try await make(text, v, moved) }
     }
 }
 

@@ -192,8 +192,9 @@ There is no browser for the agent on the iPhone. A page without a word in its ma
 | Where it goes | `http` and `https` only, with up to five more steps when the page moves on by itself. No new windows, downloads or other apps |
 | What it cannot do | Nothing is clicked or typed. Camera, microphone, motion and place are refused, and pictures, sound and fonts are not loaded |
 | Not in front | iOS stops the pages of an app that is not on the screen, so a run in the background gets "This page has no text of its own." |
+| WebKit stalls | Each call into WebKit gets 10 seconds. A page whose script never lets go, or a busy phone, holds the page's process, and then the tool says that the page did not answer in time |
 
-`WebPagesTests` has a page that draws itself late, tries to leave, to open a window and to ask for the place.
+`WebPagesTests` has a page that draws itself late, tries to leave, to open a window and to ask for the place, and one that never lets go.
 
 ## Not built
 
