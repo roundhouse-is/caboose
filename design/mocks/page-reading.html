@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: reading a web page and its pictures (mock)</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#5d5d55;color:#f6f3ea;font:16px/1.45 var(--font-body)}
+h1,h2,h3,p{margin:0}
+.wrap{padding:24px 24px 48px}
+.intro{max-width:90ch;margin:8px 0 8px;color:#ece8db}
+.opt{margin:32px 0 12px;font:900 28px/1 var(--font-display);font-stretch:68%;text-transform:uppercase}
+.opt small{display:block;font:400 15px/1.4 var(--font-body);text-transform:none;color:#ece8db;margin-top:6px;max-width:90ch}
+.sheet{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.cap{font:800 12px/1.2 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:#fffbf2;margin:0 0 6px;max-width:360px}
+
+/* A phone. Everything inside is in em, so .big doubles it as Android's largest font scale does. */
+.phone{width:360px;height:760px;border-radius:28px;overflow:hidden;background:var(--bg);color:var(--text);border:6px solid #0c0c0a;display:flex;flex-direction:column;font-size:16px;line-height:1.4;position:relative}
+.phone.ios{width:390px;height:800px;border-radius:40px}
+.phone.big{font-size:32px;height:auto;min-height:760px}
+.status{height:24px;flex:none;font:600 12px/24px var(--font-body);padding:0 16px;color:var(--text-2);display:flex;justify-content:space-between}
+.ios .status{height:40px;line-height:40px;padding:0 28px}
+.bar{flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:2px solid var(--line)}
+.ios .bar{border-bottom:0}
+.title{font:700 1em/1.2 var(--font-body);flex:1;min-width:0;overflow-wrap:anywhere}
+.ios .title{text-align:center;font-size:17px}
+.big.ios .title{font-size:30px}
+.ico{width:48px;height:48px;display:grid;place-items:center;color:var(--text);flex:none}
+.ico svg{width:24px;height:24px}
+.scroll{flex:1;padding:12px 16px 16px;display:flex;flex-direction:column;gap:.75em}
+.scroll>*{flex:none}
+.me{align-self:flex-end;max-width:88%;background:var(--surface-2);border-radius:var(--r-card);padding:.55em .85em;overflow-wrap:anywhere}
+.big .me{max-width:100%}
+.ans{display:grid;gap:.5em;overflow-wrap:anywhere}
+.small{font-size:.875em;color:var(--text-2)}
+.faint{font-size:.8125em;color:var(--text-3)}
+.st{font:800 .75em/1.2 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2)}
+.card{border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface);padding:.7em .85em;display:grid;gap:.45em}
+.card.amber{border-color:var(--lamp-amber);background:var(--amber-bg)}
+.lamp{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
+.lamp.amb{background:var(--lamp-amber)}.lamp.grn{background:var(--lamp-green)}
+/* the audio card */
+.atitle{font-weight:800;line-height:1.25}
+.note{display:flex;gap:.45em;align-items:flex-start;font-size:.875em;color:var(--text-2)}
+.note svg{width:1.15em;height:1.15em;flex:none;margin-top:.12em;stroke:var(--text-2)}
+.track{height:6px;border-radius:var(--r-rail);background:var(--surface-2);position:relative}
+.track i{position:absolute;left:0;top:0;bottom:0;border-radius:var(--r-rail);background:var(--text-3)}
+.track b{position:absolute;left:0;top:0;bottom:0;border-radius:var(--r-rail);background:var(--accent-fill)}
+.times{display:flex;justify-content:space-between;font:600 .8125em/1.2 var(--font-mono);color:var(--text-2);flex-wrap:wrap;gap:.3em}
+.ctl{display:flex;align-items:center;gap:.5em;flex-wrap:wrap}
+.play{width:3em;height:3em;min-width:48px;min-height:48px;border-radius:50%;background:var(--accent-fill);display:grid;place-items:center;flex:none}
+.play i{width:.9em;height:.9em;display:flex;gap:.22em}.play i::before,.play i::after{content:"";flex:1;background:var(--on-accent)}
+.pill{min-height:48px;padding:.3em .9em;border:2px solid var(--edge);border-radius:var(--r-pill);font:800 .875em/1.2 var(--font-body);display:flex;align-items:center;justify-content:center}
+.big .ctl .pill{flex:1 1 4em}
+/* a picture from the page, in an answer */
+.pic{border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface);overflow:hidden}
+.pic .fig{padding:.7em .8em .4em;display:grid;gap:.35em}
+.pic .ft{font-weight:800;font-size:.875em}
+.pic .src{padding:.45em .8em;border-top:2px solid var(--line);font-size:.8125em;color:var(--text-2)}
+.bars{display:grid;gap:.4em}
+.bars .r{display:grid;grid-template-columns:5.2em 1fr 2em;gap:.4em;align-items:center;font-size:.8125em}
+.big .bars .r{grid-template-columns:1fr 2em}
+.big .bars .r .t{grid-column:1/-1}
+.bars .t{color:var(--text);overflow-wrap:anywhere}
+.bars .b{height:.9em;background:var(--surface-2);border-radius:var(--r-rail)}
+.bars .b i{display:block;height:100%;background:var(--text-3);border-radius:var(--r-rail)}
+.bars .r.top .b i{background:var(--accent-fill)}
+.bars .n{font:700 1em/1 var(--font-mono);text-align:right}
+.srcline{display:flex;gap:.45em;align-items:center;min-height:48px;border:2px solid var(--line);border-radius:var(--r-pill);padding:.2em .9em;font:700 .8125em/1.25 var(--font-body);color:var(--text-2);align-self:flex-start;flex-wrap:wrap}
+.big .srcline{border-radius:var(--r-card);flex-wrap:nowrap;align-items:flex-start}
+.srcline svg{width:1.15em;height:1.15em;flex:none}
+.big .srcline svg{margin-top:.1em}
+.composer{flex:none;margin:8px 12px 12px;border:2px solid var(--edge);border-radius:28px;min-height:52px;display:flex;align-items:center;padding:4px 6px 4px 14px;color:var(--text-3)}
+.composer .send{margin-left:auto;width:44px;height:44px;border-radius:999px 999px 6px 6px;background:var(--accent);flex:none}
+.big .composer{font-size:28px;min-height:64px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1 class="title" style="font:900 44px/1 var(--font-display);font-stretch:68%;text-transform:uppercase;color:#fffbf2;flex:none">Reading a web page and its pictures</h1>
+<p class="intro">Mocks for <code>docs/design/page-reading.md</code>. Today is Thursday 17 December 2026. The page, the model called Lumen 3, the test and every number are invented; the site is example.com. Light and dark, at the normal text size and at the largest (Android's 200 %, iPhone's largest accessibility size).</p>
+
+<h2 class="opt">1. A read-out that meets two charts<small>The person asks to hear a page. Playing starts at once; the server's vision model looks at the charts ahead of the voice, and each is said once, in one short sentence, where it stands on the page. The card says it in one small line. Nothing is spoken about it at the start.</small></h2>
+<div class="sheet" id="s1"></div>
+
+<h2 class="opt">2. A chat answer that uses a chart from the page<small>The answer rests on a chart that has no words on the page. The model points to it, the app draws the copy the phone already fetched, with where it is from and who described it. A tap opens it whole; a screen reader reads its description.</small></h2>
+<div class="sheet" id="s2"></div>
+
+<h2 class="opt">3. No model that looks, and a page that turned the phone away<small>With no vision model on the server, only captions are used, and that is said plainly, once. A page that refused the phone is read through Kagi for a person signed in to Kagi; the source line names it and its price.</small></h2>
+<div class="sheet" id="s3"></div>
+</div>
+
+<script>
+const I={
+ back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg>',
+ more:'<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>',
+ pic:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 16v-4M12 16V8M17 16v-6"/></svg>',
+ globe:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>'
+};
+function phone(theme,big,inner,ios){
+ return `<div class="phone ${ios?'ios':''} ${big?'big':''}" data-theme="${theme}"><div class="status"><span>9:41</span><span>${ios?'':'5G ▮'}</span></div>${inner}</div>`;
+}
+function frame(id,cap,html){document.getElementById(id).insertAdjacentHTML('beforeend',`<figure style="margin:0"><figcaption class="cap">${cap}</figcaption>${html}</figure>`)}
+const bar=(t,ios)=>`<div class="bar"><span class="ico" aria-label="Back">${I.back}</span><h2 class="title">${t}</h2><span class="ico" aria-label="More">${I.more}</span></div>`;
+const composer=`<div class="composer">Message<span class="send"></span></div>`;
+
+/* 1. Read-out card */
+const readout=(big,ios,none)=>bar('Lumen 3 news',ios)+`<div class="scroll">
+ <div class="me">Read this to me example.com/blog/lumen-3</div>
+ <div class="ans"><p>Playing it now.</p></div>
+ <div class="card" role="group" aria-label="Lumen 3 is here. Making audio, 1 minute 40 so far. ${none?'8 pictures not described, your server has no model that looks at pictures.':'2 charts described by your server.'}">
+  <div class="atitle">Lumen 3 is here</div>
+  <div class="note">${I.pic}<span>${none?'8 pictures not described: your server has no model that looks at pictures':'2 charts described by your server'}</span></div>
+  <div class="track"><i style="width:58%"></i><b style="width:22%"></b></div>
+  <div class="times"><span>0:22</span><span>Making audio · 1:40 so far</span></div>
+  <div class="ctl"><span class="play" aria-label="Pause"><i></i></span><span class="pill">1x</span><span class="pill">Share</span></div>
+ </div>
+ ${big||none?'':`<p class="faint">Heard at 0:48: "A chart shows Lumen 3 ahead of four other open models on TaskBench, 61 to 54."</p>`}
+</div>${composer}`;
+frame('s1','Read-out · Android · light · normal',phone('light',0,readout(0)));
+frame('s1','Read-out · Android · dark · normal',phone('dark',0,readout(0)));
+frame('s1','Read-out · iPhone · dark · normal',phone('dark',0,readout(0,1),1));
+frame('s1','Read-out · Android · light · largest',phone('light',1,readout(1)));
+frame('s1','Read-out · Android · dark · largest',phone('dark',1,readout(1)));
+
+/* 2. Chat answer with a chart */
+const chart=(big)=>`<div class="pic" role="img" aria-label="Chart from example.com, described by your server: bars compare Lumen 3 and four other open models on TaskBench. Lumen 3 scores 61, the next best 54.">
+ <div class="fig"><div class="ft">TaskBench, higher is better</div><div class="bars">
+  <div class="r top"><span class="t">Lumen 3</span><span class="b"><i style="width:61%"></i></span><span class="n">61</span></div>
+  <div class="r"><span class="t">Orbit 2</span><span class="b"><i style="width:54%"></i></span><span class="n">54</span></div>
+  <div class="r"><span class="t">Fennel L</span><span class="b"><i style="width:49%"></i></span><span class="n">49</span></div>
+  ${big?'':`<div class="r"><span class="t">Quill 8</span><span class="b"><i style="width:41%"></i></span><span class="n">41</span></div>`}
+ </div></div>
+ <div class="src">Chart from example.com · described by your server</div></div>`;
+const answer=(big,ios)=>bar('Lumen 3 news',ios)+`<div class="scroll">
+ <div class="me">Is it really better than the others? example.com/blog/lumen-3</div>
+ <div class="ans">
+  <p>On the one test the page charts, yes: Lumen 3 scores 61 on TaskBench, ahead of Orbit 2 at 54.${big?'':' The text itself gives no numbers; they come from the chart.'}</p>
+  ${chart(big)}
+  ${big?'':'<p>The page does not say how the test was run, so treat it as the maker\'s own claim.</p>'}
+ </div>
+ <span class="srcline">${I.globe}Read example.com</span>
+</div>${composer}`;
+frame('s2','Answer · Android · light · normal',phone('light',0,answer(0)));
+frame('s2','Answer · Android · dark · normal',phone('dark',0,answer(0)));
+frame('s2','Answer · iPhone · light · normal',phone('light',0,answer(0,1),1));
+frame('s2','Answer · Android · light · largest',phone('light',1,answer(1)));
+frame('s2','Answer · Android · dark · largest',phone('dark',1,answer(1)));
+
+/* 3. No vision, and Kagi after a refusal */
+const novision=(big)=>bar('Solar in 2026')+`<div class="scroll">
+ <div class="me">What does this say about rooftop solar? example.com/energy/solar-2026</div>
+ <div class="ans">
+  <p>Rooftop systems grew fastest in homes with a battery, the page says.</p>
+  <p>The page has 3 charts that I cannot see, since no model on your server looks at pictures. Their captions say: "Installed rooftop solar by year" and "Share of homes with a battery".</p>
+ </div>
+ <span class="srcline">${I.globe}Read example.com</span>
+</div>${composer}`;
+const kagi=(big)=>bar('Harbour closing')+`<div class="scroll">
+ <div class="me">Sum up example.com/news/harbour-closing</div>
+ <div class="ans">
+  <p>The harbour closes to cars from 4 January for six weeks. Ferries keep running; buses stop at the north gate.</p>
+  ${big?'':'<p>A photo shows the north gate with the new bus stop sign.</p>'}
+ </div>
+ <span class="srcline">${I.globe}Read through Kagi · about 0.4 cents</span>
+ ${big?'':'<p class="faint">example.com turned the phone away, so Kagi read the page. You agreed to Kagi\'s price when you signed in.</p>'}
+</div>${composer}`;
+frame('s3','No vision model · Android · light · normal',phone('light',0,novision(0)));
+frame('s3','Read-out, no vision · Android · dark · normal',phone('dark',0,readout(0,0,1)));
+frame('s3','Read through Kagi · Android · dark · normal',phone('dark',0,kagi(0)));
+frame('s3','No vision model · Android · dark · largest',phone('dark',1,novision(1)));
+frame('s3','Read through Kagi · iPhone · light · largest',phone('light',1,kagi(1),1));
+</script>
+</body>
+</html>
