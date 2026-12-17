@@ -39,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.caboose.agent.Builtins
 import app.caboose.agent.Catalog
 import app.caboose.agent.SearchHub
 import app.caboose.agent.SearchKind
@@ -187,7 +186,8 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
         else -> null
     }
     // The skill tool has its own row above.
-    val groups = remember { ToolGroups.of(ToolGroups.builtin, Builtins.all.filter { it.name != "skill" }) }
+    val builtins = remember(caps) { visibleBuiltins(caps) }
+    val groups = remember(builtins) { ToolGroups.of(ToolGroups.builtin, builtins) }
     val picked = groups.firstOrNull { it.first == group }
     // Kept here, so that Back from one tool returns to the open list.
     val each = rememberSaveable(group) { mutableStateOf(false) }
@@ -234,7 +234,7 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
     ListDetail(win, win.split, "Tools", "Tool", detail = {
         if (sub != null) sub()
         else if (picked != null) builtin(picked)
-        else AuditPane(permissionAudit(s, Builtins.all.filter { it.name != "skill" }, servers.map { sv -> sv to model.tools[sv.id].orEmpty().map { it.name } }), servers.filter { it.enabled && model.tools[it.id] == null }.map { it.name }, s.autoMode)
+        else AuditPane(permissionAudit(s, builtins, servers.map { sv -> sv to model.tools[sv.id].orEmpty().map { it.name } }), servers.filter { it.enabled && model.tools[it.id] == null }.map { it.name }, s.autoMode)
     }) {
 
     Column(Modifier.fillMaxSize().background(C.bg)) {

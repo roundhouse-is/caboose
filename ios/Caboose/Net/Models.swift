@@ -40,6 +40,16 @@ nonisolated struct Caps: Equatable {
     /// Nobody listens yet, and the iPhone can after a download.
     var earToLoad: Bool { !hear && ear == .load }
 
+    /// Whether the tool called `name` can work with this server and phone.
+    func offers(_ name: String) -> Bool {
+        switch name {
+        case "image_generate": images
+        case Clip.name: speak
+        case ReadOut.name: aloud
+        default: true
+        }
+    }
+
     static func of(_ list: ModelList?, chatModel: String, service: Service? = nil) -> Caps {
         guard let list, !list.models.isEmpty else {
             // A known service is asked only for what its documentation has a place for, also before its list has come.

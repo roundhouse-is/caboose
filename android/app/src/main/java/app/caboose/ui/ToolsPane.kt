@@ -14,11 +14,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.unit.dp
+import app.caboose.agent.Builtins
+import app.caboose.agent.Caps
 import app.caboose.agent.ToolDef
 import app.caboose.agent.ToolNames
 import app.caboose.agent.ToolLevels
 import app.caboose.data.McpServer
 import app.caboose.data.Settings
+
+/** Built-in tools shown on the Tools screen and in its audit pane: everything except `skill` that [caps] offers. */
+fun visibleBuiltins(caps: Caps): List<ToolDef> = Builtins.all.filter { it.name != "skill" && caps.offers(it.name) }
 
 /** Level of a built-in tool: the user's choice, or the tool's own default. */
 fun builtinLevel(s: Settings, t: ToolDef) = if (s.toolOn[t.name] == false) "off" else app.caboose.agent.ToolLevels.of(s, t)

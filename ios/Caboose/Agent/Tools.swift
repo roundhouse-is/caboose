@@ -236,7 +236,12 @@ enum Tools {
     /// what the mailboxes allow.
     static func offered(_ caps: Caps, _ level: (Tool) -> Permission, mail: Set<String> = [], temporary: Bool) -> [Tool] {
         guard caps.tools else { return [] }
-        return all.filter { level($0) != .off && ($0.name != "image_generate" || caps.images) && ($0.name != Clip.name || caps.speak) && ($0.name != ReadOut.name || caps.aloud) && (!MailTools.names.contains($0.name) || mail.contains($0.name)) && !(temporary && saved.contains($0.name)) }
+        return all.filter { level($0) != .off && caps.offers($0.name) && (!MailTools.names.contains($0.name) || mail.contains($0.name)) && !(temporary && saved.contains($0.name)) }
+    }
+
+    /// Built-in tools shown in Settings, What Caboose may do.
+    static func listed(_ caps: Caps) -> [Tool] {
+        all.filter { !MailTools.names.contains($0.name) && caps.offers($0.name) }
     }
 }
 

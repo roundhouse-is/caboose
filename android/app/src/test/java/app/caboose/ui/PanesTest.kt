@@ -1,9 +1,17 @@
 package app.caboose.ui
 
 import app.caboose.agent.Builtins
+import app.caboose.agent.Caps
+import app.caboose.agent.ClipTool
+import app.caboose.agent.SavedList
+import app.caboose.agent.ToolGroups
 import app.caboose.data.Automation
 import app.caboose.data.McpServer
+import app.caboose.data.ModelServer
 import app.caboose.data.Settings
+import app.caboose.data.one
+import app.caboose.net.RhModel
+import app.caboose.speech.EarCan
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.ZonedDateTime
@@ -65,5 +73,42 @@ class PanesTest {
 
     @Test fun everySectionHasAGroupAndAnUnknownOneIsStillListed() {
         assertEquals("On this phone", SettingsIndex.group("Calls")); assertEquals("App", SettingsIndex.group("Something new"))
+    }
+
+    @Test fun toolsScreenHidesImageAndClipWithoutBackingModels() {
+        val textOnly = mapOf(ModelServer.FIRST to SavedList(listOf(RhModel("auto", "text", "auto", alias = true, tools = true))))
+        val caps = Caps.of(one(), textOnly, phone = false, ear = EarCan.No)
+        val shown = visibleBuiltins(caps)
+        assertFalse("image_generate must be hidden without image model", shown.any { it.name == "image_generate" })
+        assertFalse("clip_make must be hidden without speech model", shown.any { it.name == ClipTool.NAME })
+        val groups = ToolGroups.of(ToolGroups.builtin, shown).map { it.first }
+        assertFalse("Draw an image group must be hidden", "Draw an image" in groups)
+        assertFalse("Make an audio clip group must be hidden", "Make an audio clip" in groups)
+        val audit = permissionAudit(Settings(), shown, emptyList()).values.flatten()
+        assertFalse("image.generate must be absent from audit", "image.generate" in audit)
+        assertFalse("clip.make must be absent from audit", ClipTool.LABEL in audit)
+    }
+
+    @Test fun toolsScreenHidesNothingBeforeModelListLoads() {
+        val caps = Caps.of(emptyList(), Settings())
+        val shown = visibleBuiltins(caps)
+        assertTrue(shown.any { it.name == "image_generate" })
+        assertTrue(shown.any { it.name == ClipTool.NAME })
+    }
+
+    @Test fun toolsScreenShowsImageAndClipWhenModelsExist() {
+        val full = mapOf(
+            ModelServer.FIRST to SavedList(
+                listOf(
+                    RhModel("auto", "text", "auto", alias = true, tools = true),
+                    RhModel("img", "image_generation", "img", alias = false),
+                    RhModel("tts", "speech", "tts", alias = false),
+                ),
+            ),
+        )
+        val caps = Caps.of(one(), full, phone = false, ear = EarCan.No)
+        val shown = visibleBuiltins(caps)
+        assertTrue(shown.any { it.name == "image_generate" })
+        assertTrue(shown.any { it.name == ClipTool.NAME })
     }
 }
