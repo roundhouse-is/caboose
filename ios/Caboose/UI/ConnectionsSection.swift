@@ -46,8 +46,9 @@ struct ConnectionsSection: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
 
-    @State private var addMail = false
-    @State private var addService = false
+    var onAddMail: () -> Void = {}
+    var onAddService: () -> Void = {}
+
     @State private var notifStatus: UNAuthorizationStatus = .notDetermined
     @State private var permTick = 0
     @State private var locationAsker: LocationAsker?
@@ -73,12 +74,12 @@ struct ConnectionsSection: View {
                     NavigationLink { MemView() } label: { ConnectionRowView(row: memoryRow) }
                 case .mail:
                     if app.mail.all.isEmpty {
-                        Button { addMail = true } label: { ConnectionRowView(row: ConnRules.mailEmptyRow()) }
+                        Button { onAddMail() } label: { ConnectionRowView(row: ConnRules.mailEmptyRow()) }
                     } else {
                         ForEach(app.mail.all) { box in
                             NavigationLink { MailboxView(id: box.id) } label: { ConnectionRowView(row: mailRow(box)) }
                         }
-                        Button("Add mail") { addMail = true }
+                        Button("Add mail") { onAddMail() }
                             .voice(.body)
                     }
                 case .otherServices:
@@ -89,7 +90,7 @@ struct ConnectionsSection: View {
                         ForEach(app.connections.all) { conn in
                             NavigationLink { ConnectionView(connection: conn) } label: { ConnectionRowView(row: serviceRow(conn)) }
                         }
-                        Button("Add a service") { addService = true }
+                        Button("Add a service") { onAddService() }
                             .voice(.body)
                     }
                 case .thisPhone:
@@ -104,8 +105,6 @@ struct ConnectionsSection: View {
         } footer: {
             foot("Everything Caboose connects to. Keys and sign-ins stay on this iPhone.")
         }
-        .sheet(isPresented: $addMail) { AddMailView() }
-        .sheet(isPresented: $addService) { AddServerView { _ in } }
         .task { await refreshNotifs() }
         .onChange(of: scenePhase) { _, now in
             if now == .active {

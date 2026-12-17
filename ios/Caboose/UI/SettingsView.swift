@@ -10,7 +10,11 @@ struct SettingsView: View {
     @State private var signOut = false
     @State private var power: PowerSheet?
     @State private var pushSearch = false
-    @State private var addMail = false
+    private enum ConnectionsSheet: Identifiable {
+        case mail, service
+        var id: Self { self }
+    }
+    @State private var connSheet: ConnectionsSheet?
 
     var body: some View {
         @Bindable var app = app
@@ -28,7 +32,7 @@ struct SettingsView: View {
                             if let lacking = app.lacking { missingRow(lacking) }
                         } header: { head("Models") } footer: { foot((app.unlisted ? "Your server has no list of its models. Give the name of one to use it for pictures or speech. " : "") + "Every chat uses the chat model, also chats that are open.") }
 
-                        ConnectionsSection()
+                        ConnectionsSection(onAddMail: { connSheet = .mail }, onAddService: { connSheet = .service })
 
                         ListenSection()
                         VoiceSection()
@@ -92,12 +96,17 @@ struct SettingsView: View {
                     ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() }.tint(Ink.button) }
                 }
                 .navigationDestination(isPresented: $pushSearch) { SearchView() }
-                .sheet(isPresented: $addMail) {
-                    #if DEBUG
-                    AddMailView(seed: Debug.mailAddSeed)
-                    #else
-                    AddMailView()
-                    #endif
+                .sheet(item: $connSheet) { sheet in
+                    switch sheet {
+                    case .mail:
+                        #if DEBUG
+                        AddMailView(seed: Debug.mailAddSeed)
+                        #else
+                        AddMailView()
+                        #endif
+                    case .service:
+                        AddServerView { _ in }
+                    }
                 }
                 .onAppear {
                     guard let focus else { return }
@@ -109,7 +118,7 @@ struct SettingsView: View {
                     case .search:
                         pushSearch = true
                     case .mailAdd:
-                        addMail = true
+                        connSheet = .mail
                     case .suggestions:
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
                             proxy.scrollTo("suggestions", anchor: .center)
