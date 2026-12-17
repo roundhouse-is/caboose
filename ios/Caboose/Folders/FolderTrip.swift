@@ -98,7 +98,8 @@ nonisolated final class FolderTrip: @unchecked Sendable {
             }
             return out
         }
-        return [one(l.title(s.entry.words) + stop, s.day, start, s.time == nil ? end(s.day, from) : start)]
+        if s.time == nil { return [] }
+        return [one(l.title(s.entry.words) + stop, s.day, start, start)]
     }
     /// The last time the clocks show `t` before it leaves.
     private func early(_ s: Stop, _ t: Int) -> Moment? { s.time.map { t <= $0 ? Moment(s.day, t) : Moment(s.day.plus(days: -1), t) } }
@@ -156,6 +157,8 @@ nonisolated final class FolderTrip: @unchecked Sendable {
     /// Whose word it is, and that nobody looks at the board of the airport.
     func from(_ s: Stop) -> String {
         let board = s.leg.moves ? " Check the board." : ""
+        if s.entry.added { return "You added this." + board }
+        if s.entry.said { return "You said this in a chat on \(state.day(s.entry.at).short)." + board }
         if s.entry.mine { return "You wrote this." + board }
         guard let m = state.mail(s.entry) else { return "" }
         if m.isPaper { return "From the paper \"\(m.subject)\"." + board }
@@ -199,7 +202,8 @@ nonisolated final class FolderTrip: @unchecked Sendable {
             }
             guard let last = steps.last, FolderCheck.date(last.0) != nil, last.1.from.known || last.1.to.known || !last.1.name.isEmpty else { return nil }
             let (start, leg) = last
-            let before = steps.last { $0.0 != start && $0.0.count > 10 || $0.0.prefix(10) != start.prefix(10) }?.0 ?? ""
+            let chainBefore = steps.last { $0.0 != start && ($0.0.count > 10 || $0.0.prefix(10) != start.prefix(10)) }?.0 ?? ""
+            let before = !chainBefore.isEmpty ? chainBefore : (e.mine && !(e.was ?? "").isEmpty && e.was != start && FolderCheck.date(e.was!) != nil ? (e.was ?? "") : "")
             let endBefore = steps.last { !$0.1.end.isEmpty && $0.1.end != leg.end }?.1.end ?? ""
             return Stop(entry: e, leg: leg, start: start, before: before, endBefore: endBefore, firstStart: steps[0].0, firstEnd: steps.first { !$0.1.end.isEmpty }?.1.end ?? "")
         }

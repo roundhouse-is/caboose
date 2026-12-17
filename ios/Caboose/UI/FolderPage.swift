@@ -43,6 +43,8 @@ struct FolderPage: View {
     @State private var allDays = false
     @State private var adding: TripAdd?
     private struct TripAdd: Identifiable { let id = UUID(), stops: [Stop] }
+    @State private var addRequest: AddRequest?
+    private struct AddRequest: Identifiable { let id = UUID(); let choice: FolderAddChoice; var day: Day? = nil }
 
     init(id: UUID) { self.id = id; _found = Query(filter: #Predicate { $0.id == id }) }
     private var folder: Folder? { found.first }
@@ -83,10 +85,24 @@ struct FolderPage: View {
         .sheet(isPresented: $sharing) { if let folder { FolderShare(folder: folder, state: state) } }
         .sheet(isPresented: $renaming) { if let folder { FolderRenameSheet(folder: folder) { said, old in back = Back(said: said) { app.folders.restoreGiven(folder, old) } } } }
         .paperOpen($ticket, words: read)
-        .sheet(item: $fixing) { e in FolderFix(entry: e, mail: state.mail(e), out: { takeOut(e, "Taken out") }) { new in if let folder { desk.word(folder) { $0.correct(folder, new) } } } }
+        .sheet(item: $fixing) { e in FolderFix(entry: e, mail: state.mail(e), out: { takeOut(e, "Taken out") }) { new in if let folder { let old = desk.word(folder) { $0.correct(folder, new) }; back = Back(said: "Saved") { desk.word(folder) { $0.undo(folder, entries: old) } } } } }
+        .sheet(item: $addRequest) { req in
+            if let folder {
+                FolderAddSheet(folder: folder, initialChoice: req.choice, dayPrefill: req.day) { msg, undoId in
+                    if let undoId {
+                        back = Back(said: msg) { desk.word(folder) { $0.dropTyped(folder, [undoId]) } }
+                    } else {
+                        back = Back(said: msg, undo: nil)
+                    }
+                }
+            }
+        }
         .sheet(item: $writes) { n in if let folder { FolderMailSheet(folder: folder, about: n) { back = Back(said: $0, undo: nil) } } }
         .safeAreaInset(edge: .bottom) { if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }) } }
-        .onAppear { if let n = desk.notes.removeValue(forKey: id) { back = Back(said: n, undo: nil) } }
+        .onAppear {
+            if let n = desk.notes.removeValue(forKey: id) { back = Back(said: n, undo: nil) }
+            if app.folders.addPaper == id { app.folders.addPaper = nil; addRequest = AddRequest(choice: .photo) }
+        }
         .onChange(of: folder?.turns, initial: true) { show() }
         .onChange(of: phase, initial: true) { if phase == .active { desk.look(id); Task { await ask() } } }
         .onChange(of: Moves(told: folder?.toldText, state: folder?.state, checked: folder?.checked, runs: desk.busy[id]?.runs, phase: phase), initial: true) { look() }
@@ -145,29 +161,38 @@ struct FolderPage: View {
     }
     private func choices(_ s: Stop) -> [Choice] {
         let acts = tripActs(folder?.state == .kept)
-        var l: [Choice] = s.entry.said ? [] : [Choice(label: state.mail(s.entry)?.isPaper == true ? "Open its paper" : "Open its mail", icon: "envelope") { read(s.entry) }]
+        var l: [Choice] = s.entry.said || s.entry.added ? [] : [Choice(label: state.mail(s.entry)?.isPaper == true ? "Open its paper" : "Open its mail", icon: "envelope") { read(s.entry) }]
         if !s.leg.booking.isEmpty { l.append(Choice(label: "Copy booking number", detail: s.leg.booking, icon: "doc.on.doc") { UIPasteboard.general.string = s.leg.booking }) }
         if acts.calendar, !s.leg.cancelled { l.append(Choice(label: "Add to your calendar", detail: "It shows what goes in and asks first", icon: "calendar.badge.plus") { adding = TripAdd(stops: [s]) }) }
-        if acts.open { l.append(Choice(label: "Not right", detail: "Correct it or take it out", icon: "pencil") { fixing = s.entry }) }
+        if acts.open { l.append(Choice(label: "Edit", detail: "Correct it or take it out", icon: "pencil") { fixing = s.entry }) }
         return l
     }
     private func tripActs(_ open: Bool) -> TripActs {
         let calendar = open && Tools.named(EventPlan.name).map { app.settings.level($0) != .off } == true
-        return TripActs(open: open, calendar: calendar, read: read, more: { stop = $0; stopAsks = true }, add: { adding = TripAdd(stops: $0) }, close: { if let folder { desk.close(folder) } }) { ticket = $0 }
+        return TripActs(
+            open: open, calendar: calendar, read: read, more: { stop = $0; stopAsks = true }, add: { adding = TripAdd(stops: $0) }, close: { if let folder { desk.close(folder) } },
+            paper: { ticket = $0 }, fix: { fixing = $0 }, addOnDay: { d in addRequest = AddRequest(choice: .event, day: d) },
+            openChat: { msgId in
+                let desc = FetchDescriptor<Entry>(predicate: #Predicate { $0.id == msgId })
+                if let chat = (try? app.store.context.fetch(desc).first)?.chat { router.open(chat, at: msgId) }
+            }
+        )
     }
     private func choices(_ item: FolderItem) -> [Choice] {
         let open = folder?.state == .kept
+        let manual = e.said || e.added
         switch item {
         case .mail(let m): return open ? [Choice(label: "Not this", detail: "Takes out the mail and what it says", icon: "minus.circle") { notThis(m) }] : []
         case .conversation(let t): return open ? [Choice(label: "Not this", detail: ManyWords.out(t), icon: "minus.circle") { notThese(t.mails) }] : []
         case .entry(let e):
-            return (e.said ? [] : [Choice(label: e.posted ? "Open its letter" : state.mail(e)?.isPaper == true ? "Open its paper" : "Open its mail", icon: e.posted ? "doc.text" : "envelope") { read(e) }]) + (open ? [Choice(label: "Not right", detail: "Correct it or take it out", icon: "pencil") { fixing = e }] : [])
+            return (manual ? [] : [Choice(label: e.posted ? "Open its letter" : state.mail(e)?.isPaper == true ? "Open its paper" : "Open its mail", icon: e.posted ? "doc.text" : "envelope") { read(e) }]) + (open ? [Choice(label: "Not right", detail: "Correct it or take it out", icon: "pencil") { fixing = e }] : [])
         }
     }
     private func acts(_ open: Bool) -> FolderActs {
         FolderActs(open: open, read: read, more: { row = $0; asks = true }) { e in if let folder { desk.word(folder) { $0.confirm(folder, e.id) } } }
     }
     private func read(_ e: FolderEntry) {
+        if e.added { if folder?.state == .kept { fixing = e }; return }
         if e.said { return }
         guard e.posted else { return router.path.append(.mail(FolderPlace(folder: id, mail: e.mail, quote: e.quote))) }
         if e.letter.map(router.open(letter:)) != true { missing = true }
@@ -205,7 +230,15 @@ struct FolderPage: View {
         let open = f.state == .kept, acts = acts(open), threads = Conversations.of(state.inside)
         title(f)
         top(f, threads).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
-        Button("Ask about this") { ask(f) }.buttonStyle(OutlineButton()).padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+        if open {
+            Pair {
+                Button("Ask about this") { ask(f) }.buttonStyle(OutlineButton())
+                Button("Add") { addRequest = AddRequest(choice: .menu) }.buttonStyle(OutlineButton())
+            }
+            .padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+        } else {
+            Button("Ask about this") { ask(f) }.buttonStyle(OutlineButton()).padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+        }
         if open {
             if let remind {
                 FolderOpen(folder: f, remind: remind, quiet: quiet, later: later) { writes = quiet }.padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(FolderSpot.Part.quiet)
@@ -214,6 +247,7 @@ struct FolderPage: View {
             asked(acts); news(acts)
         }
         if let trip = state.trip { days(trip, tripActs(open)) }
+        FolderExpensesView(folder: f, state: state, open: open, onAddExpense: { addRequest = AddRequest(choice: .expense) }) { fixing = $0 }
         checked(f).plainRow().listRowSeparator(.hidden)
         // The numbers that the summary offers to copy are not said twice. A trip has no summary.
         let shown = state.trip == nil ? Set(ManyWords.key(state.numbers).map(\.id)) : []
@@ -222,7 +256,7 @@ struct FolderPage: View {
         // The bookings of a trip have their days above.
         let rest = state.trip == nil ? state.timeline : state.timeline.filter { $0.kind != .plan || !$0.sure }
         if !rest.isEmpty { part("Timeline") { FirstFew(all: rest, first: 5, whole: true) { FolderTimeRow(state: state, entry: $0, acts: acts).plainRow() } } }
-        FolderPaperPart(folder: f, state: state, open: open, out: notThese, words: read)
+        FolderPaperPart(folder: f, state: state, open: open, out: notThese, words: read, showAddButton: false)
         if !threads.isEmpty { part("Mails") { FirstFew(all: threads, first: 3, whole: true) { t in conversation(t, open).plainRow() } } }
         if open, !state.waiting.isEmpty { part("Not sure about") { FirstFew(all: state.waiting) { waits(f, $0).plainRow() } } }
         if open, let remind, let leave { FolderSwitch(folder: f, remind: remind, leave: leave, asked: asked).padding(.top, 24).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }

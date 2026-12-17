@@ -6,6 +6,9 @@ struct TripActs {
     let read: (FolderEntry) -> Void, more: (Stop) -> Void, add: ([Stop]) -> Void, close: () -> Void
     /// Opens a ticket or pass.
     var paper: (FolderMail) -> Void = { _ in }
+    var fix: ((FolderEntry) -> Void)? = nil
+    var addOnDay: ((Day) -> Void)? = nil
+    var openChat: ((UUID) -> Void)? = nil
 }
 
 /// "Today, Friday 19 March", by the calendar of the phone.
@@ -72,9 +75,18 @@ struct TripTop: View {
 /// One day of the journey, with its bookings.
 struct TripDayPart: View {
     let trip: FolderTrip, day: TripDay, acts: TripActs
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(FolderTrip.on(day.day)).voice(.strong).accessibilityAddTraits(.isHeader)
+            if acts.open, let addOnDay = acts.addOnDay {
+                let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+                layout {
+                    Text(FolderTrip.on(day.day)).voice(.strong).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
+                    Button("Add") { addOnDay(day.day) }.buttonStyle(WordButton(color: Ink.accent)).accessibilityLabel("Add to \(FolderTrip.on(day.day))")
+                }
+            } else {
+                Text(FolderTrip.on(day.day)).voice(.strong).accessibilityAddTraits(.isHeader)
+            }
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(day.rows.enumerated()), id: \.offset) { i, r in
                     if i > 0 { Rule() }
@@ -93,12 +105,21 @@ private struct TripStopRow: View {
     private var l: Leg { s.leg }
     var body: some View {
         let title = l.title(s.entry.words)
+        let manual = s.entry.said || s.entry.added
         VStack(alignment: .leading, spacing: 0) {
             FolderLine(menu: "More for \(title)", more: { acts.more(s) }) {
-                Button { acts.read(s.entry) } label: { words.frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect) }
-                    .buttonStyle(.plain).disabled(s.entry.said).accessibilityElement(children: .combine).accessibilityHint(s.entry.said ? "" : "Opens its mail")
+                Button {
+                    if manual { if acts.open { acts.fix?(s.entry) } }
+                    else { acts.read(s.entry) }
+                } label: {
+                    words.frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .disabled(manual && (!acts.open || acts.fix == nil))
+                .accessibilityElement(children: .combine)
+                .accessibilityHint(manual ? (acts.open ? "Edits this entry" : "") : "Opens its mail")
             }
-            if !l.cancelled { TripActions(stop: s, ends: row.ends, papers: row.ends ? [] : trip.papers(s), opens: acts.paper) }
+            TripActions(trip: trip, stop: s, ends: row.ends, papers: row.ends || l.cancelled ? [] : trip.papers(s), acts: acts, cancelled: l.cancelled)
         }
     }
     private var words: some View {
@@ -110,7 +131,7 @@ private struct TripStopRow: View {
             if let time {
                 Wrap(gap: 8) {
                     Text((row.ends ? "By " : stay ? "From " : "") + time).voice(.lead, ink).fontWeight(.bold).strikethrough(l.cancelled)
-                    if !old.isEmpty { let o = was(old, s.day); Text(o).voice(.body, Ink.soft).strikethrough().accessibilityLabel("Before it was \(o)") }
+                    if !old.isEmpty { let o = was(old, s.day); Text("Was \(o)").voice(.small, Ink.soft).strikethrough().accessibilityLabel("Was \(o)") }
                     Text(zone).voice(.small, Ink.soft)
                 }
             }
@@ -131,7 +152,9 @@ private struct TripStopRow: View {
                 let who = l.people.map { p in [p.name, p.seat.isEmpty ? "" : "seat\u{00a0}\(p.seat)"].filter { !$0.isEmpty }.joined(separator: ", ") }.joined(separator: "; ")
                 if !who.isEmpty { Text(who).voice(.small, Ink.soft) }
             }
-            if s.entry.mine { Text("You wrote this").voice(.small, Ink.soft) }
+            let fromText = trip.from(s)
+            if !fromText.isEmpty { Text(fromText).voice(.small, Ink.soft) }
+            if s.entry.mine, !s.entry.said, !s.entry.added { Text("You wrote this").voice(.small, Ink.soft) }
         }
         .padding(.vertical, 6)
     }
@@ -156,29 +179,40 @@ private struct TripStopRow: View {
 /// The tickets, the map and the phone of a place. The tickets open without a connection. The map and the phone are in other apps, which may
 /// need one.
 private struct TripActions: View {
+    var trip: FolderTrip? = nil
     let stop: Stop
     var ends = false
     var papers: [FolderMail] = []
     var opens: (FolderMail) -> Void = { _ in }
+    var acts: TripActs? = nil
+    var cancelled = false
     @Environment(\.openURL) private var open
     var body: some View {
         let l = stop.leg, at = ends ? l.last : l.from
-        let place = l.moves ? (l.from.known ? (at.address.isEmpty ? (l.type == Leg.flight && !at.code.isEmpty ? "\(at.name) \(at.code)" : at.name) : at.address) : "")
+        let place = cancelled ? "" : l.moves ? (l.from.known ? (at.address.isEmpty ? (l.type == Leg.flight && !at.code.isEmpty ? "\(at.name) \(at.code)" : at.name) : at.address) : "")
             : (at.address.isEmpty && at.name.isEmpty ? "" : [l.name, at.address.isEmpty ? at.name : at.address].filter { !$0.isEmpty }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: ", "))
-        if !place.isEmpty || !at.phone.isEmpty || !papers.isEmpty {
+        let canOpenChat = sHasChat && acts?.openChat != nil
+        let canOpenMail = !stop.entry.said && !stop.entry.added && stop.entry.mail > 0 && acts != nil
+        if !place.isEmpty || (!cancelled && !at.phone.isEmpty) || !papers.isEmpty || canOpenChat || canOpenMail {
             Wrap(gap: 4) {
                 ForEach(papers.prefix(3)) { p in
                     let kind = p.file.map(PaperWords.kind) ?? "Paper", short = kind == "PDF" ? kind : kind.lowercased(), named = papers.count { $0.file?.kind == p.file?.kind } > 1
-                    Button("Open " + (named ? (p.subject.count > 28 ? p.subject.prefix(18) + "…" + p.subject.suffix(8) : p.subject) : short)) { opens(p) }
+                    Button("Open " + (named ? (p.subject.count > 28 ? p.subject.prefix(18) + "…" + p.subject.suffix(8) : p.subject) : short)) { (acts?.paper ?? opens)(p) }
                         .buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48).accessibilityLabel("Open \(short) \(p.subject)")
                 }
                 if !place.isEmpty, let u = MapLink.search(place) { Button("Map") { open(u) }.buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48).accessibilityLabel("Map of \(place)") }
-                if !at.phone.isEmpty, let u = URL(string: "tel:" + at.phone.filter { $0.isASCII && $0.isNumber || $0 == "+" }) {
+                if !cancelled, !at.phone.isEmpty, let u = URL(string: "tel:" + at.phone.filter { $0.isASCII && $0.isNumber || $0 == "+" }) {
                     Button("Call") { open(u) }.buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48).accessibilityLabel("Call \(at.phone)")
+                }
+                if let msgId = stop.entry.message, let openChat = acts?.openChat {
+                    Button("Open the chat") { openChat(msgId) }.buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48)
+                } else if canOpenMail, let acts {
+                    Button(trip?.paper(stop) == true ? "Open the paper" : "Open the mail") { acts.read(stop.entry) }.buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48)
                 }
             }
         }
     }
+    private var sHasChat: Bool { stop.entry.message != nil }
 }
 
 /// The bookings for the calendar: what goes in, with the same checks as the calendar tool of a chat, and one yes before anything is added.

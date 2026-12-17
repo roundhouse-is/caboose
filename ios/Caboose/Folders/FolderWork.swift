@@ -306,8 +306,59 @@ struct FolderWork {
             if !f.said.isEmpty, FolderState(f.mails, f.entries, zone: zone).passed(from: Day(f.checked, zone), to: Day(at, zone)) { f.said = "" }
             f.checked = at
         }
+        await lookReceipts(id, at: at)
         save()
         return missed
+    }
+
+    private func lookReceipts(_ id: UUID, at: Date) async {
+        guard let f = open(id) else { return }
+        let existingMails = f.mails
+        let state = FolderState(existingMails, f.entries, zone: zone)
+        guard let win = FolderExpenses.receiptWindow(trip: state.trip, today: Day(at, zone)) else { return }
+        let told = f.told
+        guard let queries = try? FolderExpenses.queryTerms.map({ try ImapSearch.build(text: $0, after: win.from.iso, before: win.before.iso) }),
+              let (found, _) = try? await search(queries, 15) else { return }
+        let seenIds = Set(existingMails.map(\.messageId).filter { !$0.isBlank })
+        let seenUids = Set(existingMails.filter { $0.uid != 0 }.map { "\($0.box):\($0.uid)" })
+        let dismissed = Set(told.notReceipts)
+        var candidates: [ReceiptOffer] = []
+        for m in Self.same(found) {
+            let key = m.messageId.isEmpty ? "\(m.box):\(m.uid)" : m.messageId
+            guard !seenIds.contains(m.messageId), !seenUids.contains("\(m.box):\(m.uid)"),
+                  !dismissed.contains(key), !dismissed.contains(m.messageId),
+                  !m.own, !m.failed, FolderExpenses.isReceiptCandidate(subject: m.subject, sender: m.sender, text: m.text) else { continue }
+            let amt = Amounts.of(m.text).max { $0.value < $1.value }.map { "\($0.text) \($0.currency ?? "EUR")" } ?? ""
+            candidates.append(ReceiptOffer(box: m.box, uid: m.uid, messageId: m.messageId, subject: m.subject, sender: m.sender, senderName: m.name, at: m.at, amount: amt))
+        }
+        var seenOffer = Set<String>()
+        let merged = Array((told.receipts + candidates).filter { seenOffer.insert($0.id).inserted }.prefix(12))
+        if merged != told.receipts, let f = open(id) {
+            var nextTold = f.told; nextTold.receipts = merged; f.told = nextTold
+        }
+    }
+
+    func acceptReceipts(_ f: Folder, _ offers: [ReceiptOffer]) async throws {
+        for o in offers {
+            if let got = try? await mail.whole(o.box, o.uid), let box = mail.boxes().first(where: { $0.id == o.box }) {
+                _ = try await addMail(f, box, got)
+            }
+        }
+        let keys = Set(offers.map(\.id))
+        var nextTold = f.told
+        nextTold.receipts.removeAll { keys.contains($0.id) }
+        f.told = nextTold
+        save()
+    }
+
+    func dismissReceipts(_ f: Folder, _ offers: [ReceiptOffer]) {
+        let keys = offers.map(\.id), keySet = Set(keys)
+        var nextTold = f.told
+        nextTold.receipts.removeAll { keySet.contains($0.id) }
+        var seen = Set<String>()
+        nextTold.notReceipts = Array((nextTold.notReceipts + keys).filter { seen.insert($0).inserted }.suffix(60))
+        f.told = nextTold
+        save()
     }
     /// What the model called something else stays known by its id alone, so that the next look does not ask again.
     private static func bare(_ m: FolderMail) -> FolderMail {
@@ -536,7 +587,16 @@ struct FolderWork {
             // The booking data of a mail wins over what the model read in it. What a paper says is held against its mail.
             f.entries += ready.flatMap { id -> [FolderEntry] in
                 guard let m = byId[id] else { return found[id] ?? [] }
-                return m.isPaper ? FolderPapers.fit(m, found[id] ?? [], mails, known, zone: zone) : Bookings.join(m, found[id] ?? [])
+                let checked = (found[id] ?? []).map { e -> FolderEntry in
+                    guard m.isPaper, m.added, e.kind == .money, e.label == "paid" else { return e }
+                    let pc = FolderExpenses.verifyPhotoAmount(serverValue: e.value, ocrText: m.text)
+                    guard !pc.agreed else { return e }
+                    var out = e; out.doubt = .compare
+                    var info = FolderExpenses.parseInfo(out); info.otherAmount = pc.otherAmount; info.readings = 2
+                    out.plan = FolderExpenses.encodeInfo(info)
+                    return out
+                }
+                return m.isPaper ? FolderPapers.fit(m, checked, mails, known, zone: zone) : Bookings.join(m, checked)
             }.map { e in var e = e; e.id = f.numbered(); return e }
             f.mails = f.mails.map { old in var o = old; if ready.contains(o.id) { o.read = true; o.readAt = at }; return o }
             settle(f)

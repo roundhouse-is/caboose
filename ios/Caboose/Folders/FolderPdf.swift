@@ -11,11 +11,16 @@ enum FolderPdf {
 
     /// The document, and what did not fit, or a blank.
     static func make(_ book: FolderBook, store: Store) async throws -> (data: Data, lost: String) {
-        let text = try await DocPaper.pdf(book.name, .markdown, book.text) { _ in nil }
+        try await make(name: book.name, markdown: book.text, chosen: book.chosen, store: store)
+    }
+
+    /// Renders `markdown` with appended numbered `chosen` paper sheets.
+    static func make(name: String, markdown: String, chosen: [(n: Int, paper: FolderMail)], store: Store) async throws -> (data: Data, lost: String) {
+        let text = try await DocPaper.pdf(name, .markdown, markdown) { _ in nil }
         guard let doc = PDFDocument(data: text) else { throw CocoaError(.fileWriteUnknown) }
         var lost: [String] = [], pages = 0
         let paper = DocPaper.sheet
-        for (n, p) in book.chosen {
+        for (n, p) in chosen {
             guard let f = p.file, f.kind != PaperFile.pass else { continue }
             try Task.checkCancellation()
             let title = "\(n). \(p.subject)", url = FolderFiles.url(store, f)

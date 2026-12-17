@@ -22,6 +22,17 @@ nonisolated enum Csv {
         let width = rows.map(\.count).max() ?? 0
         return rows.map { $0 + Array(repeating: "", count: width - $0.count) }
     }
+    /// Writes `rows` as RFC 4180 CSV with standard commas and doubled-quote escaping.
+    static func format(_ rows: [[String]]) -> String {
+        rows.map { row in
+            row.map { cell in
+                cell.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" || $0 == "\r" })
+                    ? "\"" + cell.replacing("\"", with: "\"\"") + "\""
+                    : cell
+            }.joined(separator: ",")
+        }.joined(separator: "\r\n")
+    }
+
     /// The sign that stands most often in the first line outside of quotes.
     private static func separator(_ text: String) -> Character {
         var quoted = false, n: [Character: Int] = [:]

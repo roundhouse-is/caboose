@@ -4,6 +4,19 @@ import Foundation
 /// the one of the folder that it answers.
 nonisolated struct FolderDraft: Codable, Equatable, Sendable { var about: String, facts: Int, mail: Int, to: String, subject: String, body: String }
 
+/// A candidate receipt mail found in trip dates, offered with one tap and never added silently.
+nonisolated struct ReceiptOffer: Codable, Equatable, Sendable, Identifiable {
+    var id: String { messageId.isEmpty ? "\(box):\(uid)" : messageId }
+    var box: Int
+    var uid: Int
+    var messageId: String
+    var subject: String
+    var sender: String
+    var senderName: String
+    var at: Date
+    var amount = ""
+}
+
 /// What a folder knows about its reminders, with the names that Android keeps it under. Days are as 2027-01-04.
 nonisolated struct FolderTold: Codable, Equatable, Sendable {
     /// The person switched the reminders of this folder off.
@@ -17,6 +30,10 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     var draft: FolderDraft?
     /// The day of a second notice, for a booking that changed shortly before it.
     var more = ""
+    /// Trip-day receipt mails found in the mailbox, offered for one-tap add.
+    var receipts: [ReceiptOffer] = []
+    /// Message keys dismissed with "Not these", so they are not offered again.
+    var notReceipts: [String] = []
 
     private static let most = 40
     private static func newest(_ d: [String: String]) -> [String: String] {
@@ -30,6 +47,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         let c = try d.container(keyedBy: CodingKeys.self)
         off = try c.get(.off, false); day = try c.get(.day, ""); said = try c.get(.said, [:]); moved = try c.get(.moved, [:]); draft = try c.decodeIfPresent(FolderDraft.self, forKey: .draft)
         more = try c.get(.more, "")
+        receipts = try c.get(.receipts, []); notReceipts = try c.get(.notReceipts, [])
     }
     init(_ text: String) { self = (try? JSONDecoder().decode(Self.self, from: Data(text.utf8))) ?? Self() }
     var text: String { self == Self() ? "" : (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }

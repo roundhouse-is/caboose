@@ -34,6 +34,7 @@ enum PaperWords {
 /// read in a paper.
 struct FolderPaperPart: View {
     let folder: Folder, state: FolderState, open: Bool, out: ([FolderMail]) -> Void, words: (FolderMail) -> Void
+    var showAddButton = true
     @Environment(AppModel.self) private var app
     @State private var row: PaperGroup?
     @State private var asks = false
@@ -61,7 +62,7 @@ struct FolderPaperPart: View {
             FirstFew(all: groups, first: 3, whole: true) { g in line(g, groups.firstIndex(of: g) ?? 0).plainRow() }
             if waiting > 0 { Text(waiting == 1 ? "The papers of 1 mail are not on this iPhone yet. Tap Look now while you are online." : "The papers of \(waiting) mails are not on this iPhone yet. Tap Look now while you are online.").voice(.body).padding(.vertical, 8).plainRow() }
         }
-        if open {
+        if open, showAddButton {
             add.padding(.top, 16).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
                 // Asked for when the folder was started.
                 .onAppear { if app.folders.addPaper == folder.id { app.folders.addPaper = nil; fault = ""; adding = true } }

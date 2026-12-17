@@ -1,0 +1,251 @@
+import Foundation
+
+/// Trip expenses: photo two-reading verification, mail receipt window, mail+photo deduplication,
+/// per-currency and per-day totals, CSV export, and expense claim PDF generation.
+nonisolated enum FolderExpenses {
+    struct PhotoCheck: Equatable, Sendable {
+        let agreed: Bool
+        let serverValue: String
+        let otherAmount: String
+    }
+
+    struct ExpenseItem: Identifiable, Equatable, Sendable {
+        let id: Int
+        let entry: FolderEntry
+        let amount: Decimal
+        let currency: String
+        let day: Day
+        let merchant: String
+        let paidWith: String
+        let otherAmount: String
+        let needsCompare: Bool
+        let sourceLabel: String
+        let isPaper: Bool
+        let isMail: Bool
+        let mailId: Int
+        let file: PaperFile?
+        var duplicateNote = ""
+
+        var counted: Bool { !needsCompare }
+        var shown: String { shownAmount(amount, currency) }
+    }
+
+    struct CurrencyTotal: Equatable, Identifiable, Sendable {
+        var id: String { currency }
+        let currency: String
+        let total: Decimal
+        var shown: String { shownAmount(total, currency) }
+    }
+
+    struct DayExpenses: Identifiable, Equatable, Sendable {
+        var id: String { day.iso }
+        let day: Day
+        let items: [ExpenseItem]
+        let totals: [CurrencyTotal]
+    }
+
+    private static let totalLabel = Finder(#"(?i)\b(total|summe|gesamt|betrag|zu\s+zahlen|amount\s+due|total\s+due|paid|balance\s+due)\b"#)
+    private static let receiptWord = Finder(#"(?i)\b(receipt|invoice|uber|bolt|taxi|restaurant|hotel|rechnung|quittung|beleg|payment|paid|order confirmation)\b"#)
+    static let queryTerms = ["receipt", "invoice", "uber", "bolt", "taxi", "restaurant", "hotel", "rechnung", "quittung"]
+
+    static func parseInfo(_ e: FolderEntry) -> ExpenseInfo {
+        guard let raw = e.plan, raw.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("{"),
+              let data = raw.data(using: .utf8),
+              let info = try? JSONDecoder().decode(ExpenseInfo.self, from: data) else { return ExpenseInfo() }
+        return info
+    }
+
+    static func encodeInfo(_ info: ExpenseInfo) -> String? {
+        guard info != ExpenseInfo(), let data = try? JSONEncoder().encode(info) else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    static func currency(_ value: String) -> String {
+        let upper = value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        if let m = upper.firstMatch(of: /\b([A-Z]{3})\b/) { return String(m.1) }
+        if value.contains("€") || upper.contains("EUR") { return "EUR" }
+        if value.contains("£") || upper.contains("GBP") { return "GBP" }
+        if upper.contains("CHF") || upper.contains("FR.") { return "CHF" }
+        if value.contains("$") || upper.contains("USD") { return "USD" }
+        return "EUR"
+    }
+
+    static func shownAmount(_ amount: Decimal, _ currency: String) -> String {
+        var rounded = amount, src = amount
+        NSDecimalRound(&rounded, &src, 2, .plain)
+        let n = NSDecimalNumber(decimal: rounded)
+        return String(format: "%.2f %@", n.doubleValue, currency)
+    }
+
+    static func verifyPhotoAmount(serverValue: String, ocrText: String) -> PhotoCheck {
+        guard let serverAmt = FolderCheck.amount(serverValue) else { return PhotoCheck(agreed: false, serverValue: serverValue, otherAmount: "") }
+        let serverCur = currency(serverValue)
+        let lines = ocrText.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let lineAmounts = lines.map { Amounts.of($0) }
+        var totalCandidates: [Priced] = []
+        for i in lines.indices where totalLabel.hit(lines[i]) {
+            if let m = lineAmounts[i].last {
+                totalCandidates.append(m)
+            } else if i + 1 < lines.count, lineAmounts[i + 1].count == 1, lines[i + 1].count(where: \.isLetter) <= 6 {
+                totalCandidates.append(lineAmounts[i + 1][0])
+            }
+        }
+        let picked = totalCandidates.last ?? lineAmounts.joined().max { $0.value < $1.value }
+        guard let picked else { return PhotoCheck(agreed: false, serverValue: serverValue, otherAmount: "") }
+        let diff = abs(NSDecimalNumber(decimal: picked.value - serverAmt).doubleValue)
+        let sameCurrency = picked.currency.map { $0.caseInsensitiveCompare(serverCur) == .orderedSame } ?? true
+        if diff < 0.005, sameCurrency { return PhotoCheck(agreed: true, serverValue: serverValue, otherAmount: "") }
+        let other = shownAmount(picked.value, picked.currency ?? serverCur)
+        return PhotoCheck(agreed: false, serverValue: serverValue, otherAmount: other)
+    }
+
+    private static func normMerchant(_ s: String) -> String { String(s.lowercased().filter { $0.isLetter || $0.isNumber }) }
+
+    static func items(state: FolderState, zone: TimeZone = .current) -> [ExpenseItem] {
+        let raw = state.timeline.compactMap { e -> ExpenseItem? in
+            guard e.kind == .money, e.label.isEmpty && (e.said || e.added) || e.label == "paid" else { return nil }
+            guard let amt = FolderCheck.amount(e.value) else { return nil }
+            let cur = currency(e.value)
+            let info = parseInfo(e)
+            let day = FolderCheck.date(info.day) ?? Day(e.at, zone)
+            let m = state.mail(e)
+            let fallbackMerchant = m.flatMap { !$0.isPaper && !$0.own ? ($0.name.isBlank ? $0.sender : $0.name) : nil } ?? e.words
+            let merchant = (info.merchant.isBlank ? fallbackMerchant : info.merchant).trimmingCharacters(in: .whitespacesAndNewlines)
+            let isPaper = m?.isPaper == true
+            let isMail = m != nil && !isPaper
+            let srcLabel: String = if e.added { "Added by hand" } else if e.said { "You said this" } else if let m, isPaper {
+                m.subject.isBlank ? "Photo receipt" : m.subject
+            } else if let m {
+                m.name.isBlank ? (m.subject.isBlank ? "Mail" : m.subject) : m.name
+            } else { "Added by hand" }
+            return ExpenseItem(
+                id: e.id, entry: e, amount: amt, currency: cur, day: day, merchant: merchant,
+                paidWith: info.paidWith, otherAmount: info.otherAmount,
+                needsCompare: e.doubt == .compare && !e.sure, sourceLabel: srcLabel,
+                isPaper: isPaper, isMail: isMail, mailId: m?.id ?? 0, file: m?.file
+            )
+        }.sorted { ($0.day.iso, $0.id) < ($1.day.iso, $1.id) }
+
+        var out: [ExpenseItem] = []
+        for item in raw {
+            let mNorm = normMerchant(item.merchant)
+            if let dupIndex = out.firstIndex(where: { existing in
+                let eNorm = normMerchant(existing.merchant)
+                return existing.day == item.day && existing.currency == item.currency && existing.amount == item.amount &&
+                    ((existing.isMail && item.isPaper) || (existing.isPaper && item.isMail)) &&
+                    !mNorm.isEmpty && !eNorm.isEmpty && (eNorm == mNorm || eNorm.contains(mNorm) || mNorm.contains(eNorm))
+            }) {
+                let prev = out[dupIndex]
+                let preferNew = (!prev.isMail && item.isMail) || (prev.needsCompare && !item.needsCompare)
+                var kept = preferNew ? item : prev
+                let extra = preferNew ? prev : item
+                kept.duplicateNote = extra.isPaper ? "Also matched photo: \(extra.sourceLabel)" : "Also matched mail: \(extra.sourceLabel)"
+                if kept.file == nil {
+                    kept = ExpenseItem(
+                        id: kept.id, entry: kept.entry, amount: kept.amount, currency: kept.currency, day: kept.day,
+                        merchant: kept.merchant, paidWith: kept.paidWith, otherAmount: kept.otherAmount,
+                        needsCompare: kept.needsCompare, sourceLabel: kept.sourceLabel, isPaper: kept.isPaper,
+                        isMail: kept.isMail, mailId: kept.mailId, file: extra.file, duplicateNote: kept.duplicateNote
+                    )
+                }
+                out[dupIndex] = kept
+            } else {
+                out.append(item)
+            }
+        }
+        return out
+    }
+
+    static func totals(_ items: [ExpenseItem]) -> [CurrencyTotal] {
+        var order: [String] = [], sums: [String: Decimal] = [:]
+        for item in items where item.counted {
+            if sums[item.currency] == nil { order.append(item.currency) }
+            sums[item.currency, default: 0] += item.amount
+        }
+        return order.map { CurrencyTotal(currency: $0, total: sums[$0] ?? 0) }
+    }
+
+    static func byDay(_ items: [ExpenseItem]) -> [DayExpenses] {
+        var order: [Day] = [], map: [Day: [ExpenseItem]] = [:]
+        for item in items {
+            if map[item.day] == nil { order.append(item.day) }
+            map[item.day, default: []].append(item)
+        }
+        return order.sorted { $0.iso < $1.iso }.map { d in
+            let list = map[d] ?? []
+            return DayExpenses(day: d, items: list, totals: totals(list))
+        }
+    }
+
+    static func receiptWindow(trip: FolderTrip?, today: Day) -> (from: Day, before: Day)? {
+        guard let first = trip?.days.map(\.day).min(), let last = trip?.days.map(\.day).max() else { return nil }
+        guard today >= first, today <= last.plus(days: 7) else { return nil }
+        return (first, last.plus(days: 1))
+    }
+
+    static func isReceiptCandidate(subject: String, sender: String, text: String) -> Bool {
+        receiptWord.hit("\(subject)\n\(sender)\n\(text.prefix(600))")
+    }
+
+    static func csv(_ items: [ExpenseItem]) -> String {
+        let header = ["Day", "Merchant", "Amount", "Currency", "Paid with", "Source", "Status"]
+        let rows = items.map { item -> [String] in
+            var rounded = item.amount, src = item.amount
+            NSDecimalRound(&rounded, &src, 2, .plain)
+            let amtStr = String(format: "%.2f", NSDecimalNumber(decimal: rounded).doubleValue)
+            return [
+                item.day.iso, item.merchant, amtStr, item.currency, item.paidWith, item.sourceLabel,
+                item.needsCompare ? "Compare (\(item.otherAmount.isEmpty ? "check amount" : item.otherAmount))" : "Counted",
+            ]
+        }
+        return Csv.format([header] + rows)
+    }
+
+    static func makeClaimPdf(folderName: String, items: [ExpenseItem], store: Store, today: Day = Day(.now, .current)) async throws -> (data: Data, lost: String) {
+        var chosen: [(n: Int, paper: FolderMail)] = []
+        var rowNumbers: [Int: String] = [:]
+        var n = 0
+        for item in items {
+            if let file = item.file, file.kind != PaperFile.pass {
+                n += 1
+                rowNumbers[item.id] = "#\(n)"
+                var p = FolderMail()
+                p.subject = item.merchant.isBlank ? "Receipt #\(n)" : item.merchant
+                p.at = item.entry.at
+                p.paper = .shared
+                p.file = file
+                chosen.append((n, p))
+            }
+        }
+        let totalsList = totals(items)
+        let daysList = byDay(items)
+        var lines: [String] = ["# \(folderName) - Expense claim", "", "Prepared with Caboose on \(today.long)."]
+        if !totalsList.isEmpty {
+            lines.append("")
+            lines.append("## Totals by currency")
+            lines.append("")
+            lines.append("| Currency | Total |")
+            lines.append("| --- | --- |")
+            for t in totalsList { lines.append("| \(t.currency) | \(t.shown) |") }
+        }
+        let uncounted = items.count { $0.needsCompare }
+        if uncounted > 0 {
+            lines.append("")
+            lines.append("\(uncounted) item(s) still marked Compare were not included in totals.")
+        }
+        if !daysList.isEmpty {
+            lines.append("")
+            lines.append("## Expenses")
+            lines.append("")
+            lines.append("| Day | Merchant | Amount | Paid with | Receipt |")
+            lines.append("| --- | --- | --- | --- | --- |")
+            for d in daysList {
+                for item in d.items {
+                    let receiptCol = rowNumbers[item.id] ?? MailText.header(item.sourceLabel)
+                    lines.append("| \(d.day.iso) | \(MailText.header(item.merchant.isBlank ? "Expense" : item.merchant)) | \(item.shown) | \(MailText.header(item.paidWith)) | \(receiptCol) |")
+                }
+            }
+        }
+        return try await FolderPdf.make(name: "\(folderName) - Expense claim", markdown: lines.joined(separator: "\n"), chosen: chosen, store: store)
+    }
+}
