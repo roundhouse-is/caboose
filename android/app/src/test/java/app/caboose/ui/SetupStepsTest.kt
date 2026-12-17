@@ -57,6 +57,17 @@ class SetupStepsTest {
         val s = with(home, ModelServer("o", sv.api, "OpenRouter", needsKey = true)).choose(ModelJob.Chat, "big", "o").choose(ModelJob.Images, "draw").copy(restored = true).signedIn(sv.api, "k", "OpenRouter", "new")
         assertEquals(JobPick("o", "big"), s.pick(ModelJob.Chat)); assertEquals(JobPick("first", "draw"), s.pick(ModelJob.Images)); assertTrue(s.goOn().onboarded)
     }
+    @Test fun connectedGoesToTheChatWithTheGreenLine() {
+        val fresh = with(home).setUp()
+        assertTrue(fresh.onboarded); assertTrue(fresh.connectedLine)
+        assertFalse("a restored backup goes straight to its chats", with(home).copy(restored = true).goOn().connectedLine)
+    }
+    @Test fun connectedNameSaysWhoTheServerIs() {
+        val names = mapOf("first" to app.caboose.agent.SavedList(program = app.caboose.net.HomeProgram.Lemonade))
+        assertEquals("Lemonade on home.example", ServerLogic.connectedName(with(home), names))
+        assertEquals("OpenRouter", ServerLogic.connectedName(with(ModelServer("o", Service.OpenRouter.api, "OpenRouter", "k")), emptyMap()))
+        assertEquals("your server at bare.example", ServerLogic.connectedName(with(ModelServer("b", "https://bare.example", key = "k")), emptyMap()))
+    }
     @Test fun itIsStillKnownAfterTheAppWasClosed() {
         val box = PlainBox(); val disk = FakePrefs(); Prefs(disk, box).update { with(locked).copy(restored = true) }
         assertTrue(Prefs(disk, box).value.restored); assertEquals("key", firstStep(Prefs(disk, box).value))

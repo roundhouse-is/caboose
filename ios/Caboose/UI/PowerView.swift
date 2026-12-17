@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The pages that lead to a server: one question, the page behind the answer, and what works now.
 enum PowerPage: Hashable {
-    case choose, example, roundhouse, address, home, openRouter, plans, plan(String), key(String), give, server(String), ready
+    case choose, example, roundhouse, address, home, openRouter, plans, plan(String), key(String), give, server(String)
     /// A ChatGPT plan, for the server at this address or for a new one.
     case chatGpt(String)
 
@@ -85,18 +85,19 @@ struct PowerPages: View {
         case .key(let id): if let s = Service.of(id) { PlanKeyView(service: s, made: true, goal: goal, take: take) }
         case .give: if let found, case .add(let job) = goal { GiveView(found: found, only: job, done: close) }
         case .server(let id): ServerView(id: id)
-        case .ready: ReadyView(change: goal != .setup, close: close)
         case .chatGpt(let url): ChatGptView(server: url, take: take) { if path.dropLast().last == .choose { path.removeLast() } else { path.append(.choose) } }
         }
     }
     /// Keeps what was found. The way back from what comes next would lead to a form that is done.
     private func take(_ r: Reached) throws {
         switch goal {
-        case .setup: try app.connect(r); path = [.ready]
+        case .setup:
+            try app.connectFromSetup(r)
+            app.greeting = false
+            close()
         case .again(let id):
             try app.connect(r, to: id)
-            // That page is about the server of the chats.
-            if app.settings.of(.chat).id == id { path = [.ready] } else { close() }
+            close()
         case .add:
             // A known service has one address, so a second sign-in there is a new key.
             if let s = app.settings.server(at: r.url) { try app.connect(r, to: s.id); close() } else { found = r; path.append(.give) }
@@ -432,9 +433,8 @@ struct ModelMenu: View {
 
 // MARK: Ready
 
-/// What works now, in the words of the jobs. It claims no more than the server's list does.
-private struct ReadyView: View {
-    let change: Bool
+/// What works now, in the words of the jobs, as a sheet behind the green line and in Settings.
+struct ReadySheet: View {
     let close: () -> Void
     @Environment(AppModel.self) private var app
     @State private var account: OpenRouter.Account?
@@ -448,22 +448,24 @@ private struct ReadyView: View {
     @ScaledMetric(relativeTo: .body) private var mark = 24
     var body: some View {
         let caps = app.caps, chat = app.model(.chat), no = app.unlisted ? "Name a model for it in Settings, if your server has one." : "Not from this server."
-        SetupPage(title: "Ready") {
-            Text("Caboose uses \(app.serverName).").voice(.body, Ink.soft)
-            if account?.free == true { NoteCard(color: Ink.amber, title: "No credit on this account yet", line: "Free models work for a few messages a day.") }
-            VStack(spacing: 0) {
-                row("Chat", chat == app.service?.auto ? "The model is picked for each message." : "Model: \(app.title(chat))", true)
-                Rule(); row("Photos you send", !caps.vision ? "This model cannot see photos." : caps.visionKnown ? "" : "Not known yet. Try one.", caps.vision, sure: caps.visionKnown)
-                Rule(); row("Making pictures", caps.images ? "" : no, caps.images)
-                Rule(); row("Speaking and listening", speech(caps, no), caps.live && !caps.earToLoad)
+        NavigationStack {
+            SetupPage(title: "What works") {
+                Text("Caboose uses \(app.serverName).").voice(.body, Ink.soft)
+                if account?.free == true { NoteCard(color: Ink.amber, title: "No credit on this account yet", line: "Free models work for a few messages a day.") }
+                VStack(spacing: 0) {
+                    row("Chat", chat == app.service?.auto ? "The model is picked for each message." : "Model: \(app.title(chat))", true)
+                    Rule(); row("Photos you send", !caps.vision ? "This model cannot see photos." : caps.visionKnown ? "" : "Not known yet. Try one.", caps.vision, sure: caps.visionKnown)
+                    Rule(); row("Making pictures", caps.images ? "" : no, caps.images)
+                    Rule(); row("Speaking and listening", speech(caps, no), caps.live && !caps.earToLoad)
+                }
+                .card()
+                if let limit = account?.limit { Text("OpenRouter stops Caboose at \(Money.dollars(limit)). You can change that in your account there.").voice(.small, Ink.soft) }
+                Text("You can change the server and its models in Settings.").voice(.small, Ink.soft)
+            } foot: {
+                Button("Done", action: close).buttonStyle(MainButton())
             }
-            .card()
-            if let limit = account?.limit { Text("OpenRouter stops Caboose at \(Money.dollars(limit)). You can change that in your account there.").voice(.small, Ink.soft) }
-            Text("You can change the server and its models in Settings.").voice(.small, Ink.soft)
-        } foot: {
-            Button(change ? "Done" : "Send a first message", action: close).buttonStyle(MainButton())
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { close() }.tint(Ink.text) } }
         }
-        .navigationBarBackButtonHidden()
         .task { if app.service == .openRouter { account = await OpenRouter.account(app.settings.url, key: app.key).account } }
     }
     private func row(_ title: String, _ note: String, _ yes: Bool, sure: Bool = true) -> some View {

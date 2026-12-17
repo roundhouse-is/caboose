@@ -574,6 +574,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     /** The photo that is being taken is of a bill to pay. */
     var camBill by rememberSaveable { mutableStateOf(false) }
     var viewImage by remember { mutableStateOf<Viewing?>(null) }
+    var readySheet by remember { mutableStateOf(false) }
     var imageCount by rememberSaveable(convId) { mutableIntStateOf(1) }
     val queue by vm.queue.collectAsStateWithLifecycle()
     val waiting = queue.filter { it.conversationId == convId }
@@ -757,6 +758,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             if (gear) IconBtn(Ic.Gear, "Settings", onClick = onSettings)
         }
         if (temporary && !(squeezed && messages.isNotEmpty())) TemporaryNote(big)
+        if (s.connectedLine && link == Link.Ok && !temporary && messages.none { it.role == "assistant" }) Notice(C.greenBg, C.green, { Text("Connected to ${ServerLogic.connectedName(s, lists)}.", style = T.small, color = C.text) }) { TextAction("What works", C.text) { readySheet = true } }
         MemChatStrip(convId, temporary, s)
         MailCodeCard()
         SignInAgain { vm.notice.tryEmit(it) }
@@ -1005,6 +1007,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     pasted?.let { d -> PasteEditor(d) { vm.repaste(d, it); pasted = null } }
     asking?.let { (o, why) -> AskAnotherSheet(app, o, why, reads(), { asking = null }) { vm.askAnother(o, it) } }
     viewImage?.let { ImageViewer(it, canSave = !temporary, onChange = if (caps.image && ImageChange.drew(messages, it.paths.first())) vm::change else null) { viewImage = null } }
+    if (readySheet) ReadySheet(app) { readySheet = false }
 }
 
 private const val TEMPORARY = "Temporary chat. Nothing is saved or synced, and it is gone when you close the app or start another chat."

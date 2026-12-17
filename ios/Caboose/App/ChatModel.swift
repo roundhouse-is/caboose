@@ -635,6 +635,7 @@ import SwiftData
             let e = Entry(order: 0, role: .assistant, text: words)
             e.steps = looked + steps; e.model = served; e.asked = model; e.cost = meter.total
             add(e)
+            if app.settings.connectedLine { app.settings.connectedLine = false }
             if another == nil, let turnAskedId, pendingMailOfferForAsked == turnAskedId {
                 mailOfferEntries.insert(e.id)
                 pendingMailOfferForAsked = nil

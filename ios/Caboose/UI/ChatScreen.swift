@@ -12,6 +12,7 @@ struct ChatScreen: View {
     @State private var settings = false
     @State private var settingsFocus: ConnectionsFocus? = nil
     @State private var choosing = false
+    @State private var readySheet = false
     @State private var parts = PartPicker()
     @State private var position = ScrollPosition(edge: .bottom)
     /// The thread follows the answer until the reader scrolls back.
@@ -51,6 +52,7 @@ struct ChatScreen: View {
             .sheet(item: $picture, content: opened)
             .sheet(item: $chat.reading) { _ in DocumentSheet(chat: chat, removal: chat.removal) }
             .sheet(isPresented: $settings, onDismiss: { settingsFocus = nil }) { SettingsView(focus: settingsFocus) }
+            .sheet(isPresented: $readySheet) { ReadySheet { readySheet = false } }
             .sheet(isPresented: $choosing) {
                 NavigationStack { ModelPicker(job: .chat).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { choosing = false }.tint(Ink.text) } } }
             }
@@ -96,6 +98,14 @@ struct ChatScreen: View {
     @ViewBuilder private var notices: some View {
         VStack(spacing: 0) {
             if chat.temporary { notice(Ink.amber, "Temporary chat. Nothing is saved, and it is gone when you close the app or start another chat.") }
+            if app.settings.connectedLine, app.link == .ok, !chat.temporary, !chat.entries.contains(where: { $0.role == .assistant }) {
+                HStack(spacing: 10) {
+                    Lamp(color: Ink.green)
+                    Text("Connected to \(app.serverName).").voice(.small).frame(maxWidth: .infinity, alignment: .leading)
+                    Button("What works") { readySheet = true }.buttonStyle(WordButton(color: Ink.text))
+                }
+                .padding(.horizontal, 16).padding(.vertical, 2).background(Ink.raised)
+            }
             if let c = chat.chat, !chat.temporary, app.mem.active, app.mem.sync.offline(c) { notice(Ink.amber, "Mem did not answer when this chat began. It uses the memory of this iPhone.") }
             if app.link == .refused { notice(Ink.red, app.keyTrouble, settings: true) }
             else if app.link == .down { away }

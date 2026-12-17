@@ -10,7 +10,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -169,13 +172,15 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
     val signIn by ModelSignIn.status.collectAsStateWithLifecycle()
 
     fun finish(on: String = s.main.id) { app.prefs.update { it.setUp(on) }; app.refresh(); onDone() }
-    /** A server was connected. Whoever restored a backup has chats to go on with, and no first message to send. */
-    fun connected(id: String) { if (app.prefs.value.restored) finish(id) else step = "ready" }
+    /** A server was connected: the chat opens, with one green line about what works. */
+    fun connected(id: String) { finish(id) }
+    // A server that was connected before the app was closed needs no page either.
+    LaunchedEffect(step) { if (step == "ready") finish() }
     /** On from "Welcome back". */
     fun onward() { if (s.asked.ready) finish() else step = firstStep(s) }
     // The chats are back, so there is nothing to welcome to.
     val top = step == "welcome" || s.restored && step == "choose"
-    fun back() { focus.clearFocus(); if (s.restored && step == "restore") return onward(); step = when { step == "choose" -> "welcome"; step.startsWith("plan-") -> PLANS; step == "restore" -> "ready"; else -> "choose" } }
+    fun back() { focus.clearFocus(); if (s.restored && step == "restore") return onward(); step = when { step == "choose" -> "welcome"; step.startsWith("plan-") -> PLANS; step == "restore" -> "welcome"; else -> "choose" } }
     BackHandler(!top) { back() }
     // Android may have closed the app behind the browser. The sign-in goes on where it was.
     LaunchedEffect(Unit) { ModelSignIn.resume(ctx) }
@@ -240,7 +245,7 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
             step == Service.ChatGpt.id -> SetupPage("Your ChatGPT plan", ::back) { ChatGptPlan(s.asked.takeIf { it.login.isNotEmpty() && !it.ready }?.id.orEmpty(), onOther = ::back) { connected(it) } }
             step == PLANS -> SetupPage("Your AI plan", ::back) { PlanList { step = "plan-" + it.id } }
             step.startsWith("plan-") -> Service.of(step.removePrefix("plan-"))?.let { sv -> SetupPage(sv.name, ::back) { PlanKey(app, sv) { connected(it) } } }
-            step == "ready" -> Ready(app, onRestore = { step = "restore" }) { finish() }
+            step == "ready" -> Box(Modifier)
             else -> Restore(::back, if (s.restored && !s.asked.ready) "Go on" else "Open Caboose", onFresh = { finish() }, onFinish = ::onward)
         }
     }
@@ -296,7 +301,7 @@ private fun ColumnScope.Connect(app: AppVm, sv: ModelServer, ask: Ask, onBack: (
 
 /** What works now, in the words of the jobs. It claims no more than the server's list does. */
 @Composable
-private fun ColumnScope.Ready(app: AppVm, onRestore: () -> Unit, onStart: () -> Unit) {
+fun ReadyContent(app: AppVm) {
     val ctx = LocalContext.current
     val s by app.settings.collectAsStateWithLifecycle()
     val lists by Catalog.lists.collectAsStateWithLifecycle()
@@ -305,12 +310,8 @@ private fun ColumnScope.Ready(app: AppVm, onRestore: () -> Unit, onStart: () -> 
     val ear by PhoneEar.state.collectAsStateWithLifecycle()
     val caps = remember(s, lists, voices, ear.can) { Caps.of(s, lists, voices.isNotEmpty(), ear.can) }
     val sv = s.main
-    SetupPage("Ready", null, foot = {
-        Spacer(Modifier.height(8.dp))
-        PrimaryButton("Send a first message", Modifier.fillMaxWidth(), onClick = onStart)
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction("Restore a backup", C.text2, onRestore) }
-    }) {
-        Text("Caboose uses ${if (sv.login.isNotEmpty()) "your ChatGPT plan" else if (sv.service != null) sv.name else lists[sv.id]?.program?.let { "${it.label} on ${Address.host(sv.url)}" } ?: "your server at ${Address.host(sv.url)}"}.", style = T.body, color = C.text2)
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("Caboose uses ${ServerLogic.connectedName(s, lists)}.", style = T.body, color = C.text2)
         val acc = account.takeIf { sv.service == Service.OpenRouter }
         if (acc?.free == true) CheckCard(ServerLogic.Card(LampTone.Amber, "No credit on this account yet", "Free models work for a few messages a day. For the others, add credit on the OpenRouter website."))
         if (acc?.free == true) ServicePages.credit(sv.service)?.let { OutlineButton("Add credit", Modifier.fillMaxWidth()) { browse(ctx, it) } }
@@ -322,6 +323,19 @@ private fun ColumnScope.Ready(app: AppVm, onRestore: () -> Unit, onStart: () -> 
         }
         acc?.limit?.let { Text("OpenRouter stops Caboose at ${OpenRouter.dollars(it)}. You can change that on its website.", style = T.small, color = C.text2) }
         Text("You can add another server or change models in Settings.", style = T.small, color = C.text2)
+    }
+}
+
+/** Today's Ready list as a sheet, behind the green line of the first chat and in Settings. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ReadySheet(app: AppVm, onClose: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState())) {
+            Display("What works", 32)
+            Spacer(Modifier.height(14.dp))
+            ReadyContent(app)
+        }
     }
 }
 

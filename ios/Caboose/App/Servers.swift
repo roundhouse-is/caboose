@@ -180,6 +180,8 @@ extension AppModel {
         settings = s
         learnVoices(at)
     }
+    /// The server of the first run is connected, and the new chat carries one green line about what works.
+    func connectFromSetup(_ r: Reached) throws { try connect(r); settings.connectedLine = true }
     func connect(url: String, key: String, list: ModelList?, chatModel: String?) throws { try connect(Reached(url: url, key: key, list: list, chat: chatModel)) }
     private func settled(_ url: String, _ list: ModelList?) { if let list { states.set(url, list: list) }; states.set(url, link: .ok) }
 

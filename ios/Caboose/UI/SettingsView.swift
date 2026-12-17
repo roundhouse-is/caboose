@@ -15,6 +15,7 @@ struct SettingsView: View {
         var id: Self { self }
     }
     @State private var connSheet: ConnectionsSheet?
+    @State private var works = false
 
     var body: some View {
         @Bindable var app = app
@@ -108,6 +109,7 @@ struct SettingsView: View {
                         AddServerView { _ in }
                     }
                 }
+                .sheet(isPresented: $works) { ReadySheet { works = false } }
                 .onAppear {
                     guard let focus else { return }
                     switch focus {
@@ -148,6 +150,7 @@ struct SettingsView: View {
             let plan = ChatGpt.owns(app.settings.main.url)
             if plan { ChatGptLogin(server: app.settings.main, out: false) } else { Button(PowerSheet.renews(app.settings.main)) { power = .again(app.settings.main) }.voice(.body) }
             add
+            Button("What works") { works = true }.voice(.body)
             Button("Sign out") { signOut = true }.voice(.body, Ink.redText)
                 .choices($signOut, "Sign out?", note: plan ? ChatGptLogin.signOut : "The key is deleted from this iPhone. Chats, memory and connections stay.") { [Choice(label: "Sign out", red: true) { dismiss(); app.signOut() }] }
         } header: { head("Server") } footer: { room } }

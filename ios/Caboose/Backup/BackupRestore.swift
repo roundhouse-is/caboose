@@ -283,6 +283,7 @@ struct BackupRestore {
     /// The addresses and keys that are on this iPhone stay. Returns how many services still need a sign-in, and the search that needs its key.
     private func settings() -> (services: Int, search: SearchKind?) {
         var s = joined.settings
+        s.connectedLine = false
         s.voice = doc.ttsVoice; s.speed = doc.ttsSpeed ?? s.speed; s.phoneSpeaks = doc.phoneSpeaks ?? s.phoneSpeaks; s.look = Settings.Look(rawValue: doc.theme) ?? s.look; s.instructions = doc.instructions
         s.language = doc.language ?? s.language
         for t in Tools.all + MemTools.all {

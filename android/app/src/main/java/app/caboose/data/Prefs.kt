@@ -107,6 +107,8 @@ data class Settings(
     /** The calendar that new events went to last, 0 for none yet. */
     val calendarTo: Long = 0,
     val onboarded: Boolean = false,
+    /** The green line in the first chat after a server was connected, gone with the first answer. */
+    val connectedLine: Boolean = false,
     /** A backup was restored during setup. What is left to ask is only what the chats need to be answered. */
     val restored: Boolean = false,
     val backupUri: String = "",
@@ -213,7 +215,7 @@ data class Settings(
     /** Setup is over. Chats whose server did not come back with a key go to [on], the one that was connected instead. */
     fun setUp(on: String = main.id): Settings {
         val to = if (restored && !asked.ready) server(on)?.takeIf { it.ready } ?: servers.firstOrNull { it.ready } else null
-        return (if (to == null) this else choose(ModelJob.Chat, to.service?.auto.orEmpty().ifEmpty { pick(ModelJob.Chat).model }, to.id)).copy(onboarded = true, restored = false)
+        return (if (to == null) this else choose(ModelJob.Chat, to.service?.auto.orEmpty().ifEmpty { pick(ModelJob.Chat).model }, to.id)).copy(onboarded = true, restored = false, connectedLine = !restored)
     }
     /** For the start of the app: a restore that finished is also the end of setup, if the chats can be answered. */
     fun goOn(): Settings = if (restored && !onboarded && asked.ready) setUp() else this
@@ -275,6 +277,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         calendarTo = sp.getLong("calendarTo", 0),
         calendarsOff = sp.getString("calendarsOff", "").orEmpty().split(",").mapNotNull { it.toLongOrNull() }.toSet(),
         onboarded = sp.getBoolean("onboarded", false),
+        connectedLine = sp.getBoolean("connectedLine", false),
         restored = sp.getBoolean("restored", false),
         backupUri = sp.getString("backupUri", "") ?: "",
         backupFreq = sp.getString("backupEvery", null) ?: BackupPlan.chosen(sp.getString("backupFreq", null), hadPlace = sp.getBoolean("backupDrive", false) || !sp.getString("backupUri", "").isNullOrEmpty() || sp.getLong("lastBackup", 0) > 0),
@@ -321,7 +324,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putString("toolPerm", n.toolPerm.entries.joinToString(",") { "${it.key}=${it.value}" })
             .putLong("calendarTo", n.calendarTo)
             .putString("calendarsOff", n.calendarsOff.joinToString(","))
-            .putBoolean("onboarded", n.onboarded)
+            .putBoolean("onboarded", n.onboarded).putBoolean("connectedLine", n.connectedLine)
             .putBoolean("restored", n.restored)
             .putString("backupUri", n.backupUri).putString("backupEvery", n.backupFreq).remove("backupFreq")
             .putString("backupPass", box.seal(n.backupPass))

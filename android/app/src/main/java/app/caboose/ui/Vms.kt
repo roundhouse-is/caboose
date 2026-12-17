@@ -580,6 +580,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                     mediaPath = added ?: done?.asked?.ifBlank { null }?.let { AnswerTag.by(it, usual) },
                     toolJson = SavedSteps.encode(steps), model = done?.model, cost = cost.total)
                 val mid = s.dao.insert(m)
+                if (m.role == "assistant" && prefs.value.connectedLine) prefs.update { it.copy(connectedLine = false) }
                 if (missingMail && added == null && fault == null && !s.temp) {
                     offerMailMessages.update { it + mid }
                 }

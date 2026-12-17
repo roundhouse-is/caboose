@@ -7,6 +7,8 @@ nonisolated struct Settings: Codable, Equatable {
     var servers: [ModelServer] = [], jobs: [String: JobPick] = [:]
     /// Signed out, or restored and not connected yet. Setup offers the server of the chats again.
     var out = false
+    /// The green line in the first chat after a server was connected, gone with the first answer.
+    var connectedLine = false
     var voice = ""
     var instructions = ""
     /// The language Caboose writes in for the person, as a code. Empty for the iPhone's own, see `PersonLanguage`.
@@ -61,7 +63,7 @@ nonisolated struct Settings: Codable, Equatable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self), usual = Settings()
         func read<T: Decodable>(_ key: CodingKeys, _ other: T) -> T { (try? c.decodeIfPresent(T.self, forKey: key)) ?? other }
-        servers = read(.servers, usual.servers); jobs = read(.jobs, usual.jobs); out = read(.out, usual.out); voice = read(.voice, usual.voice); instructions = read(.instructions, usual.instructions)
+        servers = read(.servers, usual.servers); jobs = read(.jobs, usual.jobs); out = read(.out, usual.out); connectedLine = read(.connectedLine, usual.connectedLine); voice = read(.voice, usual.voice); instructions = read(.instructions, usual.instructions)
         language = read(.language, usual.language); saidIn = read(.saidIn, usual.saidIn)
         autoMode = read(.autoMode, usual.autoMode); levels = read(.levels, usual.levels); look = read(.look, usual.look); calendarsOff = read(.calendarsOff, usual.calendarsOff)
         readAnswers = read(.readAnswers, usual.readAnswers)
