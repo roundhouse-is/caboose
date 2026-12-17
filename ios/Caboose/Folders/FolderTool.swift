@@ -1,23 +1,35 @@
 import Foundation
 
-/// The folders in a chat: asking one, telling it something, and starting one. The text is that of the Android app, it is fixed and names no
-/// folder, so the front of the prompt stays the same. What a folder holds comes only as a result, and what the person says is taken from their
-/// own message, not from the call.
+/// The folders in a chat: asking one, telling it something, adding mails or papers, changing and removing entries, and starting one.
+/// The text is that of the Android app, it is fixed and names no folder, so the front of the prompt stays the same. What a folder holds
+/// comes only as a result, and what the person says is taken from their own message, not from the call.
 enum FolderTool {
+    private static let readAction = "read", noteAction = "note", addAction = "add"
+    private static let changeAction = "change", removeAction = "remove", startAction = "start", undoAction = "undo"
+    private static let maxAddMails = 5
+    private static let recent = 10
+
     private static func field(_ words: String, of: [String] = []) -> JSON {
         .object([.init("type", .string("string"))] + (of.isEmpty ? [] : [.init("enum", .array(of.map { .string($0) }))]) + [.init("description", .string(words))])
     }
     private static let schema = JSON.obj(
         ("type", .string("object")),
         ("properties", .obj(
-            ("action", field("read: what a folder says. For every question, also about a day, an amount, a number or a booking in it. note: the user tells what happened, what was promised or what they did or decided, also when you do not know whether there is a folder for it. Never for a question. start: only when the user asks to keep track of a new matter, not when they tell what happened: that is note. It finds the mails itself and shows a card on which the user decides. undo: the user takes back what was noted last", of: ["read", "note", "start", "undo"])),
-            ("name", field("The folder: its name, its id or a case number. Leave it out to get all their names. For start a short name in the user's words, like Laptop repair")),
-            ("search", field("For start: words to find its mails by, up to 4, with commas between them: sender, product or number, in the language of the mails. For read: words to find in its mails, when the folder itself does not say it")),
-            ("words", field("For note: the sentence of the user, copied sign by sign")))),
+            ("action", field("read: what a folder says, with entry ids like e41 and mail ids like m7. note: the user tells what happened, what was promised, a plan with day/time/place, or an expense. Never for a question. add: add mail(s) by id from email_search, or a paper (a photo, file of this chat or Library document). change: change an entry using the user's sentence. remove: take out an entry or a mail. start: only when the user asks to keep track of a new matter. undo: take back the newest receipt of the chat", of: [readAction, noteAction, addAction, changeAction, removeAction, startAction, undoAction])),
+            ("name", field("The folder: its name, its id or a case number. Leave it out in a folder chat or to list all folders. For start a short name in the user's words, like Laptop repair")),
+            ("search", field("For start: words to find its mails by, up to 4, with commas between them. For read: words to find in its mails")),
+            ("words", field("For note or change: the sentence of the user, copied sign by sign")),
+            ("mail", field("For add: up to 5 mail ids from email_search, comma separated. For remove: a mail id like m7")),
+            ("paper", field("For add: name of a file or photo in this chat, or a Library document")),
+            ("entry", field("For change or remove: the entry id like e41 from read, or words naming it")))),
         ("required", .array([.string("action")])))
 
     static let tool = Tool(name: MailTools.folder, label: "Use a folder", icon: "tray.full",
-        description: "The user's folders, one for each matter that goes on for a while, like a repair, a claim or a trip. Use it when they ask where a matter stands or about a day, a number or a booking in it, such as when their flight leaves, when they tell what happened in it, and when they want to keep track of one, also before any search in their mails. A folder holds what the mails about the matter and the user's own words say, also when the mailbox cannot be reached.",
+        description: "The user's folders, one for each matter that goes on for a while, like a repair, a claim or a trip. " +
+            "When the user asks to add something to a folder or a trip, or to change or remove something in it, use this and not the calendar. " +
+            "A found mail goes in with add. Add it to the calendar as well only when they name the calendar. " +
+            "Use it when they ask where a matter stands or about a day, a number or a booking in it, such as when their flight leaves, when they tell what happened in it, and when they want to keep track of one, also before any search in their mails. " +
+            "A folder holds what the mails about the matter and the user's own words say, also when the mailbox cannot be reached.",
         usual: .auto, parameters: [], schema: schema) { a, c in try await c.folder(a, c.call) }
 
     /// What a call can reach: the messages of the chat, how much it may say, and the cards of this answer. `cards` are those of the whole
@@ -26,11 +38,12 @@ enum FolderTool {
         let lines: [ChatLine], keeps: Bool, room: Int, call: String
         let shown: () -> [FolderSlip], show: (FolderSlip) -> Void
         var cards: () -> [FolderSlip] = { [] }
+        var about: UUID? = nil
         var voice = false
+        var addPaper: ((Folder, String) async throws -> Bool)? = nil
         /// Where a card is. Live shows what was noted, and a way to the rest.
         var at: String { voice ? "in the chat" : "on the screen" }
     }
-    private static let recent = 10
 
     /// The messages of a chat as a folder may read them: without files, and without the part of an answer that a message quotes.
     static func lines(_ l: [Entry]) -> [ChatLine] {
@@ -39,34 +52,56 @@ enum FolderTool {
 
     static func run(_ a: Arguments, _ c: Chat, _ desk: FolderDesk) async throws -> String {
         func s(_ k: String) -> String { a.text(k).trimmingCharacters(in: .whitespacesAndNewlines) }
-        // A small model leaves the action out now and then. The other fields say which it is.
         switch s("action").lowercased() {
-        case "start": return try await start(s("name"), s("search"), c, desk)
-        case "note": return try await note(s("name"), s("words"), c, desk)
-        case "read": return try await read(s("name"), s("search"), c, desk)
-        case "undo": return undo(c, desk)
-        default: return s("words").isEmpty ? try await read(s("name"), s("search"), c, desk) : try await note(s("name"), s("words"), c, desk)
+        case startAction: return try await start(s("name"), s("search"), c, desk)
+        case noteAction: return try await note(s("name"), s("words"), c, desk)
+        case addAction: return try await add(s("name"), s("mail"), s("paper"), c, desk)
+        case changeAction: return try await change(s("name"), s("entry"), s("words"), c, desk)
+        case removeAction: return try await remove(s("name"), s("entry"), s("mail"), c, desk)
+        case undoAction: return undo(c, desk)
+        case readAction: return try await read(s("name"), s("search"), c, desk)
+        default:
+            if !s("mail").isEmpty || !s("paper").isEmpty { return try await add(s("name"), s("mail"), s("paper"), c, desk) }
+            if !s("entry").isEmpty, !s("words").isEmpty { return try await change(s("name"), s("entry"), s("words"), c, desk) }
+            return s("words").isEmpty ? try await read(s("name"), s("search"), c, desk) : try await note(s("name"), s("words"), c, desk)
         }
     }
 
+    private static let deictic: Set = ["this trip", "this folder", "here", "the trip", "the folder", "this", "it"]
+
+    private static func activeInChat(_ all: [FolderWhole], _ c: Chat) -> FolderWhole? {
+        if let about = c.about, let hit = all.first(where: { $0.folder.id == about }) { return hit }
+        let ids = c.cards().map(\.folder).grouped { $0 }.map(\.key)
+        guard ids.count == 1 else { return nil }
+        return all.first { $0.folder.id == ids[0] }
+    }
+
     /// The folder that is meant, or what the model gets to find it out.
-    private static func choose(_ name: String, _ all: [FolderWhole]) -> (hit: FolderWhole?, ask: String) {
+    private static func choose(_ name: String, _ all: [FolderWhole], _ c: Chat) -> (hit: FolderWhole?, ask: String) {
         if all.isEmpty { return (nil, "The user has no folder yet. To keep track of a matter, call this with action start.") }
+        let key = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let active = activeInChat(all, c)
+        if (key.isEmpty || deictic.contains(key.lowercased())), let active { return (active, "") }
         let hit = FolderAsk.pick(name, all)
         if hit.count == 1 { return (hit[0], "") }
+        if hit.isEmpty, let active, ["trip", "folder"].contains(key.lowercased()) { return (active, "") }
         if !hit.isEmpty { return (nil, "\(hit.count) folders fit. Ask the user which one is meant, and then call this again with its id.\n" + FolderAsk.names(hit)) }
-        return (nil, (name.isBlank ? "These are the user's folders." : "No folder has exactly this name.") + " If one of these is clearly meant, call this again with its id as name. If two could be meant, ask the user which one. If none fits, say that there is no folder for it.\n" + FolderAsk.names(all))
+        return (nil, (key.isBlank ? "These are the user's folders." : "No folder has exactly this name.") + " If one of these is clearly meant, call this again with its id as name. If two could be meant, ask the user which one. If none fits, say that there is no folder for it.\n" + FolderAsk.names(all))
     }
     static let gone = ToolFault("The folder is no longer there.")
 
+    private static func closedReply(_ f: Folder, _ c: Chat) -> String {
+        c.show(FolderSlip(f.id))
+        return "Nothing was changed: the folder \(MailText.header(f.shown)) is closed. It is \(c.at), and Open again on its page lets it take things in. Tell the user that."
+    }
+
     private static func read(_ name: String, _ search: String, _ c: Chat, _ desk: FolderDesk) async throws -> String {
-        let (hit, ask) = choose(name, desk.work.all)
+        let (hit, ask) = choose(name, desk.work.all, c)
         guard let hit else { return ask }
         let id = hit.folder.id, news = await desk.fresh(id)
         try Task.checkCancellation()
         guard let f = desk.folder(id) else { throw gone }
         let w = FolderWhole(f), card = FolderSlip(id)
-        // One card for a folder in one answer, however often it is read.
         if !c.shown().contains(where: { $0.folder == id }) { c.show(card) }
         let head = FolderAsk.about(w, news: news, checked: FolderWords.checked(f.checked)) + "\n"
         let foot = "\nAnswer from this alone, in one or two sentences. Name where it comes from: the sender and the day of the mail, or that the user said it. Say so when an entry is not confirmed, not checked or undecided. If the answer is not in here, say that"
@@ -81,27 +116,274 @@ enum FolderTool {
     private static func note(_ name: String, _ words: String, _ c: Chat, _ desk: FolderDesk) async throws -> String {
         guard c.keeps else { throw ToolFault("This chat keeps nothing, so nothing can be noted from it.") }
         let mine = c.lines.filter(\.mine)
-        // Only a message of the person counts, whatever the call says. They may have written it before they were asked which folder they mean.
         guard let said = mine.suffix(recent).last(where: { !words.isEmpty && FolderCheck.find($0.text, words) != nil }) ?? mine.last else { throw ToolFault("There is no message of the user to note.") }
-        let (hit, ask) = choose(name, desk.work.all)
+        let (hit, ask) = choose(name, desk.work.all, c)
         guard let f = hit?.folder else { return ask }
-        let id = f.id, title = MailText.header(f.shown)
-        if f.state == .closed {
-            c.show(FolderSlip(id))
-            return "Nothing was noted: the folder \(title) is closed. It is \(c.at), and Open again on its page lets it take things in. Tell the user that."
-        }
-        guard let told = try await desk.work.tell(id, said) else { throw gone }
-        return noted(id, told, c, desk) ?? "Nothing was noted: the user's message states nothing about \(title). If they said it in an earlier message, call this again and copy that sentence into words."
+        if f.state == .closed { return closedReply(f, c) }
+        guard let told = try await desk.work.tell(f.id, said) else { throw gone }
+        return noted(f.id, told, c, desk) ?? "Nothing was noted: the user's message states nothing about \(MailText.header(f.shown)). If they said it in an earlier message, call this again and copy that sentence into words."
     }
+
     /// Shows what was told on a card with Undo, and gives the model its words. Nil when nothing was.
     private static func noted(_ id: UUID, _ told: FolderRead.Told, _ c: Chat, _ desk: FolderDesk) -> String? {
         guard !told.entries.isEmpty, let f = desk.folder(id) else { return nil }
         let unclear = told.unclear ? " No day was noted, because the user's words do not name one for sure. Ask them for the date." : ""
-        c.show(FolderSlip(id, told.entries.map(\.id), call: c.call))
-        // The sentences on top of the page follow on their own.
+        let entryIds = told.entries.map(\.id)
+        let receipt = FolderReceipt(folder: id, action: noteAction, entries: entryIds, call: c.call)
+        c.show(FolderSlip(id, entryIds, call: c.call, receipt: receipt))
         desk.word(f) { _ in }
-        return "Noted in the folder \(MailText.header(f.shown)): \(words(told.entries)). A card with Undo is on the screen. Say in one short sentence what was noted.\(unclear)"
+        return "Noted in the folder \(MailText.header(f.shown)): \(words(told.entries)). A card with Undo is on the screen. Say in one short sentence what was noted.\(unclear) It is in the folder, not in the calendar."
     }
+
+    private static func add(_ name: String, _ mailArg: String, _ paperArg: String, _ c: Chat, _ desk: FolderDesk) async throws -> String {
+        guard c.keeps else { throw ToolFault("This chat keeps nothing, so nothing can be added from it.") }
+        let (hit, ask) = choose(name, desk.work.all, c)
+        guard let f = hit?.folder else { return ask }
+        if f.state == .closed { return closedReply(f, c) }
+        if !mailArg.isEmpty { return try await addMails(f, mailArg, c, desk) }
+        if !paperArg.isEmpty { return try await addPaper(f, paperArg, c, desk) }
+        return "Give mail (ids from email_search) or paper (a file of this chat or a Library document) to add to \(MailText.header(f.shown))."
+    }
+
+    private static func addMails(_ f: Folder, _ mailArg: String, _ c: Chat, _ desk: FolderDesk) async throws -> String {
+        let rawIds = Array(mailArg.split { ",; ".contains($0) }.map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.grouped { $0 }.map(\.key).prefix(maxAddMails))
+        guard !rawIds.isEmpty else { return "Give a mail id from email_search." }
+        var fetched: [(Mailbox, Mail)] = []
+        for raw in rawIds {
+            guard let got = try await desk.work.mail.mail(raw) else { return "That mail is not in the mailbox any more." }
+            fetched.append(got)
+        }
+        var addedMailIds: [Int] = [], oldMails: [FolderMail] = [], mainMail: FolderMail?
+        for (box, mail) in fetched {
+            let res = try await desk.work.addMail(f, box, mail)
+            switch res.status {
+            case .already: break
+            case .movedFromWaits:
+                if mainMail == nil { mainMail = res.mail }
+                addedMailIds.append(res.mail.id)
+                if let old = res.oldMail { oldMails.append(old) }
+            case .added:
+                if mainMail == nil { mainMail = res.mail }
+                addedMailIds.append(res.mail.id)
+                addedMailIds.append(contentsOf: res.threadMails.map(\.id))
+            }
+        }
+        let title = MailText.header(f.shown)
+        guard !addedMailIds.isEmpty, let shownMail = mainMail else {
+            return "It is already in \(title). It is in the folder, not in the calendar."
+        }
+        var reading = false
+        do { try await desk.work.read(f.id) } catch { reading = true }
+        let addedSet = Set(addedMailIds)
+        let entries = f.entries.filter { addedSet.contains($0.mail) && !$0.gone }
+        let meta = [shownMail.name.isBlank ? shownMail.sender : shownMail.name, FolderWords.day(shownMail.at)].filter { !$0.isEmpty }.joined(separator: ", ")
+        let receipt = FolderReceipt(
+            folder: f.id, action: addAction, entries: entries.map(\.id), mails: addedMailIds, oldMails: oldMails,
+            mailTitle: shownMail.subject.isBlank ? "Mail" : shownMail.subject, mailMeta: meta, reading: reading, call: c.call
+        )
+        c.show(FolderSlip(f.id, entries.map(\.id), call: c.call, receipt: receipt))
+        let detail = describeAdded(shownMail, entries, reading: reading)
+        let noAddress = !reading && !entries.contains(where: hasAddress) ? " The mail names no address." : ""
+        return "Added to \(title): \(detail).\(noAddress) It is in the folder, not in the calendar."
+    }
+
+    private static func addPaper(_ f: Folder, _ paperArg: String, _ c: Chat, _ desk: FolderDesk) async throws -> String {
+        let beforeIds = Set(f.mails.map(\.id))
+        guard let brought = try await c.addPaper?(f, paperArg), brought else {
+            return "No file or Library document named \"\(paperArg)\" was found."
+        }
+        let newPapers = f.mails.filter { !beforeIds.contains($0.id) }
+        var reading = false
+        do { try await desk.work.read(f.id) } catch { reading = true }
+        let paperIds = newPapers.map(\.id), paperSet = Set(paperIds)
+        let entries = f.entries.filter { paperSet.contains($0.mail) && !$0.gone }
+        let shownPaper = newPapers.first
+        let mailTitle = shownPaper?.subject ?? paperArg
+        let mailMeta = shownPaper.map { FolderWords.day($0.at) } ?? ""
+        let receipt = FolderReceipt(
+            folder: f.id, action: addAction, entries: entries.map(\.id), mails: paperIds,
+            mailTitle: mailTitle, mailMeta: mailMeta, reading: reading, call: c.call
+        )
+        c.show(FolderSlip(f.id, entries.map(\.id), call: c.call, receipt: receipt))
+        let title = MailText.header(f.shown)
+        let detail = reading ? "\(mailTitle) (reading it when your server answers)" : entries.isEmpty ? mailTitle : "\(mailTitle): \(words(entries))"
+        return "Added to \(title): \(detail). It is in the folder, not in the calendar."
+    }
+
+    private static func change(_ name: String, _ entryRef: String, _ wordsArg: String, _ c: Chat, _ desk: FolderDesk) async throws -> String {
+        guard c.keeps else { throw ToolFault("This chat keeps nothing, so nothing can be changed from it.") }
+        let mine = c.lines.filter(\.mine)
+        guard let said = mine.suffix(recent).last(where: { !wordsArg.isEmpty && FolderCheck.find($0.text, wordsArg) != nil }) ?? mine.last else { throw ToolFault("There is no message of the user to read.") }
+        let (hit, ask) = choose(name, desk.work.all, c)
+        guard let f = hit?.folder else { return ask }
+        if f.state == .closed { return closedReply(f, c) }
+        let live = f.entries.filter { !$0.gone && $0.replaced == nil }
+        let (target, reply) = pickEntry(entryRef, fallback: said.text, live: live)
+        guard let target else { return reply }
+        let shown = FolderState.shown(target)
+        let contextLine = "Changing entry: \(target.words)" + (shown.isBlank ? "" : " (\(shown))")
+        let parsed = try await desk.work.tellPreview(f.id, said, open: contextLine)
+        guard let updated = applyChange(target: target, saidText: said.text, parsed: parsed, zone: desk.work.zone) else {
+            return "Nothing was changed: the user's message gives no new value for \(MailText.header(target.words)). Ask the user what changed."
+        }
+        let old = desk.work.correct(f, updated)
+        let receipt = FolderReceipt(folder: f.id, action: changeAction, entries: [target.id], oldEntries: old, call: c.call)
+        c.show(FolderSlip(f.id, [target.id], call: c.call, receipt: receipt))
+        desk.word(f) { _ in }
+        return "Changed in \(MailText.header(f.shown)): \(MailText.header(updated.words)) is now \(FolderState.shown(updated)). A card with Undo is on the screen."
+    }
+
+    private static func remove(_ name: String, _ entryRef: String, _ mailRef: String, _ c: Chat, _ desk: FolderDesk) async throws -> String {
+        guard c.keeps else { throw ToolFault("This chat keeps nothing, so nothing can be removed from it.") }
+        let (hit, ask) = choose(name, desk.work.all, c)
+        guard let whole = hit else { return ask }
+        let f = whole.folder, title = MailText.header(f.shown)
+        if f.state == .closed { return closedReply(f, c) }
+        if !mailRef.isEmpty {
+            let mails = whole.state.inside + whole.state.papers
+            let trimmed = mailRef.trimmingCharacters(in: .whitespacesAndNewlines)
+            let mid = trimmed.lowercased().hasPrefix("m") ? Int(trimmed.dropFirst()) : Int(trimmed)
+            let matches = mid.map { id in mails.filter { $0.id == id } } ?? mails.filter { $0.subject.localizedStandardContains(trimmed) }
+            if matches.count > 1 { return "Several mails fit. Ask the user which one:\n" + matches.map { "m\($0.id): \(MailText.header($0.subject))" }.joined(separator: "\n") }
+            guard let m = matches.first else { return "No mail in \(title) matches \"\(mailRef)\"." }
+            let old = desk.work.decide(f, m.id, belongs: false)
+            let receipt = FolderReceipt(folder: f.id, action: removeAction, mails: [m.id], oldMails: old, mailTitle: m.subject, call: c.call)
+            c.show(FolderSlip(f.id, call: c.call, receipt: receipt))
+            desk.word(f) { _ in }
+            return "Taken out of \(title): \(MailText.header(m.subject)). A card with Undo is on the screen."
+        }
+        let live = f.entries.filter { !$0.gone && $0.replaced == nil }
+        let ref = entryRef.isEmpty ? (c.lines.last(where: \.mine)?.text ?? "") : entryRef
+        let (target, reply) = pickEntry(ref, fallback: ref, live: live)
+        guard let target else { return reply }
+        let old = desk.work.takeOut(f, target.id)
+        let receipt = FolderReceipt(folder: f.id, action: removeAction, entries: [target.id], oldEntries: old, call: c.call)
+        c.show(FolderSlip(f.id, [target.id], call: c.call, receipt: receipt))
+        desk.word(f) { _ in }
+        return "Taken out of \(title): \(MailText.header(target.words)). A card with Undo is on the screen."
+    }
+
+    private static let stopWords: Set = ["the", "this", "that", "from", "with", "moved", "change", "remove", "take", "out", "into", "folder", "trip"]
+    private static let idFinder = Finder(#"(?i)^e(\d+)$"#)
+    private static let tokFinder = Finder(#"[\p{L}\p{N}]{3,}"#)
+
+    /// Resolves an entry id like e41 or matches words against live entries. Two matches ask the user to clarify.
+    static func pickEntry(_ entryRef: String, fallback: String, live: [FolderEntry]) -> (FolderEntry?, String) {
+        let raw = entryRef.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let m = idFinder.groups(raw).first, let idStr = m[1], let id = Int(idStr) {
+            return (live.first { $0.id == id }, live.contains { $0.id == id } ? "" : "No entry \(raw) is in the folder.")
+        }
+        let query = (raw.isEmpty ? fallback : raw).lowercased()
+        let tokens = tokFinder.groups(query).compactMap { $0[0] }.filter { !stopWords.contains($0) }
+        let direct = raw.isEmpty ? [] : live.filter { $0.words.localizedStandardContains(raw) || $0.value.localizedStandardContains(raw) || (Leg.of($0)?.name.localizedStandardContains(raw) == true) }
+        let hits = !direct.isEmpty ? direct : tokens.isEmpty ? [] : live.filter { e in
+            let legWords = Leg.of(e).map { "\($0.name) \($0.from.name) \($0.to.name)" } ?? ""
+            let hay = (e.words + " " + e.value + " " + legWords).lowercased()
+            return tokens.contains { hay.contains($0) }
+        }
+        if hits.count == 1 { return (hits[0], "") }
+        if hits.count > 1 { return (nil, "\(hits.count) entries fit. Ask the user which one is meant, and call again with its id:\n" + hits.map { "e\($0.id): \(MailText.header($0.words)) (\(FolderState.shown($0)))" }.joined(separator: "\n")) }
+        return (nil, "No entry matches \"\(raw)\". Current entries:\n" + live.prefix(15).map { "e\($0.id): \(MailText.header($0.words)) (\(FolderState.shown($0)))" }.joined(separator: "\n"))
+    }
+
+    private static let msgClock = Finder(#"(?<![\d.,:])(\d{1,2})[:h.](\d{2})(?![\d:])"#)
+    private static func extractTime(from text: String) -> String? {
+        guard let m = msgClock.groups(text).last, let hStr = m[1], let minStr = m[2], let h = Int(hStr), let min = Int(minStr), (0..<24).contains(h), (0..<60).contains(min) else { return nil }
+        return String(format: "%02d:%02d", h, min)
+    }
+
+    /// Updates `target` using ONLY values present in `saidText` (never tool-call args). Nil if `saidText` supplies no new change.
+    static func applyChange(target: FolderEntry, saidText: String, parsed: FolderRead.Told, zone: TimeZone) -> FolderEntry? {
+        let sentDay = Day(.now, zone)
+        if target.kind == .plan, var leg = Leg.of(target) {
+            let p = parsed.entries.first { $0.kind == .plan } ?? parsed.entries.first { $0.kind == .appointment || $0.kind == .deadline }
+            let pLeg = p.flatMap(Leg.of)
+            var newVal = p?.value.isEmpty == false ? p!.value : ""
+            if newVal.isEmpty {
+                let oldDate = FolderCheck.date(target.value)
+                let newTime = extractTime(from: saidText)
+                let explicitDate = FolderDates.find(saidText).first.flatMap { sd -> Day? in
+                    let y = sd.year ?? oldDate?.year ?? sentDay.year
+                    return Day(String(format: "%04d-%02d-%02d", y, sd.month, sd.day))
+                }
+                if let d = explicitDate, let t = newTime { newVal = "\(d.iso)T\(t)" }
+                else if let d = explicitDate { newVal = d.iso + (FolderCheck.time(target.value).map { String(format: "T%02d:%02d", $0.hour, $0.minute) } ?? "") }
+                else if let t = newTime, let d = oldDate { newVal = "\(d.iso)T\(t)" }
+            }
+            var updatedLeg = leg
+            if let addr = pLeg?.from.address, !addr.isEmpty, saidText.localizedStandardContains(addr) { updatedLeg.from.address = addr }
+            if let nm = pLeg?.name, !nm.isEmpty, saidText.localizedStandardContains(nm) { updatedLeg.name = nm }
+            let finalVal = newVal.isEmpty ? target.value : newVal
+            guard finalVal != target.value || updatedLeg != leg else { return nil }
+            var out = target; out.value = finalVal; out.plan = updatedLeg.text
+            return out
+        }
+        let cand = parsed.entries.first { $0.kind == target.kind }
+            ?? (target.kind == .appointment || target.kind == .deadline ? parsed.entries.first { $0.kind == .appointment || $0.kind == .deadline || $0.kind == .plan } : nil)
+        if let cand, !cand.value.isEmpty, cand.value != target.value {
+            var out = target; out.value = cand.value; if !cand.words.isBlank { out.words = cand.words }; return out
+        }
+        if target.kind == .money {
+            guard let amt = FolderCheck.amounts(saidText).last else { return nil }
+            let tailCur = target.value.split(separator: " ").last.map(String.init) ?? "EUR"
+            let cur = tailCur.count == 3 && tailCur.allSatisfy(\.isLetter) ? tailCur : "EUR"
+            let formatted = "\(amt) \(cur)"
+            guard formatted != target.value else { return nil }
+            var out = target; out.value = formatted; return out
+        }
+        if target.kind == .appointment || target.kind == .deadline {
+            guard let oldDate = FolderCheck.date(target.value), let newTime = extractTime(from: saidText) else { return nil }
+            let v = "\(oldDate.iso)T\(newTime)"
+            guard v != target.value else { return nil }
+            var out = target; out.value = v; return out
+        }
+        return nil
+    }
+
+    /// Takes back the newest receipt or noted card of the chat, as Undo on it does.
+    private static func undo(_ c: Chat, _ desk: FolderDesk) -> String {
+        for s in c.cards().reversed() {
+            guard let f = desk.folder(s.folder) else { continue }
+            if let r = s.receipt {
+                if r.undone { continue }
+                let detail = undoReceiptWork(r, f, desk)
+                return "Taken back from the folder \(MailText.header(f.shown))\(detail). It is no longer in the folder. Say so in one short sentence."
+            }
+            if !s.noted.isEmpty {
+                let said = f.entries.filter { $0.said && s.noted.contains($0.id) }
+                if said.isEmpty { continue }
+                desk.word(f) { $0.untell(f, s.noted) }
+                return "Taken back from the folder \(MailText.header(f.shown)): \(words(said)). It is not in the folder any more. Say so in one short sentence."
+            }
+        }
+        return "Nothing was taken back: nothing that this chat changed is in a folder now."
+    }
+
+    @discardableResult
+    static func undoReceiptWork(_ r: FolderReceipt, _ f: Folder, _ desk: FolderDesk) -> String {
+        switch r.action {
+        case addAction:
+            desk.word(f) { $0.unadd(f, mailIds: r.mails, oldMails: r.oldMails, entryIds: r.entries) }
+            return r.mailTitle.isEmpty ? "" : ": \(MailText.header(r.mailTitle))"
+        case changeAction, removeAction:
+            desk.word(f) { $0.undo(f, mails: r.oldMails, entries: r.oldEntries) }
+            let label = r.oldEntries.first?.words ?? r.mailTitle
+            return label.isEmpty ? "" : ": \(MailText.header(label))"
+        default:
+            desk.word(f) { $0.untell(f, r.entries) }
+            return ""
+        }
+    }
+
+    /// Takes back what a slip says (whether legacy noted ids or a structured receipt).
+    static func undoSlip(_ s: FolderSlip, _ f: Folder, _ desk: FolderDesk) {
+        if let r = s.receipt {
+            if !r.undone { undoReceiptWork(r, f, desk) }
+        } else {
+            desk.word(f) { $0.untell(f, s.noted) }
+        }
+    }
+
     private static func words(_ l: [FolderEntry]) -> String {
         l.map { e in
             let value = e.kind == .step ? FolderCheck.date(e.due).map { "by \($0.full)" } ?? "" : FolderState.shown(e)
@@ -109,16 +391,22 @@ enum FolderTool {
         }.joined(separator: "; ")
     }
 
-    /// Takes back what the newest card of the chat noted, as Undo on it does.
-    private static func undo(_ c: Chat, _ desk: FolderDesk) -> String {
-        for s in c.cards().reversed() where !s.noted.isEmpty {
-            guard let f = desk.folder(s.folder) else { continue }
-            let said = f.entries.filter { $0.said && s.noted.contains($0.id) }
-            if said.isEmpty { continue }
-            desk.word(f) { $0.untell(f, s.noted) }
-            return "Taken back from the folder \(MailText.header(f.shown)): \(words(said)). It is not in the folder any more. Say so in one short sentence."
-        }
-        return "Nothing was taken back: nothing that this chat noted is in a folder now."
+    private static func hasAddress(_ e: FolderEntry) -> Bool {
+        if let l = Leg.of(e), !l.from.address.isEmpty || !l.to.address.isEmpty { return true }
+        return e.kind == .number && e.label == "address"
+    }
+
+    private static func describeAdded(_ m: FolderMail, _ entries: [FolderEntry], reading: Bool) -> String {
+        let head = MailText.header(m.subject.isBlank ? "Mail" : m.subject)
+        if reading { return "\(head) (reading it when your server answers)" }
+        if entries.isEmpty { return head }
+        let extra = entries.map { e in
+            if let l = Leg.of(e) {
+                return [l.title(e.words), FolderState.day(e.value), l.from.address.isBlank ? nil : l.from.address].compactMap(\.self).joined(separator: ", ")
+            }
+            return [MailText.header(e.words), FolderState.shown(e)].filter { !$0.isBlank }.joined(separator: ": ")
+        }.joined(separator: "; ")
+        return "\(head) (\(extra))"
     }
 
     /// It only searches and shows a card, and the button on the card is the consent to keep and read the mails. No mail text goes back to the
@@ -127,13 +415,11 @@ enum FolderTool {
         let name = String(MailText.header(given).prefix(60)), chat = c.keeps ? c.lines : [], work = desk.work
         guard !name.isBlank else { throw ToolFault("Give the folder a name.") }
         var found: Folder?
-        // Without a mailbox the name is all there is to find the folder by that the user may mean.
         do { found = try await work.find(name, search.split { ",;".contains($0) }.map(String.init), chat: chat) } catch let e where e is MailFault || e is ToolFault {
             found = work.named(name)
             if found == nil { throw e }
         }
         guard let id = (found ?? work.named(name))?.id else { return none }
-        // Models start a folder now and then when the person only tells what happened in one. What they said must not get lost.
         if desk.folder(id)?.state == .kept, let last = chat.last(where: \.mine), let told = try await work.tell(id, last), let said = noted(id, told, c, desk) { return said }
         guard let f = desk.folder(id) else { throw gone }
         c.show(FolderSlip(id))

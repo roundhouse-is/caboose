@@ -60,18 +60,23 @@ struct FolderTail {
     /// `body` is all that decides whether the folder changed. `head` has the time of the last look, which moves by itself.
     struct Card { let w: FolderWhole, why: Why, head: String, body: String }
     let cards: [Card]
+    var active: String? = nil
     static let none = FolderTail(cards: [])
     private static let most = 2
 
     /// What goes out with the newest message. `tails` are those of the messages before it, as the model still sees them, and a card that stands
     /// there unchanged is not sent again.
     func of(_ tails: [String]) -> String {
-        cards.compactMap { c -> String? in
+        let joined = cards.compactMap { c -> String? in
             let last = tails.last { $0.contains(FolderAsk.opens(c.w)) }
             if last == nil && c.why == .shown || last?.contains(c.body) == true { return nil }
             let say = last != nil ? "This folder of the user has changed since its card above." : c.why == .chat ? "The user is asking about this folder of theirs." : "The message may be about this folder of the user."
             return "\n\n[\(say) \(c.head)]\n\(c.body)"
         }.joined()
+        if let active {
+            return joined + "\n\n[The user is in a chat about this folder. This trip, this folder and here mean it. Its id is \(active).]"
+        }
+        return joined
     }
 
     /// Characters of one card in a window of `window` tokens.

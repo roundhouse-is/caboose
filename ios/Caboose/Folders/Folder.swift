@@ -169,6 +169,8 @@ nonisolated struct FolderEntry: Codable, Identifiable, Hashable, Sendable {
     /// Of a booking: its `Leg` as text.
     var plan: String?
 
+    /// The person added it directly from the folder page or a receipt.
+    var added: Bool { mail == 0 && message == nil }
     var mine: Bool { fix == .mine }
     var gone: Bool { fix == .gone }
     /// The person said it in a chat. Then `quote` is in their own words, and it is `mine` from the start.
@@ -178,6 +180,30 @@ nonisolated struct FolderEntry: Codable, Identifiable, Hashable, Sendable {
     /// The page and the sentences may rest on it.
     var sure: Bool { !gone && (doubt == nil || confirmed || mine) }
     var current: Bool { sure && replaced == nil }
+}
+
+/// Extra fields on a paid money entry, kept inside `FolderEntry.plan`.
+nonisolated struct ExpenseInfo: Codable, Equatable, Sendable {
+    var day = ""
+    var merchant = ""
+    var paidWith = ""
+    var otherAmount = ""
+    var readings = 0
+}
+
+/// Receipt card stored in a chat message so any folder action (note, add, change, remove) can be undone.
+nonisolated struct FolderReceipt: Codable, Equatable, Sendable {
+    var folder: UUID
+    var action: String
+    var entries: [Int] = []
+    var mails: [Int] = []
+    var oldMails: [FolderMail] = []
+    var oldEntries: [FolderEntry] = []
+    var mailTitle = ""
+    var mailMeta = ""
+    var reading = false
+    var undone = false
+    var call = ""
 }
 
 extension Store {

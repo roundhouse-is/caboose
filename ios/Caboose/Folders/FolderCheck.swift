@@ -25,7 +25,7 @@ nonisolated enum FolderCheck {
         let whole = text as NSString
         if MailText.suspicious(whole.substring(with: whole.lineRange(for: at))) { return nil }
         let sent = Day(e.at, zone)
-        if e.kind == .plan { return PlanCheck.of(e, text, at, sent) }
+        if e.kind == .plan { return PlanCheck.of(e, text, at, sent, said: e.said) }
         let right = switch e.kind {
         case .deadline, .appointment: named(e.value, e.quote, sent, e.said)
         case .step: e.due.isEmpty || named(e.due, e.quote, sent, e.said)

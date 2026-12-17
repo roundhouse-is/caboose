@@ -26,7 +26,7 @@ nonisolated struct FolderCopy: Codable {
     var folders: [Row] = [], mails: [Mail] = [], entries: [Entry] = []
     var files: [File]?
 
-    private static let said = "said", written = "mail", letter = "letter", mine = "person"
+    private static let said = "said", written = "mail", letter = "letter", added = "added", mine = "person"
     private static func time(_ ms: Int?) -> Date? { ms.flatMap { $0 > 0 ? Date(milliseconds: $0) : nil } }
     private static func split(_ s: String?) -> [String] { (s ?? "").split(separator: " ").map(String.init) }
 
@@ -124,8 +124,8 @@ nonisolated struct FolderCopy: Codable {
     /// Nil for a kind that this app does not know.
     private static func entry(_ r: Entry, _ message: () -> UUID) -> FolderEntry? {
         guard let kind = FolderEntry.Kind(rawValue: r.kind) else { return nil }
-        let told = r.source == said
-        var e = FolderEntry(kind: kind, quote: r.quote, mail: told ? 0 : r.source == letter ? -abs(r.sourceId) : r.sourceId, at: Date(milliseconds: r.at))
+        let told = r.source == said, wasAdded = r.source == added
+        var e = FolderEntry(kind: kind, quote: r.quote, mail: (told || wasAdded) ? 0 : r.source == letter ? -abs(r.sourceId) : r.sourceId, at: Date(milliseconds: r.at))
         e.id = r.id; e.label = r.label ?? ""; e.words = r.words ?? ""; e.value = r.value ?? ""; e.yours = r.who == mine; e.due = r.due ?? ""
         e.message = told ? message() : nil; e.doubt = r.doubt.flatMap(FolderEntry.Doubt.init); e.confirmed = r.confirmed ?? false; e.replaced = r.replacedBy
         e.fix = r.fix.flatMap(FolderEntry.Fix.init); e.fixed = time(r.fixedAt); e.was = r.was.flatMap { $0.isEmpty ? nil : $0 }
@@ -134,14 +134,30 @@ nonisolated struct FolderCopy: Codable {
     }
 }
 
-/// What a card in a chat holds: its folder, and the entries that Undo on it takes back.
+/// What a card in a chat holds: its folder, and the entries or receipt that Undo on it takes back.
 nonisolated struct FolderSlip: Equatable {
     var folder: UUID, noted: [Int] = []
     /// The call that noted them.
     var call = ""
-    var text: String { folder.uuidString + (noted.isEmpty ? "" : " " + noted.map(String.init).joined(separator: ",") + (call.isEmpty ? "" : " " + call)) }
-    init(_ folder: UUID, _ noted: [Int] = [], call: String = "") { self.folder = folder; self.noted = noted; self.call = call }
+    /// Structured receipt for add, change, remove, or note actions.
+    var receipt: FolderReceipt?
+    private static let receiptPrefix = "r:"
+
+    var text: String {
+        if let receipt, let data = try? JSONEncoder().encode(receipt), let json = String(data: data, encoding: .utf8) {
+            return Self.receiptPrefix + json
+        }
+        return folder.uuidString + (noted.isEmpty ? "" : " " + noted.map(String.init).joined(separator: ",") + (call.isEmpty ? "" : " " + call))
+    }
+    init(_ folder: UUID, _ noted: [Int] = [], call: String = "", receipt: FolderReceipt? = nil) {
+        self.folder = folder; self.noted = noted; self.call = call; self.receipt = receipt
+    }
     init?(_ text: String) {
+        if text.hasPrefix(Self.receiptPrefix), let data = String(text.dropFirst(Self.receiptPrefix.count)).data(using: .utf8),
+           let r = try? JSONDecoder().decode(FolderReceipt.self, from: data) {
+            folder = r.folder; noted = r.entries; call = r.call; receipt = r
+            return
+        }
         let p = text.split(separator: " ", maxSplits: 2)
         guard let id = p.first.flatMap({ UUID(uuidString: String($0)) }) else { return nil }
         folder = id; noted = p.count > 1 ? p[1].split(separator: ",").compactMap { Int($0) } : []; call = p.count > 2 ? String(p[2]) : ""

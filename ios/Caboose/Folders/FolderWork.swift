@@ -122,6 +122,14 @@ struct FolderWork {
         return f
     }
     static func capital(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
+    enum PutStatus { case added, already, movedFromWaits }
+    struct AddMailResult {
+        let status: PutStatus
+        let mail: FolderMail
+        var oldMail: FolderMail?
+        var threadMails: [FolderMail] = []
+    }
+
     /// Puts the mail `m` of the mailbox `box` into the folder `f` by the person's word. False when it was in it already.
     func put(_ f: Folder, _ box: Mailbox, _ m: Mail) -> Bool {
         let r = Self.row(box, m), all = f.mails
@@ -135,6 +143,55 @@ struct FolderWork {
         }
         settle(f)
         return true
+    }
+
+    /// Puts the mail `m` of `box` into folder `f` by the person's word, bringing earlier mails in the same thread and moving waiting mails in.
+    func addMail(_ f: Folder, _ box: Mailbox, _ m: Mail) async throws -> AddMailResult {
+        let r = Self.row(box, m)
+        let refs = Array(r.refs.prefix(10))
+        var earlier: [FolderMail] = []
+        if !refs.isEmpty {
+            let criteria = refs.map { ImapSearch.byId($0) }
+            if let (found, _) = try? await mail.look(criteria, 1, only: Set([box.id])) {
+                earlier = found.map { Self.row($0.0, $0.1) }.filter { $0.at <= r.at && $0.messageId != r.messageId }
+            }
+        }
+        let all = f.mails
+        if let had = all.first(where: { !$0.isPaper && ((!$0.messageId.isEmpty && $0.messageId == r.messageId) || ($0.box == r.box && $0.uid != 0 && $0.uid == r.uid)) }) {
+            if had.place == .inside { return AddMailResult(status: .already, mail: had) }
+            var moved = had
+            moved.place = .inside; moved.why = nil; moved.byPerson = true; moved.found = now()
+            f.mails = all.map { $0.id == had.id ? moved : $0 }
+            if had.read { settle(f) } else { save() }
+            return AddMailResult(status: .movedFromWaits, mail: moved, oldMail: had)
+        }
+        var existing = Set(all.map(FolderFit.same))
+        var addedThread: [FolderMail] = []
+        let ts = now()
+        for t in earlier where existing.insert(FolderFit.same(t)).inserted {
+            var item = t
+            item.id = f.numbered(); item.place = .inside; item.byPerson = true; item.fits = .yes; item.found = ts
+            addedThread.append(item)
+        }
+        var main = r
+        main.id = f.numbered(); main.place = .inside; main.byPerson = true; main.fits = .yes; main.found = ts
+        f.mails = all + addedThread + [main]
+        save()
+        return AddMailResult(status: .added, mail: main, threadMails: addedThread)
+    }
+
+    /// Undoes an `addMail` or paper add by restoring moved mails and removing newly inserted mails/papers and their entries.
+    func unadd(_ f: Folder, mailIds: [Int], oldMails: [FolderMail], entryIds: [Int]) {
+        let oldById = Dictionary(oldMails.map { ($0.id, $0) }) { a, _ in a }
+        let restoredIds = Set(oldMails.map(\.id))
+        let dropMailIds = Set(mailIds.filter { !restoredIds.contains($0) }).union(f.mails.filter { m in m.part.map { mailIds.contains($0) && !restoredIds.contains($0) } == true }.map(\.id))
+        let dropEntryIds = Set(entryIds).union(f.entries.filter { dropMailIds.contains($0.mail) }.map(\.id))
+        f.mails = f.mails.compactMap { m in
+            if let old = oldById[m.id] { return old }
+            return dropMailIds.contains(m.id) ? nil : m
+        }
+        if !dropEntryIds.isEmpty { f.entries.removeAll { dropEntryIds.contains($0.id) } }
+        settle(f)
     }
     /// The mails that tools of a chat named by `ids`, numbered from 1, by those ids. For the line that offers a folder, see `FolderOffer`.
     func rows(_ ids: [String]) async throws -> [(id: String, mail: FolderMail)] {
@@ -304,6 +361,11 @@ struct FolderWork {
         f.entries.removeAll { $0.said && noted.contains($0.id) }
         settle(f)
     }
+    /// Reads what `l` says in folder `id` without modifying the folder's stored entries.
+    func tellPreview(_ id: UUID, _ l: ChatLine, open: String = "") async throws -> FolderRead.Told {
+        guard let f = open(id) else { return .init() }
+        return try await heard(f.shown, [l], open: open)
+    }
     /// The folders that can be asked, the open ones first.
     var all: [FolderWhole] { store.shelf.map { FolderWhole($0, zone: zone) } }
 
@@ -358,11 +420,30 @@ struct FolderWork {
         if !entries.isEmpty { f.entries = f.entries.map { e in entries.first { $0.id == e.id } ?? e } }
         settle(f)
     }
+    /// Adds an entry typed directly on the folder page or copied from a receipt, with no model.
+    @discardableResult func addTyped(_ f: Folder, _ entry: FolderEntry) -> FolderEntry {
+        var e = entry
+        e.id = f.numbered()
+        e.mail = 0
+        e.message = nil
+        e.doubt = nil
+        e.confirmed = false
+        e.fix = .mine
+        e.fixed = now()
+        f.entries.append(e)
+        settle(f)
+        return e
+    }
+    func dropTyped(_ f: Folder, _ ids: [Int]) {
+        let drop = Set(ids)
+        f.entries.removeAll { drop.contains($0.id) }
+        settle(f)
+    }
     /// What is right, as `new` with other words, value, day or turn. No later reading changes it. Gives the entry as it was.
     @discardableResult func correct(_ f: Folder, _ new: FolderEntry) -> [FolderEntry] {
         change(f, new.id) { e in
             let was = e.was.flatMap { $0.isEmpty ? nil : $0 } ?? (e.value.isEmpty ? e.words : e.value)
-            e.words = new.words; e.value = new.value; e.label = new.label; e.yours = new.yours; e.due = new.due
+            e.words = new.words; e.value = new.value; e.label = new.label; e.yours = new.yours; e.due = new.due; e.plan = new.plan
             e.confirmed = false; e.fix = .mine; e.fixed = now(); e.was = was
         }
     }

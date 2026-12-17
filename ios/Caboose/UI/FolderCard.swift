@@ -122,9 +122,11 @@ struct FolderCard: View {
     /// The mails whose tick the person has changed, and what they said and do not want in it.
     @State private var turned: Set<Int> = []
     @State private var without: Set<Int> = []
-    private let noted: Set<Int>, undo: () -> Void
+    @State private var showCalendar = false
+    private let slip: FolderSlip?, noted: Set<Int>, undo: () -> Void
 
     init(_ slip: FolderSlip?, undo: @escaping () -> Void) {
+        self.slip = slip
         noted = Set(slip?.noted ?? []); self.undo = undo
         let id = slip?.folder ?? UUID()
         _found = Query(filter: #Predicate { $0.id == id })
@@ -134,7 +136,14 @@ struct FolderCard: View {
     var body: some View {
         Group {
             switch folder?.state {
-            case .kept, .closed: if let folder { VStack(alignment: .leading, spacing: 8) { if !noted.isEmpty { told(folder) }; FolderRow(folder: folder) { router.path.append(.folder(folder.id)) } } }
+            case .kept, .closed:
+                if let folder {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if let receipt = slip?.receipt { receiptPanel(folder, receipt) }
+                        else if !noted.isEmpty { told(folder) }
+                        FolderRow(folder: folder) { router.path.append(.folder(folder.id)) }
+                    }
+                }
             case .offer: if let folder { offer(folder) }
             default: Text("This folder is no longer here.").voice(.small, Ink.soft)
             }
@@ -144,20 +153,109 @@ struct FolderCard: View {
     private func show() {
         let offered = folder?.state == .offer
         mails = offered ? folder?.mails ?? [] : []
-        said = offered || !noted.isEmpty ? (folder?.entries ?? []).filter { $0.said && !$0.gone && (noted.isEmpty || noted.contains($0.id)) }.sorted { ($0.at, $0.id) < ($1.at, $1.id) } : []
+        said = offered || !noted.isEmpty ? (folder?.entries ?? []).filter { ($0.said || slip?.receipt != nil) && !$0.gone && (noted.isEmpty || noted.contains($0.id)) }.sorted { ($0.at, $0.id) < ($1.at, $1.id) } : []
     }
 
-    // MARK: Noted
+    // MARK: Receipts & Noted
+
+    private var calendarAllowed: Bool {
+        Tools.named(EventPlan.name).map { app.settings.level($0) != .off } == true
+    }
+
+    private func calendarStops(for list: [FolderEntry]) -> [Stop] {
+        list.compactMap { e -> Stop? in
+            guard FolderCheck.date(e.value) != nil, FolderCheck.time(e.value) != nil else { return nil }
+            let leg = Leg.of(e) ?? (e.kind == .appointment ? Leg(type: Leg.other, name: e.words) : nil)
+            return leg.map { Stop(entry: e, leg: $0, start: e.value) }
+        }
+    }
+
+    @ViewBuilder private func receiptPanel(_ f: Folder, _ r: FolderReceipt) -> some View {
+        let liveEntries = f.entries.filter { r.entries.contains($0.id) && !$0.gone }.sorted { $0.id < $1.id }
+        let stops = r.undone || r.action == "remove" ? [] : calendarStops(for: liveEntries)
+        VStack(alignment: .leading, spacing: 8) {
+            if r.undone {
+                Text("Taken out again").voice(.small, Ink.soft)
+                if !r.mailTitle.isEmpty { Text(r.mailTitle).voice(.small, Ink.soft).strikethrough() }
+            } else {
+                switch r.action {
+                case "add":
+                    Text("Added to \(f.shown)").voice(.small, Ink.soft)
+                    if !r.mailTitle.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(r.mailTitle).voice(.strong)
+                            if !r.mailMeta.isEmpty { Text(r.mailMeta).voice(.small, Ink.soft) }
+                        }
+                        .padding(10).frame(maxWidth: .infinity, alignment: .leading).background(Ink.ground).clipShape(.rect(cornerRadius: 8))
+                    }
+                    if r.reading {
+                        Text("Reading it when your server answers").voice(.small, Ink.soft)
+                    } else {
+                        ForEach(liveEntries) { e in
+                            let leg = Leg.of(e)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(leg?.title(e.words) ?? e.words).voice(.strong)
+                                let v = FolderWords.value(e)
+                                if !v.isEmpty { Text(v).voice(.small) }
+                                if let addr = leg?.from.address.isEmpty == false ? leg?.from.address : leg?.to.address, !addr.isEmpty {
+                                    Text(addr).voice(.small, Ink.soft)
+                                }
+                            }
+                        }
+                    }
+                case "change":
+                    Text("Changed in \(f.shown)").voice(.small, Ink.soft)
+                    if let target = liveEntries.first {
+                        Text(target.words).voice(.strong)
+                        let oldVal = r.oldEntries.first.map { let v = FolderWords.value($0); return v.isEmpty ? ($0.value.isEmpty ? $0.words : $0.value) : v } ?? ""
+                        let newVal = { let v = FolderWords.value(target); return v.isEmpty ? (target.value.isEmpty ? target.words : target.value) : v }()
+                        if !oldVal.isEmpty, oldVal != newVal { Text(oldVal).voice(.small, Ink.soft).strikethrough() }
+                        if !newVal.isEmpty {
+                            HStack(spacing: 6) {
+                                Text("New").voice(.small, Ink.accent).fontWeight(.bold)
+                                Text(newVal).voice(.body)
+                            }
+                        }
+                    }
+                case "remove":
+                    Text("Taken out of \(f.shown)").voice(.small, Ink.soft)
+                    let label = r.mailTitle.isEmpty ? (r.oldEntries.first.map { [$0.words, FolderState.shown($0)].filter { !$0.isBlank }.joined(separator: ", ") } ?? "") : r.mailTitle
+                    if !label.isEmpty { Text(label).voice(.body, Ink.soft).strikethrough() }
+                default:
+                    Text(liveEntries.isEmpty ? "Taken out again" : "Noted").voice(.small, Ink.soft)
+                    ForEach(liveEntries) { SaidLines(entry: $0).accessibilityElement(children: .combine) }
+                }
+            }
+            if !r.undone, f.state == .kept {
+                receiptButtons(f, stops: stops)
+            }
+        }
+        .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, r.undone ? 12 : 4).frame(maxWidth: .infinity, alignment: .leading).card()
+        .sheet(isPresented: $showCalendar) { TripCalendar(stops: stops) }
+    }
+
+    @ViewBuilder private func receiptButtons(_ f: Folder, stops: [Stop]) -> some View {
+        let canCal = !stops.isEmpty && calendarAllowed
+        let layout = type.isAccessibilitySize && canCal ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            Button("Undo") { undo(); AccessibilityNotification.Announcement("Taken out again").post() }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("Undo, take this back from \(f.shown)")
+            if canCal {
+                Button("Add to calendar") { showCalendar = true }.buttonStyle(WordButton(color: Ink.accent))
+            }
+        }
+    }
 
     private func told(_ f: Folder) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let stops = calendarStops(for: said)
+        return VStack(alignment: .leading, spacing: 10) {
             Text(said.isEmpty ? "Taken out again" : "Noted").voice(.small, Ink.soft)
             ForEach(said) { SaidLines(entry: $0).accessibilityElement(children: .combine) }
             if !said.isEmpty, f.state == .kept {
-                Button("Undo") { undo(); AccessibilityNotification.Announcement("Taken out again").post() }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("Undo, take this out of \(f.shown)")
+                receiptButtons(f, stops: stops)
             }
         }
         .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, said.isEmpty ? 12 : 4).frame(maxWidth: .infinity, alignment: .leading).card()
+        .sheet(isPresented: $showCalendar) { TripCalendar(stops: stops) }
     }
 
     // MARK: Offered

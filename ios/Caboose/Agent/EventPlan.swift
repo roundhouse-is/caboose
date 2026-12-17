@@ -208,7 +208,7 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
         return .obj(("type", .string("object")), ("properties", .object(fields.map { .init($0.0, .obj(("type", .string("string")), ("description", .string($0.1)))) } + [.init("events", list)])))
     }()
     nonisolated static let name = "calendar_add"
-    nonisolated static let description = "Add events to the user's calendar. Several go into one call with events. Times are local, like 2026-12-19T21:40. Give calendar only if the user names one, and uid only to change an event in a calendar through an account."
+    nonisolated static let description = "Only for the user's calendar. When they ask to add something to a folder or a trip, use folder. Add events to the user's calendar. Several go into one call with events. Times are local, like 2026-12-19T21:40. Give calendar only if the user names one, and uid only to change an event in a calendar through an account."
     static func settle(_ a: Arguments, _ c: ToolContext) async throws -> Settled {
         let look = c.calendars?.there(off: c.calendarsOff) ?? CalendarRead.there(off: c.calendarsOff)
         let p = try EventPlan(a, there: look)

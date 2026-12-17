@@ -44,6 +44,7 @@ enum FolderAsk {
     }
 
     static func source(_ w: FolderWhole, _ e: FolderEntry) -> String {
+        if e.added { return "the user added this on \(on(e.at, w))" }
         if e.said { return "the user said it on \(on(e.at, w))" }
         if e.posted { return "letter on paper, \(on(e.at, w))" }
         let m = w.state.mail(e), from = m.map { $0.name.isBlank ? $0.sender : $0.name } ?? "an unknown sender"
@@ -65,7 +66,7 @@ enum FolderAsk {
         var out = "- \(kind(e)): \(MailText.header(e.words))"
         if !value.isEmpty { out += (e.words.isEmpty ? "" : ": ") + MailText.header(value) }
         if let d = FolderCheck.date(e.due) { out += ", by \(d.full)" }
-        out += " [\(source(w, e))]"
+        out += " [\(source(w, e))] [e\(e.id)]"
         if e.mine, !e.said || !(e.was ?? "").isEmpty { out += " CORRECTED BY THE USER" }
         if e.kind != .step, let old = w.state.before(e) { out += " Before: \(MailText.header(FolderState.shown(old)))." }
         if !e.sure {
@@ -115,9 +116,10 @@ enum FolderAsk {
         let s = w.state, top = Self.top(w)
         let list = s.numbers + s.asks + s.timeline.filter { $0.replaced == nil || !$0.sure }
         let old = s.timeline.filter { $0.replaced != nil && $0.sure && $0.kind != .step && s.changed($0) != nil }
+        let mailLines = (s.inside + s.papers).sorted { $0.at < $1.at }.map { "m\($0.id): \(MailText.header($0.subject))" }
         func body(_ l: some Sequence<String>, _ o: [String] = []) -> String {
-            let l = Array(l)
-            return (top + (l.isEmpty ? [] : ["Entries:"]) + l + (o.isEmpty ? [] : ["No longer so:"]) + o).joined(separator: "\n")
+            let l = Array(l), ms = mailLines.isEmpty ? [] : ["Mails: " + mailLines.joined(separator: "; ")]
+            return (top + (l.isEmpty ? [] : ["Entries:"]) + l + (o.isEmpty ? [] : ["No longer so:"]) + o + ms).joined(separator: "\n")
         }
         func fenced(_ b: String) -> String { fence(w.id, from: "The folder of the user, made from mails", w.folder.shown, b) }
         let frame = fenced("").count

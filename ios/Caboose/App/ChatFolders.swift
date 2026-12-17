@@ -10,8 +10,12 @@ extension ChatModel {
         // Who turned the tool off wants no folder in a chat.
         guard !temporary, run == nil, desk.any, app.settings.level(FolderTool.tool) != .off else { return ("", []) }
         let window = app.window(of: model, on: on), calls = tool && !app.plain(model, on: on)
+        let all = desk.work.all
+        let meant = FolderTail.meant(text, all, own: about)
+        let cardIds = entries.filter { $0.kind == .folder }.compactMap { e in FolderSlip(e.text).flatMap { s in all.first { $0.folder.id == s.folder }?.id } }.grouped { $0 }.map(\.key)
+        let active = meant.first { $0.why == .chat }?.w.id ?? (cardIds.count == 1 ? cardIds[0] : nil)
         var cards: [FolderTail.Card] = [], named: [FolderSlip] = []
-        for (w, why) in FolderTail.meant(text, desk.work.all, own: about) {
+        for (w, why) in meant {
             let id = w.folder.id, looks = why == .chat || why == .named
             var news = ""
             if looks {
@@ -24,7 +28,7 @@ extension ChatModel {
             if why != .shown { desk.saw(c.body) }
             cards.append(c)
         }
-        return (FolderTail(cards: cards).of(before), named)
+        return (FolderTail(cards: cards, active: active).of(before), named)
     }
 
     /// Looks at what the last answer was about, beside the screen. Whatever goes wrong only means that there is no line.

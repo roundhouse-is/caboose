@@ -528,7 +528,17 @@ import SwiftData
                             return try await PastChats.run(words, from, to, in: store.container, not: chat.id, room: min(budget.resultChars, 4_000), like: like)
                         },
                         document: { DocRead.answer(DocRead.sources(chat), file: $0, pages: $1, search: $2, room: budget.pageChars) }, whole: { try DocRead.whole(DocRead.sources(chat), $0) }, calendarsOff: app.settings.calendarsOff,
-                        position: app.position, near: app.near, chat: chat.id, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { await skill?.answer($0) ?? "error: skills are not available here." }, mail: temporary ? nil : app.mail.desk, calendars: temporary ? nil : app.calendars, bill: { [unowned self] in await bill(in: $0) }, letter: { [unowned self] in try await letter(named: $0) }, folder: { [unowned self] a, call in try await FolderTool.run(a, .init(lines: FolderTool.lines(entries), keeps: !temporary, room: budget.resultChars, call: call, shown: { self.slips }, show: { self.slips.append($0) }, cards: { self.entries.filter { $0.kind == .folder }.compactMap { FolderSlip($0.text) } + self.slips }, voice: self.talking != nil), app.folders) }, mem: temporary ? nil : app.mem, research: { [unowned self] q in
+                        position: app.position, near: app.near, chat: chat.id, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { await skill?.answer($0) ?? "error: skills are not available here." }, mail: temporary ? nil : app.mail.desk, calendars: temporary ? nil : app.calendars, bill: { [unowned self] in await bill(in: $0) }, letter: { [unowned self] in try await letter(named: $0) }, folder: { [unowned self] a, call in try await FolderTool.run(a, .init(lines: FolderTool.lines(entries), keeps: !temporary, room: budget.resultChars, call: call, shown: { self.slips }, show: { self.slips.append($0) }, cards: { self.entries.filter { $0.kind == .folder }.compactMap { FolderSlip($0.text) } + self.slips }, about: self.about, voice: self.talking != nil, addPaper: { [unowned self] f, query in
+                            let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if let file = chat.files.last(where: { $0.name.localizedStandardContains(q) }) { return await self.app.folders.bring(f, .file(file)) == nil }
+                            if let doc = chat.papers.last(where: { $0.name.localizedStandardContains(q) }) { return await self.app.folders.bring(f, .document(doc)) == nil }
+                            if "photo picture receipt image".localizedStandardContains(q.lowercased()), let pic = self.entries.last(where: { $0.role == .user && $0.file != nil }) { return await self.app.folders.bring(f, .picture(pic)) == nil }
+                            let allDocs = (try? self.store.context.fetch(FetchDescriptor<Document>())) ?? []
+                            if let doc = allDocs.first(where: { $0.name.caseInsensitiveCompare(q) == .orderedSame }) ?? allDocs.first(where: { $0.name.localizedStandardContains(q) }) {
+                                return await self.app.folders.bring(f, .document(doc)) == nil
+                            }
+                            return false
+                        }), app.folders) }, mem: temporary ? nil : app.mem, research: { [unowned self] q in
                             if planned == nil, !app.research.taken(chat) { planned = q }
                             return app.research.itself && planned != nil ? Research.starts : Research.planned
                         }, audio: { [unowned self] in try await audio($0) },
@@ -708,12 +718,44 @@ import SwiftData
             scanning = nil
         }
     }
-    /// Takes back what the card `e` says was noted in a folder. The next turns read that it is not in there.
+    /// Takes back what the card `e` says was noted or changed in a folder. The next turns read that it is not in there.
     func undoNote(_ e: Entry) {
         guard let s = FolderSlip(e.text), let f = app.folders.folder(s.folder) else { return }
-        app.folders.word(f) { $0.untell(f, s.noted) }
-        if !s.call.isEmpty { for e in entries { if let was = e.kept, let now = was.answering(s.call, FolderTool.undone) { e.kept = now } } }
+        FolderTool.undoSlip(s, f, app.folders)
+        if var r = s.receipt, !r.undone {
+            r.undone = true
+            e.text = FolderSlip(s.folder, s.noted, call: s.call, receipt: r).text
+        }
+        if !s.call.isEmpty { for row in entries { if let was = row.kept, let now = was.answering(s.call, FolderTool.undone) { row.kept = now } } }
         try? store.context.save()
+    }
+    /// Active open folder in this chat (from chat binding or a single folder card), if kept.
+    var activeOpenFolder: Folder? {
+        if let id = about, let f = app.folders.folder(id), f.state == .kept { return f }
+        let ids = entries.filter { $0.kind == .folder }.compactMap { FolderSlip($0.text)?.folder }.grouped { $0 }.map(\.key)
+        guard ids.count == 1, let f = app.folders.folder(ids[0]), f.state == .kept else { return nil }
+        return f
+    }
+    /// Copies events from a calendar receipt step `s` into `f`.
+    func addCalendarReceiptToFolder(_ s: Step, to f: Folder) {
+        guard f.state == .kept, let args = JSON.parse(s.arguments) else { return }
+        let list = args["events"]?.items ?? [args]
+        var addedIds: [Int] = []
+        app.folders.word(f) { work in
+            for ev in list {
+                let title = (ev["title"]?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let start = (ev["start"]?.text ?? "").replacing(" ", with: "T")
+                let end = (ev["end"]?.text ?? "").replacing(" ", with: "T")
+                let place = (ev["location"]?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !title.isEmpty, !start.isEmpty else { continue }
+                var entry = FolderEntry(kind: .plan, words: title, value: String(start.prefix(16)), quote: "", mail: 0, at: .now)
+                entry.plan = Leg(type: Leg.other, name: title, from: TripSpot(address: place), end: String(end.prefix(16))).text
+                addedIds.append(work.addTyped(f, entry).id)
+            }
+        }
+        guard !addedIds.isEmpty else { return }
+        let receipt = FolderReceipt(folder: f.id, action: "note", entries: addedIds)
+        put(FolderSlip(f.id, addedIds, receipt: receipt))
     }
     /// The bills that the model asked to have shown in this turn.
     @ObservationIgnored var readBills: [Bill] = []

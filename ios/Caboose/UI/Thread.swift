@@ -158,8 +158,10 @@ struct ReceiptView: View {
     var undo: ((Step) async -> Bool)?
     /// Takes back an `app_change` through its receipt.
     var change: ((Step) async -> Bool)?
+    var folder: Folder? = nil
+    var addToFolder: ((Step, Folder) -> Void)? = nil
     var takeBacks = TakeBacks.shared
-    var body: some View { if step.tool == NearTool.name, step.state == .done { NearReceipt(step: step) } else { PlainReceipt(step: step, undo: undo, change: change, takeBacks: takeBacks) } }
+    var body: some View { if step.tool == NearTool.name, step.state == .done { NearReceipt(step: step) } else { PlainReceipt(step: step, undo: undo, change: change, folder: folder, addToFolder: addToFolder, takeBacks: takeBacks) } }
     /// Undo only once the calendar said that the events are there: one that did not answer may hold the delete as well.
     static func offers(_ answer: TakeBacks.Answer?) -> Bool { answer == .there }
     static let stalled = "The calendar did not answer in time, so Undo is not offered. Delete it in the Calendar app."
@@ -171,6 +173,8 @@ private struct PlainReceipt: View {
     let step: Step
     let undo: ((Step) async -> Bool)?
     let change: ((Step) async -> Bool)?
+    let folder: Folder?
+    let addToFolder: ((Step, Folder) -> Void)?
     let takeBacks: TakeBacks
     @State private var set = false
     @State private var stuck = false
@@ -191,6 +195,9 @@ private struct PlainReceipt: View {
             if set, let id = step.alarm { Button("Cancel") { Phone.cancel(id); set = Phone.stillSet(id) }.buttonStyle(WordButton()).accessibilityLabel("Cancel \(step.label.lowercased())") }
             if step.tool == SelfHelp.changeName, step.undo != nil, let change { Button("Undo") { takeBackChange(change) }.buttonStyle(WordButton()).accessibilityLabel("Undo, take back this change") }
             else if ReceiptView.offers(answer), undo != nil { Button("Undo", action: takeBack).buttonStyle(WordButton()).accessibilityLabel("Undo, take out of the calendar") }
+            if step.events?.isEmpty == false, let folder, let addToFolder {
+                Button("Also add to \(folder.shown)") { addToFolder(step, folder) }.buttonStyle(WordButton(color: Ink.accent))
+            }
         }
         .padding(.horizontal, 14).padding(.bottom, type.isAccessibilitySize ? 10 : 0).frame(minHeight: 44).card(edge, fill: step.state == .done && !bad ? Ink.green.opacity(0.12) : .clear)
         .accessibilityElement(children: step.events == nil ? .combine : .contain)
@@ -373,7 +380,10 @@ struct EntryView: View {
 
     /// What was taken back stands below the words, which were written before and still say that it is there.
     private func receipts(gone: Bool) -> some View {
-        ForEach(entry.steps.filter { $0.receipted && ($0.events?.isEmpty == true) == gone }) { s in ReceiptView(step: s, undo: { await chat.takeBack($0, entry) }, change: { await chat.takeBackChange($0, entry) }).padding(.bottom, 4) }
+        let f = chat.temporary ? nil : chat.activeOpenFolder
+        return ForEach(entry.steps.filter { $0.receipted && ($0.events?.isEmpty == true) == gone }) { s in
+            ReceiptView(step: s, undo: { await chat.takeBack($0, entry) }, change: { await chat.takeBackChange($0, entry) }, folder: f, addToFolder: { chat.addCalendarReceiptToFolder($0, to: $1) }).padding(.bottom, 4)
+        }
     }
     private var answer: some View {
         VStack(alignment: .leading, spacing: 8) {

@@ -26,7 +26,7 @@ nonisolated enum FolderRead {
             "appointment: a day or time at which somebody comes or the owner has to be somewhere. value: YYYY-MM-DD or YYYY-MM-DDTHH:MM.\n",
             "number: value: the number, copied sign by sign. label: case, order, booking, serial, tracking, phone, account, address or other. Write down each number a person would need to call or write about this, the case number first.\n",
             "person: value: the name of the company or person to deal with. words: who that is.\n",
-            "money: value: the amount and its currency, like 89.00 EUR. label: offer, asked, paid or refund. What something costs or would cost is an offer. It is asked only when that mail tells the owner to pay it now.\n",
+            "money: value: the amount and its currency, like 89.00 EUR. label: offer, asked, paid or refund. For paid expenses also merchant, day (YYYY-MM-DD) and paid_with (like card ending 4417) when printed. What something costs or would cost is an offer. It is asked only when that mail tells the owner to pay it now.\n",
             "plan: one part of a journey, a stay or a table that is booked: a flight, a train, a hotel, a rental car, a restaurant, a ticket. Way out and way back are two, and so is each flight of a journey with a change. Never for an offer, an advert or something that can still be booked. It has fields of its own, taken from anywhere in that mail: ",
             "type: flight, train, bus, boat, stay, car, table or other. start: when it leaves or begins, as YYYY-MM-DDTHH:MM, or only YYYY-MM-DD when the mail gives no time. until: when it arrives or ends, the same way. Copy the times as the mail has them and never convert them. ",
             "from and to: the places it goes from and to, copied, with the three letters of an airport when they are there, like Lisbon (LIS). at: for the others, the name of the hotel, restaurant or company. address and phone: of that place. number: of the flight or train. booking: the booking number. ",
@@ -62,7 +62,8 @@ nonisolated enum FolderRead {
             "appointment: a day or time at which somebody comes or the person has to be somewhere. value: YYYY-MM-DD or YYYY-MM-DDTHH:MM.\n",
             "number: value: the number, copied sign by sign. label: case, order, serial, tracking, phone, account, address or other.\n",
             "person: value: the name of a company or person to deal with. words: who that is.\n",
-            "money: value: the amount and its currency, like 89.00 EUR. label: offer, asked, paid or refund.\n",
+            "money: value: the amount and its currency, like 89.00 EUR. label: offer, asked, paid or refund. For a paid expense also merchant, day (YYYY-MM-DD) and paid_with when given.\n",
+            "plan: something with a day, a time and a place (a dinner, a meeting, an event, a ride): type (table or other), start (YYYY-MM-DDTHH:MM or YYYY-MM-DD), until (optional), at (place name), address, words.\n",
             "Work out a day such as Friday or tomorrow from the date of the message. This is an answer for another matter, where the message of Monday 6 May 2024 said \"I rang the insurer, they decide by Thursday\":\n",
             "{\"entries\":[{\"mail\":\"1\",\"kind\":\"event\",\"words\":\"Called the insurer\",\"quote\":\"I rang the insurer\"},{\"mail\":\"1\",\"kind\":\"promise\",\"words\":\"Decision of the insurer\",\"value\":\"2024-05-09\",\"quote\":\"they decide by Thursday\"}]}\n",
             PersonLanguage.line(language),
@@ -243,7 +244,7 @@ nonisolated enum FolderRead {
             func sure(_ e: FolderEntry) -> FolderEntry? { FolderCheck.of(e, in: text, zone: zone).flatMap { $0.doubt == nil ? $0 : nil } }
             func own(_ e: FolderEntry) -> FolderEntry { var e = e; e.words = MailText.header(e.quote); return e }
             if let e = sure(e) ?? sure(own(e)) { return e }
-            let dated = e.kind == .deadline || e.kind == .appointment
+            let dated = e.kind == .deadline || e.kind == .appointment || e.kind == .plan
             guard dated || !e.due.isEmpty else { return nil }
             // A day is left out only when it is the day that does not agree. Without it "Repair ready" would say that it is ready, so their own
             // words stay.
@@ -265,7 +266,7 @@ nonisolated enum FolderRead {
     private static func entry(_ o: JSON, _ pieces: [Piece], _ zone: TimeZone) -> FolderEntry? {
         guard let n = Int(word(o, "mail")), pieces.indices.contains(n - 1) else { return nil }
         let m = pieces[n - 1].mail, message = pieces[n - 1].message, asked = word(o, "kind").lowercased(), done = message != nil && asked == FolderEntry.done, k = done ? "event" : asked
-        if k == "plan" { return message == nil ? plan(o, m, zone) : nil }
+        if k == "plan" { return plan(o, m, zone, message: message) }
         let value = String(word(o, "value").prefix(120)), words = MailText.header(word(o, "words")), quote = String(word(o, "quote").prefix(600))
         guard let kind = kinds[k] ?? FolderEntry.Kind(rawValue: k), !quote.isEmpty else { return nil }
         let valued = kind != .event && kind != .step
@@ -274,7 +275,17 @@ nonisolated enum FolderRead {
         if kind == .step, FolderCheck.find(m.text, quote) == nil { return nil }
         // Only the person can say that they did their part.
         let label = String(word(o, "label").lowercased().prefix { $0.isLetter }.prefix(20))
-        var e = FolderEntry(kind: kind, label: done ? FolderEntry.done : label == FolderEntry.done ? "" : label, words: words, value: valued ? value : "", quote: quote, mail: message == nil ? m.id : 0, message: message, at: m.at)
+        let finalLabel = done ? FolderEntry.done : label == FolderEntry.done ? "" : label
+        var e = FolderEntry(kind: kind, label: finalLabel, words: words, value: valued ? value : "", quote: quote, mail: message == nil ? m.id : 0, message: message, at: m.at)
+        if kind == .money, finalLabel == "paid" {
+            let day = String(word(o, "day").prefix(10))
+            let info = ExpenseInfo(
+                day: FolderCheck.date(day) != nil ? day : "",
+                merchant: String(MailText.header(word(o, "merchant")).prefix(120)),
+                paidWith: String(MailText.header(word(o, "paid_with")).prefix(60))
+            )
+            if info != ExpenseInfo(), let d = try? JSONEncoder().encode(info), let s = String(data: d, encoding: .utf8) { e.plan = s }
+        }
         if kind == .step {
             let last = word(o, "last_day"), due = String((last.isEmpty ? word(o, "by") : last).prefix(10))
             e.yours = mine.contains(word(o, "who").lowercased())
@@ -285,7 +296,7 @@ nonisolated enum FolderRead {
 
     private static let idle: Set = ["offered", "offer", "pending", "unconfirmed"]
     /// A booking as the model gave it, not yet checked. Nil for what is not booked.
-    private static func plan(_ o: JSON, _ m: FolderMail, _ zone: TimeZone) -> FolderEntry? {
+    private static func plan(_ o: JSON, _ m: FolderMail, _ zone: TimeZone, message: UUID? = nil) -> FolderEntry? {
         func c(_ k: String, _ most: Int = 120) -> String { Leg.clean(word(o, k), most) }
         let asked = word(o, "type").lowercased(), type = Leg.types.contains(asked) ? asked : Leg.other, state = word(o, "state").lowercased()
         let start = String((word(o, "start").isEmpty ? word(o, "value") : word(o, "start")).replacing(" ", with: "T").prefix(16)), quote = String(word(o, "quote").prefix(600))
@@ -299,7 +310,7 @@ nonisolated enum FolderRead {
         }.filter { !$0.name.isEmpty || !$0.seat.isEmpty }.prefix(9)
         let leg = Leg(type: type, number: c("number", 20), name: moves ? "" : c("at"), booking: c("booking", 30), from: from, to: to, end: String(word(o, "until").replacing(" ", with: "T").prefix(16)),
                       boards: String(word(o, "boards").prefix(5)), closes: String(word(o, "closes").prefix(5)), people: Array(people), cancelled: state.hasPrefix("cancel"))
-        var e = FolderEntry(kind: .plan, words: c("words"), value: start, quote: quote, mail: m.id, at: m.at)
+        var e = FolderEntry(kind: .plan, words: c("words"), value: start, quote: quote, mail: message == nil ? m.id : 0, message: message, at: m.at)
         e.plan = leg.text
         return FolderCheck.of(e, in: m.text, zone: zone).map { x in var x = x; x.words = (Leg.of(x) ?? leg).title(x.words); return x }
     }

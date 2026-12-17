@@ -8,7 +8,7 @@ nonisolated enum PlanCheck {
     private static func small(_ s: String) -> String { blanks.replacing(s) { _ in " " } }
 
     /// `e` with its checked `Leg`. `at` is where its sentence stands in `text`, and `sent` the day of the mail.
-    static func of(_ e: FolderEntry, _ text: String, _ at: NSRange, _ sent: Day) -> FolderEntry {
+    static func of(_ e: FolderEntry, _ text: String, _ at: NSRange, _ sent: Day, said: Bool = false) -> FolderEntry {
         var doubtful = e
         doubtful.doubt = .compare
         guard let l = Leg.of(e), let day = FolderCheck.date(e.value) else { return doubtful }
@@ -32,7 +32,7 @@ nonisolated enum PlanCheck {
         }
         func there(_ s: TripSpot) -> Bool { !s.known || (s.code.isEmpty ? s.name.isEmpty || stands(s.name) : FolderCheck.has(text, s.code) || stands(s.name)) }
         let start = time.map { Moment(day, $0.hour * 60 + $0.minute) }
-        let right = named(day, e.quote, text, at, sent) && (time.map { FolderCheck.clock(e.quote, $0) } ?? true)
+        let right = named(day, e.quote, text, at, sent, said: said) && (time.map { FolderCheck.clock(e.quote, $0) } ?? true)
             && (l.number.isEmpty || Leg.plain(all).contains(Leg.plain(l.number))) && there(l.from) && there(l.to) && (l.name.isEmpty || stands(l.name))
             && (start.map { Zones.real($0, l.from.zone) } ?? true)
         guard right, let end = end(l, day, start, text, at, sent) else { return doubtful }
@@ -52,8 +52,8 @@ nonisolated enum PlanCheck {
     }
 
     /// True when the sentence names `d`, or when it names no day and `d` is the one that stands nearest above it, as in a table.
-    private static func named(_ d: Day, _ quote: String, _ text: String, _ at: NSRange, _ sent: Day) -> Bool {
-        if !FolderDates.find(quote).isEmpty || !FolderDates.weekdays(quote).isEmpty { return FolderCheck.named(d.iso, quote, sent, false) }
+    private static func named(_ d: Day, _ quote: String, _ text: String, _ at: NSRange, _ sent: Day, said: Bool = false) -> Bool {
+        if !FolderDates.find(quote).isEmpty || !FolderDates.weekdays(quote).isEmpty || (said && !FolderDates.near(quote).isEmpty) { return FolderCheck.named(d.iso, quote, sent, said) }
         let whole = text as NSString, above = whole.substring(to: at.location) as NSString
         guard let last = FolderDates.find(above as String).last else { return false }
         let from = above.range(of: "\n", options: .backwards, range: NSRange(location: 0, length: last.at.location)), lineStart = from.location == NSNotFound ? 0 : from.upperBound
