@@ -86,7 +86,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
             override fun changed(talk: RtTalk, playing: Boolean) { show(talk, playing); vm.speakOver.value = current?.takeIf { it.tapToSpeak }?.let { it::interrupt } }
             override fun muted() = vm.muted.value
         }
-        val session = RtSession(route.server.url, route.server.key, route.model.id, p.config, mic, player, host)
+        val session = RtSession(route.server.url, route.server.key, route.model.id, p.config.copy(interrupt = call.headset), mic, player, host)
         current = session
         // Look needs a model that reads pictures. Where the list does not say so, the loop takes over.
         val looks = if (route.model.vision == true) null else async { vm.look.state.map { it.camera }.first { it } }

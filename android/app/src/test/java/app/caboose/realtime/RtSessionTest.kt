@@ -236,17 +236,18 @@ class RtSessionTest {
         assertTrue(turn!!.cut)
     }
 
-    /** A loudspeaker that plays all the time, and a microphone that hears it back as loud as [db]. */
-    private class Echo(val db: Double = -26.0, val parts: Int = 30) : RtSource {
+    /** A loudspeaker that plays all the time, and a microphone that hears it back as loud as [db]; then, once [after] completes, [loud]. */
+    private class Echo(val db: Double = -26.0, val parts: Int = 30, val after: CompletableDeferred<Unit>? = null, val loud: Double = -5.0) : RtSource {
         override val headset = false
+        private fun part(db: Double): ByteArray { val amp = (32768 * Math.pow(10.0, db / 20)).toInt(); return ByteArray(1_920) { i -> if (i % 2 == 0) (amp and 0xff).toByte() else (amp shr 8).toByte() } }
         override suspend fun run(part: (ByteArray) -> Unit) {
-            val amp = (32768 * Math.pow(10.0, db / 20)).toInt()
-            repeat(parts) { part(ByteArray(1_920) { i -> if (i % 2 == 0) (amp and 0xff).toByte() else (amp shr 8).toByte() }) }
+            repeat(parts) { part(part(db)) }
+            after?.let { it.await(); repeat(5) { part(part(loud)) } }
             awaitCancellation()
         }
     }
 
-    @Test fun theAnswersEchoGoesAsSilenceAndItsWordsAreDropped() = runBlocking {
+    @Test fun theAnswersEchoGoesAsSilenceAndLeavesTheAnswerWhole() = runBlocking {
         val s = stand { type, _, ws ->
             when (type) {
                 "session.update" -> ws.send(RealtimeStandIn.ev("session.updated"))
@@ -257,19 +258,42 @@ class RtSessionTest {
                     ws.send(RealtimeStandIn.ev("input_audio_buffer.committed") { put("item_id", "u2") })
                     ws.send(RealtimeStandIn.ev("conversation.item.input_audio_transcription.completed") { put("item_id", "u2"); put("transcript", "Stand.") })
                 }
-                "response.cancel" -> ws.send(RealtimeStandIn.ev("response.done") { putJsonObject("response") { put("id", "r1"); put("status", "cancelled") } })
             }
         }
-        val host = Host(); val sink = object : RtSink by Sink(heard = 40) { override val outDb = -20f }
+        val host = Host(); val inner = Sink(heard = 40); val sink = object : RtSink by inner { override val outDb = -20f }
         val job = async(Dispatchers.IO) { session(s, host, sink, source = Echo()).run() }
         withTimeout(10_000) { while ("conversation.item.delete" !in s.types()) yield() }
-        val turn = withContext(Dispatchers.IO) { host.saved.poll(10, TimeUnit.SECONDS) }
         job.cancel()
         assertEquals(0, s.sounds)
         assertEquals("u2", s.got.first { it["type"]!!.jsonPrimitive.content == "conversation.item.delete" }["item_id"]!!.jsonPrimitive.content)
-        assertEquals("What is Staan?", turn!!.user)
+        // The answer plays on: nothing stopped, truncated or cancelled it.
+        assertEquals(0, inner.stopped)
+        assertTrue(s.types().none { it == "conversation.item.truncate" || it == "response.cancel" || it == "response.create" })
         assertTrue(host.saved.isEmpty())
-        assertTrue("response.create" !in s.types())
+    }
+
+    @Test fun aLoudVoiceOverTheAnswerStopsIt() = runBlocking {
+        val s = stand { type, _, ws ->
+            when (type) {
+                "session.update" -> ws.send(RealtimeStandIn.ev("session.updated"))
+                "input_audio_buffer.append" -> if (parts == 1) {
+                    ws.send(RealtimeStandIn.ev("response.created") { putJsonObject("response") { put("id", "r1") } })
+                    ws.send(RealtimeStandIn.ev("response.output_item.added") { putJsonObject("item") { put("id", "i1"); put("type", "message") } })
+                    ws.send(RealtimeStandIn.ev("response.output_audio.delta") { put("response_id", "r1"); put("item_id", "i1"); put("delta", RealtimeStandIn.SOUND) })
+                    ws.send(RealtimeStandIn.ev("response.output_audio_transcript.delta") { put("response_id", "r1"); put("item_id", "i1"); put("delta", "It is ten past six.") })
+                }
+                "response.cancel" -> ws.send(RealtimeStandIn.ev("response.done") { putJsonObject("response") { put("id", "r1"); put("status", "cancelled") } })
+            }
+        }
+        val host = Host(); val inner = Sink(heard = 40); val sink = object : RtSink by inner { override val outDb = -20f }
+        val job = async(Dispatchers.IO) { session(s, host, sink, source = Echo(after = inner.first)).run() }
+        val turn = withContext(Dispatchers.IO) { host.saved.poll(10, TimeUnit.SECONDS) }
+        job.cancel()
+        assertTrue("conversation.item.truncate" in s.types() && "response.cancel" in s.types())
+        assertEquals(1, inner.stopped)
+        assertTrue(turn!!.cut)
+        // The person's voice went out, the echo before it as silence.
+        assertTrue(s.sounds >= 4)
     }
 
     @Test fun aHeadsetSendsWhatTheMicrophoneHears() = runBlocking {

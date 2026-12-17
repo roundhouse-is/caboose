@@ -90,7 +90,9 @@ import Foundation
     private func session() async -> Outcome {
         guard let setup else { return .ended }
         let socket = RealtimeSocket(setup.url, key: setup.key)
-        self.socket = socket; talk = RealtimeTalk(setup.config); steps = []
+        var config = setup.config
+        config.interrupt = audio.headset
+        self.socket = socket; talk = RealtimeTalk(config); steps = []
         show.phase(.thinking)
         let events = socket.open()
         let (out, box) = AsyncStream<JSON>.makeStream()
@@ -168,6 +170,7 @@ import Foundation
         guard talk?.ready == true else { return }
         let go = guardian.hear(pcm, mic: EchoGuard.db(pcm), out: audio.outDb, headset: audio.headset)
         guard !muted() else { return }
+        if guardian.barged() { interrupt() }
         for p in go { outbox?.yield(Realtime.append(p)) }
     }
 

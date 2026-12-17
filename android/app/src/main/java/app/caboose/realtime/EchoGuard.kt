@@ -35,6 +35,13 @@ class EchoGuard {
 
     /** The answer's sound may still be in the room: it plays, or played less than [SOUNDING] parts ago. */
     val sounding get() = since <= SOUNDING
+    /**
+     * The microphone opened over the answer: the person spoke over it. The server does not stop the answer by itself over the
+     * loudspeaker, see [RtConfig.interrupt], so the session stops it. Read once.
+     */
+    fun barged(): Boolean = barge.also { barge = false }
+    @Volatile private var barge = false
+
     /** The echo cannot be told from the person: they talk in turns. */
     var turns = false; private set
 
@@ -56,7 +63,7 @@ class EchoGuard {
         if (loud == 0) { keep(echo, mic - ref, ECHO_PARTS); keep(refs, ref, ECHO_PARTS) }
         turns = judge()
         waiting.addLast(pcm)
-        if (loud >= RUN) { open = true; calm = 0; loud = 0; return flush(null) }
+        if (loud >= RUN) { open = true; barge = true; calm = 0; loud = 0; return flush(null) }
         return if (waiting.size > RUN) listOf(ByteArray(waiting.removeFirst().size)) else emptyList()
     }
 

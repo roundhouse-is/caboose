@@ -123,6 +123,7 @@ class RtSession(
                         mic = launch(Dispatchers.IO) {
                             source.run { part ->
                                 val go = guard.hear(part, EchoGuard.db(part), sink.outDb, source.headset)
+                                if (guard.barged() && !host.muted()) inbox.trySend(Box.Tap)
                                 if (!host.muted()) go.forEach { socket?.send(RtWire.append(it)) }
                             }
                         }

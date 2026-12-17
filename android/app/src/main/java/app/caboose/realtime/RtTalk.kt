@@ -6,7 +6,7 @@ import kotlinx.serialization.json.*
 import java.util.Base64
 
 /** What a realtime session is opened with. [tools] are already in the realtime form, see [RtWire.tool]. [history] is role and text. */
-class RtConfig(
+data class RtConfig(
     val instructions: String,
     val tools: JsonArray,
     val history: List<Pair<String, String>>,
@@ -14,6 +14,12 @@ class RtConfig(
     val maxRounds: Int,
     /** The model that writes down what the person said, when the server has one. */
     val transcribe: String? = null,
+    /**
+     * The server stops an answer by itself when it hears speech. False over the loudspeaker, where [EchoGuard] and the echo rule decide:
+     * an echo must not cut the answer the person listens to. Set when the session opens and not changed in it, so its first event stays
+     * the same bytes; a headset that comes later needs no change, since the app then cuts on speech by itself.
+     */
+    val interrupt: Boolean = true,
 )
 
 /** A call of the model, and its [output] once it ran. [written]: the model wrote it into its words, so its name is as it wrote it. */
@@ -126,6 +132,8 @@ class RtTalk(private val c: RtConfig) {
     private val heldSound = mutableListOf<ByteArray>()
     /** Responses to an echo: what still comes of them is ignored. */
     private val dropped = HashSet<String>()
+    /** Words heard while an answer still plays or is made, which may be its echo: a turn only once they are known to be the person's. */
+    private var pending: Turn? = null
 
     /** What the person said in the newest turn, as far as the server wrote it down. */
     val heard get() = turn?.heard.orEmpty()
@@ -179,7 +187,9 @@ class RtTalk(private val c: RtConfig) {
                 if (auto) out += RtOut.NeedTail
             }
             "input_audio_buffer.speech_started" -> speechStarted(e.str("item_id"), out)
-            "input_audio_buffer.committed" -> { (holder(e.str("item_id")) ?: turn ?: Turn().also { turn = it }).words.getOrPut(e.str("item_id")) { "" }; ask(out) }
+            "input_audio_buffer.committed" -> if (pending?.words?.containsKey(e.str("item_id")) != true) {
+                (holder(e.str("item_id")) ?: turn ?: Turn().also { turn = it }).words.getOrPut(e.str("item_id")) { "" }; ask(out)
+            }
             "conversation.item.input_audio_transcription.delta" -> e.str("item_id").takeIf { it !in savedItems && it !in suspects }?.let { id ->
                 (holder(id) ?: turn)?.let { it.words[id] = it.words[id].orEmpty() + e.str("delta") }
             }
@@ -199,7 +209,7 @@ class RtTalk(private val c: RtConfig) {
                 if (held != null && !unheard()) release(out)
                 resolved(out)
             }
-            "response.created" -> { response = rid.ifEmpty { "response" }; answerDone = false; (turn ?: Turn().also { turn = it }).let {
+            "response.created" -> { adopt(out); response = rid.ifEmpty { "response" }; answerDone = false; (turn ?: Turn().also { turn = it }).let {
                 it.responded = true
                 // The words of the next round are a sentence of their own.
                 if (it.said.isNotEmpty() && !it.said.last().isWhitespace()) it.said.append(' ')
@@ -232,7 +242,19 @@ class RtTalk(private val c: RtConfig) {
     }
 
     /** The open turn that holds input item [id]. */
-    private fun holder(id: String) = listOfNotNull(turn, cutting).firstOrNull { id in it.words }
+    private fun holder(id: String) = listOfNotNull(turn, cutting, pending).firstOrNull { id in it.words }
+
+    /**
+     * A server that answers by itself made an answer for words heard over the last one: they become the turn, and the turn before is
+     * saved whole, its sound still playing.
+     */
+    private fun adopt(out: MutableList<RtOut>) {
+        val p = pending ?: return
+        val t = turn
+        if (t != null && (response != null || !answerDone)) return
+        if (t != null) save(out, keepAudio = true)
+        turn = p; pending = null
+    }
 
     private fun speechStarted(id: String, out: MutableList<RtOut>) {
         val t = turn
@@ -244,6 +266,8 @@ class RtTalk(private val c: RtConfig) {
             if (said.isNotBlank()) suspects[id] = said to at
         }
         sounding = false
+        // Words that may be an echo of the answer that plays do not stop it: a loud voice did that already, see [RtIn.Interrupt].
+        if (id in suspects && (audioItem != null || response != null)) { (pending ?: Turn().also { pending = it }).words.getOrPut(id) { "" }; return }
         if (waiting.isNotEmpty()) return
         if (cut(out)) turn = Turn()
         else if (t == null || t.responded) turn = Turn()
@@ -251,9 +275,25 @@ class RtTalk(private val c: RtConfig) {
 
     /** A suspect item was found to be the person's, or could not be judged: what waited for it goes on. */
     private fun resolved(out: MutableList<RtOut>) {
+        promote(out)
         if (suspectOnly()) return
         heldSound.forEach { out += RtOut.Play(it) }; heldSound.clear()
         if (deferred && turn?.words?.keys?.none { it in suspects } != false) { deferred = false; ask(out) }
+    }
+
+    /**
+     * Words heard over the answer that are the person's, a voice too soft for the guard to open the microphone early: the answer stops
+     * now, as on a tap, and they are answered.
+     */
+    private fun promote(out: MutableList<RtOut>) {
+        val p = pending ?: return
+        if (p.words.keys.any { it in suspects }) return
+        pending = null
+        if (p.words.isEmpty()) return
+        if (waiting.isEmpty()) cut(out)
+        val t = turn
+        if (t == null) turn = p else { t.words.putAll(p.words); t.written += p.written }
+        ask(out)
     }
 
     /** The turn is only words that may be an echo. */
@@ -267,6 +307,7 @@ class RtTalk(private val c: RtConfig) {
         out += RtOut.Send(RtWire.delete(id))
         val t = holder(id) ?: return
         t.words.remove(id); t.written.remove(id)
+        if (t === pending) { if (t.words.isEmpty()) pending = null else resolved(out); return }
         if (t !== turn || t.words.isNotEmpty()) { if (held != null && !unheard()) release(out); resolved(out); return }
         response?.let { r -> out += RtOut.Send(RtWire.cancel()); dropped += r; response = null }
         held?.forEach { out += RtOut.Send(RtWire.callOutput(it.callId, RtWire.ECHO)) }

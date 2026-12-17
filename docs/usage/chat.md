@@ -346,7 +346,7 @@ When your server has a model that hears and speaks by itself, and its list says 
 | What changes | How |
 |---|---|
 | The chip | Names that model |
-| Speaking over an answer | It stops at once and listens. The chat keeps the words that you heard. Over the loudspeaker the phone lets your voice through only where it is clearly louder than its own answer, so it never answers itself. Where it cannot tell them apart, you talk in turns: tap the circle, or **Speak over the answer**, to stop it. With a headset it always listens |
+| Speaking over an answer | It stops at once and listens. The chat keeps the words that you heard. Over the loudspeaker the phone lets your voice through only where it is clearly louder than its own answer, so it never answers itself, and its own echo never stops it. Where it cannot tell them apart, you talk in turns: tap the circle, or **Speak over the answer**, to stop it. With a headset it always listens |
 | The microphone | Sends to the server all the time Live is on and not muted, not only after each sentence |
 | The chat | Gets each question and answer as text, and when you end, one clip "Spoken answers" with the sound of the answers. Your voice is not kept |
 | Tools | The same as in the chat, with the same questions before anything is changed. A model that cannot use them, or has no room for them, hands the question to the chat model, which can |

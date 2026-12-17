@@ -20,7 +20,7 @@ struct RealtimeTests {
     static func config(_ c: JSON) -> RealtimeTalk.Config {
         RealtimeTalk.Config(instructions: c["instructions"]?.text ?? "", tools: c["tools"]?.items ?? [],
                             history: (c["history"]?.items ?? []).map { ($0["role"]?.text ?? "", $0["text"]?.text ?? "") },
-                            rate: c["rate"]?.count ?? Realtime.rate, maxRounds: c["max_rounds"]?.count ?? 3, transcribe: c["transcribe"]?.text)
+                            rate: c["rate"]?.count ?? Realtime.rate, maxRounds: c["max_rounds"]?.count ?? 3, transcribe: c["transcribe"]?.text, interrupt: c["interrupt"]?.flag ?? true)
     }
     static func input(_ e: JSON) -> RealtimeTalk.Input? {
         if let s = e["server"] { return .server(s) }
@@ -47,7 +47,7 @@ struct RealtimeTests {
     }
 
     @Test func everyTalkSendsAndSavesAsWritten() throws {
-        #expect(each("talks").count == 37)
+        #expect(each("talks").count == 40)
         for c in each("talks") {
             let name = c["name"]?.text ?? ""
             var talk = RealtimeTalk(Self.config(try #require(c["config"])))

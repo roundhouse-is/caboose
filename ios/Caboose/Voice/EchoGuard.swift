@@ -20,6 +20,11 @@ nonisolated struct EchoGuard {
 
     /// The answer's sound may still be in the room: it plays, or played less than `sounding` parts ago.
     var sounding: Bool { since <= Self.soundingParts }
+    /// The microphone opened over the answer: the person spoke over it. The server does not stop the answer by itself over the loudspeaker,
+    /// see `RealtimeTalk.Config.interrupt`, so the session stops it. Read once.
+    mutating func barged() -> Bool { defer { barge = false }; return barge }
+    private var barge = false
+
     /// The echo cannot be told from the person: they talk in turns.
     private(set) var turns = false
 
@@ -44,7 +49,7 @@ nonisolated struct EchoGuard {
         if loud == 0 { Self.keep(&echo, mic - ref, Self.echoParts); Self.keep(&refs, ref, Self.echoParts) }
         turns = judge()
         waiting.append(pcm)
-        if loud >= Self.run { open = true; calm = 0; loud = 0; return flush(nil) }
+        if loud >= Self.run { open = true; barge = true; calm = 0; loud = 0; return flush(nil) }
         return waiting.count > Self.run ? [Data(count: waiting.removeFirst().count)] : []
     }
 

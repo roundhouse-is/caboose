@@ -42,7 +42,11 @@ object RtWire {
                 putJsonObject("input") {
                     putJsonObject("format") { put("type", "audio/pcm"); put("rate", c.rate) }
                     // The app asks for each answer itself, so that the time goes in after the person's words and before the answer.
-                    putJsonObject("turn_detection") { put("type", "server_vad"); put("silence_duration_ms", SILENCE_MS); put("create_response", false) }
+                    putJsonObject("turn_detection") {
+                        put("type", "server_vad"); put("silence_duration_ms", SILENCE_MS); put("create_response", false)
+                        // Over the loudspeaker the app decides what stops an answer, see [RtConfig.interrupt].
+                        if (!c.interrupt) put("interrupt_response", false)
+                    }
                     c.transcribe?.let { m -> putJsonObject("transcription") { put("model", m) } }
                 }
                 putJsonObject("output") { putJsonObject("format") { put("type", "audio/pcm"); put("rate", c.rate) } }

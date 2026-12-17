@@ -16,7 +16,7 @@ class RtTalkTest {
 
     private fun config(c: JsonObject) = RtConfig(c.s("instructions"), c["tools"]!!.jsonArray,
         c["history"]!!.jsonArray.map { it.jsonObject.let { h -> h.s("role") to h.s("text") } }, c["rate"]!!.jsonPrimitive.int, c["max_rounds"]!!.jsonPrimitive.int,
-        c["transcribe"]?.jsonPrimitive?.contentOrNull)
+        c["transcribe"]?.jsonPrimitive?.contentOrNull, c["interrupt"]?.jsonPrimitive?.boolean ?: true)
 
     private fun input(e: JsonObject): RtIn = when {
         "server" in e -> RtIn.Server(e["server"]!!.jsonObject)
@@ -37,7 +37,7 @@ class RtTalkTest {
     private fun like(want: JsonElement, got: JsonObject) = if ("key" in want.jsonObject) got else JsonObject(got - "key")
 
     @Test fun everyTalkSendsAndSavesWhatItsCaseSays() {
-        assertEquals(37, each("talks").size)
+        assertEquals(40, each("talks").size)
         for (case in each("talks")) {
             val name = case.s("name")
             val talk = RtTalk(config(case["config"]!!.jsonObject))

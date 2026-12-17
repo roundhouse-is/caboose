@@ -6474,7 +6474,7 @@
    ]
   },
   {
-   "name": "words heard back while the answer sounds are dropped, and nothing is asked for them",
+   "name": "an echo while the answer plays is dropped, and the answer plays on and is kept whole",
    "config": {
     "instructions": "You are Caboose.",
     "tools": [],
@@ -6619,6 +6619,234 @@
     },
     {
      "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i1",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "played_all": true
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        },
+        "transcription": {
+         "model": "transcribe"
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "message",
+      "role": "user",
+      "content": [
+       {
+        "type": "input_text",
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+       }
+      ]
+     }
+    },
+    {
+     "type": "response.create"
+    },
+    {
+     "type": "conversation.item.delete",
+     "item_id": "u2"
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "play 20",
+    "play 20",
+    "turn"
+   ],
+   "turns": [
+    {
+     "user": "What is Staan?",
+     "assistant": "Staan is a European search API.",
+     "calls": [],
+     "cut": false,
+     "key": "u1"
+    }
+   ]
+  },
+  {
+   "name": "an answer the server stopped for an echo is kept whole and not marked as cut",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 3,
+    "transcribe": "transcribe"
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1",
+       "audio": {
+        "input": {
+         "turn_detection": {
+          "type": "server_vad",
+          "silence_duration_ms": 500,
+          "create_response": false
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "What is Staan?"
+     }
+    },
+    {
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r1",
+      "item": {
+       "id": "i1",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "Staan is a European search API."
+     }
+    },
+    {
+     "played_ms": 5
+    },
+    {
+     "sounding": true
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u2",
+      "audio_start_ms": 1500
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u2",
+      "audio_end_ms": 2100
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u2"
+     }
+    },
+    {
+     "server": {
       "type": "response.done",
       "response": {
        "id": "r1",
@@ -6631,6 +6859,24 @@
         }
        ]
       }
+     }
+    },
+    {
+     "played_all": true
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.delta",
+      "item_id": "u2",
+      "delta": "Sta"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u2",
+      "content_index": 0,
+      "transcript": "Stand."
      }
     }
    ],
@@ -6684,15 +6930,6 @@
      "type": "response.create"
     },
     {
-     "type": "conversation.item.truncate",
-     "item_id": "i1",
-     "content_index": 0,
-     "audio_end_ms": 5
-    },
-    {
-     "type": "response.cancel"
-    },
-    {
      "type": "conversation.item.delete",
      "item_id": "u2"
     }
@@ -6701,15 +6938,14 @@
     "ready",
     "tail",
     "play 20",
-    "stop",
     "turn"
    ],
    "turns": [
     {
      "user": "What is Staan?",
-     "assistant": "Staan is a",
+     "assistant": "Staan is a European search API.",
      "calls": [],
-     "cut": true,
+     "cut": false,
      "key": "u1"
     }
    ]
@@ -6856,6 +7092,266 @@
       "item_id": "u2",
       "content_index": 0,
       "transcript": "Wait, what about tomorrow?"
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "cancelled",
+       "output": [
+        {
+         "type": "message",
+         "id": "i1",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        },
+        "transcription": {
+         "model": "transcribe"
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "message",
+      "role": "user",
+      "content": [
+       {
+        "type": "input_text",
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+       }
+      ]
+     }
+    },
+    {
+     "type": "response.create"
+    },
+    {
+     "type": "conversation.item.truncate",
+     "item_id": "i1",
+     "content_index": 0,
+     "audio_end_ms": 5
+    },
+    {
+     "type": "response.cancel"
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "message",
+      "role": "user",
+      "content": [
+       {
+        "type": "input_text",
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+       }
+      ]
+     }
+    },
+    {
+     "type": "response.create"
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "play 20",
+    "stop",
+    "turn",
+    "tail"
+   ],
+   "turns": [
+    {
+     "user": "What is Staan?",
+     "assistant": "Staan is a",
+     "calls": [],
+     "cut": true,
+     "key": "u1"
+    }
+   ]
+  },
+  {
+   "name": "a loud voice over the answer stops it at once",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 3,
+    "transcribe": "transcribe"
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1",
+       "audio": {
+        "input": {
+         "turn_detection": {
+          "type": "server_vad",
+          "silence_duration_ms": 500,
+          "create_response": false
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "What is Staan?"
+     }
+    },
+    {
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r1",
+      "item": {
+       "id": "i1",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "Staan is a European search API."
+     }
+    },
+    {
+     "played_ms": 5
+    },
+    {
+     "interrupt": true
+    },
+    {
+     "sounding": true
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u2",
+      "audio_start_ms": 1500
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u2",
+      "audio_end_ms": 2100
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u2"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.delta",
+      "item_id": "u2",
+      "delta": "Sto"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u2",
+      "content_index": 0,
+      "transcript": "Stop, what about Berlin?"
      }
     },
     {
@@ -7952,6 +8448,84 @@
      "key": "u2"
     }
    ]
+  },
+  {
+   "name": "over the loudspeaker the server is asked not to stop an answer by itself",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 3,
+    "transcribe": "transcribe",
+    "interrupt": false
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1",
+       "audio": {
+        "input": {
+         "turn_detection": {
+          "type": "server_vad",
+          "silence_duration_ms": 500,
+          "create_response": false
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false,
+         "interrupt_response": false
+        },
+        "transcription": {
+         "model": "transcribe"
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      }
+     }
+    }
+   ],
+   "effects": [
+    "ready"
+   ],
+   "turns": []
   }
  ],
  "lists": [
