@@ -16,12 +16,14 @@ import kotlinx.coroutines.launch
 
 /** The plain reminders in the Timetable. One that came and has no answer yet stands first, with the buttons of its notice. */
 @Composable
-fun ReminderList(all: List<PlainReminder>) {
-    if (all.isEmpty()) return
+fun ReminderList(all: List<PlainReminder>, anyReminders: Boolean = all.isNotEmpty()) {
+    if (all.isEmpty() && !anyReminders) return
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     var shows by remember { mutableStateOf(Reminders.canShow(ctx)) }
     LifecycleResumeEffect(Unit) { shows = Reminders.canShow(ctx); onPauseOrDispose { } }
+    if (all.isEmpty() && shows) return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (all.isNotEmpty()) {
         Section("Reminders")
         Panel {
             all.forEachIndexed { i, r ->
@@ -41,6 +43,7 @@ fun ReminderList(all: List<PlainReminder>) {
                     }
                 }
             }
+        }
         }
         if (!shows) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
             Lamp(C.amber)

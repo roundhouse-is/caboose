@@ -920,6 +920,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
     private suspend fun gate(s: Here, g: AgentEvent.Gate) {
         s.live.update { (it ?: LiveTurn()).copy(gate = GateReq(g.step, g.summary, g.decide, g.tool, g.yes, g.picks)) }
+        g.decide.invokeOnCompletion { s.live.update { l -> if (l?.gate?.decide === g.decide) l.copy(gate = null) else l } }
         if (!s.turn.onScreen) Away.ask(g, Turns.away(s.turn), s.turn.chat, s.temp)
     }
 
@@ -969,6 +970,22 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         oneStep(m.conversationId, step) { s, ended ->
             val list = m.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty().map { if (it.id == step.id) ended else it }
             s.dao.update(m.copy(toolJson = SavedSteps.encode(list)))
+        }
+    }
+
+    /** Opens a stopped scheduled run's chat and asks again for the step that waited for an OK. */
+    fun goOnRun(convId: String) {
+        open(convId)
+        viewModelScope.launch {
+            val msgs = saved.dao().messagesOnce(convId)
+            for (m in msgs.asReversed()) {
+                val steps = m.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty()
+                val skipped = steps.lastOrNull { it.status == "denied" || it.decision == "skipped" }
+                if (skipped != null) {
+                    askAgain(m, skipped)
+                    return@launch
+                }
+            }
         }
     }
 

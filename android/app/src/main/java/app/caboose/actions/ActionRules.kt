@@ -1,0 +1,274 @@
+package app.caboose.actions
+
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+enum class ActionKind(val key: String) {
+    APPROVAL("approval"),
+    RUN("run"),
+    FOLDER_STEP("folder_step"),
+    FOLDER_DECIDE("folder_decide"),
+    FOLDER_SILENCE("folder_silence"),
+    LETTER_STEP("letter_step"),
+    BILL("bill"),
+    REMINDER("reminder"),
+    MAIL_REMINDER("mail_reminder");
+
+    companion object {
+        fun of(key: String): ActionKind? = entries.firstOrNull { it.key == key }
+    }
+}
+
+enum class ActionGroup(val key: String, val title: String) {
+    OK("ok", "Waiting for your OK"),
+    OVERDUE("overdue", "Overdue"),
+    TODAY("today", "Today"),
+    TOMORROW("tomorrow", "Tomorrow"),
+    LATER("later", "Later"),
+    NO_DAY("noday", "No day"),
+}
+
+sealed interface ActionTarget {
+    data class ChatGate(val gateId: String, val chatId: String?, val temporary: Boolean) : ActionTarget
+    data class RunStop(val automationId: Long, val chatId: String?) : ActionTarget
+    data class FolderStep(val folderId: Long, val entryId: Long) : ActionTarget
+    data class FolderDecide(val folderId: Long, val entryId: Long) : ActionTarget
+    data class FolderSilence(val folderId: Long, val about: String) : ActionTarget
+    data class LetterStep(val messageId: Long, val itemIndex: Int, val folderId: Long) : ActionTarget
+    data class BillPay(val messageId: Long) : ActionTarget
+    data class Plain(val reminderId: Long) : ActionTarget
+    data class Mail(val accountId: String, val reminderId: String) : ActionTarget
+    data object None : ActionTarget
+}
+
+data class ActionInput(
+    val id: String,
+    val kind: ActionKind,
+    val title: String,
+    val fromKind: String,
+    val fromName: String,
+    val at: Long,
+    val dueDay: LocalDate? = null,
+    val dueTime: LocalTime? = null,
+    val folderId: String = "",
+    val folderName: String = "",
+    val snoozedUntil: LocalDate? = null,
+    val excluded: Boolean = false,
+    val primaryButton: String = "",
+    val target: ActionTarget = ActionTarget.None,
+    val gateSummary: String = "",
+    val gateTool: String = "",
+    val gateRisk: String = "",
+    val gateYes: String = "Allow once",
+)
+
+data class ActionRow(
+    val id: String,
+    val kind: ActionKind,
+    val group: ActionGroup,
+    val title: String,
+    val whenText: String,
+    val fromText: String,
+    val overdue: Boolean,
+    val button: String,
+    val menu: List<String>,
+    val input: ActionInput,
+)
+
+data class ActionSection(val group: ActionGroup, val rows: List<ActionRow>)
+
+data class ActionBoard(
+    val sections: List<ActionSection>,
+    val count: Int,
+    val overdueCount: Int,
+) {
+    val rows: List<ActionRow> get() = sections.flatMap { it.rows }
+    val empty: Boolean get() = sections.isEmpty()
+}
+
+data class MorningCandidate(
+    val id: String,
+    val label: String,
+    val at: LocalDateTime,
+    val overdue: Boolean,
+    val ownTime: Boolean,
+    val done: Boolean = false,
+    val snoozedUntil: LocalDate? = null,
+)
+
+data class MorningGathered(
+    val title: String,
+    val body: String,
+    val at: LocalDateTime,
+    val count: Int,
+    val lockedTitle: String,
+    val lockedBody: String,
+    val items: List<MorningCandidate>,
+)
+
+data class MorningPlan(
+    val gathered: MorningGathered?,
+    val separate: List<MorningCandidate>,
+)
+
+/** Pure rules for Your turn, morning notice gathering, and count-only widget text. Tested against actions.json. */
+object ActionRules {
+    private val dayFmt = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
+    private val timeFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
+
+    fun build(inputs: List<ActionInput>, today: LocalDate): ActionBoard {
+        val letterFolders = inputs
+            .filter { !it.excluded && it.kind == ActionKind.LETTER_STEP && it.folderId.isNotEmpty() }
+            .map { it.folderId }
+            .toSet()
+
+        val active = inputs.filter { item ->
+            if (item.excluded) return@filter false
+            if (item.snoozedUntil != null && item.snoozedUntil > today) return@filter false
+            if (item.kind == ActionKind.FOLDER_STEP && item.folderId.isNotEmpty() && item.folderId in letterFolders) return@filter false
+            if ((item.kind == ActionKind.REMINDER || item.kind == ActionKind.MAIL_REMINDER) && item.dueDay != null && item.dueDay > today) return@filter false
+            true
+        }
+
+        val classified = active.map { item ->
+            val group = groupOf(item, today)
+            val overdue = group == ActionGroup.OVERDUE
+            val whenText = whenLabel(item, group)
+            val fromText = fromLabel(item)
+            val button = item.primaryButton.ifEmpty { defaultButton(item.kind) }
+            val menu = menuFor(item.kind)
+            ActionRow(
+                id = item.id,
+                kind = item.kind,
+                group = group,
+                title = item.title,
+                whenText = whenText,
+                fromText = fromText,
+                overdue = overdue,
+                button = button,
+                menu = menu,
+                input = item,
+            )
+        }
+
+        val byGroup = classified.groupBy { it.group }
+        val sections = ActionGroup.entries.mapNotNull { g ->
+            val rows = byGroup[g]?.let { sortGroup(g, it) }.orEmpty()
+            if (rows.isEmpty()) null else ActionSection(g, rows)
+        }
+
+        val count = sections
+            .filter { it.group == ActionGroup.OK || it.group == ActionGroup.OVERDUE || it.group == ActionGroup.TODAY }
+            .sumOf { it.rows.size }
+        val overdueCount = byGroup[ActionGroup.OVERDUE]?.size ?: 0
+        return ActionBoard(sections, count, overdueCount)
+    }
+
+    private fun groupOf(item: ActionInput, today: LocalDate): ActionGroup = when {
+        item.kind == ActionKind.APPROVAL || item.kind == ActionKind.RUN -> ActionGroup.OK
+        item.dueDay == null -> ActionGroup.NO_DAY
+        item.dueDay < today -> ActionGroup.OVERDUE
+        item.dueDay == today -> ActionGroup.TODAY
+        item.dueDay == today.plusDays(1) -> ActionGroup.TOMORROW
+        else -> ActionGroup.LATER
+    }
+
+    private fun sortGroup(group: ActionGroup, rows: List<ActionRow>): List<ActionRow> = when (group) {
+        ActionGroup.OK, ActionGroup.NO_DAY -> rows.sortedWith(compareBy({ it.input.at }, { it.id }))
+        ActionGroup.OVERDUE, ActionGroup.TODAY, ActionGroup.TOMORROW, ActionGroup.LATER -> rows.sortedWith(
+            compareBy<ActionRow>(
+                { it.input.dueDay ?: LocalDate.MAX },
+                { it.input.dueTime ?: LocalTime.MAX },
+                { it.input.at },
+                { it.id },
+            ),
+        )
+    }
+
+    fun whenLabel(item: ActionInput, group: ActionGroup): String = when {
+        item.kind == ActionKind.APPROVAL -> ""
+        item.kind == ActionKind.RUN -> item.dueTime?.let { "Run at ${it.format(timeFmt)}" } ?: ""
+        group == ActionGroup.OVERDUE && item.dueDay != null -> "Was due ${item.dueDay.format(dayFmt)}"
+        group == ActionGroup.TODAY -> item.dueTime?.let { "Today ${it.format(timeFmt)}" } ?: "Today"
+        group == ActionGroup.TOMORROW -> item.dueTime?.let { "Tomorrow ${it.format(timeFmt)}" } ?: "Tomorrow"
+        group == ActionGroup.LATER && item.dueDay != null ->
+            "By ${item.dueDay.format(dayFmt)}" + (item.dueTime?.let { " ${it.format(timeFmt)}" } ?: "")
+        item.kind == ActionKind.FOLDER_DECIDE -> "You decide"
+        else -> ""
+    }
+
+    fun fromLabel(item: ActionInput): String {
+        val kind = item.fromKind
+        val name = item.fromName
+        return when {
+            item.kind == ActionKind.LETTER_STEP && item.folderName.isNotEmpty() ->
+                "Letter from $name (${item.folderName})"
+            item.kind == ActionKind.REMINDER -> "Reminder"
+            item.kind == ActionKind.RUN -> "Timetable"
+            kind == "Mail" && name.isNotEmpty() -> "Mail from $name"
+            kind == "Letter" && name.isNotEmpty() -> "Letter from $name"
+            name.isNotEmpty() -> "$kind $name"
+            else -> kind
+        }
+    }
+
+    fun defaultButton(kind: ActionKind): String = when (kind) {
+        ActionKind.APPROVAL -> "Allow once"
+        ActionKind.RUN -> "Go on"
+        ActionKind.FOLDER_STEP, ActionKind.LETTER_STEP, ActionKind.REMINDER -> "Done"
+        ActionKind.BILL, ActionKind.FOLDER_DECIDE -> "Open"
+        ActionKind.MAIL_REMINDER, ActionKind.FOLDER_SILENCE -> "Read it"
+    }
+
+    fun menuFor(kind: ActionKind): List<String> = when (kind) {
+        ActionKind.APPROVAL -> listOf("Open the chat")
+        ActionKind.RUN -> listOf("Open the run")
+        ActionKind.FOLDER_STEP -> listOf("Later", "Open the folder")
+        ActionKind.LETTER_STEP -> listOf("Later", "Open the letter")
+        ActionKind.BILL, ActionKind.MAIL_REMINDER, ActionKind.FOLDER_SILENCE -> listOf("Done", "Later")
+        ActionKind.REMINDER -> listOf("Later")
+        ActionKind.FOLDER_DECIDE -> emptyList()
+    }
+
+    fun widgetLine(count: Int, overdue: Int): String = when {
+        count <= 0 -> ""
+        overdue > 0 -> "Your turn: $count, $overdue overdue"
+        else -> "Your turn: $count"
+    }
+
+    fun rowSpoken(row: ActionRow): String = buildString {
+        if (row.overdue) append("Overdue since ").append(row.whenText.removePrefix("Was due ")).append(". ")
+        else if (row.whenText.isNotEmpty()) append(row.whenText).append(". ")
+        append(row.title)
+        if (!row.title.endsWith(".") && !row.title.endsWith("?")) append(".")
+        if (row.fromText.isNotEmpty()) append(" ").append(row.fromText).append(".")
+    }
+}
+
+object MorningNotice {
+    const val LOCKED_TITLE = "Reminder"
+    const val LOCKED_BODY = "Unlock to read it"
+
+    fun plan(candidates: List<MorningCandidate>, today: LocalDate): MorningPlan {
+        val active = candidates.filter { !it.done && (it.snoozedUntil == null || it.snoozedUntil <= today) }
+        val (timed, morning) = active.partition { it.ownTime }
+        if (morning.size < 2) return MorningPlan(gathered = null, separate = active)
+        val earliest = morning.minOf { it.at }
+        val lines = morning.joinToString(". ") { c -> if (c.overdue) "${c.label}, overdue" else c.label } + "."
+        return MorningPlan(
+            gathered = MorningGathered(
+                title = "${morning.size} things for you",
+                body = lines,
+                at = earliest,
+                count = morning.size,
+                lockedTitle = LOCKED_TITLE,
+                lockedBody = LOCKED_BODY,
+                items = morning,
+            ),
+            separate = timed,
+        )
+    }
+}

@@ -101,4 +101,19 @@ class WidgetLogicTest {
         for (h in 50..200) { val f = WidgetLogic.fit(h, 1f); assertTrue("$h", 2 * f.padding + 48 + (if (f.showTop) 8 else 0) <= h) }
         assertEquals(12, WidgetLogic.fit(120, 1f).padding)
     }
+
+    @Test fun yourTurnShowsCountOnly() {
+        val none = WidgetLogic.build(signedIn = true, live = true, locked = false, automations = emptyList(), now = now, turnCount = 0, turnOverdue = 0)
+        assertEquals("", none.turnLine)
+        assertFalse(none.turnOverdue)
+
+        val some = WidgetLogic.build(signedIn = true, live = true, locked = false, automations = emptyList(), now = now, turnCount = 3, turnOverdue = 0)
+        assertEquals("Your turn: 3", some.turnLine)
+        assertFalse(some.turnOverdue)
+
+        val late = WidgetLogic.build(signedIn = true, live = true, locked = true, automations = emptyList(), now = now, turnCount = 4, turnOverdue = 1)
+        assertEquals("Your turn: 4, 1 overdue", late.turnLine)
+        assertTrue(late.turnOverdue)
+        assertFalse(late.toString().contains("dentist"))
+    }
 }

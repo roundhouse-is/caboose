@@ -189,6 +189,7 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
         var chat: String? = null
         var out = StringBuilder()
         var status = "ok"
+        var missedOk = false
         var done = false
         var steps: List<app.caboose.agent.ToolStep> = emptyList()
         val made = mutableListOf<app.caboose.documents.DocCard>()
@@ -205,7 +206,10 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
                     is AgentEvent.Unsay -> ev.from(out)
                     is AgentEvent.Finished -> ev.cut?.let { out.append("\n\n").append(it) }
                     // A day in doubt is picked on the card, so nothing here can allow it.
-                    is AgentEvent.Gate -> Gates.outside(ev) { if (ev.picks != null) app.caboose.agent.Answer.CannotAsk else Approvals.ask(ctx, a.name, ev.summary, yes = ev.yes) }
+                    is AgentEvent.Gate -> {
+                        Gates.outside(ev) { if (ev.picks != null) app.caboose.agent.Answer.CannotAsk else Approvals.ask(ctx, a.name, ev.summary, yes = ev.yes) }
+                        if (ev.answer == app.caboose.agent.Answer.Late || ev.answer == app.caboose.agent.Answer.Unseen || ev.answer == app.caboose.agent.Answer.CannotAsk) missedOk = true
+                    }
                     is AgentEvent.Steps -> steps = ev.steps
                     is AgentEvent.Doc -> made += ev.card
                     else -> app.caboose.agent.MadeRows.row(ev, convId, System.currentTimeMillis())?.let { dao.insert(it) }
@@ -216,6 +220,7 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
                 toolJson = SavedSteps.encode(steps.filter { it.parts.isNotEmpty() })))
             made.forEach { dao.insert(it.row(convId, System.currentTimeMillis())) }
             done = true
+            if (missedOk) status = "open"
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -1,5 +1,6 @@
 package app.caboose.widget
 
+import app.caboose.actions.ActionRules
 import app.caboose.data.Automation
 import app.caboose.surfaces.Plan
 import app.caboose.surfaces.Repeat
@@ -23,6 +24,8 @@ data class WidgetModel(
     val lamp: WidgetLamp,
     val showEntry: Boolean,
     val showVoice: Boolean,
+    val turnLine: String = "",
+    val turnOverdue: Boolean = false,
 ) {
     /** Signed out: one button in place of the entry row. */
     val showOpen get() = !showEntry
@@ -53,10 +56,20 @@ object WidgetLogic {
      * [signedIn] is false until setup finished. [live] is whatever the app last wrote from its capabilities.
      * [locked] is true when the host is the lock screen: run titles are then hidden.
      */
-    fun build(signedIn: Boolean, live: Boolean, locked: Boolean, automations: List<Automation>, now: ZonedDateTime): WidgetModel {
+    fun build(
+        signedIn: Boolean,
+        live: Boolean,
+        locked: Boolean,
+        automations: List<Automation>,
+        now: ZonedDateTime,
+        turnCount: Int = 0,
+        turnOverdue: Int = 0,
+    ): WidgetModel {
         if (!signedIn) return WidgetModel(WidgetKind.SIGNED_OUT, "", "Set up Caboose", "", "", WidgetLamp.NONE, showEntry = false, showVoice = false)
+        val turnLine = ActionRules.widgetLine(turnCount, turnOverdue)
+        val hasOverdue = turnCount > 0 && turnOverdue > 0
         fun model(kind: WidgetKind, label: String, title: String, time: String, sub: String, lamp: WidgetLamp = WidgetLamp.NONE) =
-            WidgetModel(kind, label, title, time, sub, lamp, showEntry = true, showVoice = live)
+            WidgetModel(kind, label, title, time, sub, lamp, showEntry = true, showVoice = live, turnLine = turnLine, turnOverdue = hasOverdue)
         fun name(a: Automation) = if (locked || a.name.isBlank()) SCHEDULED else a.name.trim()
 
         automations.filter { it.enabled && it.lastStatus == "fault" }.maxByOrNull { it.lastRun }?.let {

@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -32,7 +33,7 @@ import kotlinx.coroutines.launch
 
 /** Destinations and the conversation list. At Expanded this is History, so Library leaves its own History tab out. */
 @Composable
-fun NavSidebar(current: String, live: Boolean, openId: String?, onGo: (Dest) -> Unit, onPalette: () -> Unit, onNewChat: () -> Unit, onOpen: (String) -> Unit, /** Null when no folder can be made. */ onTrack: ((String) -> Unit)?, onDelete: (String) -> Unit) {
+fun NavSidebar(current: String, live: Boolean, openId: String?, timetableCount: Int = 0, timetableOverdue: Int = 0, onGo: (Dest) -> Unit, onPalette: () -> Unit, onNewChat: () -> Unit, onOpen: (String) -> Unit, /** Null when no folder can be made. */ onTrack: ((String) -> Unit)?, onDelete: (String) -> Unit) {
     val ctx = LocalContext.current
     val dao = remember { AppDb.get(ctx).dao() }
     val documents = remember { AppDb.get(ctx).documents() }
@@ -66,11 +67,14 @@ fun NavSidebar(current: String, live: Boolean, openId: String?, onGo: (Dest) -> 
             LazyColumn(Modifier.weight(1f)) {
                 items(Dest.entries.filter { live || it != Dest.Live }, key = { it.route }) { d ->
                     val on = d.route == current
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { role = Role.Tab; selected = on }.focusRing().clickable { onGo(d) }.padding(horizontal = 16.dp),
+                    val badge = if (d == Dest.Timetable) timetableCount else 0
+                    val spoken = if (badge > 0) "${d.label}, $badge to do" + (if (timetableOverdue > 0) ", $timetableOverdue overdue" else "") else d.label
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { role = Role.Tab; selected = on; contentDescription = spoken }.focusRing().clickable { onGo(d) }.padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(Modifier.width(4.dp).height(24.dp).background(if (on) C.accent else Color.Transparent))
                         Image(rememberVectorPainter(d.icon), null, colorFilter = ColorFilter.tint(if (d == Dest.Live) C.accentText else if (on) C.text else C.text3), modifier = Modifier.size(24.dp))
-                        Text(d.label, style = T.bold, color = if (on) C.text else C.text2, maxLines = 1)
+                        Text(d.label, style = T.bold, color = if (on) C.text else C.text2, maxLines = 1, modifier = Modifier.weight(1f))
+                        if (badge > 0) TabBadge(badge)
                     }
                 }
                 item("rule") { Rule() }

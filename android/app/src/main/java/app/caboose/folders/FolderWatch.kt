@@ -138,7 +138,10 @@ object FolderWatch {
     private fun saved(ctx: Context): Map<String, Mark> = runCatching { Json.decodeFromString<Map<String, Mark>>(kv(ctx).getString("marks", null).orEmpty()) }.getOrDefault(emptyMap())
 
     private suspend fun say(ctx: Context, open: List<Folder>, looked: Set<Long>) {
-        if (Reminders.canShow(ctx)) for (f in open) care(ctx).notice(f.id, f.id in looked, f.id.toInt() in out(ctx))?.let { show(ctx, it) }
+        if (!Reminders.canShow(ctx)) return
+        val active = out(ctx)
+        val gathered = app.caboose.actions.MorningAlarm.gatherForFolders(ctx, open, looked, active)
+        for (f in open) if (f.id !in gathered) care(ctx).notice(f.id, f.id in looked, f.id.toInt() in active)?.let { show(ctx, it) }
     }
 
     /** The alarm rang. The mailbox is asked before anything is said, so the work goes to a job, which Android gives the network. */

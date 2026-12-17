@@ -275,7 +275,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 suspend fun asked(summary: String, tool: String, yes: String = Approvals.YES, picks: app.caboose.calendar.DayPicks? = null): Boolean {
                     step = step.copy(status = "waiting"); steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
                     val gate = AgentEvent.Gate(step, summary, CompletableDeferred(), tool, yes, picks)
-                    val ok = Gates.ask(gate) { emit(gate); ScreenLane.question(conversationId, true) }; answer = gate.answer
+                    val ok = Gates.ask(gate, chatId = conversationId, chatTitle = conv?.title.orEmpty(), isRun = action == Action.Scheduled, temporary = temporary) { emit(gate); ScreenLane.question(conversationId, true) }; answer = gate.answer
                     ScreenLane.question(conversationId, false)
                     // The time a person takes to answer is not the time the step took.
                     t0 = System.currentTimeMillis()
@@ -566,8 +566,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         else if (registry.perm(def) == "ask" || doubt) {
             val d = CompletableDeferred<Boolean>()
             val picks = if (doubt) CalendarAdd.picks(ctx, args) else null
-            emit(if (picks != null) AgentEvent.Gate(step.copy(status = "waiting"), picks.state.value.summary, d, "", picks = picks) else AgentEvent.Gate(step.copy(status = "waiting"), summarize(def.label, args), d, def.name))
-            if (!d.await()) return no(step.copy(status = "denied", result = "You said no.", decision = "skipped"))
+            val gate = if (picks != null) AgentEvent.Gate(step.copy(status = "waiting"), picks.state.value.summary, d, "", picks = picks) else AgentEvent.Gate(step.copy(status = "waiting"), summarize(def.label, args), d, def.name)
+            val title = db.dao().conversation(chat)?.title.orEmpty()
+            if (!Gates.ask(gate, chatId = chat, chatTitle = title, isRun = false, temporary = temporary) { emit(gate) }) return no(step.copy(status = "denied", result = "You said no.", decision = "skipped"))
             if (picks != null) args = picks.settled() ?: return no(step.copy(status = "denied", result = Answer.CannotAsk.line, decision = "skipped"))
             decision = if (registry.perm(def) == "auto") "always" else "once"
         }
@@ -575,8 +576,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         val download = PyOffer.needed(def.name, args, chat, attended = true) { Builtins.python(ctx).installed() }
         if (download) {
             val d = CompletableDeferred<Boolean>()
-            emit(AgentEvent.Gate(step.copy(status = "waiting"), PyOffer.ASK, d, "", PyOffer.YES))
-            if (!d.await()) { PyOffer.refused(chat, Answer.No); return no(step.copy(status = "denied", result = "You said no.", decision = "skipped")) }
+            val gate = AgentEvent.Gate(step.copy(status = "waiting"), PyOffer.ASK, d, "", PyOffer.YES)
+            val title = db.dao().conversation(chat)?.title.orEmpty()
+            if (!Gates.ask(gate, chatId = chat, chatTitle = title, isRun = false, temporary = temporary) { emit(gate) }) { PyOffer.refused(chat, Answer.No); return no(step.copy(status = "denied", result = "You said no.", decision = "skipped")) }
             emit(AgentEvent.Working(PyOffer.NOTE))
         }
         val t0 = System.currentTimeMillis()

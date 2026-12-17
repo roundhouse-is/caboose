@@ -49,7 +49,7 @@ private fun names(tabs: List<Dest>, slot: Float): Names {
 }
 
 @Composable
-fun NavBar(current: String, live: Boolean = true, onGo: (Dest) -> Unit) = CappedFont {
+fun NavBar(current: String, live: Boolean = true, timetableCount: Int = 0, timetableOverdue: Int = 0, onGo: (Dest) -> Unit) = CappedFont {
     val tabs = remember(live) { Dest.entries.filter { live || it != Dest.Live } }; val big = bigText()
     BoxWithConstraints(Modifier.fillMaxWidth().background(C.bg)) {
         val names = names(tabs, maxWidth.value / tabs.size)
@@ -64,7 +64,9 @@ fun NavBar(current: String, live: Boolean = true, onGo: (Dest) -> Unit) = Capped
             Row(Modifier.fillMaxWidth().navigationBarsPadding().height(if (big) 66.dp else 60.dp)) {
                 tabs.forEach { d ->
                     val on = d.route == current
-                    val tab = Modifier.weight(1f).fillMaxHeight().semantics { role = Role.Tab; selected = on; contentDescription = d.label }.clickable { onGo(d) }
+                    val badge = if (d == Dest.Timetable) timetableCount else 0
+                    val spoken = if (badge > 0) "${d.label}, $badge to do" + (if (timetableOverdue > 0) ", $timetableOverdue overdue" else "") else d.label
+                    val tab = Modifier.weight(1f).fillMaxHeight().semantics { role = Role.Tab; selected = on; contentDescription = spoken }.clickable { onGo(d) }
                     if (d == Dest.Live) Box(tab) {
                         Arch(Modifier.align(Alignment.TopCenter).offset(y = (-12).dp).requiredSize(48.dp, 54.dp).border(4.dp, C.bg, ArchShape), color = C.accent) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -74,12 +76,30 @@ fun NavBar(current: String, live: Boolean = true, onGo: (Dest) -> Unit) = Capped
                         Name(d, C.accentText, Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp))
                     } else Box(tab) {
                         Box(Modifier.align(Alignment.TopCenter).width(36.dp).height(4.dp).background(if (on) C.accent else Color.Transparent))
-                        Image(rememberVectorPainter(d.icon), null, colorFilter = ColorFilter.tint(if (on) C.text else C.text3),
-                            modifier = Modifier.align(if (names.only && !on) Alignment.Center else Alignment.TopCenter).padding(top = if (names.only && !on) 0.dp else 9.dp).size(if (big) 30.dp else 24.dp))
+                        Box(Modifier.align(if (names.only && !on) Alignment.Center else Alignment.TopCenter).padding(top = if (names.only && !on) 0.dp else 9.dp)) {
+                            Image(rememberVectorPainter(d.icon), null, colorFilter = ColorFilter.tint(if (on) C.text else C.text3),
+                                modifier = Modifier.size(if (big) 30.dp else 24.dp))
+                            if (badge > 0) TabBadge(badge, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-4).dp))
+                        }
                         Name(d, if (on) C.text else C.text3, Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp))
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun TabBadge(count: Int, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .heightIn(min = 18.dp)
+            .widthIn(min = 18.dp)
+            .background(C.accentFill, PillShape)
+            .padding(horizontal = 5.dp)
+            .clearAndSetSemantics {},
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(if (count > 99) "99+" else "$count", style = T.label.copy(fontSize = 11.sp, letterSpacing = 0.sp, lineHeight = 13.sp), color = C.onAccent, softWrap = false, maxLines = 1)
     }
 }

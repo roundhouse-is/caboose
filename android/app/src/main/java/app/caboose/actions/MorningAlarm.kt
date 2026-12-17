@@ -1,0 +1,67 @@
+package app.caboose.actions
+
+import android.content.Context
+import androidx.core.app.NotificationCompat
+import app.caboose.R
+import app.caboose.data.AppDb
+import app.caboose.folders.Folder
+import app.caboose.folders.FolderCare
+import app.caboose.folders.FolderDesk
+import app.caboose.folders.Nudge
+import app.caboose.remind.Reminders
+import app.caboose.surfaces.Links
+import app.caboose.surfaces.NoticeText
+import app.caboose.surfaces.Pile
+import app.caboose.surfaces.Shade
+import app.caboose.work.Notif
+import java.time.ZonedDateTime
+
+/** Gathers the day's morning reminders into one notification ("3 things for you"), keeping timed reminders separate. */
+object MorningAlarm {
+    private const val TAG = "morning"
+    private const val ID = 8401
+    private fun pile() = Pile.alone(TAG)
+
+    fun buildNotification(ctx: Context, g: MorningGathered): NotificationCompat.Builder {
+        fun base() = NotificationCompat.Builder(ctx, Notif.CH_REMIND)
+            .setSmallIcon(R.drawable.ic_stat_caboose)
+            .setContentTitle(g.title)
+        return base()
+            .setContentText(NoticeText.line(g.body))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(NoticeText.styled(g.body)))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setNumber(g.count)
+            .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(base().setContentTitle(g.lockedTitle).setContentText(g.lockedBody).build())
+            .setContentIntent(Links.timetable(ctx, ID))
+    }
+
+    /** Posts one gathered morning notice if 2+ morning items are due today, returning folder IDs whose morning nudges were gathered. */
+    suspend fun gatherForFolders(ctx: Context, open: List<Folder>, looked: Set<Long>, outIds: List<Int>): Set<Long> {
+        if (!Reminders.canShow(ctx)) return emptySet()
+        val now = ZonedDateTime.now()
+        val db = AppDb.get(ctx)
+        val candidates = ActionsStore.morningCandidates(ctx, db, now)
+        val plan = MorningNotice.plan(candidates, now.toLocalDate())
+        val g = plan.gathered ?: return emptySet()
+        val care = FolderCare(FolderDesk.work(ctx))
+        val gatheredFolders = HashSet<Long>()
+        val inMorning = g.items.map { it.id }.toSet()
+        for (f in open) {
+            if (f.id.toInt() in outIds) continue
+            if (inMorning.none { it.startsWith("folder:${f.id}:") }) continue
+            val notice = care.notice(f.id, f.id in looked, out = false) ?: continue
+            if (notice.lead.kind == Nudge.Kind.Turn || notice.lead.kind == Nudge.Kind.Silence) {
+                gatheredFolders += f.id
+            }
+        }
+        Shade.post(ctx, pile(), ID, buildNotification(ctx, g), tag = TAG)
+        return gatheredFolders
+    }
+
+    fun clear(ctx: Context) {
+        Shade.cancel(ctx, pile(), ID, TAG)
+    }
+}

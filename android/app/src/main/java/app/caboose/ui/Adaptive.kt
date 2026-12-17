@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
@@ -186,14 +187,16 @@ internal fun CappedFont(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun NavRail(current: String, live: Boolean, onGo: (Dest) -> Unit) {
+fun NavRail(current: String, live: Boolean, timetableCount: Int = 0, timetableOverdue: Int = 0, onGo: (Dest) -> Unit) {
     CappedFont {
         Row(Modifier.fillMaxHeight().background(C.bg).pane("Navigation")) {
             Column(Modifier.width(Adaptive.RAIL_DP.dp).fillMaxHeight().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Dest.entries.filter { live || it != Dest.Live }.forEach { d ->
                     val on = d.route == current
-                    Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).semantics { role = Role.Tab; selected = on }.clickable { onGo(d) }.padding(vertical = 6.dp),
+                    val badge = if (d == Dest.Timetable) timetableCount else 0
+                    val spoken = if (badge > 0) "${d.label}, $badge to do" + (if (timetableOverdue > 0) ", $timetableOverdue overdue" else "") else d.label
+                    Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).semantics { role = Role.Tab; selected = on; contentDescription = spoken }.clickable { onGo(d) }.padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         if (d == Dest.Live) {
                             Arch(Modifier.size(40.dp, 46.dp), color = C.accent) {
@@ -203,7 +206,10 @@ fun NavRail(current: String, live: Boolean, onGo: (Dest) -> Unit) {
                             }
                         } else {
                             Box(Modifier.width(32.dp).height(4.dp).background(if (on) C.accent else androidx.compose.ui.graphics.Color.Transparent))
-                            Image(rememberVectorPainter(d.icon), null, colorFilter = ColorFilter.tint(if (on) C.text else C.text3), modifier = Modifier.size(24.dp).padding(top = 2.dp))
+                            Box(Modifier.padding(top = 2.dp)) {
+                                Image(rememberVectorPainter(d.icon), null, colorFilter = ColorFilter.tint(if (on) C.text else C.text3), modifier = Modifier.size(24.dp))
+                                if (badge > 0) TabBadge(badge, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-4).dp))
+                            }
                         }
                         FitLabel(if (bigText()) d.label else d.label.uppercase(), T.label.copy(letterSpacing = 0.sp), if (d == Dest.Live) C.accentText else if (on) C.text else C.text3)
                     }

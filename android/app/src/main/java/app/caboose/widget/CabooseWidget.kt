@@ -9,6 +9,7 @@ import android.content.Intent
 import android.view.View
 import android.widget.RemoteViews
 import app.caboose.R
+import app.caboose.actions.ActionsStore
 import app.caboose.data.AppDb
 import app.caboose.data.Prefs
 import app.caboose.surfaces.Handoff
@@ -59,11 +60,15 @@ object WidgetSync {
         scope.launch { render(ctx.applicationContext) }
     }
 
-    /** Re-draws when an automation or the setup state changes. Started once from the Application. */
+    /** Re-draws when an automation, Your turn count, or the setup state changes. Started once from the Application. */
     fun watch(ctx: Context) {
         val app = ctx.applicationContext
         scope.launch {
-            combine(AppDb.get(app).dao().automations(), Prefs.get(app).flow.map { it.onboarded }.distinctUntilChanged()) { a, o -> a to o }
+            combine(
+                AppDb.get(app).dao().automations(),
+                ActionsStore.flow(app).map { it.count to it.overdueCount }.distinctUntilChanged(),
+                Prefs.get(app).flow.map { it.onboarded }.distinctUntilChanged(),
+            ) { a, t, o -> Triple(a, t, o) }
                 .collect { runCatching { render(app) } }
         }
     }
@@ -81,13 +86,14 @@ object WidgetSync {
         val ids = only ?: ids(ctx)
         if (ids.isEmpty()) return
         val list = AppDb.get(ctx).dao().automationsOnce()
+        val (turnCount, turnOverdue) = ActionsStore.count(ctx)
         val signedIn = Prefs.get(ctx).value.onboarded
         val live = live(ctx)
         val fontScale = ctx.resources.configuration.fontScale
         ids.forEach { id ->
             val o = mgr.getAppWidgetOptions(id)
             val locked = o.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY, -1) == AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD
-            val model = WidgetLogic.build(signedIn, live, locked, list, ZonedDateTime.now())
+            val model = WidgetLogic.build(signedIn, live, locked, list, ZonedDateTime.now(), turnCount, turnOverdue)
             // Android gives two heights: the lower is for landscape, the higher for portrait.
             fun at(key: String) = views(ctx, model, WidgetLogic.fit(o.getInt(key, 0).takeIf { it > 0 } ?: 130, fontScale))
             mgr.updateAppWidget(id, RemoteViews(at(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT), at(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)))
@@ -102,6 +108,10 @@ object WidgetSync {
         // The corners are round, so the sides keep some room also where there is none above and below.
         setViewPadding(R.id.w_root, px(maxOf(fit.padding, 8)), px(fit.padding), px(maxOf(fit.padding, 8)), px(fit.padding))
         setViewVisibility(R.id.w_line, vis(fit.showTop))
+        val showTurn = fit.showTop && m.kind != WidgetKind.SIGNED_OUT && m.turnLine.isNotEmpty()
+        setViewVisibility(R.id.w_turn, vis(showTurn))
+        setViewVisibility(R.id.w_turn_lamp, vis(m.turnOverdue))
+        setTextViewText(R.id.w_turn_text, m.turnLine)
         setViewVisibility(R.id.w_top, vis(top))
         setViewVisibility(R.id.w_signed_out, vis(fit.showTop && m.kind == WidgetKind.SIGNED_OUT))
         setTextViewText(R.id.w_label, m.label)
@@ -113,6 +123,7 @@ object WidgetSync {
         setViewVisibility(R.id.w_ask, vis(m.showEntry))
         setViewVisibility(R.id.w_voice, vis(m.showVoice))
         setViewVisibility(R.id.w_open, vis(m.showOpen))
+        setOnClickPendingIntent(R.id.w_turn, Links.pending(ctx, 5, TIMETABLE))
         setOnClickPendingIntent(R.id.w_top, Links.pending(ctx, 1, if (m.kind == WidgetKind.SIGNED_OUT) null else TIMETABLE))
         setOnClickPendingIntent(R.id.w_signed_out, Links.pending(ctx, 2, null))
         setOnClickPendingIntent(R.id.w_open, Links.pending(ctx, 2, null))

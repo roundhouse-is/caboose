@@ -28,6 +28,12 @@ interface RunDao {
     @Query("SELECT r.id, r.automationId, r.at, r.status, r.text, (SELECT c.id FROM conversations c WHERE c.id = r.conversationId) AS conversationId FROM automation_runs r WHERE r.automationId = :automation ORDER BY r.at DESC, r.id DESC")
     fun of(automation: Long): Flow<List<AutomationRun>>
     @Query("SELECT * FROM automation_runs ORDER BY id") suspend fun allOnce(): List<AutomationRun>
+    @Query("SELECT * FROM automation_runs WHERE id IN (SELECT MAX(id) FROM automation_runs GROUP BY automationId)")
+    fun latestPerAutomation(): Flow<List<AutomationRun>>
+    @Query("SELECT * FROM automation_runs WHERE id IN (SELECT MAX(id) FROM automation_runs GROUP BY automationId)")
+    suspend fun latestPerAutomationOnce(): List<AutomationRun>
+    @Query("UPDATE automation_runs SET status = :status WHERE id = :id") suspend fun setStatus(id: Long, status: String)
+    @Query("UPDATE automations SET lastStatus = :status WHERE id = :id") suspend fun setAutomationStatus(id: Long, status: String)
     @Insert suspend fun insert(r: AutomationRun): Long
     @Insert suspend fun insertAll(r: List<AutomationRun>)
     @Query("SELECT COUNT(*) FROM automations WHERE id = :id") suspend fun scheduled(id: Long): Int

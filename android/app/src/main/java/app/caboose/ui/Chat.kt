@@ -152,15 +152,19 @@ fun FileImage(path: String, modifier: Modifier = Modifier, maxPx: Int = 1024, de
 
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -> Unit = {}) {
+fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -> Unit = {}, stealFocus: Boolean = true) {
     // The choice must be in view whatever the window: the thread itself only scrolls to the top of its last item.
     val buttons = remember { BringIntoViewRequester() }
-    InViewOnceTheKeyboardLeaves(buttons, rememberWin())
+    if (stealFocus) InViewOnceTheKeyboardLeaves(buttons, rememberWin())
     val always = GateRule.canAlways(g.step.risk) && g.tool.isNotBlank()
     val picked = g.picks?.state?.collectAsState()?.value
     val ready = picked == null || picked.open == 0
-    Column(Modifier.fillMaxWidth().clip(CardShape).border(2.dp, C.amber, CardShape).asksNow()
-        .semantics { liveRegion = LiveRegionMode.Assertive; contentDescription = "Permission request. ${picked?.summary ?: g.summary}" + if (picked != null && !ready) " ${DayPicks.asks(picked.open)}" else "" }) {
+    Column(Modifier.fillMaxWidth().clip(CardShape).border(2.dp, C.amber, CardShape)
+        .then(if (stealFocus) Modifier.asksNow() else Modifier)
+        .semantics {
+            if (stealFocus) liveRegion = LiveRegionMode.Assertive
+            contentDescription = "Permission request. ${picked?.summary ?: g.summary}" + if (picked != null && !ready) " ${DayPicks.asks(picked.open)}" else ""
+        }) {
         Row(Modifier.fillMaxWidth().background(C.amberBg).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Lamp(C.amber, pulse = true)
             Stencil(if (g.step.risk == "phone") "Phone action · needs your OK" else "Needs your OK", color = C.text)
@@ -172,7 +176,7 @@ fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -
             if (g.step.name == CalendarAdd.LABEL) EventLines(g.summary, g.picks)
             else g.summary.substringAfter('\n', "").lines().filter { it.isNotBlank() }.forEach { Text(it, style = T.small, color = C.text, modifier = Modifier.padding(top = 4.dp)) }
         }
-        ApprovalButtons(Modifier.bringIntoViewRequester(buttons), "Always for this tool".takeIf { always }, g.yes, ready, onDeny, onAlways, onAllow)
+        ApprovalButtons(if (stealFocus) Modifier.bringIntoViewRequester(buttons) else Modifier, "Always for this tool".takeIf { always }, g.yes, ready, onDeny, onAlways, onAllow)
     }
 }
 

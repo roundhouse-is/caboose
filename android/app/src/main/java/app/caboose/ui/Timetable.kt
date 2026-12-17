@@ -42,6 +42,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.actions.ActionBoard
+import app.caboose.actions.ActionKind
+import app.caboose.actions.ActionRow
+import app.caboose.actions.ActionTarget
+import app.caboose.actions.ActionsStore
+import app.caboose.agent.Gates
 import app.caboose.agent.RunDraft
 import app.caboose.data.PersonLanguage
 import app.caboose.agent.shorten
@@ -49,7 +55,9 @@ import app.caboose.agent.ToolNames
 import app.caboose.calendar.CalendarAccess
 import app.caboose.calendar.CalendarRead
 import app.caboose.data.*
+import app.caboose.folders.FolderSpot
 import app.caboose.net.*
+import app.caboose.remind.Reminders
 import app.caboose.work.Scheduler
 import app.caboose.surfaces.Plan
 import app.caboose.surfaces.Repeat
@@ -85,12 +93,27 @@ private fun RunStatus(status: String, lamp: Color, modifier: Modifier = Modifier
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TimetableScreen(app: AppVm, win: Win, onSettings: () -> Unit, onOpenChat: (String) -> Unit) {
+fun TimetableScreen(
+    app: AppVm,
+    win: Win,
+    onSettings: () -> Unit,
+    onOpenChat: (String) -> Unit,
+    onOpenAt: (String, Long) -> Unit = { id, _ -> onOpenChat(id) },
+    onOpenFolder: (Long, String) -> Unit = { _, _ -> },
+    onOpenMail: (String) -> Unit = {},
+    onGoOnRun: (Long, String?) -> Unit = { _, chat -> if (chat != null) onOpenChat(chat) },
+) {
     val ctx = LocalContext.current
     val dao = remember { AppDb.get(ctx).dao() }
     val scope = rememberCoroutineScope()
+    val view = LocalView.current
     val list by dao.automations().collectAsStateWithLifecycle(emptyList())
     val reminders by remember { AppDb.get(ctx).reminders().all() }.collectAsStateWithLifecycle(emptyList())
+    val board by remember { ActionsStore.flow(ctx) }.collectAsStateWithLifecycle(ActionBoard(emptyList(), 0, 0))
+    val openGates by Gates.openFlow.collectAsStateWithLifecycle()
+    val snack = remember { SnackbarHostState() }
+    val struck = remember { mutableStateMapOf<String, StruckAction>() }
+    val undoJobs = remember { mutableMapOf<String, kotlinx.coroutines.Job>() }
     val auto by app.settings.collectAsStateWithLifecycle()
     var sheet by rememberSaveable { mutableStateOf(false) }
     // Ids and not rows, so a rotation keeps the choice and a paused run shows as paused.
@@ -127,13 +150,105 @@ fun TimetableScreen(app: AppVm, win: Win, onSettings: () -> Unit, onOpenChat: (S
     val over = win.bigFont && !win.split
     val timeW = if (over) 0.dp else 62.dp * win.fontScale.coerceAtLeast(1f)
 
+    fun markDone(row: ActionRow) {
+        scope.launch {
+            val undo = ActionsStore.done(ctx, row) ?: return@launch
+            struck[row.id] = StruckAction(row, undo)
+            view.announceForAccessibility("${row.title}, done. Undo is in the bar")
+            undoJobs[row.id]?.cancel()
+            undoJobs[row.id] = scope.launch {
+                val took = try { snack.offerUndo(ctx, "${row.title} marked done.") } finally { struck.remove(row.id) }
+                if (took) undo()
+            }
+        }
+    }
+
+    fun undoRow(row: ActionRow) {
+        val s = struck.remove(row.id) ?: return
+        undoJobs.remove(row.id)?.cancel()
+        snack.currentSnackbarData?.dismiss()
+        scope.launch { s.undo() }
+    }
+
+    fun markLater(row: ActionRow) {
+        scope.launch {
+            val undo = ActionsStore.later(ctx, row) ?: return@launch
+            view.announceForAccessibility("${row.title}, moved to tomorrow")
+            if (snack.offerUndo(ctx, "${row.title} moved to tomorrow.")) undo()
+        }
+    }
+
+    fun openSource(row: ActionRow) {
+        when (val t = row.input.target) {
+            is ActionTarget.ChatGate -> if (t.chatId != null) onOpenChat(t.chatId)
+            is ActionTarget.RunStop -> {
+                scope.launch { ActionsStore.clearRunOpen(AppDb.get(ctx), t.automationId) }
+                onGoOnRun(t.automationId, t.chatId)
+            }
+            is ActionTarget.FolderStep -> onOpenFolder(t.folderId, FolderSpot.NEXT)
+            is ActionTarget.FolderDecide -> onOpenFolder(t.folderId, FolderSpot.entry(t.entryId))
+            is ActionTarget.FolderSilence -> onOpenFolder(t.folderId, FolderSpot.READ)
+            is ActionTarget.LetterStep -> {
+                scope.launch {
+                    val m = AppDb.get(ctx).dao().message(t.messageId)
+                    val chat = m?.conversationId
+                    if (chat != null && AppDb.get(ctx).dao().conversation(chat) != null) onOpenAt(chat, t.messageId)
+                    else if (t.folderId > 0L) onOpenFolder(t.folderId, "")
+                }
+            }
+            is ActionTarget.BillPay -> {
+                scope.launch {
+                    val m = AppDb.get(ctx).dao().message(t.messageId)
+                    if (m != null) onOpenAt(m.conversationId, t.messageId)
+                }
+            }
+            is ActionTarget.Plain -> {}
+            is ActionTarget.Mail -> onOpenMail(t.accountId)
+            ActionTarget.None -> {}
+        }
+    }
+
+    val futureReminders = reminders.filter { Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDate() > LocalDate.now() }
+
+    Box(Modifier.fillMaxSize()) {
     ListDetail(win, win.split && shown != null, "Timetable", "Run", detail = { shown?.let { a -> key(a.id) { RunPane(a, runs, onOpenChat, { Scheduler.runNow(ctx, a) }, { editingId = a.id }, { pause(a) }, { delete(a) }) } } }) {
     Column(Modifier.fillMaxSize().background(C.bg)) {
         ScreenBar("Timetable") { IconBtn(Ic.Plus, "New run") { ensureNotif(); sheet = true }; IconBtn(Ic.Gear, "Settings", onClick = onSettings) }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (list.isEmpty() && reminders.isEmpty()) {
+            YourTurnSection(
+                board = board,
+                gates = openGates,
+                struck = struck,
+                win = win,
+                onPrimary = { row ->
+                    when (row.kind) {
+                        ActionKind.FOLDER_STEP, ActionKind.LETTER_STEP, ActionKind.REMINDER -> markDone(row)
+                        ActionKind.BILL, ActionKind.FOLDER_DECIDE, ActionKind.MAIL_REMINDER, ActionKind.FOLDER_SILENCE, ActionKind.RUN -> openSource(row)
+                        ActionKind.APPROVAL -> {}
+                    }
+                },
+                onUndo = ::undoRow,
+                onMenu = { row, choice ->
+                    when (choice) {
+                        "Done" -> markDone(row)
+                        "Later" -> markLater(row)
+                        "Open the run" -> detailId = (row.input.target as? ActionTarget.RunStop)?.automationId
+                        else -> openSource(row)
+                    }
+                },
+                onOpen = ::openSource,
+                onGate = { gateId, allow, always, picksOpen, chatId ->
+                    if (picksOpen && chatId != null) onOpenChat(chatId)
+                    else if (!Gates.resolve(gateId, allow, always, app.prefs)) {
+                        scope.launch { snack.showSnackbar("Already answered") }
+                    }
+                },
+            )
+            if (list.isEmpty() && futureReminders.isEmpty()) {
                 Empty("Nothing scheduled", "Describe a run in plain words, like “every weekday at 07:30 brief me on my day”. Caboose drafts it and shows it here first. For a plain reminder, ask in a chat.")
-            } else if (list.isNotEmpty()) Column(Modifier.fillMaxWidth().clip(CardShape).background(BoardBg).border(2.dp, if (C.dark) DarkC.line else Color(0xFF141412), CardShape).padding(2.dp)) {
+            } else if (list.isNotEmpty()) {
+                Section("Runs")
+                Column(Modifier.fillMaxWidth().clip(CardShape).background(BoardBg).border(2.dp, if (C.dark) DarkC.line else Color(0xFF141412), CardShape).padding(2.dp)) {
                 // A row below says these three by itself.
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp).clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (!over) Text("TIME", style = T.mono.copy(fontSize = 12.sp, letterSpacing = 1.4.sp), color = DarkC.text3, modifier = Modifier.width(timeW))
@@ -169,7 +284,8 @@ fun TimetableScreen(app: AppVm, win: Win, onSettings: () -> Unit, onOpenChat: (S
                     Box(Modifier.fillMaxWidth().height(1.dp).background(BoardLine))
                 }
             }
-            ReminderList(reminders)
+            }
+            ReminderList(futureReminders, anyReminders = reminders.isNotEmpty())
             PrimaryButton("Describe a new run", Modifier.fillMaxWidth()) { ensureNotif(); sheet = true }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
                 Lamp(if (exact) C.green else C.amber)
@@ -187,6 +303,8 @@ fun TimetableScreen(app: AppVm, win: Win, onSettings: () -> Unit, onOpenChat: (S
             }
         }
     }
+    }
+    PassingMessage(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
     }
     if (sheet) RunSheet(app, null, onClose = { sheet = false }) { a, t -> scope.launch { val id = dao.insert(a); RunTools.get(ctx).set(id, a.prompt, t); Scheduler.schedule(ctx, a.copy(id = id)) }; sheet = false; ensureCalendar(t) }
     list.firstOrNull { it.id == editingId }?.let { e ->

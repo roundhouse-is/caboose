@@ -145,6 +145,7 @@ interface ChatDao {
     @Query("UPDATE messages SET tiles = :tiles WHERE id = :id") suspend fun setTiles(id: Long, tiles: String)
     @Query("SELECT DISTINCT conversationId FROM messages WHERE kind = :kind") suspend fun chatsWith(kind: String): List<String>
     @Query("SELECT * FROM messages WHERE kind = :kind ORDER BY id") suspend fun ofKind(kind: String): List<Message>
+    @Query("SELECT * FROM messages WHERE kind = :kind ORDER BY id") fun ofKindFlow(kind: String): Flow<List<Message>>
     @Query("DELETE FROM messages WHERE id = :id") suspend fun deleteMessage(id: Long)
 
     @Query("SELECT m.conversationId AS id, MAX(m.id) AS lastId, MAX(m.createdAt) AS lastAt FROM messages m JOIN conversations c ON c.id = m.conversationId GROUP BY m.conversationId")
