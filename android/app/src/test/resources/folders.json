@@ -2804,5 +2804,241 @@
     }
    ]
   }
- ]
+ ],
+ "edit": {
+  "folder": {
+   "name": "Lisbon trip",
+   "zone": "Europe/Lisbon",
+   "today": "2027-03-18"
+  },
+  "mails": [
+   {
+    "id": "summit",
+    "date": "2026-12-02T10:00:00Z",
+    "from": "tickets@events.example",
+    "name": "Harbour Summit",
+    "subject": "Your ticket: Harbour Summit",
+    "messageId": "<summit1@events.example>",
+    "auth": "pass",
+    "text": "Harbour Summit starts Thursday 18 March 2027 at 09:00 and runs until 17:30.\nVenue: Pavilion of the River, Rua das Gaivotas 12, Lisbon.",
+    "entries": [
+     {
+      "kind": "plan",
+      "type": "other",
+      "words": "Harbour Summit",
+      "start": "2027-03-18T09:00",
+      "until": "2027-03-18T17:30",
+      "at": "Harbour Summit",
+      "address": "Pavilion of the River, Rua das Gaivotas 12, Lisbon",
+      "quote": "Harbour Summit starts Thursday 18 March 2027 at 09:00 and runs until 17:30."
+     }
+    ]
+   },
+   {
+    "id": "waiting",
+    "date": "2027-03-10T09:00:00Z",
+    "from": "desk@ferry.example",
+    "name": "Tagus Ferry",
+    "subject": "Your river crossing",
+    "messageId": "<ferry1@ferry.example>",
+    "auth": "pass",
+    "text": "Your crossing departs Friday 19 March 2027 at 11:00 from Cais do Sodre.",
+    "entries": [
+     {
+      "kind": "plan",
+      "type": "boat",
+      "words": "River crossing",
+      "start": "2027-03-19T11:00",
+      "from": "Cais do Sodre",
+      "quote": "Your crossing departs Friday 19 March 2027 at 11:00 from Cais do Sodre."
+     }
+    ]
+   },
+   {
+    "id": "failed-bank",
+    "date": "2027-03-15T14:00:00Z",
+    "from": "billing@stays.example",
+    "name": "Hotel Miradouro",
+    "subject": "Deposit payment",
+    "messageId": "<deposit@stays.example>",
+    "auth": "fail",
+    "text": "Please pay the deposit to account PT50000201231234567890154.",
+    "entries": [
+     {
+      "kind": "number",
+      "label": "account",
+      "words": "Deposit account",
+      "value": "PT50000201231234567890154",
+      "quote": "Please pay the deposit to account PT50000201231234567890154."
+     }
+    ]
+   },
+   {
+    "id": "ride-mail",
+    "date": "2027-03-18T21:15:00Z",
+    "from": "receipts@rides.example",
+    "name": "Rides",
+    "subject": "Your Thursday evening trip",
+    "messageId": "<ride1@rides.example>",
+    "auth": "pass",
+    "text": "Thank you for riding with Taxis Tejo on 18 March 2027.\nTotal paid: 23.40 EUR.",
+    "entries": [
+     {
+      "kind": "money",
+      "label": "paid",
+      "words": "Taxi",
+      "value": "23.40 EUR",
+      "merchant": "Taxis Tejo",
+      "day": "2027-03-18",
+      "quote": "Total paid: 23.40 EUR."
+     }
+    ]
+   },
+   {
+    "id": "early-receipt",
+    "date": "2027-03-11T10:00:00Z",
+    "from": "receipts@rides.example",
+    "name": "Rides",
+    "subject": "Your ride receipt from last week",
+    "messageId": "<early1@rides.example>",
+    "auth": "pass",
+    "text": "Ride on 11 March 2027.\nTotal paid: 11.20 EUR."
+   }
+  ],
+  "cases": [
+   {
+    "id": "sprind-summit",
+    "about": "Folder chat of a trip, owner sentence adds summit email without calendar_add",
+    "prompt": "Add the SPRIND winter summit email to this trip please Along with the event address",
+    "expectCalls": ["email_search", "folder"],
+    "forbidCalls": ["calendar_add"],
+    "expectAction": "add",
+    "expectReceiptContains": ["Your ticket: Harbour Summit", "Pavilion of the River, Rua das Gaivotas 12, Lisbon"]
+   },
+   {
+    "id": "two-open-trips",
+    "about": "No folder named and two open trips asks which trip and adds nothing",
+    "prompt": "Add the SPRIND winter summit email to the trip please",
+    "expectCalls": ["folder"],
+    "expectAction": "ask"
+   },
+   {
+    "id": "trip-and-calendar",
+    "about": "Naming both trip and calendar calls both folder add and calendar_add",
+    "prompt": "Add the summit to the trip and to my calendar",
+    "expectCalls": ["folder", "calendar_add"],
+    "calendarAsksWithoutAuto": true
+   },
+   {
+    "id": "receipt-add-to-calendar",
+    "about": "Add to calendar on folder receipt opens calendar card with this event",
+    "expectTitle": "Harbour Summit",
+    "expectStart": "2027-03-18T09:00",
+    "expectZone": "Europe/Lisbon"
+   },
+   {
+    "id": "missing-mail-id",
+    "about": "add with a mail id not in the mailbox changes nothing and says so",
+    "mailId": "1-i999",
+    "expectMessageContains": "not in the mailbox"
+   },
+   {
+    "id": "already-in-and-waiting",
+    "about": "add with an already-in mail creates no second copy; waiting mail moves in",
+    "alreadyMailId": "summit",
+    "waitingMailId": "waiting"
+   },
+   {
+    "id": "failed-sender-by-person",
+    "about": "add with failed sender check goes in by person; bank account marked New. Check it",
+    "mailId": "failed-bank",
+    "expectDoubt": "new"
+   },
+   {
+    "id": "change-dinner-time",
+    "about": "Dinner with Ana moved to 21:00 updates entry and later mail 20:00 asks",
+    "initialValue": "2027-03-19T20:00",
+    "userMessage": "Dinner with Ana moved to 21:00",
+    "expectValue": "2027-03-19T21:00",
+    "laterValue": "2027-03-19T20:00",
+    "expectLaterDoubt": "asks"
+   },
+   {
+    "id": "change-only-from-user-message",
+    "about": "change whose words are not in user messages reads newest user message; no new value asks",
+    "userMessage": "Dinner with Ana is fine",
+    "toolWords": "Dinner with Ana moved to 22:00",
+    "expectChanged": false
+   },
+   {
+    "id": "remove-and-undo",
+    "about": "remove takes entry out and Undo brings it back as it was",
+    "prompt": "Take the museum visit out",
+    "entryWords": "Tile museum"
+   },
+   {
+    "id": "undo-after-add",
+    "about": "undo after add removes mail and its entries so mail counts as never added",
+    "mailId": "summit"
+   },
+   {
+    "id": "note-event-with-place",
+    "about": "Stated event with place creates plan on Friday with address, Map and You said this",
+    "userMessage": "Dinner at Casa Lumi, Rua do Norte 40, Friday at 20:00",
+    "expectDay": "2027-03-19",
+    "expectStart": "2027-03-19T20:00",
+    "expectAddress": "Rua do Norte 40",
+    "expectSource": "said"
+   },
+   {
+    "id": "prefix-stable-across-add",
+    "about": "Two turns with folder add between keep prompt prefix byte-for-byte equal"
+   },
+   {
+    "id": "temp-chat-and-closed-folder",
+    "about": "Temporary chat and closed folder add nothing and explain why"
+   },
+   {
+    "id": "photo-readings-agree",
+    "about": "Taxi photo where server and phone both read 23.40 EUR counts",
+    "serverValue": "23.40 EUR",
+    "ocrText": "TAXIS TEJO\n18 Mar 2027 08:32\nTotal: 23.40 EUR\nCard ending 4417",
+    "expectDoubt": ""
+   },
+   {
+    "id": "photo-readings-differ",
+    "about": "Taxi photo where server reads 36.00 EUR and phone reads 38.00 EUR is marked Compare",
+    "serverValue": "36.00 EUR",
+    "ocrText": "CASA LUMI\n19 Mar 2027\nTotal 38.00 EUR",
+    "expectDoubt": "compare",
+    "expectOther": "38.00 EUR"
+   },
+   {
+    "id": "dedup-mail-and-photo",
+    "about": "Ride receipt mail and photo with same day, merchant and amount show once with two sources",
+    "day": "2027-03-18",
+    "merchant": "Taxis Tejo",
+    "amount": "23.40",
+    "currency": "EUR"
+   },
+   {
+    "id": "out-of-window-receipt",
+    "about": "Receipt mail a week before the trip is not offered",
+    "tripStart": "2027-03-18",
+    "tripEnd": "2027-03-21",
+    "mailId": "early-receipt"
+   },
+   {
+    "id": "multi-currency-totals-and-csv",
+    "about": "Expenses in EUR and GBP give two totals without conversion and one CSV row per expense",
+    "totals": {"EUR": "450.30", "GBP": "18.50"}
+   },
+   {
+    "id": "typed-untimed-event",
+    "about": "Typed event on the page with no time stands on its day without a time and not in Next",
+    "words": "Ferry to Belém",
+    "day": "2027-03-20"
+   }
+  ]
+ }
 }
