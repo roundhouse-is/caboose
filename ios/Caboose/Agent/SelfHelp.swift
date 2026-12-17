@@ -1,0 +1,201 @@
+import Foundation
+
+/// The state card and the report of one part of Caboose, shared by `app_status`, the card in the chat and the shared cases.
+nonisolated struct FixOpt: Codable, Equatable, Sendable {
+    var action: String, target: String, label: String, asks: Bool, evenInAuto: Bool
+    init(action: String, target: String = "", label: String, asks: Bool = false, evenInAuto: Bool = false) {
+        self.action = action; self.target = target; self.label = label; self.asks = asks; self.evenInAuto = evenInAuto
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        action = try c.decode(String.self, forKey: .action)
+        target = try c.decodeIfPresent(String.self, forKey: .target) ?? ""
+        label = try c.decodeIfPresent(String.self, forKey: .label) ?? action
+        asks = try c.decodeIfPresent(Bool.self, forKey: .asks) ?? false
+        evenInAuto = try c.decodeIfPresent(Bool.self, forKey: .evenInAuto) ?? false
+    }
+}
+
+nonisolated struct SelfHelpCard: Codable, Equatable, Sendable {
+    var tone: String, head: String, state: String, why: String, jobs: [[String]], buttons: [String]
+    init(tone: String, head: String, state: String = "", why: String = "", jobs: [[String]] = [], buttons: [String] = []) {
+        self.tone = tone; self.head = head; self.state = state; self.why = why; self.jobs = jobs; self.buttons = buttons
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        tone = try c.decodeIfPresent(String.self, forKey: .tone) ?? "green"
+        head = try c.decodeIfPresent(String.self, forKey: .head) ?? ""
+        state = try c.decodeIfPresent(String.self, forKey: .state) ?? ""
+        why = try c.decodeIfPresent(String.self, forKey: .why) ?? ""
+        jobs = try c.decodeIfPresent([[String]].self, forKey: .jobs) ?? []
+        buttons = try c.decodeIfPresent([String].self, forKey: .buttons) ?? []
+    }
+}
+
+nonisolated struct SelfHelpState: Codable, Equatable, Sendable {
+    var part: String, title: String, subject: String, status: String, tone: String
+    var why: String, rows: [String], lastFault: String, working: String, stateInReport: Bool
+    var fixes: [FixOpt], screen: String, screenTitle: String, extraScreen: String, cardState: String, setup: Bool, jobs: [[String]]
+
+    init(part: String, title: String, subject: String = "", status: String = "Working", tone: String = "green", why: String = "",
+         rows: [String] = [], lastFault: String = "", working: String = "", stateInReport: Bool = true, fixes: [FixOpt] = [],
+         screen: String, screenTitle: String, extraScreen: String = "", cardState: String = "", setup: Bool = false, jobs: [[String]] = []) {
+        self.part = part; self.title = title; self.subject = subject; self.status = status; self.tone = tone; self.why = why
+        self.rows = rows; self.lastFault = lastFault; self.working = working; self.stateInReport = stateInReport
+        self.fixes = fixes; self.screen = screen; self.screenTitle = screenTitle; self.extraScreen = extraScreen
+        self.cardState = cardState; self.setup = setup; self.jobs = jobs
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        part = try c.decode(String.self, forKey: .part)
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? part
+        subject = try c.decodeIfPresent(String.self, forKey: .subject) ?? ""
+        status = try c.decodeIfPresent(String.self, forKey: .status) ?? "Working"
+        tone = try c.decodeIfPresent(String.self, forKey: .tone) ?? "green"
+        why = try c.decodeIfPresent(String.self, forKey: .why) ?? ""
+        rows = try c.decodeIfPresent([String].self, forKey: .rows) ?? []
+        lastFault = try c.decodeIfPresent(String.self, forKey: .lastFault) ?? ""
+        working = try c.decodeIfPresent(String.self, forKey: .working) ?? ""
+        stateInReport = try c.decodeIfPresent(Bool.self, forKey: .stateInReport) ?? true
+        fixes = try c.decodeIfPresent([FixOpt].self, forKey: .fixes) ?? []
+        screen = try c.decodeIfPresent(String.self, forKey: .screen) ?? ""
+        screenTitle = try c.decodeIfPresent(String.self, forKey: .screenTitle) ?? title
+        extraScreen = try c.decodeIfPresent(String.self, forKey: .extraScreen) ?? ""
+        cardState = try c.decodeIfPresent(String.self, forKey: .cardState) ?? ""
+        setup = try c.decodeIfPresent(Bool.self, forKey: .setup) ?? false
+        jobs = try c.decodeIfPresent([[String]].self, forKey: .jobs) ?? []
+    }
+}
+
+nonisolated struct SelfHelpCase: Codable, Sendable {
+    var name: String, state: SelfHelpState, lines: [String], card: SelfHelpCard
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        state = try c.decode(SelfHelpState.self, forKey: .state)
+        lines = try c.decode([String].self, forKey: .lines)
+        card = try c.decode(SelfHelpCard.self, forKey: .card)
+    }
+}
+
+nonisolated struct ForbiddenCase: Codable, Sendable {
+    var action: String, target: String, value: String, candidates: [String]
+    init(action: String, target: String = "", value: String = "", candidates: [String] = []) {
+        self.action = action; self.target = target; self.value = value; self.candidates = candidates
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        action = try c.decode(String.self, forKey: .action)
+        target = try c.decodeIfPresent(String.self, forKey: .target) ?? ""
+        value = try c.decodeIfPresent(String.self, forKey: .value) ?? ""
+        candidates = try c.decodeIfPresent([String].self, forKey: .candidates) ?? []
+    }
+}
+
+nonisolated struct SelfHelpVectors: Codable, Sendable {
+    var cases: [SelfHelpCase], forbidden: [ForbiddenCase]
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        cases = try c.decodeIfPresent([SelfHelpCase].self, forKey: .cases) ?? []
+        forbidden = try c.decodeIfPresent([ForbiddenCase].self, forKey: .forbidden) ?? []
+    }
+}
+
+nonisolated enum SelfHelp {
+    static let statusName = "app_status"
+    static let changeName = "app_change"
+    static let kind = "selfhelp"
+
+    static let parts = ["server", "models", "search", "services", "mail", "memory", "runs", "phone", "tools"]
+    static let fixActions = ["check_server", "check_service", "check_mail", "check_search", "use_builtin_search", "set_model", "switch_service", "switch_mail", "allow_again", "turn_run_on", "run_now", "download_ear"]
+    static let readFixes: Set<String> = ["check_server", "check_service", "check_mail"]
+    static let forbidden: Set<String> = ["set_key", "paste_key", "type_key", "change_key", "sign_in", "sign_out", "remove", "remove_server", "remove_service", "remove_mail", "remove_run", "set_auto_mode", "auto_mode", "set_always", "always", "allow_permission", "permission", "set_instructions", "instructions", "use_model"]
+
+    static let statusDescription = "Read the state of one part of Caboose from the phone: server, models, search, services, mail, memory, runs, phone or tools. The report holds the same facts as that screen, its last fault and the fixes the app offers. Answer only from the report. Name only the fixes and screens that it lists. Never ask for a key, a token, a password or a client id in the chat: say to paste it on the screen the report names. Never guess a cause that the report does not give. A scheduled run may read this. It never changes anything."
+    static let changeDescription = "Make one fix that the last app_status report offered, by its action and target. Only these actions are allowed: check_server, check_service, check_mail, check_search, use_builtin_search, set_model, switch_service, switch_mail, allow_again, turn_run_on, run_now, download_ear. A check only reads unless the search service bills each search; that asks first, also in auto mode. Use a model for a job only when the person named it or exactly one model fits by its list, and then it asks first. Never ask to type or paste a key, password or client id; never sign in or out; never remove a server, service, mailbox or run; never turn auto mode on or set a tool to always; never allow a system permission; never change the person's instructions. Those are refused even in auto mode. For those things, open the screen the report names instead."
+
+    static let statusSchema: JSON = .obj(
+        ("type", .string("object")),
+        ("properties", .obj(("part", .obj(("type", .string("string")), ("enum", .array(parts.map { .string($0) })), ("description", .string("The one part to read: \(parts.joined(separator: ", "))")))))),
+        ("required", .array([.string("part")])))
+    static let changeSchema: JSON = .obj(
+        ("type", .string("object")),
+        ("properties", .obj(
+            ("action", .obj(("type", .string("string")), ("enum", .array(fixActions.map { .string($0) })), ("description", .string("The fix action that the report offered")))),
+            ("target", .obj(("type", .string("string")), ("description", .string("The id, name or group from the report, such as a server or run id or a job:model")))),
+            ("value", .obj(("type", .string("string")), ("description", .string("The value the fix takes, if any, such as the model for set_model")))))),
+        ("required", .array([.string("action")])))
+
+    private static func lowerFirst(_ s: String) -> String { s.prefix(1).lowercased() + s.dropFirst() }
+    static func fixLine(_ f: FixOpt) -> String { f.action + (f.target.isEmpty ? "" : ":\(f.target)") + " (" + (f.asks ? "asks first" : "no ask") + ")" }
+
+    static func lines(_ s: SelfHelpState) -> [String] {
+        var out = ["Part: \(s.part)"]
+        out += s.rows
+        if s.stateInReport { out.append("State: \(lowerFirst(s.status)).") }
+        if !s.lastFault.isEmpty { out.append("Last fault: \(s.lastFault)") }
+        out.append(s.fixes.isEmpty ? "Fixes: none." : "Fixes: " + s.fixes.map(fixLine).joined(separator: ", ") + ".")
+        out.append("Screens: \(s.screen)." + (s.extraScreen.isEmpty ? "" : " \(s.extraScreen)"))
+        return out
+    }
+
+    static func card(_ s: SelfHelpState) -> SelfHelpCard {
+        let stateLine = !s.cardState.isEmpty ? s.cardState : (!s.jobs.isEmpty ? "" : "\(s.subject) · \(s.status)")
+        let open = s.setup && s.fixes.isEmpty ? "Set up \(s.subject)" : "Open \(s.screenTitle)"
+        var buttons: [String] = []
+        if let f = s.fixes.first { buttons.append(f.label) }
+        buttons.append(open)
+        return SelfHelpCard(tone: s.tone, head: s.title, state: stateLine, why: s.why, jobs: s.jobs, buttons: Array(buttons.prefix(2)))
+    }
+
+    static func encodeState(_ s: SelfHelpState) -> String { String(decoding: (try? JSONEncoder().encode(s)) ?? Data(), as: UTF8.self) }
+    static func readState(_ raw: String) -> SelfHelpState? { raw.data(using: .utf8).flatMap { try? JSONDecoder().decode(SelfHelpState.self, from: $0) } }
+    static func readCard(_ raw: String) -> SelfHelpCard? { raw.data(using: .utf8).flatMap { try? JSONDecoder().decode(SelfHelpCard.self, from: $0) } }
+
+    struct Gate: Equatable, Sendable { var refused: String?, asks = false, evenInAuto = false }
+
+    static func gate(_ action: String, target: String = "", value: String = "", billedSearch: Bool = false, candidates: [String] = [], personText: String = "") -> Gate {
+        if forbidden.contains(action) { return Gate(refused: refusal(action)) }
+        if !fixActions.contains(action) { return Gate(refused: "There is no such fix: \(action.prefix(40)). Only the fixes the report lists can be made.") }
+        switch action {
+        case "check_server", "check_service", "check_mail": return Gate()
+        case "check_search": return Gate(asks: billedSearch, evenInAuto: billedSearch)
+        case "download_ear": return Gate(asks: true, evenInAuto: true)
+        case "set_model":
+            if !modelAllowed(value, candidates: candidates, personText: personText) { return Gate(refused: "Pick a model the person named, or when only one fits by its list. Never by name or size.") }
+            return Gate(asks: true)
+        case "allow_again": return Gate(asks: true)
+        case "use_builtin_search", "switch_service", "switch_mail", "turn_run_on", "run_now": return Gate(asks: true)
+        default: return Gate()
+        }
+    }
+
+    static func refusal(_ action: String) -> String {
+        switch action {
+        case "set_key", "paste_key", "type_key", "change_key": "A key is entered only on the screen that seals it, never in the chat or by the model."
+        case "sign_in", "sign_out": "Only the person signs in or out, on the screen and in the browser."
+        case "remove", "remove_server", "remove_service", "remove_mail", "remove_run": "The model never removes a server, a service, a mailbox or a run."
+        case "set_auto_mode", "auto_mode", "set_always", "always": "Auto mode and Always are the person's own levers, never the model's."
+        case "allow_permission", "permission": "Only the phone can allow a system permission. Open the phone settings instead."
+        case "set_instructions", "instructions": "The person's instructions are their own words and are never changed by the model."
+        case "use_model": "The model never picks a model by name, size or price for a job."
+        default: "That change is not one the model may make."
+        }
+    }
+
+    static func modelAllowed(_ model: String, candidates: [String], personText: String) -> Bool {
+        let m = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        if m.isEmpty { return false }
+        if candidates.map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) }).filter({ !$0.isEmpty }) == [m] { return true }
+        guard m.count >= 2 else { return false }
+        let escaped = NSRegularExpression.escapedPattern(for: m)
+        return personText.range(of: "(?<![A-Za-z0-9])\(escaped)(?![A-Za-z0-9])", options: .regularExpression) != nil
+    }
+
+    static func allowAgainTarget(_ level: String) -> String? { level == "off" ? "ask" : nil }
+
+    static func actionLine(_ a: Arguments) -> String {
+        let action = a.text("action"), target = a.text("target")
+        return "App change: \(action)" + (target.isEmpty ? "" : " " + target)
+    }
+}

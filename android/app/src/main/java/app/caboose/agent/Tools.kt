@@ -59,6 +59,8 @@ class ToolEnv(
     val lane: PartLane? = null,
     /** The answer is spoken, so a card is in the chat and not in front of the person. */
     val voice: Boolean = false,
+    /** The newest user message, so that a model may be picked only when the person named it. */
+    val userText: String = "",
 ) {
     /** Puts one short line on the running step. */
     val progress: suspend (String) -> Unit = { line -> step { it.copy(result = line) } }
@@ -106,8 +108,18 @@ object Builtins {
 
     data class Hit(val title: String, val url: String, val snippet: String, val wikipediaOnly: Boolean = false)
 
-    internal suspend fun search(q: String, by: Searching): String {
-        val found = try { WebSearch.text(by.hits(q)) } catch (e: SearchRefused) { "${e.message} ${WebSearch.STILL_READS}" }
+    internal suspend fun search(q: String, by: Searching, env: ToolEnv? = null): String {
+        val hits = try { by.hits(q) } catch (e: SearchRefused) {
+            if (env != null) SelfHelpFaults.record(env.ctx, "search", "builtin", "turned_away")
+            return (by.notes() + "${e.message} ${WebSearch.STILL_READS}").joinToString("\n")
+        }
+        if (env != null) {
+            val kind = env.prefs.value.searchKind
+            if (by.failure != null) SelfHelpFaults.record(env.ctx, "search", kind.id.ifEmpty { "builtin" }, by.failure.orEmpty())
+            else { SelfHelpFaults.clear(env.ctx, "search", kind.id.ifEmpty { "builtin" }); if (kind.id.isEmpty() && hits.none { it.wikipediaOnly }) SelfHelpFaults.clear(env.ctx, "search", "builtin") }
+            if (kind.id.isEmpty() && hits.any { it.wikipediaOnly }) SelfHelpFaults.record(env.ctx, "search", "builtin", "turned_away")
+        }
+        val found = WebSearch.text(hits)
         return (by.notes() + found).joinToString("\n")
     }
 
@@ -163,7 +175,7 @@ object Builtins {
 
     val all: List<ToolDef> = listOf(
         ToolDef("web_search", "web.search", "Search the web. Returns titles, links and snippets.",
-            obj("query" to "What to search for"), "read", "auto", "Built in") { a, env -> search(a.str("query"), Searching.of(env.prefs.value)) },
+            obj("query" to "What to search for"), "read", "auto", "Built in") { a, env -> search(a.str("query"), Searching.of(env.prefs.value), env) },
         ToolDef(WebPages.NAME, "web.fetch", "Open and read a web page as text, without asking. A long page comes in parts: use search to find a place in it.",
             obj("url" to "Full https address", "search" to "Words to find on a long page, in its language", "parts" to "Parts to read, like 5 or 3-9", required = listOf("url")),
             "read", "auto", "Built in") { a, env -> WebPages.read(a, WebPages.room(env)) },
@@ -261,7 +273,7 @@ object Builtins {
             obj("question" to "The question to research"), "remote", "ask", "Built in") { a, env -> Research.tool(a.str("question"), env) },
         // After research on purpose, for the same reason. The turn loop answers this call itself (see UiShow.Turn).
         UiShow.def,
-    ) + app.caboose.browser.BrowserTools.all + app.caboose.documents.DocWrite.def + ClipTool.def + app.caboose.bills.BillTool.def + app.caboose.letters.LetterTool.def + ReadOut.def
+    ) + app.caboose.browser.BrowserTools.all + app.caboose.documents.DocWrite.def + ClipTool.def + app.caboose.bills.BillTool.def + app.caboose.letters.LetterTool.def + ReadOut.def + SelfHelpTools.status + SelfHelpTools.change
 }
 
 /** Built-ins plus the tools of every enabled MCP server. */
@@ -271,10 +283,11 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
     private val servers = shared(auth)
     val env get() = ToolEnv(ctx, db, prefs, { }, temporary = temporary, tempDir = tempDir)
 
-    fun env(model: String = "", step: suspend ((ToolStep) -> ToolStep) -> Unit = {}, chat: String = "", tools: List<ToolDef> = emptyList(), attended: Boolean = true, window: Int = 0, plans: Boolean = false, carries: Set<String> = emptySet(), call: String = "", voice: Boolean = false, show: suspend (AgentEvent) -> Unit) = ToolEnv(ctx, db, prefs, show, model, step, temporary, tempDir, chat, tools, attended, window, plans = plans, carries = carries, call = call, voice = voice)
+    fun env(model: String = "", step: suspend ((ToolStep) -> ToolStep) -> Unit = {}, chat: String = "", tools: List<ToolDef> = emptyList(), attended: Boolean = true, window: Int = 0, plans: Boolean = false, carries: Set<String> = emptySet(), call: String = "", voice: Boolean = false, userText: String = "", show: suspend (AgentEvent) -> Unit) = ToolEnv(ctx, db, prefs, show, model, step, temporary, tempDir, chat, tools, attended, window, plans = plans, carries = carries, call = call, voice = voice, userText = userText)
 
     fun forget(id: Long) = servers.forget(id)
     suspend fun mcpTools(s: McpServer, refresh: Boolean = false): List<McpTool> = servers.list(s, refresh)
+    fun cachedTools(id: Long): List<McpTool>? = servers.cached(id)
     /** What each of [l] offers now. A server that is signed out or does not answer offers nothing. */
     internal suspend fun offers(l: List<McpServer>) = servers.forChat("", l) { auth.needsSignIn(it.url) }
     internal suspend fun call(s: McpServer, tool: String, a: JsonObject): String = servers.client(s).call(tool, a)

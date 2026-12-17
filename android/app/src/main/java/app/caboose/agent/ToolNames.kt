@@ -30,6 +30,7 @@ object ToolNames {
         "email.draft" to "Draft an email", "email.send" to "Send an email", "email.watch" to "Watch for mail", "folder" to "Use a folder",
         "browser.open" to "Open a page", "browser.read" to "Read the open page", "browser.click" to "Click on the page",
         "browser.type" to "Type on the page", "screen" to "Use another app", "skill" to "Skills", UiShow.LABEL to "Show a card", MoreTools.LABEL to "Get more tools",
+        "app.status" to "Read Caboose's state", "app.change" to "Change an app setting",
         "Nowledge Mem/search" to "Search Nowledge Mem", "Nowledge Mem/save" to "Save to Nowledge Mem",
     )
 

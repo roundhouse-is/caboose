@@ -61,6 +61,14 @@ struct ToolContext {
     var research: @MainActor (String) -> String = { _ in "error: research is not available here." }
     /// Puts the card of a sound in the chat and returns what the model is told.
     var audio: @MainActor (AudioAsk) async throws -> String = { _ in "error: audio is not available here." }
+    /// Reads one part of the app, puts its state card in the chat and returns the report.
+    var appStatus: @MainActor (String) async -> String = { _ in "error: app status is not available here." }
+    /// Runs one app_change after its gate.
+    var appChange: @MainActor (Arguments, JSON) async -> String = { _, _ in "error: app change is not available here." }
+    /// Whether the chosen search service bills each search.
+    var billedSearch = false
+    /// The newest user message, for the model choice rule of app_change.
+    var userText = ""
 }
 
 /// What a sound is made of: the source of `read_out`, or the words of `clip_make`.
@@ -226,6 +234,8 @@ enum Tools {
              parameters: [("text", Clip.text, true)], ask: { $0.text("text") }) { a, c in try await c.audio(.clip(a.text("text").trimmingCharacters(in: .whitespacesAndNewlines))) },
         Tool(name: ReadOut.name, label: "Read out a page or file", icon: "speaker.wave.2", description: ReadOut.description, usual: .auto,
              parameters: [("source", ReadOut.source, true)], ask: { "Read out \($0.text("source"))" }) { a, c in try await c.audio(.read(a.text("source"))) },
+        Tool(name: SelfHelp.statusName, label: "App status", icon: "stethoscope", description: SelfHelp.statusDescription, usual: .auto, levels: [.auto, .off], parameters: [], ask: { _ in "" }, schema: SelfHelp.statusSchema) { a, c in await c.appStatus(a.text("part")) },
+        Tool(name: SelfHelp.changeName, label: "App change", icon: "wrench.and.screwdriver", description: SelfHelp.changeDescription, usual: .ask, parameters: [], ask: { SelfHelp.actionLine($0) }, schema: SelfHelp.changeSchema) { a, c in await c.appChange(a, a.json) },
     ]
     private static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
     static func named(_ name: String) -> Tool? { byName[name] ?? MemTools.named(name) }

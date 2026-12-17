@@ -285,7 +285,7 @@ import Testing
 
     @Test func onlyAChatWithAMailboxCanStartOne() {
         func names(_ mail: Set<String>, _ temporary: Bool = false) -> [String] { Tools.offered(Caps(), { $0.usual }, mail: mail, temporary: temporary).map(\.name) }
-        #expect(!names([]).contains("folder") && names([MailTools.folder]).suffix(4) == ["folder", LetterTool.name, Clip.name, ReadOut.name] && !names([MailTools.folder], true).contains("folder") && !RunTools.may(FolderTool.tool))
+        #expect(!names([]).contains("folder") && names([MailTools.folder]).suffix(6) == ["folder", LetterTool.name, Clip.name, ReadOut.name, SelfHelp.statusName, SelfHelp.changeName] && !names([MailTools.folder], true).contains("folder") && !RunTools.may(FolderTool.tool))
         #expect(names([]) == names([MailTools.folder]).filter { $0 != "folder" }, "the block before it does not move")
         #expect(FolderTool.offered(1, said: true).hasPrefix("A card with 1 mail is on the screen.") && FolderTool.offered(0, said: true).hasPrefix("A card with what the user said, and no mail, is"))
     }

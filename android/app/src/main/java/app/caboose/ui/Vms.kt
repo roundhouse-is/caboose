@@ -536,6 +536,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         /** Cards of bills and letters. */
         private val sheets = mutableListOf<AgentEvent>()
         private val folders = LinkedHashSet<AgentEvent.Offer>()
+        private val selfCards = LinkedHashMap<String, String>()
         /** The folders that have a card in this turn already. */
         private val shown = HashSet<Long>()
         private var missingMail = false
@@ -563,6 +564,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 is AgentEvent.Writing -> { s.live.update { (it ?: LiveTurn()).wrote(ev.doc) }; papers.wrote(id, ev.doc) }
                 is AgentEvent.Doc -> docs += ev.card
                 is AgentEvent.Bill, is AgentEvent.Letter -> sheets += ev
+                is AgentEvent.SelfHelp -> SelfHelp.readState(ev.card)?.let { c -> selfCards[c.title] = ev.card }
                 is AgentEvent.Finished -> done = ev
                 is AgentEvent.MissingConnection -> if (ev.kind == app.caboose.connections.OfferKind.Mail) missingMail = true
             }
@@ -588,6 +590,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             docs.forEach { s.dao.insert(it.row(id, System.currentTimeMillis())) }
             folders.filter { FolderTool.folder(it.card) !in shown }.forEach { f -> MadeRows.row(f, id, System.currentTimeMillis())?.let { s.dao.insert(it) } }
             sheets.forEach { b -> MadeRows.row(b, id, System.currentTimeMillis())?.let { s.dao.insert(it) }?.let { if (s.turn.onScreen) place.value = Place(id, it) } }
+            selfCards.values.forEach { c -> s.dao.insert(Message(conversationId = id, role = "system", content = c, createdAt = System.currentTimeMillis(), kind = SelfHelp.KIND)) }
             s.turn.told(some = !failed, whole = done != null, cut = fault != null || cut != null)
             remembered.forEach { s.dao.insert(Message(conversationId = id, role = "system", content = it, createdAt = System.currentTimeMillis(), kind = "memory")) }
             plan?.let { q -> openPlan(id, q.trim().take(500)) }
@@ -1618,6 +1621,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                     is AgentEvent.Steps -> { steps.value = ev.steps; gate.update { g -> g?.takeUnless { it.decide.isCompleted } } }
                     is AgentEvent.Gate -> { gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.picks); Away.ask(ev, Away.front.map { !it }, id, here?.turn?.temporary == true) }
                     is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.Events, is AgentEvent.Bill, is AgentEvent.Letter -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
+                    is AgentEvent.SelfHelp -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
                     is AgentEvent.Offer -> if (ev.late) folders += ev else MadeRows.row(ev, id, System.currentTimeMillis())?.let { folder.value = it.copy(id = dao.insert(it)) }
                     is AgentEvent.Card -> cards.put(ev)
                     is AgentEvent.Reworded -> { full.setLength(0); full.append(ev.text); said.value = ev.text }

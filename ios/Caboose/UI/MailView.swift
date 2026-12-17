@@ -39,7 +39,7 @@ nonisolated struct MailShown: Equatable {
         return "Asks first, unless you allow it for good"
     }
 }
-private extension MailShown {
+extension MailShown {
     var color: Color { switch light { case .green: Ink.green; case .amber: Ink.amber; case .red: Ink.red } }
     init(_ b: Mailbox, _ m: Mailboxes) { self.init(b, hasPassword: m.hasCredential(b), checking: m.checking.contains(b.id)) }
 }

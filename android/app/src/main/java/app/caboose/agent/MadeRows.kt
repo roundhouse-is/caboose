@@ -17,6 +17,7 @@ object MadeRows {
         is AgentEvent.Doc -> ev.card.row(conv, now)
         is AgentEvent.Bill -> ev.note.row(conv, now, ev.file)
         is AgentEvent.Letter -> ev.note.row(conv, now, ev.file)
+        is AgentEvent.SelfHelp -> Message(conversationId = conv, role = "system", content = ev.card, createdAt = now, kind = SelfHelp.KIND)
         else -> null
     }
 }

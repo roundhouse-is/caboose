@@ -21,7 +21,7 @@ class ToolGroupsTest {
         assertEquals("ask", level(s, groups.getValue("Do things on this phone"))); assertEquals("ask", level(s, groups.getValue("Research a question")))
         assertEquals(listOf("auto", "ask"), ToolGroups.of(ToolGroups.mail, MailTools.all).map { level(s, it.second) })
         // Opening asks by itself for a site that is not on the list, the rest works on the page that is open.
-        assertEquals(listOf("Use web pages"), groups.filter { level(s, it.value) == null }.keys.toList())
+        assertEquals(listOf("Use web pages", "About Caboose"), groups.filter { level(s, it.value) == null }.keys.toList())
     }
 
     @Test fun choicesThatDifferStayUntilTheGroupIsChanged() {

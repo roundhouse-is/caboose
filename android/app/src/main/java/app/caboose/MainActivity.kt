@@ -46,6 +46,7 @@ import app.caboose.net.ServiceBuild
 import app.caboose.ui.*
 import app.caboose.agent.ResearchSeed
 import app.caboose.connections.ConnSeed
+import app.caboose.agent.SelfHelpBuild
 import app.caboose.surfaces.Handoff
 import app.caboose.surfaces.IconMenu
 import app.caboose.surfaces.Links
@@ -138,6 +139,7 @@ class MainActivity : ComponentActivity() {
         var researchSeed: String? = null
         var connSeed: String? = null
         var connScreen: String? = null
+        var selfHelpSeed: String? = null
         if (BuildConfig.DEBUG) intent?.let { i ->
             app.caboose.drive.DriveBuild.read(this, i)
             ServiceBuild.read(this, i)
@@ -150,6 +152,7 @@ class MainActivity : ComponentActivity() {
             if (researchSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             connSeed = i.getStringExtra("seed_connections")?.takeIf { it.isNotBlank() }
             connScreen = i.getStringExtra("seed_screen")?.takeIf { it.isNotBlank() }
+            selfHelpSeed = i.getStringExtra("seed_selfhelp")?.takeIf { it.isNotBlank() }
             if (connSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
         }
         // Debug builds only: compact the newest chat as if it were on an 8k model, to exercise the summary path.
@@ -227,6 +230,20 @@ class MainActivity : ComponentActivity() {
                     var settingsAt by rememberSaveable { mutableStateOf("") }
                     val goSettings = { at: String -> settingsAt = at; nav.navigate("settings") { launchSingleTop = true } }
                     val goConnections = { target: String -> Links.wanted.value = Place.Connections(target); goDest(Dest.Tools) }
+                    val openSelfHelp = { screen: String ->
+                        when {
+                            screen.startsWith("server:") -> nav.navigate("server/${screen.removePrefix("server:")}") { launchSingleTop = true }
+                            screen == "models" -> goSettings("Models")
+                            screen == "search" -> goConnections("search")
+                            screen.startsWith("services") -> goConnections("")
+                            screen.startsWith("mail:") -> { val id = screen.removePrefix("mail:"); if (id.isNotEmpty()) Links.wanted.value = Place.Mail(id); goDest(Dest.Tools) }
+                            screen == "memory" -> goConnections("mem")
+                            screen.startsWith("run:") || screen == "timetable" -> goDest(Dest.Timetable)
+                            screen == "phone" -> startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
+                            screen == "tools" -> goDest(Dest.Tools)
+                        }
+                        Unit
+                    }
                     LaunchedEffect(Unit) {
                         Links.wanted.filterNotNull().collect { p ->
                             when (p) { is Place.Chat -> { chat.openSaved(p.id); goChat(); Links.wanted.value = null }; is Place.Mail -> goDest(Dest.Tools)
@@ -254,6 +271,10 @@ class MainActivity : ComponentActivity() {
                     // The bar carries the gesture inset on a phone. Beside a rail or sidebar nothing does, so the screens get it here.
                     Column(Modifier.weight(1f).fillMaxHeight().semantics { isTraversalGroup = true }.then(if (route != "live" && win.nav != NavKind.Bar) Modifier.navigationBarsPadding() else Modifier)) {
                     if (researchSeed != null) LaunchedEffect(researchSeed) { ResearchSeed.apply(this@MainActivity, researchSeed!!, chat) }
+                    selfHelpSeed?.let { seedKind -> LaunchedEffect(seedKind) {
+                        SelfHelpBuild.read(this@MainActivity, intent, chat)
+                        goChat()
+                    } }
                     connSeed?.let { seedKind -> LaunchedEffect(seedKind, connScreen) {
                         ConnSeed.apply(this@MainActivity, seedKind, chat)
                         when (connScreen) {
@@ -264,13 +285,13 @@ class MainActivity : ComponentActivity() {
                         }
                     } }
                     NavHost(nav, startDestination = "chat", modifier = Modifier.weight(1f)) {
-                        composable("chat") { ThreadWithPanel(win, chat, panel, page, canAsk, onModels = { goSettings("Models") }) { ChatScreen(chat, app, onSkills = { nav.navigate("skills") }, onSettings = { goSettings("") }, onModels = { goSettings("Models") }, onConnections = goConnections, onPage = { nav.navigate("server/$it") { launchSingleTop = true } }, onTalk = talk, onLibrary = if (win.nav != NavKind.Bar) null else ({ goDest(Dest.Library) }), actions = actions, onYourTurn = { goDest(Dest.Timetable) }) } }
+                        composable("chat") { ThreadWithPanel(win, chat, panel, page, canAsk, onModels = { goSettings("Models") }) { ChatScreen(chat, app, onSkills = { nav.navigate("skills") }, onSettings = { goSettings("") }, onModels = { goSettings("Models") }, onConnections = goConnections, onPage = { nav.navigate("server/$it") { launchSingleTop = true } }, onTalk = talk, onLibrary = if (win.nav != NavKind.Bar) null else ({ goDest(Dest.Library) }), actions = actions, onYourTurn = { goDest(Dest.Timetable) }, onSelfHelp = openSelfHelp) } }
                         composable("library", deepLinks = listOf(navDeepLink { uriPattern = "app://library" })) {
                             // Split: the list picks a chat and the thread shows beside it, so opening needs no navigation.
                             val shown = remember { mutableStateOf<LibraryOpen?>(null) }; val image = shown.value
                             var full by rememberSaveable { mutableStateOf(false) }
                             ListDetail(win, win.split, "Library", if (image == null) "Thread" else "File", detail = {
-                                image?.let { o -> LibraryPane(o.entry, o.act, onFull = { full = true }, onClose = o.close) } ?: ChatScreen(chat, app, onSkills = { nav.navigate("skills") }, onSettings = { goSettings("") }, onModels = { goSettings("Models") }, onConnections = goConnections, onPage = { nav.navigate("server/$it") { launchSingleTop = true } }, gear = false, onTalk = talk, onLibrary = null, actions = actions, onYourTurn = { goDest(Dest.Timetable) })
+                                image?.let { o -> LibraryPane(o.entry, o.act, onFull = { full = true }, onClose = o.close) } ?: ChatScreen(chat, app, onSkills = { nav.navigate("skills") }, onSettings = { goSettings("") }, onModels = { goSettings("Models") }, onConnections = goConnections, onPage = { nav.navigate("server/$it") { launchSingleTop = true } }, gear = false, onTalk = talk, onLibrary = null, actions = actions, onYourTurn = { goDest(Dest.Timetable) }, onSelfHelp = openSelfHelp)
                             }) {
                                 LibraryScreen(chat, history = !sidebar, beside = shown.takeIf { win.split },
                                     onDocument = { d -> chat.open(d.chat); chat.papers.open(d.chat, d.id) },

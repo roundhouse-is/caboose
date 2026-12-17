@@ -50,6 +50,7 @@ import app.caboose.agent.SearchCheck
 import app.caboose.agent.SendQueue
 import app.caboose.agent.TempChat
 import app.caboose.agent.CardText
+import app.caboose.agent.SelfHelp
 import app.caboose.agent.UiShow
 import app.caboose.audio.AudioStore
 import app.caboose.agent.Telemetry
@@ -527,7 +528,7 @@ private val suggestions = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: () -> Unit = {}, onModels: () -> Unit = onSettings, onConnections: (String) -> Unit = {}, onPage: (String) -> Unit = {}, gear: Boolean = true, onTalk: (() -> Unit)? = null, onLibrary: (() -> Unit)?, actions: ActionBoard = ActionBoard(emptyList(), 0, 0), onYourTurn: (() -> Unit)? = null) {
+fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: () -> Unit = {}, onModels: () -> Unit = onSettings, onConnections: (String) -> Unit = {}, onPage: (String) -> Unit = {}, onSelfHelp: (String) -> Unit = {}, gear: Boolean = true, onTalk: (() -> Unit)? = null, onLibrary: (() -> Unit)?, actions: ActionBoard = ActionBoard(emptyList(), 0, 0), onYourTurn: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val messages by vm.messages.collectAsStateWithLifecycle()
     val live by vm.live.collectAsStateWithLifecycle()
@@ -815,6 +816,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                         m.kind == DocCard.KIND -> DocumentRow(m, DocCard.of(m)?.doc.let { id -> papers == null || papers!!.any { it.id == id } }, vm.papers::open)
                         papers?.let { Reports.of(m, it) } != null -> papers?.let { Reports.of(m, it) }?.let { d -> ReportRow(d, vm.papers::open) }
                         m.kind == "ui" -> UiCardView(m, picks[m.id], enabled = !busy, files = vm::sharing) { vm.pickCard(m, it) }
+                        m.kind == SelfHelp.KIND -> StateCardRow(m, onScreen = onSelfHelp)
                         m.kind == ResearchJob.KIND -> {
                             val rRun = remember(m.content) { ResearchJob.decode(m.content) }
                             val rUse = remember(s) { Jobs.research(s) }

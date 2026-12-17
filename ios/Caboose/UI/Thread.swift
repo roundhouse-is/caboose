@@ -284,6 +284,7 @@ struct EntryView: View {
         case .letter: if let n = entry.letter { LetterCard(entry: entry, note: n, chat: chat) }
         case .folder: FolderCard(FolderSlip(entry.text)) { chat.undoNote(entry) }
         case .audio: if let n = entry.audio { AudioCard(entry: entry, note: n, chat: chat) }
+        case .selfHelp: StateCardView(state: SelfHelp.readState(entry.text), chat: chat)
         case .photo: question
         case .text: entry.role == .user ? AnyView(question) : AnyView(answer)
         }

@@ -120,7 +120,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
                     is AgentEvent.Gate -> { vm.gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.picks); Away.ask(ev, Away.front.map { !it }, id, temporary) }
                     is AgentEvent.Card -> dao.insert(Message(conversationId = id, role = "system", content = ev.stored ?: UiShow.textCard(ev.fallback.orEmpty()), createdAt = System.currentTimeMillis(), kind = "ui"))
                     is AgentEvent.Doc -> dao.insert(ev.card.row(id, System.currentTimeMillis()))
-                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.Events, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.Offer -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
+                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.Events, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.Offer, is AgentEvent.SelfHelp -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
                     else -> {}
                 }
             }

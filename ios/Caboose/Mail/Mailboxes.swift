@@ -290,6 +290,7 @@ nonisolated struct MailServer: MailBackend {
             if kind == nil { $0.signInNote = "" }
             $0.checked = .now
         }
+        if let e { SelfHelpFaults.record("mail", "\(b.id)", e.told("the mail connection failed")) } else { SelfHelpFaults.clear("mail", "\(b.id)") }
     }
 
     /// What the tools use.

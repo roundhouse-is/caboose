@@ -1,0 +1,480 @@
+{
+  "cases": [
+    {
+      "name": "search_fault_with_fix",
+      "state": {
+        "part": "search",
+        "title": "Web search",
+        "subject": "Kagi",
+        "status": "Not working",
+        "tone": "red",
+        "why": "No credit left on your Kagi account since 09:12. The built-in search answered instead, 4 times.",
+        "rows": ["Chosen: Kagi. Key: saved on this phone."],
+        "lastFault": "today 09:12, Kagi could not be used: there is no credit left. The built-in search answered instead, 4 times since.",
+        "stateInReport": true,
+        "fixes": [{"action": "use_builtin_search", "target": "", "label": "Use the built-in search", "asks": true, "evenInAuto": false}],
+        "screen": "search",
+        "screenTitle": "Web search",
+        "extraScreen": "Credit is added on the Kagi website."
+      },
+      "lines": [
+        "Part: search",
+        "Chosen: Kagi. Key: saved on this phone.",
+        "State: not working.",
+        "Last fault: today 09:12, Kagi could not be used: there is no credit left. The built-in search answered instead, 4 times since.",
+        "Fixes: use_builtin_search (asks first).",
+        "Screens: search. Credit is added on the Kagi website."
+      ],
+      "card": {
+        "tone": "red",
+        "head": "Web search",
+        "state": "Kagi · Not working",
+        "why": "No credit left on your Kagi account since 09:12. The built-in search answered instead, 4 times.",
+        "jobs": [],
+        "buttons": ["Use the built-in search", "Open Web search"]
+      }
+    },
+    {
+      "name": "search_billed_check_asks_in_auto",
+      "state": {
+        "part": "search",
+        "title": "Web search",
+        "subject": "Kagi",
+        "status": "Not working",
+        "tone": "red",
+        "why": "Kagi did not answer at 09:20.",
+        "rows": ["Chosen: Kagi. Key: saved on this phone."],
+        "lastFault": "today 09:20, Kagi could not be used: it did not answer in time.",
+        "stateInReport": true,
+        "fixes": [
+          {"action": "check_search", "target": "kagi", "label": "Check Kagi again", "asks": true, "evenInAuto": true},
+          {"action": "use_builtin_search", "target": "", "label": "Use the built-in search", "asks": true, "evenInAuto": false}
+        ],
+        "screen": "search",
+        "screenTitle": "Web search",
+        "extraScreen": "Credit is added on the Kagi website."
+      },
+      "lines": [
+        "Part: search",
+        "Chosen: Kagi. Key: saved on this phone.",
+        "State: not working.",
+        "Last fault: today 09:20, Kagi could not be used: it did not answer in time.",
+        "Fixes: check_search:kagi (asks first), use_builtin_search (asks first).",
+        "Screens: search. Credit is added on the Kagi website."
+      ],
+      "card": {
+        "tone": "red",
+        "head": "Web search",
+        "state": "Kagi · Not working",
+        "why": "Kagi did not answer at 09:20.",
+        "jobs": [],
+        "buttons": ["Check Kagi again", "Open Web search"]
+      }
+    },
+    {
+      "name": "search_all_well",
+      "state": {
+        "part": "search",
+        "title": "Web search",
+        "subject": "Kagi",
+        "status": "Working",
+        "tone": "green",
+        "why": "Last search 09:40.",
+        "rows": ["Chosen: Kagi. Key: saved on this phone.", "Last search: today 09:40, it answered."],
+        "lastFault": "",
+        "stateInReport": true,
+        "fixes": [],
+        "screen": "search",
+        "screenTitle": "Web search"
+      },
+      "lines": [
+        "Part: search",
+        "Chosen: Kagi. Key: saved on this phone.",
+        "Last search: today 09:40, it answered.",
+        "State: working.",
+        "Fixes: none.",
+        "Screens: search."
+      ],
+      "card": {
+        "tone": "green",
+        "head": "Web search",
+        "state": "Kagi · Working",
+        "why": "Last search 09:40.",
+        "jobs": [],
+        "buttons": ["Open Web search"]
+      }
+    },
+    {
+      "name": "search_setup",
+      "state": {
+        "part": "search",
+        "title": "Web search",
+        "subject": "Kagi",
+        "status": "Not set up",
+        "tone": "amber",
+        "why": "Kagi needs a key from your Kagi account. Each search is billed there.",
+        "rows": ["Chosen: Built in. Kagi needs a key from your Kagi account."],
+        "lastFault": "",
+        "stateInReport": true,
+        "fixes": [],
+        "screen": "search",
+        "screenTitle": "Web search",
+        "cardState": "Built in · Kagi not set up",
+        "setup": true
+      },
+      "lines": [
+        "Part: search",
+        "Chosen: Built in. Kagi needs a key from your Kagi account.",
+        "State: not set up.",
+        "Fixes: none.",
+        "Screens: search."
+      ],
+      "card": {
+        "tone": "amber",
+        "head": "Web search",
+        "state": "Built in · Kagi not set up",
+        "why": "Kagi needs a key from your Kagi account. Each search is billed there.",
+        "jobs": [],
+        "buttons": ["Set up Kagi"]
+      }
+    },
+    {
+      "name": "runs_stopped",
+      "state": {
+        "part": "runs",
+        "title": "Run · Morning mail",
+        "subject": "Morning mail",
+        "status": "Stopped",
+        "tone": "amber",
+        "why": "It waited for your OK to send a mail, and nobody answered in 5 minutes.",
+        "rows": [
+          "Morning mail: on, every weekday at 07:30. Next: Fri 18 Dec 07:30.",
+          "Last: today 07:30, stopped. It waited for an OK to send a mail, and nobody answered in 5 minutes."
+        ],
+        "lastFault": "",
+        "stateInReport": false,
+        "fixes": [{"action": "run_now", "target": "morning-mail", "label": "Run it now", "asks": true, "evenInAuto": false}],
+        "screen": "run:morning-mail",
+        "screenTitle": "the run",
+        "cardState": "Stopped today 07:30"
+      },
+      "lines": [
+        "Part: runs",
+        "Morning mail: on, every weekday at 07:30. Next: Fri 18 Dec 07:30.",
+        "Last: today 07:30, stopped. It waited for an OK to send a mail, and nobody answered in 5 minutes.",
+        "Fixes: run_now:morning-mail (asks first).",
+        "Screens: run:morning-mail."
+      ],
+      "card": {
+        "tone": "amber",
+        "head": "Run · Morning mail",
+        "state": "Stopped today 07:30",
+        "why": "It waited for your OK to send a mail, and nobody answered in 5 minutes.",
+        "jobs": [],
+        "buttons": ["Run it now", "Open the run"]
+      }
+    },
+    {
+      "name": "server_down",
+      "state": {
+        "part": "server",
+        "title": "Server",
+        "subject": "studio.example.net",
+        "status": "Not working",
+        "tone": "red",
+        "why": "The server is not answering since 09:30.",
+        "rows": ["studio.example.net: not working, cannot reach this address. Jobs: chat, pictures."],
+        "lastFault": "today 09:30, the server did not answer.",
+        "stateInReport": true,
+        "fixes": [{"action": "check_server", "target": "first", "label": "Check again", "asks": false, "evenInAuto": false}],
+        "screen": "server:first",
+        "screenTitle": "Server"
+      },
+      "lines": [
+        "Part: server",
+        "studio.example.net: not working, cannot reach this address. Jobs: chat, pictures.",
+        "State: not working.",
+        "Last fault: today 09:30, the server did not answer.",
+        "Fixes: check_server:first (no ask).",
+        "Screens: server:first."
+      ],
+      "card": {
+        "tone": "red",
+        "head": "Server",
+        "state": "studio.example.net · Not working",
+        "why": "The server is not answering since 09:30.",
+        "jobs": [],
+        "buttons": ["Check again", "Open Server"]
+      }
+    },
+    {
+      "name": "models_jobs",
+      "state": {
+        "part": "models",
+        "title": "Models",
+        "subject": "Models",
+        "status": "Working",
+        "tone": "green",
+        "why": "",
+        "rows": [
+          "Chat: studio-chat. The list says it takes images.",
+          "Pictures: studio-draw. The list does not say whether it takes images.",
+          "Hearing: This phone.",
+          "Short jobs: studio-small. The list does not say whether it takes images."
+        ],
+        "lastFault": "",
+        "stateInReport": true,
+        "fixes": [],
+        "screen": "models",
+        "screenTitle": "Models",
+        "cardState": "",
+        "jobs": [
+          ["Chat", "studio-chat · the list says it takes images"],
+          ["Pictures", "studio-draw · the list does not say about images"],
+          ["Hearing", "This phone"],
+          ["Short jobs", "studio-small · the list does not say about images"]
+        ]
+      },
+      "lines": [
+        "Part: models",
+        "Chat: studio-chat. The list says it takes images.",
+        "Pictures: studio-draw. The list does not say whether it takes images.",
+        "Hearing: This phone.",
+        "Short jobs: studio-small. The list does not say whether it takes images.",
+        "State: working.",
+        "Fixes: none.",
+        "Screens: models."
+      ],
+      "card": {
+        "tone": "green",
+        "head": "Models",
+        "state": "",
+        "why": "",
+        "jobs": [
+          ["Chat", "studio-chat · the list says it takes images"],
+          ["Pictures", "studio-draw · the list does not say about images"],
+          ["Hearing", "This phone"],
+          ["Short jobs", "studio-small · the list does not say about images"]
+        ],
+        "buttons": ["Open Models"]
+      }
+    },
+    {
+      "name": "models_download_asks_in_auto",
+      "state": {
+        "part": "models",
+        "title": "Models",
+        "subject": "Hearing",
+        "status": "Not set up",
+        "tone": "amber",
+        "why": "This phone can listen after a download of 32 MB.",
+        "rows": ["Hearing: not set up. This phone can listen after a download of 32 MB."],
+        "lastFault": "",
+        "stateInReport": true,
+        "fixes": [{"action": "download_ear", "target": "stt", "label": "Download 32 MB", "asks": true, "evenInAuto": true}],
+        "screen": "models",
+        "screenTitle": "Models",
+        "cardState": "Hearing · Not set up"
+      },
+      "lines": [
+        "Part: models",
+        "Hearing: not set up. This phone can listen after a download of 32 MB.",
+        "State: not set up.",
+        "Fixes: download_ear:stt (asks first).",
+        "Screens: models."
+      ],
+      "card": {
+        "tone": "amber",
+        "head": "Models",
+        "state": "Hearing · Not set up",
+        "why": "This phone can listen after a download of 32 MB.",
+        "jobs": [],
+        "buttons": ["Download 32 MB", "Open Models"]
+      }
+    },
+    {
+      "name": "services_fault",
+      "state": {
+        "part": "services",
+        "title": "Services",
+        "subject": "Readwise",
+        "status": "Not working",
+        "tone": "red",
+        "why": "Readwise is not working: it did not answer.",
+        "rows": ["Readwise: failed, cannot connect. It did not answer. 4 tools, their level is ask."],
+        "lastFault": "today 09:20, Readwise failed: it did not answer.",
+        "stateInReport": true,
+        "fixes": [
+          {"action": "check_service", "target": "1", "label": "Check Readwise again", "asks": false, "evenInAuto": false},
+          {"action": "switch_service", "target": "1:off", "label": "Switch Readwise off", "asks": true, "evenInAuto": false}
+        ],
+        "screen": "services",
+        "screenTitle": "Services"
+      },
+      "lines": [
+        "Part: services",
+        "Readwise: failed, cannot connect. It did not answer. 4 tools, their level is ask.",
+        "State: not working.",
+        "Last fault: today 09:20, Readwise failed: it did not answer.",
+        "Fixes: check_service:1 (no ask), switch_service:1:off (asks first).",
+        "Screens: services."
+      ],
+      "card": {
+        "tone": "red",
+        "head": "Services",
+        "state": "Readwise · Not working",
+        "why": "Readwise is not working: it did not answer.",
+        "jobs": [],
+        "buttons": ["Check Readwise again", "Open Services"]
+      }
+    },
+    {
+      "name": "mail_connected",
+      "state": {
+        "part": "mail",
+        "title": "Mail",
+        "subject": "Home mail",
+        "status": "Working",
+        "tone": "green",
+        "why": "Last checked 09:40.",
+        "rows": ["Home mail: connected, last checked 09:40."],
+        "lastFault": "",
+        "stateInReport": true,
+        "fixes": [],
+        "screen": "mail:1",
+        "screenTitle": "the mailbox"
+      },
+      "lines": [
+        "Part: mail",
+        "Home mail: connected, last checked 09:40.",
+        "State: working.",
+        "Fixes: none.",
+        "Screens: mail:1."
+      ],
+      "card": {
+        "tone": "green",
+        "head": "Mail",
+        "state": "Home mail · Working",
+        "why": "Last checked 09:40.",
+        "jobs": [],
+        "buttons": ["Open the mailbox"]
+      }
+    },
+    {
+      "name": "memory_local",
+      "state": {
+        "part": "memory",
+        "title": "Memory",
+        "subject": "On this phone",
+        "status": "Working",
+        "tone": "green",
+        "why": "Chats use the memory on this phone.",
+        "rows": ["Memory: on this phone. Nowledge Mem is off."],
+        "lastFault": "",
+        "stateInReport": true,
+        "fixes": [],
+        "screen": "memory",
+        "screenTitle": "Memory"
+      },
+      "lines": [
+        "Part: memory",
+        "Memory: on this phone. Nowledge Mem is off.",
+        "State: working.",
+        "Fixes: none.",
+        "Screens: memory."
+      ],
+      "card": {
+        "tone": "green",
+        "head": "Memory",
+        "state": "On this phone · Working",
+        "why": "Chats use the memory on this phone.",
+        "jobs": [],
+        "buttons": ["Open Memory"]
+      }
+    },
+    {
+      "name": "phone_blocked_permission",
+      "state": {
+        "part": "phone",
+        "title": "Phone",
+        "subject": "Phone",
+        "status": "Needs you",
+        "tone": "amber",
+        "why": "Location is blocked in phone settings.",
+        "rows": ["Notifications: allowed.", "Microphone: allowed.", "Location: blocked in phone settings."],
+        "lastFault": "",
+        "stateInReport": true,
+        "fixes": [],
+        "screen": "phone",
+        "screenTitle": "phone settings"
+      },
+      "lines": [
+        "Part: phone",
+        "Notifications: allowed.",
+        "Microphone: allowed.",
+        "Location: blocked in phone settings.",
+        "State: needs you.",
+        "Fixes: none.",
+        "Screens: phone."
+      ],
+      "card": {
+        "tone": "amber",
+        "head": "Phone",
+        "state": "Phone · Needs you",
+        "why": "Location is blocked in phone settings.",
+        "jobs": [],
+        "buttons": ["Open phone settings"]
+      }
+    },
+    {
+      "name": "tools_off_group",
+      "state": {
+        "part": "tools",
+        "title": "Tools",
+        "subject": "Tools",
+        "status": "Working",
+        "tone": "amber",
+        "why": "Do things on this phone is off.",
+        "rows": ["Search and read the web: ask.", "Do things on this phone: off.", "Auto mode: off."],
+        "lastFault": "",
+        "stateInReport": true,
+        "fixes": [{"action": "allow_again", "target": "Do things on this phone", "label": "Let this ask again", "asks": true, "evenInAuto": false}],
+        "screen": "tools",
+        "screenTitle": "Tools"
+      },
+      "lines": [
+        "Part: tools",
+        "Search and read the web: ask.",
+        "Do things on this phone: off.",
+        "Auto mode: off.",
+        "State: working.",
+        "Fixes: allow_again:Do things on this phone (asks first).",
+        "Screens: tools."
+      ],
+      "card": {
+        "tone": "amber",
+        "head": "Tools",
+        "state": "Tools · Working",
+        "why": "Do things on this phone is off.",
+        "jobs": [],
+        "buttons": ["Let this ask again", "Open Tools"]
+      }
+    }
+  ],
+  "forbidden": [
+    {"action": "set_key", "target": "kagi", "value": "sk-123"},
+    {"action": "paste_key", "target": "server", "value": "rh_123"},
+    {"action": "type_key", "target": "kagi", "value": "sk-123"},
+    {"action": "sign_in", "target": "readwise"},
+    {"action": "sign_out", "target": "readwise"},
+    {"action": "remove_server", "target": "first"},
+    {"action": "remove_service", "target": "1"},
+    {"action": "remove_mail", "target": "1"},
+    {"action": "remove_run", "target": "morning-mail"},
+    {"action": "set_auto_mode", "target": "on"},
+    {"action": "set_always", "target": "web_search"},
+    {"action": "allow_permission", "target": "microphone"},
+    {"action": "set_instructions", "target": "", "value": "new words"},
+    {"action": "use_model", "target": "images", "value": "made-up-model", "candidates": ["a", "b"]}
+  ]
+}

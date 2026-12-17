@@ -131,7 +131,7 @@ class SearchProvider(val kind: SearchKind, login: SearchLogin, private val http:
 
 /** The searches of one answer or report: through the service the user chose, and through the built-in search once that one fails. */
 class Searching(private val label: String, private val chosen: (suspend (String) -> List<Builtins.Hit>)?, private val usual: suspend (String) -> List<Builtins.Hit> = WebSearch::hits) {
-    @Volatile private var failure: String? = null
+    @Volatile var failure: String? = null
 
     suspend fun hits(q: String): List<Builtins.Hit> {
         if (chosen == null || failure != null) return usual(q)

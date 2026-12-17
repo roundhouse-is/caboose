@@ -107,7 +107,10 @@ final class Secrets {
     }
 
     /// Told after each list of tools and each call that failed.
+    /// Told of each report, for the last fault that the state report keeps.
+    var note: ((UUID, Error?) -> Void)?
     func report(_ id: UUID, _ e: Error?) {
+        note?(id, e)
         guard let e else { if states[id]?.state != .partial { setStatus(id, .ready) }; return }
         if (e as? MCPFault)?.code == 401 {
             // The reason a lost sign-in gave is worth more than the 401 that follows it.

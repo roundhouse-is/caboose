@@ -49,6 +49,9 @@ class ServerTools(
     /** The user changed, refreshed or signed out of this server: the next message of every chat sees it as it then is. */
     fun forget(id: Long) { acts.merge(id, 1, Int::plus); clients.remove(id); lists.remove(id); failed.remove(id) }
 
+    /** The last tool list of this server, without asking it again. */
+    fun cached(id: Long): List<McpTool>? = lists[id]
+
     /** The gateway has read a prompt of [chat], so what stands in its tool block stays. */
     fun sent(chat: String) { sent += chat }
 

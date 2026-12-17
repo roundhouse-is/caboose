@@ -137,12 +137,14 @@ final class WebSearches {
         guard let chosen, failure == nil else { return nil }
         do {
             let hits = try await chosen(query)
+            SelfHelpFaults.clear("search", label.lowercased())
             onStatus?(.ok)
             return hits
         } catch {
             try Task.checkCancellation()
             let fault = error as? SearchFault
             failure = fault?.why ?? "it gave an error"
+            SelfHelpFaults.record("search", label.lowercased(), failure ?? "it gave an error")
             onStatus?(fault?.refused == true ? .keyRefused : .failed)
             return nil
         }

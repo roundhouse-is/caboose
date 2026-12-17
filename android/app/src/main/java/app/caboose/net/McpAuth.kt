@@ -73,6 +73,8 @@ class McpAuth(
         _lost.update { it - k }
     }
     private val locks = ConcurrentHashMap<String, Mutex>()
+    /** Told of each failure and each success, for the last fault that the state report keeps. */
+    var note: ((String, Throwable?) -> Unit)? = null
 
     init {
         store.keys().forEach { k ->
@@ -106,6 +108,7 @@ class McpAuth(
     /** Called by the tool registry after listing tools or when a request fails. */
     fun report(serverUrl: String, e: Throwable?) {
         val k = key(serverUrl)
+        note?.invoke(k, e)
         when {
             e == null -> if (_states.value[k]?.state != McpState.Degraded) set(k, ServerStatus(McpState.Connected))
             // The reason a lost sign-in gave is worth more than the 401 that follows it.
@@ -235,7 +238,10 @@ class McpAuth(
         @Volatile private var inst: McpAuth? = null
 
         fun get(ctx: Context): McpAuth = inst ?: synchronized(this) {
-            inst ?: McpAuth(SealedTokenStore(ctx.applicationContext), OAuthEngine(Http.client.newBuilder().callTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build()), customTab(ctx.applicationContext)).also { inst = it }
+            inst ?: McpAuth(SealedTokenStore(ctx.applicationContext), OAuthEngine(Http.client.newBuilder().callTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build()), customTab(ctx.applicationContext)).also { a ->
+                a.note = { k, e -> if (e == null) app.caboose.agent.SelfHelpFaults.clear(ctx, "services", k) else app.caboose.agent.SelfHelpFaults.record(ctx, "services", k, e.message.orEmpty().ifBlank { e.javaClass.simpleName }) }
+                inst = a
+            }
         }
 
         private fun customTab(app: Context): (String) -> Unit = { url ->

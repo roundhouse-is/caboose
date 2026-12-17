@@ -139,6 +139,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     let chatGpt: ChatGptAccounts
 
     init(store: Store, defaults: UserDefaults = .standard, secrets: Secrets = Secrets()) {
+        SelfHelpFaults.use(store.home.appending(path: "selfhelp.json"))
         self.store = store; self.defaults = defaults; links = FolderLinks(store.home, moving: defaults); self.secrets = secrets; connections = Connections(folder: store.home, secrets: secrets); mail = Mailboxes(folder: store.home, secrets: secrets)
         func load<T: Decodable>(_ name: String) -> T? { defaults.data(forKey: name).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
         let kept = load("settings") ?? Settings()
@@ -147,6 +148,9 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         chatGpt = ChatGptAccounts(secrets)
         blind = load("blind") ?? [:]; takesTools = load("tools") ?? [:]; strictTools = load("strict") ?? [:]; inWords = load("inWords") ?? [:]; nameless = load("nameless") ?? []; learned = load("learned") ?? [:]; edits = load("edits") ?? [:]
         chatGpt.lost = { [weak self] in self?.lostPlan($0) }
+        connections.signIns.note = { id, e in
+            if let e { SelfHelpFaults.record("services", id.uuidString, e.told("it did not answer as expected")) } else { SelfHelpFaults.clear("services", id.uuidString) }
+        }
     }
     private func save(_ value: some Encodable, _ name: String) { defaults.set(try? JSONEncoder().encode(value), forKey: name) }
     /// For a part of the app that keeps a value of its own.

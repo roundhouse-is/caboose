@@ -413,6 +413,15 @@ import SwiftData
         if let s = steps.last(where: { $0.state == .running }) { return s.label }
         return waitsFor ?? (full.isEmpty ? "Working" : "Writing")
     }
+    #if DEBUG
+    /// Opens a pending approval for the self-help screenshots.
+    func seedApproval(_ summary: String) {
+        let step = Step(id: "seed-change", tool: SelfHelp.changeName, arguments: "{\"action\":\"use_builtin_search\"}", state: .waiting)
+        approval = Approval(step: step, summary: summary, plan: nil)
+        approvalAt = .now
+        work = Task { try? await Task.sleep(for: .seconds(3600)) }
+    }
+    #endif
     func stop() { work?.cancel(); tidying?.cancel() }
     /// The server went silent and the person asks again: the turn stops, and its question is answered once more.
     func tryAgain() { Task { stop(); await wait(); regenerate() } }
@@ -426,6 +435,7 @@ import SwiftData
         let at = entries.lastIndex { $0.role == .user } ?? 0, above = entries[at...].dropFirst().filter { $0.kind == .text && !$0.text.isEmpty }
         let turnAskedId = entries.last { $0.role == .user }?.id
         if another == nil { pendingMailOfferForAsked = nil }
+        var statusCards: [String: String] = [:]
         do {
             if model.isEmpty { throw Job.chat.unnamed }
             let before = app.budget.tier
@@ -494,7 +504,31 @@ import SwiftData
                         position: app.position, near: app.near, chat: chat.id, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { await skill?.answer($0) ?? "error: skills are not available here." }, mail: temporary ? nil : app.mail.desk, bill: { [unowned self] in await bill(in: $0) }, letter: { [unowned self] in try await letter(named: $0) }, folder: { [unowned self] a, call in try await FolderTool.run(a, .init(lines: FolderTool.lines(entries), keeps: !temporary, room: budget.resultChars, call: call, shown: { self.slips }, show: { self.slips.append($0) }, cards: { self.entries.filter { $0.kind == .folder }.compactMap { FolderSlip($0.text) } + self.slips }, voice: self.talking != nil), app.folders) }, mem: temporary ? nil : app.mem, research: { [unowned self] q in
                             if planned == nil, !app.research.taken(chat) { planned = q }
                             return app.research.itself && planned != nil ? Research.starts : Research.planned
-                        }, audio: { [unowned self] in try await audio($0) }) },
+                        }, audio: { [unowned self] in try await audio($0) },
+                        appStatus: { [app] part in
+                            guard let st = await app.selfHelpReport(part) else { return "Error: There is no part \"\(part.prefix(30))\". Parts: \(SelfHelp.parts.joined(separator: ", "))." }
+                            let state = SelfHelp.encodeState(st)
+                            statusCards[st.title] = state
+                            return SelfHelp.lines(st).joined(separator: "\n")
+                        },
+                        appChange: { [app] a, _ in
+                            let r = await app.selfHelpChange(a, a.json, personText: question)
+                            if !r.hasPrefix("Error:") && !r.hasPrefix("Still not working") {
+                                let action = a.text("action")
+                                let part: String = switch action {
+                                case "check_server": "server"
+                                case "check_search", "use_builtin_search": "search"
+                                case "set_model", "download_ear": "models"
+                                case "check_service", "switch_service": "services"
+                                case "check_mail", "switch_mail": "mail"
+                                case "allow_again": "tools"
+                                case "turn_run_on", "run_now": "runs"
+                                default: "tools"
+                                }
+                                if let st = await app.selfHelpReport(part) { statusCards[st.title] = SelfHelp.encodeState(st) }
+                            }
+                            return r
+                        }, billedSearch: app.settings.search.billed, userText: question) },
                 level: { [app] in app.settings.level($0) }, autoMode: { [app] in app.settings.autoMode }, ask: { [unowned self] in await ask($0) })
             func run(photos: Bool) async throws {
                 if another == nil { agent.shorter = { [unowned self] e in
@@ -523,6 +557,7 @@ import SwiftData
                     case .inWords(let worked): app.learnWords(model, worked, on: on)
                     case .plain(let e): if e.tooLong { if another == nil { app.tooLong(model, e, sent: size(turns) + block); entries.forEach { $0.kept = nil } } } else { app.refusedCalls(model, e.code, on: on) }
                     case .remembered(let t): remembered.append(t)
+                    case .selfHelp: break
                     case .added(let names) where another == nil: carry(names)
                     case .added: break
                     case .usage(let u): if !temporary { app.last = LastTurn(model: model, usage: u, tools: tools.count) }
@@ -556,7 +591,11 @@ import SwiftData
                 if let typed, app.link(of: there) == .down, full.isEmpty, steps.isEmpty, rounds.isEmpty, takeBack(typed) { held = true; return }
             }
             why = app.told(error, Self.unknown); service = (error as? ServerError)?.service
+            let serverId = (on ?? app.settings.of(.chat)).id
+            if let service { SelfHelpFaults.record("server", serverId, service.rawValue) } else if (error as? ServerError)?.kind == .unreachable { SelfHelpFaults.record("server", serverId, "not_answering") }
         }
+        if why == nil, service == nil { SelfHelpFaults.clear("server", (on ?? app.settings.of(.chat)).id) }
+        for s in statusCards.values { add(Entry(order: 0, role: .system, kind: .selfHelp, text: s)) }
         // However the turn ended: what it found is there for the next question.
         if !rounds.isEmpty || !thought.isEmpty { entries.last { $0.role == .user }?.kept = KeptTurn(rounds: rounds, thought: thought) }
         // A card that was stopped on its way is no word of the answer.

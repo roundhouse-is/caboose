@@ -166,6 +166,56 @@ enum Debug {
         router.showSettings = true
     }
 
+    static var selfHelpSeed: String? { env["CABOOSE_SEED_SELFHELP"].flatMap { $0.isEmpty ? nil : $0 } }
+
+    /// Seeds the state card (a fault and all well) and an app_change gate for screenshots (`CABOOSE_SEED_SELFHELP`).
+    @MainActor
+    static func seedSelfHelp(_ app: AppModel, router: Router) {
+        guard let mode = selfHelpSeed else { return }
+        let url = "http://127.0.0.1:1/"
+        app.settings.servers = [ModelServer(id: ModelServer.first, url: url, name: "Roundhouse")]
+        app.settings.out = false
+        app.greeting = false
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        let ctx = app.store.context
+        for c in (try? ctx.fetch(FetchDescriptor<Chat>())) ?? [] { ctx.delete(c) }
+        let chat = Chat(title: mode == "change" ? "Use built-in search" : "Web search", system: "")
+        ctx.insert(chat)
+        func entry(_ i: Int, _ role: Turn.Role, _ kind: Entry.Kind = .text, _ text: String) {
+            let e = Entry(order: i, role: role, kind: kind, text: text); ctx.insert(e); e.chat = chat
+        }
+        switch mode {
+        case "fault":
+            entry(0, .user, .text, "Why does search not work?")
+            entry(1, .assistant, .text, "Kagi says your account has no credit left, so since 09:12 the built-in search has answered instead. Add credit on the Kagi website, or use the built-in search for now.")
+            entry(2, .system, .selfHelp, SelfHelp.encodeState(faultState()))
+        case "well":
+            entry(0, .user, .text, "Which search does Caboose use?")
+            entry(1, .assistant, .text, "Kagi answers your web searches. The last search answered at 09:40.")
+            entry(2, .system, .selfHelp, SelfHelp.encodeState(wellState()))
+        case "change":
+            break
+        default: break
+        }
+        try? ctx.save()
+        let model = router.model(chat)
+        router.open(model)
+        if mode == "change" { model.seedApproval("Use the built-in search instead of Kagi?\nEvery web search, in chats, runs and research. Kagi and its key stay saved.") }
+    }
+
+    private nonisolated static func faultState() -> SelfHelpState {
+        SelfHelpState(part: "search", title: "Web search", subject: "Kagi", status: "Not working", tone: "red",
+                      why: "No credit left on your Kagi account since 09:12. The built-in search answered instead, 4 times.",
+                      rows: ["Chosen: Kagi. Key: saved on this phone."],
+                      lastFault: "today 09:12, Kagi could not be used: there is no credit left. The built-in search answered instead, 4 times since.",
+                      fixes: [FixOpt(action: "use_builtin_search", label: "Use the built-in search", asks: true)], screen: "search", screenTitle: "Web search",
+                      extraScreen: "Credit is added on the Kagi website.")
+    }
+    private nonisolated static func wellState() -> SelfHelpState {
+        SelfHelpState(part: "search", title: "Web search", subject: "Kagi", status: "Working", tone: "green", why: "Last search 09:40.",
+                      rows: ["Chosen: Kagi. Key: saved on this phone.", "Last search: today 09:40, it answered."], screen: "search", screenTitle: "Web search")
+    }
+
     @MainActor
     static func seedConnections(app: AppModel, router: Router) {
         guard let kind = connSeed else { return }

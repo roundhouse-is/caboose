@@ -1,0 +1,109 @@
+import Foundation
+import Testing
+@testable import Caboose
+
+struct SelfHelpTests {
+    private func loadVectors() throws -> SelfHelpVectors {
+        let json = try vectors("self-help")
+        return try JSONDecoder().decode(SelfHelpVectors.self, from: Data(json.encoded.utf8))
+    }
+
+    @Test func everyPartReportAndCardMatchTheSharedCases() throws {
+        let v = try loadVectors()
+        #expect(Set(v.cases.map(\.state.part)).isSuperset(of: Set(SelfHelp.parts)))
+        for c in v.cases {
+            #expect(SelfHelp.lines(c.state).joined(separator: "\n") == c.lines.joined(separator: "\n"), "\(c.name) lines")
+            #expect(SelfHelp.card(c.state) == c.card, "\(c.name) card")
+            #expect(SelfHelp.card(c.state).buttons.count <= 2)
+            #expect(SelfHelp.readState(SelfHelp.encodeState(c.state)) == c.state)
+            #expect(!SelfHelp.lines(c.state).contains { $0.contains("sk-") || $0.contains("rh_") })
+        }
+    }
+
+    @Test func aFaultWithAFixAndAllWellHaveTheirButtons() throws {
+        let v = try loadVectors()
+        let fault = try #require(v.cases.first { $0.name == "search_fault_with_fix" }).state
+        #expect(SelfHelp.card(fault).buttons == ["Use the built-in search", "Open Web search"])
+        let well = try #require(v.cases.first { $0.name == "search_all_well" }).state
+        #expect(SelfHelp.card(well).tone == "green")
+        #expect(SelfHelp.card(well).buttons == ["Open Web search"])
+        let setup = try #require(v.cases.first { $0.name == "search_setup" }).state
+        #expect(SelfHelp.card(setup).buttons == ["Set up Kagi"])
+    }
+
+    @Test func forbiddenChangesAreRefusedInEveryMode() throws {
+        let v = try loadVectors()
+        #expect(!v.forbidden.isEmpty)
+        for f in v.forbidden {
+            let g = SelfHelp.gate(f.action, target: f.target, value: f.value, billedSearch: true, candidates: f.candidates, personText: "please do it")
+            #expect(g.refused != nil, "\(f.action) must be refused")
+        }
+        for a in ["set_key", "paste_key", "sign_in", "sign_out", "remove_server", "remove_service", "remove_run", "set_auto_mode", "set_always", "allow_permission", "set_instructions"] {
+            #expect(SelfHelp.gate(a).refused != nil, "\(a)")
+        }
+    }
+
+    @Test func billingCheckAndDownloadAskEvenInAutoMode() {
+        let check = SelfHelp.gate("check_search", billedSearch: true)
+        #expect(check.refused == nil); #expect(check.asks); #expect(check.evenInAuto)
+        let free = SelfHelp.gate("check_search", billedSearch: false)
+        #expect(!free.asks); #expect(!free.evenInAuto)
+        let download = SelfHelp.gate("download_ear")
+        #expect(download.asks); #expect(download.evenInAuto)
+        let read = SelfHelp.gate("check_server")
+        #expect(!read.asks); #expect(!read.evenInAuto)
+        let fix = SelfHelp.gate("use_builtin_search")
+        #expect(fix.asks); #expect(!fix.evenInAuto)
+    }
+
+    @Test func modelIsPickedOnlyWhenOneFitsOrThePersonNamedIt() {
+        #expect(SelfHelp.modelAllowed("studio-draw", candidates: ["studio-draw"], personText: ""))
+        #expect(!SelfHelp.modelAllowed("studio-draw", candidates: ["studio-draw", "studio-chat"], personText: ""))
+        #expect(SelfHelp.modelAllowed("studio-draw", candidates: ["a", "b"], personText: "Use studio-draw for pictures"))
+        #expect(!SelfHelp.modelAllowed("made-up", candidates: ["a", "b"], personText: "whatever is best"))
+        #expect(SelfHelp.gate("set_model", target: "images:x", value: "x", candidates: ["a", "b"], personText: "").refused != nil)
+    }
+
+    @Test func anOffToolOnlyGoesBackToAsk() {
+        #expect(SelfHelp.allowAgainTarget("off") == "ask")
+        #expect(SelfHelp.allowAgainTarget("ask") == nil)
+        #expect(SelfHelp.allowAgainTarget("auto") == nil)
+    }
+
+    @Test func faultsAreRecordedCountedAndCleared() throws {
+        let url = URL.temporaryDirectory.appending(path: "selfhelp-\(UUID().uuidString).json")
+        let book = FaultBook(file: url)
+        let a = book.record("search", "kagi", "no_credit", now: Date(timeIntervalSince1970: 1000))
+        #expect(a.count == 1); #expect(a.code == "no_credit"); #expect(a.at == Date(timeIntervalSince1970: 1000))
+        let b = book.record("search", "kagi", "no_credit", now: Date(timeIntervalSince1970: 2000))
+        #expect(b.count == 2); #expect(b.at == Date(timeIntervalSince1970: 2000))
+        #expect(book.all("search").count == 1)
+        let again = FaultBook(file: url)
+        #expect(again.get("search", "kagi") == b)
+        again.clear("search", "kagi")
+        #expect(FaultBook(file: url).get("search", "kagi") == nil)
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    @Test func toolDescriptionsAreFixedTextWithoutState() {
+        let defs = Tools.all.filter { $0.name == SelfHelp.statusName || $0.name == SelfHelp.changeName }
+        #expect(defs.count == 2)
+        #expect(defs.first { $0.name == SelfHelp.statusName }?.description == SelfHelp.statusDescription)
+        #expect(defs.first { $0.name == SelfHelp.changeName }?.description == SelfHelp.changeDescription)
+        for d in [SelfHelp.statusDescription, SelfHelp.changeDescription] {
+            #expect(!d.isEmpty)
+            #expect(!d.contains("Kagi"))
+            #expect(!d.contains("studio-chat"))
+        }
+    }
+
+    @Test func reportMatchesTheScreenState() throws {
+        let row = ConnRules.searchRow(kind: .kagi, hasKey: true, status: .failed)
+        #expect(row.state == .notWorking)
+        let v = try loadVectors()
+        let c = try #require(v.cases.first { $0.name == "search_fault_with_fix" })
+        #expect(c.state.status.lowercased() == ConnState.notWorking.tag.lowercased())
+        #expect(c.state.subject == row.name)
+        #expect(SelfHelp.lines(c.state).contains("State: not working."))
+    }
+}

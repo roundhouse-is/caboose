@@ -28,6 +28,8 @@ enum AgentEvent {
     /// The turn went on without the calls of earlier turns, after this error.
     case plain(ServerError)
     case remembered(String)
+    /// The app drew its state card from the same report that `app_status` returned.
+    case selfHelp(String)
     /// A card for this answer, as it is kept.
     case card(String)
     /// A document that this answer writes, as far as it has come.
@@ -297,6 +299,12 @@ struct Agent {
         var alarm: UUID?
         var events: [String]?, context = context { alarm = $0 }
         context.events = { events = $0 }; context.call = c.id
+        var selfGate: SelfHelp.Gate?
+        if tool.name == SelfHelp.changeName {
+            let g = SelfHelp.gate(args.text("action"), target: args.text("target"), value: args.text("value"), billedSearch: context.billedSearch, personText: context.userText)
+            if let r = g.refused { end(.failed, r); return "Error: \(r)" }
+            selfGate = g
+        }
         var question = tool.ask(args), always = false, plan: EventPlan?
         if let settle = tool.settle {
             do { let s = try await settle(args, context); args = s.arguments; question = s.question; always = s.asks; plan = s.plan; step.arguments = args.json.encoded } catch {
@@ -305,8 +313,10 @@ struct Agent {
             }
         }
         let open = (plan?.open ?? 0) > 0
-        if open || level(tool) == .ask, !tool.plans {
-            if autoMode(), !always, !open { step.decision = .auto } else {
+        let selfRead = selfGate != nil && selfGate?.asks != true
+        let forceAsk = selfGate?.evenInAuto == true
+        if open || ((level(tool) == .ask || tool.name == SelfHelp.changeName) && !selfRead), !tool.plans {
+            if autoMode(), !always, !forceAsk, !open { step.decision = .auto } else {
                 step.state = .waiting; show(step)
                 switch await ask(Approval(step: step, summary: question, plan: plan)) {
                 case .once: step.decision = .once

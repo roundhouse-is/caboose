@@ -63,6 +63,8 @@ sealed interface AgentEvent {
     data class Finished(val model: String?, val asked: String = "", val cut: String? = null) : AgentEvent
     /** The decision model judged that this turn needed a missing connection. */
     data class MissingConnection(val kind: app.caboose.connections.OfferKind) : AgentEvent
+    /** The app drew its own state card from the same report that `app_status` returned. */
+    data class SelfHelp(val card: String) : AgentEvent
 }
 
 /** The turn loop: stream the model, run tools (asking first when required), feed results back. */
@@ -286,8 +288,20 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     return ok
                 }
                 val doubt = CalendarAdd.mustAsk(def.name, args)
-                val ask = registry.perm(def) == "ask" || doubt
-                if (ask && !doubt && interactive && prefs.value.autoMode && !app.caboose.mail.MailHub.mustAsk(ctx, def.name, args)) {
+                val selfGate = if (def.name == SelfHelp.CHANGE_NAME) {
+                    val action = args["action"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val target = args["target"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val value = args["value"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    SelfHelp.gate(action, target, value, billedSearch = prefs.value.searchKind.billed, personText = userTexts.lastOrNull().orEmpty())
+                } else null
+                if (selfGate?.refused != null) {
+                    step = step.copy(status = "failed", result = selfGate.refused)
+                    result = "Error: ${selfGate.refused}"
+                    return Used(step, result, t0)
+                }
+                val forceAsk = selfGate?.evenInAuto == true
+                val ask = if (selfGate != null) selfGate.asks else (registry.perm(def) == "ask" || doubt)
+                if (ask && !doubt && interactive && prefs.value.autoMode && !forceAsk && !app.caboose.mail.MailHub.mustAsk(ctx, def.name, args)) {
                     decision = "auto"
                 } else if (ask && !interactive) {
                     allowed = false; decision = "skipped"; answer = Answer.CannotAsk
@@ -310,7 +324,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     step = step.copy(status = "running", decision = decision); steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
                     result = try {
                         if (download) { steps[steps.lastIndex] = step.copy(result = PyOffer.NOTE); emit(AgentEvent.Steps(steps.toList())); Builtins.python(ctx).install() }
-                        val r = Research.waits(steps, def.name) ?: def.run(args, registry.env(if (elsewhere) usual.chatModel else useModel, { change -> steps[steps.lastIndex] = change(steps.last()); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing), carries = kit.names, call = step.id, voice = action == Action.Live) { emit(it) })
+                        val r = Research.waits(steps, def.name) ?: def.run(args, registry.env(if (elsewhere) usual.chatModel else useModel, { change -> steps[steps.lastIndex] = change(steps.last()); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing), carries = kit.names, call = step.id, voice = action == Action.Live, userText = userTexts.lastOrNull().orEmpty()) { emit(it) })
                         step = steps.last().copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, WebText.plain(r)).take(400), keep = StepText.mail(def.label, WebText.plain(KeepRules.result(def.name, r))).take(400))
                         if (def.name == "memory_save") emit(AgentEvent.Remembered(args["text"]?.jsonPrimitive?.contentOrNull.orEmpty()))
                         r
@@ -414,12 +428,14 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     }
                 }) { t, on -> rh.chat(useModel, JsonArray(msgs), t, session, pick.intent, budget.maxOut, onEvent = on) } } } }
                 registry.sent(conversationId)
+                SelfHelpFaults.clear(ctx, "server", s.of(ModelJob.Chat).id)
                 if (plainFor != 0) { PlainHistory.mark(s.url, useModel, plainFor); plainFor = 0 }
                 // Known only now: the 400 was about the tools, since the same turn without them went through.
                 if (toolsDropped) { toolsDropped = false; Learned.record(ctx, s.url, useModel, false) }
                 if (wantsImage) Catalog.photo(s.of(ModelJob.Chat).id, useModel, refused = false)
-            } catch (e: Unreachable) { registry.offline(); throw e
+            } catch (e: Unreachable) { registry.offline(); SelfHelpFaults.record(ctx, "server", s.of(ModelJob.Chat).id, "not_answering"); throw e
             } catch (e: RhException) {
+                if (e is ServiceFault) SelfHelpFaults.record(ctx, "server", e.server.ifBlank { s.of(ModelJob.Chat).id }, e.why.name)
                 if (!retry(e, nothing = text.isEmpty())) throw e
                 round--; continue
             }
@@ -526,6 +542,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         val alone = action == Action.Scheduled || action == Action.Background
         return all.filter {
             caps.offers(it.name) && when (it.name) {
+                SelfHelp.CHANGE_NAME -> action != Action.Scheduled && action != Action.Background
                 DocWrite.NAME -> action != Action.Background
                 DocTool.NAME -> files || (budget.allBuiltIn && action != Action.Scheduled)
                 SkillTool.NAME -> skills
@@ -566,8 +583,17 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         var args = runCatching { CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, given), attended = true) }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; return no(step.copy(status = "failed", result = "${it.message}")) }
         var decision = ""
         val doubt = CalendarAdd.mustAsk(def.name, args)
-        if (auto && registry.perm(def) == "ask" && !doubt && prefs.value.autoMode && !app.caboose.mail.MailHub.mustAsk(ctx, def.name, args)) decision = "auto"
-        else if (registry.perm(def) == "ask" || doubt) {
+        val selfGate = if (def.name == SelfHelp.CHANGE_NAME) {
+            val action = args["action"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val target = args["target"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val value = args["value"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            SelfHelp.gate(action, target, value, billedSearch = prefs.value.searchKind.billed, personText = "")
+        } else null
+        if (selfGate?.refused != null) return no(step.copy(status = "failed", result = selfGate.refused))
+        val forceAsk = selfGate?.evenInAuto == true
+        val askOnce = if (selfGate != null) selfGate.asks else (registry.perm(def) == "ask" || doubt)
+        if (auto && askOnce && !doubt && prefs.value.autoMode && !forceAsk && !app.caboose.mail.MailHub.mustAsk(ctx, def.name, args)) decision = "auto"
+        else if (askOnce || doubt) {
             val d = CompletableDeferred<Boolean>()
             val picks = if (doubt) CalendarAdd.picks(ctx, args) else null
             val gate = if (picks != null) AgentEvent.Gate(step.copy(status = "waiting"), picks.state.value.summary, d, "", picks = picks) else AgentEvent.Gate(step.copy(status = "waiting"), summarize(def.label, args), d, def.name)
