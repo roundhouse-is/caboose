@@ -1,40 +1,178 @@
 ---
 type: Design
 title: Connections
-description: Design for adding and managing MCP servers, sign-in for servers that need it, and the Nowledge Mem integration.
+description: One place on each phone where a person finds and sets up everything Caboose connects to, the server, web search, Nowledge Mem, mail, other services and the phone itself, each with one state, plus a one-line offer in a chat and pointers from where people look first. Then MCP services, sign-in and Nowledge Mem in detail.
 status: draft
-tags: [design, ux, mcp, memory]
+tags: [design, ux, mcp, memory, search, mail, connections]
 ---
 
 # Connections
 
-In all words a person reads, what is connected here is a **service** and the section is called **Services**. "Server" means only the one that runs the models. On this page and in the code, "server" is the MCP server.
+**Recommendation: option A.** On Android the **Tools** tab opens on **Connections**: one list, in a fixed order, of everything Caboose talks to, the server, web search, memory, mail, other services and this phone, each with a lamp and one state word. Web search and Nowledge Mem move out of Settings into it. What each tool may do stays on the same tab, below. On iPhone the same list is one section of Settings, right under the server and models, and takes in Web search. No new tab. Where a person looks first, Settings, the plus menu and a tool's own page, a row points to it, and a chat offers a missing connection in one line when it could have used it.
 
-Connections is where Caboose reaches outside the phone: MCP servers and Nowledge Mem. It extends the existing Tools screen and the Settings screen. It adds one server detail screen, one sign-in sheet, one Mem section in Settings, a Working Memory card on the empty chat and a "Save as decision" action on assistant messages. Visual rules come from [Design foundations](foundations.md). A static mock is at `design/mocks/connections.html`.
+Mock: `design/mocks/connections.html`, light and dark, at the normal and the largest text size.
 
-## 1. Purpose
+Words: what a person reads says **server** for the one that runs the models, and **service** for anything else Caboose connects to. From [Services in detail](#services-in-detail) on, this page and the code say "server" for an MCP server.
 
-| Goal | Rule |
+## The problem
+
+A person who wants Caboose to search with their Kagi key, or to use the memory they keep in Nowledge Mem, opens **Tools**, because that is where Caboose's abilities are. Neither is there.
+
+| Connection | Android today | iPhone today |
+|---|---|---|
+| The server | Settings, **Models** (`ui/Settings.kt`, `ui/ServersUi.kt`) | Top of Settings, **Servers** (`UI/SettingsView.swift`, `UI/ServersView.swift`) |
+| Web search | Settings, **Web search** (`ui/SearchUi.kt`). Tools has the level of **Search and read the web**, nothing about who answers | Settings, Tools, **Web search**, hidden while the search tool is off (`UI/SettingsView.swift`, `UI/SearchView.swift`) |
+| Nowledge Mem | Settings, **Nowledge Mem** (`ui/MemUi.kt`). Tools shows a row for it only once an address is saved (`ui/Connections.kt`), so a person who has not set it up never sees it there | Settings, Tools, **Services**, then **Memory** (`Mem/MemView.swift`) |
+| Mail | Tools, under the services, only when the server can use tools (`ui/MailUi.kt`, `MailRows`) | Settings, Tools, **Services**, first section (`UI/MailView.swift`) |
+| MCP services | Tools, **Services** (`ui/Connections.kt`) | Settings, Tools, **Services**, **Other services** (`UI/ConnectionsView.swift`) |
+| Phone permissions | Tools, **Android access**: microphone, notifications, calendar, location (`ui/Tools.kt`). Reply help, Calls and Screen control are in Settings, **On this phone** (`ui/SettingsPane.kt`) | Settings, Tools, **What Caboose may do**, **This iPhone**: calendars, places (`UI/ToolsView.swift`). iOS asks its own questions |
+| Google Drive for backups | Settings, **Backup** | Settings, **Backup** (`UI/DriveView.swift`) |
+
+Paths are under `android/app/src/main/java/app/caboose/` and `ios/Caboose/`.
+
+So on Android a connection lives in one of two screens, chosen by when it was built, and the two that people ask about most, search and memory, are in the one they do not look in. The iPhone is closer: mail, Mem and services are on one page, but search is a row beside it and the whole page is two taps into Settings under a heading, Tools, that also holds Auto mode and Skills. The states differ too: a service row says READY or SIGN IN, Mem says "Connected" or "Not checked", search says "Kagi, no key", a mailbox says its own line.
+
+## Who it is for
+
+| Person | Comes with | Needs |
+|---|---|---|
+| Someone new | A server, nothing else | To see what more Caboose can use, without having to set any of it up. Web search already works |
+| A Kagi or Tavily user | A key | Where to paste it, and to see it is in use |
+| A Nowledge Mem user | An address and a key | Where to put them, and whether chats use Mem or this phone's memory |
+| Someone whose sign-in ran out | A chat that says so | The one row that needs them, among those that are fine |
+
+## Options
+
+| | A. Connections on Tools (Android), in Settings (iPhone) | B. Connections in Settings on both | C. A tab of its own | D. Leave them, add pointers |
+|---|---|---|---|---|
+| Android | Tools opens on **Connections**, then **This phone**, then **What Caboose may do**. Search and Mem move from Settings into it | A **Connections** page first in the Settings list. Services and mail move out of Tools into it; Tools keeps the levels and one pointer row | **Connections** takes a place in the bar | Mem row always shown in Tools, a search row in Tools that opens Settings |
+| iPhone | One **Connections** section in Settings, under Models: search, memory, mail, other services, this iPhone | Same as A | No tab bar, so the same as A | A row in Services that opens Web search |
+| Where a person looks | Tools on Android, Settings on iPhone, which is where each phone keeps such things | Settings. The Android person who looks under Tools finds a pointer, one tap more | Seen at once | Everywhere, by pointers |
+| What moves | Search and Mem, from Settings to Tools, on Android. Search into the section on iPhone | Services and mail from Tools to Settings on Android | A tab, and Tools or Timetable loses room | Nothing |
+| States | One set of words for all | One set of words for all | One set of words for all | Each keeps its own |
+| Largest text | Long list, scrolls | Long list, scrolls | Six tabs crowd: labels touch, as in [Your turn](actions.md#where-it-lives) option B | As today |
+| Cost | Two sections moved, one row type | Three sections moved, one row type | A tab, a new screen | Two rows |
+
+**Why A.** It puts the list where people already look: the issue that started this is that they look under Tools on Android, and on iPhone they look in Settings, because there is nothing else. It moves only search and Mem, which are the two that are lost. B fixes the scatter but sends the Android person who looks under Tools on one more step, to a Settings page that already has fifteen sections. C is what [Your turn](actions.md#where-it-lives) already turned down: a tab that is quiet most days, and labels that crowd at the largest text. D keeps two places and four kinds of state, and every new connection, Kagi or a calendar, would have to choose a place again.
+
+## Connections, the list
+
+One row per thing Caboose connects to, grouped by kind, in a fixed order. The order never changes with state: a row that needs the person keeps its place, so a person who knows where Mem is finds it there.
+
+| Group | Row | Opens | Shown when |
+|---|---|---|---|
+| **Server** | The server by name, "Roundhouse", with the number of models | Its page, as Settings, Models opens it today. On iPhone the server is the section right above, so the group is left out | Always |
+| **Web search** | Who answers: "Built in", "Kagi", "SearXNG" | The search choice, moved here unchanged from Settings | The server's models can use tools, or that is not known yet |
+| **Memory** | "Nowledge Mem", or "On this phone" when Mem is not set up | The Mem page, moved here from Settings | Always, also with no address: that is the whole point |
+| **Mail** | One row a mailbox, by address | Its page | The server's models can use tools, or that is not known yet |
+| **Other services** | One row a service, then **Add a service** | Its page, as today | Always |
+| **This phone** | Microphone, notifications, calendar, location | The permission, or the phone's own settings | Always. On iPhone: calendars and places |
+
+**Not in the list**, and why:
+
+| What | Where it stays | Why |
+|---|---|---|
+| Google Drive for backups | Settings, Backup | A place to keep a backup, not something a chat uses. Backup shows its own state |
+| Reply help, Calls, Screen control | Settings, On this phone | Each is a feature with its own settings; the permission is one step of it. **This phone** names them in one line: "Reply help, Calls and Screen control have their own pages in Settings." |
+| Bank app | Settings | An app to hand a bill to, not a connection |
+| Skills | Tools, above the levels | Made in Caboose, not connected |
+
+### Room for what comes next
+
+The groups are the slots. A new connection takes a row in its group, with the same row and states, and needs no new place.
+
+| Coming | Slots into | What this page leaves to it |
+|---|---|---|
+| Kagi as search, and more of what Kagi offers | **Web search**: the row says "Kagi". If Kagi gives more than search, its page lists it | The Kagi page, its key, and what it adds |
+| Mail and calendar services | **Mail** becomes **Mail and calendar** once a calendar service exists: one row an account, whatever it holds | The accounts, sign-in, and which calendar is which |
+| A second search service, a second Mem | Not planned. One search and one Mem, as today | |
+
+## One row
+
+| Part | Example | Rule |
+|---|---|---|
+| Lamp | green, amber, red, grey ring | Never the only sign: the state word stands beside it |
+| Name | "Nowledge Mem", "Kagi", "alex@example.com", "Readwise" | What the person knows it as |
+| Line | "Chats use your Mem, space Work", "Sign-in expired. Sign in again.", "Kagi refused the key." | One line of what it does now, or what is wrong, in words. At most three lines at the largest text |
+| State | **On**, **Off**, **Needs you**, **Not working**, **Set up** | One word or two, see below |
+| A tap | The whole row | Opens its page. **Set up** and **Sign in again** are the one button on the row, so a fix is one tap |
+
+### States
+
+Five states for every row, mapped from what each kind already knows. The service's own page keeps its finer tags (CHECKING, PARTIAL) from [States](#3-states).
+
+| State | Lamp | Means | Server | Web search | Memory | Mail | Service | This phone |
+|---|---|---|---|---|---|---|---|---|
+| **On** | green | In use and working | Answers | The choice answered its check, or Built in | Mem connected | Mailbox reads | READY, PARTIAL | Allowed |
+| **Off** | grey | Set up, turned off by the person | | | Mem switch off: line "Chats use this phone's memory" | | OFF | |
+| **Needs you** | amber | Only the person can fix it | Key refused | Key refused, or no key saved | Key refused | Sign-in expired, password refused | SIGN IN | Refused once, iOS or Android asks no more: opens the phone's settings |
+| **Not working** | red | Cannot be reached now, may pass by itself | Cannot reach | The service fails: line "Built in answers until it works" | Cannot reach: line "Using this phone's memory" | Cannot reach | FAULT | |
+| **Set up** | grey ring, button | Nothing there yet | | | No address: line "Use the memory you keep in Nowledge Mem" | No mailbox: line "Codes, reminders and alerts from your mail" | | Not asked yet: the word is **Not asked**, the line says when it is asked |
+
+The heading counts only what needs the person: "Connections · 1 needs you". Not working is not counted, since nothing the person does fixes it, and Set up is not counted, since nothing is wrong. There is no dot on the Tools tab: a connection that breaks says so in the chat that needs it, as an expired sign-in [already does](#44-token-expired).
+
+## Offered in a chat
+
+When a chat could have used a connection that is not set up, one line under the answer offers it. It is a tap, never set up by itself.
+
+| Moment | The line | Opens | How the app knows |
+|---|---|---|---|
+| The built-in search was turned away and only Wikipedia was searched | "The free search was turned away, so only Wikipedia was searched. **Set up a search service**" | Web search | The search said so; today's line "[a refused search is not an empty one](../logs/2026-12/12-a-refused-search-is-not-an-empty-one.md)" gains the button |
+| A message needs the person's mail and there is no mailbox | "Caboose can look in your mail once a mailbox is added. **Add mail**" | Add mail | The [decision model](../architecture/context-engine.md#which-tools-a-chat-carries) that already asks which missing tools a message needs gets one more question for each kind that is not connected: "Does this message need the person's mail?" A yes is an answer about this message, not a guess from words. Without a decision model nothing is offered, and no words are searched |
+| The same, memory, and Mem is not set up | None | | This phone's memory answered. Nothing failed, so nothing is offered |
+| A service's sign-in ran out | The card that is there today, **Sign in again** | The service | As today |
+
+| Rule | |
 |---|---|
-| Add a server in one paste | The user pastes a URL. Caboose finds out whether it needs sign-in and says so. |
-| Sign-in is ordinary | Servers such as alphaXiv and Readwise sign in through a Custom Tab. No tokens are copied by hand. |
-| State is always visible | Every server shows a lamp and a text tag. A fault shows one line of reason. |
-| The model sees only what works | A server that is signed out, down or off offers no tools and costs no prompt tokens. |
-| Search needs no account | The built-in search works with nothing set up. A search service is a setting, not a server, see [web search](../usage/web-search.md). |
-| One Mem | One shared Nowledge Mem, default space, one global switch. |
+| Once a chat | One offer for each kind in a chat, and only on the newest answer |
+| Only what can work | Only when the server's models can use tools. Not in a temporary chat |
+| **Not now** | Puts the line away. After three **Not now** for the same kind, it is not offered again; Connections still has it |
+| Prompt | The line is drawn by the app under the answer. Nothing goes into the prompt, so the prefix stays the same |
 
-## 2. Where it lives
+## Where people look first
 
-| Surface | Change |
+| Where | What is there |
 |---|---|
-| Tools tab | Section "MCP servers" is renamed "Services". Rows show lamp, name, host, tag and tool count. Tap opens the server detail. "Add" opens the add sheet. Built in tools and Android access stay as they are. |
-| Server detail (new) | Status, sign-in, tools list with per-tool Auto, Ask, Off, server-wide level, disable, remove. |
-| Add sheet (new, replaces the dialog) | URL first. Name is taken from the server and can be edited. Advanced: header name and value for servers that use a key. |
-| Settings | New section "Nowledge Mem", placed after "Your instructions". |
-| Chat, empty | Working Memory card above the prompts. |
-| Chat, assistant message | "Save as decision" under More. |
+| Android Settings, the section list | The **Web search** and **Nowledge Mem** sections leave. In their place, first in the list: **Connections**, with the count "1 needs you" or "All on", which opens Tools at Connections |
+| iPhone Settings | The section itself, under Models. The **Tools** section keeps Auto mode, Skills and **What Caboose may do** |
+| The plus menu in a chat | A last row, **Connections**, below Auto mode, on both phones. Fixed, so it never jumps in and out |
+| A tool group's page, such as **Search and read the web** or **Memory and past chats** | One line at the top: "Who answers: Built in. **Change**", "Memory: on this phone. **Use Nowledge Mem**" |
 
-Nowledge Mem is also listed in Connections as a managed row. It cannot be removed or edited there. Tapping it opens the Mem section in Settings.
+## Edge cases
+
+| Case | What happens |
+|---|---|
+| Nothing set up | Server On, Web search On "Built in, no account", Memory "On this phone" with **Use Nowledge Mem**, Mail **Set up**, Other services: one line and **Add a service**, This phone with its states. The list is never empty and nothing is red |
+| The model list has not loaded | Nothing is hidden. Rows that need tools show as usual |
+| The server's models cannot use tools | Web search and Mail are not shown. Memory stays: Mem also gives the context of a new chat. Other services stays, with one line: "Your server's models cannot use tools, so services are not used." |
+| Offline | Rows show the last state they knew, with the line "Not checked since 14:02". Nothing turns red only because the phone is offline. A tap still opens the page |
+| A check is running | The row's lamp pulses amber, the word stays the last one known. Under reduced motion it does not pulse |
+| Auto mode on | No change here: it is about asking, not about connecting. **What Caboose may do** says it, as today |
+| Screen reader | Each group name is a heading. A row is read as one: "Nowledge Mem. Needs you. Mem refused the key. Button." **Set up** and **Sign in again** are actions of the row. A state that changes while the list is open is said once, politely |
+| Largest text | The state word goes under the name, the button under the line, as wide as the words, as in [Your turn](actions.md#screen-reader-and-the-largest-text). Nothing is cut but the line, after three lines; its page has the rest |
+| Light and dark | Solid surfaces, the theme's own colours as measured by `ContrastTest` and `InkTests`. Amber and red words use the text tones, never the lamp colours |
+| A wide window | Connections is the list, the page of a row opens beside it, as Tools does today |
+| Backup and restore | Unchanged: the list of services and the choice of search come back, keys and sign-ins do not. After a restore those rows say **Needs you** |
+
+## Open questions for the owner
+
+| Question | Recommended answer |
+|---|---|
+| Call the list **Connections**, or **Services** as the iPhone does today? | **Connections**. "Services" stays the name of the group for MCP services, as **Other services** on iPhone today |
+| Move Web search and Nowledge Mem out of Android Settings, or show them in both places? | Move them, with the **Connections** row in Settings as the pointer. One home for each |
+| Show the server in Connections on Android, as a row that opens its page? | Yes, first. It is what Caboose connects to most of all |
+| Offer a missing connection in a chat, when the decision model says a message needs it? | Yes, once a chat for each kind, never in a temporary chat, and no more after three **Not now** |
+| A row in the plus menu? | Yes, **Connections**, fixed, last |
+| A dot on the Tools tab when something needs the person? | No. The chat that needs it says so, and the heading counts it |
+| Show the Memory row when Mem has no address? | Yes, as "On this phone" with **Use Nowledge Mem** |
+
+## Decided
+
+- Nothing yet.
+
+## Services in detail
+
+The sections below are the design of MCP services, sign-in and Nowledge Mem, now reached from Connections. "Server" in them is an MCP server, as in the code.
 
 ## 3. States
 
@@ -59,7 +197,7 @@ Expired sign-in is the Needs sign-in state with different copy: "Sign-in expired
 
 ### 4.1 Add by URL
 
-1. Tools, Services, Add. The add sheet opens with the URL field focused and a paste button.
+1. Tools, Connections, Other services, **Add a service**, or the plus at the top of Tools. The add sheet opens with the URL field focused and a paste button.
 2. The user pastes a URL and taps "Add service". State: Adding, then Discovering.
 3. Caboose contacts the server. Three outcomes:
 
@@ -133,13 +271,15 @@ Add sheet has a "Suggested" list above the URL field. Entries carry their URL, s
 |---|---|---|
 | alphaXiv | Sign-in | Search and read research papers. Sign in with your alphaXiv account. |
 | Readwise | Sign-in | Your highlights and Reader library. Sign in with your Readwise account. |
-| Nowledge Mem | Managed | Set up in Settings. |
+| Nowledge Mem | Managed | Set up under Memory. |
 
 ## 5. Screen layouts
 
 Annotations in brackets. All rows are at least 48dp, server rows at least 56dp.
 
-### 5.1 Tools, Services
+### 5.1 Tools, Other services
+
+The rows below are the **Other services** group of [Connections](#connections-the-list). Nowledge Mem is no longer a row here: it has the **Memory** group.
 
 ```
  TOOLS                          [+] [gear]
@@ -154,10 +294,8 @@ Annotations in brackets. All rows are at least 48dp, server rows at least 56dp.
       Sign-in expired. Sign in again.
   (r) My server        FAULT            >
       Timed out after 10 s   Retry
-  (-) Nowledge Mem     OFF              >
-      Turn on in Settings
  -------------------------------------
- ANDROID ACCESS ...
+ THIS PHONE ...
 ```
 
 - Row tap opens the detail. The switch moves to the detail screen so a row has one tap target and no hidden state.
@@ -209,7 +347,9 @@ Below the button while working: lamp, tag and one line ("Checking the address").
 - The switch disables the server (state Disabled). Tools are not offered and the token is kept.
 - Remove asks once: "Remove alphaXiv and its sign-in from this phone?"
 
-### 5.4 Settings, Nowledge Mem
+### 5.4 Connections, Memory, Nowledge Mem
+
+The page that the Memory row opens. On Android it moves here from Settings unchanged.
 
 **Not built:** the `Space` line.
 
@@ -288,7 +428,7 @@ Entry: the More menu of an assistant message. The label is "Save as decision". I
 ```
 
 - The sheet opens prefilled: the title is the first sentence of the message cut at 80 characters, the body is the message text. The user can edit both.
-- "Save to Mem" is the consent step. The text goes to the user's own Mem and nowhere else. The first use shows one extra line: "This sends the text to your Mem at the address in Settings."
+- "Save to Mem" is the consent step. The text goes to the user's own Mem and nowhere else. The first use shows one extra line: "This sends the text to your Mem at the address under Memory."
 - Success: the sheet closes and a green receipt line appears under the message: "Saved to Mem as a decision. Undo". Undo is offered for 10 seconds and removes the entry if the Mem API allows it. If it does not, the receipt has no Undo.
 - Failure: red line under the message: "Not saved. Mem did not answer. Retry".
 - The action is separate from the existing "pin to memory". Pin writes local memory. Save as decision writes a decision to Mem.

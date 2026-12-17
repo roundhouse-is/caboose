@@ -2,7 +2,7 @@
 
 - [Design foundations](foundations.md) - Concept, principles, information architecture, flows, generative UI catalogue and visual system.
 - [Caboose on iPhone](iphone.md) - What the first iPhone version holds, what iOS does not allow, the screens and the look (draft).
-- [Connections](connections.md) - MCP servers, sign-in, Nowledge Mem, Working Memory and Save as decision.
+- [Connections](connections.md) - One place for everything Caboose connects to, the server, web search, Nowledge Mem, mail, other services and the phone, with one state each, an offer in a chat and pointers from where people look; then MCP servers, sign-in, Nowledge Mem, Working Memory and Save as decision (draft). Mock at `design/mocks/connections.html`.
 - [Research and sub-agents](research.md) - Research mode as a background job with a cited report, and delegate with read-only sub-agents. Mock at `design/mocks/research.html`.
 - [Deeper, grounded research](deep-research.md) - Parallel lines of research, each claim checked against the text it cites, a pass for the other side, one depth choice on the plan, a report with a verdict, tables and charts, a research model to choose, and what a light run says (draft). Mock at `design/mocks/deep-research.html`.
 - [A job in parts](subtasks.md) - A bigger job as a short list in the chat that ticks itself off, with a stop for each part, and what a part may read. Mock at `design/mocks/subtasks.html`.

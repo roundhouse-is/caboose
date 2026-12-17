@@ -1,149 +1,243 @@
-<!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<!doctype html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Caboose Connections mock</title>
+<title>Caboose: connections, one place (mock)</title>
 <link rel="stylesheet" href="../tokens.css">
 <style>
-  body { margin: 0; background: var(--coal-950); color: var(--text); font: 16px/1.45 var(--font-body); }
-  h1 { font: 900 32px/1 var(--font-display); font-stretch: 68%; text-transform: uppercase; margin: 24px 24px 4px; }
-  .sub { margin: 0 24px 16px; color: var(--text-2); font-size: 14px; }
-  .row { display: flex; gap: 24px; padding: 8px 24px 32px; overflow-x: auto; align-items: flex-start; }
-  figure { margin: 0; flex: 0 0 auto; }
-  figcaption { margin: 10px 4px 0; max-width: 300px; font-size: 13px; color: var(--text-2); }
-  figcaption b { display: block; color: var(--text); font-size: 14px; }
-  .phone { width: 300px; height: 620px; background: var(--bg); border: 2px solid var(--line); border-radius: 28px; overflow: hidden; display: flex; flex-direction: column; }
-  .bar { padding: 14px 16px 8px; border-bottom: var(--rule) solid var(--text); display: flex; align-items: center; gap: 8px; }
-  .bar .t { font: 900 26px/1 var(--font-display); font-stretch: 68%; text-transform: uppercase; flex: 1; }
-  .btn-i { min-width: 48px; min-height: 48px; display: grid; place-items: center; color: var(--text-2); font-weight: 800; }
-  .body { padding: 8px 16px; flex: 1; overflow: hidden; }
-  .stencil { margin: 14px 0 4px; }
-  .item { display: flex; gap: 10px; align-items: center; min-height: 56px; border-bottom: 1px solid var(--line); padding: 6px 0; }
-  .item .m { flex: 1; min-width: 0; }
-  .item .n { font: 700 var(--t-mono)/1.3 var(--font-mono); }
-  .item .s { font-size: 12.5px; color: var(--text-3); }
-  .lamp { width: 10px; height: 10px; border-radius: 50%; flex: none; }
-  .g { background: var(--lamp-green); } .a { background: var(--lamp-amber); } .r { background: var(--accent); } .o { background: var(--text-3); }
-  .a.pulse { animation: pulse 1.2s var(--ease) infinite; }
-  .tag { font: 800 10px/1 var(--font-body); letter-spacing: .1em; border: 2px solid; border-radius: var(--r-rail); padding: 3px 6px; }
-  .tg { color: var(--lamp-green); } .ta { color: var(--lamp-amber); } .tr { color: var(--accent-text); } .to { color: var(--text-3); }
-  .btn { display: grid; place-items: center; min-height: 48px; border-radius: var(--r-pill); font-weight: 800; padding: 0 20px; margin-top: 10px; }
-  .primary { background: var(--accent); color: var(--on-accent); }
-  .ghost { border: 2px solid var(--line); color: var(--text); }
-  .field { border: 2px solid var(--line); border-radius: 10px; min-height: 48px; padding: 0 12px; display: flex; align-items: center; font: var(--t-mono)/1 var(--font-mono); color: var(--text-2); margin: 4px 0 8px; }
-  .small { font-size: 13px; color: var(--text-2); }
-  .sheet { background: var(--surface); border-top: var(--rule) solid var(--text); padding: 14px 16px 18px; border-radius: 14px 14px 0 0; }
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); padding: 12px 14px; }
-  .sw { width: 44px; height: 26px; border-radius: 13px; background: var(--lamp-green); position: relative; flex: none; }
-  .sw::after { content: ""; position: absolute; right: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--bg); }
-  .msg { background: var(--surface); border-radius: var(--r-card); padding: 10px 12px; font-size: 14px; }
-  .acts { display: flex; gap: 4px; margin-top: 6px; font-size: 12px; font-weight: 800; color: var(--text-2); }
-  .acts span { min-height: 48px; display: grid; place-items: center; padding: 0 8px; }
-  .acts .hl { color: var(--accent-text); }
-  .dim { opacity: .35; }
-  .push { margin-top: auto; }
+*{box-sizing:border-box}
+body{margin:0;background:#5d5d55;color:#f6f3ea;font:16px/1.45 var(--font-body)}
+h1,h2,h3,p{margin:0}
+.wrap{padding:24px 24px 48px}
+.intro{max-width:90ch;margin:8px 0 8px;color:#ece8db}
+.opt{margin:32px 0 12px;font:900 28px/1 var(--font-display);font-stretch:68%;text-transform:uppercase}
+.opt small{display:block;font:400 15px/1.4 var(--font-body);text-transform:none;color:#ece8db;margin-top:6px;max-width:90ch}
+.sheet{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.cap{font:800 12px/1.2 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:#fffbf2;margin:0 0 6px}
+
+/* A phone. Everything inside is in em, so .big doubles it as Android's largest font scale does. */
+.phone{width:360px;height:760px;border-radius:28px;overflow:hidden;background:var(--bg);color:var(--text);border:6px solid #0c0c0a;display:flex;flex-direction:column;font-size:16px;line-height:1.4;position:relative}
+.phone.ios{width:390px;height:800px;border-radius:40px}
+.phone.big{font-size:32px}
+.status{height:24px;flex:none;font:600 12px/24px var(--font-body);padding:0 16px;color:var(--text-2);display:flex;justify-content:space-between}
+.ios .status{height:40px;line-height:40px;padding:0 28px}
+.bar{flex:none;display:flex;align-items:center;justify-content:space-between;padding:8px 16px;border-bottom:2px solid var(--line);gap:8px}
+.ios .bar{border-bottom:0}
+.title{font:900 28px/1 var(--font-display);font-stretch:68%;text-transform:uppercase;letter-spacing:-.005em}
+.big .title{font-size:40px}
+.ico{width:48px;height:48px;display:grid;place-items:center;color:var(--text);flex:none}
+.ico svg{width:24px;height:24px}
+.scroll{flex:1;overflow:hidden;padding:0 16px}
+.st{font:800 .75em/1.2 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-3);margin:1.1em 0 .4em;display:flex;align-items:center;gap:.5em}
+.st{flex-wrap:wrap;row-gap:.2em}
+.st .n{white-space:nowrap;letter-spacing:.04em;text-transform:none;font-weight:700;color:var(--amber-text,var(--lamp-amber))}
+.h{font-size:.9em;color:var(--text)}
+[data-theme="light"]{--amber-text:#805300}
+.lamp{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
+.lamp.red{background:var(--accent)}.lamp.amb{background:var(--lamp-amber)}.lamp.grn{background:var(--lamp-green)}.lamp.off{background:var(--text-3)}.lamp.ring{border:2px solid var(--edge)}
+.row{display:flex;gap:.6em;align-items:center;padding:.5em 0;border-bottom:2px solid var(--line);min-height:56px}
+.row .txt{flex:1;min-width:0}
+.what{font-weight:700}
+.mono{font-family:var(--font-mono);font-weight:700;font-size:.9375em}
+.meta{font-size:.875em;color:var(--text-2)}
+.meta.red{color:var(--accent-text)}
+.meta,.what{overflow-wrap:anywhere}
+.tag{font:800 .75em/1.2 var(--font-body);letter-spacing:.08em;text-transform:uppercase;flex:none;text-align:right}
+.tag.grn{color:var(--lamp-green)}.tag.amb{color:var(--amber-text,var(--lamp-amber))}.tag.red{color:var(--accent-text)}.tag.off{color:var(--text-3)}
+.btn{min-height:44px;min-width:48px;padding:.35em .9em;border:2px solid var(--edge);border-radius:999px;font:700 .9375em/1.2 var(--font-body);color:var(--text);background:none;display:inline-flex;align-items:center;justify-content:center;flex:none;white-space:nowrap}
+.btn.main{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+.chev{color:var(--text-3);flex:none;font-weight:700}
+/* Largest text: the tag goes under the name, the button under the line. */
+.big .row{display:grid;grid-template-columns:auto 1fr;column-gap:.4em;row-gap:.25em}
+.big .row .lamp{align-self:start;margin-top:.5em}
+.big .row .tag{grid-column:2;text-align:left}
+.big .row .btn{grid-column:2;justify-self:start}
+.big .row .chev{display:none}
+.lvl{display:flex;gap:.6em;align-items:center;min-height:48px;border-bottom:2px solid var(--line)}
+.lvl .txt{flex:1}
+.ptr{display:flex;gap:.6em;align-items:center;border:2px solid var(--line);background:var(--surface);border-radius:14px;padding:.55em .8em;margin:.6em 0;min-height:48px}
+.ptr b{color:var(--accent-text)}
+.tabs{flex:none;display:flex;border-top:2px solid var(--text);background:var(--surface);height:72px;align-items:flex-end;padding-bottom:8px;position:relative}
+.big .tabs{height:84px}
+.tab{flex:1;display:grid;justify-items:center;gap:2px;font:700 12px/1 var(--font-body);color:var(--text-2);position:relative}
+.big .tab{font-size:16px}
+.tab .i{width:56px;height:28px;border-radius:14px;display:grid;place-items:center}
+.tab.on{color:var(--text)}.tab.on .i{background:var(--surface-2)}
+.tab svg{width:22px;height:22px}
+.arch{width:64px;height:58px;border-radius:999px 999px 6px 6px;background:var(--accent);margin-top:-30px;display:grid;place-items:center;color:var(--on-accent)}
+.composer{flex:none;margin:8px 12px 12px;border:2px solid var(--edge);border-radius:28px;min-height:52px;display:flex;align-items:center;gap:8px;padding:4px 6px 4px 14px;color:var(--text-3)}
+.composer .send{margin-left:auto;width:44px;height:44px;border-radius:999px 999px 6px 6px;background:var(--accent);flex:none}
+.msg{margin:.6em 0;line-height:1.45}
+.mine{margin:.8em 0 .4em auto;max-width:80%;background:var(--surface-2);border-radius:14px;padding:.5em .8em}
+.offer{border:2px solid var(--line);background:var(--surface);border-radius:14px;padding:.6em .8em;display:grid;gap:.45em;margin:.4em 0}
+.offer .btns{display:flex;gap:.5em;flex-wrap:wrap}
+.big .offer .btns .btn{flex-basis:100%}
+.sheetup{position:absolute;left:0;right:0;bottom:0;background:var(--surface);border-top:2px solid var(--text);border-radius:22px 22px 0 0;padding:.6em 16px 1.2em}
+.sheetup .grab{width:40px;height:4px;border-radius:2px;background:var(--edge);margin:0 auto .6em}
+.add{display:flex;gap:.8em;align-items:center;min-height:52px;border-bottom:2px solid var(--line)}
+.add:last-child{border-bottom:0}
+.add .sw{margin-left:auto;width:44px;height:26px;border-radius:13px;border:2px solid var(--edge);flex:none}
+.field{border:2px solid var(--edge);border-radius:10px;min-height:48px;display:flex;align-items:center;padding:0 .7em;color:var(--text-3);font-family:var(--font-mono);font-size:.875em;margin:.3em 0 .6em;overflow-wrap:anywhere;padding-top:.3em;padding-bottom:.3em}
+.lab{font:800 .75em/1.2 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2);margin-top:.8em}
+.toggle{display:flex;align-items:center;min-height:52px;gap:.6em;border-bottom:2px solid var(--line)}
+.toggle .sw{margin-left:auto;width:52px;height:30px;border-radius:15px;background:var(--lamp-green);position:relative;flex:none}
+.toggle .sw::after{content:"";position:absolute;right:3px;top:3px;width:24px;height:24px;border-radius:50%;background:var(--surface)}
+.form{background:var(--surface);border-radius:12px;padding:0 .9em;margin:.3em 0}
+.form .row:last-child,.form .lvl:last-child{border-bottom:0}
+.foot{font-size:.8125em;color:var(--text-2);margin:.3em .2em .8em}
 </style>
 </head>
 <body>
-<h1>Connections</h1>
-<p class="sub">Five states, dark theme. Static mock. Copy matches docs/design/connections.md.</p>
-<div class="row">
+<div class="wrap">
+<h1 class="title" style="font-size:44px;color:#fffbf2">Connections, in one place</h1>
+<p class="intro">Mocks for <code>docs/design/connections.md</code>. Every name, address and key is invented. Each screen is shown light and dark, at the normal text size and at the largest (Android's 200 %, iPhone's largest accessibility size).</p>
 
-<figure>
-  <div class="phone">
-    <div class="bar"><span class="t">Tools</span><span class="btn-i">+</span></div>
-    <div class="body">
-      <div class="stencil">Connections</div>
-      <div class="item"><span class="lamp g"></span><div class="m"><div class="n">alphaXiv</div><div class="s">READY, 12 tools</div></div><span class="tag tg">READY</span></div>
-      <div class="item"><span class="lamp a"></span><div class="m"><div class="n">Readwise</div><div class="s">Sign-in expired. Sign in again.</div></div><span class="tag ta">SIGN IN</span></div>
-      <div class="item"><span class="lamp r"></span><div class="m"><div class="n">Kagi Search</div><div class="s">Timed out after 10 s</div></div><span class="tag tr">FAULT</span></div>
-      <div class="item"><span class="lamp o"></span><div class="m"><div class="n">Nowledge Mem</div><div class="s">Off. Turn on in Settings.</div></div><span class="tag to">OFF</span></div>
-      <div class="item"><span class="lamp a"></span><div class="m"><div class="n">notes-api</div><div class="s">Reachable, 2 of 9 tools failed</div></div><span class="tag ta">PARTIAL</span></div>
-      <p class="small" style="margin-top:14px">Signed-out and failed servers add no tools and no prompt tokens.</p>
-    </div>
-  </div>
-  <figcaption><b>1. Connections list</b>All lamp states with a text tag. One tap target per row.</figcaption>
-</figure>
+<h2 class="opt">A. Connections on Tools (Android) and in Settings (iPhone), recommended<small>Android: Tools opens on <b>Connections</b>, in a fixed order: server, web search, memory, mail, other services, this phone. What each tool may do is below. iPhone: the same groups as one section of Settings, under the server and models.</small></h2>
+<div class="sheet" id="optA"></div>
 
-<figure>
-  <div class="phone">
-    <div class="bar"><span class="t">Add a server</span><span class="btn-i">x</span></div>
-    <div class="body">
-      <div class="stencil">Address</div>
-      <div class="field">https://example.com/mcp</div>
-      <div class="item" style="border:0"><span class="lamp a pulse"></span><div class="m"><div class="n">CHECKING</div><div class="s">Checking the address</div></div></div>
-      <div class="stencil">Suggested</div>
-      <div class="item"><div class="m"><div class="n">alphaXiv</div><div class="s">Sign in with your account</div></div><span class="small">Sign-in</span></div>
-      <div class="item"><div class="m"><div class="n">Readwise</div><div class="s">Highlights and Reader</div></div><span class="small">Sign-in</span></div>
-      <div class="item"><div class="m"><div class="n">Kagi Search</div><div class="s">Your own key. Optional.</div></div><span class="small">Key</span></div>
-    </div>
-    <div class="sheet" style="border-radius:0">
-      <div class="stencil" style="margin-top:0">Sign in to alphaXiv</div>
-      <p class="small" style="margin:6px 0">alphaXiv asks you to sign in. You will sign in at: <span class="mono">sign-in host</span>. Caboose keeps the token on this phone.</p>
-      <div class="btn primary" style="margin-top:6px">Continue to sign in</div>
-      <div class="btn ghost" style="margin-top:6px">Cancel</div>
-    </div>
-  </div>
-  <figcaption><b>2. Discovered sign-in</b>The sheet names the sign-in host, then opens a Custom Tab.</figcaption>
-</figure>
+<h2 class="opt">States, nothing set up, and a page in place<small>Nothing set up is never empty and never red. The Memory row opens the Nowledge Mem page, moved here from Settings.</small></h2>
+<div class="sheet" id="optS"></div>
 
-<figure>
-  <div class="phone">
-    <div class="bar"><span class="btn-i">&lt;</span><span class="t">alphaXiv</span><span class="sw" style="margin-right:4px"></span></div>
-    <div class="body">
-      <div class="item" style="border:0"><span class="lamp g"></span><div class="m"><div class="n">READY</div><div class="s">Signed in. 12 tools.</div></div></div>
-      <div style="display:flex;gap:8px"><div class="btn ghost" style="margin:0;flex:1">Refresh</div><div class="btn ghost" style="margin:0;flex:1">Sign out</div></div>
-      <div class="stencil">All tools</div>
-      <div class="item"><div class="m"><div class="n">discover_papers</div><div class="s">Search papers by topic</div></div><span class="tag ta">ASK</span></div>
-      <div class="item"><div class="m"><div class="n">get_paper_content</div><div class="s">Read a paper</div></div><span class="tag tg">AUTO</span></div>
-      <div class="item"><div class="m"><div class="n">save_papers_to_folder</div><div class="s">Changes your library</div></div><span class="tag ta">ASK</span></div>
-      <div class="item"><div class="m"><div class="n">delete_folder</div><div class="s">Changes your library</div></div><span class="tag to">OFF</span></div>
-      <p class="small" style="margin-top:12px">Tokens are sealed on this phone and left out of backups.</p>
-    </div>
-  </div>
-  <figcaption><b>3. Signed in, tools</b>Per-tool Auto, Ask, Off. Off tools are never offered.</figcaption>
-</figure>
+<h2 class="opt">Where people look first, and the offer in a chat<small>Settings points to Connections. The plus menu has a fixed last row. A tool group's page says who answers. A chat offers a missing connection once, in one line, when it could have used it.</small></h2>
+<div class="sheet" id="optP"></div>
 
-<figure>
-  <div class="phone">
-    <div class="bar"><span class="btn-i">&lt;</span><span class="t">Settings</span></div>
-    <div class="body">
-      <div class="stencil">Nowledge Mem</div>
-      <div class="item" style="min-height:64px"><div class="m"><div class="n" style="font-family:var(--font-body)">Use Nowledge Mem</div><div class="s">Memory and context come from your Mem. Off uses local memory.</div></div><span class="sw"></span></div>
-      <div class="stencil">Address</div>
-      <div class="field">https://mem.example/</div>
-      <div class="stencil">API key</div>
-      <div class="field">Key saved. Paste a new one to replace.</div>
-      <div style="display:flex;align-items:center;gap:10px"><div class="btn ghost" style="margin:0">Save and check</div><span class="lamp g"></span><span class="small">Connected</span></div>
-      <p class="small">Works on your tailnet or with an Access Anywhere address.</p>
-      <div class="item"><div class="m">Sync chats after they go quiet</div><span class="sw"></span></div>
-      <div class="item"><div class="m">Show Working Memory in new chats</div><span class="sw"></span></div>
-      <p class="small">Last sync 14:02. Space: Default.</p>
-    </div>
-  </div>
-  <figcaption><b>4. Mem settings</b>One global switch, address and key, status lamp.</figcaption>
-</figure>
-
-<figure>
-  <div class="phone">
-    <div class="bar"><span class="t">Chat</span><span class="btn-i">auto</span></div>
-    <div class="body" style="display:flex;flex-direction:column">
-      <div class="msg">Keep tokens on the phone and send only the search text to the gateway.
-        <div class="acts"><span>Copy</span><span>Retry</span><span class="hl">Save as decision</span></div>
-      </div>
-      <div class="item" style="border:0;min-height:40px"><span class="lamp g"></span><span class="small">Saved to Mem as a decision. <b style="color:var(--accent-text)">Undo</b></span></div>
-      <div class="card push">
-        <div class="stencil" style="margin:0 0 6px;display:flex;justify-content:space-between"><span>Working memory</span><span>Nowledge Mem</span></div>
-        <div class="small" style="color:var(--text)">Focus: finish the Connections design<br>Open: OAuth redirect on Android 14<br>Recent decision: keep tokens on phone</div>
-        <div style="display:flex;gap:8px"><div class="btn ghost" style="margin:8px 0 0;flex:1;font-size:13px">Use as context</div><div class="btn ghost" style="margin:8px 0 0;flex:1;font-size:13px">Hide today</div></div>
-      </div>
-      <div class="field" style="margin-top:10px">Message</div>
-    </div>
-  </div>
-  <figcaption><b>5. Chat with Mem</b>Two moments combined in one frame: the Save as decision receipt, and the Working Memory card, which shows on an empty chat only.</figcaption>
-</figure>
-
+<h2 class="opt">B. Connections in Settings on Android too (not recommended)<small>Tools keeps the levels and one pointer row. The person who looks under Tools takes one step more.</small></h2>
+<div class="sheet" id="optB"></div>
 </div>
+
+<script>
+const I={
+ gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>',
+ chat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v11H9l-5 4z"/></svg>',
+ lib:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4v16M10 4v16M15 5l4 15"/></svg>',
+ time:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="15"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+ tools:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4l6 6-10 10H4v-6z"/></svg>',
+ live:'<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v10M8 10a4 4 0 0 0 8 0M12 18v2"/></svg>',
+ back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg>',
+ plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>',
+ photo:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14"/><path d="M3 16l5-5 4 4 3-3 6 6"/></svg>',
+ file:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h8l4 4v14H6z"/></svg>',
+ plug:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3"/></svg>',
+ bolt:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg>'
+};
+const TAG={grn:'On',off:'Off',amb:'Needs you',red:'Not working',ring:'Set up'};
+/* One row: lamp, name, line, state word or a button, chevron. */
+const R=(lamp,name,line,opt={})=>`<div class="row" role="button" aria-label="${name}. ${opt.say||TAG[lamp]}. ${line.replace(/<[^>]+>/g,'')}"><span class="lamp ${lamp}" aria-hidden="true"></span><div class="txt"><div class="${opt.mono?'mono':'what'}">${name}</div><div class="meta${lamp==='red'?' red':''}">${line}</div></div>${opt.btn?`<span class="btn${opt.main?' main':''}">${opt.btn}</span>`:`<span class="tag ${lamp}">${opt.tag||TAG[lamp]}</span>`}<span class="chev" aria-hidden="true">›</span></div>`;
+const G=(t,n='')=>`<h3 class="st">${t}${n?` <span class="n">· ${n}</span>`:''}</h3>`;
+
+/* The invented connections of one person. */
+const C={
+ server:G('Server')+R('grn','Roundhouse','42 models · chat, pictures, speech'),
+ search:G('Web search')+R('grn','Kagi','Every web search, in chats, runs and research'),
+ mem:G('Memory')+R('amb','Nowledge Mem','Mem refused the key. Chats use this phone\'s memory.',{btn:'Fix the key'}),
+ mail:G('Mail')+R('grn','alex@example.com','Codes and reminders · asks before it sends',{mono:1})+R('grn','alex.work@example.org','Reads · 2 rules',{mono:1})+`<div class="row" style="border:0;min-height:48px"><span class="meta" style="color:var(--accent-text);font-weight:700">Add another mailbox</span></div>`,
+ svc:G('Other services')+R('grn','alphaXiv','12 tools')+R('amb','Readwise','Sign-in expired. Sign in again.',{btn:'Sign in again'})+R('off','My notes','Off. Tools are not offered.')+`<div class="row" style="border:0;min-height:48px"><span class="meta" style="color:var(--accent-text);font-weight:700">Add a service</span></div>`,
+ phone:G('This phone')+R('grn','Microphone','Allowed, for dictation and Live')+R('grn','Calendar','Reads 3 calendars')+R('ring','Location','Asked the first time Caboose needs it',{tag:'Not asked'})
+};
+const levels=`<h3 class="st h" style="margin-top:1.6em">What Caboose may do</h3>`+['Search and read the web|grn|Runs by itself','Memory and past chats|grn|Runs by itself','Do things on this phone|amb|Asks first'].map(x=>{const [a,l,b]=x.split('|');return `<div class="lvl"><span class="lamp ${l}"></span><div class="txt">${a}</div><span class="meta">${b}</span></div>`}).join('');
+
+function tabs(on){
+ const t=[['chat','Chat'],['lib','Library'],['live','Live'],['time','Timetable'],['tools','Tools']];
+ return `<nav class="tabs" aria-label="Main">`+t.map(([k,l])=>k==='live'
+  ?`<div class="tab"><div class="arch">${I.live}</div>${l}</div>`
+  :`<div class="tab ${l===on?'on':''}"><div class="i">${I[k]}</div>${l}</div>`).join('')+`</nav>`;
+}
+function phone(theme,big,inner,ios){
+ return `<div class="phone ${ios?'ios':''} ${big?'big':''}" data-theme="${theme}"><div class="status"><span>9:41</span><span>${ios?'':'5G ▮'}</span></div>${inner}</div>`;
+}
+function frame(id,cap,html){document.getElementById(id).insertAdjacentHTML('beforeend',`<figure style="margin:0"><figcaption class="cap">${cap}</figcaption>${html}</figure>`)}
+const bar=(t,left='',right=[I.plus,I.gear])=>`<div class="bar">${left?`<span class="ico">${left}</span>`:''}<h2 class="title" style="flex:1">${t}</h2>${right.map(r=>`<span class="ico">${r}</span>`).join('')}</div>`;
+
+/* A. Android Tools */
+const head=`<h3 class="st h">Connections <span class="n">· 2 need you</span></h3>`;
+const A=(part)=>bar('Tools')+`<div class="scroll">`+(
+ part===0?head+C.server+C.search+C.mem+C.mail:
+ part===1?head+C.server+C.search+C.mem:
+ part===2?C.svc+C.phone+levels:
+ C.mem+C.mail)+`</div>`+tabs('Tools');
+frame('optA','A · Android · Tools · dark · normal',phone('dark',0,A(0)));
+frame('optA','A · Android · Tools · light · normal, scrolled',phone('light',0,A(2)));
+frame('optA','A · Android · Tools · dark · largest',phone('dark',1,A(1)));
+frame('optA','A · Android · Tools · light · largest, scrolled',phone('light',1,A(3)));
+
+/* A. iPhone Settings: the server section above, then Connections. */
+const F=(h)=>`<div class="form">${h}</div>`;
+const iosSet=(big,down)=>`<div class="bar"><span class="ico">${I.back}</span><h2 class="title" style="flex:1;text-align:center">Settings</h2><span class="ico"></span></div><div class="scroll">`+(down
+ ?G('Other services')+F(R('grn','alphaXiv','12 tools')+R('amb','Readwise','Sign-in expired.',{btn:'Sign in again'}))
+ +G('This iPhone')+F(R('grn','Calendars','Reads 3 calendars')+R('ring','Places','Asked the first time',{tag:'Not asked'}))
+ :G('Server')+F(R('grn','Roundhouse','42 models'))
+ +`<h3 class="st h" style="margin-top:1.2em">Connections <span class="n">· 2 need you</span></h3>`
+ +F(R('grn','Web search','Kagi')+R('amb','Nowledge Mem','Mem refused the key.',{btn:'Fix the key'})+(big?'':R('grn','Mail','2 mailboxes')+R('amb','Other services','3 · Readwise needs you')+R('grn','This iPhone','Calendars, places')))
+ +(big?'':`<p class="foot">Everything Caboose connects to. Keys and sign-ins stay on this iPhone.</p>`+G('Tools')+F(`<div class="lvl">Auto mode<span style="margin-left:auto" class="meta">Off</span></div><div class="lvl">Skills<span style="margin-left:auto" class="meta">4 on</span></div><div class="lvl">What Caboose may do</div>`)))+`</div>`;
+frame('optA','A · iPhone · Settings · light · normal',phone('light',0,iosSet(0),1));
+frame('optA','A · iPhone · Settings · dark · normal',phone('dark',0,iosSet(0),1));
+frame('optA','A · iPhone · Settings · dark · largest',phone('dark',1,iosSet(1),1));
+frame('optA','A · iPhone · Settings · light · largest, scrolled',phone('light',1,iosSet(1,1),1));
+
+/* States: nothing set up, offline, the Mem page in place. */
+const fresh=(big)=>bar('Tools')+`<div class="scroll"><h3 class="st h">Connections</h3>`
+ +G('Server')+R('grn','Roundhouse','42 models')
+ +G('Web search')+R('grn','Built in','No account needed')
+ +G('Memory')+R('ring','On this phone','Use the memory you keep in Nowledge Mem',{btn:'Use Nowledge Mem'})
+ +(big?'':G('Mail')+R('ring','Mail','Codes, reminders and alerts from your mail',{btn:'Add mail'})
+ +G('Other services')+`<p class="meta" style="margin:.3em 0 .6em">A service gives Caboose more tools, such as your notes or research papers.</p><span class="btn main" style="width:100%">Add a service</span>`)
+ +`</div>`+tabs('Tools');
+frame('optS','Nothing set up · light · normal',phone('light',0,fresh(0)));
+frame('optS','Nothing set up · dark · largest',phone('dark',1,fresh(1)));
+const off=bar('Tools')+`<div class="scroll"><h3 class="st h">Connections <span class="n">· 1 needs you</span></h3>`
+ +G('Server')+R('red','Roundhouse','Cannot reach the server. Not checked since 14:02.')
+ +G('Web search')+R('red','Kagi','Kagi does not answer. Built in answers until it works.')
+ +G('Memory')+R('off','Nowledge Mem','Off. Chats use this phone\'s memory.')
+ +G('Mail')+R('amb','alex@example.com','The password was refused.',{btn:'Sign in again',mono:0})
+ +`</div>`+tabs('Tools');
+frame('optS','Every state · dark · normal',phone('dark',0,off));
+const memPage=(big)=>bar('Nowledge Mem',I.back,[])+`<div class="scroll">
+ <div class="toggle"><b>Use Nowledge Mem</b><span class="sw" aria-label="On"></span></div>
+ ${big?'':'<p class="meta" style="margin:.4em 0">Memory and context come from your Mem. When off, Caboose uses this phone\'s memory.</p>'}
+ <div class="lab">Address</div><div class="field">https://mem.example.com</div>
+ <div class="lab">Key</div><div class="field">Key saved. Paste a new one to replace.</div>
+ <div style="display:flex;gap:.6em;align-items:center;flex-wrap:wrap"><span class="btn main">Save and check</span><span class="lamp amb"></span><span class="meta" style="color:var(--amber-text,var(--lamp-amber));font-weight:700">Mem refused the key.</span></div>
+ ${big?'':'<div class="lab" style="margin-top:1.2em">Space</div><div class="row">Work<span class="chev" style="margin-left:auto">›</span></div><div class="toggle">Sync chats after they go quiet<span class="sw"></span></div>'}
+ </div>`+tabs('Tools');
+frame('optS','Memory page, in Tools · light · normal',phone('light',0,memPage(0)));
+frame('optS','Memory page, in Tools · dark · largest',phone('dark',1,memPage(1)));
+
+/* Pointers and offers */
+const setList=(big)=>bar('Settings',I.back,[])+`<div class="scroll">`
+ +`<div class="row" role="button"><div class="txt"><div class="what">Connections</div><div class="meta" style="color:var(--amber-text,var(--lamp-amber));font-weight:700"><span class="lamp amb" style="margin-right:.4em"></span>2 need you · in Tools</div></div><span class="chev">›</span></div>`
+ +['Models|Roundhouse','Voice|Alloy','Your instructions|Set','Skills|On'].concat(big?[]:['Bank app|Not picked','Look|System','Backup|16 Dec']).map(x=>{const[a,b]=x.split('|');return `<div class="row"><div class="txt"><div class="what">${a}</div></div><span class="meta">${b}</span><span class="chev">›</span></div>`}).join('')
+ +`</div>`+tabs('Tools');
+frame('optP','Android Settings, list · dark · normal',phone('dark',0,setList(0)));
+const chatBase=(inner)=>`<div class="bar"><span class="ico">☰</span><span style="flex:1"></span><span class="ico">${I.gear}</span></div><div class="scroll">${inner}</div><div class="composer"><span class="ico" style="width:32px;height:32px">${I.plus}</span>Message<span class="send"></span></div>`+tabs('Chat');
+const plusMenu=(big)=>chatBase(`<div class="mine">Find the train times to Leeds</div>`)+`<div class="sheetup" style="bottom:72px"><div class="grab"></div>
+ <div class="add"><span class="ico">${I.photo}</span>Photo</div><div class="add"><span class="ico">${I.file}</span>File</div>${big?'':`<div class="add"><span class="ico">${I.file}</span>Scan a bill or letter</div>`}
+ <div class="add"><span class="ico">${I.bolt}</span><div><b>Auto mode</b><div class="meta">Runs every tool without asking</div></div><span class="sw"></span></div>
+ <div class="add"><span class="ico">${I.plug}</span><div><b>Connections</b><div class="meta">Search, memory, mail and services</div></div><span class="chev" style="margin-left:auto">›</span></div></div>`;
+frame('optP','Plus menu · light · normal',phone('light',0,plusMenu(0)));
+frame('optP','Plus menu · dark · largest',phone('dark',1,plusMenu(1)));
+const offerSearch=(big)=>chatBase(`<div class="mine">What changed in the Leeds timetable this week?</div>
+ <div class="msg">${big?'Wikipedia has no page on this week\'s change.':'Wikipedia has a page on the line, but nothing on this week\'s change. The operator\'s own page would say it.'}</div>
+ <div class="offer" role="group" aria-label="Offer"><div class="meta">The free search was turned away, so only Wikipedia was searched.</div><div class="btns"><span class="btn main">Set up a search service</span><span class="btn">Not now</span></div></div>`);
+frame('optP','Offer after a refused search · dark · normal',phone('dark',0,offerSearch(0)));
+const offerMail=(big)=>chatBase(`<div class="mine">${big?'Did Kestrel write back?':'Did Kestrel Laptops write back about the repair?'}</div>
+ <div class="msg">${big?'I cannot see your mail yet.':'I cannot see your mail yet, so I cannot tell. If they wrote, it would be in your inbox.'}</div>
+ <div class="offer" role="group" aria-label="Offer"><div class="meta">Caboose can look in your mail once a mailbox is added.</div><div class="btns"><span class="btn main">Add mail</span><span class="btn">Not now</span></div></div>`);
+frame('optP','Offer to add mail · light · largest',phone('light',1,offerMail(1)));
+const group=(big)=>bar('Search and read the web',I.back,[])+`<div class="scroll">
+ <div class="ptr" role="button"><span class="lamp grn"></span><div class="txt"><b style="color:var(--text)">Who answers: Kagi</b><div class="meta">Set in Connections</div></div><b>Change</b></div>
+ <div class="lvl"><span class="lamp grn"></span><div class="txt">All three</div><span class="meta">Runs by itself</span></div>
+ <p class="meta" style="margin:.6em 0">Caboose uses them without asking.</p></div>`+tabs('Tools');
+frame('optP','A tool group points to its connection · light · normal',phone('light',0,group(0)));
+
+/* B */
+const B=bar('Tools')+`<div class="scroll"><div class="ptr" role="button"><span class="lamp amb"></span><div class="txt"><b style="color:var(--text)">Connections</b><div class="meta">2 need you · in Settings</div></div><b>Open</b></div>`+levels+`</div>`+tabs('Tools');
+frame('optB','B · Android · Tools · dark · normal',phone('dark',0,B));
+const B2=bar('Connections',I.back,[])+`<div class="scroll">`+C.server+C.search+C.mem+`</div>`+tabs('Tools');
+frame('optB','B · Android · Settings, Connections · light · normal',phone('light',0,B2));
+/* ?only=optA shows one section, for screenshots. */
+const only=new URLSearchParams(location.search).get('only');
+if(only){document.querySelectorAll('.sheet').forEach(e=>{if(e.id!==only){e.previousElementSibling.remove();e.remove()}});document.querySelector('.intro').remove()}
+</script>
 </body>
 </html>
