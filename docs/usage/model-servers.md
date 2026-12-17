@@ -70,7 +70,7 @@ A service has no address to type. The form names OpenRouter and the plans first,
 
 ## First server
 
-Setup asks whether you have an AI server, which is what runs the models that answer you. The first screen shows three ways and puts the rest under **Other ways**. Android's welcome also offers **I used Caboose before**, so a backup comes back before setup asks for a server.
+Setup asks whether you have an AI server, which is what runs the models that answer you. The first screen shows three ways and puts the rest under **Other ways**. The welcome also offers **I used Caboose before** on both apps, so a backup comes back before setup asks for a server.
 
 | Choice | What you do |
 |---|---|
@@ -82,7 +82,7 @@ Setup asks whether you have an AI server, which is what runs the models that ans
 | Under **Other ways**: **Type an address** | Any other server that speaks like OpenAI: the address, and a key if it needs one. Caboose finds the model list with or without `/v1` in the address, reads what each model can do, and names the server after its address. You can add as many as you like. Base URL wording is behind **Where do I find these?** |
 | Under **Other ways**: **See an example** | A short chat with fixed words and an approval to try. Nothing is sent, done or saved |
 
-Connected goes straight to the chat. One green line at the top says **Connected to Roundhouse. What works** (with the server's name there); **What works** opens the old Ready list as a sheet, and the line goes once the first answer is in. The same list is in Settings, **What works**. A job the service has nothing for is not offered. When the list gives names but not what each model does, Caboose sends one word to each model and keeps the first that chats; that choice is in **What works** and can be changed in Settings, **Models**. When there is no model list, type a name and tap **Test with a short message**, which sends "OK".
+Connected goes straight to the chat. One green line at the top says **Connected to Roundhouse. What works** (with the server's name there, or its address when it has no name); **What works** opens the old Ready list as a sheet, and the line goes once the first answer is in. The same list is in Settings, **What works**. A job the service has nothing for is not offered. When the list gives names but not what each model does, Caboose sends one word to each model and keeps the first that chats; that choice is in **What works** and can be changed in Settings, **Models**. When there is no model list, type a name and tap **Test with a short message**, which sends "OK".
 
 ### Your ChatGPT plan
 

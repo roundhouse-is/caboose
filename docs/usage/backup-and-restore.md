@@ -68,7 +68,7 @@ In a folder Caboose keeps the newest three backups that this phone made there. F
 
 ## Restore
 
-Restore is on the welcome page under **I used Caboose before** on Android and **Restore a backup** on iPhone, so it comes before the server question. It is also in Settings under Backup.
+Restore is on the welcome page under **I used Caboose before** on both apps, so it comes before the server question. It is also in Settings under Backup.
 
 1. Tap "Find it in Google Drive" and sign in, then tap a backup in the list: it shows the time, size and phone of each. Or tap "Choose backup file" and pick the file. A "Backup found" card shows the save time, size, what it holds and the device it came from, read from the file header without the passphrase.
 2. Enter the passphrase or key if the file is locked. **There is no way around a forgotten one**: no reset, and no copy with Caboose or Google. If the old phone still works, set a new passphrase there and back up again.
@@ -88,7 +88,7 @@ The iPhone app makes the same file, so a backup can go from an Android phone to 
 1. Tap **Set a passphrase** and type one twice. It is kept in the Keychain of this iPhone, so that backups can be made by themselves, and it is never in a backup. Switch off **Lock with a passphrase** only for a file that nobody else gets.
 2. Under **Save to**, choose a folder or sign in to Google Drive. The folder can be on this iPhone, in iCloud Drive or in another drive that Files shows. The first backup is made at once when the iPhone is on Wi-Fi, and then one every week.
 3. **Back up now** makes one when you want it, also with mobile data. You can leave Caboose meanwhile. Without a place it asks where to save this one file.
-4. To put one back, tap **Choose a backup file** or **Find it in Google Drive**, or **Restore a backup** on the first page after installing. What the file holds shows before you type the passphrase. The 64-character key of an Android backup works too.
+4. To put one back, tap **Choose a backup file** or **Find it in Google Drive**, or **I used Caboose before** on the first page after installing. What the file holds shows before you type the passphrase. The 64-character key of an Android backup works too.
 
 | | By itself on iPhone |
 |---|---|

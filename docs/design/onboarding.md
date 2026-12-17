@@ -145,7 +145,7 @@ flowchart LR
 
 | Step | What changes | Taps | Words |
 |---|---|---|---|
-| Welcome | "Your assistant on your phone. It gets things done." **Get started**, and **I used Caboose before** under it, as iPhone already has **Restore a backup** | 1 | 14 |
+| Welcome | "Your assistant on your phone. It gets things done." **Get started**, and **I used Caboose before** under it on both apps | 1 | 14 |
 | The question | Same title, same order, same Recommended mark. One short line per card. ChatGPT, other plans, Type an address and See an example fold under **Other ways** | 1 | 48 |
 | Connect | Paste first, filling both fields and connecting at once, as today. The `rh keys mint` help and "base URL" move behind **Where do I find these?** | 1 | 30 |
 | Chat | Connected goes straight to a new chat. One green line: "Connected to Roundhouse. **What works**", which opens today's Ready list as a sheet. Gone once the first answer is in | | 25 |
@@ -252,7 +252,7 @@ One a day and two a week fits a person who uses Caboose every day: seven kinds e
 
 | | Android | iPhone |
 |---|---|---|
-| Restore at the start | New: **I used Caboose before** | There: **Restore a backup** |
+| Restore at the start | **I used Caboose before** | **I used Caboose before** |
 | Ready folded into the chat | `Ready` becomes a sheet behind the green line | `PowerView` Ready becomes a sheet |
 | Ledger | `Prefs`, replaces `secondOffer` and the notice offer flag | `Settings`, replaces the folder offer marks and the notice ask |
 | Notice question | `turns/NoticeOffer.kt` joins the ledger | Moves from leaving the app to coming back |
@@ -280,7 +280,7 @@ Impact on the way to the first answer and on noise later, against cost. Each is 
 |---|---|---|---|---|
 | 1 | Connected opens the chat; Ready becomes a sheet behind one green line | High | S | Both |
 | 2 | The OK of a reminder and the research card say why notices are needed, then the system asks; iPhone asks after coming back, not on leaving | High | S | Both |
-| 3 | **I used Caboose before** on the Android welcome, restore before the server | High for returning people | S | Android |
+| 3 | **I used Caboose before** on the welcome, restore before the server | High for returning people | S | Both |
 | 4 | The offer ledger with the five checks and the budget, and the connection offer built on it | High later | M | Both |
 | 5 | Starters: news, a reminder, a plan; calendar only after it is allowed; at most three | Medium | S | Both |
 | 6 | Fold ChatGPT, other plans, Type an address and the example under **Other ways**; one line per card | Medium | S | Both |
