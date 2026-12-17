@@ -348,4 +348,30 @@ struct ConnRulesTests {
         let kitAfter = ToolKit.of(Tools.all, Budget.of(window: 32_768), extra: [])
         #expect(kitBefore.tools.map(\.name) == kitAfter.tools.map(\.name))
     }
+
+    @MainActor @Test func missingMailOfferInChatAndNeverInTemporaryChat() async throws {
+        let listed = StandIn.models.replacingOccurrences(
+            of: #""data":["#,
+            with: #""data":[{"id":"decision","owned_by":"roundhouse-alias","modality":"decision","roundhouse":{"caps":{"decision":true}}},"#
+        )
+        let s = try StandIn(.words("I cannot see your email."), .words("I cannot see your email."), models: listed)
+        s.on("/v1/systemone") { _ in
+            .json(200, #"{"answers":{"search":{"noul":0},"picture":{"noul":0},"report":{"noul":0},"document":{"noul":0},"missing:mail":{"noul":0.9}}}"#)
+        }
+        let a = AppModel(
+            store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)),
+            defaults: UserDefaults(suiteName: UUID().uuidString)!
+        )
+        try a.connect(url: s.url, key: "", list: ModelList.parse(Data(listed.utf8), url: s.url), chatModel: "auto")
+        let c = ChatModel(a)
+        c.submit("Did I get an email from Alex?")
+        await c.wait()
+        let reply = try #require(c.entries.last { $0.role == .assistant })
+        #expect(c.mailOfferEntries.contains(reply.id))
+
+        let temp = ChatModel(a, store: try .temporary())
+        temp.submit("Did I get an email from Alex?")
+        await temp.wait()
+        #expect(temp.mailOfferEntries.isEmpty)
+    }
 }

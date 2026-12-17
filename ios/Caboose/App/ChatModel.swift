@@ -716,14 +716,16 @@ import SwiftData
     /// Gives the chat the tools that a question needs and the chat lacks, see `Sensor`.
     private func sense(_ asked: Entry, _ tools: [Tool], _ budget: Budget) async {
         guard app.list?.decider != nil, Sensor.worth(asked.text), !sensed.contains(asked.id) else { return }
-        let checkMail = !temporary && app.mail.all.isEmpty && app.caps.tools
         let kit = ToolKit.of(tools, budget, extra: carried), missing = ToolKit.asked(kit.missing)
-        guard !missing.isEmpty || checkMail else { return }
+        guard !missing.isEmpty else { return }
         sensed.insert(asked.id)
+        let checkMail = !temporary && app.mail.all.isEmpty && app.caps.tools
+            && offeredInChat[.mail] == nil && !dismissedInChat.contains(.mail)
+            && app.settings.connOfferNotNow[OfferKind.mail.rawValue, default: 0] < ConnOffers.maxNotNow
         let said = await app.decide(Sensor.questions(missing.map { ($0.name, $0.description) }, checkMissingMail: checkMail), Sensor.state(asked.text), seconds: Sensor.seconds)
         if !Task.isCancelled {
             // Those that the chat has from the start stay before what comes now, so that it cannot push them out.
-            if !missing.isEmpty { carry(kit.added + kit.add(Sensor.wanted(said, missing.map(\.name)))) }
+            carry(kit.added + kit.add(Sensor.wanted(said, missing.map(\.name))))
             if checkMail, Sensor.wantsMailOffer(said) { pendingMailOfferForAsked = asked.id }
         }
     }
@@ -818,10 +820,17 @@ import SwiftData
         let able = Need.able(tools, photo: hadPhoto()), picked = picked && tools.contains { $0.name == Need.search.tool }
         guard picked || (wishes && !able.isEmpty && !text.isBlank) else { return nil }
         let state = Need.state(text, photos: photos, attached: hadPhoto(), drawn: drawn, document: chat?.documents.isEmpty == false)
+        let askedId = asked?.id
+        let askMail = !picked && !temporary && app.mail.all.isEmpty && app.caps.tools
+            && offeredInChat[.mail] == nil && !dismissedInChat.contains(.mail)
+            && app.settings.connOfferNotNow[OfferKind.mail.rawValue, default: 0] < ConnOffers.maxNotNow
+            && Sensor.worth(text) && askedId.map { !sensed.contains($0) } == true
         // The chat may be closed while the decision model is asked.
         let heard = picked ? nil : Task { [app, weak self] in
-            let said = await app.decide(able.map(\.question) + (writes ? [Need.document] : []), state, seconds: Need.seconds), need = Need.of(text, able, said)
+            let questions = able.map(\.question) + (writes ? [Need.document] : []) + (askMail ? [Sensor.missingMailQuestion] : [])
+            let said = await app.decide(questions, state, seconds: Need.seconds), need = Need.of(text, able, said)
             if need == nil, writes, Need.writes(said), !Task.isCancelled { self?.waitsFor = "Thinking about the document" }
+            if askMail, Sensor.wantsMailOffer(said), !Task.isCancelled, let askedId { self?.pendingMailOfferForAsked = askedId }
             return need
         }
         return FirstTool(picked: picked ? .search : nil, asked: heard, found: { if $0 == .search { asked?.found = true } }) { [unowned self] wish in
