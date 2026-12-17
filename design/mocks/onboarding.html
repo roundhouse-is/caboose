@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: first run and quiet suggestions (mock)</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+@font-face{font-family:"Archivo";src:url("../../site/assets/fonts/archivo-body.woff2") format("woff2");font-weight:400 900}
+@font-face{font-family:"Archivo Display";src:url("../../site/assets/fonts/archivo-display.woff2") format("woff2");font-weight:900}
+@font-face{font-family:"JetBrains Mono";src:url("../../site/assets/fonts/jetbrains-mono.woff2") format("woff2")}
+:root{--font-display:"Archivo Display","Archivo","Arial Narrow",sans-serif}
+[data-theme="light"]{--amber-text:#805300}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface-2);color:var(--text);font:16px/1.45 var(--font-body)}
+h1,h2,h3,p{margin:0}
+button{font:inherit;color:inherit}
+.wrap{max-width:1960px;margin:0 auto;padding:24px 16px 48px}
+.intro{max-width:86ch;margin-bottom:16px;color:var(--text-2)}
+.toggle{min-height:48px;padding:0 16px;border:2px solid var(--text);border-radius:var(--r-pill);background:none;font-weight:800;font-size:15px;margin:0 8px 24px 0;cursor:pointer}
+:focus-visible{outline:3px solid var(--lamp-amber);outline-offset:2px}
+.band{margin:28px 0 14px;font:900 30px/1.05 var(--font-display);text-transform:uppercase}
+.band small{display:block;font:400 16px/1.45 var(--font-body);text-transform:none;color:var(--text-2);margin-top:6px;max-width:110ch}
+.grid{display:grid;grid-template-columns:repeat(5,360px);gap:36px 24px;justify-content:center;align-items:start}
+section{width:360px}
+.cap{margin-bottom:10px;min-height:140px;font-size:14px;color:var(--text-2)}
+.cap b{display:block;font-size:16px;color:var(--text);margin-bottom:2px}
+.cap .m{font-family:var(--font-mono);font-size:12.5px;color:var(--text);display:block;margin-top:4px}
+.phone{width:100%;min-height:760px;border:2px solid var(--line);border-radius:34px;background:var(--bg);overflow:hidden;display:flex;flex-direction:column}
+.head{display:flex;align-items:center;gap:8px;padding:18px 18px 12px;border-bottom:2px solid var(--text);font-size:17px;font-weight:800}
+.body{flex:1;padding:16px;display:flex;flex-direction:column;gap:14px}
+.d1{font:900 40px/1 var(--font-display);text-transform:uppercase;overflow-wrap:anywhere}
+.d2{font:900 30px/1.05 var(--font-display);text-transform:uppercase;overflow-wrap:anywhere}
+.arch{width:64px;height:58px;border-radius:999px 999px 6px 6px;background:var(--accent)}
+.lead{font-size:18px;line-height:1.4;color:var(--text-2)}
+.small{font-size:14px;color:var(--text-2)}
+.st{font:800 12px/1.3 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2)}
+.me{align-self:flex-end;max-width:88%;background:var(--surface-2);border-radius:var(--r-card);padding:10px 14px}
+.ans{line-height:1.45}
+.c{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:20px;padding:0 4px;border-radius:var(--r-rail);background:var(--surface-2);font:600 12px/1 var(--font-mono);border:1px solid var(--line);vertical-align:2px}
+.choice{border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface);padding:10px 14px;display:flex;flex-direction:column;gap:2px}
+.choice b{font-weight:800;line-height:1.25}
+.choice .tag{align-self:flex-start;font:800 12px/1.2 var(--font-body);letter-spacing:.14em;text-transform:uppercase;color:var(--accent-text);margin-bottom:2px}
+.choice.rec{border-color:var(--accent-fill)}
+.links{display:flex;justify-content:space-around;flex-wrap:wrap;gap:6px;font-weight:700;color:var(--text-2);font-size:15px}
+.links span{min-height:44px;display:flex;align-items:center}
+.btn{min-height:48px;padding:8px 14px;border:2px solid var(--text);border-radius:var(--r-pill);font-weight:800;font-size:15px;line-height:1.2;background:none;text-align:center}
+.btn.p{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+.btn.q{border-color:var(--edge);font-weight:700}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btns .btn{flex:1 1 auto}
+.field{display:flex;flex-direction:column;gap:6px}
+.field span{border:2px solid var(--edge);border-radius:12px;min-height:52px;padding:12px;font:13px/1.4 var(--font-mono);color:var(--text-2);overflow-wrap:anywhere}
+.panel{border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface)}
+.wk{display:flex;gap:12px;align-items:flex-start;padding:10px 14px;min-height:52px}
+.wk+.wk{border-top:1px solid var(--line)}
+.wk i{width:18px;height:18px;flex:none;margin-top:2px;border-radius:50%;background:var(--lamp-green)}
+.wk i.n{background:none;border-top:2px solid var(--text-3);border-radius:0;height:2px;margin-top:11px}
+.wk b{display:block;line-height:1.25}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:9px 14px;border:2px solid var(--edge);border-radius:18px;font-weight:700;font-size:14px;line-height:1.3;background:none;text-align:left}
+.sp{flex:1}
+.comp{border:2px solid var(--edge);border-radius:26px;min-height:52px;display:flex;align-items:center;padding:0 2px 0 18px;color:var(--text-2)}
+.comp span{flex:1}
+.lamp{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none;background:var(--lamp-green)}
+.lamp.a{background:var(--lamp-amber)}
+.receipt{display:flex;gap:10px;align-items:baseline;background:var(--green-bg);border-radius:var(--r-card);padding:10px 14px;font-size:15px}
+/* one quiet suggestion under an answer */
+.offer{border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface);padding:10px 14px;display:flex;flex-direction:column;gap:8px}
+.offer p{font-size:15px}
+.fact{font-size:14px;color:var(--text-2);display:flex;gap:8px;align-items:flex-start}
+.fact .lamp{margin-top:6px}
+/* reason before the system question */
+.why{border:2px solid var(--lamp-amber);background:var(--amber-bg);border-radius:var(--r-card);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.sys{border-radius:24px;background:var(--surface);border:2px solid var(--line);padding:18px;display:flex;flex-direction:column;gap:10px;margin:0 6px}
+.sys .t{font-weight:800}
+.sys .r{display:flex;justify-content:flex-end;gap:22px;font-weight:800;color:var(--accent-text)}
+
+.timerx{border:2px solid var(--line);border-radius:var(--r-card);padding:10px 14px;display:flex;justify-content:space-between;align-items:center;background:var(--surface)}
+.timer b{font:700 24px/1 var(--font-mono)}
+/* rules */
+.rules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;max-width:1872px;margin:0 auto}
+.rbox{border:2px solid var(--line);border-radius:var(--r-card);background:var(--bg);padding:18px 20px;display:flex;flex-direction:column;gap:10px}
+.rbox h3{font-size:19px;font-weight:800}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:800;font-size:13px;color:var(--text-2)}
+td.n{font-family:var(--font-mono);font-size:13px;white-space:nowrap}
+ol.flow{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px}
+.nope{color:var(--accent-text);font-weight:700}
+/* largest text: about twice the letter size */
+.big .phone{min-height:0}
+.big .head{font-size:30px;line-height:1.15}
+.big .body{font-size:31px;line-height:1.3;padding:14px 12px}
+.big .d1{font-size:52px}.big .d2{font-size:44px}
+.big .lead{font-size:31px}
+.big .small,.big .fact,.big .offer p,.big .receipt,.big .chip,.big .links{font-size:27px}
+.big .st{font-size:22px}
+.big .me{font-size:31px;max-width:100%}
+.big .choice .tag{font-size:20px}
+.big .btn{font-size:30px;min-height:64px}
+.big .btns{flex-direction:column}
+.big .field span{font-size:24px}
+.big .chip{min-height:64px;width:100%}
+.big .comp{font-size:30px;min-height:64px}
+.big .lamp{width:16px;height:16px}
+.big .fact .lamp{margin-top:12px}
+.big .wk i{width:28px;height:28px}
+.big .wk i.n{height:3px;margin-top:20px}
+.big .timer b{font-size:40px}
+.big .sys .r{flex-direction:column;align-items:flex-end;gap:10px}
+.big .c{font-size:20px;height:34px;min-width:36px}
+.big .cut{display:none}
+.big .rules{grid-template-columns:1fr}
+.big table,.big .rbox{font-size:24px}
+.big .rbox h3{font-size:30px}
+.big th{font-size:20px}.big td.n{font-size:20px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="st" style="margin-bottom:8px">Caboose design mock, draft</p>
+  <h1 class="d1" style="font-size:44px;margin-bottom:12px">First run and quiet suggestions</h1>
+  <p class="intro">Static, no network. Spec: docs/design/onboarding.md. Servers, keys, places and answers are invented. Android shown; the iPhone follows the same steps in its own look. The first row is the app as built today, the second the shorter way, the third the one quiet suggestion system. Add <span style="font-family:var(--font-mono)">?theme=light</span> and <span style="font-family:var(--font-mono)">&amp;text=large</span> to the address for the other looks.</p>
+  <button class="toggle" type="button" id="th">Switch light and dark</button><button class="toggle" type="button" id="tx">Switch largest text</button>
+
+  <h2 class="band">Today<small>From a clean install to the first answer: with a Roundhouse address and key 5 taps and about 250 words; shot on the emulator with a typed address whose list does not say which model chats, 11 taps and 307 words. Without a server there is no way into the chat. Asks and suggestions come from six separate places, each with its own rule.</small></h2>
+  <div class="grid">
+
+  <section>
+    <div class="cap"><b>1. Welcome</b>A promise and one button. "You choose who does the thinking" is the first decision, before anything has happened.<span class="m">1 tap · 18 words</span></div>
+    <div class="phone"><div class="body" style="justify-content:center">
+      <div class="arch"></div>
+      <p class="d1" style="font-size:64px">Caboose</p>
+      <p class="lead">Your assistant, on your phone. Chats and memory stay here. You choose who does the thinking.</p>
+      <div class="sp"></div>
+      <button class="btn p" type="button">Get started</button>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>2. Do you have an AI server?</b>Five cards and two links, seven ways, 108 words. A person who does not know the word "server" must read all of them to find their own.<span class="m">1 tap · 108 words · 7 choices, 8 names</span></div>
+    <div class="phone"><div class="body">
+      <p class="d2">Do you have an AI server?</p>
+      <p class="small">It runs the models that answer you. You can add more ways later.</p>
+      <div class="choice"><b>No, or I am not sure</b><span class="small">Use OpenRouter on the internet. Many models with one account. You pay for what you use, up to a limit you set.</span></div>
+      <div class="choice rec"><span class="tag">Recommended</span><b>Yes, Roundhouse</b><span class="small">Your own computers, joined into one private AI service that you run yourself.</span></div>
+      <div class="choice"><b>Yes, on my computer</b><span class="small">With Lemonade, Ollama, LM Studio or another program.</span></div>
+      <div class="choice cut"><b>Continue with ChatGPT</b><span class="small">Needs ChatGPT Plus or Pro, not the free plan. For chats and photos.</span></div>
+      <div class="choice cut"><b>I have an AI plan already</b><span class="small">Mammouth, OpenCode Go and others.</span></div>
+      <div class="links cut"><span>See an example</span><span>Type an address</span></div>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>3. Connect Roundhouse</b>Address, key and a command to run on a computer. Fine for the people who chose it. "Base URL" waits on the Type an address page.<span class="m">1 tap, Paste · 58 words</span></div>
+    <div class="phone"><div class="body">
+      <p class="d2">Connect Roundhouse</p>
+      <p class="small">Roundhouse runs on your own computers. Caboose needs its address and your key.</p>
+      <button class="btn q" type="button">Paste address or key</button>
+      <div class="field"><p class="st">Address</p><span>https://roundhouse.example.net</span></div>
+      <div class="field"><p class="st">Your key</p><span>••••••••••••</span></div>
+      <p class="small cut">The address is the one you open Roundhouse with from another device. To make a key, run <span style="font-family:var(--font-mono)">rh keys mint</span> on a computer that runs it.</p>
+      <p class="small">The key stays on this phone, locked by Android.</p>
+      <div class="sp"></div>
+      <button class="btn p" type="button">Connect</button>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>4. Ready</b>A table of what works, then the first message. Restoring a backup is offered here, after the server, though it is a question for the very start.<span class="m">1 tap · 62 words when shot</span></div>
+    <div class="phone"><div class="body">
+      <p class="d2">Ready</p>
+      <p class="small">Caboose uses your server at roundhouse.example.net.</p>
+      <div class="panel">
+        <div class="wk"><i></i><div><b>Chat</b><span class="small">Model: example-chat</span></div></div>
+        <div class="wk"><i></i><div><b>Photos you send</b></div></div>
+        <div class="wk"><i class="n"></i><div><b>Making pictures</b><span class="small">Your server has no model for this.</span></div></div>
+        <div class="wk"><i></i><div><b>Speaking and listening</b></div></div>
+      </div>
+      <p class="small">You can add another server or change models in Settings.</p>
+      <div class="sp"></div>
+      <button class="btn p" type="button">Send a first message</button>
+      <div class="links"><span>Restore a backup</span></div>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>5. The empty chat</b>Three starters, as shot; each only if it can work. Later, a notices offer, a reminder's notice question, a research notice question and a mic question each come by their own rule, two with no reason before Android asks.<span class="m">1 tap to the first answer · 25 words</span></div>
+    <div class="phone"><div class="head">New chat</div><div class="body">
+      <div class="sp"></div>
+      <p class="d2">What are we working on?</p>
+      <div class="chips">
+        <button class="chip" type="button">What is happening in the news today?</button>
+        <button class="chip" type="button">Set a 20 minute timer</button>
+        <button class="chip" type="button">What is on my calendar today?</button>
+      </div>
+      <div class="comp"><span>Message Caboose</span></div>
+    </div></div>
+  </section>
+  </div>
+
+  <h2 class="band">Improved<small>The same choices, decided already, in fewer words: backup at the start for people who come back, the Ready table folded into one line in the chat, and starters that show what Caboose does on the phone. With Roundhouse: 4 taps and about 115 words to the first answer; with a typed address, 7 taps and no model to pick. Permission is asked at the moment it is needed, with one sentence first.</small></h2>
+  <div class="grid">
+
+  <section>
+    <div class="cap"><b>1. Welcome, and a way back</b>The promise in one short line. "I used Caboose before" goes to the backup first, so a returning person never sets up a server twice.<span class="m">1 tap · 14 words</span></div>
+    <div class="phone"><div class="body" style="justify-content:center">
+      <div class="arch"></div>
+      <p class="d1" style="font-size:64px">Caboose</p>
+      <p class="lead">Your assistant on your phone. It gets things done.</p>
+      <div class="sp"></div>
+      <button class="btn p" type="button">Get started</button>
+      <div class="links"><span>I used Caboose before</span></div>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>2. Where answers come from</b>Same order and same Recommended mark as decided. One short line under each card. The rest folds under "Other ways", so the screen is half as long and fits better at the largest text.<span class="m">1 tap · 48 words · 4 choices, the rest folded</span></div>
+    <div class="phone"><div class="body">
+      <p class="d2">Do you have an AI server?</p>
+      <p class="small">It answers your messages. You can add more later.</p>
+      <div class="choice"><b>No, or I am not sure</b><span class="small">Sign in to a service on the internet. Pay only for what you use.</span></div>
+      <div class="choice rec"><span class="tag">Recommended</span><b>Yes, Roundhouse</b><span class="small">Your own private AI service.</span></div>
+      <div class="choice"><b>Yes, on my computer</b><span class="small">Lemonade, Ollama, LM Studio and others.</span></div>
+      <div class="choice"><b>Other ways</b><span class="small">A ChatGPT or other AI plan, an address, an example.</span></div>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>3. Connect</b>Paste comes first, fills both fields and connects. The command to make a key moves behind "Where do I find these?". Connected goes straight to the chat, and a list that does not say which model chats is tried, not asked.<span class="m">1 tap, Paste · 30 words</span></div>
+    <div class="phone"><div class="body">
+      <p class="d2">Connect Roundhouse</p>
+      <p class="small">Caboose needs its address and your key.</p>
+      <button class="btn p" type="button">Paste address and key</button>
+      <div class="field"><p class="st">Address</p><span>https://roundhouse.example.net</span></div>
+      <div class="field"><p class="st">Your key</p><span>••••••••••••</span></div>
+      <p class="small">The key stays on this phone, locked by Android.</p>
+      <div class="links"><span>Where do I find these?</span></div>
+      <div class="sp"></div>
+      <button class="btn" type="button">Connect</button>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>4. The chat, at once</b>One green line says it works and where answers come from; a tap shows the Ready list. Three starters, each one only if the server can do it. One does something on the phone.<span class="m">1 tap, a starter · 25 words</span></div>
+    <div class="phone"><div class="head">New chat</div><div class="body">
+      <div class="receipt"><i class="lamp"></i><span>Connected to Roundhouse. <b>What works</b></span></div>
+      <div class="sp"></div>
+      <p class="d2">What are we working on?</p>
+      <div class="chips">
+        <button class="chip" type="button">What is in the news today?</button>
+        <button class="chip" type="button">Remind me to call the dentist at 9</button>
+        <button class="chip" type="button">Plan a dinner for four on Saturday</button>
+      </div>
+      <div class="comp"><span>Message Caboose</span></div>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>5. The first useful moment</b>Something Caboose did, not only said. The OK it asks anyway carries the notice reason, so one tap of ours, then Android's question, and the reminder is set.<span class="m">2 taps · Allow once, then Android</span></div>
+    <div class="phone"><div class="head">Dentist</div><div class="body">
+      <p class="me">Remind me to call the dentist at 9</p>
+      <div class="why" role="group" aria-label="Waiting for your OK"><p class="st" style="color:var(--text)">Set a reminder</p><p><b>Call the dentist</b><br>Fri 18 Dec, 09:00</p><p class="small" style="color:var(--text)">Caboose shows a notice then. Android asks once whether it may.</p><div class="btns"><button class="btn" type="button">Not now</button><button class="btn p" type="button">Allow once</button></div><button class="btn q" type="button">Always for this tool</button></div>
+      <p class="ans">Done. I will remind you on Friday at 09:00 to call the dentist.</p>
+      <div class="receipt"><i class="lamp"></i><span>Reminder set, Fri 09:00. <b>Undo</b></span></div>
+      <div class="sp"></div>
+      <div class="comp"><span>Message Caboose</span></div>
+    </div></div>
+  </section>
+  </div>
+
+  <h2 class="band">Later, one quiet suggestion<small>One kind of suggestion for every ability: a single card under the answer that just needed it, drawn by the app. Never while an answer is written, an OK waits or the person types. Each kind once; No thanks means never. At most one a day and two a week.</small></h2>
+  <div class="grid">
+
+  <section>
+    <div class="cap"><b>Search was turned away</b>The fact stays, as today. The suggestion below it is the connection offer of the Connections page, now counted by the shared rules.<span class="m">kind: search</span></div>
+    <div class="phone"><div class="head">Train strike</div><div class="body">
+      <p class="me">Is there a train strike tomorrow?</p>
+      <p class="ans">I could only search Wikipedia, which says nothing about tomorrow. The rail company's page at rail.example is the place to check.</p>
+      <p class="fact"><i class="lamp a"></i>The free search was turned away, so only Wikipedia was searched.</p>
+      <div class="offer"><p>A search service of your own answers every time.</p><div class="btns"><button class="btn q" type="button">No thanks</button><button class="btn" type="button">Set up search</button></div></div>
+      <div class="sp"></div>
+      <div class="comp"><span>Message Caboose</span></div>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>The message needed mail</b>Asked by the decision model that already picks tools, never by words. It names what the person gets, then opens Add mail.<span class="m">kind: mail</span></div>
+    <div class="phone"><div class="head">Parcel</div><div class="body">
+      <p class="me">When does my parcel from Elm Shop come?</p>
+      <p class="ans">I cannot see your mail yet, so I do not know. Elm Shop usually sends the day in its shipping mail.</p>
+      <div class="offer"><p>Caboose can look in your mail once a mailbox is added. It reads, and asks before it sends.</p><div class="btns"><button class="btn q" type="button">No thanks</button><button class="btn" type="button">Add mail</button></div></div>
+      <div class="sp"></div>
+      <div class="comp"><span>Message Caboose</span></div>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>Back after leaving an answer</b>Today's notices offer, the same words, now one kind in the shared ledger. It never shows if notices were asked already.<span class="m">kind: notices</span></div>
+    <div class="phone"><div class="head">Holiday ideas</div><div class="body">
+      <p class="me">Ideas for a week in Portugal in March</p>
+      <p class="ans">Here are three ways to spend the week, from the coast near Porto to the hills of the Alentejo...</p>
+      <div class="offer"><p>You can leave while an answer is written. Shall Caboose tell you when it is ready?</p><div class="btns"><button class="btn q" type="button">No thanks</button><button class="btn" type="button">Tell me</button></div></div>
+      <div class="sp"></div>
+      <div class="comp"><span>Message Caboose</span></div>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>Asked "What else can you do?"</b>Asked for, so never counted: the self-help card lists what is on, and the next one or two things that are not, each with Set up.<span class="m">pull, not counted</span></div>
+    <div class="phone"><div class="head">What else</div><div class="body">
+      <p class="me">What else can you do?</p>
+      <p class="ans">I can search the web, set reminders and read your calendar. Two more things need a step from you:</p>
+      <div class="panel">
+        <div class="wk"><i></i><div><b>Search, reminders, calendar</b><span class="small">On</span></div></div>
+        <div class="wk"><i class="n"></i><div><b>Your mail</b><span class="small">Codes, reminders and alerts from your mail.</span></div></div>
+        <div class="wk"><i class="n"></i><div><b>Backup</b><span class="small">Your chats, safe if the phone is lost.</span></div></div>
+      </div>
+      <div class="btns"><button class="btn" type="button">Add mail</button><button class="btn" type="button">Open Connections</button></div>
+      <div class="sp"></div>
+      <div class="comp"><span>Message Caboose</span></div>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>Asking at the moment</b>The microphone tap shows one line, then Android's question. A no keeps the keyboard; after Android's lasting no, the line opens its settings.<span class="m">permission, not a suggestion</span></div>
+    <div class="phone"><div class="head">New chat</div><div class="body">
+      <div class="sp"></div>
+      <div class="why" role="note"><p>To hear you, Caboose needs the microphone. What you say is turned into text for this message.</p><div class="btns"><button class="btn" type="button">Not now</button><button class="btn p" type="button">Allow</button></div></div>
+      <p class="small">After Allow, Android asks:</p><div class="sys"><p class="t">Allow Caboose to record audio?</p><div class="r"><span>While using the app</span><span>Don't allow</span></div></div>
+      <div class="comp"><span>Message Caboose</span></div>
+    </div></div>
+  </section>
+  </div>
+
+  <h2 class="band">The rules<small>One ledger on the phone, the same cases for both apps in offers.json. Nothing goes into the prompt.</small></h2>
+  <div class="rules">
+    <div class="rbox">
+      <h3>When a suggestion may show</h3>
+      <ol class="flow">
+        <li>Something the person just did needed the ability, and it was not there.</li>
+        <li>The answer is complete. No OK waits, no research or run is going, the box is empty and has no focus.</li>
+        <li>This kind was never offered before, and was never set up.</li>
+        <li>No suggestion today, and fewer than two in the last seven days.</li>
+        <li>Not before the first answer, not in a temporary chat, Live, a run or a notice.</li>
+      </ol>
+      <p class="small">If any check fails, nothing shows. The fact line that explains a fault always shows, without a button.</p>
+    </div>
+    <div class="rbox">
+      <h3>What a person can do</h3>
+      <table>
+        <thead><tr><th>Tap</th><th>What happens</th></tr></thead>
+        <tbody>
+          <tr><td>The action</td><td>Opens the one screen that sets it up. Nothing is set up by itself</td></tr>
+          <tr><td>No thanks</td><td>This kind is never suggested again. Connections still has it</td></tr>
+          <tr><td>Nothing, types on</td><td>The card stays under its answer, and counts as offered</td></tr>
+          <tr><td>Asks in words</td><td>The self-help card answers. Asked for, so never counted</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="rbox">
+      <h3>Kinds</h3>
+      <table>
+        <thead><tr><th>Kind</th><th>Shows after</th><th>Opens</th></tr></thead>
+        <tbody>
+          <tr><td>search</td><td>The free search was turned away</td><td>Web search</td></tr>
+          <tr><td>mail</td><td>A message needed mail, none added</td><td>Add mail</td></tr>
+          <tr><td>notices</td><td>Back after leaving an answer</td><td>The reason, then Android</td></tr>
+          <tr><td>backup</td><td>The 20th chat kept, no backup</td><td>Backup</td></tr>
+          <tr><td>second</td><td>Ask another model with none set</td><td>Models, Second opinion</td></tr>
+          <tr><td>folder, voice</td><td>As today on iPhone, now counted</td><td>Their own screens</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="rbox">
+      <h3>Not suggestions, not counted</h3>
+      <table>
+        <tbody>
+          <tr><td>A permission for what the person just started</td><td>Asked then, with one sentence first</td></tr>
+          <tr><td>Your turn on an empty chat</td><td>The person's own steps, not an ability</td></tr>
+          <tr><td>Sign in again, a server that does not answer</td><td>A fault in what is set up; it must be said</td></tr>
+          <tr><td>The self-help card</td><td>The person asked</td></tr>
+          <tr><td class="nope">Never</td><td>A badge, a dot on a tab, a notice, a pop-up on launch, a tour</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<script>
+const p=new URLSearchParams(location.search),h=document.documentElement;
+if(p.get('theme')==='light')h.dataset.theme='light';
+if(p.get('text')==='large')document.body.classList.add('big');
+document.getElementById('th').onclick=()=>h.dataset.theme=h.dataset.theme==='dark'?'light':'dark';
+document.getElementById('tx').onclick=()=>document.body.classList.toggle('big');
+</script>
+</body>
+</html>
