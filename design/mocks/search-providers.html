@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: Web search with several services (mock)</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#5d5d55;color:#f6f3ea;font:16px/1.45 var(--font-body)}
+h1,h2,h3,p{margin:0}
+.wrap{padding:24px 24px 48px}
+.intro{max-width:90ch;margin:8px 0 8px;color:#ece8db}
+.opt{margin:32px 0 12px;font:900 28px/1 var(--font-display);font-stretch:68%;text-transform:uppercase}
+.opt small{display:block;font:400 15px/1.4 var(--font-body);text-transform:none;color:#ece8db;margin-top:6px;max-width:90ch}
+.sheet{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.cap{font:800 12px/1.2 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:#fffbf2;margin:0 0 6px;max-width:360px}
+
+/* A phone. Everything inside is in em, so .big doubles it as Android's largest font scale does. */
+.phone{width:360px;height:760px;border-radius:28px;overflow:hidden;background:var(--bg);color:var(--text);border:6px solid #0c0c0a;display:flex;flex-direction:column;font-size:16px;line-height:1.4;position:relative}
+.phone.ios{width:390px;height:800px;border-radius:40px}
+.phone.big{font-size:32px}
+.status{height:24px;flex:none;font:600 12px/24px var(--font-body);padding:0 16px;color:var(--text-2);display:flex;justify-content:space-between}
+.ios .status{height:40px;line-height:40px;padding:0 28px}
+.bar{flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:2px solid var(--line)}
+.ios .bar{border-bottom:0}
+.title{font:900 28px/1 var(--font-display);font-stretch:68%;text-transform:uppercase;letter-spacing:-.005em;flex:1}
+.big .title{font-size:40px}
+.ios .title{text-transform:none;font:700 17px/1.2 var(--font-body);text-align:center}
+.big.ios .title{font-size:30px}
+.ico{width:48px;height:48px;display:grid;place-items:center;color:var(--text);flex:none}
+.ico svg{width:24px;height:24px}
+.scroll{flex:1;overflow:hidden;padding:0 16px 16px;display:flex;flex-direction:column;gap:.7em}
+.scroll>*,.card>*,.step .m>*{flex:none}
+.st{font:800 .75em/1.2 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-3);margin:.9em 0 0;display:flex;align-items:center;gap:.5em}
+.lamp{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
+.lamp.red{background:var(--accent)}.lamp.amb{background:var(--lamp-amber)}.lamp.grn{background:var(--lamp-green)}.lamp.off{border:2px solid var(--edge)}
+.small{font-size:.875em;color:var(--text-2)}
+.faint{font-size:.8125em;color:var(--text-3)}
+.card{border:2px solid var(--line);border-radius:14px;background:var(--surface);padding:.7em .85em;display:grid;gap:.35em}
+.card.amber{border-color:var(--lamp-amber);background:var(--amber-bg)}
+.card.red{border-color:var(--accent);background:var(--red-bg)}
+.card.green{border-color:var(--lamp-green);background:var(--green-bg)}
+.card b{font-weight:800}
+.money{font:800 1.25em/1.2 var(--font-body)}
+.btn{min-height:48px;padding:.4em 1em;border:2px solid var(--edge);border-radius:999px;font:800 .9375em/1.2 var(--font-body);color:var(--text);background:none;display:flex;align-items:center;justify-content:center;text-align:center}
+.btn.main{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+.link{min-height:48px;display:flex;align-items:center;font-weight:800;color:var(--accent-text)}
+.row{display:flex;gap:.6em;align-items:center;padding:.5em 0;border-bottom:2px solid var(--line);min-height:56px}
+.row:last-child{border-bottom:0}
+.row .txt{flex:1;min-width:0}
+.what{font-weight:700}
+.card .what{align-items:flex-start!important}.card .what .lamp{margin-top:.45em}
+.chev{width:9px;height:9px;border:solid var(--text-2);border-width:2px 2px 0 0;transform:rotate(45deg);flex:none;margin-right:4px}
+.rad{width:22px;height:22px;border-radius:50%;border:2px solid var(--edge);flex:none;display:grid;place-items:center}
+.rad.on{border-color:var(--text)}.rad.on::after{content:"";width:12px;height:12px;border-radius:50%;background:var(--text)}
+.tag{font:800 .6875em/1 var(--font-body);letter-spacing:.1em;text-transform:uppercase;border:2px solid currentColor;border-radius:999px;padding:.3em .6em;white-space:nowrap}
+.num{width:1.75em;height:1.75em;border-radius:50%;border:2px solid var(--text);display:grid;place-items:center;font:800 .875em/1 var(--font-body);flex:none}
+.step{display:flex;gap:.7em;align-items:flex-start}
+.step .m{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:.35em;overflow-wrap:anywhere}
+.code{font:800 1.6em/1.1 var(--font-mono);letter-spacing:.08em;text-align:center;padding:.4em;border:2px dashed var(--edge);border-radius:14px}
+.mono{font-family:var(--font-mono);font-size:.8125em;overflow-wrap:anywhere}
+.paste{min-height:48px;border-radius:999px;background:var(--inverse-bg);color:var(--inverse-text);font:700 .9375em/1.2 var(--font-body);display:flex;align-items:center;justify-content:center;gap:.4em}
+.field{border:2px solid var(--edge);border-radius:14px;min-height:52px;padding:.4em .85em;display:flex;align-items:center;color:var(--text-3)}
+.group{background:var(--surface);border-radius:12px;padding:0 .85em}
+.ios .scroll{background:var(--bg)}
+.track{position:relative;padding-left:28px;display:grid;gap:.5em}
+.track::before{content:"";position:absolute;left:7px;top:4px;bottom:4px;width:6px;background:linear-gradient(var(--line),var(--line)) 0 0/2px 100% no-repeat,linear-gradient(var(--line),var(--line)) 4px 0/2px 100% no-repeat}
+.stop{position:relative}
+.stop::before{content:"";position:absolute;left:-26px;top:.4em;width:10px;height:10px;border-radius:50%;background:var(--bg);border:2px solid var(--text-3)}
+.stop.done::before{background:var(--lamp-green);border-color:var(--lamp-green)}
+.composer{flex:none;margin:8px 12px 12px;border:2px solid var(--edge);border-radius:28px;min-height:52px;display:flex;align-items:center;padding:4px 6px 4px 14px;color:var(--text-3)}
+.composer .send{margin-left:auto;width:44px;height:44px;border-radius:999px 999px 6px 6px;background:var(--accent);flex:none}
+.tab{flex:none;display:flex;align-items:center;gap:.5em;padding:.5em 12px;background:var(--surface-2);font:600 .8125em/1.2 var(--font-body);color:var(--text-2);border-bottom:2px solid var(--line)}
+.tab b{color:var(--text)}
+.src{border-top:2px solid var(--line);padding-top:.5em;display:grid;gap:.35em}
+.srcline{display:flex;gap:.5em;align-items:center;font:700 .875em/1.3 var(--font-body);color:var(--text-2);min-height:48px}
+.hit{display:grid;gap:.1em;padding:.35em 0;border-bottom:2px solid var(--line)}
+.hit:last-child{border-bottom:0}
+.hit .h{font-weight:700;color:var(--accent-text)}
+.bubble{background:var(--surface);border-radius:14px;padding:.6em .8em}
+.me{align-self:flex-end;background:var(--surface-2);border-radius:14px;padding:.5em .8em;max-width:85%}
+.sw{width:52px;height:32px;border-radius:999px;background:var(--text);flex:none;position:relative}
+.sw::after{content:"";position:absolute;right:4px;top:4px;width:24px;height:24px;border-radius:50%;background:var(--bg)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1 class="title" style="font-size:44px;color:#fffbf2;flex:none">Web search with several services</h1>
+<p class="intro">Mocks for <code>docs/design/search-providers.md</code>. Today is Thursday 17 December 2026. Every question, result, time and count is invented. Light and dark, at the normal text size and at the largest (Android's 200 %, iPhone's largest accessibility size). The model sees one tool, <code>web_search</code>, whatever answers it.</p>
+
+<h2 class="opt">1. Settings, Web search (recommended)<small>One plain list. The free searches are on and tried in a fixed order, set by a measured check; the order shown here is invented. Each row says when it last answered or why it rests. A service with the person's own key goes first. A free one, tapped, says what it keeps and can be left out.</small></h2>
+<div class="sheet" id="s1"></div>
+
+<h2 class="opt">2. A service with a key<small>Picking one shows its price and what leaves the phone. It goes first. When it fails, the free searches answer, and the one switch on this page can stop that. It never falls over to another paid service.</small></h2>
+<div class="sheet" id="s2"></div>
+
+<h2 class="opt">3. Under an answer: who searched, and the sources<small>One line names the service that answered. A tap opens the results with their titles, sites and dates. A switch to another service is said in the same line, in plain words.</small></h2>
+<div class="sheet" id="s3"></div>
+
+<h2 class="opt">4. When nothing answers, and on iPhone<small>Each fault says what happened and the one thing to do. The iPhone has the same list in a form.</small></h2>
+<div class="sheet" id="s4"></div>
+</div>
+
+<script>
+const I={
+ back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg>',
+ globe:'<svg viewBox="0 0 24 24" style="width:1.15em;height:1.15em;flex:none" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>'
+};
+function phone(theme,big,inner,ios){
+ return `<div class="phone ${ios?'ios':''} ${big?'big':''}" data-theme="${theme}"><div class="status"><span>9:41</span><span>${ios?'':'5G ▮'}</span></div>${inner}</div>`;
+}
+function frame(id,cap,html){document.getElementById(id).insertAdjacentHTML('beforeend',`<figure style="margin:0"><figcaption class="cap">${cap}</figcaption>${html}</figure>`)}
+const bar=(t,ios)=>`<div class="bar"><span class="ico" aria-label="Back">${I.back}</span><h2 class="title">${t}</h2>${ios?'<span class="ico"></span>':''}</div>`;
+const row=(lamp,name,line,end)=>`<div class="row"><span class="lamp ${lamp}" aria-hidden="true"></span><div class="txt"><div class="what">${name}</div><div class="small">${line}</div></div>${end||''}</div>`;
+const add=(name,line)=>`<div class="row"><div class="txt"><div class="what">${name}</div><div class="small">${line}</div></div><i class="chev"></i></div>`;
+
+
+/* 1. The list. The order of the free ones is invented here: the owner's check sets it. */
+const list=(big,keyed)=>bar('Web search')+`<div class="scroll">
+ <p class="small" style="margin-top:.6em">${big?'Who answers web searches, in this order.':'Who answers when Caboose searches the web, in this order.'}</p>
+ ${keyed?`<span class="st">Your own</span><div>${row('grn','Brave',big?'Answered last, 2 min ago':'Answered last, 2 min ago. $5 of searches a month from Brave, then billed.','<i class="chev"></i>')}</div>`:''}
+ <span class="st">Free, nothing to set up</span>
+ <div>
+ ${keyed?row('off','Parallel','Used when Brave fails','<i class="chev"></i>'):row('grn','Parallel',big?'Answered last':'Answered last, 2 min ago','<i class="chev"></i>')}
+ ${row('amb','Tavily',big?'Rests until 14:20':'Too many searches. Rests until 14:20.','<i class="chev"></i>')}
+ ${big?'':row('off','Firecrawl','Ready','<i class="chev"></i>')+row('off','Exa','Ready','<i class="chev"></i>')+row('off','Wikipedia','Encyclopedia pages only, tried last','<i class="chev"></i>')}
+ </div>
+ ${big?'':`<span class="st">With your own account</span><div>
+ ${keyed?'':add('Brave','$5 of searches a month, then billed by Brave')}
+ ${add('Kagi','About 1.2 cents a search, billed by Kagi')}
+ ${add('Mojeek','About 0.2 pence a search. Keeps no searches for training.')}
+ ${add('SearXNG','Free. One you run.')}
+ </div>`}
+ ${big?'<span class="link">Add your own</span>':'<p class="faint">The words searched for go from this phone to the service that answers, never through your server.</p>'}
+</div>`;
+frame('s1','Web search · Android · light · normal',phone('light',0,list(0,0)));
+frame('s1','With Brave added · Android · dark · normal',phone('dark',0,list(0,1)));
+frame('s1','Web search · Android · dark · largest',phone('dark',1,list(1,0)));
+frame('s1','With Brave added · Android · light · largest',phone('light',1,list(1,1)));
+
+/* 1b. A free one, tapped */
+const free=(big)=>bar('Tavily')+`<div class="scroll">
+ <div class="card amber" role="status"><div class="what" style="display:flex;gap:.5em;align-items:center"><span class="lamp amb" aria-hidden="true"></span>Rests until 14:20</div><p class="small">${big?'Too many searches at once.':'Tavily said there were too many searches at once. The next free one answers meanwhile.'}</p></div>
+ <div class="card"><span class="st" style="margin:0">What leaves the phone</span><p class="small">${big?'The words searched for go to Tavily. Tavily may keep them.':'The words searched for go to Tavily, never through your server. Tavily may keep them and use them to improve its own service.'}</p></div>
+ ${big?'':'<span class="btn">Add your Tavily key for more searches</span>'}
+ <span class="link">Do not use Tavily</span>
+</div>`;
+frame('s1','A free one · Android · light · normal',phone('light',0,free(0)));
+frame('s1','A free one · Android · dark · largest',phone('dark',1,free(1)));
+
+/* 2. A keyed service */
+const keyed=(big,ios)=>bar('Brave',ios)+`<div class="scroll">
+ <div class="card"><span class="st" style="margin:0">What it costs</span>
+  <div class="money">$5 for 1,000 searches</div>
+  <p class="small">${big?'Brave gives $5 of searches a month, then bills them.':'Brave gives $5 of searches a month, about 1,000, then bills the card on your Brave account. A research report makes 10 to 30.'}</p></div>
+ ${big?'':`<div class="card"><span class="st" style="margin:0">What leaves the phone</span><p class="small">The words searched for go from this phone to Brave, never through your server. Brave keeps them for up to 90 days.</p></div>`}
+ <span class="btn">Open Brave's key page</span>
+ <span class="btn main">Paste key</span>
+ ${big?'':'<p class="faint">Caboose checks the key with one search, which Brave counts.</p>'}
+</div>`;
+const inuse=(big)=>bar('Brave')+`<div class="scroll">
+ <div class="card green" role="status"><div class="what" style="display:flex;gap:.5em;align-items:center"><span class="lamp grn" aria-hidden="true"></span>In use, first</div>
+  <p class="small">${big?'Brave answers every web search.':'Every web search in chats, Live, runs and research goes to Brave first.'}</p></div>
+ <div class="row"><div class="txt"><div class="what">When Brave fails, use the free ones</div>${big?'':'<div class="small">Parallel, Tavily, Firecrawl, Exa, Wikipedia. Off: the search stops and says why.</div>'}</div><span class="sw" role="switch" aria-checked="true" aria-label="When Brave fails, use the free ones"></span></div>
+ ${big?'':'<p class="faint">Never another paid service. The key stays sealed on this phone and is never in a backup.</p>'}
+ <span class="btn">Remove Brave</span>
+</div>`;
+frame('s2','Brave · Android · dark · normal',phone('dark',0,keyed(0)));
+frame('s2','In use · Android · light · normal',phone('light',0,inuse(0)));
+frame('s2','Brave · Android · light · largest',phone('light',1,keyed(1)));
+frame('s2','In use · Android · dark · largest',phone('dark',1,inuse(1)));
+
+/* 3. Source line */
+const answer=(big,open,swap)=>`<div class="bar"><span class="ico">${I.back}</span><h2 class="title" style="font:700 1em/1.2 var(--font-body);text-transform:none">${big?'Ferry times':'Ferry to Example Island'}</h2></div><div class="scroll" style="padding-top:.6em">
+ <div class="me">${big?'Ferry on Sunday?':'When does the ferry leave on Sunday?'}</div>
+ <div class="bubble">${big?'Sundays at 9:15 and 16:40.':'On Sundays the ferry leaves at 9:15 and 16:40 from the north pier. Tickets are sold on board.'}
+  <div class="src">
+   <div class="srcline">${I.globe}<span>${swap?(big?'Parallel answered. Brave had no credit.':'Brave had no credit left, so Parallel answered.'):(big?'Searched with Brave':'Searched with Brave · 6 results')}</span><i class="chev" style="margin-left:auto;transform:rotate(${open?'135deg':'45deg'})"></i></div>
+   ${open?`<div class="hit"><span class="h">Winter timetable</span><span class="faint">ferry.example.com · 2 Dec 2026</span></div>
+   <div class="hit"><span class="h">${big?'Island travel':'Getting to the island'}</span><span class="faint">${big?'visit.example.org':'visit.example.org · no date'}</span></div>
+   ${big?'':'<div class="hit"><span class="h">Sunday service changes</span><span class="faint">news.example.net · 28 Nov 2026</span></div>'}
+   ${swap?'':'<span class="faint">Powered by Brave</span>'}`:''}
+  </div></div>
+</div><div class="composer">Message<span class="send"></span></div>`;
+frame('s3','Closed · Android · light · normal',phone('light',0,answer(0,0,0)));
+frame('s3','Opened · Android · dark · normal',phone('dark',0,answer(0,1,0)));
+frame('s3','Brave failed over · light · normal',phone('light',0,answer(0,1,1)));
+frame('s3','Opened · Android · light · largest',phone('light',1,answer(1,1,0)));
+frame('s3','Brave failed over · dark · largest',phone('dark',1,answer(1,0,1)));
+
+/* 4. Faults and iPhone */
+const Cd=(tone,lamp,t,l,btns)=>`<div class="card ${tone}" role="status"><div class="what" style="display:flex;gap:.5em;align-items:center"><span class="lamp ${lamp}" aria-hidden="true"></span>${t}</div><p class="small">${l}</p>${btns}</div>`;
+const faults=(big)=>bar('Web search')+`<div class="scroll" style="padding-top:.6em">
+ ${Cd('amber','amb','No web search answers right now',big?'All of them are resting. Again at 14:20.':'Parallel, Tavily, Firecrawl and Exa took too many searches and rest until 14:20. Wikipedia had nothing on it. Pages can still be opened by their address.','<span class="btn">Try again now</span>')}
+ ${big?'':Cd('red','red','Brave did not accept the key','The free ones answer meanwhile. Copy the key again at Brave.','<span class="btn">Paste key</span>')}
+ ${big?'':Cd('amber','amb','No connection','This phone cannot reach the web. Nothing was searched.','')}
+</div>`;
+const iosList=(big)=>bar('Web search',1)+`<div class="scroll"><p class="faint" style="margin-top:.6em">${big?'In this order.':'Who answers, in this order.'}</p>
+ <div class="group">
+ ${row('grn','Parallel',big?'Answered last':'Answered last, 2 min ago')}
+ ${row('amb','Tavily','Rests until 14:20')}
+ ${big?'':row('off','Firecrawl','Ready')+row('off','Exa','Ready')+row('off','Wikipedia','Encyclopedia pages only')}
+ </div>
+ <p class="faint">${big?'Free, nothing to set up.':'Free, nothing to set up. Searches go from this iPhone to the service, never through your server.'}</p>
+ <div class="group">${add('Add your own',big?'Brave, Kagi, Mojeek':'Brave, Kagi, Mojeek, SearXNG, or a key for a free one')}</div></div>`;
+frame('s4','Faults · Android · dark · normal',phone('dark',0,faults(0)));
+frame('s4','Web search · iPhone · light · normal',phone('light',0,iosList(0),1));
+frame('s4','Faults · Android · light · largest',phone('light',1,faults(1)));
+frame('s4','Web search · iPhone · dark · largest',phone('dark',1,iosList(1),1));
+</script>
+</body>
+</html>
