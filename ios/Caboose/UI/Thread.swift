@@ -379,7 +379,7 @@ struct EntryView: View {
         VStack(alignment: .leading, spacing: 8) {
             if !entry.steps.isEmpty { TrackView(steps: entry.steps, track: chat.tracks ? { chat.keepTrack(of: $0) } : nil, folders: chat.temporary ? [] : chat.app.store.folders, add: { chat.add($0, to: $1) }) }
             receipts(gone: false)
-            if !entry.text.isEmpty { MarkdownView(text: entry.text, charts: true) }
+            if !entry.text.isEmpty { MarkdownView(text: CalendarText.shown(entry.text), charts: true) }
             SearchSourceLine(steps: entry.steps)
             receipts(gone: true)
             ChatLinks(ways: PastChats.unlinked(entry.text, entry.steps))

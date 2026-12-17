@@ -40,10 +40,14 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.caboose.calendar.CalendarText
 
 /** An answer whose words can be held to select. [onAsk] gets the part to ask about. */
 @Composable
-fun AnswerText(text: String, files: () -> java.io.File? = { null }, onAsk: (String) -> Unit) = Selectable(remember(text) { parseBlocks(text) }, "Ask about this", files, onAsk) { Markdown(text) }
+fun AnswerText(text: String, files: () -> java.io.File? = { null }, onAsk: (String) -> Unit) {
+    val shown = remember(text) { CalendarText.shown(text) }
+    Selectable(remember(shown) { parseBlocks(shown) }, "Ask about this", files, onAsk) { Markdown(shown) }
+}
 
 /** What a part of a text can be handed to, under the name [label]. */
 internal class AskPart(val label: String, val ask: (String) -> Unit)

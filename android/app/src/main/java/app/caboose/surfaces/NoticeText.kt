@@ -4,6 +4,7 @@ import android.graphics.Typeface
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.StyleSpan
+import app.caboose.calendar.CalendarText
 import app.caboose.ui.Block
 import app.caboose.ui.parseBlocks
 import app.caboose.ui.parseInline
@@ -27,6 +28,7 @@ object NoticeText {
 
     /** The whole text, cut to [most] characters at most. */
     fun shape(md: String, most: Int = MOST): Shaped {
+        val clean = CalendarText.shown(md)
         val out = StringBuilder(); val marks = mutableListOf<Mark>()
         fun words(s: String, bold: Boolean = false, italic: Boolean = false) {
             for (r in parseInline(s)) {
@@ -36,7 +38,7 @@ object NoticeText {
                 if (italic || r.italic) marks += Mark(at, out.length, Style.Italic)
             }
         }
-        for (b in parseBlocks(md)) {
+        for (b in parseBlocks(clean)) {
             val at = out.length; val gap = out.isNotEmpty()
             if (gap) out.append('\n')
             when (b) {

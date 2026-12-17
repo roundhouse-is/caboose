@@ -31,6 +31,7 @@ import app.caboose.agent.KeepRules
 import app.caboose.agent.PartWords
 import app.caboose.agent.PastChats
 import app.caboose.agent.StepText
+import app.caboose.calendar.CalendarText
 import app.caboose.agent.GateRule
 import app.caboose.calendar.CalendarAccess
 import app.caboose.calendar.CalendarAdd
@@ -952,7 +953,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 StepsView(lt.steps, startOpen = true, live = true)
                                 lt.steps.filter { it.decision.isNotBlank() && it.status != "running" && it.status != "waiting" }.forEach { step -> Receipt(step, onUndo = if (step.undo.isNotBlank()) ({ vm.undoChange(null, step) }) else null) }
-                                remember(lt.text) { CardText.soFar(lt.text) }.let { if (it.isNotBlank()) Markdown(it) }
+                                remember(lt.text) { CalendarText.shown(CardText.soFar(lt.text)) }.let { if (it.isNotBlank()) Markdown(it) }
                                 PageButtons(lt.steps, lt.text)
                                 lt.docs.forEach { d -> DocumentCard(d.name, DocWords.line(d), busy = d.busy) { vm.papers.open(d) } }
                                 WorkingLine(lt.line)

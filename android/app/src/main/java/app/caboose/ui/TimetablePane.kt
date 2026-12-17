@@ -6,11 +6,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.caboose.calendar.CalendarText
 import app.caboose.data.Automation
 import app.caboose.data.AutomationRun
 import app.caboose.surfaces.Plan
@@ -42,7 +44,8 @@ fun RunHistoryList(runs: List<AutomationRun>, onOpenChat: (String) -> Unit) {
                 Lamp(when (r.status) { "fault" -> C.accent; "open" -> C.amber; else -> C.green })
                 Text(runLine(r), style = T.mono, color = C.text)
             }
-            if (r.text.isNotBlank()) { if (i == 0) Markdown(r.text) else Text(r.text, style = T.small, color = C.text2, maxLines = upTo(2), overflow = TextOverflow.Ellipsis) }
+            val text = remember(r.text) { CalendarText.shown(r.text) }
+            if (text.isNotBlank()) { if (i == 0) Markdown(text) else Text(text, style = T.small, color = C.text2, maxLines = upTo(2), overflow = TextOverflow.Ellipsis) }
             r.conversationId?.let { id -> TextAction("Open chat", C.text2) { onOpenChat(id) } }
         }
     }

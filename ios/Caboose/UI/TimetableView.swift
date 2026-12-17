@@ -18,7 +18,7 @@ private struct RunFace {
         case .running: "Writing the answer"
         case .needsYou: "Open it to answer"
         case .waiting: "Due since \(a.due.map { When.stamp($0) } ?? "") · " + (app.link == .down ? "waits for your server" : "starts soon")
-        case .failed: a.last?.text.split(separator: "\n").first.map(String.init) ?? "Failed"
+        case .failed: a.last?.text.split(separator: "\n").first.map { CalendarText.shown(String($0)) } ?? "Failed"
         case .paused: "\(a.times.label)\(ran)"
         case .done: "Once\(ran)"
         case .next, .on: "\(a.times.label) · next \(a.due.map { When.stamp($0) } ?? "")"
@@ -151,7 +151,8 @@ struct RunView: View {
     private func run(_ r: AutomationRun) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(r.line()).voice(.smallStrong)
-            if !r.text.isEmpty { Text(r.text).voice(.small, Ink.soft).lineLimit(6) }
+            let text = CalendarText.shown(r.text)
+            if !text.isEmpty { Text(text).voice(.small, Ink.soft).lineLimit(6) }
             if let c = r.chat.flatMap({ app.store.chat($0.uuidString) }), c != router.deleted { quiet("Open chat") { router.open(c) }.accessibilityLabel("Open chat of \(When.stamp(r.at))") }
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4).plainRow()

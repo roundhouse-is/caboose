@@ -11,7 +11,7 @@ nonisolated enum NoticeText {
     /// Without its marks, cut to `most` characters at most.
     static func plain(_ md: String, most: Int = most) -> String {
         func words(_ s: String) -> String { Markdown.spans(s).map(\.text).joined() }
-        let lines = Markdown.blocks(md).compactMap { b -> String? in
+        let lines = Markdown.blocks(CalendarText.shown(md)).compactMap { b -> String? in
             let said = switch b {
             case .heading(_, let t), .paragraph(let t): words(t)
             case .item(let mark, let t, let depth):

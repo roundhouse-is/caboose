@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +56,7 @@ import app.caboose.agent.shorten
 import app.caboose.agent.ToolNames
 import app.caboose.calendar.CalendarAccess
 import app.caboose.calendar.CalendarRead
+import app.caboose.calendar.CalendarText
 import app.caboose.data.*
 import app.caboose.folders.FolderSpot
 import app.caboose.net.*
@@ -279,7 +281,7 @@ fun TimetableScreen(
                         if (!stacked) RunStatus(status, lamp, Modifier.width(80.dp))
                     }
                     if (status == "FAILED") {
-                        if (a.lastResult.isNotBlank()) Text(a.lastResult.lineSequence().first().take(100), style = T.mono.copy(fontSize = 12.sp), color = DarkC.text3, maxLines = upTo(1), overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 14.dp).padding(start = timeW + 10.dp))
+                        if (a.lastResult.isNotBlank()) Text(CalendarText.shown(a.lastResult).lineSequence().first().take(100), style = T.mono.copy(fontSize = 12.sp), color = DarkC.text3, maxLines = upTo(1), overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 14.dp).padding(start = timeW + 10.dp))
                         Row(Modifier.padding(start = timeW + 14.dp, bottom = 6.dp)) {
                             TextAction("Retry", DarkC.amber, "Retry ${a.name}") { Scheduler.runNow(ctx, a) }
                             TextAction("Edit", DarkC.text, "Edit ${a.name}") { editingId = a.id }
@@ -320,7 +322,7 @@ fun TimetableScreen(
         val next = Scheduler.nextRun(a)
         AlertDialog(onDismissRequest = { detailId = null }, containerColor = C.surface,
             title = { Row(verticalAlignment = Alignment.Top) { Text(a.name, style = T.bold, color = C.text, modifier = Modifier.weight(1f).padding(top = 12.dp)); IconBtn(Ic.Close, "Close") { detailId = null } } },
-            text = { Column { RunFacts(a, listOfNotNull(next?.let { StampFmt.format(it) }), runs) { detailId = null; onOpenChat(it) } } },
+            text = { Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.55f).dp).verticalScroll(rememberScrollState())) { RunFacts(a, listOfNotNull(next?.let { StampFmt.format(it) }), runs) { detailId = null; onOpenChat(it) } } },
             confirmButton = { RunActions(a, Modifier.fillMaxWidth(), onRun = { Scheduler.runNow(ctx, a); detailId = null }, onEdit = { editingId = a.id; detailId = null }, onPause = { pause(a); detailId = null }, onDelete = { delete(a) }) })
     }
 }
