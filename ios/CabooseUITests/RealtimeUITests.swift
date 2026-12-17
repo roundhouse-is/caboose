@@ -8,6 +8,8 @@ final class RealtimeUITests: ScreenTest {
     func testTheWrittenCallInTheLargestText() throws { largest(); try written("large-") }
     func testLiveTakesTheUsualVoiceWhenTheSessionIsRefused() throws { try refused("") }
     func testTheRefusalInTheLargestText() throws { largest(); try refused("large-") }
+    func testTheWayToTalkIsChosenInASheet() throws { try choose("") }
+    func testTheWayToTalkInTheLargestText() throws { largest(); try choose("large-") }
 
     private func largest() { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
 
@@ -15,7 +17,7 @@ final class RealtimeUITests: ScreenTest {
         let talks = RealtimeStandIn(.init(heard: "How long is the platform?", answer: "The platform is two hundred meters long, with a roof over the middle.", seconds: 8))
         server.models(RealtimeStandIn.models); server.realtime = talks
         try start()
-        seen("Talk 2B")
+        XCTAssert(app.buttons["Voice: Talk anytime, model Talk 2B"].waitForExistence(timeout: patience), "the chip does not say how Live talks")
         said("two hundred meters"); shot(mark + "realtime-speaking")
         XCTAssertFalse(server.paths.contains("/v1/audio/transcriptions"), "the loop ran: \(server.paths)")
         XCTAssert(talks.events.starts(with: ["session.update"]) && talks.events.contains("input_audio_buffer.append"), "\(talks.events)")
@@ -38,8 +40,8 @@ final class RealtimeUITests: ScreenTest {
         server.models(RealtimeStandIn.models.replacingOccurrences(of: #""name":"Talk 2B""#, with: #""name":"\#(name)""#)); server.realtime = talks
         try start()
         said("look in what I remember")
-        // The screen says "Talking with Talk 2B", and a screen reader hears the whole name.
-        XCTAssert(app.staticTexts["Answered by \(name)"].exists, "the whole name is not read out")
+        // The screen says how Live talks, and a screen reader hears the whole name of the model too.
+        XCTAssert(app.buttons["Voice: Talk anytime, model \(name)"].exists, "the whole name is not read out")
         noMarkup(); shot(mark + "realtime-written-live")
         said("Nothing about Ilsvarg")
         // The whole answer is heard before End, so the chat keeps all of it.
@@ -62,9 +64,31 @@ final class RealtimeUITests: ScreenTest {
         // Nobody speaks, so the line stays for the picture. The loop itself is what the other Live tests are about.
         try start(speaks: false)
         seen("did not start"); shot(mark + "realtime-fallback")
-        XCTAssertFalse(app.staticTexts["Answered by Talk 2B"].exists)
+        // Only one way runs now, so there is nothing to choose.
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Voice:'")).firstMatch.exists)
         // The session is not asked for again.
         XCTAssertEqual(talks.sessions.count, 1)
+        app.buttons["End Live"].tap()
+    }
+
+    /// The chip opens the two ways. One at a time moves the same Live to the loop at once, and the choice is kept for the next Live.
+    private func choose(_ mark: String) throws {
+        let talks = RealtimeStandIn(.init(heard: "How long is the platform?", answer: "The platform is two hundred meters long, with a roof over the middle.", seconds: 8))
+        server.models(RealtimeStandIn.models); server.realtime = talks
+        try start(speaks: false)
+        let chip = app.buttons["Voice: Talk anytime, model Talk 2B"]
+        XCTAssert(chip.waitForExistence(timeout: patience), "no chip"); shot(mark + "choice-anytime")
+        chip.tap()
+        let turns = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'One at a time'")).firstMatch
+        XCTAssert(turns.waitForExistence(timeout: patience), "no sheet"); seen("How Live talks"); shot(mark + "choice-sheet")
+        turns.tap()
+        seen("Now one at a time.")
+        let turnsChip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Voice: One at a time'")).firstMatch
+        XCTAssert(turnsChip.waitForExistence(timeout: patience), "the chip did not move"); shot(mark + "choice-turns")
+        app.buttons["End Live"].tap()
+        tapFirst(app.buttons["Live"], until: app.buttons["End Live"])
+        XCTAssert(turnsChip.waitForExistence(timeout: patience), "the choice was not kept")
+        XCTAssertEqual(talks.sessions.count, 1, "a kept One at a time opened a session")
         app.buttons["End Live"].tap()
     }
 

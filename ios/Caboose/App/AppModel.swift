@@ -30,6 +30,8 @@ nonisolated struct Settings: Codable, Equatable {
     var phoneVoices: [String: String] = [:]
     /// Live has said once that the iPhone speaks.
     var phoneSpeaksTold = false
+    /// How Live talks, by the address of the server that chats run on: a `LiveWay`. A server that is not in it has the usual way.
+    var liveWays: [String: String] = [:]
     /// The iPhone listens although the server can, so that the voice stays here.
     var phoneHears = false
     var phoneHearsTold = false
@@ -51,6 +53,7 @@ nonisolated struct Settings: Codable, Equatable {
         readAnswers = read(.readAnswers, usual.readAnswers)
         searchBy = read(.searchBy, usual.searchBy); searchURLs = read(.searchURLs, usual.searchURLs)
         phoneSpeaks = read(.phoneSpeaks, usual.phoneSpeaks); phoneVoices = read(.phoneVoices, usual.phoneVoices); phoneSpeaksTold = read(.phoneSpeaksTold, usual.phoneSpeaksTold)
+        liveWays = read(.liveWays, usual.liveWays)
         phoneHears = read(.phoneHears, usual.phoneHears); phoneHearsTold = read(.phoneHearsTold, usual.phoneHearsTold)
         speed = read(.speed, usual.speed); spares = read(.spares, usual.spares); bankTold = read(.bankTold, usual.bankTold); mem = read(.mem, usual.mem)
         if servers.isEmpty { try adopt(decoder) }

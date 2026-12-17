@@ -331,7 +331,7 @@ There are two ways in, and the first line of the screen says where your words go
 
 The microphone in the text box is a third thing: it writes down what you say, for you to read and send. The sound wave is there once a chat has a message, or when it is temporary, while no answer is being written. When Live ends, the chat is where you left it. A long chat is made shorter while you begin to speak, so that the first answer does not wait for it. A card cannot be spoken: when an answer is only a card, Caboose says that it is in the chat.
 
-The top line reads ON AIR with the timer, MUTED in amber, or MIC OFF after a microphone error, with the reason and **Try again**. A phone cue marks listening, thinking and speaking. The last three tool calls show as a slim track under the caption. A chip names the route in use, and ending a session in a chat of its own confirms "Transcript saved". With a vision model the camera button shows a preview and a Look button: see [Look in Live](live-vision.md).
+The top line reads ON AIR with the timer, MUTED in amber, or MIC OFF after a microphone error, with the reason and **Try again**. A phone cue marks listening, thinking and speaking. The last three tool calls show as a slim track under the caption. Where both ways of talking can run, a chip says which one is in use, see below. Ending a session in a chat of its own confirms "Transcript saved". With a vision model the camera button shows a preview and a Look button: see [Look in Live](live-vision.md).
 
 | Action | Effect |
 |---|---|
@@ -341,17 +341,25 @@ The top line reads ON AIR with the timer, MUTED in amber, or MIC OFF after a mic
 
 The server hears you and answers. It also speaks when it has a voice, and otherwise the phone does. The first time Live says so.
 
-When your server has a model that hears and speaks by itself, and its list says so, Live talks to that model directly. There is nothing to set.
+When your server has a model that hears and speaks by itself, and its list says so, Live talks to that model directly. Live can then talk in two ways, and a chip at the top says which one is in use. Tap it to choose:
+
+| Way | What you get |
+|---|---|
+| **Talk anytime** | Answers at once, and you can speak over it. The model that hears and speaks does it. This is where Live starts |
+| **One at a time** | Waits until you finish. Works with every model and on the loudspeaker. Your server or the phone hears you, the chat model thinks, and a voice reads the answer |
+
+The choice is kept for that server until you change it. A change during Live moves the same chat to the other way at once, and Live says "Now one at a time." or "Now talk anytime." The model's name is in the small print of the choice and read out by a screen reader. Where the chat model is Auto, it names the model that gave the last answer in the chat, or says "Chosen by Caboose" before the first one. Where only one way can run, the chip is not there.
+
+With **Talk anytime**:
 
 | What changes | How |
 |---|---|
-| The chip | Names that model |
 | Speaking over an answer | It stops and listens. The chat keeps the words that you heard. Over the loudspeaker the phone lets your voice through only where it is clearly louder than its own answer, so it never answers itself, and its own echo never stops it: the answer gets softer while the phone listens, and stops once you have said a few words or a short request. A short "stop" may not be enough over the loudspeaker; tap the circle. Where it cannot tell them apart, you talk in turns: tap the circle, or **Speak over the answer**, to stop it. With a headset it always listens |
 | The microphone | Sends to the server all the time Live is on and not muted, not only after each sentence |
 | The chat | Gets each question and answer as text, and when you end, one clip "Spoken answers" with the sound of the answers. Your voice is not kept |
 | Tools | The same as in the chat, with the same questions before anything is changed. A model that cannot use them, or has no room for them, hands the question to the chat model, which can |
-| It does not start | Live goes on with the usual voice and says so: "The live voice did not start, so Live uses the usual voice." |
-| Look | A model that is not known to see hands over to the usual voice when you turn the camera on |
+| It does not start | Live goes on one at a time and says so: "Talk anytime did not start, so Live goes one at a time." It drops twice: "Talk anytime stopped, so Live goes one at a time." Your choice stays as it was, and a tap on **Talk anytime** tries again |
+| Look | A model that is not known to see hands over to one at a time when you turn the camera on |
 
 See [realtime voice](../architecture/realtime-voice.md) for how it works.
 

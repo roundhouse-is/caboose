@@ -50,6 +50,7 @@ import app.caboose.agent.ToolNames
 import app.caboose.agent.Action
 import app.caboose.agent.Catalog
 import app.caboose.agent.Router
+import app.caboose.agent.RtRoutes
 import app.caboose.agent.SendQueue
 import app.caboose.speech.EarCan
 import app.caboose.speech.PhoneEar
@@ -146,11 +147,19 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
     var denied by remember { mutableStateOf(false) }
     val view = androidx.compose.ui.platform.LocalView.current
     val still = reducedMotion()
-    val loopRoute = remember { Router.pick(Action.Live, vm.prefs.value, "").model }
-    val realtime by vm.realtimeModel.collectAsStateWithLifecycle()
-    val route = realtime.ifEmpty { loopRoute }
-    // Screen readers get the whole name. The details in brackets at its end, such as the card it runs on, crowd the clock.
-    val shownRoute = app.caboose.realtime.RtWire.shownName(route)
+    val settings by vm.prefs.flow.collectAsStateWithLifecycle()
+    val lists by Catalog.lists.collectAsStateWithLifecycle()
+    // Only where both ways can run is there a choice (invariant 2). The way shown is the one that runs, else the one kept.
+    val choice = remember(settings, lists) { LiveWays.offered(settings, lists) }
+    val running by vm.drive.now.collectAsStateWithLifecycle()
+    val way = running ?: LiveWays.chosen(settings)
+    var choosing by remember { mutableStateOf(false) }
+    // Read again when the sheet opens, so an answer of this session can name the model an alias took.
+    val answered by produceState<String?>(null, choosing) { value = vm.answeredBy() }
+    val names = remember(settings, lists, answered) {
+        LiveWayNames(RtRoutes.pick(settings, lists)?.model?.let { it.name.ifBlank { it.id } }.orEmpty(),
+            LiveWays.turnsModel(Router.pick(Action.Live, settings, "").model, lists[settings.pick(app.caboose.data.ModelJob.Chat).server]?.models.orEmpty(), answered))
+    }
     val speakOver by vm.speakOver.collectAsStateWithLifecycle()
     val tapOver = speakOver.takeIf { phase == LivePhase.Speaking && !muted }
     var lastPhase by remember { mutableStateOf(LivePhase.Idle) }
@@ -209,14 +218,12 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
                 Text("$label · $clock", style = T.label.copy(letterSpacing = 1.6.sp), color = if (muted) DarkC.amber else DarkC.text)
             }
             if (look && short) lookUi.IndicatorPill()
-            // The rest of the width and no more, so a long name is cut short and never runs into the clock.
-            if (!bigText()) Row(Modifier.padding(start = 12.dp).weight(1f, fill = false).heightIn(min = 48.dp).clip(PillShape).border(2.dp, DarkC.edge, PillShape).padding(horizontal = 12.dp).clearAndSetSemantics { contentDescription = "Answered by $route" }, verticalAlignment = Alignment.CenterVertically) {
-                Text(shownRoute, style = T.monoB.copy(fontSize = 12.sp), color = DarkC.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            // The rest of the width and no more, so it never runs into the clock.
+            if (choice && !bigText()) LiveWayChip(way, names, Modifier.padding(start = 12.dp).weight(1f, fill = false)) { choosing = true }
         }
-        // Large text leaves no room for the model beside the clock.
-        Text(if (bigText()) "$where · $shownRoute" else where, style = T.small, color = DarkC.text2, maxLines = upTo(1), overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().then(if (bigText()) Modifier.clearAndSetSemantics { contentDescription = "$where, answered by $route" } else Modifier))
+        // Large text leaves no room beside the clock, so it has a line of its own.
+        Text(where, style = T.small, color = DarkC.text2, maxLines = upTo(1), overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
+        if (choice && bigText()) LiveWayChip(way, names, Modifier.padding(top = 8.dp).align(Alignment.Start)) { choosing = true }
         val filming = look && lookUi.filming()
         if (look && !short) { lookUi.IndicatorPill(); lookUi.Preview() }
         Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -290,6 +297,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
         }
         }
         if (look) lookUi.Sheet()
+        if (choosing) LiveWaySheet(way, names, { choosing = false }) { vm.drive.pick(it); choosing = false }
         gate?.let { g ->
             ModalBottomSheet(onDismissRequest = { vm.resolve(false) }, containerColor = Coal950, contentColor = DarkC.text) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {

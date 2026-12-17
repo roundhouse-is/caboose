@@ -21,11 +21,11 @@ import java.io.File
 /** How a realtime Live ended, when it did not end by End. Each is a line on the screen, then the loop goes on. */
 enum class RtSwitch(val line: String) {
     /** It never opened. */
-    NotStarted("The live voice did not start, so Live uses the usual voice."),
+    NotStarted("Talk anytime did not start, so Live goes one at a time."),
     /** It dropped twice. */
-    Dropped("Switched to the usual voice."),
+    Dropped("Talk anytime stopped, so Live goes one at a time."),
     /** Look was turned on, and the model reads no pictures. */
-    Looks("Switched to the usual voice, which can see."),
+    Looks("Live goes one at a time, so it can see."),
     /** The prompt and tools leave no room in its window. Said by nobody: the loop simply runs. */
     NoRoom(""),
 }

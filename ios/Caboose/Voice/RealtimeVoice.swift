@@ -5,9 +5,9 @@ import os
 /// and its calls go through the gate of the chat. When it cannot open, or drops twice, Live goes on in the loop. See docs/design/realtime-voice.md.
 @MainActor final class RealtimeVoice {
     enum End: Equatable { case ended, fallback(String) }
-    static let didNotStart = "The live voice did not start, so Live uses the usual voice."
-    static let switched = "Switched to the usual voice."
-    static let toSee = "Switched to the usual voice, which can see."
+    static let didNotStart = "Talk anytime did not start, so Live goes one at a time."
+    static let switched = "Talk anytime stopped, so Live goes one at a time."
+    static let toSee = "Live goes one at a time, so it can see."
     static let soundTitle = "Spoken answers"
     /// Only a bound for a session that never opens: it goes on at `session.updated`, not after a wait.
     static let opening = Duration.seconds(15)

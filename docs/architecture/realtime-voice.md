@@ -113,10 +113,11 @@ The voice model talks, the chat model acts. Every session has one tool, `ask`, w
 
 | Case | What Live does |
 |---|---|
-| The upgrade is refused, an `error` comes before `session.updated`, `session.updated` states `turn_detection` null, or nothing comes within the bound | The loop, with "The live voice did not start, so Live uses the usual voice." The refusal is kept, see above |
-| The socket goes after it opened | One new session with the saved history. If that fails too, the loop with "Switched to the usual voice." |
-| Look is turned on and the list does not state image input for the model | The loop, with "Switched to the usual voice, which can see." |
+| The upgrade is refused, an `error` comes before `session.updated`, `session.updated` states `turn_detection` null, or nothing comes within the bound | The loop, with "Talk anytime did not start, so Live goes one at a time." The refusal is kept, see above |
+| The socket goes after it opened | One new session with the saved history. If that fails too, the loop with "Talk anytime stopped, so Live goes one at a time." |
+| Look is turned on and the list does not state image input for the model | The loop, with "Live goes one at a time, so it can see." |
 | The loop cannot run either | The reason, and **Try again** |
+| The person picks One at a time, or Talk anytime again | `LiveDrive` cancels the way that runs and starts the other with the same chat, with "Now one at a time." or "Now talk anytime." A failure above never changes the kept choice |
 
 ## Parts
 
@@ -130,4 +131,4 @@ The voice model talks, the chat model acts. Every session has one tool, `ask`, w
 | `ui/LiveRealtime.kt` | `Voice/RealtimeVoice.swift` | Captions, phases, the answers' sound and falling back |
 | `RealtimeStandIn` in `RtSessionTest.kt` | `StandIn/RealtimeStandIn.swift`, `RealtimeUITests` | A stand-in server on the GA events for tests |
 
-The chip names the realtime model by the name of the list, else by its id, without details in brackets at its end such as "(R9700 Vulkan Realtime)". A screen reader hears the whole name. On Android the chip takes the width the status leaves and no more, so a long name is cut short and never touches "ON AIR". On iPhone a line under the chat title, "Talking with ...", does that in place of the chip, and the drawing tool is not offered in a session.
+The chip names the way, "Talk anytime" or "One at a time", never the model, and is there only where both ways can run (`LiveWays.offered` on Android, `liveWayOffered` on iPhone). A tap opens the choice (`LiveWayUi.kt`, `LiveWayView.swift`), whose small print names the model by the name of the list, else by its id, without details in brackets at its end such as "(R9700 Vulkan Realtime)". A screen reader hears the whole name with the chip. Beside the clock the chip takes the width the status leaves and no more; in the largest text sizes it has a line of its own. The drawing tool is not offered in a session on iPhone.

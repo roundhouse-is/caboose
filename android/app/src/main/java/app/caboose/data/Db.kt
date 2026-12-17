@@ -137,6 +137,9 @@ interface ChatDao {
     fun messages(id: String): Flow<List<Message>>
     @Query("SELECT * FROM messages WHERE conversationId = :id ORDER BY id")
     suspend fun messagesOnce(id: String): List<Message>
+    /** The model that gave the last answer of a chat, as the server named it. */
+    @Query("SELECT model FROM messages WHERE conversationId = :id AND role = 'assistant' AND model IS NOT NULL AND model != '' ORDER BY id DESC LIMIT 1")
+    suspend fun lastModel(id: String): String?
     @Insert suspend fun insert(m: Message): Long
     @Update suspend fun update(m: Message)
     @Query("UPDATE messages SET tiles = :tiles WHERE id = :id") suspend fun setTiles(id: Long, tiles: String)

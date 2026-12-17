@@ -49,6 +49,7 @@ struct LiveView: View {
     @Environment(\.verticalSizeClass) private var height
     @State private var large = false
     @State private var voice: PowerSheet?
+    @State private var choosing = false
 
     // In several parts with a function for each action, because the compiler of Xcode 26 gives up on one long expression.
     var body: some View {
@@ -72,6 +73,7 @@ struct LiveView: View {
             .sheet(item: approval, content: card)
             .sheet(isPresented: introduces) { LookSheet(look: live.look) }
             .sheet(item: $voice) { $0 }
+            .sheet(isPresented: $choosing) { LiveWaySheet(way: way, names: names) { live.drive.pick($0); choosing = false } }
     }
     private var approval: Binding<Approval?> { Binding { live.chat.approval } set: { if $0 == nil { live.chat.resolve(.no) } } }
     private var introduces: Binding<Bool> { Binding { live.look.asks } set: { if !$0, live.look.asks { live.look.decline() } } }
@@ -103,15 +105,16 @@ struct LiveView: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(live.into).voice(.small, Ink.soft).lineLimit(type.isAccessibilitySize ? 2 : 1)
-                // Screen readers get the whole name. The details in brackets at its end, such as the card it runs on, make it too long to read at a glance.
-                if let m = live.talker { Text("Talking with \(Realtime.shownName(m))").voice(.small, Ink.soft).lineLimit(type.isAccessibilitySize ? 2 : 1).accessibilityLabel("Answered by \(m)") }
                 HStack(spacing: 8) {
                     Lamp(color: live.deaf ? Ink.faint : live.muted ? Ink.amber : Ink.red, pulse: !live.deaf && !live.muted && live.phase != .fault)
                     if live.deaf { Stencil("Mic off") } else { TimelineView(.periodic(from: live.started, by: 1)) { t in
                         let s = max(0, Int(t.date.timeIntervalSince(live.started)))
                         Stencil("\(live.phase == .fault ? "Mic off" : live.muted ? "Muted" : "On air") · \(s / 60):\(String(format: "%02d", s % 60))", live.muted ? Ink.amberText : Ink.text)
                     } }
+                    // Beside the clock while it fits, else on a line of its own, so it never crowds it.
+                    if choice, !type.isAccessibilitySize { Spacer(minLength: 12); chip }
                 }
+                if choice, type.isAccessibilitySize { chip }
                 LookLamp(look: live.look)
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -119,6 +122,14 @@ struct LiveView: View {
         }
         .padding(.top, 8)
     }
+    /// Only where both ways can run is there a choice (invariant 2). The way shown is the one that runs, else the one kept.
+    private var choice: Bool { !live.deaf && live.chat.app.liveWayOffered }
+    private var way: LiveWay { live.drive.now ?? live.chat.app.settings.liveWay }
+    private var names: LiveWaySheet.Names {
+        let app = live.chat.app, answered = live.chat.entries.last { $0.roleName == Turn.Role.assistant.rawValue && $0.model?.isEmpty == false }?.model
+        return .init(anytime: live.talker ?? app.talker().map { $0.named ?? $0.id } ?? "", turns: LiveWay.turnsModel(app.model(.chat), models: app.list?.models ?? [], answered: answered))
+    }
+    private var chip: some View { LiveWayChip(way: way, model: names.of(way)) { choosing = true } }
     private var stage: some View {
         GeometryReader { g in
             // The words come first. The turntable gets smaller for them and then goes, and only what is still too long scrolls.

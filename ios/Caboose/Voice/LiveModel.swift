@@ -32,6 +32,8 @@ nonisolated struct Quiet {
     /// The model Live talks to in one session, while it does, see `RealtimeVoice`.
     private(set) var talker: String?
     @ObservationIgnored private var realtime: RealtimeVoice?
+    /// Which way runs, and the moves between them, see `LiveWay`.
+    let drive: LiveDrive
 
     let chat: ChatModel
     let look: LookSession
@@ -65,6 +67,7 @@ nonisolated struct Quiet {
 
     init(_ chat: ChatModel, look: LookSession = LookSession(), now: @escaping () -> Date = { .now }) {
         self.chat = chat; self.look = look; self.now = now
+        drive = LiveDrive(chosen: { [unowned chat] in chat.app.settings.liveWay }, keep: { [unowned chat] in chat.app.settings.choose($0) })
         quiet = Quiet(word: now()); into = Self.into(chat)
     }
     static func into(_ c: ChatModel) -> String {
@@ -153,12 +156,22 @@ nonisolated struct Quiet {
     private func run() async {
         guard await AVAudioApplication.requestRecordPermission() else { denied = true; phase = .fault; return }
         defer { if phase == .fault { opened = false; microphone.close(); sign.end() } }
-        if let m = chat.app.talker(), !look.state.camera || m.vision == true {
-            guard case .fallback(let line) = await talk(m), !Task.isCancelled else { return }
-            // The loop cannot run either: nobody hears or speaks but the model that did not answer.
-            guard chat.app.caps.loop else { problem = line; phase = .fault; return }
-            note = line
+        let app = chat.app
+        let line = await drive.run(route: { [unowned self] in app.talker().flatMap { !look.state.camera || $0.vision == true ? $0 : nil } },
+                                   turnsCan: { app.caps.loop }, anytime: { [unowned self] in await talk($0) }, turns: { [unowned self] in await turns() },
+                                   told: { [unowned self] in note = $0 })
+        // The loop cannot run either: nobody hears or speaks but the model that did not answer.
+        if let line, !Task.isCancelled { problem = line; phase = .fault }
+    }
+
+    /// The loop until it is cancelled: by End, or by a pick of the other way. An answer on its way stops then, and a question that waits gets a no.
+    private func turns() async {
+        await withTaskCancellationHandler { await listen() } onCancel: {
+            Task { @MainActor in self.ear?.cancel(); self.hush?(); if self.chat.approval != nil { self.chat.resolve(.no) }; self.chat.stop(); self.wake() }
         }
+    }
+
+    private func listen() async {
         while !Task.isCancelled {
             // After a call the microphone is closed until somebody wants it again.
             if !muted || note != Self.called {

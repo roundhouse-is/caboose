@@ -191,9 +191,12 @@ The cases of all three are in `realtime.json`: `guard`, `echo`, `heard` and the 
 | Case | What Live does |
 |---|---|
 | The session does not open | The loop, without a word, when it can run. Else the reason, in the app's own words |
-| The socket drops | One new session with the transcript. If that fails, the loop with the same chat, and the caption says "Switched to the usual voice" |
+| The socket drops | One new session with the transcript. If that fails, the loop with the same chat, and the caption says "Talk anytime stopped, so Live goes one at a time." |
+| The person picks the other way | The same chat moves to it at once, with the line "Now one at a time." or "Now talk anytime.", see below |
 | Every session | **The mix.** The session gets one tool, `ask`, whose argument is the question. It runs one turn of the loop's think step, `Agent.run` on the chat model with the chat's full tool set and the same gate, and returns its answer as the result, which the realtime model says |
 | The person turns on the camera without stated image input | The loop, see above |
+
+**The choice.** Where both can run, the person picks by a tap between **Talk anytime** (realtime: it answers at once and can be spoken over) and **One at a time** (the loop: it waits until the person has finished, and works with every model and over the loudspeaker). The chip at the top of Live names the way, never the model. A tap opens a small sheet with the two ways, one plain line each, and the model's name in its small print; screen readers hear the name with the chip. An alias such as Auto names no model, so for One at a time the small print names the model that gave the last answer in the chat, else "Chosen by Caboose". The sheet opens in full and scrolls, so its last line stays above the gesture bar. The choice is kept per server that chats run on (`liveWays`, by server id on Android and by address on iPhone, not in a backup), and until a pick it is Talk anytime, as before. A pick during Live cancels the running way and starts the other with the same chat: in the loop a question that waits gets a no and an answer on its way stops. The app never switches by itself for echo. Only the failures above move Live to the loop, and they leave the kept choice alone; a tap on Talk anytime then tries again. Where only one way runs, because no realtime model passed or nobody hears or speaks for the loop, the chip is not drawn (invariant 2). `LiveDrive` is the same on both apps.
 
 The mix is the "realtime speech with tools on another model" case. It is OpenAI's GPT-Live idea with Caboose as the backend [O6]. The voice model talks, the chat model acts: the model the person chose for the chat picks the tools, and the approvals stay in one place. It is one rule for every realtime model, never a choice by its size or name. The first real sessions showed why: a small voice model with the chat's tools searched the web for nearly everything it heard, built a query from private memory on a filler word, and wrote calls into its captions. With `ask` alone, the web and every other tool run only through the chat model with the usual approvals, so a voice fragment cannot send memory text to a search.
 
@@ -213,8 +216,8 @@ The line "A ChatGPT plan never gets the sound of your voice" stays true. The [st
 
 | Topic | Rule |
 |---|---|
-| Choice | None new. The app takes realtime where a probe passed. Live voice under More jobs, when it is built, lists realtime models too |
-| Live screen | The same. The chip that names the route names the realtime model. Speaking over an answer now works |
+| Choice | One, in Live itself: Talk anytime or One at a time, see [section 7](#7-falling-back-and-mixing). Realtime is the first way where a probe passed. Live voice under More jobs, when it is built, lists realtime models too |
+| Live screen | The chip names the way, never the model: beside the clock, or on a line of its own in large text so it never crowds ON AIR. At least 48 dp or 44 pt high. Speaking over an answer works |
 | Cost | Nothing is shown, no limit and no warning, as everywhere in Caboose |
 | Who wrote this | Names the realtime model, or both models in the mix |
 
@@ -240,7 +243,9 @@ The line "A ChatGPT plan never gets the sound of your voice" stays true. The [st
 
 ## Decisions of the owner
 
-On 15 and 16 December: the microphone may stream all the time Live is on and not muted (question 3), and the policy says so. The chat keeps the text and the answers' sound, never the person's voice (4). The app picks the realtime model itself with no new setting (5). Look moves Live to the loop unless the list states that the model takes images (6). Questions 1 and 2 are open.
+On 15 and 16 December: the microphone may stream all the time Live is on and not muted (question 3), and the policy says so. The chat keeps the text and the answers' sound, never the person's voice (4). The app picks the realtime model itself with no new setting (5, changed on 17 December, below). Look moves Live to the loop unless the list states that the model takes images (6). Questions 1 and 2 are open.
+
+On 17 December 2026 the owner changed decision 5: the person chooses by a tap between the realtime voice and the usual loop, because a person knows best which suits the room, and the app does not switch by itself for echo, because "automatic switching is error-prone". The switches on real failure stay: the session does not open, the socket drops twice, or the camera needs a model that can see. The chip had named the model ("LFM3 Audio 2B"), which says nothing to people who are not technical, so it names what the person gets.
 
 ## Open questions for the owner
 

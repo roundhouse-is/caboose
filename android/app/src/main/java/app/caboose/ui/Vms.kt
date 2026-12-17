@@ -1392,6 +1392,9 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
         into.value?.turn?.talk = loop
     }
 
+    /** The model that gave the last answer in the chat of this session, if any. */
+    suspend fun answeredBy(): String? = (convId ?: into.value?.turn?.chat)?.let { dao.lastModel(it) }
+
     /** The next session is a new chat, unless [about] says otherwise. */
     fun end() { loop?.cancel(); clock?.cancel(); look.cameraOff(); speaker.stop(); phase.value = LivePhase.Idle; gate.value?.decide?.complete(false); gate.value = null; convId = null; pendingId = null; realtimeModel.value = ""; into.value = null; savedTurns = 0; ctx.stopService(android.content.Intent(ctx, app.caboose.LiveService::class.java)) }
     fun toggleMute() { muted.value = !muted.value }
@@ -1412,18 +1415,24 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
     /** The same for what the server did not hear. */
     @Volatile private var earStepped = false
 
-    /** Realtime where the chat server has a model for it, else the loop, which also takes over when realtime ends by itself. */
+    /** Which way runs: realtime where the chat server has a model for it and the person did not pick the loop, else the loop. */
+    val drive = LiveDrive(prefs, route = { RtRoutes.pick(prefs.value)?.takeUnless { look.state.value.camera && it.model.vision != true } },
+        turnsCan = { Caps.of(prefs.value).let { it.stt && it.tts } }, anytime = ::runRealtime, turns = ::runTurns)
+
     private suspend fun runLive() {
-        val r = RtRoutes.pick(prefs.value)
-        if (r != null && !(look.state.value.camera && r.model.vision != true)) {
-            val here = into.value
-            val why = try { LiveRealtime(this, ctx, r, here?.db ?: saved, here?.agent ?: own, here?.turn?.temporary == true, here != null, rtLevel).run() }
-                catch (e: CancellationException) { throw e } catch (e: Exception) { error.value = e.told("The microphone is not available."); phase.value = LivePhase.Error; clock?.cancel(); return }
-            realtimeModel.value = ""; heard.value = ""; said.value = ""; saying.value = ""
-            wait.value = why.line
-            if (!Caps.of(prefs.value).let { it.stt && it.tts }) { error.value = if (why == RtSwitch.NoRoom) "This chat is too long for the live voice. Start a new chat." else "The live voice did not start. Try again later."; phase.value = LivePhase.Error; clock?.cancel(); return }
-        }
-        runLoop()
+        val why = try { drive.run { wait.value = it } } catch (e: CancellationException) { throw e } catch (e: Exception) { error.value = e.told("The microphone is not available."); phase.value = LivePhase.Error; clock?.cancel(); return }
+        if (why != null) { error.value = if (why == RtSwitch.NoRoom) "This chat is too long for the live voice. Start a new chat." else "The live voice did not start. Try again later."; phase.value = LivePhase.Error; clock?.cancel() }
+    }
+
+    private suspend fun runRealtime(r: RtRoute): RtSwitch {
+        val here = into.value
+        try { return LiveRealtime(this, ctx, r, here?.db ?: saved, here?.agent ?: own, here?.turn?.temporary == true, here != null, rtLevel).run() }
+        finally { realtimeModel.value = ""; heard.value = ""; said.value = ""; saying.value = "" }
+    }
+
+    /** The loop until End, or until the person picks the other way: a question that waits then gets a no. */
+    private suspend fun runTurns() {
+        try { runLoop() } finally { speaker.stop(); gate.value?.decide?.complete(false); gate.value = null; answering.value = false }
     }
 
     private var pendingId: String? = null
@@ -1472,6 +1481,8 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
         var finished = false
         var fault: Throwable? = null
         var cut: String? = null
+        /** The model that answered, as the server named it, as a chat keeps it. */
+        var served: String? = null
         val cards = mutableListOf<AgentEvent.Card>()
         val docs = mutableListOf<DocCard>()
         val folders = LinkedHashSet<AgentEvent.Offer>()
@@ -1502,7 +1513,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                     is AgentEvent.Reworded -> { full.setLength(0); full.append(ev.text); said.value = ev.text }
                     is AgentEvent.Doc -> docs += ev.card
                     is AgentEvent.Working, is AgentEvent.Quiet, is AgentEvent.Kept, is AgentEvent.Writing, is AgentEvent.Plan -> {}
-                    is AgentEvent.Finished -> { cut = ev.cut; finished = true }
+                    is AgentEvent.Finished -> { cut = ev.cut; finished = true; served = ev.model }
                 }
             }
             // A card cannot be spoken. It is in the chat, so say that it is.
@@ -1515,7 +1526,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
             // Before the speech ends, and whatever ends the turn: an answer that was cut short by End is kept.
             withContext(NonCancellable) {
                 if (full.isNotBlank()) dao.insert(Message(conversationId = id, role = "assistant", content = full.toString().trim(), createdAt = System.currentTimeMillis(),
-                    toolJson = SavedSteps.encode(steps.value)))
+                    toolJson = SavedSteps.encode(steps.value), model = served))
                 cards.forEach { dao.insert(Message(conversationId = id, role = "system", content = it.stored ?: UiShow.textCard(it.fallback.orEmpty()), createdAt = System.currentTimeMillis(), kind = "ui")) }
                 docs.forEach { dao.insert(it.row(id, System.currentTimeMillis())) }
                 folders.filter { folder.value == null }.forEach { f -> MadeRows.row(f, id, System.currentTimeMillis())?.let { dao.insert(it) } }
