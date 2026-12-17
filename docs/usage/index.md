@@ -5,7 +5,7 @@
 - [Use your own computer](own-computer.md) - Connect Caboose to Lemonade, Ollama, LM Studio or another program on a computer at home, and what to do when it does not answer or forgets early.
 - [Features follow the server](capabilities-follow-the-server.md) - The app hides features the connected server has no model for.
 - [Connections](connections.md) - Everything Caboose connects to: servers, search, Nowledge Mem, mail, other services, phone permissions and tool levels.
-- [Web search](web-search.md) - Use the built-in search, or Kagi, Tavily, Staan or your own SearXNG.
+- [Web search](web-search.md) - The free search chain, rests, your own keyed service, the source line, faults and what leaves the phone.
 - [Calendar](calendar.md) - Ask what is on or when you are free, allow it, choose the calendars, and use it in a scheduled run.
 - [Location](location.md) - Ask where you are, what is near, how far or how to get there, follow a trip, allow it, and see where your position goes.
 - [Mail](email.md) - Connect one or several mailboxes with a Google or Microsoft sign-in or an app password, the mail tools, approvals, rules and what is kept.

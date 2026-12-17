@@ -41,7 +41,7 @@ The answers are for the `play` flavor.
 | Files and docs | A file added to a chat, an attachment of a mail that the person asked about, the words of papers in a folder, a backup to Google Drive. On Android, the papers of a folder in the person's Drive once they said yes | AI server, Google |
 | Calendar events | When a question needs them. Events that Caboose adds are written on the phone, and the calendar account syncs them | AI server |
 | Approximate and precise location | When a question needs it, and the address lookup of the phone | AI server, the address service (Google on most phones) |
-| Web browsing history, in-app search history | Search words and opened pages | AI server, the search service, the websites |
+| Web browsing history, in-app search history | Search words and opened pages | AI server, the search service that answers (Parallel, Tavily, Firecrawl, Exa, DuckDuckGo or Wikipedia by default, or the person's own keyed service first), the websites |
 | Other user-generated content | Instructions, memories and skills in the prompt. Memories and the start of documents, to find them by meaning | AI server |
 | Device or other IDs | Not collected. The phone's model and Android version go along when a question asks for them, and neither identifies a device. The ChatGPT sign-in gives OpenAI a random name made for it, which identifies neither the phone nor the person | |
 | Crash logs, diagnostics | Not collected by the app. See the WebView below | |
