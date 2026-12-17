@@ -95,7 +95,7 @@ struct LiveView: View {
     private var page: some View {
         VStack(spacing: 12) {
             header
-            if live.deaf { offer } else { stage }
+            if live.askingMic { micAsk } else if live.deaf { offer } else { stage }
             tools
             if !type.isAccessibilitySize, !live.deaf, !(short && filming) { note }
         }
@@ -178,6 +178,20 @@ struct LiveView: View {
         .accessibilityAddTraits(on ? [.isToggle, .isSelected] : .isToggle)
     }
 
+    private var micAsk: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Display("Microphone", 30)
+                Text(PermissionTiming.mic).voice(.body, Ink.soft)
+                Pair {
+                    Button("Not now") { end() }.buttonStyle(OutlineButton())
+                    Button("Allow") { live.allowMic() }.buttonStyle(MainButton())
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollBounceBehavior(.basedOnSize).frame(maxHeight: .infinity)
+    }
     private var offer: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {

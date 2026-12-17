@@ -37,6 +37,12 @@ import Testing
         #expect(FirstRunChoices.mainLines.count == 3)
         #expect(FirstRunChoices.otherTitles == ["Continue with ChatGPT", FirstRunChoices.planTitle, FirstRunChoices.example, FirstRunChoices.address])
     }
+    @Test func aPermissionQuestionHasAReasonFirst() {
+        #expect(PermissionTiming.ownLineFirst(allowed: false))
+        #expect(!PermissionTiming.ownLineFirst(allowed: true))
+        #expect(PermissionTiming.mic.contains("microphone"))
+        #expect(PermissionTiming.calendar.contains("changes nothing"))
+    }
     @Test func aSettingsValueFromBeforeTheLineHasItOff() throws {
         let old = Settings()
         #expect(!old.connectedLine)

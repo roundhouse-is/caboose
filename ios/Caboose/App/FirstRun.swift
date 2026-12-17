@@ -40,3 +40,12 @@ nonisolated enum FirstRunChoices {
     static let mainLines = ["Use OpenRouter. You pay for what you use.", "On your own computers.", "With Lemonade, Ollama or LM Studio."]
     static let otherTitles = ["Continue with ChatGPT", planTitle, example, address]
 }
+
+
+/// The plain reason shown before the system question, and when a line of ours comes first.
+nonisolated enum PermissionTiming {
+    static let mic = "To talk with Caboose, it needs the microphone."
+    static let dictate = "To write down what you say, Caboose needs the microphone."
+    static let calendar = "Caboose needs this to see your events. It reads them only when you or a scheduled run ask, and sends them to your server for the answer. It changes nothing."
+    static func ownLineFirst(allowed: Bool) -> Bool { !allowed }
+}

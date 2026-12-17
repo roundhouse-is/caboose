@@ -9,6 +9,8 @@ class NoticeAskTest {
         assertEquals("Caboose shows a notice then.", NoticeAsk.REMINDER)
         assertEquals("Caboose shows a notice then. Android asks once whether it may.", NoticeAsk.REMINDER_SYSTEM)
         assertEquals("Caboose tells you when the report is ready.", NoticeAsk.RESEARCH)
+        assertEquals("To dictate, Caboose needs the microphone.", NoticeAsk.MIC)
+        assertTrue(NoticeAsk.ownLineFirst(granted = false)); assertFalse(NoticeAsk.ownLineFirst(granted = true))
     }
 
     @Test fun onlyOnceAndOnlyWhenNeeded() {

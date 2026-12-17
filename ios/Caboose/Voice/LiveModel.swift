@@ -22,6 +22,9 @@ nonisolated struct Quiet {
     /// Who speaks, where that is not the server.
     private(set) var note: String?
     private(set) var denied = false
+    /// Our plain line stands before iOS asks for the microphone.
+    private(set) var askingMic = false
+    @ObservationIgnored private var micReasonShown = false
     /// Nobody can listen yet, and the iPhone can after a download. Live waits until the person starts it.
     private(set) var deaf = false
     private(set) var started = Date.now
@@ -82,6 +85,8 @@ nonisolated struct Quiet {
         deaf = hears == nil && app.ear.can == .load && app.talker() == nil
         guard !deaf else { return }
         if let why = app.liveNeeds { problem = why; phase = .fault; return }
+        if AVAudioApplication.shared.recordPermission == .undetermined, !micReasonShown { askingMic = true; return }
+        askingMic = false
         problem = nil; started = .now; stepped = false; heardInstead = false
         app.audio.pause()
         first = hears == .phone && !app.settings.phoneHearsTold || speaks == .phone && !app.settings.phoneSpeaksTold ? Who.live(hears: hears, speaks: speaks) : nil
@@ -136,9 +141,14 @@ nonisolated struct Quiet {
     }
     /// The Lock Screen shows it only while the microphone is open.
     private func show() { if opened { sign.show(since: started, muted: muted) } }
+    /// The person allowed our line; now iOS asks.
+    func allowMic() {
+        micReasonShown = true; askingMic = false; start()
+    }
     /// Ends without the button on the screen. `why` is told in the chat.
     func finish(_ why: String? = nil) {
         guard !over else { return }
+        micReasonShown = false; askingMic = false
         end(); over = true
         if let why { chat.hint = why }
     }

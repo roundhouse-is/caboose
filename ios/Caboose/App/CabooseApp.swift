@@ -336,6 +336,7 @@ struct RootView: View {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @Environment(\.scenePhase) private var phase
+    @State private var consent = CalendarConsent.shared
     var body: some View {
         @Bindable var router = router
         Group {
@@ -371,6 +372,10 @@ struct RootView: View {
         .modifier(SignOutUnsure())
         .task { app.tidyPlans(); await app.chatGpt.sweep() }
         .sheet(isPresented: $router.tellsBackups) { NavigationStack { BackupView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { router.tellsBackups = false }.tint(Ink.button) } } } }
+        .alert("Read your calendar?", isPresented: Binding(get: { consent.asking }, set: { if !$0 { consent.answer(false) } })) {
+            Button("Not now", role: .cancel) { consent.answer(false) }
+            Button("Allow") { consent.answer(true) }
+        } message: { Text(PermissionTiming.calendar) }
         .onChange(of: app.link) { if app.link == .ok { app.research.wake(); Task { await router.timetable.wake(); await app.backups.wake() } } }
         .onChange(of: phase) { _, now in
             if now == .active { router.receive(); Bell.clear(); Task { await app.phone.look(); await app.near.look() } }

@@ -694,11 +694,15 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     }
     fun camera() { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) openCamera() else camPerm.launch(Manifest.permission.CAMERA) }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.attachFiles(uris) }
+    var askMic by remember { mutableStateOf(false) }
     val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         // After a lasting no Android shows no question any more, so the way to change it is offered here.
         if (ok) vm.startDictation() else scope.launch {
             if (snack.showSnackbar("Dictation needs the microphone.", "Open settings", duration = androidx.compose.material3.SnackbarDuration.Long) == androidx.compose.material3.SnackbarResult.ActionPerformed) openAppSettings(ctx)
         }
+    }
+    fun startMic() {
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.startDictation() else askMic = true
     }
     var askEar by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.transcript.collect { input = (input + " " + it).trim() } }
@@ -961,6 +965,14 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         // Auto mode is always seen while it is on, so nobody forgets that nothing asks first.
         LitSwitches(s.autoMode, { app.prefs.update { it.copy(autoMode = false) } }, s.speakReplies && caps.tts && roomy && !crowded && mode != "Image", { app.prefs.update { it.copy(speakReplies = false) } }, retry.takeIf { crowded && link == Link.Down && helped.isEmpty() })
         if (!crowded) NoticeOffer()
+        if (askMic && !crowded) Notice(C.surface2, C.amber, { Text(NoticeAsk.MIC, style = T.small, color = C.text) }) {
+            TextAction("Not now", C.text2) { askMic = false }
+            TextAction("Allow", C.text) {
+                askMic = false
+                if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.startDictation()
+                else micPerm.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
         // The card says as much, and needs the room.
         if (spareAsk == null && !crowded) QueueBanner(link, linkNote, queue, convId, awayName, home = network && atHome, by = helped, onRetry = retry) { vm.open(it) }
         if (!crowded && s.of(ModelJob.Chat).let { it.login.isNotEmpty() && it.ready }) PlanLine()
@@ -1023,10 +1035,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                     else if (recording) vm.stopDictation()
                     else if (caps.earToLoad) askEar = true
                     else if (away(ModelJob.Stt) && !PhoneEar.ready) blocked(ModelJob.Stt)
-                    else if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.startDictation() else {
-                        app.prefs.update { it.copy(askedPerms = it.askedPerms + Manifest.permission.RECORD_AUDIO) }
-                        micPerm.launch(Manifest.permission.RECORD_AUDIO)
-                    }
+                    else startMic()
                 }.semantics { contentDescription = when { busy -> "Stop"; dictates -> if (recording) "Stop dictation" else "Dictate"; mode == "Research" -> "Plan research"; else -> "Send" } }, contentAlignment = Alignment.Center) {
                     if (dictates && transcribing) CircularProgressIndicator(Modifier.size(22.dp), color = C.accent, strokeWidth = 2.dp)
                     else Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(if (busy || dictates && recording) Ic.Stop else if (dictates) Ic.Mic else Ic.Send), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (dictates && !recording) C.text else C.onAccent), modifier = Modifier.size(if (dictates) 24.dp else 22.dp))
@@ -1047,10 +1056,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     if (scanning) ScanSheet({ scanning = false }, { camBill = true; camera() }, { pickBill.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, { pickBillFile.launch(arrayOf("application/pdf", "image/*")) })
     if (askEar) EarSheet(s, { askEar = false }, { askEar = false; onPage(ADD_SERVER) }) {
         askEar = false
-        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.startDictation() else {
-            app.prefs.update { it.copy(askedPerms = it.askedPerms + Manifest.permission.RECORD_AUDIO) }
-            micPerm.launch(Manifest.permission.RECORD_AUDIO)
-        }
+        startMic()
     }
     pasted?.let { d -> PasteEditor(d) { vm.repaste(d, it); pasted = null } }
     asking?.let { (o, why) -> AskAnotherSheet(app, o, why, reads(), { asking = null }) { vm.askAnother(o, it) } }

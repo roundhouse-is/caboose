@@ -1,4 +1,5 @@
 import EventKit
+import Observation
 
 /// One occurrence of an event. An all-day event runs from the start of its first day to the start of the day after its last one.
 nonisolated struct Occurrence: Hashable {
@@ -148,8 +149,15 @@ nonisolated struct CalendarRead {
     // MARK: EventKit
 
     static var allowed: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
-    /// Asks when iOS has not asked yet. Access that can only add is asked about once more.
-    @concurrent static func ask() async -> Bool { allowed ? true : (try? await EKEventStore().requestFullAccessToEvents()) ?? false }
+    /// Asks when iOS has not asked yet, after our own plain dialog first.
+    @concurrent static func ask() async -> Bool {
+        if allowed { return true }
+        if PermissionTiming.ownLineFirst(allowed: allowed), EKEventStore.authorizationStatus(for: .event) == .notDetermined {
+            let ok = await CalendarConsent.shared.confirm()
+            guard ok else { return false }
+        }
+        return (try? await EKEventStore().requestFullAccessToEvents()) ?? false
+    }
 
     /// `off` holds the calendars the user switched off for Caboose.
     @concurrent static func run(_ from: String, _ to: String, _ words: String, off: Set<String>) async throws -> String {
@@ -203,5 +211,24 @@ nonisolated struct CalendarRead {
         let me = e.attendees?.first { $0.isCurrentUser }?.participantStatus
         return Occurrence(title: e.title ?? "", begin: from, end: to, allDay: e.isAllDay, place: e.location ?? "", notes: e.notes ?? "", calendar: e.calendar?.title ?? "",
                           free: e.availability == .free, answer: me == .declined ? .declined : me == .pending ? .invited : me == .tentative ? .maybe : nil)
+    }
+}
+
+
+/// Our reason before the system question about the calendar. It is drawn over the whole app, whichever screen asked.
+@Observable @MainActor final class CalendarConsent {
+    static let shared = CalendarConsent()
+    private(set) var asking = false
+    @ObservationIgnored private var waiting: CheckedContinuation<Bool, Never>?
+
+    func confirm() async -> Bool {
+        if waiting != nil { return false }
+        asking = true
+        return await withCheckedContinuation { c in waiting = c }
+    }
+    func answer(_ yes: Bool) {
+        asking = false
+        let c = waiting; waiting = nil
+        c?.resume(returning: yes)
     }
 }
