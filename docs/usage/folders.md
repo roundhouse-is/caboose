@@ -63,6 +63,18 @@ The page is written in your language, whatever language the mails are in: the on
 
 Long parts show their first few rows and **Show all**, with how many there are.
 
+## Rename a folder
+
+Open **Rename** in the folder's menu, or long press its row in Library or over the chats. On Android the screen reader's actions list has **Rename** too. The same sheet works for an open or a closed folder, and the field starts with the name shown now, all selected.
+
+| Part | What it does |
+|---|---|
+| **Save** | On when the name is not empty, at most 60 signs, not already used by another folder, and different from the current name. Spaces at the ends are dropped and runs of spaces or line breaks become one space |
+| **Cancel** | Closes without changing anything |
+| **Use Caboose's name: ...** | Shown once you gave a name. Puts the app's own name back |
+
+A duplicate is compared without case and accents, against every other open or closed folder. The sheet says why a name cannot be saved, and the screen reader reads it. After saving, a bar at the bottom says "Renamed to Laptop repair." with **Undo** for a few seconds, and **Undo** puts the earlier name back. A name you give stays when later mail, papers or chats change what Caboose knows about the matter. The new name shows in the list, on the page, in search, in the card of a chat, in reminders and notices made after it, and in a shared PDF or backup. Words already written in old chats or mails stay as they were. **Use Caboose's name** works the same way and has its own **Undo**.
+
 ## Conversations
 
 Mails that answer each other are one conversation. The row shows the subject once, without "Re:" or "Fwd:", who wrote, how many mails, the day of the last one and how it begins. Answers that a program sent by itself, such as "I am away", are counted apart and never count as the last mail. Your own replies in a conversation of the folder belong to it, also when they name no case number.

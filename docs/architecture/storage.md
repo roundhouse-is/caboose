@@ -12,7 +12,7 @@ Everything lives on the phone. There is no server component.
 
 | Data | Where | Notes |
 |---|---|---|
-| chats, messages, memory, automations, MCP servers, files | Room database `caboose.db` | schema version 19 |
+| chats, messages, memory, automations, MCP servers, files | Room database `caboose.db` | schema version 21 |
 | what each question, document, attached file and memory is about, as numbers | the same database, table `meanings` | Only with an embedding model on the server. Deleted with its message, document or memory by a foreign key. Not in a backup. See [finding past chats](past-chats.md#by-meaning) |
 | runs of each schedule | the same database, table `automation_runs` | the last 20 of each; deleted with the schedule by a foreign key |
 | plain [reminders](scheduling.md#plain-reminders) | the same database, table `reminders` | Words and a time. Deleted with Done. In a backup |

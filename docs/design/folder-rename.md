@@ -2,7 +2,7 @@
 type: Design
 title: Rename a folder
 description: How a person gives a folder their own name - from the folder's menu and a long press in the list, one field with a limit of 60 signs, a name that later mail never changes, a way back to the app's own name, undo, every place the name shows and the screen reader action, on Android and iPhone.
-status: draft
+status: stable
 tags: [design, folder, rename, accessibility, android, ios]
 ---
 
@@ -34,7 +34,7 @@ On iPhone the long press is a `contextMenu` on the row, on Android a `combinedCl
 | Field | Label **Folder name**, filled with the name now shown, all selected. Keyboard: sentence case, **Done** saves. The field wraps to as many lines as it needs and is never cut |
 | Counter | "23 of 60", shown from 45 signs on, not before |
 | Buttons | **Save** (fills with the accent, 48 dp or more) and **Cancel**. At the largest text they stand one under the other, full width |
-| Below, only when a name was given | **Use Caboose's name** and the name itself: "Employment contract" |
+| Below, only when a name was given | **Use Caboose's name** and the name itself: "Employment contract", as a plain secondary text button in the normal text colour, with a screen reader label |
 | Focus | The field has focus and the keyboard is up when the sheet opens. The sheet scrolls above the keyboard |
 
 ### Limits and checks
@@ -126,7 +126,7 @@ No history of names is kept. The model's name is never lost, since `name` is not
 | B | Keep `given` apart, shown name picks it first (this page) | Yes |
 | C | Let the person edit the title in place on the page | No. Not found without trying, and clumsy with large text |
 
-Nothing is left open that needs a choice by the owner.
+The owner accepted this design on 17 December 2026. It is built in both apps. Nothing is left open that needs a choice by the owner.
 
 ## Test list
 
