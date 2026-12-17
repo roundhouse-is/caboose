@@ -11,7 +11,7 @@ struct SetupView: View {
                 Spacer(minLength: 0)
                 ArchMark(width: type.isAccessibilitySize ? 60 : 110)
                 Text("CABOOSE").voice(.display(112)).lineLimit(1).minimumScaleFactor(0.3).accessibilityLabel("Caboose").accessibilityAddTraits(.isHeader)
-                Text("Your assistant, on your iPhone. Chats and memory stay here. You choose who does the thinking.").voice(.lead, Ink.soft)
+                Text("Your assistant on your iPhone. It gets things done.").voice(.lead, Ink.soft)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 24).padding(.vertical, 16).frame(maxWidth: .infinity, minHeight: g.size.height, alignment: .leading) }.scrollBounceBehavior(.basedOnSize) }
