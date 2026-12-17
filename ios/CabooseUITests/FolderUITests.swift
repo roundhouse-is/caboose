@@ -73,7 +73,7 @@ final class FolderUITests: ScreenTest {
             XCTAssertEqual(send.value as? String, "1")
         }
         tapSheetDone()
-        seen("Connected")
+        seen(sends ? "Reads and sends" : "Connected")
         app.buttons["Done"].tap(); app.buttons["New chat"].tap()
         guard folder else { return }
         say("Keep track of my laptop repair")
