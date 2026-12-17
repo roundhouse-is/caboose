@@ -197,10 +197,10 @@ struct FolderShare: View {
         busy = true; fault = ""
         Task {
             defer { busy = false }
-            let book = FolderBook(folder.name, said: folder.said, state, parts: on, papers: papers, now: .now)
+            let book = FolderBook(folder.shown, said: folder.said, state, parts: on, papers: papers, now: .now)
             do {
                 let (data, lost) = try await FolderPdf.make(book, store: app.store)
-                let dir = URL.temporaryDirectory.appending(path: "folder-pdf"), url = dir.appending(path: DocExport.fileName(folder.name) + ".pdf")
+                let dir = URL.temporaryDirectory.appending(path: "folder-pdf"), url = dir.appending(path: DocExport.fileName(folder.shown) + ".pdf")
                 try? FileManager.default.removeItem(at: dir)
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                 try data.write(to: url, options: .completeFileProtection)
@@ -274,13 +274,13 @@ private struct AddingToFolder: ViewModifier {
             .onChange(of: shown) { if !shown { thing = nil } }
     }
     private func choices(_ t: Filed) -> [Choice] {
-        app.store.folders.map { f in Choice(label: f.name, icon: "folder", key: f.id.uuidString) { put(t, f) } }
+        app.store.folders.map { f in Choice(label: f.shown, icon: "folder", key: f.id.uuidString) { put(t, f) } }
             + [Choice(label: "New folder", detail: "Start one with this in it", icon: "folder.badge.plus") { start(t) }]
     }
     private func put(_ t: Filed, _ f: Folder) {
         Task {
             let no = await app.folders.bring(f, t)
-            said = no ?? "Kept in \(f.name)."
+            said = no ?? "Kept in \(f.shown)."
             AccessibilityNotification.Announcement(said).post()
         }
     }

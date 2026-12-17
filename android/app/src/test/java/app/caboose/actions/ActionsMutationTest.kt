@@ -61,6 +61,7 @@ class ActionsMutationTest {
         override suspend fun updateMails(l: List<FolderMail>) { l.forEach { mails[it.id] = it } }
         override suspend fun updateEntries(l: List<FolderEntry>) { l.forEach { entries[it.id] = it } }
         override suspend fun setState(id: Long, state: String) { folders[id]?.let { folders[id] = it.copy(state = state) } }
+        override suspend fun setGiven(id: Long, given: String) { folders[id]?.let { folders[id] = it.copy(given = given) } }
         override suspend fun setSaid(id: Long, said: String) { folders[id]?.let { folders[id] = it.copy(said = said) } }
         override suspend fun setTold(id: Long, told: String) { folders[id]?.let { folders[id] = it.copy(told = told) } }
         override suspend fun setChecked(id: Long, at: Long) { folders[id]?.let { folders[id] = it.copy(checkedAt = at) } }

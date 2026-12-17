@@ -1,0 +1,58 @@
+package app.caboose.folders
+
+import java.text.Normalizer
+import java.util.Locale
+
+/** The rules for a name the person gives a folder, see docs/design/folder-rename.md. */
+object FolderName {
+    const val LIMIT = 60
+    const val COUNTER_FROM = 45
+    const val EMPTY = "Give the folder a name."
+    const val DUPLICATE = "Another folder is called this. Pick a different name."
+
+    /** Control signs go, and runs of spaces and line breaks become one space. A trailing space stays while typing. */
+    private fun clean(raw: String): String {
+        val out = StringBuilder()
+        var space = false
+        for (c in raw) {
+            when {
+                Character.isWhitespace(c) || Character.isSpaceChar(c) -> if (!space && out.isNotEmpty()) { out.append(' '); space = true }
+                c.isISOControl() -> Unit
+                else -> { out.append(c); space = false }
+            }
+        }
+        return out.toString()
+    }
+
+    /** What typing in the field keeps: no more than [LIMIT] signs. */
+    fun typed(raw: String): String = clean(raw).take(LIMIT)
+
+    /** The name as it is saved: trimmed at both ends, and at most [LIMIT] signs. */
+    fun normalized(raw: String): String = clean(raw).trim().take(LIMIT)
+
+    /** Without case and accents, for names that look alike. */
+    fun key(raw: String): String = Normalizer.normalize(normalized(raw), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase(Locale.ROOT)
+
+    /** Why [raw] cannot be saved, or null. [others] are the shown names of all other folders, open or closed. */
+    fun problem(raw: String, others: List<String>): String? {
+        val name = normalized(raw)
+        if (name.isEmpty()) return EMPTY
+        if (others.any { key(it) == key(name) }) return DUPLICATE
+        return null
+    }
+
+    /** The field holds the name shown now. */
+    fun sameAsNow(raw: String, folder: Folder): Boolean = normalized(raw) == folder.shown
+
+    /** Save is on whenever the trimmed name is valid and differs from the name shown now. */
+    fun canSave(raw: String, folder: Folder, others: List<String>): Boolean = !sameAsNow(raw, folder) && problem(raw, others) == null
+
+    /** The counter, shown from [COUNTER_FROM] signs on. */
+    fun counter(raw: String): String? { val n = typed(raw).length; return if (n >= COUNTER_FROM) "$n of $LIMIT" else null }
+
+    /** What `given` holds for [raw]: empty when that is the app's own name or no name at all. */
+    fun givenFor(raw: String, folder: Folder): String {
+        val name = normalized(raw)
+        return if (name.isEmpty() || name == folder.name) "" else name
+    }
+}

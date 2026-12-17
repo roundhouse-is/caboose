@@ -112,7 +112,7 @@ object FolderTool {
         val said = mine.takeLast(RECENT).lastOrNull { words.isNotEmpty() && FolderCheck.find(it.text, words) != null } ?: mine.lastOrNull() ?: throw RhException("There is no message of the user to note.")
         val work = FolderDesk.work(env.ctx)
         val (hit, ask) = choose(name, work.all()); if (hit == null) return ask
-        val f = hit.folder; val title = MailText.header(f.name)
+        val f = hit.folder; val title = MailText.header(f.shown)
         if (f.state == Folder.CLOSED) { env.show(AgentEvent.Offer(card(f))); return "Nothing was noted: the folder $title is closed. It is ${at(env)}, and Open again on its page lets it take things in. Tell the user that." }
         env.progress("Writing it into $title")
         val told = work.tell(f.id, said) ?: throw RhException("The folder is no longer there.")
@@ -126,7 +126,7 @@ object FolderTool {
         env.show(AgentEvent.Offer(card(f, told.entries.map { it.id }), call = env.call))
         // The sentences on top of the page follow on their own.
         FolderDesk.word(env.ctx, f.id) {}
-        return "Noted in the folder ${MailText.header(f.name)}: " + words(told.entries) +
+        return "Noted in the folder ${MailText.header(f.shown)}: " + words(told.entries) +
             ". A card with Undo is on the screen. Say in one short sentence what was noted." + unclear
     }
     private const val RECENT = 10
@@ -139,7 +139,7 @@ object FolderTool {
             val f = dao.one(folder(m.content))?.takeIf { of(m.content, it) } ?: continue; val ids = noted(m.content)
             val said = dao.entriesOnce(f.id).filter { it.id in ids }.ifEmpty { null } ?: continue
             FolderDesk.work(env.ctx).untell(f.id, ids); FolderDesk.word(env.ctx, f.id) {}
-            return "Taken back from the folder ${MailText.header(f.name)}: ${words(said)}. It is not in the folder any more. Say so in one short sentence."
+            return "Taken back from the folder ${MailText.header(f.shown)}: ${words(said)}. It is not in the folder any more. Say so in one short sentence."
         }
         return "Nothing was taken back: nothing that this chat noted is in a folder now."
     }
@@ -163,7 +163,7 @@ object FolderTool {
         if (f.state == Folder.KEPT) chat.lastOrNull { it.mine }?.let { work.tell(f.id, it) }?.let { noted(f, it, env) }?.let { return it }
         env.show(AgentEvent.Offer(card(f)))
         // The model gives the name it was told, so the user hears which folder this is.
-        if (f.state != Folder.OFFER) return "The user already has a folder for this matter, called ${f.name}, so no second one was made. " +
+        if (f.state != Folder.OFFER) return "The user already has a folder for this matter, called ${f.shown}, so no second one was made. " +
             (if (f.state == Folder.CLOSED) "It is closed, and Open again on its page makes it look for new mails. " else "It looks for new mails when it is opened. ") + "It is ${at(env)} and opens with a tap. Say no more than that in one short sentence."
         val n = w.state.inside.size
         return "A card with ${if (n == 0 && w.entries.isNotEmpty()) "what the user said, and no mail," else if (n == 1) "1 mail" else "$n mails"} is ${if (env.voice) "in the chat, where the user picks the mails. That cannot be done by voice" else "on the screen"}. Nothing is kept yet: the user looks at it and taps Keep this folder. Say no more than that in one short sentence."

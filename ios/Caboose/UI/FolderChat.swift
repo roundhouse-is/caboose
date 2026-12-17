@@ -26,12 +26,12 @@ struct FolderStrip: View {
                 Button { router.path.append(.folder(f.id)) } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         if !type.isAccessibilitySize { Stencil("About this folder") }
-                        Text(f.name).voice(.small, Ink.text).lineLimit(type.isAccessibilitySize ? 2 : 1).multilineTextAlignment(.leading)
+                        Text(f.shown).voice(.small, Ink.text).lineLimit(type.isAccessibilitySize ? 2 : 1).multilineTextAlignment(.leading)
                     }
                     .padding(.leading, 12).overlay(alignment: .leading) { Rectangle().fill(Ink.red).frame(width: 3) }
                     .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
                 }
-                .buttonStyle(.plain).accessibilityLabel("About this folder: \(f.name)").accessibilityHint("Opens the folder")
+                .buttonStyle(.plain).accessibilityLabel("About this folder: \(f.shown)").accessibilityHint("Opens the folder")
                 Button("Remove the folder from this chat", systemImage: "xmark") { chat.about = nil }.labelStyle(.iconOnly).foregroundStyle(Ink.text).frame(minWidth: 48, minHeight: 48).contentShape(.rect)
             }
             .padding(.leading, 12).padding(.top, 6)
@@ -48,18 +48,18 @@ struct LiveFolder: View {
             VStack(spacing: 10) {
                 if !s.noted.isEmpty {
                     let said = f.entries.filter { $0.said && s.noted.contains($0.id) }.sorted { $0.id < $1.id }
-                    Text(said.isEmpty ? "Taken out again" : "Noted in \(f.name)").voice(.small, Ink.soft)
+                    Text(said.isEmpty ? "Taken out again" : "Noted in \(f.shown)").voice(.small, Ink.soft)
                     ForEach(said) { Text(FolderWords.line($0)).voice(.body) }
                     if !said.isEmpty, f.state == .kept {
                         Button("Undo") { chat.undoNote(e); AccessibilityNotification.Announcement("Taken out again").post() }.buttonStyle(WordButton(color: Ink.text)).frame(minWidth: 48, minHeight: 48)
-                            .accessibilityLabel("Undo, take this out of \(f.name)")
+                            .accessibilityLabel("Undo, take this out of \(f.shown)")
                     }
                 } else if f.state == .offer {
-                    Text(f.name + (f.inside == 0 ? "" : ", " + FolderWords.mails(f.inside))).voice(.strong)
+                    Text(f.shown + (f.inside == 0 ? "" : ", " + FolderWords.mails(f.inside))).voice(.strong)
                     Text("Pick the mails on the card in the chat. Nothing is kept before that.").voice(.small, Ink.soft)
                     Button("End and open the chat") { leave(nil) }.buttonStyle(OutlineButton())
                 } else {
-                    Text(f.name).voice(.strong)
+                    Text(f.shown).voice(.strong)
                     Button("End and open the folder") { leave(f.id) }.buttonStyle(OutlineButton())
                 }
             }

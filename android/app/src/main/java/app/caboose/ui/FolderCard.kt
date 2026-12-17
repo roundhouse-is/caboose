@@ -1,9 +1,12 @@
 package app.caboose.ui
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -14,7 +17,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -24,6 +32,7 @@ import app.caboose.surfaces.Place
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 /** The words on the card and the page of a folder. */
@@ -99,7 +108,7 @@ fun FolderCard(card: String, onUndo: () -> Unit = {}, onPage: (Long) -> Unit = t
     var without by rememberSaveable(id) { mutableStateOf(listOf<Long>()) }
     Panel {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(if (mails.isEmpty()) f.name else "${f.name}, ${FolderWords.mails(ticked.size)}", style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
+            Text(if (mails.isEmpty()) f.shown else "${f.shown}, ${FolderWords.mails(ticked.size)}", style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
             if (sure.isNotEmpty()) Column { Some(sure, 3) { x -> Tick(x.id in ticked, { turn(x.id) }) { MailLines(x, "", it) } } }
             if (doubt.isNotEmpty()) {
                 Section("Not sure about")
@@ -129,7 +138,7 @@ internal fun NotedPanel(f: Folder, entries: List<FolderEntry>, onUndo: () -> Uni
         Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = if (entries.isEmpty()) 12.dp else 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(if (entries.isEmpty()) "Taken out again" else "Noted", style = T.small, color = C.text2, modifier = Told)
             entries.forEach { SaidLines(it, quote = quotes) }
-            if (entries.isNotEmpty() && f.state == Folder.KEPT) Box(Modifier.offset(x = (-8).dp)) { TextAction("Undo", C.text, "Undo, take this out of ${f.name}", onUndo) }
+            if (entries.isNotEmpty() && f.state == Folder.KEPT) Box(Modifier.offset(x = (-8).dp)) { TextAction("Undo", C.text, "Undo, take this out of ${f.shown}", onUndo) }
         }
     }
 
@@ -169,16 +178,30 @@ internal fun MailLines(m: FolderMail, why: String, modifier: Modifier = Modifier
 }
 
 @Composable
-fun FolderRow(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, onPage: (Long) -> Unit = toPage) = DocumentCard(f.name, remember(f.state, mails, entries) { FolderWords.stands(f, FolderState(mails, entries)) }, icon = Ic.Library,
+fun FolderRow(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, onPage: (Long) -> Unit = toPage) = DocumentCard(f.shown, remember(f.state, mails, entries) { FolderWords.stands(f, FolderState(mails, entries)) }, icon = Ic.Library,
     news = FolderState.fresh(mails, f.seenAt).size.let { if (it == 0) "" else if (it == 1) "1 new mail" else "$it new mails" }) { onPage(f.id) }
+
+/** A folder found in search, drawn as its row with the shown name. */
+@Composable
+internal fun FolderSearchRow(f: Folder) {
+    val ctx = LocalContext.current; val dao = remember { FolderDesk.dao(ctx) }
+    val mails by remember(f.id) { dao.mails(f.id) }.collectAsStateWithLifecycle(emptyList())
+    val entries by remember(f.id) { dao.entries(f.id) }.collectAsStateWithLifecycle(emptyList())
+    FolderRow(f, mails, entries)
+}
 
 /** The folders, on top of Library. Nothing when there are none. */
 @Composable
-fun FolderShelf(modifier: Modifier = Modifier) {
+fun FolderShelf(modifier: Modifier = Modifier, snack: SnackbarHostState? = null) {
     val ctx = LocalContext.current
     val dao = remember { FolderDesk.dao(ctx) }
+    val scope = rememberCoroutineScope()
+    val host = snack ?: remember { SnackbarHostState() }
     val all by remember { dao.shelf() }.collectAsStateWithLifecycle(null)
     val l = all ?: return
+    var whole by rememberSaveable { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<Folder?>(null) }
+    var sharing by remember { mutableStateOf<Folder?>(null) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Section("Folders", Modifier.weight(1f))
@@ -189,11 +212,58 @@ fun FolderShelf(modifier: Modifier = Modifier) {
             OutlineButton("New folder") { newFolder() }
         } }
         // Closed ones come last and may be many.
-        var whole by rememberSaveable { mutableStateOf(false) }; val shown = if (whole) l else l.count { it.state == Folder.KEPT }.let { open -> if (l.size > open + CLOSED + 1) l.take(open + CLOSED) else l }
+        val shown = if (whole) l else l.count { it.state == Folder.KEPT }.let { open -> if (l.size > open + CLOSED + 1) l.take(open + CLOSED) else l }
         shown.forEach { f -> key(f.id) {
             val mails by remember { dao.mails(f.id) }.collectAsStateWithLifecycle(emptyList()); val entries by remember { dao.entries(f.id) }.collectAsStateWithLifecycle(emptyList())
-            FolderRow(f, mails, entries)
+            val menu = remember { mutableStateOf(false) }
+            val actions = listOf(
+                MsgAction("Rename", spoken = "Rename folder ${f.shown}") { renaming = f },
+                if (f.state == Folder.CLOSED) MsgAction("Open again", note = "It looks for new mails again") { scope.launch { dao.setState(f.id, Folder.KEPT); FolderDesk.look(ctx, f.id, now = true) } }
+                else MsgAction("Close folder", note = "It stays here to read and looks for no new mails") { scope.launch { dao.setState(f.id, Folder.CLOSED) } },
+                MsgAction("Share as PDF", note = "One document. You see it first") { sharing = f },
+                MsgAction("Delete folder", note = "Your mailbox and chats stay as they are") { scope.launch {
+                    val was = f.state
+                    dao.setState(f.id, Folder.REMOVED)
+                    if (host.offerUndo(ctx, "Deleted: ${f.shown}.")) dao.setState(f.id, was)
+                } },
+            )
+            FolderShelfRow(f, mails, entries, actions, { renaming = f }, menu)
         } }
         if (shown.size < l.size) TextAction("Show ${l.size - shown.size} more closed", C.text) { whole = true }
+    }
+    renaming?.let { f -> RenameFolderSheet(f, onClose = { renaming = null }) { said, old ->
+        renaming = null
+        scope.launch { if (host.offerUndo(ctx, said)) FolderDesk.restoreGiven(ctx, f.id, old) }
+    } }
+    sharing?.let { f ->
+        val mails by remember(f.id) { dao.mails(f.id) }.collectAsStateWithLifecycle(emptyList())
+        val entries by remember(f.id) { dao.entries(f.id) }.collectAsStateWithLifecycle(emptyList())
+        val files by remember(f.id) { dao.files(f.id) }.collectAsStateWithLifecycle(emptyList())
+        FolderShare(f, FolderState(mails, entries), files) { sharing = null }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FolderShelfRow(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, actions: List<MsgAction>, onRename: () -> Unit, menu: MutableState<Boolean>) {
+    val line = remember(f.state, mails, entries) { FolderWords.stands(f, FolderState(mails, entries)) }
+    val news = FolderState.fresh(mails, f.seenAt).size.let { if (it == 0) "" else if (it == 1) "1 new mail" else "$it new mails" }
+    val spoken = listOf(f.shown, line, news).filter { it.isNotEmpty() }.joinToString(". ")
+    Row(Modifier.fillMaxWidth().clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).focusRing(CardShape)
+            .combinedClickable(role = Role.Button, onClickLabel = "open", onLongClickLabel = "More for ${f.shown}", onLongClick = { menu.value = true }) { toPage(f.id) }
+            .semantics(mergeDescendants = true) {
+                contentDescription = spoken
+                customActions = listOf(CustomAccessibilityAction("Rename") { onRename(); true }, CustomAccessibilityAction("More") { menu.value = true; true })
+            }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Image(rememberVectorPainter(Ic.Library), null, colorFilter = ColorFilter.tint(C.text), modifier = Modifier.size(iconSize()))
+            // The description above says all three, so they are not read a second time.
+            Column(Modifier.weight(1f).clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(f.shown, style = T.bold, color = C.text)
+                if (line.isNotBlank()) Text(line, style = T.small, color = C.text2)
+                if (news.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Lamp(C.accent); Text(news, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text) }
+            }
+        }
+        Box(Modifier.padding(end = 4.dp)) { MoreMenu(actions, C.text2, "More for ${f.shown}", menu) }
     }
 }

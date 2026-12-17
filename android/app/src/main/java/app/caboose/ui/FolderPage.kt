@@ -96,11 +96,13 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
     if (deleting) DeleteFolder(copies, { deleting = false }) { deleting = false; delete(it) }
     var sharing by rememberSaveable { mutableStateOf(false) }
     if (sharing && f != null) FolderShare(f, state, files) { sharing = false }
+    var renaming by rememberSaveable { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(C.bg)) { Column(Modifier.fillMaxSize()) {
         val gone = f == null || f.state == Folder.REMOVED; val closed = f?.state == Folder.CLOSED
         fun reopen() { scope.launch { dao.setState(id, Folder.KEPT); FolderDesk.look(ctx, id, now = true) } }
-        ScreenBar(f?.name ?: "Folder", calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) }) {
+        ScreenBar(f?.shown ?: "Folder", calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) }) {
             if (!gone) MoreMenu(listOf(
+                MsgAction("Rename", spoken = "Rename folder ${f.shown}") { renaming = true },
                 MsgAction("Share as PDF", note = "One document. You see it first") { sharing = true },
                 if (closed) MsgAction("Open again", note = "It looks for new mails again") { reopen() } else MsgAction("Close folder", note = "It stays here to read and looks for no new mails") { scope.launch { dao.setState(id, Folder.CLOSED) } },
                 MsgAction("Delete folder", note = "Your mailbox and chats stay as they are") { if (copies.any { !it.gone && it.source != Filed.DIR }) deleting = true else delete(false) }), C.text, "More for this folder")
@@ -178,6 +180,10 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
         }
     }
         PassingMessage(snack, Modifier.align(Alignment.BottomCenter))
+    }
+    if (renaming && f != null) RenameFolderSheet(f, onClose = { renaming = false }) { said, old ->
+        renaming = false
+        scope.launch { if (snack.offerUndo(ctx, said)) FolderDesk.restoreGiven(ctx, id, old) }
     }
     entries.firstOrNull { it.id == fixing }?.let { e ->
         FixSheet(e, state.mail(e), { fixing = null }, { fixing = null; away("Taken out") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }) { new -> fixing = null; FolderDesk.word(ctx, id) { it.correct(id, new) } }

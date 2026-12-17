@@ -84,9 +84,9 @@ class FolderCare(private val work: FolderWork) {
     suspend fun draft(id: Long): FolderDraft? {
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return null; val s = state(id); val r = rules(f)
         val n = r.notice.firstOrNull { it.kind == Nudge.Kind.Silence } ?: r.open(Nudge.Kind.Silence) ?: return null
-        val to = FolderFollow.answered(s.mails) ?: return null; val facts = FolderFollow.facts(s, f.name, r.quiet(), r.late); val mark = facts.hashCode()
+        val to = FolderFollow.answered(s.mails) ?: return null; val facts = FolderFollow.facts(s, f.shown, r.quiet(), r.late); val mark = facts.hashCode()
         FolderTold.of(f).draft?.takeIf { it.about == n.about && it.facts == mark }?.let { return it }
-        val m = work.model(); val input = MailText.wrap(MailView("folder", "The folder", f.name, "", facts))
+        val m = work.model(); val input = MailText.wrap(MailView("folder", "The folder", f.shown, "", facts))
         suspend fun ask() = FolderFollow.taken(s, m.ask(FolderFollow.ASK, input))
         val body = ask() ?: ask() ?: throw RhException("Your server wrote nothing that agrees with this folder. Try again.")
         val subject = "Re: " + to.subject.replace(FolderWork.reply, "").trim(); val case = FolderFollow.case(s)

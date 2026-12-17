@@ -21,7 +21,7 @@ enum FolderAsk {
         let key = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if key.isEmpty { return all.count == 1 ? all : [] }
         if let one = all.first(where: { $0.id == key.lowercased() }) { return [one] }
-        let same = all.filter { $0.folder.name.lowercased() == key.lowercased() }
+        let same = all.filter { $0.folder.shown.lowercased() == key.lowercased() || $0.folder.name.lowercased() == key.lowercased() }
         if !same.isEmpty { return same }
         let number = plain(key)
         guard number.count >= 4, number.contains(where: \.isNumber) else { return [] }
@@ -35,7 +35,7 @@ enum FolderAsk {
     static func names(_ l: [FolderWhole]) -> String {
         let rows = l.prefix(listed).map { w -> String in
             let numbers = w.state.numbers.filter { $0.kind == .number && $0.sure }.prefix(3).map { MailText.header($0.value) }.joined(separator: ", ")
-            var out = "\(w.id): \(MailText.header(w.folder.name))"
+            var out = "\(w.id): \(MailText.header(w.folder.shown))"
             if w.folder.state == .closed { out += " (closed)" }
             if w.state.inside.contains(where: { !$0.own }) { out += ", with \(MailText.header(w.state.they))" }
             return out + (numbers.isEmpty ? "" : ", \(numbers)")
@@ -119,7 +119,7 @@ enum FolderAsk {
             let l = Array(l)
             return (top + (l.isEmpty ? [] : ["Entries:"]) + l + (o.isEmpty ? [] : ["No longer so:"]) + o).joined(separator: "\n")
         }
-        func fenced(_ b: String) -> String { fence(w.id, from: "The folder of the user, made from mails", w.folder.name, b) }
+        func fenced(_ b: String) -> String { fence(w.id, from: "The folder of the user, made from mails", w.folder.shown, b) }
         let frame = fenced("").count
         func fits(_ b: String) -> Bool { b.count + frame <= room }
         let whole = body(list.map { line(w, $0, quotes: true) }, old.map { line(w, $0, quotes: false) })

@@ -247,6 +247,79 @@ final class FolderUITests: ScreenTest {
         shot("doubtful-largest")
     }
 
+
+    // MARK: Rename
+
+    /// The page menu and the row menu lead to one sheet. The name is all selected, later shown in the list and on the page, Undo puts
+    /// the earlier name back, and Use Caboose's name is there once a name was given.
+    private func focusedField() -> XCUIElement {
+        let f = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        XCTAssert(f.waitForExistence(timeout: patience), "the name field has focus and the keyboard is up")
+        return f
+    }
+    private func replaceName(_ name: String) {
+        let f = focusedField()
+        f.typeText(name)
+        let whole = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", name), object: f)
+        XCTAssertEqual(XCTWaiter.wait(for: [whole], timeout: patience), .completed, "the field holds \(f.value ?? "nothing")")
+    }
+    func testRenameFolder() throws {
+        let tag = ProcessInfo.processInfo.environment["SHOT_TAG"] ?? "light-normal"
+        if let size = ProcessInfo.processInfo.environment["CABOOSE_TEXT_SIZE"] { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
+        try start(true, reply: { r, all in
+            if r.body.contains("You read a chat between a person") { return .words(#"{"name":"Employment contract","search":["laptop","repair"]}"#) }
+            if !r.body.contains(#""role":"tool""#), r.body.contains("Keep track of") { return .call("folder", #"{"action":"start","name":"Employment contract","search":"laptop, repair"}"#) }
+            return FolderUITests.reply(r, all)
+        })
+        find("Keep this folder").tap()
+        seen("Employment contract")
+        // The menu of the page, first item.
+        tap("More for this folder"); tap("Rename")
+        seen("Rename folder"); seen("Folder name")
+        XCTAssertFalse(app.buttons["Save"].isEnabled, "Save is off while the name has not changed")
+        replaceName("Laptop repair")
+        XCTAssertTrue(app.buttons["Save"].isEnabled, "Save is on for a valid new name")
+        shot("rename-\(tag)-sheet-first")
+        tap("Save")
+        seen("Renamed to Laptop repair."); seen("Laptop repair")
+        shot("rename-\(tag)-page")
+        tap("Undo"); seen("Employment contract")
+        back(); back(); reach("Folders")
+        // A long press on the row opens the same menu.
+        let row = button("Employment contract")
+        XCTAssert(row.waitForExistence(timeout: patience))
+        row.press(forDuration: 1.2)
+        tapFirst(button("Rename"), until: app.staticTexts["Rename folder"].firstMatch)
+        seen("Rename folder")
+        replaceName("Laptop repair")
+        tap("Save")
+        seen("Renamed to Laptop repair."); seen("Laptop repair")
+        if ProcessInfo.processInfo.environment["CABOOSE_TEXT_SIZE"] != nil {
+            // Bring the row up above the undo bar for the picture, without losing it under the heading.
+            app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.6))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.45)))
+        }
+        shot("rename-\(tag)-renamed")
+        // At the largest text the undo bar covers the row's menu button until it goes.
+        if ProcessInfo.processInfo.environment["CABOOSE_TEXT_SIZE"] != nil {
+            XCTAssert(app.buttons["Undo"].firstMatch.waitForNonExistence(timeout: 30))
+        }
+        // The sheet over the renamed folder, with the way back to the app's own name.
+        tapFirst(button("More for Laptop repair"), until: button("Rename"))
+        tapFirst(button("Rename"), until: app.staticTexts["Rename folder"].firstMatch)
+        seen("Rename folder"); seen("Use Caboose's name: Employment contract")
+        XCTAssertFalse(app.buttons["Save"].isEnabled, "Save is off for the current name")
+        replaceName("Laptop repair, second look")
+        XCTAssertTrue(app.buttons["Save"].isEnabled, "Save is on for a valid new name")
+        let title = app.staticTexts["Rename folder"].firstMatch
+        XCTAssert(title.waitForExistence(timeout: patience))
+        title.tap()
+        XCTAssert(app.keyboards.firstMatch.waitForNonExistence(timeout: patience), "the keyboard goes for the picture")
+        shot("rename-\(tag)-sheet")
+        tap("Cancel")
+        XCTAssert(app.staticTexts["Rename folder"].waitForNonExistence(timeout: patience))
+    }
+
     /// Looks for something that is further down.
     private func reach(_ words: String) {
         let it = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch

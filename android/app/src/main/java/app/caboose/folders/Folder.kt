@@ -21,7 +21,12 @@ data class Folder(
     @ColumnInfo(defaultValue = "''") val told: String = "",
     /** The [FiledPlace.id] that the person wants the papers in as well. Blank before they were asked, [NOT_FILED] for nowhere. */
     @ColumnInfo(defaultValue = "''") val filed: String = "",
+    /** The name the person gave it. Blank when it goes by [name]. Later naming never writes it. */
+    @ColumnInfo(defaultValue = "''") val given: String = "",
 ) {
+    /** The name that is shown, sent to a model, matched and searched: the person's when there is one, else the app's. */
+    val shown: String get() = given.ifBlank { name }
+
     companion object {
         /** On a card in a chat, and nobody has said yes yet. */
         const val OFFER = "offer"
@@ -183,6 +188,7 @@ interface FolderDao {
     @Update suspend fun updateMails(l: List<FolderMail>)
     @Update suspend fun updateEntries(l: List<FolderEntry>)
     @Query("UPDATE folders SET state = :state WHERE id = :id") suspend fun setState(id: Long, state: String)
+    @Query("UPDATE folders SET given = :given WHERE id = :id") suspend fun setGiven(id: Long, given: String)
     @Query("UPDATE folders SET said = :said WHERE id = :id") suspend fun setSaid(id: Long, said: String)
     @Query("UPDATE folders SET told = :told WHERE id = :id") suspend fun setTold(id: Long, told: String)
     @Query("UPDATE folders SET checkedAt = :at WHERE id = :id") suspend fun setChecked(id: Long, at: Long)
@@ -267,3 +273,6 @@ internal val MIGRATION_18_19 = listOf(
 
 /** Answers that a program sent by itself. */
 internal val MIGRATION_19_20 = listOf("ALTER TABLE `folder_mails` ADD COLUMN `auto` INTEGER NOT NULL DEFAULT 0")
+
+/** The name a person gave a folder. */
+internal val MIGRATION_20_21 = listOf("ALTER TABLE `folders` ADD COLUMN `given` TEXT NOT NULL DEFAULT ''")

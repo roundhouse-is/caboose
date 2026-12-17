@@ -32,7 +32,7 @@ fun FolderStrip(card: String, onRemove: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).heightIn(min = 48.dp).focusRing().clickable(role = Role.Button, onClickLabel = "Open the folder") { Links.wanted.value = Place.Folder(f.id) }.quoteBar(C.accent), verticalArrangement = Arrangement.Center) {
             Stencil("About this folder")
-            Text(f.name, style = T.small, color = C.text, maxLines = upTo(1), overflow = TextOverflow.Ellipsis)
+            Text(f.shown, style = T.small, color = C.text, maxLines = upTo(1), overflow = TextOverflow.Ellipsis)
         }
         IconBtn(Ic.Close, "Remove the folder from this chat", C.text2, onRemove)
     }
@@ -65,11 +65,11 @@ fun TalkFolder(card: String, onUndo: () -> Unit, onLeave: (Place?) -> Unit) {
     }
     if (f.state == Folder.OFFER) {
         val mails by remember(card) { dao.mails(id) }.collectAsStateWithLifecycle(emptyList())
-        Text(f.name + mails.count { it.place == FolderMail.IN }.let { if (it == 0) "" else ", " + FolderWords.mails(it) }, style = T.bold, color = C.text, textAlign = TextAlign.Center, modifier = Told)
+        Text(f.shown + mails.count { it.place == FolderMail.IN }.let { if (it == 0) "" else ", " + FolderWords.mails(it) }, style = T.bold, color = C.text, textAlign = TextAlign.Center, modifier = Told)
         Text("Pick the mails on the card in the chat. Nothing is kept before that.", style = T.small, color = C.text2, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
         OutlineButton("End and open the chat") { onLeave(null) }
     } else {
-        Text(f.name, style = T.bold, color = C.text, textAlign = TextAlign.Center, modifier = Told.padding(bottom = 12.dp))
+        Text(f.shown, style = T.bold, color = C.text, textAlign = TextAlign.Center, modifier = Told.padding(bottom = 12.dp))
         OutlineButton("End and open the folder") { onLeave(Place.Folder(f.id)) }
     }
 }

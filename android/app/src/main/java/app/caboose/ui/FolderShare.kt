@@ -30,9 +30,9 @@ internal fun FolderShare(f: Folder, state: FolderState, files: List<FolderFile>,
     var made by rememberSaveable { mutableStateOf<String?>(null) }; var lost by rememberSaveable { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }; var fault by rememberSaveable { mutableStateOf("") }
     fun make() { scope.launch { busy = true; fault = ""; try {
         withContext(Dispatchers.IO) {
-            val job = coroutineContext; val out = File(ShareFiles.folder(ctx, null), ChatText.fileName(f.name) + ".pdf")
-            val book = FolderBook(f.name, f.said, state, FolderBook.Part.entries.filter { it.name !in off }.toSet(), papers.toSet(), Instant.now())
-            try { val l = FolderPdf.write(ctx, f.name, book, files, out) { job.ensureActive() }; withContext(Dispatchers.Main) { lost = l; made = out.path } } catch (e: Throwable) { out.delete(); throw e }
+            val job = coroutineContext; val out = File(ShareFiles.folder(ctx, null), ChatText.fileName(f.shown) + ".pdf")
+            val book = FolderBook(f.shown, f.said, state, FolderBook.Part.entries.filter { it.name !in off }.toSet(), papers.toSet(), Instant.now())
+            try { val l = FolderPdf.write(ctx, f.shown, book, files, out) { job.ensureActive() }; withContext(Dispatchers.Main) { lost = l; made = out.path } } catch (e: Throwable) { out.delete(); throw e }
         }
     } catch (e: CancellationException) { throw e } catch (_: Exception) { fault = "Could not make the PDF. Is there room left on this phone?" } catch (_: OutOfMemoryError) { fault = "It is too large for this phone. Take some papers out." } finally { busy = false } } }
 

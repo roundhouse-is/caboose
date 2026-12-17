@@ -122,7 +122,7 @@ object FolderDesk {
 
     /** Puts a [mail] into the folder [id]. Gives what to tell the person. */
     suspend fun put(ctx: Context, id: Long, account: String, mail: Full): String = try {
-        val f = dao(ctx).one(id); if (work(ctx).put(id, account, mail)) { rest(ctx, id); "Kept in ${f?.name}" } else "It is in ${f?.name} already"
+        val f = dao(ctx).one(id); if (work(ctx).put(id, account, mail)) { rest(ctx, id); "Kept in ${f?.shown}" } else "It is in ${f?.shown} already"
     } catch (e: CancellationException) { throw e } catch (e: Exception) { why(e) }
 
     /** The mails that **Keep track of this** was tapped on, by their Message-ID or number. */
@@ -144,6 +144,10 @@ object FolderDesk {
     }
     /** What to tell the person when a search for a folder failed. */
     fun why(e: Exception) = if (e is MailException && e.fault == Fault.Offline) "Your mailbox could not be reached." else if (e is MailException || e is MailToolException) e.message.orEmpty() else e.told("The folder could not be made.")
+
+    /** The person gives the folder [name], or [null] for Caboose's own name. Gives what `given` was, for Undo. */
+    suspend fun rename(ctx: Context, id: Long, name: String?): String? = work(ctx).rename(id, name)
+    suspend fun restoreGiven(ctx: Context, id: Long, given: String) = work(ctx).restoreGiven(id, given)
 
     /** Does [word], a decision of the person, at once, and then reads what it brought in. */
     fun word(ctx: Context, id: Long, word: suspend (FolderWork) -> Unit) {

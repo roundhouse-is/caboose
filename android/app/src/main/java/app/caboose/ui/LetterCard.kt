@@ -80,7 +80,7 @@ fun LetterCardRow(m: Message, desk: LetterDesk, bills: BillDesk, temporary: Bool
         val times by produceState(emptyList<Long>(), n.reminders) { value = if (n.reminders.isEmpty()) emptyList() else AppDb.get(ctx).let { db -> n.reminders.mapNotNull { db.reminders().one(it.id)?.takeIf { r -> r.shownAt == 0L }?.at } } }
         if (times.isNotEmpty()) Text("Reminders: " + LetterSay.list(times.sorted()) { BillSay.date(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString(), today) } + ".", style = T.small, color = C.text2)
         if (n.kept) Text("Kept in its folder.", style = T.small, color = C.text2)
-        val folder by produceState("", n.folder) { value = if (n.folder == 0L) "" else AppDb.get(ctx).folders().one(n.folder)?.name.orEmpty() }
+        val folder by produceState("", n.folder) { value = if (n.folder == 0L) "" else AppDb.get(ctx).folders().one(n.folder)?.shown.orEmpty() }
         FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!temporary && times.isEmpty() && LetterSteps.plan(l, now).isNotEmpty()) TextAction("Remind me", C.text) { remind() }
             if (!temporary && folder.isNotEmpty() && !n.kept) TextAction("Keep in \"$folder\"", C.text) { desk.keep(m) }

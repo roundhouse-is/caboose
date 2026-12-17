@@ -212,7 +212,10 @@ struct FolderWork {
         return f
     }
     /// The folder with this very name, for when no search can be made.
-    func named(_ name: String) -> Folder? { store.shelf.first { $0.name.lowercased() == name.trimmingCharacters(in: .whitespaces).lowercased() } }
+    func named(_ name: String) -> Folder? {
+        let key = name.trimmingCharacters(in: .whitespaces).lowercased()
+        return store.shelf.first { $0.shown.lowercased() == key || $0.name.lowercased() == key }
+    }
 
     // MARK: Looking again
 
@@ -223,7 +226,7 @@ struct FolderWork {
     /// a mailbox could not be asked, one sentence for each.
     func look(_ id: UUID) async throws -> [String] {
         guard let f = open(id) else { return [] }
-        let at = now(), name = f.name, old = f.mails, key = FolderKey(old), others = others(but: id)
+        let at = now(), name = f.shown, old = f.mails, key = FolderKey(old), others = others(but: id)
         // A search goes by whole days in the time of the mail server.
         let since = Day(f.checked, zone).plus(days: -2).iso, known = try Self.around(key, since: since, numbersToo: true)
         let (found, missed) = try await search(known.isEmpty ? [ImapSearch.build(text: name, after: since)] : known, Self.perLook)
@@ -285,7 +288,7 @@ struct FolderWork {
     func tell(_ id: UUID, _ l: ChatLine) async throws -> FolderRead.Told? {
         guard let f = open(id) else { return nil }
         let next = FolderState(f.mails, f.entries, zone: zone).next, todo = next?.yours == true && next?.entry?.sure == true ? next?.words ?? "" : ""
-        var told = try await heard(f.name, [l], open: todo)
+        var told = try await heard(f.shown, [l], open: todo)
         if told.entries.isEmpty { return told }
         guard let f = open(id) else { return nil }
         // A model that calls twice for one message does not note it twice.
@@ -340,6 +343,15 @@ struct FolderWork {
         let now = Dictionary(all.map { ($0.id, $0) }) { a, _ in a }
         return old.filter { now[$0.id] != $0 }
     }
+    /// The person gives the folder `name`, or nil for Caboose's own name. Gives what `given` was, for Undo. The app's `name` is never touched.
+    @discardableResult func rename(_ f: Folder, _ name: String?) -> String {
+        let old = f.given
+        let given = name.map { FolderName.givenFor($0, f) } ?? ""
+        if f.given != given { f.given = given; save() }
+        return old
+    }
+    /// Undo of `rename`: puts back what `given` was.
+    func restoreGiven(_ f: Folder, _ given: String) { if f.given != given { f.given = given; save() } }
     /// Puts back mails and entries as they were before the last word of the person.
     func undo(_ f: Folder, mails: [FolderMail] = [], entries: [FolderEntry] = []) {
         if !mails.isEmpty { f.mails = f.mails.map { m in mails.first { $0.id == m.id } ?? m } }
@@ -420,7 +432,7 @@ struct FolderWork {
     }
 
     private func entries(_ id: UUID, _ todo: [Int], _ files: [Int: [String]], _ progress: (Int, Int) -> Void) async throws {
-        let m = try await model(), system = FolderRead.entries(language), f = try one(id), name = f.name, zone = zone
+        let m = try await model(), system = FolderRead.entries(language), f = try one(id), name = f.shown, zone = zone
         // Stays the same for all requests of this reading.
         let known = FolderRead.known(f.entries)
         let batches = f.mails.filter { todo.contains($0.id) }.reversed().grouped(by: FolderPapers.writer).flatMap { FolderRead.batches($0.all, room: m.room) }
@@ -470,7 +482,7 @@ struct FolderWork {
 
     /// Asks for the sentences, and once more when they hold something that no entry has. After that the app's own words stand.
     private func say(_ id: UUID) async throws {
-        let f = try one(id), name = f.name, today = Day(now(), zone), state = FolderState(f.mails, f.entries, zone: zone), facts = state.facts(name, today: today)
+        let f = try one(id), name = f.shown, today = Day(now(), zone), state = FolderState(f.mails, f.entries, zone: zone), facts = state.facts(name, today: today)
         // A trip says by itself what comes next.
         if state.trip != nil { f.said = Folder.none; save(); return }
         guard state.timeline.contains(where: \.current) else { return }

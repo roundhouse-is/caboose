@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -28,7 +29,7 @@ import app.caboose.mem.MemHub
 import app.caboose.share.ShareSheet
 
 /** One thing a message offers. Without an [icon] it is only ever in the menu. */
-class MsgAction(val label: String, val icon: ImageVector? = null, val lit: Boolean = false, val more: List<MsgAction> = emptyList(), /** Small, under the label. */ val note: String = "", val run: () -> Unit)
+class MsgAction(val label: String, val icon: ImageVector? = null, val lit: Boolean = false, val more: List<MsgAction> = emptyList(), /** Small, under the label. */ val note: String = "", /** What a screen reader says, when the label alone lacks its object. */ val spoken: String = "", val run: () -> Unit)
 
 /** What keeps a message inside Caboose. Two or more of them share one line of the menu, so that it stays short. */
 fun keepActions(l: List<MsgAction>): List<MsgAction> = if (l.size < 2) l else listOf(MsgAction("Keep in Caboose", more = l) {})
@@ -123,7 +124,7 @@ fun MoreMenu(actions: List<MsgAction>, tint: Color, label: String = "More action
             val group = inside
             if (group != null) DropdownMenuItem(text = { Text(group.label, style = T.body, color = C.text2) }, onClick = { inside = null }, leadingIcon = { MenuMark(Ic.Back) }, modifier = Modifier.semantics { onClick("Back", null) })
             (group?.more ?: actions).forEach { a ->
-                DropdownMenuItem(text = { if (a.note.isEmpty()) Text(a.label, style = T.body, color = C.text) else Column { Text(a.label, style = T.body, color = C.text); Text(a.note, style = T.small, color = C.text2) } }, onClick = { if (a.more.isEmpty()) { open = false; a.run() } else inside = a }, trailingIcon = if (a.more.isEmpty()) null else ({ MenuMark(Ic.Chevron) }))
+                DropdownMenuItem(text = { if (a.note.isEmpty()) Text(a.label, style = T.body, color = C.text) else Column { Text(a.label, style = T.body, color = C.text); Text(a.note, style = T.small, color = C.text2) } }, onClick = { if (a.more.isEmpty()) { open = false; a.run() } else inside = a }, trailingIcon = if (a.more.isEmpty()) null else ({ MenuMark(Ic.Chevron) }), modifier = if (a.spoken.isEmpty()) Modifier else Modifier.semantics { contentDescription = a.spoken })
             }
         }
     }

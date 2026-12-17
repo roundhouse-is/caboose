@@ -95,6 +95,7 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, beside: MutableState<Li
     val documents = remember { AppDb.get(ctx).documents() }
     val scope = rememberCoroutineScope()
     val saved by dao.conversations().collectAsStateWithLifecycle(emptyList())
+    val folders by remember { app.caboose.folders.FolderDesk.dao(ctx).shelf() }.collectAsStateWithLifecycle(emptyList())
     var going by remember { mutableStateOf<Set<String>>(emptySet()) }
     val convs = remember(saved, going) { saved.filter { it.id !in going } }
     val paid by remember { AppDb.get(ctx).bills().all() }.collectAsStateWithLifecycle(emptyList())
@@ -138,6 +139,7 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, beside: MutableState<Li
     LaunchedEffect(q) { near = null; if (searching) { delay(TYPING_PAUSE_MS); near = Meaning.near(AppDb.get(ctx).meanings(), Prefs.get(ctx).value, q.trim()) } }
     val foundPapers = remember(q, papers, paperHits) { searchDocuments(q, papers, paperHits) }
     val found = remember(q, convs, hits, mems, media) { search(q, convs, hits, mems, media) }
+    val foundFolders = remember(q, folders, searching) { if (searching) folders.filter { it.shown.contains(q.trim(), true) || it.name.contains(q.trim(), true) } else emptyList() }
 
     val alikeChats = remember(near, convs, found) { val by = convs.associateBy { it.id }; similar(near?.chats.orEmpty(), by.keys, found.chats.map { it.id }).map(by::getValue) }
     val alikeEntries = remember(near, entries, found, foundPapers) { val by = entries.associateBy { it.key }; similar(near?.entries.orEmpty(), by.keys, found.media.map { it.key } + foundPapers.map { Subject.document(it.first.id).key }).map(by::getValue) }
@@ -200,10 +202,11 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, beside: MutableState<Li
             if (!searching && !squeezed) Segmented(tabs, tab) { picked = it }
         }
         if (searching) {
-            val none = found.isEmpty && foundPapers.isEmpty(); val alike = alikeChats.isNotEmpty() || alikeEntries.isNotEmpty() || alikeMems.isNotEmpty()
+            val none = found.isEmpty && foundPapers.isEmpty() && foundFolders.isEmpty(); val alike = alikeChats.isNotEmpty() || alikeEntries.isNotEmpty() || alikeMems.isNotEmpty()
             if (none && !alike) Empty("Nothing matches", "Try other words.")
             else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (foundPapers.isNotEmpty()) { Section("Documents · ${foundPapers.size}"); foundPapers.forEach { (d, near) -> key("p${d.id}") { LibraryRow(LibraryEntry(d, null, d.title), near, null, act) } } }
+                if (foundFolders.isNotEmpty()) { Section("Folders · ${foundFolders.size}", modifier = if (foundPapers.isEmpty()) Modifier else Modifier.padding(top = 8.dp)); foundFolders.forEach { f -> key("folder${f.id}") { FolderSearchRow(f) } } }
                 if (found.chats.isNotEmpty()) {
                     Section("History · ${found.chats.size}", modifier = if (foundPapers.isEmpty()) Modifier else Modifier.padding(top = 8.dp))
                     found.chats.forEach { row(it) }
@@ -223,9 +226,9 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, beside: MutableState<Li
             }
         } else when (if (choosing != null) "Files" else tab) {
             "History" -> {
-                if (convs.isEmpty()) { FolderShelf(Modifier.padding(horizontal = 16.dp)); Empty("No chats yet", "Start one from the Chat tab. It is stored on this phone.") }
+                if (convs.isEmpty()) { FolderShelf(Modifier.padding(horizontal = 16.dp), snack); Empty("No chats yet", "Start one from the Chat tab. It is stored on this phone.") }
                 else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 24.dp)) {
-                    item("folders") { FolderShelf(Modifier.padding(bottom = 8.dp)) }
+                    item("folders") { FolderShelf(Modifier.padding(bottom = 8.dp), snack) }
                     var last = ""
                     convs.forEach { c ->
                         val g = historyGroup(c.updatedAt, c.pinned)
@@ -236,7 +239,7 @@ fun LibraryScreen(chat: ChatVm, history: Boolean = true, beside: MutableState<Li
             }
             "Memory" -> {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (!history) FolderShelf()
+                    if (!history) FolderShelf(snack = snack)
                     Panel(Modifier.clickable { onSettings("Backup") }) {
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(Ic.Lock), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(C.text), modifier = Modifier.size(22.dp))

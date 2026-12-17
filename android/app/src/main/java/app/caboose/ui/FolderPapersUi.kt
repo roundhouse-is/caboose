@@ -126,7 +126,7 @@ internal fun openFolders(): List<Folder>? {
 @Composable
 internal fun FolderSheet(folders: List<Folder>, onClose: () -> Unit, onPick: (Folder) -> Unit) = PickSheet("Keep in a folder", onClose) {
     Text("It stays there on your phone. The phone reads the words in it, and your server reads those words.", style = T.small, color = C.text2)
-    folders.forEach { f -> key(f.id) { SheetRow(f.name, "") { onClose(); onPick(f) } } }
+    folders.forEach { f -> key(f.id) { SheetRow(f.shown, "") { onClose(); onPick(f) } } }
 }
 
 /**
@@ -140,12 +140,12 @@ internal fun AddToFolderSheet(scope: CoroutineScope, thing: suspend () -> Folder
         onClose()
         scope.launch {
             val t = withContext(Dispatchers.IO) { try { thing() } catch (e: CancellationException) { throw e } catch (_: Exception) { null } } ?: return@launch say("It could not be read.")
-            if (f == null) newFolder(t) else say(FolderDesk.bring(ctx, f.id, t) ?: "Kept in ${f.name}")
+            if (f == null) newFolder(t) else say(FolderDesk.bring(ctx, f.id, t) ?: "Kept in ${f.shown}")
         }
     }
     PickSheet("Add to a folder", onClose) {
         Text("A copy stays with the folder on your phone. Your server reads its words like those of a mail. Taking it out of the folder leaves it here.", style = T.small, color = C.text2)
-        l.forEach { f -> key(f.id) { SheetRow(f.name, "") { pick(f) } } }
+        l.forEach { f -> key(f.id) { SheetRow(f.shown, "") { pick(f) } } }
         SheetRow("New folder", "Start one with this in it") { pick(null) }
     }
 }
@@ -155,8 +155,8 @@ internal fun AddToFolderSheet(scope: CoroutineScope, thing: suspend () -> Folder
 internal fun KeepInFolder(onKeep: suspend (Folder) -> String?, say: (String) -> Unit) {
     val scope = rememberCoroutineScope(); val l = openFolders().orEmpty(); var asking by remember { mutableStateOf(false) }
     if (l.isEmpty()) return
-    fun keep(f: Folder) { scope.launch { say(onKeep(f) ?: "Kept in ${f.name}") } }
-    TextAction(if (l.size == 1) "Keep in ${l[0].name}" else "Keep in a folder", C.text) { if (l.size == 1) keep(l[0]) else asking = true }
+    fun keep(f: Folder) { scope.launch { say(onKeep(f) ?: "Kept in ${f.shown}") } }
+    TextAction(if (l.size == 1) "Keep in ${l[0].shown}" else "Keep in a folder", C.text) { if (l.size == 1) keep(l[0]) else asking = true }
     if (asking) FolderSheet(l, { asking = false }, ::keep)
 }
 

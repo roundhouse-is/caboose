@@ -524,6 +524,7 @@ class FakeFolders : FolderDao {
     override suspend fun updateMails(l: List<FolderMail>) = l.forEach { mails[it.id] = it }
     override suspend fun updateEntries(l: List<FolderEntry>) = l.forEach { entries[it.id] = it }
     override suspend fun setState(id: Long, state: String) { folders[id] = folders[id]!!.copy(state = state) }
+    override suspend fun setGiven(id: Long, given: String) { folders[id] = folders[id]!!.copy(given = given) }
     override suspend fun setTold(id: Long, told: String) { folders[id] = folders[id]!!.copy(told = told) }
     override suspend fun setSaid(id: Long, said: String) { folders[id] = folders[id]!!.copy(said = said) }
     override suspend fun confirm(entry: Long) { entries[entry] = entries[entry]!!.copy(confirmed = true) }

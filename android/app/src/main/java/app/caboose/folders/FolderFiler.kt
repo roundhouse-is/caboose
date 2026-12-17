@@ -56,12 +56,12 @@ internal class FolderFiler(private val dao: FolderDao, private val place: FiledP
     private suspend fun file(f: Folder) {
         val s = FolderState(dao.mailsOnce(f.id), dao.entriesOnce(f.id), zone); val l = wanted(s); if (l.isEmpty()) return
         val had = rows(f.id); val todo = l.filter { m -> had.none { it.source == m.id } }
-        val pieces = FolderBook(f.name, f.said, s, FolderBook.Part.entries.toSet() - FolderBook.Part.Mails, emptySet(), Instant.ofEpochMilli(now()), zone).pieces()
+        val pieces = FolderBook(f.shown, f.said, s, FolderBook.Part.entries.toSet() - FolderBook.Part.Mails, emptySet(), Instant.ofEpochMilli(now()), zone).pieces()
         // The second line says when it was made, which is no reason to make it again.
         val mark = md5(pieces.filterIndexed { i, _ -> i != 1 }.joinToString("\n").toByteArray()); val page = had.firstOrNull { it.source == Filed.PAGE }
         if (todo.isEmpty() && page?.mark == mark) return
         val old = had.firstOrNull { it.source == Filed.DIR }; val dir = place.dir(f, old?.ref, dao.allFiled().filter { it.source == Filed.DIR && it.folderId != f.id }.map { it.ref }.toSet())
-        if (old?.ref != dir) dao.putFiled(Filed(old?.id ?: 0, f.id, Filed.DIR, place.id, dir, f.name))
+        if (old?.ref != dir) dao.putFiled(Filed(old?.id ?: 0, f.id, Filed.DIR, place.id, dir, f.shown))
         val there = place.there(dir, f).toMutableList(); val mine = had.map { it.ref }.toMutableSet(); val files = dao.allFiles().associateBy { it.id }
         for (m in todo.sortedBy { it.at }) {
             if (dao.one(f.id)?.filed != place.id) return
@@ -74,7 +74,7 @@ internal class FolderFiler(private val dao: FolderDao, private val place: FiledP
         }
         val out = File(temp, "filed.pdf")
         try {
-            write(f.name, pieces, out)
+            write(f.shown, pieces, out)
             if (page != null && there.any { it.ref == page.ref }) { place.put(dir, f, page.name, FolderFile.PDF, PAGE, out, page.ref); dao.putFiled(page.copy(mark = mark)) }
             else add(f, dir, Filed(page?.id ?: 0, f.id, Filed.PAGE, place.id, "", "Overview.pdf", mark), FolderFile.PDF, out, true, there, mine, PAGE)
         } finally { out.delete() }
@@ -124,7 +124,7 @@ internal class FolderFiler(private val dao: FolderDao, private val place: FiledP
 internal class DriveFiled(private val api: DriveApi, email: String) : FiledPlace {
     override val id = id(email)
     private fun of(f: Folder) = f.createdAt.toString()
-    override suspend fun dir(f: Folder, known: String?, taken: Set<String>) = api.matter(of(f), f.name, known)
+    override suspend fun dir(f: Folder, known: String?, taken: Set<String>) = api.matter(of(f), f.shown, known)
     override suspend fun there(dir: String, f: Folder) = api.papers(of(f)).map { FiledCopy(it.id, it.name, it.mark) }
     override suspend fun put(dir: String, f: Folder, name: String, mime: String, mark: String, from: File, onto: String?) = api.file(dir, of(f), name, mime, mark, from, onto).let { FiledCopy(it.id, it.name, it.mark) }
     override suspend fun same(c: FiledCopy, mark: String, from: File, made: Boolean) = false

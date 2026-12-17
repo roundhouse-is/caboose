@@ -118,9 +118,9 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
     func put(_ f: Folder, mail id: String) async -> String {
         do {
             guard let (box, m) = try await app.mail.desk.mail(id) else { return "This mail is no longer in your mailbox." }
-            guard work.put(f, box, m) else { return "It is in \(f.name) already." }
+            guard work.put(f, box, m) else { return "It is in \(f.shown) already." }
             read(f.id)
-            return "Kept in \(f.name)."
+            return "Kept in \(f.shown)."
         } catch { return told(error) }
     }
 
@@ -136,6 +136,9 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
     func saw(_ f: Folder, _ news: Date) { f.saw(news); save() }
     func close(_ f: Folder) { f.state = .closed; save() }
     func open(_ f: Folder) { f.state = .kept; save(); look(f.id, asked: true) }
+    /// The person gives the folder `name`, or nil for Caboose's own name. Gives what `given` was, for Undo.
+    @discardableResult func rename(_ f: Folder, _ name: String?) -> String { work.rename(f, name) }
+    func restoreGiven(_ f: Folder, _ given: String) { work.restoreGiven(f, given) }
 
     /// Opens the page of a folder, or the person asks for it: looks for new mails, reads them, and goes on where the app was closed.
     @discardableResult func look(_ id: UUID, asked: Bool = false) -> Task<Void, Never> {
@@ -217,7 +220,7 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
             MainActor.assumeIsolated { if let self, case let now = self.marked(), now != self.mark { self.mark = now; PlannedNotices.soon() } }
         }
     }
-    private func marked() -> Int { app.store.everyFolder.filter { $0.state == .kept }.reduce(into: Hasher()) { h, f in h.combine(f.id); h.combine(f.name); h.combine(f.turns); h.combine(f.toldText); h.combine(f.seen) }.finalize() }
+    private func marked() -> Int { app.store.everyFolder.filter { $0.state == .kept }.reduce(into: Hasher()) { h, f in h.combine(f.id); h.combine(f.name); h.combine(f.given); h.combine(f.turns); h.combine(f.toldText); h.combine(f.seen) }.finalize() }
 
     /// Whether there is anything to look for while nobody uses Caboose: an open folder, and a mailbox that can be read.
     private var looks: Bool { app.ready && starts && !app.store.folders.isEmpty }
@@ -243,7 +246,7 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
         guard leave.may, !Task.isCancelled else { return }
         for f in app.store.folders {
             guard let n = work.notice(f, looked: f.checked >= start || !work.due(f)) else { continue }
-            await FolderBell.post(FolderBell.name(f.id, Day(.now, .current)), FolderBell.content(f.name, n.nudges, n.lines, plain: n.plain, named: leave.named, moves: n.moves, quiet: n.quiet))
+            await FolderBell.post(FolderBell.name(f.id, Day(.now, .current)), FolderBell.content(f.shown, n.nudges, n.lines, plain: n.plain, named: leave.named, moves: n.moves, quiet: n.quiet))
         }
     }
     /// The time that iOS gave is over.
@@ -257,7 +260,7 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
             work.caughtUp(f)
             guard leave.may else { return [] }
             return work.remind(f).ahead(Self.ahead).filter { $0.at > now }.enumerated().map { n, p in
-                var out = Planned(id: FolderBell.name(f.id, p.at.day), at: p.at.date(), content: FolderBell.content(f.name, p.nudges, p.lines, plain: p.plain, named: leave.named, moves: p.moves))
+                var out = Planned(id: FolderBell.name(f.id, p.at.day), at: p.at.date(), content: FolderBell.content(f.shown, p.nudges, p.lines, plain: p.plain, named: leave.named, moves: p.moves))
                 #if DEBUG
                 out.turn = n + 1
                 #endif

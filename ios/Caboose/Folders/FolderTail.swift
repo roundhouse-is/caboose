@@ -18,7 +18,7 @@ extension FolderAsk {
             last.flatMap { e in e.id == change?.new.id ? nil : "Newest: " + MailText.header([e.words, FolderState.shown(e)].filter { !$0.isEmpty }.joined(separator: ": ")) + " [\(source(w, e))]" },
             unsure == 0 ? nil : unsure == 1 ? "1 entry is not confirmed and not in here" : "\(unsure) entries are not confirmed and not in here",
         ].compactMap(\.self)
-        func fenced(_ b: String) -> String { fence(w.id, from: "The folder of the user, made from mails", w.folder.name, b) }
+        func fenced(_ b: String) -> String { fence(w.id, from: "The folder of the user, made from mails", w.folder.shown, b) }
         var left = room - fenced("").count, fit: Set<String> = []
         // A line that does not fit is left out whole, so that no day or number is cut. Whose turn it is comes before all else.
         for l in lines.filter({ $0.hasPrefix("Whose turn") }) + lines.filter({ !$0.hasPrefix("Whose turn") }) where l.count + 1 <= left { fit.insert(l); left -= l.count + 1 }
@@ -35,7 +35,7 @@ extension FolderAsk {
             let numbers: [String] = w.state.numbers.filter { $0.kind == .number && $0.sure }.map(\.value) + w.state.inside.map(\.number)
             return numbers.contains { n in n.count(where: \.isNumber) >= 4 && says(n) }
         }
-        let sure: [UUID] = all.filter { says($0.folder.name) || numbered($0) }.map(\.folder.id)
+        let sure: [UUID] = all.filter { says($0.folder.shown) || says($0.folder.name) || numbered($0) }.map(\.folder.id)
         func senders(_ w: FolderWhole) -> [String] {
             w.state.inside.filter { !$0.own }.flatMap { m -> [String] in
                 let d = FolderFit.sender(m.sender)

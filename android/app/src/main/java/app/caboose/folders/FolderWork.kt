@@ -197,7 +197,7 @@ class FolderWork(
     suspend fun tell(id: Long, l: ChatLine): FolderRead.Told? {
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return null
         val open = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone).next?.takeIf { it.yours && it.entry?.sure == true }?.words.orEmpty()
-        val told = heard(f.name, listOf(l), open)
+        val told = heard(f.shown, listOf(l), open)
         if (told.entries.isEmpty()) return told
         return writing.withLock {
             if (dao.one(id)?.state != Folder.KEPT) return null
@@ -227,7 +227,7 @@ class FolderWork(
     }
 
     /** The folder with this very name, for when no search can be made. */
-    suspend fun named(name: String): Long? = dao.allOnce().filter { (it.state == Folder.KEPT || it.state == Folder.CLOSED) && it.name.equals(name.trim(), true) }.maxByOrNull { it.createdAt }?.id
+    suspend fun named(name: String): Long? = dao.allOnce().filter { (it.state == Folder.KEPT || it.state == Folder.CLOSED) && (it.shown.equals(name.trim(), true) || it.name.equals(name.trim(), true)) }.maxByOrNull { it.createdAt }?.id
 
     /** True when the mailbox has not been looked at for [LOOK_MS], or when the person asks for it [now]. Never for a closed folder. */
     suspend fun due(id: Long, now: Boolean = false) = dao.one(id)?.let { it.state == Folder.KEPT && (now || clock() - it.checkedAt !in 0 until LOOK_MS) } == true
@@ -242,11 +242,12 @@ class FolderWork(
         // A search goes by whole days in the time of the mail server.
         val since = Instant.ofEpochMilli(f.checkedAt).atZone(zone).toLocalDate().minusDays(2).toString()
         val words = key.numbers.map { ImapSearch.build(text = it, after = since) } + key.senders.flatMap { listOf(ImapSearch.build(from = it, after = since), ImapSearch.build(to = it, after = since)) }
-        val (found, missed) = search(words.ifEmpty { listOf(ImapSearch.build(text = f.name, after = since)) }, PER_LOOK)
+        val title = f.shown
+        val (found, missed) = search(words.ifEmpty { listOf(ImapSearch.build(text = title, after = since)) }, PER_LOOK)
         val new = same(old + found).drop(old.size)
         if (new.isNotEmpty()) {
             val others = others(id); fun waits(l: List<FolderMail>) = l.filter { it.place == FolderMail.WAITS && !it.byPerson }
-            val came = asked(f.name, new) { FolderFit.settle(waits(old) + it, key, others) }.map { it.copy(folderId = id, foundAt = at) }
+            val came = asked(title, new) { FolderFit.settle(waits(old) + it, key, others) }.map { it.copy(folderId = id, foundAt = at) }
             writing.withLock {
                 if (dao.one(id)?.state != Folder.KEPT) return emptyList()
                 // Read anew: the person may have decided something while the model was asked.
@@ -315,6 +316,18 @@ class FolderWork(
         dao.dropEntries(gone.map { it.id }); dao.insertEntries(new); settled(id)
     }
 
+    /** The person gives the folder [name], or [null] for Caboose's own name. Gives what `given` was, for Undo. The app's `name` is never touched. */
+    suspend fun rename(id: Long, name: String?): String? = writing.withLock {
+        val f = dao.one(id) ?: return@withLock null
+        val old = f.given
+        val given = name?.let { FolderName.givenFor(it, f) }.orEmpty()
+        if (old != given) dao.setGiven(id, given)
+        old
+    }
+
+    /** Undo of [rename]: puts back what `given` was. */
+    suspend fun restoreGiven(id: Long, given: String) = writing.withLock { dao.setGiven(id, given) }
+
     /** Puts back mails and entries as they were before the person's last word. */
     suspend fun undo(id: Long, mails: List<FolderMail> = emptyList(), entries: List<FolderEntry> = emptyList()) = writing.withLock { dao.updateMails(mails); dao.updateEntries(entries); settled(id) }
 
@@ -346,7 +359,7 @@ class FolderWork(
             // Stays the same for all requests of this reading.
             val known = FolderRead.known(dao.entriesOnce(id))
             writing.withLock { dao.updateMails(dao.mailsOnce(id).filter { it.id in texts }.map { it.copy(text = texts.getValue(it.id).text, hosts = texts.getValue(it.id).hosts, data = texts.getValue(it.id).data) }) }
-            val m = model(); val system = FolderRead.entries(language); val name = dao.one(id)?.name ?: return
+            val m = model(); val system = FolderRead.entries(language); val name = dao.one(id)?.shown ?: return
             val batches = whole.groupBy(FolderPapers::writer).values.flatMap { FolderRead.batches(it, m.room) }
             // A long mail is in several requests. It counts as read, with all of its entries, once each of them was answered.
             val open = batches.flatten().groupingBy { it.mail.id }.eachCount().toMutableMap(); val found = HashMap<Long, List<FolderEntry>>(); val lost = HashSet<Long>()
@@ -402,7 +415,7 @@ class FolderWork(
 
     /** Asks for the sentences, and once more when they hold something that no entry has. After that the app's own words stand. */
     suspend fun say(id: Long) {
-        val name = dao.one(id)?.name ?: return
+        val name = dao.one(id)?.shown ?: return
         suspend fun state() = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
         val state = state(); if (state.timeline.none { it.current }) return
         // What comes next on a journey changes with the hour, so the app says it.

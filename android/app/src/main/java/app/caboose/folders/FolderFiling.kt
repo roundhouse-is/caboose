@@ -90,7 +90,7 @@ internal class PickedFiled(private val ctx: Context, private val tree: String) :
     override suspend fun dir(f: Folder, known: String?, taken: Set<String>): String {
         val root = root(); val top = root.findFile(TOP)?.takeIf { it.isDirectory } ?: root.createDirectory(TOP) ?: throw full(); val all = top.listFiles().filter { it.isDirectory }
         all.firstOrNull { it.uri.toString() == known }?.let { return known!! }
-        val name = f.name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]+"), " ").trim(' ', '.').take(80).ifEmpty { "Folder" }; var n = 1
+        val name = f.shown.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]+"), " ").trim(' ', '.').take(80).ifEmpty { "Folder" }; var n = 1
         while (true) {
             val want = if (n == 1) name else "$name ($n)"; n++
             val d = all.firstOrNull { it.name.equals(want, true) } ?: return (top.createDirectory(want) ?: throw full()).uri.toString()

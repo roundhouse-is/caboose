@@ -85,7 +85,7 @@ enum FolderTool {
         guard let said = mine.suffix(recent).last(where: { !words.isEmpty && FolderCheck.find($0.text, words) != nil }) ?? mine.last else { throw ToolFault("There is no message of the user to note.") }
         let (hit, ask) = choose(name, desk.work.all)
         guard let f = hit?.folder else { return ask }
-        let id = f.id, title = MailText.header(f.name)
+        let id = f.id, title = MailText.header(f.shown)
         if f.state == .closed {
             c.show(FolderSlip(id))
             return "Nothing was noted: the folder \(title) is closed. It is \(c.at), and Open again on its page lets it take things in. Tell the user that."
@@ -100,7 +100,7 @@ enum FolderTool {
         c.show(FolderSlip(id, told.entries.map(\.id), call: c.call))
         // The sentences on top of the page follow on their own.
         desk.word(f) { _ in }
-        return "Noted in the folder \(MailText.header(f.name)): \(words(told.entries)). A card with Undo is on the screen. Say in one short sentence what was noted.\(unclear)"
+        return "Noted in the folder \(MailText.header(f.shown)): \(words(told.entries)). A card with Undo is on the screen. Say in one short sentence what was noted.\(unclear)"
     }
     private static func words(_ l: [FolderEntry]) -> String {
         l.map { e in
@@ -116,7 +116,7 @@ enum FolderTool {
             let said = f.entries.filter { $0.said && s.noted.contains($0.id) }
             if said.isEmpty { continue }
             desk.word(f) { $0.untell(f, s.noted) }
-            return "Taken back from the folder \(MailText.header(f.name)): \(words(said)). It is not in the folder any more. Say so in one short sentence."
+            return "Taken back from the folder \(MailText.header(f.shown)): \(words(said)). It is not in the folder any more. Say so in one short sentence."
         }
         return "Nothing was taken back: nothing that this chat noted is in a folder now."
     }
@@ -146,7 +146,7 @@ enum FolderTool {
     }
     /// The model gives the name it was told, so the person hears which folder this is.
     static func there(_ f: Folder, _ at: String = "on the screen") -> String {
-        "The user already has a folder for this matter, called \(f.name), so no second one was made. "
+        "The user already has a folder for this matter, called \(f.shown), so no second one was made. "
             + (f.state == .closed ? "It is closed, and Open again on its page makes it look for new mails. " : "It looks for new mails when it is opened. ") + "It is \(at) and opens with a tap. Say no more than that in one short sentence."
     }
     /// What a later turn reads in place of what was noted.

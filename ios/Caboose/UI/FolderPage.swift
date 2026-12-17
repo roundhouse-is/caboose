@@ -21,6 +21,7 @@ struct FolderPage: View {
     @State private var asks = false
     @State private var fixing: FolderEntry?
     @State private var sharing = false
+    @State private var renaming = false
     @State private var ticket: FolderMail?
     /// What was taken away last, and the way back.
     @State private var back: Back?
@@ -74,12 +75,13 @@ struct FolderPage: View {
         list.listStyle(.plain).scrollContentBackground(.hidden).grounded()
         .choices($missing, "This letter is not on this iPhone any more.")
         .refreshable { if folder?.state == .kept { desk.look(id, asked: true) } }
-        .navigationTitle(folder?.name ?? "Folder").toolbarTitleDisplayMode(.inline).toolbar { bar }
-        .background { Color.clear.choices($more, folder?.name ?? "") { folder.map(choices) ?? [] } }
+        .navigationTitle(folder?.shown ?? "Folder").toolbarTitleDisplayMode(.inline).toolbar { bar }
+        .background { Color.clear.choices($more, folder?.shown ?? "") { folder.map(choices) ?? [] } }
         .background { Color.clear.choices($asks, row?.title ?? "") { row.map(choices) ?? [] } }
         .background { Color.clear.choices($stopAsks, stop.map { $0.leg.title($0.entry.words) } ?? "") { stop.map(choices) ?? [] } }
         .sheet(item: $adding) { TripCalendar(stops: $0.stops) }
         .sheet(isPresented: $sharing) { if let folder { FolderShare(folder: folder, state: state) } }
+        .sheet(isPresented: $renaming) { if let folder { FolderRenameSheet(folder: folder) { said, old in back = Back(said: said) { app.folders.restoreGiven(folder, old) } } } }
         .paperOpen($ticket, words: read)
         .sheet(item: $fixing) { e in FolderFix(entry: e, mail: state.mail(e), out: { takeOut(e, "Taken out") }) { new in if let folder { desk.word(folder) { $0.correct(folder, new) } } } }
         .sheet(item: $writes) { n in if let folder { FolderMailSheet(folder: folder, about: n) { back = Back(said: $0, undo: nil) } } }
@@ -88,7 +90,7 @@ struct FolderPage: View {
         .onChange(of: folder?.turns, initial: true) { show() }
         .onChange(of: phase, initial: true) { if phase == .active { desk.look(id); Task { await ask() } } }
         .onChange(of: Moves(told: folder?.toldText, state: folder?.state, checked: folder?.checked, runs: desk.busy[id]?.runs, phase: phase), initial: true) { look() }
-        .task(id: back?.id) { if back != nil, (try? await Task.sleep(for: .seconds(Removal<Folder>.seconds))) != nil { back = nil } }
+        .task(id: back?.id) { if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil } }
     }
     /// What can change the reminders without a change of the entries.
     private struct Moves: Equatable { let told: String?, state: Folder.State?, checked: Date?, runs: Bool?, phase: ScenePhase }
@@ -129,7 +131,7 @@ struct FolderPage: View {
         }
     }
     private func title(_ f: Folder) -> some View {
-        VStack(alignment: .leading, spacing: 10) { Text(f.name).voice(.title).accessibilityAddTraits(.isHeader); Rule(heavy: true) }.padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(Self.top)
+        VStack(alignment: .leading, spacing: 10) { Text(f.shown).voice(.title).accessibilityAddTraits(.isHeader); Rule(heavy: true) }.padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(Self.top)
     }
 
     // MARK: What can be done
@@ -139,7 +141,7 @@ struct FolderPage: View {
             : Choice(label: "Close folder", detail: "It stays here to read and looks for no new mails", icon: "archivebox") { desk.close(f) }
         let trip = state.trip.flatMap { t in tripActs(f.state == .kept).calendar && !t.over(.now) ? t : nil }
         let all = trip.map { t in [Choice(label: "Add the trip to your calendar", detail: "It shows what goes in and asks first", icon: "calendar.badge.plus") { adding = TripAdd(stops: t.days.flatMap(\.rows).filter { !$0.ends }.map(\.stop)) }] } ?? []
-        return [Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + all + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
+        return [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }, Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + all + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
     }
     private func choices(_ s: Stop) -> [Choice] {
         let acts = tripActs(folder?.state == .kept)

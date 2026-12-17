@@ -24,6 +24,10 @@ struct ChatsView: View {
     @State private var more: Chat?
     @State private var asks = false
     @State private var turnUndo: YourTurnUndo?
+    @State private var back: Back?
+    @State private var renaming: Folder?
+    @State private var sharing: Folder?
+    private struct Back: Identifiable { let id = UUID(), said: String, undo: () -> Void }
     @ScaledMetric(relativeTo: .body) private var scaled = 48
     /// The button grows with the text, up to where it would take the line from the field.
     private var side: CGFloat { min(60, max(48, scaled)) }
@@ -36,7 +40,7 @@ struct ChatsView: View {
     var body: some View {
         let typed = words.trimmingCharacters(in: .whitespaces), files = app.store.files(words).filter(router.shows), there = chats.filter { $0 != router.deleted }
         let found = typed.isEmpty ? there : app.store.search(words).filter { $0 != router.deleted }, known = typed.isEmpty ? [] : memories.filter { $0.text.localizedStandardContains(typed) }
-        let matters = (folders.filter { $0.state == .kept } + folders.filter { $0.state == .closed }).filter { typed.isEmpty || $0.name.localizedStandardContains(typed) }, none = found.isEmpty && files.isEmpty && known.isEmpty && matters.isEmpty
+        let matters = (folders.filter { $0.state == .kept } + folders.filter { $0.state == .closed }).filter { typed.isEmpty || $0.shown.localizedStandardContains(typed) || $0.name.localizedStandardContains(typed) }, none = found.isEmpty && files.isEmpty && known.isEmpty && matters.isEmpty
         let closeFiles = near.map { Meanings.similar($0.files, (documents.map(Filed.document) + attached.map(Filed.file)).filter(router.shows), found: files) } ?? []
         let closeChats = near.map { Meanings.similar($0.chats, there, found: found) } ?? [], closeMemories = near.map { Meanings.similar($0.memories, memories, found: known) } ?? []
         let close = !closeFiles.isEmpty || !closeChats.isEmpty || !closeMemories.isEmpty
@@ -51,7 +55,7 @@ struct ChatsView: View {
                 let news = board.overdueCount > 0 ? "\(board.overdueCount) overdue" : (waits ? "Needs you" : nil)
                 NavigationLink(value: Router.Page.timetable) { way("Timetable", "clock", board.count, "for your turn", news) }.plainRow()
             }
-            FolderShelf(folders: matters, searching: !typed.isEmpty)
+            FolderShelf(folders: matters, searching: !typed.isEmpty, rename: { renaming = $0 }, share: { sharing = $0 })
             ForEach(groups(found), id: \.0) { name, rows in
                 Section { ForEach(rows) { row($0) } } header: { Stencil(name).padding(.top, 8) }
             }
@@ -96,6 +100,7 @@ struct ChatsView: View {
                 if let turnUndo {
                     UndoBar(said: turnUndo.message) { turnUndo.undo(); self.turnUndo = nil }
                 }
+                if let back { UndoBar(said: back.said, undo: { back.undo(); self.back = nil }) }
                 HStack(spacing: 10) {
                     SearchBox(label: "Search chats, files, memory", words: $words)
                     Button("New chat", systemImage: "square.and.pencil") { router.new() }.labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: side * 0.4, weight: .medium)).foregroundStyle(Ink.text)
@@ -104,6 +109,11 @@ struct ChatsView: View {
                 .padding(.horizontal, 16).padding(.vertical, 8).background(Ink.ground)
             }
         }
+        .task(id: back?.id) { if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil } }
+        .sheet(item: $renaming) { f in
+            FolderRenameSheet(folder: f) { said, old in back = Back(said: said) { app.folders.restoreGiven(f, old) } }
+        }
+        .sheet(item: $sharing) { f in FolderShare(folder: f, state: FolderState(f.mails, f.entries)) }
         .undoes().files(desk)
     }
 

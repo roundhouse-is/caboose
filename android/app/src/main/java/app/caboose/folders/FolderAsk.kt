@@ -33,7 +33,7 @@ object FolderAsk {
         val key = name.trim()
         if (key.isEmpty()) return all.takeIf { it.size == 1 }.orEmpty()
         all.firstOrNull { it.id.equals(key, true) }?.let { return listOf(it) }
-        all.filter { it.folder.name.equals(key, true) }.let { if (it.isNotEmpty()) return it }
+        all.filter { it.folder.shown.equals(key, true) || it.folder.name.equals(key, true) }.let { if (it.isNotEmpty()) return it }
         val number = plain(key).takeIf { n -> n.length >= 4 && n.any(Char::isDigit) } ?: return emptyList()
         return all.filter { w -> w.state.numbers.any { it.kind == "number" && it.sure && plain(it.value) == number } || w.state.inside.any { plain(it.number) == number } }
     }
@@ -44,7 +44,7 @@ object FolderAsk {
     /** The names of [l], for the model to choose from or to ask the person about. */
     fun names(l: List<FolderWhole>): String = MailText.wrap(MailView("folders", "The user's folders", "Their names", "", l.take(LISTED).joinToString("\n") { w ->
         val numbers = w.state.numbers.filter { it.kind == "number" && it.sure }.take(3).joinToString(", ") { MailText.header(it.value) }
-        "${w.id}: ${MailText.header(w.folder.name)}" + (if (w.folder.state == Folder.CLOSED) " (closed)" else "") + (if (w.state.inside.any { !it.own }) ", with ${MailText.header(w.state.they)}" else "") + (if (numbers.isEmpty()) "" else ", $numbers")
+        "${w.id}: ${MailText.header(w.folder.shown)}" + (if (w.folder.state == Folder.CLOSED) " (closed)" else "") + (if (w.state.inside.any { !it.own }) ", with ${MailText.header(w.state.they)}" else "") + (if (numbers.isEmpty()) "" else ", $numbers")
     } + if (l.size > LISTED) "\nand ${l.size - LISTED} more" else ""))
 
     private fun source(w: FolderWhole, e: FolderEntry): String = if (e.said) "the user said it on ${on(e.at, w.zone)}" else if (e.source == FolderEntry.LETTER) "letter on paper, ${on(e.at, w.zone)}" else {
@@ -88,7 +88,7 @@ object FolderAsk {
         return out.joinToString("\n")
     }
 
-    private fun fenced(w: FolderWhole, b: String) = MailText.wrap(MailView(w.id, "The folder of the user, made from mails", w.folder.name, "", b))
+    private fun fenced(w: FolderWhole, b: String) = MailText.wrap(MailView(w.id, "The folder of the user, made from mails", w.folder.shown, "", b))
     /** Where it stands, and the next step. */
     private fun top(w: FolderWhole): List<String> = w.state.let { s -> buildList {
         if (s.timeline.any { it.current }) add(STANDS + MailText.header(w.folder.said.ifBlank { s.own() }))
@@ -147,7 +147,7 @@ object FolderAsk {
     fun meant(text: String, all: List<FolderWhole>): Map<Long, Boolean> {
         val t = " " + word.findAll(text.lowercase()).joinToString(" ") { it.value } + " "
         fun says(s: String) = s.count(Char::isLetterOrDigit) >= 4 && " " + word.findAll(s.lowercase()).joinToString(" ") { it.value } + " " in t
-        val sure = all.filter { w -> says(w.folder.name) || (w.state.numbers.filter { it.kind == "number" && it.sure }.map { it.value } + w.state.inside.map { it.number }).any { n -> n.count(Char::isDigit) >= 4 && says(n) } }.map { it.folder.id }
+        val sure = all.filter { w -> says(w.folder.shown) || says(w.folder.name) || (w.state.numbers.filter { it.kind == "number" && it.sure }.map { it.value } + w.state.inside.map { it.number }).any { n -> n.count(Char::isDigit) >= 4 && says(n) } }.map { it.folder.id }
         val open = all.filter { it.folder.state == Folder.KEPT }
         fun senders(w: FolderWhole) = w.state.inside.filter { !it.own }.flatMap { m -> listOf(m.senderName) + FolderFit.sender(m.sender).let { d -> if ('@' in d) emptyList() else listOfNotNull(d.split('.').dropLast(1).maxByOrNull { it.length }) } }.toSet()
         val by = open.filter { w -> senders(w).any(::says) }.map { it.folder.id }

@@ -158,7 +158,7 @@ struct LetterCard: View {
     private func say(_ words: String?) { told = words; if let words { AccessibilityNotification.Announcement(words).post() } }
 
     private var times: [Day] { note.ahead(Moment(.now, .current)).compactMap { $0.time?.day }.sorted() }
-    private var folder: String? { note.home.flatMap(chat.store.folder).flatMap { $0.state == .kept ? $0.name : nil } }
+    private var folder: String? { note.home.flatMap(chat.store.folder).flatMap { $0.state == .kept ? $0.shown : nil } }
     @ViewBuilder private var state: some View {
         if !times.isEmpty { Text("Reminders: \(LetterSay.list(times.map { LetterSay.date($0, today) })).").voice(.small, Ink.soft) }
         if note.kept { Text("Kept in its folder.").voice(.small, Ink.soft) }

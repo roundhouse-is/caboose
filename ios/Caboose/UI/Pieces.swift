@@ -140,6 +140,8 @@ struct Choice: Identifiable {
     var dim = false
     /// Tells apart two with the same label, such as two folders of one name.
     var key: String?
+    /// What VoiceOver says, when the label alone lacks its object.
+    var spoken: String?
     var act: () -> Void = {}
     var id: String { key ?? label }
 }
@@ -185,11 +187,12 @@ private struct Choosing: ViewModifier {
             .scrollBounceBehavior(.basedOnSize).presentationDetents([.height(high)]).presentationBackground(Ink.ground).presentationDragIndicator(.visible)
         }
     }
-    private func row(_ c: Choice) -> some View {
-        Button { next = c.act; shown = false } label: {
+    @ViewBuilder private func row(_ c: Choice) -> some View {
+        let b = Button { next = c.act; shown = false } label: {
             ChoiceLine(choice: c)
         }
         .buttonStyle(.plain).disabled(c.dim).accessibilityAddTraits(c.on ? .isSelected : [])
+        if let spoken = c.spoken { b.accessibilityLabel(spoken) } else { b }
     }
 }
 

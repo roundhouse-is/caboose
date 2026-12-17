@@ -154,7 +154,7 @@ struct FolderCard: View {
             Text(said.isEmpty ? "Taken out again" : "Noted").voice(.small, Ink.soft)
             ForEach(said) { SaidLines(entry: $0).accessibilityElement(children: .combine) }
             if !said.isEmpty, f.state == .kept {
-                Button("Undo") { undo(); AccessibilityNotification.Announcement("Taken out again").post() }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("Undo, take this out of \(f.name)")
+                Button("Undo") { undo(); AccessibilityNotification.Announcement("Taken out again").post() }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("Undo, take this out of \(f.shown)")
             }
         }
         .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, said.isEmpty ? 12 : 4).frame(maxWidth: .infinity, alignment: .leading).card()
@@ -169,7 +169,7 @@ struct FolderCard: View {
         VStack(alignment: .leading, spacing: 0) {
             head
             VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) { Text(f.name).voice(.title); if !mails.isEmpty { Text(FolderWords.mails(kept.count)).voice(.small, Ink.soft) } }.accessibilityElement(children: .combine)
+                VStack(alignment: .leading, spacing: 2) { Text(f.shown).voice(.title); if !mails.isEmpty { Text(FolderWords.mails(kept.count)).voice(.small, Ink.soft) } }.accessibilityElement(children: .combine)
                 ticks(mails.filter { $0.place == .inside }, first: 3)
                 doubtful
                 if !said.isEmpty { Stencil("What you said", Ink.soft).padding(.top, 4).accessibilityAddTraits(.isHeader); ticks(said, first: 3) { e in tick(!without.contains(e.id), { without.formSymmetricDifference([e.id]) }) { SaidLines(entry: e) } } }
@@ -246,7 +246,7 @@ private struct FolderLines: View {
     let folder: Folder, line: String
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(folder.name).voice(.strong)
+            Text(folder.shown).voice(.strong)
             Text(line).voice(.small, Ink.soft)
             if folder.state == .kept, folder.fresh > 0 { HStack(spacing: 8) { Lamp(color: Ink.amber); Text(FolderWords.news(folder.fresh)).voice(.smallStrong) } }
         }
@@ -260,7 +260,11 @@ struct FolderShelf: View {
     let folders: [Folder]
     /// Only the folders that a search found are shown, and nothing when it found none.
     var searching = false
+    /// The sheet of a row, in the page that can show it.
+    var rename: (Folder) -> Void = { _ in }
+    var share: (Folder) -> Void = { _ in }
     @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
     @Environment(\.dynamicTypeSize) private var type
     @State private var whole = false
     /// Closed ones come last and may be many.
@@ -270,33 +274,51 @@ struct FolderShelf: View {
         return folders.prefix(whole || folders.count <= most + 1 ? folders.count : most)
     }
     var body: some View {
-        if !folders.isEmpty || !searching {
-            Section {
-                if !searching {
-                    if folders.isEmpty { Text("A folder keeps one matter, such as a repair or a trip, up to date from your mail and papers.").voice(.body, Ink.soft).padding(.vertical, 4).plainRow().listRowSeparator(.hidden) }
-                    NavigationLink(value: Router.Page.newFolder) {
-                        HStack(spacing: 12) {
-                            if !type.isAccessibilitySize { Image(systemName: "plus").foregroundStyle(Ink.text).frame(minWidth: 24).accessibilityHidden(true) }
-                            Text("New folder").voice(.strong)
+        Group {
+            if !folders.isEmpty || !searching {
+                Section {
+                    if !searching {
+                        if folders.isEmpty { Text("A folder keeps one matter, such as a repair or a trip, up to date from your mail and papers.").voice(.body, Ink.soft).padding(.vertical, 4).plainRow().listRowSeparator(.hidden) }
+                        NavigationLink(value: Router.Page.newFolder) {
+                            HStack(spacing: 12) {
+                                if !type.isAccessibilitySize { Image(systemName: "plus").foregroundStyle(Ink.text).frame(minWidth: 24).accessibilityHidden(true) }
+                                Text("New folder").voice(.strong)
+                            }
+                            .frame(minHeight: 48)
                         }
-                        .frame(minHeight: 48)
+                        .plainRow()
                     }
-                    .plainRow()
-                }
-                ForEach(shown) { row($0) }
-                if shown.count < folders.count { Button("Show \(folders.count - shown.count) more closed") { whole = true }.buttonStyle(WordButton(color: Ink.text)).plainRow() }
-            } header: { Stencil("Folders").padding(.top, 8) }
+                    ForEach(shown) { row($0) }
+                    if shown.count < folders.count { Button("Show \(folders.count - shown.count) more closed") { whole = true }.buttonStyle(WordButton(color: Ink.text)).plainRow() }
+                } header: { Stencil("Folders").padding(.top, 8) }
+            }
         }
     }
     private func row(_ f: Folder) -> some View {
-        NavigationLink(value: Router.Page.folder(f.id)) {
-            HStack(spacing: 12) {
-                if !type.isAccessibilitySize { Image(systemName: "tray.full").foregroundStyle(Ink.soft).frame(minWidth: 24).accessibilityHidden(true) }
-                FolderLines(folder: f, line: line(f))
+        HStack(spacing: 4) {
+            Button { router.path.append(.folder(f.id)) } label: {
+                HStack(spacing: 12) {
+                    if !type.isAccessibilitySize { Image(systemName: "tray.full").foregroundStyle(Ink.soft).frame(minWidth: 24).accessibilityHidden(true) }
+                    FolderLines(folder: f, line: line(f))
+                }
+                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
             }
-            .frame(minHeight: 48)
+            .buttonStyle(.plain).accessibilityElement(children: .combine)
+            .accessibilityActions { Button("Rename") { rename(f) } }
+            .contextMenu { menuItems(f) }
+            Menu { menuItems(f) } label: {
+                Image(systemName: "ellipsis").font(.body).foregroundStyle(Ink.soft).frame(width: 44, height: 44).contentShape(.rect)
+            }
+            .buttonStyle(.plain).accessibilityLabel("More for \(f.shown)")
         }
         .plainRow()
+    }
+    @ViewBuilder private func menuItems(_ f: Folder) -> some View {
+        Button("Rename", systemImage: "pencil") { rename(f) }
+        if f.state == .closed { Button("Open again", systemImage: "tray.full") { app.folders.open(f) } }
+        else { Button("Close folder", systemImage: "archivebox") { app.folders.close(f) } }
+        Button("Share as PDF", systemImage: "square.and.arrow.up") { share(f) }
+        Button("Delete folder", systemImage: "trash", role: .destructive) { app.folders.remove(f) }
     }
     private func line(_ f: Folder) -> String {
         guard f.state == .kept, let b = app.folders.busy[f.id] else { return FolderWords.stands(f, FolderState(f.mails, f.entries)) }
