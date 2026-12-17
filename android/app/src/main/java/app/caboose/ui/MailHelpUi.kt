@@ -51,7 +51,12 @@ fun GmailStep(address: String, went: Boolean, onWent: (Boolean) -> Unit, onBack:
         if (typed.isNotBlank()) OutlineButton("Connect", Modifier.fillMaxWidth()) { onSecret(typed) }
     }
     NoAppPassword()
-    if (!other) TextAction("Other ways", C.text2) { other = true } else OutlineButton("Use my own Google client", Modifier.fillMaxWidth(), onClick = onOwnClient)
+    if (!other) TextAction("Other ways to sign in", C.text2) { other = true } else Panel {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("For organisations whose IT requires their own app registration, or a Caboose you built yourself. Most people do not need this.", style = T.small, color = C.text2)
+            OutlineButton("Sign in with your own app registration", Modifier.fillMaxWidth(), onClick = onOwnClient)
+        }
+    }
     OutlineButton("Back", Modifier.fillMaxWidth()) { if (went) onWent(false) else onBack() }
 }
 

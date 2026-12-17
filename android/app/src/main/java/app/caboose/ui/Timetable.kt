@@ -471,7 +471,7 @@ fun Field(value: String, hint: String, modifier: Modifier = Modifier, singleLine
         if (value.isEmpty()) Text(hint, modifier = if (label == hint) Modifier.clearAndSetSemantics {} else Modifier, style = if (mono) T.mono.copy(fontSize = 14.sp) else T.body, color = C.text3, maxLines = if (singleLine) upTo(1) else Int.MAX_VALUE, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         BasicTextField(value, onChange, singleLine = singleLine, textStyle = (if (mono) T.mono.copy(fontSize = 14.sp) else T.body).copy(color = C.text), cursorBrush = SolidColor(C.accent),
             visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-            keyboardOptions = if (secret || mono && singleLine) exactKeys(hint, secret) else androidx.compose.foundation.text.KeyboardOptions.Default,
+            keyboardOptions = if (secret || mono && (singleLine || '@' in hint)) exactKeys(hint, secret) else androidx.compose.foundation.text.KeyboardOptions.Default,
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = label })
     }
 }

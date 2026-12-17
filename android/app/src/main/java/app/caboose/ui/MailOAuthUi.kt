@@ -16,8 +16,13 @@ import app.caboose.mail.*
 @Composable
 private fun OAuthClientFields(p: OAuthProvider, c: MailClients, needed: Boolean = false, onChange: (MailClients) -> Unit) {
     var open by remember(p) { mutableStateOf(needed || c.of(p).isNotBlank() || c.tenant.isNotBlank() && p == OAuthProvider.Microsoft) }
-    if (!open) { TextAction("Use my own ${p.label} client", C.text2) { open = true }; return }
-    Stencil("My own ${p.label} client")
+    if (!open) { TextAction("Other ways to sign in", C.text2) { open = true }; return }
+    Stencil("Other ways to sign in")
+    Text(
+        if (p == OAuthProvider.Google) "For organisations whose IT requires their own app registration, or a Caboose you built and signed yourself. Most people do not need this."
+        else "For organisations whose IT requires their own app registration. Most people do not need this.",
+        style = T.small, color = C.text2,
+    )
     Field(c.of(p), if (needed) "Client id" else "Client id (blank for the built-in one)", mono = true) { v -> onChange(c.with(p, v.trim())) }
     if (p == OAuthProvider.Microsoft) Field(c.tenant, "Tenant (blank for common)", mono = true) { v -> onChange(c.copy(tenant = v.trim())) }
     if (p == OAuthProvider.Google) GoogleClientHelp()
@@ -60,15 +65,19 @@ fun MailOAuthStep(p: OAuthProvider, address: String, core: MailCore?, onBack: ()
     val connected = core?.auth?.who()?.oauth == p.id
     LaunchedEffect(status) { (status as? MailSignIn.Status.Done)?.let { onDone(it.account) } }
 
+    val googleNeeded = p == OAuthProvider.Google && (!connected || MailOAuth.GOOGLE_CLIENT.isEmpty())
     Display("Sign in with ${p.label}", 24)
     Text(
         if (p == OAuthProvider.Google) "Google has one permission for mail, and it covers reading and sending. Caboose still asks before it sends." +
             if (connected) "" else " For a new account this needs a client that you made in Google Cloud. If you do not have one, go back and use an app password."
-        else "Caboose asks Microsoft to read your mail over IMAP. It asks for the sending scope only if you switch on sending below.",
+        else "Caboose asks Microsoft for permission to read your mail. It asks to send mail only if you switch on sending below.",
         style = T.small, color = C.text2)
-    if (core != null) AccountClientFields(p, core, needed = p == OAuthProvider.Google && (!connected || MailOAuth.GOOGLE_CLIENT.isEmpty()))
-    else { val c by accounts.clients.collectAsStateWithLifecycle(); OAuthClientFields(p, c, needed = p == OAuthProvider.Google) { accounts.setClients(it) } }
-    if (p == OAuthProvider.Microsoft) SwitchRow("Allow sending", send, strong = true) { send = it }
+    @Composable fun clientFields() {
+        if (core != null) AccountClientFields(p, core, needed = googleNeeded)
+        else { val c by accounts.clients.collectAsStateWithLifecycle(); OAuthClientFields(p, c, needed = p == OAuthProvider.Google) { accounts.setClients(it) } }
+    }
+    if (p == OAuthProvider.Google && (core == null || googleNeeded)) clientFields()
+    if (p == OAuthProvider.Microsoft) SwitchRow("Allow sending", send, "Asks you before each mail", strong = true) { send = it }
     when (val st = status) {
         MailSignIn.Status.Waiting -> Text("Waiting for the browser to come back.", style = T.small, color = C.text2, modifier = Told)
         MailSignIn.Status.Working -> TaskLine("Checking the account")
@@ -83,4 +92,5 @@ fun MailOAuthStep(p: OAuthProvider, address: String, core: MailCore?, onBack: ()
         OutlineButton("Back") { MailSignIn.reset(); onBack() }
         PrimaryButton("Sign in", enabled = status != MailSignIn.Status.Working) { note = MailSignIn.begin(ctx, p, address, send, core?.id.orEmpty()).orEmpty() }
     }
+    if (!(p == OAuthProvider.Google && (core == null || googleNeeded))) clientFields()
 }

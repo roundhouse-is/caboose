@@ -200,10 +200,21 @@ struct AddMailView: View {
                 Text("Caboose can read and search this account when you ask, and the text goes to your server. It asks before it sends.").voice(.body, Ink.soft)
             }
             if !type.isAccessibilitySize { Stencil("Your address", Ink.soft) }
-            TextField("", text: $address, prompt: Text(verbatim: "you@example.com").foregroundStyle(Ink.faint))
+            TextField("", text: $address, prompt: Text(verbatim: "you@example.com").foregroundStyle(Ink.faint), axis: .vertical)
+                .lineLimit(1...10)
                 .keyboardType(.emailAddress).textContentType(.emailAddress).autocapitalization(.none).autocorrectionDisabled()
-                .submitLabel(.next).focused($field, equals: 0).entry(field == 0).accessibilityLabel("Mail address").onSubmit { addressAction() }
+                .submitLabel(.next).focused($field, equals: 0)
+                .voice(.mono).textInputAutocapitalization(.never)
+                .padding(.horizontal, 16).padding(.vertical, 12).frame(minHeight: 50, alignment: .leading)
+                .card(field == 0 ? Ink.text : Ink.edge)
+                .accessibilityLabel("Mail address")
                 .onChange(of: address) {
+                    let cleaned = address.replacing("\n", with: "")
+                    if cleaned != address {
+                        address = cleaned
+                        addressAction()
+                        return
+                    }
                     if let lookedUp, lookedUp.address.caseInsensitiveCompare(address.trimmed) != .orderedSame {
                         self.lookedUp = nil
                     }
@@ -350,12 +361,12 @@ struct AddMailView: View {
     private var microsoft: some View {
         SetupPage(title: "Sign in with Microsoft") {
             mailAddress(address).voice(.mono, Ink.soft)
-            if !type.isAccessibilitySize {
-                Text("Caboose asks Microsoft to read your mail over IMAP. It asks for the sending scope only if you switch on sending below.").voice(.body, Ink.soft)
-            }
+            Text("Caboose asks Microsoft for permission to read your mail. It asks to send mail only if you switch on sending below.")
+                .voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true)
             if type.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Allow sending").voice(.body)
+                    Text("Allow sending").voice(.strong).fixedSize(horizontal: false, vertical: true)
+                    Text("Asks you before each mail").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                     Toggle("Allow sending", isOn: $allowSend).labelsHidden().tint(Ink.green)
                 }
                 .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
@@ -368,18 +379,6 @@ struct AddMailView: View {
                     }
                 }
                 .tint(Ink.green).padding(14).card()
-            }
-
-            if showClient || !ownClientId.isEmpty || !tenant.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    Stencil("My own Microsoft client", Ink.soft)
-                    line("Client id (blank for built-in)", $ownClientId, 10, .asciiCapable)
-                    line("Tenant (blank for common)", $tenant, 11, .asciiCapable)
-                    Text("App registration with a mobile and desktop redirect, public client flows on, and no secret. Redirect: \(MailOAuth.redirectMs).").voice(.small, Ink.soft)
-                }
-                .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
-            } else {
-                Button("Use my own Microsoft client") { showClient = true }.buttonStyle(WordButton(color: Ink.soft))
             }
 
             switch signIn.status {
@@ -405,6 +404,39 @@ struct AddMailView: View {
             } else if MailAdminApproval.possible(address: address),
                       signIn.status == .waiting || (signIn.status != .idle && signIn.status != .working) {
                 Button("Microsoft asks for an administrator") { showAdmin = true }.buttonStyle(WordButton())
+            }
+
+            if showClient || !ownClientId.isEmpty || !tenant.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Button {
+                        if ownClientId.isEmpty && tenant.isEmpty { showClient = false }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text("Other ways to sign in").voice(.small, Ink.soft)
+                            Image(systemName: "chevron.up").font(.caption).foregroundStyle(Ink.soft)
+                        }
+                        .frame(minHeight: 44, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("For organisations whose IT requires their own app registration. Most people do not need this.")
+                            .voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                        line("Client id (blank for built-in)", $ownClientId, 10, .asciiCapable)
+                        line("Tenant (blank for common)", $tenant, 11, .asciiCapable)
+                        Text("App registration with a mobile and desktop redirect, public client flows on, and no secret. Redirect: \(MailOAuth.redirectMs).")
+                            .voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
+                }
+            } else {
+                Button { showClient = true } label: {
+                    HStack(spacing: 6) {
+                        Text("Other ways to sign in").voice(.small, Ink.soft)
+                        Image(systemName: "chevron.down").font(.caption).foregroundStyle(Ink.soft)
+                    }
+                    .frame(minHeight: 44, alignment: .leading)
+                }
+                .buttonStyle(.plain)
             }
         } foot: {
             Button("Sign in with Microsoft") { startMicrosoftSignIn() }

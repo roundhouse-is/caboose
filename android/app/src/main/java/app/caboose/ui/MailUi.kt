@@ -185,7 +185,7 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                 Step.Address -> {
                     val big = bigText()
                     if (!big) Text("Caboose can read and search this account when you ask, and the text goes to your server. It asks before it sends.", style = T.body, color = C.text)
-                    if (old != null) Text(address, style = T.mono, color = C.text) else Field(address, "you@example.com", mono = true, label = "Your address") { address = it.trim() }
+                    if (old != null) Text(address, style = T.mono, color = C.text) else Field(address, "you@example.com", singleLine = false, mono = true, label = "Your address") { address = it.replace("\n", "").trim() }
                     if (old == null && address.isBlank() && GoogleAccounts.offered(ctx)) OutlineButton("Choose a Google account", Modifier.fillMaxWidth()) { runCatching { pick.launch(GoogleAccounts.picker()) } }
                     if (there != null) {
                         Text("${there.address} is already added.", style = T.body, color = C.text)
@@ -371,7 +371,7 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
             val oauthProvider = a?.takeIf { it.kind == AccountKind.imap_oauth }?.let { OAuthProvider.of(it.oauth) }
             if (oauthProvider != null) {
                 if (state == MailState.NeedsSignIn && p.signInNote.isNotBlank()) Text(p.signInNote, style = T.small, color = C.amberText)
-                Section("Sign-in client", modifier = Modifier.padding(top = 12.dp))
+                Section("Other ways to sign in", modifier = Modifier.padding(top = 12.dp))
                 AccountClientFields(oauthProvider, core)
             }
 

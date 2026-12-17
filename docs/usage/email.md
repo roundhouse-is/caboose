@@ -64,9 +64,9 @@ Some organisations let only an administrator approve an app for Microsoft accoun
 
 For Microsoft, Caboose has its own client, so you can sign in straight away. It is a public client: an id and no secret.
 
-For Google mail, use an app password. Google restricts access to mail: an app that asks everybody for it has to pass a review, and may need a security assessment every year. Caboose is free and has not applied for that, see [the decision](../adr/0006-no-restricted-google-scope-with-our-client.md). "Use my own Google client", under "Other ways", is for a Caboose that you [built](build-and-run.md) and signed yourself. Google takes each app and its signature in one project only, and the released Caboose is in ours. An account you signed in with Google before goes on working and can sign in again, unless you built Caboose yourself without a [Google client](build-and-run.md#google-drive).
+For Google mail, use an app password. Google restricts access to mail: an app that asks everybody for it has to pass a review, and may need a security assessment every year. Caboose is free and has not applied for that, see [the decision](../adr/0006-no-restricted-google-scope-with-our-client.md). "Other ways to sign in" is for organisations whose IT requires their own app registration, or a Caboose that you [built](build-and-run.md) and signed yourself. Google takes each app and its signature in one project only, and the released Caboose is in ours. An account you signed in with Google before goes on working and can sign in again, unless you built Caboose yourself without a [Google client](build-and-run.md#google-drive).
 
-To use your own client for Microsoft, tap "Use my own Microsoft client" on the sign-in step. A client id stays on the phone in the mail settings, which backups leave out.
+To use an organisation or custom app registration for Microsoft, open "Other ways to sign in" at the bottom of the sign-in step. A client id stays on the phone in the mail settings, which backups leave out.
 
 | Provider | Client to make |
 |---|---|

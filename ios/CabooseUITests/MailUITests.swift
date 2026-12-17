@@ -37,6 +37,9 @@ final class MailUITests: ScreenTest {
         let send = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Send'")).firstMatch
         XCTAssert(send.waitForExistence(timeout: patience))
         send.switches.firstMatch.tap()
+        if (send.value as? String) != "1" { send.tap() }
+        let ask = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Ask about addresses from mail")).firstMatch
+        if !ask.waitForExistence(timeout: 5) { app.swipeUp() }
         seen("Ask about addresses from mail")
         app.buttons["BackButton"].firstMatch.tap()
         app.buttons["Done"].tap()
@@ -94,7 +97,16 @@ final class MailUITests: ScreenTest {
                 XCTAssertFalse(app.buttons["Continue"].exists, "Proton must offer nothing to tap")
                 XCTAssertFalse(app.buttons["Sign in with Microsoft"].exists, "Proton must offer nothing to tap")
             }
+            if c.seed.hasPrefix("microsoft:") {
+                seen("Asks you before each mail")
+                seen("Other ways to sign in")
+                XCTAssertFalse(app.buttons["Use my own Microsoft client"].exists)
+            }
             shot(c.name)
+            if c.seed.hasPrefix("microsoft:") {
+                tap("Other ways to sign in")
+                seen("organisations whose IT requires their own app registration")
+            }
             app.terminate()
         }
     }
