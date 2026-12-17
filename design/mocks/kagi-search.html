@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: Kagi search without a key (mock)</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#5d5d55;color:#f6f3ea;font:16px/1.45 var(--font-body)}
+h1,h2,h3,p{margin:0}
+.wrap{padding:24px 24px 48px}
+.intro{max-width:90ch;margin:8px 0 8px;color:#ece8db}
+.opt{margin:32px 0 12px;font:900 28px/1 var(--font-display);font-stretch:68%;text-transform:uppercase}
+.opt small{display:block;font:400 15px/1.4 var(--font-body);text-transform:none;color:#ece8db;margin-top:6px;max-width:90ch}
+.sheet{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.cap{font:800 12px/1.2 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:#fffbf2;margin:0 0 6px;max-width:360px}
+
+/* A phone. Everything inside is in em, so .big doubles it as Android's largest font scale does. */
+.phone{width:360px;height:760px;border-radius:28px;overflow:hidden;background:var(--bg);color:var(--text);border:6px solid #0c0c0a;display:flex;flex-direction:column;font-size:16px;line-height:1.4;position:relative}
+.phone.ios{width:390px;height:800px;border-radius:40px}
+.phone.big{font-size:32px}
+.status{height:24px;flex:none;font:600 12px/24px var(--font-body);padding:0 16px;color:var(--text-2);display:flex;justify-content:space-between}
+.ios .status{height:40px;line-height:40px;padding:0 28px}
+.bar{flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:2px solid var(--line)}
+.ios .bar{border-bottom:0}
+.title{font:900 28px/1 var(--font-display);font-stretch:68%;text-transform:uppercase;letter-spacing:-.005em;flex:1}
+.big .title{font-size:40px}
+.ios .title{text-transform:none;font:700 17px/1.2 var(--font-body);text-align:center}
+.big.ios .title{font-size:30px}
+.ico{width:48px;height:48px;display:grid;place-items:center;color:var(--text);flex:none}
+.ico svg{width:24px;height:24px}
+.scroll{flex:1;overflow:hidden;padding:0 16px 16px;display:flex;flex-direction:column;gap:.7em}
+.scroll>*,.card>*,.step .m>*{flex:none}
+.st{font:800 .75em/1.2 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-3);margin:.9em 0 0;display:flex;align-items:center;gap:.5em}
+.lamp{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
+.lamp.red{background:var(--accent)}.lamp.amb{background:var(--lamp-amber)}.lamp.grn{background:var(--lamp-green)}.lamp.off{border:2px solid var(--edge)}
+.small{font-size:.875em;color:var(--text-2)}
+.faint{font-size:.8125em;color:var(--text-3)}
+.card{border:2px solid var(--line);border-radius:14px;background:var(--surface);padding:.7em .85em;display:grid;gap:.35em}
+.card.amber{border-color:var(--lamp-amber);background:var(--amber-bg)}
+.card.red{border-color:var(--accent);background:var(--red-bg)}
+.card.green{border-color:var(--lamp-green);background:var(--green-bg)}
+.card b{font-weight:800}
+.money{font:800 1.25em/1.2 var(--font-body)}
+.btn{min-height:48px;padding:.4em 1em;border:2px solid var(--edge);border-radius:999px;font:800 .9375em/1.2 var(--font-body);color:var(--text);background:none;display:flex;align-items:center;justify-content:center;text-align:center}
+.btn.main{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+.link{min-height:48px;display:flex;align-items:center;font-weight:800;color:var(--accent-text)}
+.row{display:flex;gap:.6em;align-items:center;padding:.5em 0;border-bottom:2px solid var(--line);min-height:56px}
+.row:last-child{border-bottom:0}
+.row .txt{flex:1;min-width:0}
+.what{font-weight:700}
+.card .what{align-items:flex-start!important}.card .what .lamp{margin-top:.45em}
+.chev{width:9px;height:9px;border:solid var(--text-2);border-width:2px 2px 0 0;transform:rotate(45deg);flex:none;margin-right:4px}
+.rad{width:22px;height:22px;border-radius:50%;border:2px solid var(--edge);flex:none;display:grid;place-items:center}
+.rad.on{border-color:var(--text)}.rad.on::after{content:"";width:12px;height:12px;border-radius:50%;background:var(--text)}
+.tag{font:800 .6875em/1 var(--font-body);letter-spacing:.1em;text-transform:uppercase;border:2px solid currentColor;border-radius:999px;padding:.3em .6em;white-space:nowrap}
+.num{width:1.75em;height:1.75em;border-radius:50%;border:2px solid var(--text);display:grid;place-items:center;font:800 .875em/1 var(--font-body);flex:none}
+.step{display:flex;gap:.7em;align-items:flex-start}
+.step .m{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:.35em;overflow-wrap:anywhere}
+.code{font:800 1.6em/1.1 var(--font-mono);letter-spacing:.08em;text-align:center;padding:.4em;border:2px dashed var(--edge);border-radius:14px}
+.mono{font-family:var(--font-mono);font-size:.8125em;overflow-wrap:anywhere}
+.paste{min-height:48px;border-radius:999px;background:var(--inverse-bg);color:var(--inverse-text);font:700 .9375em/1.2 var(--font-body);display:flex;align-items:center;justify-content:center;gap:.4em}
+.field{border:2px solid var(--edge);border-radius:14px;min-height:52px;padding:.4em .85em;display:flex;align-items:center;color:var(--text-3)}
+.group{background:var(--surface);border-radius:12px;padding:0 .85em}
+.ios .scroll{background:var(--bg)}
+.track{position:relative;padding-left:28px;display:grid;gap:.5em}
+.track::before{content:"";position:absolute;left:7px;top:4px;bottom:4px;width:6px;background:linear-gradient(var(--line),var(--line)) 0 0/2px 100% no-repeat,linear-gradient(var(--line),var(--line)) 4px 0/2px 100% no-repeat}
+.stop{position:relative}
+.stop::before{content:"";position:absolute;left:-26px;top:.4em;width:10px;height:10px;border-radius:50%;background:var(--bg);border:2px solid var(--text-3)}
+.stop.done::before{background:var(--lamp-green);border-color:var(--lamp-green)}
+.composer{flex:none;margin:8px 12px 12px;border:2px solid var(--edge);border-radius:28px;min-height:52px;display:flex;align-items:center;padding:4px 6px 4px 14px;color:var(--text-3)}
+.composer .send{margin-left:auto;width:44px;height:44px;border-radius:999px 999px 6px 6px;background:var(--accent);flex:none}
+.tab{flex:none;display:flex;align-items:center;gap:.5em;padding:.5em 12px;background:var(--surface-2);font:600 .8125em/1.2 var(--font-body);color:var(--text-2);border-bottom:2px solid var(--line)}
+.tab b{color:var(--text)}
+.kagi{width:100%;flex:1;background:#fff;color:#191919;padding:1.2em 1em;display:grid;align-content:start;gap:.8em;font-size:.9375em}
+.kagi .k{font:900 1.6em/1 var(--font-body);color:#ffb319;letter-spacing:-.02em}
+.kagi .kb{min-height:48px;border-radius:8px;background:#191919;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
+.kagi .kf{min-height:48px;border-radius:8px;border:2px solid #767676;display:flex;align-items:center;padding:0 .8em;color:#4a4a4a}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1 class="title" style="font-size:44px;color:#fffbf2;flex:none">Kagi search without a key</h1>
+<p class="intro">Mocks for <code>docs/design/kagi-search.md</code>. Today is Thursday 17 December 2026. Every name, code and amount is invented, except Kagi's public price of $12 for 1,000 searches, read on 17 December 2026. Light and dark, at the normal text size and at the largest (Android's 200 %, iPhone's largest accessibility size). Kagi's own page is drawn as a plain stand-in.</p>
+
+<h2 class="opt">1. Sign in with Kagi (recommended)<small>Settings, Web search. The price stands where the person picks Kagi, again on the page before the browser opens, and on every research plan. Sign-in goes through Kagi's own page in the system browser. No key is seen or typed.</small></h2>
+<div class="sheet" id="s1"></div>
+
+<h2 class="opt">2. On iPhone<small>The same steps. The sign-in sheet of iOS shows Kagi's page; <b>Paste</b> on the key path is the system's own button, so iOS does not ask whether Caboose may read what was copied.</small></h2>
+<div class="sheet" id="s2"></div>
+
+<h2 class="opt">3. A key instead<small>For a member of a Kagi Family or Team plan, whose owner must make the key, and whenever sign-in cannot finish. One button to Kagi's key page, one to paste. The check sends no search.</small></h2>
+<div class="sheet" id="s3"></div>
+
+<h2 class="opt">4. What goes wrong, and what Kagi's MCP server adds<small>Each fault says what happened and the one thing to do. Kagi's MCP server is not offered as a second service: the sign-in already is that server. Its extra tools would show on the Kagi page only when the server lists something the app does not already do.</small></h2>
+<div class="sheet" id="s4"></div>
+</div>
+
+<script>
+const I={
+ back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg>',
+ close:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+ lock:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="9"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+ paste:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5V3h6v2"/></svg>'
+};
+function phone(theme,big,inner,ios){
+ return `<div class="phone ${ios?'ios':''} ${big?'big':''}" data-theme="${theme}"><div class="status"><span>9:41</span><span>${ios?'':'5G ▮'}</span></div>${inner}</div>`;
+}
+function frame(id,cap,html){document.getElementById(id).insertAdjacentHTML('beforeend',`<figure style="margin:0"><figcaption class="cap">${cap}</figcaption>${html}</figure>`)}
+const bar=(t,ios)=>`<div class="bar"><span class="ico" aria-label="Back">${I.back}</span><h2 class="title">${t}</h2>${ios?'<span class="ico"></span>':''}</div>`;
+
+/* 1a. The choice, with the price beside Kagi */
+const choice=(big)=>bar('Web search')+`<div class="scroll">
+ <p class="small" style="margin-top:.6em">Who answers when Caboose searches the web.</p>
+ <div>
+ <div class="row"><span class="rad on"></span><div class="txt"><div class="what">Built in</div><div class="small">Free. No account.</div></div><span class="tag" style="color:var(--lamp-green)">In use</span></div>
+ <div class="row"><span class="rad"></span><div class="txt"><div class="what">Kagi</div><div class="small">With your Kagi account. Kagi bills <b>about 1.2 cents a search</b>, apart from your plan.</div></div><i class="chev"></i></div>
+ ${big?'':`<div class="row"><span class="rad"></span><div class="txt"><div class="what">Tavily</div><div class="small">With a Tavily key. Tavily bills each search.</div></div><i class="chev"></i></div>
+ <div class="row"><span class="rad"></span><div class="txt"><div class="what">Staan</div><div class="small">With a Staan key. Staan bills each search.</div></div><i class="chev"></i></div>
+ <div class="row"><span class="rad"></span><div class="txt"><div class="what">SearXNG</div><div class="small">Free. One you run or may use.</div></div><i class="chev"></i></div>`}
+ </div></div>`;
+
+/* 1b. Before the browser: cost, data, one button */
+const before=(big,ios)=>bar('Kagi',ios)+`<div class="scroll">
+ <div class="card"><span class="st" style="margin:0">What it costs</span>
+  <div class="money">$12 for 1,000 searches</div>
+  <p class="small">About 1.2 cents each. Kagi bills searches from apps apart from your Kagi plan, to the card on your Kagi account. A research report makes 10 to 30.</p>
+  ${big?'':'<p class="small">You can set a monthly limit at Kagi: Settings, API, Billing.</p>'}</div>
+ ${big?'':`<div class="card"><span class="st" style="margin:0">What leaves the phone</span><p class="small">The words searched for go from this phone to Kagi, never through your server. Your blocked and raised sites at Kagi apply.</p></div>`}
+ <span class="btn main">Agree and sign in with Kagi</span>
+ <span class="link" style="justify-content:center">Use a key instead</span>
+</div>`;
+
+/* 1c. Kagi's own page in the system browser (stand-in) */
+const browser=(big)=>`<div class="tab">${I.lock}<b>account.kagi.com</b><span style="margin-left:auto">${I.close}</span></div><div class="kagi">
+ <div class="k">kagi</div>
+ <div style="font-weight:700;font-size:1.15em">Sign in to continue</div>
+ <div class="kf">name@example.com</div>
+ <div class="kf">Password</div>
+ <div class="kb">Sign in</div>
+ ${big?'':'<div style="color:#4a4a4a;font-size:.875em">An app asks to use Kagi Search for you. An API key is made for your account.</div>'}
+</div>`;
+
+/* 1d. Signed in and in use */
+const inuse=(big,ios)=>bar('Kagi',ios)+`<div class="scroll">
+ <div class="card green"><div class="what" style="display:flex;gap:.5em;align-items:center"><span class="lamp grn" aria-hidden="true"></span>In use</div>
+  <p class="small">Signed in to Kagi. Every web search in chats, Live, runs and research goes to Kagi.</p></div>
+ <div class="card"><span class="st" style="margin:0">What it costs</span><p class="small">About 1.2 cents a search, billed by Kagi. A research plan says how many it makes before it starts.</p></div>
+ ${big?'':`<p class="faint">If Kagi fails, the built-in search answers and Caboose says why. The sign-in stays on this phone and is never in a backup.</p>`}
+ <span class="btn">Sign out</span>
+ ${big?'':'<span class="link">Use the built-in search</span>'}
+</div>`;
+
+/* 1e. The research plan names the cost */
+const plan=(big)=>`<div class="bar"><span class="ico">${I.back}</span><h2 class="title" style="font:700 1em/1.2 var(--font-body);text-transform:none">${big?'Heat pumps':'Heat pumps in old houses'}</h2></div><div class="scroll">
+ <div class="card amber"><span class="st" style="margin:0">Research plan</span>
+  <div class="track">
+   <div class="stop"><b>What a heat pump needs from a house built before 1950</b></div>
+   ${big?'':'<div class="stop"><b>Running costs against a gas boiler</b></div>'}
+   ${big?'<p class="small">and 2 more</p>':'<div class="stop"><b>Grants in 2027</b></div><div class="stop"><b>What owners report after a winter</b></div>'}
+  </div>
+  <p class="small"><b>Searches with Kagi: 16, about $0.19.</b> Kagi bills them.</p>
+  <span class="btn main">Start</span>${big?'':'<span class="btn">Change the plan</span>'}</div>
+</div><div class="composer">Message<span class="send"></span></div>`;
+
+frame('s1','Choice · Android · dark · normal',phone('dark',0,choice(0)));
+frame('s1','Before sign-in · Android · light · normal',phone('light',0,before(0)));
+frame('s1','Kagi\'s page · Custom Tab · dark',phone('dark',0,browser(0)));
+frame('s1','In use · Android · light · normal',phone('light',0,inuse(0)));
+frame('s1','Research plan · dark · normal',phone('dark',0,plan(0)));
+frame('s1','Choice · Android · light · largest',phone('light',1,choice(1)));
+frame('s1','Before sign-in · Android · dark · largest',phone('dark',1,before(1)));
+frame('s1','In use · Android · dark · largest',phone('dark',1,inuse(1)));
+frame('s1','Research plan · light · largest',phone('light',1,plan(1)));
+
+/* 2. iPhone */
+const iosList=(big)=>bar('Web search',1)+`<div class="scroll"><div class="group" style="margin-top:.6em">
+ <div class="row"><div class="txt"><div class="what">Built in</div></div><span class="faint">In use</span></div>
+ <div class="row"><div class="txt"><div class="what">Kagi</div><div class="small">About 1.2 cents a search, billed by Kagi</div></div><span style="color:var(--accent-text);font-weight:900">✓</span></div>
+ ${big?'':'<div class="row"><div class="txt"><div class="what">Tavily</div></div></div><div class="row"><div class="txt"><div class="what">Staan</div></div></div><div class="row"><div class="txt"><div class="what">SearXNG</div></div></div>'}
+ </div><p class="faint">${big?'':'Caboose uses Kagi for every web search. '}Kagi bills each one to your Kagi account, apart from your plan.</p>
+ <span class="btn main">Sign in with Kagi</span><span class="link" style="justify-content:center">Use a key instead</span></div>`;
+frame('s2','Web search · iPhone · light · normal',phone('light',0,iosList(0),1));
+frame('s2','Before sign-in · iPhone · dark · normal',phone('dark',0,before(0,1),1));
+frame('s2','In use · iPhone · dark · largest',phone('dark',1,inuse(1,1),1));
+frame('s2','Web search · iPhone · light · largest',phone('light',1,iosList(1),1));
+
+/* 3. Key path */
+const keypath=(big,ios)=>bar('Kagi key',ios)+`<div class="scroll">
+ <div class="step" style="margin-top:.6em"><span class="num">1</span><div class="m"><b>Copy your key at Kagi</b><p class="small">${big?'Sign in, then copy the key.':'Sign in, then copy the key. On a Family or Team plan, ask its owner for one.'}</p><span class="btn">${big?'Open Kagi':'Open kagi.com/api/keys'}</span></div></div>
+ <div class="step"><span class="num">2</span><div class="m"><b>Bring it here</b>${big?'':'<p class="small">A key works like a password. Caboose keeps it sealed on this phone.</p>'}
+  ${ios?`<span class="paste">${I.paste}Paste</span>`:'<span class="btn main">Paste key</span>'}
+  ${big?'':'<div class="field">Or type it here</div>'}</div></div>
+ ${big?'':'<p class="faint">The check sends no search, so it costs nothing.</p>'}
+</div>`;
+const keyok=(big)=>bar('Kagi key')+`<div class="scroll">
+ <div class="card green" role="status"><div class="what" style="display:flex;gap:.5em;align-items:center"><span class="lamp grn" aria-hidden="true"></span>Kagi took the key</div><p class="small">Kagi is in use for every web search. About 1.2 cents each.</p></div>
+ <div class="card red" role="status"><div class="what" style="display:flex;gap:.5em;align-items:center"><span class="lamp red" aria-hidden="true"></span>That does not look like a key</div><p class="small">Copy it again at kagi.com/api/keys.</p></div>
+</div>`;
+frame('s3','Key path · Android · dark · normal',phone('dark',0,keypath(0)));
+frame('s3','Key path · iPhone · light · normal',phone('light',0,keypath(0,1),1));
+frame('s3','Check results · Android · light · normal',phone('light',0,keyok(0)));
+frame('s3','Key path · Android · light · largest',phone('light',1,keypath(1)));
+frame('s3','Key path · iPhone · dark · largest',phone('dark',1,keypath(1,1),1));
+
+/* 4. States */
+const C=(tone,lamp,t,l,btns)=>`<div class="card ${tone}" role="status"><div class="what" style="display:flex;gap:.5em;align-items:center"><span class="lamp ${lamp}" aria-hidden="true"></span>${t}</div><p class="small">${l}</p>${btns}</div>`;
+const states=(big)=>bar('Kagi')+`<div class="scroll" style="padding-top:.6em">
+ ${C('red','red','Only the owner can sign in','On a Kagi Family or Team plan, Kagi makes keys for the owner only. Ask the owner for a key.','<span class="btn">Use a key instead</span>')}
+ ${big?'':C('amber','amb','Kagi took no more searches','Your limit at Kagi may be reached, or Kagi needs a card on file: Settings, API, Billing. The built-in search answers meanwhile.','<span class="btn">Try again</span>')}
+ ${big?'':C('amber','amb','Not signed in','You came back without saying yes. Nothing was changed.','<span class="btn">Try again</span>')}
+</div>`;
+const device=(big)=>bar('Kagi')+`<div class="scroll" style="padding-top:.6em">
+ <b>${big?'No answer yet':'The browser did not come back'}</b>
+ <p class="small">${big?'Open this page, then type the code.':'Open this page in any browser and type the code. It works for 5 minutes.'}</p>
+ <div class="mono" style="font-size:1em">account.kagi.com/device</div>
+ <div class="code" aria-label="Code: K, Q, T, R, dash, W, M, 4, P">KQTR-WM4P</div>
+ <span class="btn main">Open the page</span>
+ <p class="small" style="display:flex;gap:.5em;align-items:center"><span class="lamp amb" aria-hidden="true"></span>Waiting for Kagi</p>
+</div>`;
+const more=(big)=>bar('Kagi')+`<div class="scroll" style="padding-top:.6em">
+ <div class="card green"><div class="what" style="display:flex;gap:.5em;align-items:center"><span class="lamp grn" aria-hidden="true"></span>In use</div><p class="small">Signed in to Kagi.</p></div>
+ <span class="st">Also from Kagi</span>
+ <div class="card"><b>Summarize a page or a video</b><p class="small">Kagi's own summary, billed by Kagi per summary. Uses the same sign-in. Asks first each time until you change it.</p><span class="btn">Add</span></div>
+ ${big?'':'<p class="faint">Shown only when Kagi offers a tool that Caboose does not already have. Today Kagi offers search and page reading, which Caboose does already, so this part is not shown.</p>'}
+</div>`;
+frame('s4','Faults · Android · dark · normal',phone('dark',0,states(0)));
+frame('s4','Browser did not come back · light',phone('light',0,device(0)));
+frame('s4','Later, if Kagi adds a tool · light · normal',phone('light',0,more(0)));
+frame('s4','Faults · Android · light · largest',phone('light',1,states(1)));
+frame('s4','Browser did not come back · dark · largest',phone('dark',1,device(1)));
+</script>
+</body>
+</html>
