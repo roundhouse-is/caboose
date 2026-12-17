@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: a folder for your health (mock)</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+@font-face{font-family:"Archivo";src:url("../../site/assets/fonts/archivo-body.woff2") format("woff2");font-weight:400 900}
+@font-face{font-family:"Archivo Display";src:url("../../site/assets/fonts/archivo-display.woff2") format("woff2");font-weight:900}
+@font-face{font-family:"JetBrains Mono";src:url("../../site/assets/fonts/jetbrains-mono.woff2") format("woff2")}
+:root{--font-display:"Archivo Display","Archivo","Arial Narrow",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface-2);color:var(--text);font:16px/1.45 var(--font-body)}
+h1,h2,h3,p{margin:0}
+button{font:inherit;color:inherit}
+.wrap{max-width:1960px;margin:0 auto;padding:24px 16px 48px}
+.intro{max-width:84ch;margin-bottom:16px;color:var(--text-2)}
+.toggle{min-height:48px;padding:0 16px;border:2px solid var(--text);border-radius:var(--r-pill);background:none;font-weight:800;font-size:15px;margin:0 8px 24px 0;cursor:pointer}
+:focus-visible{outline:3px solid var(--lamp-amber);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(5,360px);gap:36px 24px;justify-content:center;align-items:start}
+section{width:360px}
+.cap{margin-bottom:10px;min-height:118px;font-size:14px;color:var(--text-2)}
+.cap b{display:block;font-size:16px;color:var(--text);margin-bottom:2px}
+.phone{width:100%;min-height:780px;border:2px solid var(--line);border-radius:34px;background:var(--bg);overflow:hidden;display:flex;flex-direction:column}
+.head{display:flex;align-items:center;gap:10px;padding:18px 18px 12px;border-bottom:2px solid var(--text);font-size:17px;font-weight:800}
+.head .back{font-weight:400;color:var(--text-2)}
+.head .lk{margin-left:auto;font-size:14px;font-weight:700;color:var(--text-2)}
+.body{flex:1;padding:16px;display:flex;flex-direction:column;gap:14px}
+.small{font-size:14px;color:var(--text-2);line-height:1.4}
+.st{font:800 12px/1.3 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2)}
+.lamp{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none;background:var(--lamp-green)}
+.lamp.a{background:var(--lamp-amber)}.lamp.r{background:var(--accent-text)}.lamp.g{background:var(--text-3)}
+.card{border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface);overflow:hidden}
+.ch{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:8px 14px;border-bottom:2px solid var(--line)}
+.cb{padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.q{font-weight:700;line-height:1.3}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btns.one{grid-template-columns:1fr}
+.btn{min-height:48px;padding:8px 12px;border:2px solid var(--text);border-radius:var(--r-pill);font-weight:800;font-size:15px;line-height:1.2;background:none;text-align:center}
+.btn.p{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+.step{font-size:14px;color:var(--text-2)}
+.field{border:2px solid var(--edge);border-radius:12px;min-height:52px;display:flex;align-items:center;padding:0 14px;color:var(--text-2)}
+.pick{display:flex;flex-direction:column;gap:8px}
+.pick button{display:flex;gap:12px;align-items:flex-start;text-align:left;min-height:64px;padding:10px 14px;border:2px solid var(--edge);border-radius:var(--r-card);background:var(--surface)}
+.pick button[aria-pressed=true]{border-color:var(--text)}
+.pick b{display:block;line-height:1.3}
+.pick .d{display:block;font-size:14px;color:var(--text-2);line-height:1.35}
+.ic{width:26px;height:26px;flex:none;margin-top:2px}
+.ic svg{width:26px;height:26px;fill:none;stroke:var(--text);stroke-width:2.2}
+.row{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row .m{flex:1;min-width:0}
+.row b{display:block;line-height:1.3;overflow-wrap:anywhere}
+.row .d{display:block;font-size:14px;color:var(--text-2);line-height:1.35;overflow-wrap:anywhere}
+.sw{width:52px;height:32px;border-radius:16px;background:var(--text-3);flex:none;position:relative;margin-top:2px}
+.sw::after{content:"";position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:50%;background:var(--bg)}
+.sw.on{background:var(--accent-fill)}.sw.on::after{left:24px;background:var(--on-accent)}
+.stand{border-left:6px solid var(--text-3);background:var(--surface);padding:12px 14px;border-radius:0 var(--r-card) var(--r-card) 0;display:flex;flex-direction:column;gap:8px}
+.turn{border:2px solid var(--lamp-amber);background:var(--amber-bg);border-radius:var(--r-card);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.turn .st{color:var(--text)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{min-height:36px;padding:6px 12px;border:2px solid var(--edge);border-radius:10px;font:600 13px/1.3 var(--font-mono)}
+.mono{font-family:var(--font-mono);font-size:13px}
+.quote{border-left:3px solid var(--edge);padding:6px 10px;font-size:14px;color:var(--text-2);line-height:1.4}
+.boundary{border:2px solid var(--edge);border-radius:var(--r-card);padding:10px 12px;font-size:14px;line-height:1.4}
+.boundary b{display:block;font-size:15px;margin-bottom:2px}
+.sec{display:flex;justify-content:space-between;align-items:baseline;margin-top:4px}
+.more{font-weight:700;font-size:14px;min-height:48px;display:flex;align-items:center}
+.paper{width:100%;border-radius:10px;background:#fffbf2;color:#141412;padding:10px 12px;font:12px/1.7 var(--font-mono);border:2px solid var(--edge)}
+.paper .hl{outline:3px solid var(--lamp-amber);outline-offset:1px}
+.val{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:baseline}
+.val .n{font:700 20px/1.2 var(--font-mono)}
+.chart svg{display:block;width:100%;height:auto}
+.chart text{font:600 11px var(--font-mono);fill:var(--text-2)}
+.chart .ln{stroke:var(--text);stroke-width:2.4;fill:none}
+.chart .pt{fill:var(--bg);stroke:var(--text);stroke-width:2.4}
+.chart .cv{fill:var(--bg);stroke:var(--text);stroke-width:2.4;stroke-dasharray:3 2}
+.chart .ax{stroke:var(--line);stroke-width:1}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:800;font-size:12px;color:var(--text-2)}
+td.n{font-family:var(--font-mono);font-size:13px}
+.tcard{display:none}
+.where{display:grid;grid-template-columns:1fr;gap:0}
+.box{border:2px solid var(--line);border-radius:var(--r-card);padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.danger{border-color:var(--accent-text);color:var(--accent-text)}
+.notice{border:2px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--surface-2);font-size:14px}
+.notice b{display:block;font-size:15px}
+.sp{flex:1}
+/* largest text: about twice the letter size */
+.big .phone{min-height:0}
+.big .cap{min-height:0}
+.big .head{font-size:30px;line-height:1.15;flex-wrap:wrap}
+.big .head .lk{font-size:24px;margin-left:0;width:100%}
+.big .body{font-size:31px;line-height:1.3;padding:14px 12px}
+.big .small,.big .step,.big .row .d,.big .pick .d,.big .quote,.big .boundary,.big .notice,.big table,.big .more{font-size:27px}
+.big .boundary b,.big .notice b{font-size:29px}
+.big .st{font-size:22px}
+.big .ch{flex-direction:column;align-items:flex-start;gap:6px;padding:10px 12px}
+.big .q,.big .row b,.big .pick b{font-size:31px}
+.big .btns{grid-template-columns:1fr}
+.big .btn{font-size:30px;min-height:64px}
+.big .field{font-size:29px;min-height:72px}
+.big .pick button{min-height:80px}
+.big .ic,.big .ic svg{width:40px;height:40px}
+.big .row{flex-wrap:wrap}
+.big .row .m{flex:1 1 220px}
+.big .sw{width:72px;height:44px;border-radius:22px}.big .sw::after{width:34px;height:34px}.big .sw.on::after{left:34px}
+.big .chip{font-size:24px;min-height:56px}
+.big .mono{font-size:24px}
+.big .paper{font-size:15px;white-space:nowrap;overflow:hidden}
+.big .val .n{font-size:34px}
+.big .val{grid-template-columns:1fr}
+.big .chart text{font-size:15px}
+.big .tbl{display:none}
+.big .tcard{display:flex;flex-direction:column;gap:10px}
+.big .tcard dl{margin:0;display:grid;gap:2px}
+.big .tcard dt{font-size:22px;color:var(--text-2);font-weight:800;letter-spacing:.06em;text-transform:uppercase;margin-top:6px}
+.big .tcard dd{margin:0;font-size:29px}
+.big .tcard b{font-size:31px}
+.big .lamp{width:16px;height:16px}
+.big .sec{flex-direction:column}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="st" style="margin-bottom:8px">Caboose design mock, draft</p>
+  <h1 class="display" style="font-size:44px;margin-bottom:12px">A folder for your health</h1>
+  <p class="intro">Static, no network. Spec: docs/design/health-folder.md. Every person, practice, medicine, value and date is invented. Nothing here is built. Add <span class="mono">?theme=light</span> and <span class="mono">&amp;text=large</span> to the address for the other looks.</p>
+  <button class="toggle" type="button" id="th">Switch light and dark</button><button class="toggle" type="button" id="tx">Switch largest text</button>
+  <div class="grid">
+
+  <!-- 1 start -->
+  <section>
+    <div class="cap"><b>1. New folder, step 1</b>A tap on <b style="display:inline">Your health</b> starts the health folder. The app does not guess it from the words: it is the person's choice, as everything about it is private.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>New folder</div><div class="body">
+      <p class="step">Step 1 of 3</p>
+      <p class="q">What is it about?</p>
+      <div class="field">my laptop repair</div>
+      <p class="st">Or start one made for</p>
+      <div class="pick">
+        <button type="button" aria-pressed="true"><span class="ic"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M13 22s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 21 11c0 6-8 11-8 11z"/></svg></span><span><b>Your health</b><span class="d">Medicines and repeat orders, your practice, appointments, letters and results. Kept on this phone.</span></span></button>
+        <button type="button" aria-pressed="false"><span class="ic"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M4 20h18M7 20V9l6-4 6 4v11"/></svg></span><span><b>A trip</b><span class="d">Bookings, tickets and times</span></span></button>
+      </div>
+      <div class="sp"></div>
+      <div class="btns"><button class="btn" type="button">Start empty</button><button class="btn p" type="button">Next</button></div>
+    </div></div>
+  </section>
+
+  <!-- 2 sources -->
+  <section>
+    <div class="cap"><b>2. Where your health papers are</b>Only what this phone and your services have. Health Connect shows on Android with it installed; Apple Health on iPhone. Each permission is asked by the system, once, when the switch is turned on.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Your health</div><div class="body">
+      <p class="step">Step 2 of 3</p>
+      <p class="q">Where should Caboose look?</p>
+      <div>
+        <div class="row"><div class="m"><b>Mail at mail.example</b><span class="d">Letters from your practice, hospital and pharmacy. Read by your server.</span></div><span class="sw on" role="switch" aria-checked="true" aria-label="Mail"></span></div>
+        <div class="row"><div class="m"><b>Health Connect</b><span class="d">Medicines and results that your other health apps keep. Stays on this phone.</span></div><span class="sw" role="switch" aria-checked="false" aria-label="Health Connect"></span></div>
+        <div class="row"><div class="m"><b>Photos and files</b><span class="d">A letter or a result you photograph or pick.</span></div><span class="sw on" role="switch" aria-checked="true" aria-label="Photos and files"></span></div>
+      </div>
+      <p class="q">Your practice</p>
+      <div class="field">Oakfield Surgery</div>
+      <p class="small">Caboose finds its website and reads its notices once a day. Leave it empty to skip.</p>
+      <div class="sp"></div>
+      <div class="btns"><button class="btn" type="button">Back</button><button class="btn p" type="button">Next</button></div>
+    </div></div>
+  </section>
+
+  <!-- 3 page top -->
+  <section>
+    <div class="cap"><b>3. The folder, from the top</b>What is due first, then medicines, the practice, appointments and results. Locked: opening it asks for the face or fingerprint, as the phone does.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Your health<span class="lk">Locked</span></div><div class="body">
+      <div class="turn" role="region" aria-label="Your turn">
+        <p class="st">Your turn</p>
+        <p class="q">Order Ramipril by Fri 18 Dec</p>
+        <p class="small" style="color:var(--text)">About 10 tablets left. The practice is closed 24 Dec to 1 Jan.</p>
+        <div class="btns"><button class="btn" type="button">I ordered</button><button class="btn p" type="button">Order now</button></div>
+      </div>
+      <div class="stand">
+        <p class="st">Medicines</p>
+        <div class="row"><div class="m"><b>Ramipril 5 mg</b><span class="d">1 a day. Pack of 28 from 30 Nov.</span></div></div>
+        <div class="row"><div class="m"><b>Atorvastatin 20 mg</b><span class="d">1 at night. Ordered 14 Dec.</span></div></div>
+      </div>
+      <div class="notice"><b>Oakfield Surgery</b>Closed 24 December to 1 January. Dr Rowan is away 11 to 22 January.<br><span class="small">From its website, read today 07:10</span></div>
+      <div class="sec"><p class="st">Next appointment</p></div>
+      <p>Blood test, Thu 7 Jan 08:40, Oakfield Surgery</p>
+      <div class="sec"><p class="st">Results</p><span class="more">Show all 9</span></div>
+      <p>HbA1c, 3 results since March 2025</p>
+    </div></div>
+  </section>
+
+  <!-- 4 medicine -->
+  <section>
+    <div class="cap"><b>4. A medicine and its repeat order</b>The day to order is counted from the pack, the dose and the days the practice needs, moved earlier for a closure. Every number says where it came from, and the person can put it right.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Ramipril 5 mg</div><div class="body">
+      <div class="card">
+        <div class="ch"><span class="st">Repeat order</span><span class="small">Order by Fri 18 Dec</span></div>
+        <div class="cb">
+          <div class="row"><div class="m"><b>Runs out about Sun 27 Dec</b><span class="d">28 tablets from 30 Nov, 1 a day. <u>Pill count</u> to put it right.</span></div></div>
+          <div class="row"><div class="m"><b>Practice needs 3 working days</b><span class="d">From oakfield-surgery.example, "please allow 3 working days".</span></div></div>
+          <div class="row"><div class="m"><b>Closed 24 Dec to 1 Jan</b><span class="d">So the order moves from Tue 22 to Fri 18 Dec.</span></div></div>
+          <div class="btns"><button class="btn" type="button">I ordered</button><button class="btn p" type="button">Order now</button></div>
+          <p class="small">Order now opens the practice's order page or your health app. Caboose sends nothing by itself.</p>
+        </div>
+      </div>
+      <p class="st">Reminders</p>
+      <div class="row"><div class="m"><b>Tue 15 Dec, 09:00</b><span class="d">"Order Ramipril this week"</span></div></div>
+      <div class="row"><div class="m"><b>Fri 18 Dec, 09:00</b><span class="d">"Last day to order Ramipril before the closure"</span></div></div>
+      <p class="small">From the prescription slip of 30 Nov. Words on a locked phone: "Reminder from Caboose".</p>
+    </div></div>
+  </section>
+
+  <!-- 5 your turn -->
+  <section>
+    <div class="cap"><b>5. In Your turn</b>One row like any other, by day. On a locked screen and in the widget, no medicine name: only "Reminder" and the count.</div>
+    <div class="phone"><div class="head">Timetable</div><div class="body">
+      <p class="st">Tomorrow</p>
+      <div class="card"><div class="cb">
+        <div class="row"><span class="lamp a" style="margin-top:6px"></span><div class="m"><b>Order Ramipril</b><span class="d">By Fri 18 Dec. Folder Your health</span></div></div>
+        <div class="btns"><button class="btn" type="button">Later</button><button class="btn p" type="button">Done</button></div>
+      </div></div>
+      <div class="card"><div class="cb">
+        <div class="row"><span class="lamp g" style="margin-top:6px"></span><div class="m"><b>Pay the water bill</b><span class="d">By Fri 18 Dec. Letter from Elm Water</span></div></div>
+        <div class="btns one"><button class="btn" type="button">Open</button></div>
+      </div></div>
+      <p class="st">Later</p>
+      <div class="card"><div class="cb">
+        <div class="row"><span class="lamp g" style="margin-top:6px"></span><div class="m"><b>Book your yearly check-up</b><span class="d">Due in January. Last one 9 Jan 2026. Folder Your health</span></div></div>
+        <div class="btns"><button class="btn" type="button">Later</button><button class="btn p" type="button">Done</button></div>
+      </div></div>
+      <div class="notice"><b>On the lock screen</b>"Reminder from Caboose". Unlock to see it.</div>
+    </div></div>
+  </section>
+
+  <!-- 6 practice notices -->
+  <section>
+    <div class="cap"><b>6. What the practice says</b>One page, read once a day, only when it changed. Each notice quotes the page. A notice can move a reminder earlier, never later, and never cancels one by itself.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Oakfield Surgery</div><div class="body">
+      <div class="card"><div class="ch"><span class="st">New today</span><span class="small">07:10</span></div><div class="cb">
+        <p class="q">Closed 24 December to 1 January</p>
+        <p class="quote">"The surgery will close at 12:00 on 24 December and reopen on 2 January. For urgent help call 111."</p>
+        <p class="small">Your Ramipril order now falls before the closure.</p>
+        <div class="btns"><button class="btn" type="button">Not right</button><button class="btn p" type="button">Open the page</button></div>
+      </div></div>
+      <div class="row"><div class="m"><b>Dr Rowan away 11 to 22 January</b><span class="d">Seen 2 Dec. Your preferred doctor.</span></div></div>
+      <div class="row"><div class="m"><b>Flu jabs on Saturdays in October</b><span class="d">Seen 20 Sep. Past.</span></div></div>
+      <div class="box">
+        <div class="row"><div class="m"><b>oakfield-surgery.example/news</b><span class="d">Read once a day. Last change 17 Dec. The site allows it.</span></div></div>
+      </div>
+      <p class="small">The page could not be read since Tuesday? It says so here, in amber, and keeps the last notices.</p>
+    </div></div>
+  </section>
+
+  <!-- 7 read a result -->
+  <section>
+    <div class="cap"><b>7. A result from a photo</b>Each value is shown beside the place on the paper it was read from. Nothing goes into a trend until the person says it is right.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Check what was read</div><div class="body">
+      <div class="paper" aria-hidden="true">
+        WESTGATE PATHOLOGY &nbsp; 09/12/2026<br>
+        Test &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Result &nbsp; Range<br>
+        <span class="hl">HbA1c &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 46 mmol/mol &nbsp; 20-41</span><br>
+        Cholesterol &nbsp; 5.2 mmol/L &nbsp; &lt;5.0
+      </div>
+      <div class="box">
+        <div class="val"><span>HbA1c</span><span class="n">46 mmol/mol</span></div>
+        <p class="small">Range of this lab: 20 to 41. Taken 9 Dec 2026, Westgate Pathology.</p>
+      </div>
+      <p class="q">Is 46 what the paper says?</p>
+      <div class="btns"><button class="btn" type="button">Change it</button><button class="btn p" type="button">Yes, right</button></div>
+      <div class="box"><div class="val"><span>Cholesterol</span><span class="n">5.2 mmol/L</span></div><p class="small">Waits for your check</p></div>
+      <p class="small">Read on this phone from the photo, then by your server. A value the two do not agree on is marked Compare.</p>
+    </div></div>
+  </section>
+
+  <!-- 8 trend -->
+  <section>
+    <div class="cap"><b>8. Results over time</b>Only values the person checked, in one unit. A value converted from another unit says so. Each lab's own range stays with its value. No colours for good or bad, no verdict.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>HbA1c</div><div class="body">
+      <div class="chart" role="img" aria-label="HbA1c over time. March 2025, 41 millimoles per mole, converted from 5.9 percent. October 2025, 44. December 2026, 46.">
+        <svg viewBox="0 0 320 170">
+          <line class="ax" x1="30" y1="20" x2="310" y2="20"/><line class="ax" x1="30" y1="75" x2="310" y2="75"/><line class="ax" x1="30" y1="130" x2="310" y2="130"/>
+          <text x="0" y="24">50</text><text x="0" y="79">40</text><text x="0" y="134">30</text>
+          <polyline class="ln" points="50,80.5 140,64 290,53"/>
+          <circle class="cv" cx="50" cy="80.5" r="6"/><circle class="pt" cx="140" cy="64" r="6"/><circle class="pt" cx="290" cy="53" r="6"/>
+          <text x="34" y="160">Mar 25</text><text x="140" y="160" text-anchor="middle">Oct 25</text><text x="314" y="160" text-anchor="end">Dec 26</text>
+        </svg>
+      </div>
+      <div class="tbl"><table>
+        <thead><tr><th>Taken</th><th>Value</th><th>Lab range</th><th>Lab</th></tr></thead>
+        <tbody>
+          <tr><td>9 Dec 26</td><td class="n">46</td><td class="n">20-41</td><td>Westgate</td></tr>
+          <tr><td>2 Oct 25</td><td class="n">44</td><td class="n">20-42</td><td>Westgate</td></tr>
+          <tr><td>11 Mar 25</td><td class="n">41*</td><td class="n">4.0-6.0 %</td><td>Northbrook</td></tr>
+        </tbody></table></div>
+      <div class="tcard">
+        <div class="box"><b>9 Dec 2026</b><dl><dt>Value</dt><dd>46 mmol/mol</dd><dt>Lab range</dt><dd>20 to 41</dd><dt>Lab</dt><dd>Westgate</dd></dl></div>
+        <div class="box"><b>2 Oct 2025</b><dl><dt>Value</dt><dd>44 mmol/mol</dd><dt>Lab range</dt><dd>20 to 42</dd><dt>Lab</dt><dd>Westgate</dd></dl></div>
+        <div class="box"><b>11 Mar 2025</b><dl><dt>Value</dt><dd>41 mmol/mol, converted from 5.9 %</dd><dt>Lab range</dt><dd>4.0 to 6.0 %</dd><dt>Lab</dt><dd>Northbrook</dd></dl></div>
+      </div>
+      <p class="small">* Converted from 5.9 % with the IFCC formula. All values in mmol/mol, millimoles per mole.</p>
+      <div class="boundary"><b>What this is</b>Your own results, as your papers state them. Caboose does not say what they mean for you. Ask your doctor about them.</div>
+      <button class="btn" type="button">Take these to my appointment</button>
+    </div></div>
+  </section>
+
+  <!-- 9 people -->
+  <section>
+    <div class="cap"><b>9. Your doctors</b>From letters and from what the person adds. "Find a specialist" is a search the person starts: it lists who is near and what the letter's referral names, never which one fits the illness.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>People</div><div class="body">
+      <div class="row"><div class="m"><b>Dr A. Rowan, GP</b><span class="d">Oakfield Surgery. Your preferred doctor. 01632 960 410</span></div></div>
+      <div class="row"><div class="m"><b>Dr K. Ilves, cardiology</b><span class="d">Riverside Hospital. Letter of 3 Nov 2026</span></div></div>
+      <div class="row"><div class="m"><b>Elm Street Pharmacy</b><span class="d">Collects your repeat orders</span></div></div>
+      <div class="card"><div class="ch"><span class="st">Your GP's letter asks for</span></div><div class="cb">
+        <p>"Referral to a dermatologist for the mole on the left arm."</p>
+        <p class="small">Who is near you, with their own pages. Your GP or the hospital books the referral.</p>
+        <button class="btn" type="button">Find dermatologists near me</button>
+      </div></div>
+    </div></div>
+  </section>
+
+  <!-- 10 privacy -->
+  <section>
+    <div class="cap"><b>10. Lock, share, delete</b>Plain words for what leaves the phone. Export is a PDF or the papers as they came. Delete names what goes and what stays.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>About this folder</div><div class="body">
+      <div class="row"><div class="m"><b>Lock with your face or fingerprint</b><span class="d">Asked each time the folder opens, and after 5 minutes away.</span></div><span class="sw on" role="switch" aria-checked="true" aria-label="Lock"></span></div>
+      <div class="box">
+        <p class="st">Stays on this phone</p>
+        <p class="small" style="color:var(--text)">Medicines, results, papers, notices, people. Health Connect data is never copied out of it.</p>
+        <p class="st">Goes to your server</p>
+        <p class="small" style="color:var(--text)">The words of a letter or photo when it is read, and what you ask about it. Nowhere else.</p>
+        <p class="st">In a backup</p>
+        <p class="small" style="color:var(--text)">Only a locked backup.</p>
+      </div>
+      <button class="btn" type="button">Share as PDF</button>
+      <button class="btn" type="button">Save all papers</button>
+      <button class="btn danger" type="button">Delete this folder</button>
+      <p class="small">Deletes the medicines, results, papers and reminders here. Your mail, your health app and your practice's records stay.</p>
+    </div></div>
+  </section>
+
+  </div>
+</div>
+<script>
+const p=new URLSearchParams(location.search),h=document.documentElement;
+if(p.get('theme')==='light')h.dataset.theme='light';
+if(p.get('text')==='large')document.body.classList.add('big');
+document.getElementById('th').onclick=()=>h.dataset.theme=h.dataset.theme==='dark'?'light':'dark';
+document.getElementById('tx').onclick=()=>document.body.classList.toggle('big');
+</script>
+</body>
+</html>
