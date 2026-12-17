@@ -27,7 +27,7 @@ import Testing
         #expect(Starters.list(Starters.State(listLoaded: false, webSearch: true, reminders: true)).isEmpty)
         #expect(Starters.list(all).isEmpty == false)
         #expect(Starters.list(Starters.State(listLoaded: true, fromBackup: true, webSearch: true)).isEmpty)
-        #expect(Starters.list(Starters.State(listLoaded: true, reminders: true, temporary: true)) == [Starters.plan])
+        #expect(Starters.list(Starters.State(listLoaded: true, temporary: true, reminders: true)) == [Starters.plan])
         #expect(Starters.list(Starters.State(listLoaded: true, images: true)) == [Starters.plan, Starters.draw])
         #expect(Starters.list(all).isEmpty == false)
         #expect(Starters.list(all).first == Starters.news)

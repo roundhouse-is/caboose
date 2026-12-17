@@ -57,6 +57,6 @@ extension ChatModel {
         // The person may have written on meanwhile.
         guard entries.last(where: { $0.role == .user })?.id == turn, let seed = rows.first(where: { $0.mail.id == m.seed.id }) else { return }
         offers.put(chat, .init(answer: answer.id, mail: seed.id), marks)
-        app.settings.suggestionLedger = app.settings.suggestionLedger.recordShown(kind: SuggestionKind.folder.rawValue, offeredAt: nowMs, chatId: chat.id.uuidString, messageId: answer.id.uuidString)
+        app.settings.suggestionLedger = app.settings.suggestionLedger.recordShown(kind: SuggestionKind.folder.rawValue, offeredAt: nowMs, chatId: chat.uuidString, messageId: answer.id.uuidString)
     }
 }
