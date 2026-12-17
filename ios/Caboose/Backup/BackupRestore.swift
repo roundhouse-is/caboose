@@ -284,6 +284,7 @@ struct BackupRestore {
     private func settings() -> (services: Int, search: SearchKind?) {
         var s = joined.settings
         s.connectedLine = false
+        s.fromBackup = true
         s.voice = doc.ttsVoice; s.speed = doc.ttsSpeed ?? s.speed; s.phoneSpeaks = doc.phoneSpeaks ?? s.phoneSpeaks; s.look = Settings.Look(rawValue: doc.theme) ?? s.look; s.instructions = doc.instructions
         s.language = doc.language ?? s.language
         for t in Tools.all + MemTools.all {

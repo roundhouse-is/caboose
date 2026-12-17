@@ -20,6 +20,19 @@ import Testing
         #expect(!NoticeTiming.offer(leftDuringAnswer: true, alreadyAnswered: true))
         _ = s; _ = c
     }
+    @Test func startersAreThreeAtMostAndWaitForTheList() {
+        let all = Starters.State(listLoaded: true, webSearch: true, reminders: true, images: true)
+        #expect(Starters.list(all) == [Starters.news, Starters.reminder, Starters.plan])
+        #expect(Starters.list(all).count == 3)
+        #expect(Starters.list(Starters.State(listLoaded: false, webSearch: true, reminders: true)).isEmpty)
+        #expect(Starters.list(all).isEmpty == false)
+        #expect(Starters.list(Starters.State(listLoaded: true, fromBackup: true, webSearch: true)).isEmpty)
+        #expect(Starters.list(Starters.State(listLoaded: true, reminders: true, temporary: true)) == [Starters.plan])
+        #expect(Starters.list(Starters.State(listLoaded: true, images: true)) == [Starters.plan, Starters.draw])
+        #expect(Starters.list(all).isEmpty == false)
+        #expect(Starters.list(all).first == Starters.news)
+        #expect(Starters.list(Starters.State(listLoaded: true, webSearch: true, reminders: true, calendar: true)) == [Starters.news, Starters.reminder, Starters.calendar])
+    }
     @Test func aSettingsValueFromBeforeTheLineHasItOff() throws {
         let old = Settings()
         #expect(!old.connectedLine)

@@ -214,8 +214,15 @@ struct ChatScreen: View {
     }
     private var ideas: [String] {
         let tools = Tools.offered(app.caps, app.settings.level, temporary: chat.temporary).map(\.name)
-        return [tools.contains("web_search") ? "What is happening in the news today?" : nil, app.caps.images ? "Draw a small red train at dusk" : nil,
-                tools.contains("timer_set") ? "Set a 20 minute timer" : nil, tools.contains(CalendarRead.name) ? "What is on my calendar today?" : nil].compactMap(\.self)
+        return Starters.list(Starters.State(
+            listLoaded: app.list != nil || app.unlisted,
+            fromBackup: app.settings.fromBackup,
+            temporary: chat.temporary,
+            webSearch: tools.contains("web_search"),
+            reminders: tools.contains("reminder_add"),
+            calendar: tools.contains(CalendarRead.name) && CalendarRead.allowed,
+            images: app.caps.images
+        ))
     }
 
     // MARK: Thread

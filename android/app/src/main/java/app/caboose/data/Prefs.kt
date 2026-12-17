@@ -109,6 +109,8 @@ data class Settings(
     val onboarded: Boolean = false,
     /** The green line in the first chat after a server was connected, gone with the first answer. */
     val connectedLine: Boolean = false,
+    /** Chats came from a backup: the empty-chat starters stay away. */
+    val fromBackup: Boolean = false,
     /** A backup was restored during setup. What is left to ask is only what the chats need to be answered. */
     val restored: Boolean = false,
     val backupUri: String = "",
@@ -278,6 +280,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         calendarsOff = sp.getString("calendarsOff", "").orEmpty().split(",").mapNotNull { it.toLongOrNull() }.toSet(),
         onboarded = sp.getBoolean("onboarded", false),
         connectedLine = sp.getBoolean("connectedLine", false),
+        fromBackup = sp.getBoolean("fromBackup", false),
         restored = sp.getBoolean("restored", false),
         backupUri = sp.getString("backupUri", "") ?: "",
         backupFreq = sp.getString("backupEvery", null) ?: BackupPlan.chosen(sp.getString("backupFreq", null), hadPlace = sp.getBoolean("backupDrive", false) || !sp.getString("backupUri", "").isNullOrEmpty() || sp.getLong("lastBackup", 0) > 0),
@@ -324,7 +327,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putString("toolPerm", n.toolPerm.entries.joinToString(",") { "${it.key}=${it.value}" })
             .putLong("calendarTo", n.calendarTo)
             .putString("calendarsOff", n.calendarsOff.joinToString(","))
-            .putBoolean("onboarded", n.onboarded).putBoolean("connectedLine", n.connectedLine)
+            .putBoolean("onboarded", n.onboarded).putBoolean("connectedLine", n.connectedLine).putBoolean("fromBackup", n.fromBackup)
             .putBoolean("restored", n.restored)
             .putString("backupUri", n.backupUri).putString("backupEvery", n.backupFreq).remove("backupFreq")
             .putString("backupPass", box.seal(n.backupPass))

@@ -29,6 +29,7 @@ import app.caboose.agent.PartWords
 import app.caboose.agent.PastChats
 import app.caboose.agent.StepText
 import app.caboose.agent.GateRule
+import app.caboose.calendar.CalendarAccess
 import app.caboose.calendar.CalendarAdd
 import app.caboose.calendar.DayPicks
 import app.caboose.remind.Reminders
@@ -530,10 +531,6 @@ fun SearchField(value: String, hint: String, modifier: Modifier = Modifier, onCh
     }
 }
 
-private val suggestions = listOf(
-    "What is happening in the news today?", "Draw a small red train at dusk", "Set a 20 minute timer",
-    "What is on my calendar today?", "Remind me what you know about me",
-)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -811,10 +808,20 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                     YourTurnNudge(actions.count, actions.overdueCount, onClick = onYourTurn)
                     Spacer(Modifier.height(12.dp))
                 }
-                val saved by remember { AppDb.get(ctx).dao().memories() }.collectAsStateWithLifecycle(emptyList())
-                val knows = s.memOn || saved.isNotEmpty()
+                val chatServer = s.of(ModelJob.Chat).id
+                val starters = remember(caps, s, lists, temporary, chatServer, canSearch) {
+                    Starters.list(Starters.State(
+                        listLoaded = lists[chatServer] != null,
+                        fromBackup = s.fromBackup,
+                        temporary = temporary,
+                        webSearch = canSearch,
+                        reminders = caps.tools && toolOn(Reminders.NAME),
+                        calendar = caps.tools && toolOn("calendar_read") && CalendarAccess.has(ctx),
+                        images = caps.image,
+                    ))
+                }
                 if (start == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    suggestions.filter { (caps.image || !it.startsWith("Draw")) && (!it.startsWith("Remind me") || (!temporary && knows)) }.forEach { sg -> Chip(sg, null, lines = 3) { vm.send(sg, emptyList(), if (sg.startsWith("Draw")) "Image" else "Text") } }
+                    starters.forEach { sg -> Chip(sg.text, null, lines = 3) { vm.send(sg.text, emptyList(), sg.mode) } }
                 }
             }
         } else {

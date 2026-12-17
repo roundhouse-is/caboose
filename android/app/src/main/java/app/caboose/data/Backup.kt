@@ -154,7 +154,7 @@ object Backup {
                 theme = d.theme, instructions = d.instructions, language = d.language, toolOn = d.toolOn, toolPerm = app.caboose.calendar.CalendarAdd.askAgain(d.toolPerm),
                 searchBy = d.searchBy ?: it.searchBy, searchLogins = SearchLogin.restored(d.searchUrls, it.searchLogins),
                 suggestionsOn = d.suggestionsOn ?: it.suggestionsOn, suggestionLedger = d.suggestionLedger ?: it.suggestionLedger,
-                restored = !it.onboarded)
+                restored = !it.onboarded, fromBackup = true)
         }
         val hdr = BackupCodec.parseHeader(file)
         RestoreReport(d.conversations.size, d.memories.size, d.automations.size, opened.media.size,
