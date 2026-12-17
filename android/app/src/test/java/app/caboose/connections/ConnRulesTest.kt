@@ -18,6 +18,9 @@ import app.caboose.mail.MailState
 import app.caboose.mem.MemStatus
 import app.caboose.net.McpState
 import app.caboose.net.RhModel
+import app.caboose.suggestions.SuggestionContext
+import app.caboose.suggestions.SuggestionLedger
+import app.caboose.suggestions.SuggestionSurface
 import app.caboose.ui.Link
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -30,6 +33,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
 import org.junit.Assert.*
 import org.junit.Test
@@ -213,38 +217,57 @@ class ConnRulesTest {
     }
 
     @Test fun `chat offer rules match shared vectors`() {
+        val utc = ZoneId.of("UTC")
         for (el in doc.getValue("offerCases").jsonArray) {
             val c = el.jsonObject
             val id = c.str("id")!!
             val kind = OfferKind.entries.first { it.id == c.str("kind")!! }
+            val nowMs = c.getValue("nowMs").jsonPrimitive.long
+            val ledger = Json.decodeFromJsonElement(SuggestionLedger.serializer(), c.getValue("ledger"))
             val exp = c.getValue("expect").jsonObject
             val offer = ConnOffers.eligible(
                 kind = kind,
-                isNewest = c.bool("isNewest"),
-                temporary = c.bool("temporary"),
-                canUseTools = c.bool("canUseTools"),
-                alreadyConnected = c.bool("alreadyConnected"),
-                offeredAtMessageId = c.str("offeredAtMessageId"),
-                currentMessageId = c.str("currentMessageId")!!,
-                dismissedInChat = c.bool("dismissedInChat"),
-                notNowCount = c.getValue("notNowCount").jsonPrimitive.int,
-                triggered = c.bool("triggered"),
+                ledger = ledger,
+                context = SuggestionContext(
+                    suggestionsEnabled = c.bool("suggestionsEnabled"),
+                    relevant = c.bool("triggered"),
+                    alreadySetUp = c.bool("alreadyConnected"),
+                    canWork = c.bool("canUseTools"),
+                    isNewestAnswer = c.bool("isNewest"),
+                    hasCompletedFirstAnswer = c.bool("hasCompletedFirstAnswer"),
+                    temporary = c.bool("temporary"),
+                    surface = SuggestionSurface.Chat,
+                    answering = c.bool("answering"),
+                    approvalWaiting = c.bool("approvalWaiting"),
+                    researchRunning = c.bool("researchRunning"),
+                    runGoing = c.bool("runGoing"),
+                    composerTextNotEmpty = c.bool("composerTextNotEmpty"),
+                    composerFocused = c.bool("composerFocused"),
+                    chatId = c.str("chatId")!!,
+                    messageId = c.str("currentMessageId")!!,
+                ),
+                nowMs = nowMs,
+                zone = utc,
             )
             if (exp.bool("shown")) {
                 assertNotNull("$id expected shown", offer)
                 exp.str("line")?.let { assertEquals("$id line", it, offer!!.line) }
                 exp.str("button")?.let { assertEquals("$id button", it, offer!!.button) }
+                exp.str("declineButton")?.let { assertEquals("$id declineButton", it, offer!!.declineButton) }
             } else {
                 assertNull("$id expected hidden", offer)
             }
         }
     }
 
-    @Test fun `search offer triggers only on wikipedia fallback`() {
+    @Test fun `search offer triggers only on wikipedia fallback and fault fact line stays when suppressed`() {
         val refusedStep = ToolStep("1", "web.search", "{}", "done", result = "${WebSearch.WIKIPEDIA_ONLY} Results...")
         val normalStep = ToolStep("1", "web.search", "{}", "done", result = "1. Train times")
         assertTrue(ConnOffers.searchTriggered(listOf(refusedStep)))
         assertFalse(ConnOffers.searchTriggered(listOf(normalStep)))
+        assertEquals(ConnOffers.copy(OfferKind.Search).line, ConnOffers.searchFactLine(listOf(refusedStep), offerShown = false))
+        assertNull(ConnOffers.searchFactLine(listOf(refusedStep), offerShown = true))
+        assertNull(ConnOffers.searchFactLine(listOf(normalStep), offerShown = false))
     }
 
     @Test fun `missing mail offer asks decision model and has no keyword fallback`() = runBlocking {
@@ -308,10 +331,12 @@ class ConnRulesTest {
             kotlinx.serialization.json.JsonArray(list.map { JsonPrimitive(it.name) })
         }
         val beforeSpec = kit.next().toString()
-        // Dismissing an offer changes only UI state in Settings, never tool specs.
+        // Declining an offer changes only UI state in Settings, never tool specs.
         val sBefore = Settings()
-        val sAfter = sBefore.copy(connOfferNotNow = mapOf(OfferKind.Mail.id to 1))
-        assertNotEquals(sBefore.connOfferNotNow, sAfter.connOfferNotNow)
+        val sAfter = sBefore.copy(
+            suggestionLedger = sBefore.suggestionLedger.decline(OfferKind.Mail.id, 1797516000000L, "c1", "m2"),
+        )
+        assertNotEquals(sBefore.suggestionLedger, sAfter.suggestionLedger)
         assertEquals(beforeSpec, kit.next().toString())
     }
 }

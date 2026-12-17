@@ -163,7 +163,8 @@ enum Debug {
 
         for b in app.mail.all { app.mail.remove(b) }
         for c in app.connections.all { app.connections.remove(c) }
-        app.settings.connOfferNotNow = [:]
+        app.settings.suggestionsOn = true
+        app.settings.suggestionLedger = SuggestionLedger()
 
         if kind == "empty" || kind == "fresh" {
             app.mem.remove()

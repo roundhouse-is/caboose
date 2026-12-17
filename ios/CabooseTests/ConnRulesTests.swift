@@ -75,17 +75,26 @@ private struct VectorsDoc: Decodable {
             let shown: Bool
             let line: String?
             let button: String?
+            let declineButton: String?
         }
         let id: String
         let kind: String
+        let nowMs: Int64
+        let ledger: SuggestionLedger
+        let suggestionsEnabled: Bool
         let isNewest: Bool
+        let hasCompletedFirstAnswer: Bool
         let temporary: Bool
         let canUseTools: Bool
         let alreadyConnected: Bool
-        let offeredAtMessageId: String?
+        let answering: Bool
+        let approvalWaiting: Bool
+        let researchRunning: Bool
+        let runGoing: Bool
+        let composerTextNotEmpty: Bool
+        let composerFocused: Bool
+        let chatId: String
         let currentMessageId: String
-        let dismissedInChat: Bool
-        let notNowCount: Int
         let triggered: Bool
         let expect: Expect
     }
@@ -289,33 +298,50 @@ struct ConnRulesTests {
 
     @Test func chatOfferRulesMatchSharedVectors() throws {
         let doc = try loadVectors()
+        let utc = TimeZone(identifier: "UTC")!
         for c in doc.offerCases {
             let kind: OfferKind = c.kind == "mail" ? .mail : .search
             let offer = ConnOffers.eligible(
                 kind: kind,
-                isNewest: c.isNewest,
-                temporary: c.temporary,
-                canUseTools: c.canUseTools,
-                alreadyConnected: c.alreadyConnected,
-                offeredAtMessageId: c.offeredAtMessageId,
-                currentMessageId: c.currentMessageId,
-                dismissedInChat: c.dismissedInChat,
-                notNowCount: c.notNowCount,
-                triggered: c.triggered
+                ledger: c.ledger,
+                context: SuggestionContext(
+                    suggestionsEnabled: c.suggestionsEnabled,
+                    relevant: c.triggered,
+                    alreadySetUp: c.alreadyConnected,
+                    canWork: c.canUseTools,
+                    isNewestAnswer: c.isNewest,
+                    hasCompletedFirstAnswer: c.hasCompletedFirstAnswer,
+                    temporary: c.temporary,
+                    surface: .chat,
+                    answering: c.answering,
+                    approvalWaiting: c.approvalWaiting,
+                    researchRunning: c.researchRunning,
+                    runGoing: c.runGoing,
+                    composerTextNotEmpty: c.composerTextNotEmpty,
+                    composerFocused: c.composerFocused,
+                    chatId: c.chatId,
+                    messageId: c.currentMessageId
+                ),
+                nowMs: c.nowMs,
+                timeZone: utc
             )
             #expect((offer != nil) == c.expect.shown, "[\(c.id)] shown")
             if let line = c.expect.line { #expect(offer?.line == line, "[\(c.id)] line") }
             if let btn = c.expect.button { #expect(offer?.button == btn, "[\(c.id)] button") }
+            if let dec = c.expect.declineButton { #expect(offer?.declineButton == dec, "[\(c.id)] declineButton") }
         }
     }
 
-    @Test func searchOfferTriggersOnlyOnWikipediaFallback() {
+    @Test func searchOfferTriggersOnlyOnWikipediaFallbackAndFactLineStays() {
         let wiki = [Step(id: "1", tool: "web_search", arguments: "{}", state: .done, result: "\(Web.refusedNote), so only Wikipedia was searched.")]
         let ok = [Step(id: "2", tool: "web_search", arguments: "{}", state: .done, result: "1. Example — Normal web result")]
         let running = [Step(id: "3", tool: "web_search", arguments: "{}", state: .running, result: Web.refusedNote)]
         #expect(ConnOffers.searchTriggered(wiki))
         #expect(!ConnOffers.searchTriggered(ok))
         #expect(!ConnOffers.searchTriggered(running))
+        #expect(ConnOffers.searchFactLine(wiki, offerShown: false) == ConnOffers.copy(.search).line)
+        #expect(ConnOffers.searchFactLine(wiki, offerShown: true) == nil)
+        #expect(ConnOffers.searchFactLine(ok, offerShown: false) == nil)
     }
 
     @Test func missingMailQuestionAndNoKeywordFallback() {

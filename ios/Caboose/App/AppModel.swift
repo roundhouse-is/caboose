@@ -43,8 +43,6 @@ nonisolated struct Settings: Codable, Equatable {
     var mem = MemSettings()
     /// Minutes taken by the last 5 completed research runs per depth/server/model key.
     var researchMinutes: [String: [Int]] = [:]
-    /// Per-kind "Not now" dismissals for chat missing-connection offers.
-    var connOfferNotNow: [String: Int] = [:]
     /// Whether quiet suggestion cards under answers are enabled. On by default.
     var suggestionsOn = true
     /// Single ledger of every suggestion kind offered on this iPhone.
@@ -73,7 +71,6 @@ nonisolated struct Settings: Codable, Equatable {
         phoneHears = read(.phoneHears, usual.phoneHears); phoneHearsTold = read(.phoneHearsTold, usual.phoneHearsTold)
         speed = read(.speed, usual.speed); spares = read(.spares, usual.spares); bankTold = read(.bankTold, usual.bankTold); mem = read(.mem, usual.mem)
         researchMinutes = read(.researchMinutes, usual.researchMinutes)
-        connOfferNotNow = read(.connOfferNotNow, usual.connOfferNotNow)
         suggestionsOn = read(.suggestionsOn, usual.suggestionsOn)
         suggestionLedger = read(.suggestionLedger, usual.suggestionLedger)
         if servers.isEmpty { try adopt(decoder) }

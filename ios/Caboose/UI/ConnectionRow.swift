@@ -160,24 +160,22 @@ struct ConnectionRowView: View {
     }
 }
 
-/// Calm inline offer card rendered under the newest assistant answer when a search or mail connection is missing.
+/// Quiet suggestion card rendered under the newest assistant answer when a missing ability would have helped.
 struct ConnOfferCard: View {
     let offer: ChatOffer
     let onAccept: () -> Void
-    let onNotNow: () -> Void
+    let onDecline: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(offer.line)
                 .voice(.small, Ink.soft)
                 .fixedSize(horizontal: false, vertical: true)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    buttons
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    buttons
-                }
+            Pair {
+                Button(offer.declineButton) { onDecline() }
+                    .buttonStyle(OutlineButton())
+                Button(offer.button) { onAccept() }
+                    .buttonStyle(MainButton())
             }
         }
         .padding(12)
@@ -185,17 +183,7 @@ struct ConnOfferCard: View {
         .background(Ink.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Ink.edge, lineWidth: 1))
         .padding(.top, 4)
-    }
-
-    @ViewBuilder
-    private var buttons: some View {
-        Button(offer.button) { onAccept() }
-            .buttonStyle(OutlineButton())
-        Button { onNotNow() } label: {
-            Text("Not now")
-                .voice(.smallStrong, Ink.soft)
-                .padding(.vertical, 6)
-        }
-        .buttonStyle(.plain)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Suggestion. \(offer.line)")
     }
 }

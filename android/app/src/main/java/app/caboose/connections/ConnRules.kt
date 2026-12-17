@@ -7,6 +7,10 @@ import app.caboose.mail.Fault
 import app.caboose.mail.MailState
 import app.caboose.mem.MemStatus
 import app.caboose.net.McpState
+import app.caboose.suggestions.SuggestionContext
+import app.caboose.suggestions.SuggestionKind
+import app.caboose.suggestions.SuggestionLedger
+import app.caboose.suggestions.SuggestionRules
 import app.caboose.ui.Link
 import java.time.Instant
 import java.time.ZoneId
@@ -465,18 +469,23 @@ object ConnRules {
 enum class OfferKind(val id: String) {
     Search("search"),
     Mail("mail"),
+    ;
+
+    fun toSuggestionKind(): SuggestionKind = when (this) {
+        Search -> SuggestionKind.Search
+        Mail -> SuggestionKind.Mail
+    }
 }
 
 data class ChatOffer(
     val kind: OfferKind,
     val line: String,
     val button: String,
+    val declineButton: String = "No thanks",
 )
 
-/** Pure rules for offering a missing connection once per kind per chat. */
+/** Pure rules for missing-connection chat offers backed by [SuggestionRules]. */
 object ConnOffers {
-    const val MAX_NOT_NOW = 3
-
     fun copy(kind: OfferKind): ChatOffer = when (kind) {
         OfferKind.Search -> ChatOffer(
             kind = OfferKind.Search,
@@ -492,22 +501,19 @@ object ConnOffers {
 
     fun eligible(
         kind: OfferKind,
-        isNewest: Boolean,
-        temporary: Boolean,
-        canUseTools: Boolean,
-        alreadyConnected: Boolean,
-        offeredAtMessageId: String?,
-        currentMessageId: String,
-        dismissedInChat: Boolean,
-        notNowCount: Int,
-        triggered: Boolean,
+        ledger: SuggestionLedger,
+        context: SuggestionContext,
+        nowMs: Long = System.currentTimeMillis(),
+        zone: ZoneId = ZoneId.systemDefault(),
     ): ChatOffer? {
-        if (!isNewest || temporary || !canUseTools || alreadyConnected || dismissedInChat) return null
-        if (notNowCount >= MAX_NOT_NOW || !triggered) return null
-        if (offeredAtMessageId != null && offeredAtMessageId != currentMessageId) return null
-        return copy(kind)
+        val decision = SuggestionRules.evaluate(ledger, kind.toSuggestionKind(), context, nowMs, zone)
+        return if (decision.shown) copy(kind) else null
     }
 
     fun searchTriggered(steps: List<ToolStep>): Boolean =
         steps.any { it.status == "done" && (it.name == "web.search" || it.name == "web_search") && WebSearch.WIKIPEDIA_ONLY in it.result }
+
+    /** Plain fault line shown when the free search was turned away and no suggestion card is shown. */
+    fun searchFactLine(steps: List<ToolStep>, offerShown: Boolean): String? =
+        if (!offerShown && searchTriggered(steps)) copy(OfferKind.Search).line else null
 }

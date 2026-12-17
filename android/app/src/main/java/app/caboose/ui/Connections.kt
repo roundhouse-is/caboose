@@ -219,9 +219,9 @@ fun ConnectionPointerCard(
     }
 }
 
-/** One-line offer under the newest assistant answer when a missing connection could have helped. */
+/** One quiet suggestion card under the newest assistant answer when a missing ability would have helped. */
 @Composable
-fun ConnOfferCard(offer: ChatOffer, onAccept: () -> Unit, onNotNow: () -> Unit) {
+fun ConnOfferCard(offer: ChatOffer, onAccept: () -> Unit, onDecline: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -229,13 +229,13 @@ fun ConnOfferCard(offer: ChatOffer, onAccept: () -> Unit, onNotNow: () -> Unit) 
             .background(C.surface)
             .border(2.dp, C.line, CardShape)
             .padding(14.dp)
-            .semantics { contentDescription = "Offer. ${offer.line}" },
+            .semantics { contentDescription = "Suggestion. ${offer.line} Actions: ${offer.declineButton}, ${offer.button}." },
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(offer.line, style = T.small, color = C.text2)
         ButtonPair(even = false) {
+            OutlineButton(offer.declineButton, Modifier.heightIn(min = 52.dp), onClick = onDecline)
             PrimaryButton(offer.button, onClick = onAccept)
-            OutlineButton("Not now", onClick = onNotNow)
         }
     }
 }

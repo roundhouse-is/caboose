@@ -283,32 +283,25 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
     /** Assistant message ids where the decision model judged that missing mail was needed. */
     val offerMailMessages = MutableStateFlow<Set<Long>>(emptySet())
-    /** Per conversation, the message id on which each offer kind was first shown, so it is offered once per kind per chat. */
-    private val offeredInChat = MutableStateFlow<Map<String, Map<app.caboose.connections.OfferKind, Long>>>(emptyMap())
-    /** Per conversation, offer kinds dismissed in that chat via "Not now". */
-    val dismissedInChat = MutableStateFlow<Map<String, Set<app.caboose.connections.OfferKind>>>(emptyMap())
 
-    fun offeredMessageId(conv: String?, kind: app.caboose.connections.OfferKind): String? =
-        conv?.let { offeredInChat.value[it]?.get(kind)?.toString() }
-
-    fun isDismissedInChat(conv: String?, kind: app.caboose.connections.OfferKind): Boolean =
-        conv != null && kind in dismissedInChat.value[conv].orEmpty()
-
-    fun recordOfferShown(conv: String?, kind: app.caboose.connections.OfferKind, messageId: Long) {
-        if (conv.isNullOrBlank()) return
-        offeredInChat.update { cur ->
-            val byKind = cur[conv].orEmpty()
-            if (kind in byKind) cur else cur + (conv to (byKind + (kind to messageId)))
+    fun recordSuggestionShown(conv: String?, kind: app.caboose.connections.OfferKind, messageId: Long) {
+        val id = conv.orEmpty()
+        prefs.update { s ->
+            s.copy(suggestionLedger = s.suggestionLedger.recordShown(kind.id, System.currentTimeMillis(), id, messageId.toString()))
         }
     }
 
-    fun dismissOffer(conv: String?, kind: app.caboose.connections.OfferKind) {
-        if (!conv.isNullOrBlank()) {
-            dismissedInChat.update { cur -> cur + (conv to (cur[conv].orEmpty() + kind)) }
-        }
+    fun declineSuggestion(conv: String?, kind: app.caboose.connections.OfferKind, messageId: Long) {
+        val id = conv.orEmpty()
         prefs.update { s ->
-            val next = (s.connOfferNotNow[kind.id] ?: 0) + 1
-            s.copy(connOfferNotNow = s.connOfferNotNow + (kind.id to next))
+            s.copy(suggestionLedger = s.suggestionLedger.decline(kind.id, System.currentTimeMillis(), id, messageId.toString()))
+        }
+    }
+
+    fun acceptSuggestion(conv: String?, kind: app.caboose.connections.OfferKind, messageId: Long) {
+        val id = conv.orEmpty()
+        prefs.update { s ->
+            s.copy(suggestionLedger = s.suggestionLedger.accept(kind.id, System.currentTimeMillis(), id, messageId.toString()))
         }
     }
 

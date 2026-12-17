@@ -701,16 +701,39 @@ import SwiftData
     /// The questions that the decision model was asked about. One that is answered again has what it got then.
     @ObservationIgnored private var sensed: Set<UUID> = []
     private(set) var mailOfferEntries: Set<UUID> = []
-    private(set) var offeredInChat: [OfferKind: UUID] = [:]
-    private(set) var dismissedInChat: Set<OfferKind> = []
     @ObservationIgnored private var pendingMailOfferForAsked: UUID?
 
-    func recordOfferShown(_ kind: OfferKind, entryId: UUID) {
-        if offeredInChat[kind] == nil { offeredInChat[kind] = entryId }
+    func recordSuggestionShown(_ kind: OfferKind, entryId: UUID) {
+        let nowMs = Int64(Date.now.timeIntervalSince1970 * 1_000)
+        let chatId = chat?.id.uuidString ?? ""
+        app.settings.suggestionLedger = app.settings.suggestionLedger.recordShown(
+            kind: kind.rawValue,
+            offeredAt: nowMs,
+            chatId: chatId,
+            messageId: entryId.uuidString
+        )
     }
-    func dismissOffer(_ kind: OfferKind) {
-        dismissedInChat.insert(kind)
-        app.settings.connOfferNotNow[kind.rawValue, default: 0] += 1
+
+    func declineSuggestion(_ kind: OfferKind, entryId: UUID) {
+        let nowMs = Int64(Date.now.timeIntervalSince1970 * 1_000)
+        let chatId = chat?.id.uuidString ?? ""
+        app.settings.suggestionLedger = app.settings.suggestionLedger.decline(
+            kind: kind.rawValue,
+            nowMs: nowMs,
+            chatId: chatId,
+            messageId: entryId.uuidString
+        )
+    }
+
+    func acceptSuggestion(_ kind: OfferKind, entryId: UUID) {
+        let nowMs = Int64(Date.now.timeIntervalSince1970 * 1_000)
+        let chatId = chat?.id.uuidString ?? ""
+        app.settings.suggestionLedger = app.settings.suggestionLedger.accept(
+            kind: kind.rawValue,
+            nowMs: nowMs,
+            chatId: chatId,
+            messageId: entryId.uuidString
+        )
     }
 
     /// Gives the chat the tools that a question needs and the chat lacks, see `Sensor`.
@@ -720,8 +743,12 @@ import SwiftData
         guard !missing.isEmpty else { return }
         sensed.insert(asked.id)
         let checkMail = !temporary && app.mail.all.isEmpty && app.caps.tools
-            && offeredInChat[.mail] == nil && !dismissedInChat.contains(.mail)
-            && app.settings.connOfferNotNow[OfferKind.mail.rawValue, default: 0] < ConnOffers.maxNotNow
+            && SuggestionRules.mayConsider(
+                ledger: app.settings.suggestionLedger,
+                kind: .mail,
+                suggestionsEnabled: app.settings.suggestionsOn,
+                nowMs: Int64(Date.now.timeIntervalSince1970 * 1_000)
+            )
         let said = await app.decide(Sensor.questions(missing.map { ($0.name, $0.description) }, checkMissingMail: checkMail), Sensor.state(asked.text), seconds: Sensor.seconds)
         if !Task.isCancelled {
             // Those that the chat has from the start stay before what comes now, so that it cannot push them out.
@@ -822,8 +849,12 @@ import SwiftData
         let state = Need.state(text, photos: photos, attached: hadPhoto(), drawn: drawn, document: chat?.documents.isEmpty == false)
         let askedId = asked?.id
         let askMail = !picked && !temporary && app.mail.all.isEmpty && app.caps.tools
-            && offeredInChat[.mail] == nil && !dismissedInChat.contains(.mail)
-            && app.settings.connOfferNotNow[OfferKind.mail.rawValue, default: 0] < ConnOffers.maxNotNow
+            && SuggestionRules.mayConsider(
+                ledger: app.settings.suggestionLedger,
+                kind: .mail,
+                suggestionsEnabled: app.settings.suggestionsOn,
+                nowMs: Int64(Date.now.timeIntervalSince1970 * 1_000)
+            )
             && Sensor.worth(text) && askedId.map { !sensed.contains($0) } == true
         // The chat may be closed while the decision model is asked.
         let heard = picked ? nil : Task { [app, weak self] in

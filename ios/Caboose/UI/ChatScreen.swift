@@ -246,7 +246,7 @@ struct ChatScreen: View {
         ForEach(some.filter { chat.takes($0).first === $0 }) { e in
             VStack(alignment: .leading, spacing: 20) {
                 if e.id == chat.resumes { SummedUp() }
-                EntryView(entry: e, chat: chat, aloud: aloud, newest: chat.takes(e).last?.id == chat.entries.last { !$0.beside }?.id) { picture = $0 }
+                EntryView(entry: e, chat: chat, aloud: aloud, newest: chat.takes(e).last?.id == chat.entries.last { !$0.beside }?.id, composerFocused: typing) { picture = $0 }
             }
         }
     }

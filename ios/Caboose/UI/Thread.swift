@@ -221,6 +221,7 @@ private struct PlainReceipt: View {
 struct EntryView: View {
     let entry: Entry, chat: ChatModel, aloud: ReadAloud
     let newest: Bool
+    var composerFocused: Bool = false
     let show: (Entry) -> Void
     @State private var power: PowerSheet?
     @State private var another: Job?
@@ -421,41 +422,77 @@ struct EntryView: View {
 
     @ViewBuilder
     private var connOffers: some View {
+        let nowMs = Int64(Date.now.timeIntervalSince1970 * 1_000)
+        let chatId = chat.chat?.id.uuidString ?? ""
+        let researchRunning = chat.entries.contains { e in
+            guard e.kind == .research, let r = e.research else { return false }
+            return [.prep, .clarify, .plan, .queued, .working, .writing].contains(r.status)
+        }
         let searchOffer = ConnOffers.eligible(
             kind: .search,
-            isNewest: newest,
-            temporary: chat.temporary,
-            canUseTools: chat.app.caps.tools,
-            alreadyConnected: chat.app.settings.search != .builtIn,
-            offeredAtMessageId: chat.offeredInChat[.search]?.uuidString,
-            currentMessageId: entry.id.uuidString,
-            dismissedInChat: chat.dismissedInChat.contains(.search),
-            notNowCount: chat.app.settings.connOfferNotNow[OfferKind.search.rawValue] ?? 0,
-            triggered: ConnOffers.searchTriggered(entry.steps)
+            ledger: chat.app.settings.suggestionLedger,
+            context: SuggestionContext(
+                suggestionsEnabled: chat.app.settings.suggestionsOn,
+                relevant: ConnOffers.searchTriggered(entry.steps),
+                alreadySetUp: chat.app.settings.search != .builtIn,
+                canWork: chat.app.caps.tools,
+                isNewestAnswer: newest,
+                hasCompletedFirstAnswer: true,
+                temporary: chat.temporary,
+                surface: .chat,
+                answering: chat.busy || !chat.queue.isEmpty,
+                approvalWaiting: chat.approval != nil,
+                researchRunning: researchRunning,
+                runGoing: false,
+                composerTextNotEmpty: !chat.draft.isEmpty,
+                composerFocused: composerFocused,
+                chatId: chatId,
+                messageId: entry.id.uuidString,
+                alreadyHasCardOnAnswer: false
+            ),
+            nowMs: nowMs
         )
         let mailOffer = ConnOffers.eligible(
             kind: .mail,
-            isNewest: newest,
-            temporary: chat.temporary,
-            canUseTools: chat.app.caps.tools,
-            alreadyConnected: !chat.app.mail.all.isEmpty,
-            offeredAtMessageId: chat.offeredInChat[.mail]?.uuidString,
-            currentMessageId: entry.id.uuidString,
-            dismissedInChat: chat.dismissedInChat.contains(.mail),
-            notNowCount: chat.app.settings.connOfferNotNow[OfferKind.mail.rawValue] ?? 0,
-            triggered: chat.mailOfferEntries.contains(entry.id)
+            ledger: chat.app.settings.suggestionLedger,
+            context: SuggestionContext(
+                suggestionsEnabled: chat.app.settings.suggestionsOn,
+                relevant: chat.mailOfferEntries.contains(entry.id),
+                alreadySetUp: !chat.app.mail.all.isEmpty,
+                canWork: chat.app.caps.tools,
+                isNewestAnswer: newest,
+                hasCompletedFirstAnswer: true,
+                temporary: chat.temporary,
+                surface: .chat,
+                answering: chat.busy || !chat.queue.isEmpty,
+                approvalWaiting: chat.approval != nil,
+                researchRunning: researchRunning,
+                runGoing: false,
+                composerTextNotEmpty: !chat.draft.isEmpty,
+                composerFocused: composerFocused,
+                chatId: chatId,
+                messageId: entry.id.uuidString,
+                alreadyHasCardOnAnswer: searchOffer != nil
+            ),
+            nowMs: nowMs
         )
+        let activeOffer = searchOffer ?? mailOffer
         Color.clear
             .frame(height: 0)
-            .task(id: "\(entry.id.uuidString)-\(searchOffer != nil)-\(mailOffer != nil)") {
-                if searchOffer != nil { chat.recordOfferShown(.search, entryId: entry.id) }
-                if mailOffer != nil { chat.recordOfferShown(.mail, entryId: entry.id) }
+            .task(id: "\(entry.id.uuidString)-\(activeOffer?.kind.rawValue ?? "none")") {
+                if let activeOffer { chat.recordSuggestionShown(activeOffer.kind, entryId: entry.id) }
             }
-        if let searchOffer {
-            ConnOfferCard(offer: searchOffer, onAccept: { openSearch = true }, onNotNow: { chat.dismissOffer(.search) })
-        }
-        if let mailOffer {
-            ConnOfferCard(offer: mailOffer, onAccept: { openAddMail = true }, onNotNow: { chat.dismissOffer(.mail) })
+        if let activeOffer {
+            ConnOfferCard(
+                offer: activeOffer,
+                onAccept: {
+                    chat.acceptSuggestion(activeOffer.kind, entryId: entry.id)
+                    if activeOffer.kind == .search { openSearch = true } else { openAddMail = true }
+                },
+                onDecline: { chat.declineSuggestion(activeOffer.kind, entryId: entry.id) }
+            )
+        } else if let fact = ConnOffers.searchFactLine(entry.steps, offerShown: false) {
+            Text(fact).voice(.small, Ink.faint)
         }
     }
     /// Nobody can read aloud now: the server with the voice is away, and the iPhone has none.

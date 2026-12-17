@@ -20,6 +20,8 @@ import app.caboose.agent.SearchKind
 import app.caboose.agent.ToolNames
 import app.caboose.connections.ConnOffers
 import app.caboose.connections.OfferKind
+import app.caboose.suggestions.SuggestionContext
+import app.caboose.suggestions.SuggestionSurface
 import app.caboose.mail.MailHub
 import app.caboose.agent.Meter
 import app.caboose.agent.KeepRules
@@ -309,7 +311,7 @@ private fun PhotoChoices(model: String, vm: ChatVm, app: AppVm) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before it. */ first: Boolean, vm: ChatVm, app: AppVm, onPage: (String) -> Unit, speaking: Boolean, canSpeak: Boolean, canDraw: Boolean, skills: Boolean = false, onSkills: () -> Unit = {}, unsearched: Boolean = false, another: List<MsgAction> = emptyList(), onServer: (String) -> String = { "" }, next: String = "", goOn: (() -> Unit)? = null, retry: Boolean = true, onSource: (Long) -> Unit = {}, onModels: () -> Unit = {}, onConnections: (String) -> Unit = {}, onImage: (Viewing) -> Unit) {
+private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before it. */ first: Boolean, vm: ChatVm, app: AppVm, onPage: (String) -> Unit, speaking: Boolean, canSpeak: Boolean, canDraw: Boolean, skills: Boolean = false, onSkills: () -> Unit = {}, unsearched: Boolean = false, another: List<MsgAction> = emptyList(), onServer: (String) -> String = { "" }, next: String = "", goOn: (() -> Unit)? = null, retry: Boolean = true, onSource: (Long) -> Unit = {}, onModels: () -> Unit = {}, onConnections: (String) -> Unit = {}, suggestionAnswering: Boolean = false, suggestionApprovalWaiting: Boolean = false, suggestionResearchRunning: Boolean = false, suggestionComposerNotEmpty: Boolean = false, suggestionComposerFocused: Boolean = false, onImage: (Viewing) -> Unit) {
     val drawing by vm.drawing.collectAsStateWithLifecycle()
     val steps = remember(m.toolJson) { m.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty() }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -366,38 +368,75 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
                         val offerSettings by app.settings.collectAsStateWithLifecycle()
                         val offerMails by remember { MailHub.accounts(offerCtx) }.flow.collectAsStateWithLifecycle()
                         val offerMailIds by vm.offerMailMessages.collectAsStateWithLifecycle()
-                        val dismissedMap by vm.dismissedInChat.collectAsStateWithLifecycle()
-                        val dismissedSet = offerConvId?.let { dismissedMap[it] }.orEmpty()
+                        val nowMs = remember(m.id, offerSettings.suggestionLedger) { System.currentTimeMillis() }
+                        val searchContext = SuggestionContext(
+                            suggestionsEnabled = offerSettings.suggestionsOn,
+                            relevant = ConnOffers.searchTriggered(steps),
+                            alreadySetUp = offerSettings.searchKind != SearchKind.BuiltIn,
+                            canWork = offerCaps.tools,
+                            isNewestAnswer = true,
+                            hasCompletedFirstAnswer = true,
+                            temporary = offerTemporary,
+                            surface = SuggestionSurface.Chat,
+                            answering = suggestionAnswering,
+                            approvalWaiting = suggestionApprovalWaiting,
+                            researchRunning = suggestionResearchRunning,
+                            runGoing = false,
+                            composerTextNotEmpty = suggestionComposerNotEmpty,
+                            composerFocused = suggestionComposerFocused,
+                            chatId = offerConvId.orEmpty(),
+                            messageId = m.id.toString(),
+                            alreadyHasCardOnAnswer = false,
+                        )
                         val searchOffer = ConnOffers.eligible(
                             kind = OfferKind.Search,
-                            isNewest = true,
+                            ledger = offerSettings.suggestionLedger,
+                            context = searchContext,
+                            nowMs = nowMs,
+                        )
+                        val mailContext = SuggestionContext(
+                            suggestionsEnabled = offerSettings.suggestionsOn,
+                            relevant = m.id in offerMailIds,
+                            alreadySetUp = offerMails.isNotEmpty(),
+                            canWork = offerCaps.tools,
+                            isNewestAnswer = true,
+                            hasCompletedFirstAnswer = true,
                             temporary = offerTemporary,
-                            canUseTools = offerCaps.tools,
-                            alreadyConnected = offerSettings.searchKind != SearchKind.BuiltIn,
-                            offeredAtMessageId = vm.offeredMessageId(offerConvId, OfferKind.Search),
-                            currentMessageId = m.id.toString(),
-                            dismissedInChat = OfferKind.Search in dismissedSet,
-                            notNowCount = offerSettings.connOfferNotNow[OfferKind.Search.id] ?: 0,
-                            triggered = ConnOffers.searchTriggered(steps),
+                            surface = SuggestionSurface.Chat,
+                            answering = suggestionAnswering,
+                            approvalWaiting = suggestionApprovalWaiting,
+                            researchRunning = suggestionResearchRunning,
+                            runGoing = false,
+                            composerTextNotEmpty = suggestionComposerNotEmpty,
+                            composerFocused = suggestionComposerFocused,
+                            chatId = offerConvId.orEmpty(),
+                            messageId = m.id.toString(),
+                            alreadyHasCardOnAnswer = searchOffer != null,
                         )
                         val mailOffer = ConnOffers.eligible(
                             kind = OfferKind.Mail,
-                            isNewest = true,
-                            temporary = offerTemporary,
-                            canUseTools = offerCaps.tools,
-                            alreadyConnected = offerMails.isNotEmpty(),
-                            offeredAtMessageId = vm.offeredMessageId(offerConvId, OfferKind.Mail),
-                            currentMessageId = m.id.toString(),
-                            dismissedInChat = OfferKind.Mail in dismissedSet,
-                            notNowCount = offerSettings.connOfferNotNow[OfferKind.Mail.id] ?: 0,
-                            triggered = m.id in offerMailIds,
+                            ledger = offerSettings.suggestionLedger,
+                            context = mailContext,
+                            nowMs = nowMs,
                         )
-                        LaunchedEffect(m.id, searchOffer != null, mailOffer != null) {
-                            if (searchOffer != null) vm.recordOfferShown(offerConvId, OfferKind.Search, m.id)
-                            if (mailOffer != null) vm.recordOfferShown(offerConvId, OfferKind.Mail, m.id)
+                        val activeOffer = searchOffer ?: mailOffer
+                        LaunchedEffect(m.id, activeOffer?.kind) {
+                            activeOffer?.let { vm.recordSuggestionShown(offerConvId, it.kind, m.id) }
                         }
-                        searchOffer?.let { o -> ConnOfferCard(o, onAccept = { onConnections("search") }, onNotNow = { vm.dismissOffer(offerConvId, o.kind) }) }
-                        mailOffer?.let { o -> ConnOfferCard(o, onAccept = { onConnections("mail_add") }, onNotNow = { vm.dismissOffer(offerConvId, o.kind) }) }
+                        if (activeOffer != null) {
+                            ConnOfferCard(
+                                activeOffer,
+                                onAccept = {
+                                    vm.acceptSuggestion(offerConvId, activeOffer.kind, m.id)
+                                    onConnections(if (activeOffer.kind == OfferKind.Search) "search" else "mail_add")
+                                },
+                                onDecline = { vm.declineSuggestion(offerConvId, activeOffer.kind, m.id) },
+                            )
+                        } else {
+                            ConnOffers.searchFactLine(steps, offerShown = false)?.let { fact ->
+                                Text(fact, style = T.small, color = C.text3)
+                            }
+                        }
                     }
                 }
             }
@@ -806,11 +845,24 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                         }
                         m.kind == "audio" -> AudioRow(m, m.id in making, m.conversationId.takeIf { !temporary }, vm::sharing) { vm.remakeAudio(m) }
                         m.role == "user" -> UserRow(m, vm) { viewImage = it }
-                        else -> AssistantRow(m, last = m.id == lastAssistant && !busy, first = m.id in firsts, vm = vm, app = app, onPage = onPage, speaking = speaking == m.id, canSpeak = caps.tts, canDraw = caps.image, skills = skillsOn, onSkills = onSkills, unsearched = m.id in unsearched,
-                            another = if (second?.answer?.id == m.id && !busy) another else emptyList(), onServer = { id -> s.server(id)?.takeIf { it.id != usual.server }?.let { s.label(it) }.orEmpty() }, next = next,
-                            goOn = { vm.send(Fault.GO_ON, emptyList(), "Text"); Unit }.takeIf { Fault.canGoOn(messages, m) },
-                            retry = Fault.asked(m)?.let(AnswerTag::server).let { it == null || s.server(it) != null },
-                            onSource = { id -> val at = messages.indexOfFirst { it.id == id }; if (at >= 0) scope.launch { list.animateScrollToItem(at) } else vm.notice.tryEmit("That picture is no longer in this chat.") }, onModels = onModels, onConnections = onConnections) { viewImage = it }
+                        else -> {
+                            val researchBusy = messages.any { msg ->
+                                msg.kind == ResearchJob.KIND && ResearchJob.decode(msg.content)?.let { r ->
+                                    val eff = ResearchJob.effective(r, System.currentTimeMillis())
+                                    eff.active || eff.preparing
+                                } == true
+                            }
+                            AssistantRow(m, last = m.id == lastAssistant && !busy, first = m.id in firsts, vm = vm, app = app, onPage = onPage, speaking = speaking == m.id, canSpeak = caps.tts, canDraw = caps.image, skills = skillsOn, onSkills = onSkills, unsearched = m.id in unsearched,
+                                another = if (second?.answer?.id == m.id && !busy) another else emptyList(), onServer = { id -> s.server(id)?.takeIf { it.id != usual.server }?.let { s.label(it) }.orEmpty() }, next = next,
+                                goOn = { vm.send(Fault.GO_ON, emptyList(), "Text"); Unit }.takeIf { Fault.canGoOn(messages, m) },
+                                retry = Fault.asked(m)?.let(AnswerTag::server).let { it == null || s.server(it) != null },
+                                onSource = { id -> val at = messages.indexOfFirst { it.id == id }; if (at >= 0) scope.launch { list.animateScrollToItem(at) } else vm.notice.tryEmit("That picture is no longer in this chat.") }, onModels = onModels, onConnections = onConnections,
+                                suggestionAnswering = busy || waiting.isNotEmpty(),
+                                suggestionApprovalWaiting = live?.gate != null || spareAsk != null,
+                                suggestionResearchRunning = researchBusy,
+                                suggestionComposerNotEmpty = input.isNotEmpty(),
+                                suggestionComposerFocused = typing || focused) { viewImage = it }
+                        }
                     }
                     under.filterValues { it == m.id }.keys.forEach { id -> messages.firstOrNull { it.id == id }?.let { Box(Modifier.padding(start = gutter())) { DeletedLine(it.content) } } }
                     if (m.id == convRow?.summaryUpTo) CompactionMarker()

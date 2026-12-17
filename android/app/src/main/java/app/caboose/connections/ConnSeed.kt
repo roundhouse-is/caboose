@@ -26,6 +26,7 @@ import app.caboose.net.McpAuth
 import app.caboose.net.McpState
 import app.caboose.net.NeedsSignInException
 import app.caboose.net.RhModel
+import app.caboose.suggestions.SuggestionLedger
 import app.caboose.ui.ChatVm
 import app.caboose.ui.GatewayLink
 import app.caboose.ui.Link
@@ -56,7 +57,8 @@ object ConnSeed {
                         memSpaceName = "",
                         searchBy = "",
                         searchLogins = emptyMap(),
-                        connOfferNotNow = emptyMap(),
+                        suggestionsOn = true,
+                        suggestionLedger = SuggestionLedger(),
                     )
                 }
                 Catalog.put(
@@ -127,7 +129,8 @@ object ConnSeed {
                         servers = listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse", key = "k")),
                         onboarded = true,
                         searchBy = "",
-                        connOfferNotNow = emptyMap(),
+                        suggestionsOn = true,
+                        suggestionLedger = SuggestionLedger(),
                     )
                 }
                 Catalog.put(

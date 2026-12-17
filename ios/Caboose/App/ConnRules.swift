@@ -546,17 +546,30 @@ nonisolated enum ConnRules {
 nonisolated enum OfferKind: String, Equatable, Hashable, Sendable {
     case search = "search"
     case mail = "mail"
+
+    var suggestionKind: SuggestionKind {
+        switch self {
+        case .search: .search
+        case .mail: .mail
+        }
+    }
 }
 
 nonisolated struct ChatOffer: Equatable, Sendable {
     let kind: OfferKind
     let line: String
     let button: String
+    let declineButton: String
+
+    init(kind: OfferKind, line: String, button: String, declineButton: String = "No thanks") {
+        self.kind = kind
+        self.line = line
+        self.button = button
+        self.declineButton = declineButton
+    }
 }
 
 nonisolated enum ConnOffers {
-    static let maxNotNow = 3
-
     static func copy(_ kind: OfferKind) -> ChatOffer {
         switch kind {
         case .search:
@@ -576,20 +589,19 @@ nonisolated enum ConnOffers {
 
     static func eligible(
         kind: OfferKind,
-        isNewest: Bool,
-        temporary: Bool,
-        canUseTools: Bool,
-        alreadyConnected: Bool,
-        offeredAtMessageId: String?,
-        currentMessageId: String,
-        dismissedInChat: Bool,
-        notNowCount: Int,
-        triggered: Bool
+        ledger: SuggestionLedger,
+        context: SuggestionContext,
+        nowMs: Int64 = Int64(Date.now.timeIntervalSince1970 * 1_000),
+        timeZone: TimeZone = .current
     ) -> ChatOffer? {
-        guard isNewest, !temporary, canUseTools, !alreadyConnected, !dismissedInChat else { return nil }
-        guard notNowCount < maxNotNow, triggered else { return nil }
-        if let offeredAtMessageId, offeredAtMessageId != currentMessageId { return nil }
-        return copy(kind)
+        let decision = SuggestionRules.evaluate(
+            ledger: ledger,
+            kind: kind.suggestionKind,
+            context: context,
+            nowMs: nowMs,
+            timeZone: timeZone
+        )
+        return decision.shown ? copy(kind) : nil
     }
 
     static func searchTriggered(_ steps: [Step]) -> Bool {
@@ -598,5 +610,9 @@ nonisolated enum ConnOffers {
                 && ($0.tool == "web_search" || $0.tool == "web.search")
                 && $0.result.contains(Web.refusedNote)
         }
+    }
+
+    static func searchFactLine(_ steps: [Step], offerShown: Bool) -> String? {
+        !offerShown && searchTriggered(steps) ? copy(.search).line : nil
     }
 }
