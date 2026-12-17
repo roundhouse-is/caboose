@@ -488,7 +488,11 @@ final class FolderUITests: ScreenTest {
         mail.add(second.raw)
         for _ in 0..<6 where !button("Look for new mails now").isHittable { app.swipeDown(velocity: .fast) }
         tap("Look for new mails now")
-        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'Since you last looked'")).firstMatch.waitForExistence(timeout: patience), "the new mail is news")
+        let news = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'Since you last looked'")).firstMatch
+        if !news.waitForExistence(timeout: 8) {
+            for _ in 0..<4 where !news.exists { app.swipeUp(velocity: .slow); _ = news.waitForExistence(timeout: 3) }
+        }
+        XCTAssert(news.waitForExistence(timeout: patience), "the new mail is news")
         // The new rows end below the turn.
         top(); find("Done: ").tap()
         seen("You did your part. Wait for Tern Repairs")
