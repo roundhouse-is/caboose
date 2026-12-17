@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Replies and call-backs on both phones
-description: How Caboose offers a drafted reply or a call-back, always asking first, on Android and iPhone. What each platform and Google Play allow, with sources, where a suggestion shows (its notification and the Your turn list), turning it on per app and per person, auto-send as a choice for one person, what iPhone gets instead, privacy, edge cases and open questions.
+description: How Caboose offers a drafted reply or a call-back, always asking first, on Android and iPhone; drafts for each message are superseded by on-demand drafts after the owner's feedback of 17 December 2026. What each platform and Google Play allow, with sources, where a suggestion shows (its notification and the Your turn list), turning it on per app and per person, auto-send as a choice for one person, what iPhone gets instead, privacy, edge cases and open questions.
 status: draft
 tags: [design, messages, calls, iphone, privacy, consent]
 ---
@@ -9,6 +9,23 @@ tags: [design, messages, calls, iphone, privacy, consent]
 # Replies and call-backs on both phones
 
 Mock: `design/mocks/proactive-messages.html`, light and dark, at the normal and the largest text size. It builds on [Proactive help with messages and calls](messages.md) and [Calls](calls.md), whose rules, limits, privacy check and undo window stay as they are. This page adds what those two leave out: a suggestion that outlives its notification, a choice per app beside the choice per person, and the iPhone. Backlog item 6 asks for it.
+
+## Revised by the owner's feedback, 17 December 2026
+
+After using WhatsApp help the owner reported doubled notifications, drafts that are usually useless, and no groups, and asked for drafts and group summaries on demand. That feedback supersedes the always-draft part of this page; [WhatsApp help, reviewed](whatsapp-review.md) holds the new design. What changes here:
+
+| Part of this page | Now |
+|---|---|
+| A draft for each message from an added person, as a notification | Gone. Caboose posts nothing for an incoming message and makes a draft only when asked, from the chat's kept messages and the person's own words |
+| "Needs you" for a message Caboose will not draft | Gone for messages: the other app already showed it |
+| Draft rows in Your turn | Only a draft the person asked for and did not send, until sent, dismissed or a day old |
+| Per person **Draft replies** switch | Gone. Adding a person or a group means Caboose keeps their chat for summaries and drafts on demand |
+| Groups get summaries only | Groups get summaries for a range and drafts on demand |
+| Kept on the phone, open question 1 | The messages the other app showed, for the added chats, 7 days, sealed, not backed up |
+| iPhone Shortcuts automation that drafts every text | Not offered. The share sheet, on demand, stays |
+| Auto-send for one person, call-backs, per-app switches | Unchanged |
+
+The sections below are kept as they were accepted, for the parts that still hold; where they disagree with the table above, the table wins.
 
 ## Verdict
 
@@ -208,7 +225,7 @@ The automation shows its own notice each time it runs, which iOS requires [12]. 
 
 ## Open questions for the owner
 
-1. **May the incoming message and the draft stay on the phone for up to 24 hours so a row can wait?** Recommended yes: app storage only, not in backups or logs. Without it a row could only say "Reply to Sam" and draft again on a tap, a second call to the server.
+1. **May the incoming message and the draft stay on the phone for up to 24 hours so a row can wait?** Superseded: see [WhatsApp help, reviewed](whatsapp-review.md#open-questions-for-the-owner), question 1. Recommended yes: app storage only, not in backups or logs. Without it a row could only say "Reply to Sam" and draft again on a tap, a second call to the server.
 2. **Should a waiting reply count on the tab?** Recommended yes, as **Today**. Only people the person added can raise it.
 3. **Auto-send on iPhone through Shortcuts?** Recommended no. Caboose cannot hold an undo window, a cap or a pause there, and a send by Shortcuts is out of its hands.
 4. **Which apps beyond WhatsApp and SMS?** Recommended Signal and Telegram for drafts only, after a check on a phone that their notifications carry a reply action. Auto-send stays WhatsApp.

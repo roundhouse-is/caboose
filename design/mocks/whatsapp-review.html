@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: WhatsApp help, today and the proposal (mock)</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#5d5d55;color:#f6f3ea;font:16px/1.45 var(--font-body)}
+h1,h2,h3,p{margin:0}
+.wrap{padding:24px 24px 48px}
+.intro{max-width:100ch;margin:8px 0;color:#ece8db}
+.opt{margin:28px 0 12px;font:900 28px/1 var(--font-display);font-stretch:68%;text-transform:uppercase;color:#fffbf2}
+.opt small{display:block;font:400 15px/1.4 var(--font-body);text-transform:none;color:#ece8db;margin-top:6px;max-width:100ch}
+.sheet{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.cap{font:800 12px/1.2 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:#fffbf2;margin:0 0 6px;max-width:360px}
+
+/* A phone. Everything inside is in em, so .big doubles it as Android's largest font scale does. */
+.phone{width:360px;height:760px;border-radius:28px;overflow:hidden;background:var(--bg);color:var(--text);border:6px solid #0c0c0a;display:flex;flex-direction:column;font-size:16px;line-height:1.4;position:relative}
+.phone.ios{width:390px;height:800px;border-radius:40px}
+.big .phone{font-size:32px}
+.status{height:24px;flex:none;font:600 12px/24px var(--font-body);padding:0 16px;color:var(--text-2);display:flex;justify-content:space-between}
+.ios .status{height:40px;line-height:40px;padding:0 28px}
+.bar{flex:none;display:flex;align-items:center;padding:8px 16px;border-bottom:2px solid var(--line);gap:8px;min-height:56px}
+.ios .bar{border-bottom:0}
+.title{font:900 28px/1 var(--font-display);font-stretch:68%;text-transform:uppercase;letter-spacing:-.005em;flex:1;overflow-wrap:anywhere}
+.big .title{font-size:36px}
+.ico{width:48px;height:48px;display:grid;place-items:center;color:var(--text);flex:none;font-size:22px}
+.big .ico{font-size:28px}
+.scroll{flex:1;overflow:hidden;padding:0 16px}
+.st{font:800 .75em/1.2 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-3);margin:1.1em 0 .4em;display:flex;align-items:center;gap:.5em}
+.st.red{color:var(--accent-text)}
+.h{font:800 .9em/1.2 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text);margin:1em 0 .2em}
+.lamp{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
+.lamp.red{background:var(--accent)}.lamp.amb{background:var(--lamp-amber)}.lamp.grn{background:var(--lamp-green)}.lamp.off{border:2px solid var(--edge)}
+.row{display:flex;gap:.6em;align-items:center;padding:.55em 0;border-bottom:2px solid var(--line);min-height:48px}
+.row .txt{flex:1;min-width:0}
+.what{font-weight:700;overflow-wrap:anywhere}
+.meta{font-size:.875em;color:var(--text-2);overflow-wrap:anywhere}
+.meta b{font-weight:700;color:var(--accent-text)}
+.draft{font-size:.875em;background:var(--surface-2);border-radius:10px;padding:.35em .6em;margin-top:.3em;overflow-wrap:anywhere}
+.draft i{font-style:normal;font-weight:700;color:var(--text-2)}
+.btn{min-height:44px;min-width:48px;padding:.35em .9em;border:2px solid var(--edge);border-radius:999px;font:700 .9375em/1.2 var(--font-body);color:var(--text);background:none;display:inline-flex;align-items:center;justify-content:center;flex:none;white-space:nowrap}
+.btn.main{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+.more{width:40px;height:48px;display:grid;place-items:center;color:var(--text-2);flex:none;font-weight:900}
+.big .row,.row.stack{display:grid;grid-template-columns:auto 1fr auto;column-gap:.4em;row-gap:.3em}
+.big .row .lamp,.row.stack .lamp{align-self:start;margin-top:.55em}
+.big .row .txt,.row.stack .txt{grid-column:2/4}
+.big .row .btn,.row.stack .btn{grid-column:2;grid-row:2;justify-self:start;max-width:100%;white-space:normal;text-align:center}
+.big .row .more,.row.stack .more{grid-column:3;grid-row:2}
+.big .row.sw-row{display:flex}
+.tabs{flex:none;display:flex;border-top:2px solid var(--text);background:var(--surface);height:72px;align-items:flex-end;padding-bottom:8px}
+.big .tabs{height:84px}
+.tab{flex:1;display:grid;justify-items:center;gap:2px;font:700 12px/1 var(--font-body);color:var(--text-2);position:relative}
+.big .tab{font-size:14px}
+.tab .i{width:56px;height:28px;border-radius:14px;display:grid;place-items:center;font-size:16px}
+.tab.on{color:var(--text)}.tab.on .i{background:var(--surface-2)}
+.tab .badge{position:absolute;top:-4px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--accent-fill);color:var(--on-accent);font:800 11px/18px var(--font-body);text-align:center}
+.big .tab .badge{height:24px;min-width:24px;font-size:15px;line-height:24px;border-radius:12px}
+.arch{width:64px;height:58px;border-radius:999px 999px 6px 6px;background:var(--accent);margin-top:-30px}
+.sw{width:44px;height:26px;border-radius:13px;border:2px solid var(--text-3);position:relative;flex:none}
+.big .sw{width:66px;height:38px;border-radius:19px}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--text-3)}
+.big .sw::after{width:28px;height:28px}
+.sw.on{border-color:var(--lamp-green);background:var(--lamp-green)}
+.sw.on::after{left:21px;background:var(--surface)}
+.big .sw.on::after{left:31px}
+.chip{display:inline-flex;align-items:center;gap:.35em;border:2px solid var(--edge);border-radius:999px;padding:.1em .6em;font-size:.8125em;font-weight:700;margin:.2em .3em 0 0}
+.card{border:2px solid var(--line);border-radius:14px;background:var(--surface);padding:.6em .8em;margin:.6em 0}
+.card.amber{border-color:var(--lamp-amber);background:var(--amber-bg)}
+.card.red{border-color:var(--accent);background:var(--red-bg)}
+.step{display:flex;gap:.6em;align-items:flex-start;padding:.4em 0}
+.step .n{width:1.6em;height:1.6em;border-radius:50%;background:var(--surface-2);display:grid;place-items:center;font-weight:800;flex:none;font-size:.875em}
+.wide{display:flex;justify-content:center;width:100%;margin:.6em 0}
+/* A notification shade */
+.shade{background:linear-gradient(160deg,#4a5a52,#2c3530);padding:16px 12px;display:grid;gap:12px;align-content:start;flex:1}
+[data-theme="light"] .shade{background:linear-gradient(160deg,#c9d3cc,#aab7ae)}
+.note{border-radius:18px;padding:12px 14px;display:grid;gap:4px;background:var(--surface);color:var(--text)}
+.note .app{font:600 .75em/1.2 var(--font-body);color:var(--text-2)}
+.note .acts{display:flex;flex-wrap:wrap;gap:.3em 1.1em;font-weight:700;color:var(--accent-text);margin-top:4px}
+.note .acts span{min-height:44px;display:inline-flex;align-items:center}
+.mini{font-size:.8125em;color:var(--text-2)}
+.composer{flex:none;margin:8px 12px 28px;border:2px solid var(--edge);border-radius:28px;min-height:52px;display:flex;align-items:center;padding:4px 14px;color:var(--text-3)}
+.sheetup{position:absolute;left:0;right:0;bottom:0;background:var(--surface);border-top:2px solid var(--line);border-radius:22px 22px 0 0;padding:.8em 1em 1.6em;display:grid;gap:.5em}
+.field{border:2px solid var(--edge);border-radius:12px;padding:.5em .7em;min-height:3.5em;overflow-wrap:anywhere}
+.chips{display:flex;flex-wrap:wrap;gap:.35em;margin:.4em 0}
+.chips .chip{margin:0;min-height:44px;padding:.2em .8em}
+.chip.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+.msg{font-size:.875em;padding:.3em 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.msg i{font-style:normal;font-weight:700;color:var(--text-2)}
+.msg.me{text-align:right}
+.pts{margin:.3em 0 0;padding-left:1.1em;font-size:.9375em}
+.pts li{margin:.2em 0}
+.bubble{background:var(--surface-2);border-radius:14px;padding:.5em .7em;margin:.5em 0 .5em 2.2em;overflow-wrap:anywhere}
+.answer{padding:.3em 0;overflow-wrap:anywhere}
+.tag{display:inline-block;font:800 .6875em/1.4 var(--font-body);letter-spacing:.1em;text-transform:uppercase;border-radius:6px;padding:0 .4em;background:var(--surface-2);color:var(--text-2)}
+.x{position:absolute;top:6px;right:6px;font:900 13px/1 var(--font-body);background:var(--accent-fill);color:var(--on-accent);border-radius:8px;padding:5px 8px}
+.ok{position:absolute;top:6px;right:6px;font:900 13px/1 var(--font-body);background:var(--lamp-green);color:#0c0c0a;border-radius:8px;padding:5px 8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1 class="title" style="font-size:44px;color:#fffbf2">WhatsApp help: today and the proposal</h1>
+<p class="intro">Mocks for <code>docs/design/whatsapp-review.md</code>. Today is Thursday 17 December 2026. Every name and message is invented. Static, no network. Each row puts today, as built, beside the proposal. Add <code>?theme=dark</code> and <code>&amp;text=large</code> to the address for the other looks; <span id="look"></span>.</p>
+
+<h2 class="opt">1. A message comes in<small>Today every message from an added person brings a second notification from Caboose: a draft from that one line, or "Sam wrote" when no reply is needed. Proposed: Caboose posts nothing. WhatsApp's own notification is the only one, and Caboose quietly keeps what it showed.</small></h2>
+<div class="sheet" id="s1"></div>
+
+<h2 class="opt">2. Groups and where to ask<small>Today a group can be added, but it gets nothing: "Groups get no drafts". Proposed: the WhatsApp page lists the chats Caboose keeps, groups included, each with what it has seen since you last opened it, and two buttons.</small></h2>
+<div class="sheet" id="s2"></div>
+
+<h2 class="opt">3. A summary when you ask<small>A range to tap, built only from what the phone saw, and a line that says what is missing. When nothing was seen, it says why and offers WhatsApp.</small></h2>
+<div class="sheet" id="s3"></div>
+
+<h2 class="opt">4. A draft when you ask<small>The draft reads the last messages of the chat, both sides as far as the phone saw them, and the words you give it. Send uses WhatsApp's own reply while its notification is up; after that, Copy and open WhatsApp. The same from a chat with Caboose.</small></h2>
+<div class="sheet" id="s4"></div>
+</div>
+
+<script>
+const p=new URLSearchParams(location.search);
+const theme=p.get('theme')==='dark'?'dark':'light', big=p.get('text')==='large';
+if(big)document.body.classList.add('big');
+document.getElementById('look').textContent='this is '+theme+(big?', largest text':', normal text');
+
+function phone(inner,mark){return `<div class="phone" data-theme="${theme}">${mark||''}<div class="status"><span>18:04</span><span>5G</span></div>${inner}</div>`}
+const TODAY='<span class="x">TODAY</span>', NEW='<span class="ok">PROPOSED</span>';
+function frame(id,cap,html){document.getElementById(id).insertAdjacentHTML('beforeend',`<figure style="margin:0"><figcaption class="cap">${cap}</figcaption>${html}</figure>`)}
+const bar=(t,back=1)=>`<div class="bar">${back?`<span class="ico" aria-label="Back">‹</span>`:''}<h2 class="title">${t}</h2></div>`;
+const R=(lamp,what,meta,btn,extra='',more=false)=>`<div class="row ${extra?'stack':''}">${lamp?`<span class="lamp ${lamp}" aria-hidden="true"></span>`:''}<div class="txt"><div class="what">${what}</div><div class="meta">${meta}</div>${extra}</div>${btn?`<span class="btn ${btn[0]==='*'?'main':''}">${btn.replace('*','')}</span>`:''}${more?'<span class="more" aria-label="More">⋮</span>':''}</div>`;
+const wa=(who,lines,t='18:02')=>`<div class="note"><div class="app">WhatsApp · ${t}</div><div class="what">${who}</div><div class="mini">${lines}</div><div class="acts"><span>Reply</span><span>Mark as read</span></div></div>`;
+
+/* 1. A message comes in */
+frame('s1','Today · two notifications per message',phone(`<div class="shade">
+ ${wa('Sam','Ok, see you then?')}
+ <div class="note"><div class="app">Caboose · Reply drafts · 18:02</div><div class="what">Reply to Sam</div><div class="mini">Sam: Ok, see you then?<br>Draft: Sure, see you then!</div><div class="acts"><span>Send</span><span>Edit</span><span>Dismiss</span></div></div>
+ ${big?'':`${wa('Ana','Thanks!','17:40')}<div class="note"><div class="app">Caboose · Summaries · 17:40</div><div class="what">Ana wrote</div><div class="mini">They wrote in WhatsApp.</div><div class="acts"><span>Dismiss</span></div></div>`}
+</div>`,TODAY));
+frame('s1','Proposed · WhatsApp\'s notification only',phone(`<div class="shade">
+ ${wa('Sam','Ok, see you then?')}
+ ${wa('Family','Mum: Who brings the cake on Sunday?<br>Leo: Not me, I bring chairs',`17:55`)}
+ ${big?'':wa('Ana','Thanks!','17:40')}
+ <div class="note"><div class="app">How Caboose is reached</div><div class="mini">${big?'The WhatsApp page, or ask in a chat.':'Nothing from Caboose here. Open its WhatsApp page, or ask in any chat: “What did Family say about Sunday?”'}</div></div>
+</div>`,NEW));
+
+/* 2. Groups and where to ask */
+frame('s2','Today · a group added, nothing happens',phone(bar('Family')+`<div class="scroll">
+ <p class="meta" style="margin:.8em 0">WhatsApp group</p>
+ <div class="card"><div class="meta">Groups get no drafts and nothing is ever sent to them. Caboose only tells you when a message there looks private.</div></div>
+ ${big?'':`<h3 class="h">History</h3>${R('','Read','17:55 · WhatsApp','')}${R('','Read','17:51 · WhatsApp','')}${R('','Read','17:48 · WhatsApp','')}`}
+</div>`,TODAY));
+const chat=(lamp,name,meta)=>`<div class="row stack" style="grid-template-columns:auto 1fr">${lamp?`<span class="lamp ${lamp}" aria-hidden="true"></span>`:'<span></span>'}<div class="txt" style="grid-column:2"><div class="what">${name}</div><div class="meta">${meta}</div></div><div style="grid-column:2;display:flex;flex-wrap:wrap;gap:.4em"><span class="btn">Summarise</span><span class="btn">Draft a reply</span></div></div>`;
+frame('s2','Proposed · WhatsApp page, chats first',phone(bar('WhatsApp')+`<div class="scroll">
+ ${chat('amb','Family <span class="tag">Group</span>','23 new since you opened it at 09:12')}
+ ${chat('amb','Sam','2 new since 16:40')}
+ ${big?'':chat('off','Ana','Nothing new. Kept since Fri 11 Dec')+`<div class="wide"><span class="btn">Add a chat</span></div><p class="meta">Caboose keeps what WhatsApp shows in its notifications for these chats, on this phone, for 7 days. It posts nothing of its own.</p>`}
+</div>`,NEW));
+frame('s2','Proposed · adding a group',phone(bar('Add a chat')+`<div class="scroll">
+ <h3 class="h">In your notifications now</h3>
+ ${R('','Family','WhatsApp group, 6 min ago','Add')}
+ ${R('','School parents','WhatsApp group, 1 h ago','Add')}
+ ${big?'':R('','Sam','WhatsApp, 2 min ago','Add')+`<div class="card amber"><div class="meta">A chat you muted in WhatsApp shows no notification, so Caboose sees nothing there. Unmute it in WhatsApp if you want summaries.</div></div>`}
+</div>`,NEW));
+
+/* 3. Summary */
+const ranges=(on)=>`<div class="chips" role="radiogroup" aria-label="Range">${['Since I last opened it','Today','Last 2 days','Last 7 days'].map(r=>`<span class="chip ${r===on?'on':''}" role="radio" aria-checked="${r===on}">${r}</span>`).join('')}</div>`;
+frame('s3','Proposed · summary of a group',phone(bar('Family')+`<div class="scroll">
+ ${ranges('Since I last opened it')}
+ <h3 class="h">Since 09:12 · 23 messages</h3>
+ <ul class="pts"><li>Sunday lunch at Mum's at 13:00. Leo brings chairs; <b>nobody has the cake yet.</b></li>${big?'':`<li>Nora's train arrives 11:40, she asks for a lift.</li><li>Photos from Saturday (4 pictures, Caboose sees only that they came).</li>`}</ul>
+ <div class="card amber"><div class="meta">${big?'Not listening 02:10 to 06:30.':'Caboose was not listening from 02:10 to 06:30, and WhatsApp said 26 new where Caboose saw 23. Open WhatsApp for the rest.'}</div></div>
+ ${big?'':`<div class="wide" style="gap:.5em;flex-wrap:wrap"><span class="btn main">Draft a reply</span><span class="btn">Open WhatsApp</span></div>`}
+</div>`,NEW));
+frame('s3','Proposed · a longer range',phone(bar('Family')+`<div class="scroll">
+ ${ranges('Last 2 days')}
+ <h3 class="h">Tue 15 Dec 18:04 to now · 61 messages</h3>
+ <ul class="pts"><li>Sunday lunch is set for 13:00 at Mum's.</li>${big?'':`<li>Leo and Nora argued about the date, now settled.</li><li>You said on Tuesday you would bring dessert.</li>`}</ul>
+ ${big?'':`<div class="card"><div class="meta">Your own lines are here only where you answered from the notification. What you typed in WhatsApp itself never reaches Caboose.</div></div>`}
+</div>`,NEW));
+frame('s3','Proposed · nothing seen',phone(bar('School parents')+`<div class="scroll">
+ ${ranges('Today')}
+ <div class="card"><div class="what">No messages seen today</div><div class="meta" style="margin-top:.3em">Caboose sees only what WhatsApp shows as a notification. ${big?'':'If this chat is muted, or you read it on a computer first, nothing reaches the phone. '}The last message it saw came on Mon 14 Dec.</div></div>
+ <div class="wide"><span class="btn main">Open WhatsApp</span></div>
+</div>`,NEW));
+
+/* 4. Draft */
+frame('s4','Today · a draft from one line',phone(`<div class="shade">
+ <div class="note"><div class="app">Caboose · Reply drafts · 18:02</div><div class="what">Reply to Sam</div><div class="mini">Sam: Ok, see you then?<br>Draft: Sure, see you then!</div><div class="mini">WhatsApp. Not sent until you press Send.</div><div class="acts"><span>Send</span><span>Edit</span><span>Dismiss</span></div></div>
+ <div class="note"><div class="app">Why it misses</div><div class="mini">${big?'One line, no chat, no plan.':'The model got one line. It did not see that Sam asked about Friday, nor what you want to say.'}</div></div>
+</div>`,TODAY));
+frame('s4','Proposed · draft with the chat and your words',phone(bar('Reply to Sam')+`<div class="scroll">
+ ${big?`<div class="msg"><i>Sam:</i> Ok, see you then?</div>`:`<div class="msg"><i>Sam, 16:40:</i> Friday still on? 7 at the pub?</div><div class="msg me"><i>You, 16:52:</i> Yes but maybe later</div><div class="msg"><i>Sam, 18:02:</i> Ok, see you then?</div>`}
+ <h3 class="h">What should it say?</h3><div class="field" style="min-height:2.4em">${big?'8 not 7':'make it 8, not 7'}</div>
+ <h3 class="h">Draft</h3><div class="field">Let's say 8 instead of 7. See you Friday!</div>
+ <div class="wide" style="gap:.5em;flex-wrap:wrap"><span class="btn main">Send to Sam</span>${big?'':'<span class="btn">Copy</span>'}</div>
+</div>`,NEW));
+frame('s4','Proposed · from any chat with Caboose',phone(bar('Chat',0)+`<div class="scroll">
+ <div class="bubble">What did the school group say about Friday?</div>
+ <div class="answer">School parents, since Mon: the trip is moved to Friday 8:15; bring a packed lunch.${big?'':' Two parents still ask who drives.'}</div>
+ ${big?'':`<div class="meta">From 14 messages Caboose kept from WhatsApp.</div>`}
+ <div class="wide" style="gap:.5em;flex-wrap:wrap;justify-content:flex-start"><span class="btn">Draft a reply</span>${big?'':'<span class="btn">Open WhatsApp</span>'}</div>
+</div><div class="composer">Ask anything</div>`,NEW));
+</script>
+</body>
+</html>
