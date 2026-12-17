@@ -179,6 +179,7 @@ private struct ChooseView: View {
                 Button(FirstRunChoices.address) { go(.address) }.buttonStyle(WordButton(color: Ink.soft)).frame(maxWidth: .infinity)
             }
         }
+        .onDisappear { others = false }
     }
     private func roundhouse(_ title: String) -> some View { ChoiceCard(title: title, line: "On your own computers.", tag: "Recommended") { go(.roundhouse) } }
     private func home(_ title: String) -> some View { ChoiceCard(title: title, line: "With Lemonade, Ollama or LM Studio.") { go(.home) } }
