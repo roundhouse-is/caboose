@@ -8,7 +8,7 @@ tags: [research, agents, tools, budgets]
 
 # Research and sub-agents
 
-Three tools let the model read the web and split a job without growing the chat's context. Code: `agent/Web.kt` and `agent/WebPages.kt` (fetch), `agent/Sub.kt` and `agent/Parts.kt` (parts), `agent/Research.kt` (research), budgets in `agent/Budget.kt`.
+Three tools let the model read the web and split a job without growing the chat's context. Code: `agent/Web.kt` and `agent/WebPages.kt` (fetch), `agent/Sub.kt` and `agent/Parts.kt` (parts), `agent/Research.kt`, `agent/ResearchGround.kt`, `agent/ResearchPrep.kt` and `agent/ResearchReport.kt` (research), budgets in `agent/Budget.kt`.
 
 | Tool | What it does | Consent | Hidden when |
 |---|---|---|---|
@@ -80,25 +80,28 @@ HTML becomes text with a small tag pass: scripts, styles, comments and similar a
 ## Research
 
 ```
-question -> plan (model for short jobs, JSON) -> search (parallel) -> fetch + notes (parallel, model for short jobs)
-         -> write (chat model, numbered notes) -> report
+question -> plan (lines, avenues, perspectives; JSON) -> parallel lines (up to 3 at a time, search + fetch + extract claims)
+         -> quote check (code) -> support check (decision model, else research model) -> other-side pass -> ground again
+         -> write (checked claims only, JSON) -> sentence & number check (code) -> grounded report
 ```
 
 | Stage | Rule |
 |---|---|
-| Plan | 3 to 6 queries as strict JSON. Anything invalid falls back to the question; fewer than 3 valid queries are padded with the question; duplicates and over-long queries are dropped |
-| Sources | Top 2 per query, deduplicated by host and path (tracking parameters and fragments ignored), at most 8 |
-| Concurrency | 3 at a time |
-| Notes | Page text cut to 6,000 characters, notes of about 120 words, `none` when irrelevant. Page and notes are marked as text from others, and so is the report that the `research` tool returns |
-| Write | One pass on the chat model with the numbered notes; markers that point at no source are removed |
-| Time | 5 minutes in all, 90 seconds of it kept for writing. At the limit the sources read so far are used |
-| Tokens | 120,000 across every call it makes; past that, remaining sources are skipped |
-| Failure | A failed search or source becomes a line under Notes; the run still ends with a report. When the writing call fails, the report is the numbered notes, and says so. Without a single source there is no report |
-| Cancel | Cancelling the caller cancels every child call |
+| Model | `Action.Research` on Android (`Job.research` on iPhone), defaulting to "Same as chat". Only shown when the server lists more than one chat-capable model. Deep-research models declared by the server (`RhModel.searches` / `ServerModel.searches == true`) run search/read remotely, then return cited claims that go through Caboose's quote and support checks. Caboose never ranks models by name, size or price. |
+| Depth | Quick (up to 3 lines, 2 avenues/line, 10 pages, 6 min, 80k tokens; default for 1-2 line plans), Normal (up to 5 lines, 3 avenues/line, 24 pages, 15 min, 200k tokens; default for 3+ lines), Deep (up to 8 lines, 4 avenues/line, 48 pages, 35 min, 450k tokens; never default). Prompts stay byte-stable at the prefix between turns; scope notes go at the tail (`Invariant 1`). |
+| Plan | Perspectives (2 to 4 sides), sub-questions (`lines`), and avenues (`official`, `independent`, `people`, `press`, `aggregator`). Invalid JSON falls back to one line for the question and counts towards Light. |
+| Parallel lines | Up to 3 lines run side by side. Each line tries search hits across its avenues and moves on immediately when a page is irrelevant or unreadable. Per-line **Stop** cancels only that line and leaves checked claims from finished lines intact. |
+| Claim extraction | One call per page returns `source_kind`, `page_date`, and atomic claims, each with an exact verbatim `quote` copied from the page, `kind` (`fact`, `marketing`, `opinion`), `date`, `subject`, `about`, and `value`. |
+| Grounding | Code checks that each normalised quote stands verbatim in the fetched page text (`ResearchGround.quoteFound`); claims without a findable quote are dropped as `unfounded`. A decision model (if listed) or the research model then checks whether the surrounding passage supports the claim (`yes`, `no`, `unsure`); anything other than `yes` is dropped (`not confirmed`). Independent origins deduplicate both host and normalised quote. |
+| Other side | After the main lines, a pass searches 1 to 3 counter-queries (exceptions, complaints, opposing evidence) and grounds the resulting claims; conflicts populate `Where sources disagreed`. |
+| Write & assemble | The writer sees only checked claim IDs (`[C1]`), never raw page text. Code drops any sentence whose cited claim ID does not exist or that introduces numbers absent from its cited claims (`ResearchReport.checkSentences`), builds a valid comparison table and timeline (`Charts.tableIfValid` / `ResearchReport`), draws a chart only when tabular values support one, keeps the document title whole (`max 70` chars, no ellipsis cutoff), and appends `## What stayed unknown`, `## Sources` (number, linked title, host, `source_kind`, read date, status), and `## How this was checked`. |
+| Light report | Marked `Light report` when verdict origins < 2, under half the lines were answered, all extracted claims were unfunded, planning fell back, or deep-research model grounding dropped claims. |
+| Shared vectors | `research.json` plus `research-depth.json`, `research-ground.json`, `research-claims.json`, `research-light.json`, `research-report.json` and `research-runs.json` hold shared cases verified on both Android and iPhone. |
+| Cancel | Cancelling the job cancels every running line and child call. |
 
-The report has a fixed shape: `# question`, the body with `[n]` citations, `## Sources` as a numbered list of linked titles, each with its host, and `## Notes` when something was skipped or cut short. Sources are numbered from 1 in the order they were read, one number per distinct page.
+The report has a fixed shape: uncut `# title`, `RESEARCH · date · depth · pages, min` meta line, optional `Light report` notice, `Clear answer` / `Partly answered` / `Open question` verdict callout, per-sub-question sections, optional comparison table and chart, optional `## Timeline`, optional `## Where sources disagreed`, optional `## What stayed unknown`, numbered `## Sources` with kind and date, and collapsible `## How this was checked`.
 
-`Research.run(ctx, convId, question, model, progress)` runs the engine and stores the report as a [document](written-documents.md#reports) with its first paragraph in the chat. The `research` tool runs the same engine and returns the report to the model, and stores it as a document of the chat as well. In a saved chat with a person in front of it, and with the tool on Asks first, the tool only opens the plan card below, and that is its approval (`Research.plans`).
+`Research.run(ctx, convId, question, model, depth, progress)` runs the engine and stores the report as a [document](written-documents.md#reports) with its verdict lead in the chat. The `research` tool runs the same engine and returns the report to the model, and stores it as a document of the chat as well. In a saved chat with a person in front of it, and with the tool on Asks first, the tool only opens the plan card below, and that is its approval (`Research.plans`).
 
 ## When the tools join a chat
 
@@ -112,40 +115,40 @@ On a window above 32k a chat has them from the start. On a smaller one they join
 
 ## The plan card
 
-**Research a question** in the **+** menu and the `research` tool open a plan that runs the same engine as a background job. Code: `agent/ResearchPrep.kt` (check and plan), `agent/ResearchJob.kt` (job state), `work/ResearchWorker.kt` (WorkManager).
+**Research a question** in the **+** menu and the `research` tool open a plan that runs the same engine as a background job. Code: `agent/ResearchPrep.kt` (check and plan), `agent/ResearchJob.kt` (job state and depth/time estimates), `agent/ResearchSeed.kt` (debug seed fixtures), `work/ResearchWorker.kt` (WorkManager).
 
 ```
 question -> clarify? (decision model score, else model for short jobs) -> up to 3 questions -> answers
-         -> plan draft (sub-questions, sources, expected output) -> user edits and taps Start
-         -> worker: engine with the approved sub-questions as its queries -> report message
+         -> plan draft (lines, avenues, perspectives, expected) + default depth (Quick for 1-2 lines, else Normal)
+         -> user picks depth or edits lines, taps Start -> worker runs parallel lines and grounding -> report
 ```
 
 | Rule | Detail |
 |---|---|
 | Date | Every call is told today's date, after the question. Without it a model searches for the year it was trained in. |
-| Nothing before approval | The check and the plan are two short calls on the model for short jobs (4,000 tokens each at most). No search or fetch happens until Start. |
-| Decision model | When the gateway lists one (`RhModel.decision`), a single scored question, "is this too vague", is asked first. A score under 0.6 skips the questions. Without one, the model for short jobs decides in the same call that writes the questions. When the decision model is late or busy, the run goes straight to the plan. See [decisions](model-routing.md#decisions). |
-| State | One message of kind `research` with role `system`, rewritten in place: `prep`, `clarify`, `plan`, `queued`, `working`, `writing`, `done`, `stopped`, `failed`. No schema change. |
-| Engine input | `Research.execute(planned = ...)` skips its own planning call and uses the approved queries, at most 6. |
+| Nothing before approval | The check and the plan are two short calls on the model for short jobs. No search or fetch happens until Start. |
+| Depth picker | Quick, Normal, and Deep show estimated minutes (median of the last 5 runs per server/model/depth in `Prefs.researchMinutes`, falling back to defaults) and max pages; prices show only when the gateway reports them. |
+| Decision model | When the gateway lists one (`RhModel.decision`), a single scored question, "is this too vague", is asked first, and checked claims are verified by it before falling back to the research model. See [decisions](model-routing.md#decisions). |
+| State | One message of kind `research` with role `system`, rewritten in place: `prep`, `clarify`, `plan`, `queued`, `working`, `writing`, `done`, `stopped`, `failed`. Holds `lines`, `depth`, `checkedClaims`, `disagreements`, `light`, `lightReasons`, and `sources`. |
+| Engine input | `Research.execute(..., depth = ..., planned = ...)` skips planning and runs the approved lines and avenues. |
 | No connection | The job waits for the gateway and is tried again, as a [scheduled run](scheduling.md#waiting-for-the-gateway) is. The card reads `queued` with "Waiting for the gateway". |
 | Stopped by Android | A lost network or a system stop puts the card back to `queued`, because Android starts the job again. Only Cancel reads `stopped`. |
-| No source | The card reads `failed` with the reason, and no report is stored. |
+| No source | When neither checked claims nor light-report reasons allow assembly, the card reads `failed` with the reason, and no report is stored. |
 | Background | One unique WorkManager job per card, network required, no foreground service. Cancel stops the coroutine, and every child call with it. |
 | Notifications | Channel "Research". A quiet ongoing notification with Cancel while it runs. Done, gaps and failure notifications carry the question and counts, never report text. |
-| Report | Stored as an assistant message in the chat by `Research.run`, so a follow-up sees it in context. |
+| Report | Stored as an assistant message lead plus full report document (`docId`) in the chat by `Research.run`, so a follow-up sees it in context. |
 
 ## On iPhone
 
-The engine, its prompts, its limits and the shape of a report are the same, and both apps run the cases of `research.json`. There is no `delegate`. Code: `ios/Caboose/Agent/Research.swift` (engine), `ResearchPlan.swift` (check, plan, numbers, report), `ios/Caboose/App/ResearchRun.swift` (the state and `ResearchDesk`, which runs it) and `ios/Caboose/UI/ResearchCard.swift`.
+The engine, depth budgets, grounding checks, report format and shared test vectors are the same (`ios/Caboose/Agent/ResearchGround.swift`, `DeepResearch.swift`, `ResearchReport.swift`, `ResearchPlan.swift`, `ios/Caboose/App/ResearchRun.swift`, and `ios/Caboose/UI/ResearchCard.swift`). There is no `delegate`.
 
 | Concern | Handling |
 |---|---|
-| State | One `Entry` of the kind `research` with the role `system`, which is never sent. Its text is the JSON of Android with two more numbers, sources read and in all |
-| Notes | `ResearchNotes` in the same entry, saved after each search and each source. They go with the report, with **Cancel** and with the chat, and a [backup](../usage/backup-and-restore.md) has none |
-| Going on | `ResearchDesk.wake` runs when Caboose comes to the screen and when the server answers again. It asks only for what the notes do not have. The time starts from the seconds that were worked |
-| A lost server | A step that fails while the server does not answer is not counted as a failed source. The run waits |
-| Longer work | Asked for at the tap on **Start research**, see [answers without a screen](background-answers.md#on-iphone). A run that goes on by itself has no tap, so it does not ask and has half a minute when Caboose is left |
-| Progress | Each search, each of 8 sources and the report are one unit. The unit of the report fills with its words |
-| The tool | `research` only opens the card, also when it needs no approval: then the plan starts by itself. It stands last in `Tools.all`. While a chat has unfinished research, another call gets the same note. It is not in temporary chats, in scheduled runs or for a second model |
-| Report | Put in at the end of the chat as an answer and a document, after the answer that is being written, so nothing that was sent before changes |
-| Backup | Research that was being planned or done is written as `stopped` |
+| State | One `Entry` of the kind `research` with the role `system`, which is never sent. Its JSON matches Android (`lines`, `depth`, `checkedClaims`, `disagreements`, `light`, `lightReasons`, `docId`, `priceNote`). |
+| Parallel lines | `ResearchLines` tracks per-line task handles (`stopKey`) so stopping one line leaves sibling lines running cleanly; parent task cancellation cancels all active lines via `withTaskCancellationHandler`. |
+| Going on | `ResearchDesk.wake` runs when Caboose opens or the server answers again. Paused runs queue with `stage = paused` and resume cleanly. Server outages trigger `serverAway` early exit so an unreachable server queues `Waiting for the server` instead of writing an empty report. |
+| Longer work | Asked for at the tap on **Start research**, see [answers without a screen](background-answers.md#on-iphone). Runs keep progress per line finished out of total lines. |
+| Progress | Live line states (`waiting`, `working`, `done`, `spent`, `stopped`), checked claims count, and disagreements count update on the card. |
+| The tool | `research` only opens the card, also when it needs no approval: then the plan starts by itself. It stands last in `Tools.all`. While a chat has unfinished research, another call gets the same note. It is not in temporary chats, in scheduled runs or for a second model. |
+| Report | Put at the end of the chat as a `Citations.lead` verdict message and a Markdown document (`docId`), after any answer currently streaming. Uncut wrapping title, color-tinted verdict/light-report callouts with actions, stacked table cards at accessibility text sizes, and collapsible **How this was checked**. |
+| Backup | Research that was being planned or done is written as `stopped` with no notes left behind. |

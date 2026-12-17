@@ -8,7 +8,7 @@ tags: [design, ux, research, grounding, models]
 
 # Deeper, grounded research
 
-Mock: `design/mocks/deep-research.html`. It builds on [Research and sub-agents](research.md), whose plan card, job and notices stay. What changes is what happens between **Start research** and the report, and what the report holds. Nothing here is built.
+Mock: `design/mocks/deep-research.html`. It builds on [Research and sub-agents](research.md), whose plan card, job and notices stay. What changes is what happens between **Start research** and the report, and what the report holds. Built on both apps.
 
 ## Verdict
 

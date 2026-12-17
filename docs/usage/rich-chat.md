@@ -8,7 +8,7 @@ tags: [chat, generative-ui, research, audio]
 
 # Cards, pictures, clips and research
 
-Design: [rich chat](../design/rich-chat.md) and [research](../design/research.md). Wire format: [generative UI](../architecture/generative-ui.md).
+Design: [rich chat](../design/rich-chat.md) and [deeper research](../design/deep-research.md). Wire format: [generative UI](../architecture/generative-ui.md).
 
 ## Cards
 
@@ -212,15 +212,17 @@ Research never searches before you approve a plan.
 |---|---|
 | Check | One short call decides whether the question is vague. A gateway decision model makes the cheap first check when there is one; otherwise the model for short jobs decides. |
 | Questions | At most 3, in one card with one answer box. **Continue** or **Skip**. Skipped when the question is clear. |
-| Plan | A card with the questions that will be searched and the most it may take. **Change** lets you remove or add questions, up to 6, and shows the kinds of source to try and what the report will contain. Nothing runs yet. |
-| Start | **Start research** is the approval. The job runs in the background, shows its stage and elapsed time, and has **Cancel** on the card and in its notification. |
-| Result | The cited report arrives as an assistant message with its sources. The notification says the report is ready and never carries report text. When no source could be read there is no report: the card says so and offers **Run again**. |
+| Plan | A card with the sub-questions and perspectives that will be searched, and a depth choice (`Quick`, `Normal` or `Deep`) showing estimated minutes and maximum pages. The app picks Quick for 1 or 2 lines and Normal for longer plans; Deep is never picked by default. **Change** edits lines (up to 8); nothing searches yet. |
+| Start | **Start research** is the approval. Up to 3 lines run side by side, moving on past empty pages and checking quotes against the pages read and looking for the other side. Each line has its own **Stop** button, while **Cancel** stops the run. |
+| Result | The verdict summary arrives in the chat with the full report document: uncut title, verdict box, per-sub-question sections, comparison table (stacked cards on large accessibility text), charts where numbers fit, disagreements, what stayed unknown, dated sources with their kind (`official`, `independent`, `people`, `press`, `aggregator`), and **How this was checked**. If thin, a **Light report** callout offers **Run deeper** and **Choose a research model**. |
+
+In Settings under **Models**, **Research** picks which model handles research (**Same as chat** by default). The row appears when a server has more than one chat-capable model and shows only models the server actually lists, including deep-research models when the server marks them as such.
 
 Web search needs no account, and a [search service](web-search.md) of your own can answer instead. Without one, now and then the search engine turns a phone away, asks for a check that only a person can do, or gives no answer at all. Caboose does not answer that check and leaves the engine alone for five minutes. It searches Wikipedia instead, in English and in the language of the phone, and says so in the answer or under the report. In a chat it can also read a site it knows, such as the front page of a news site, and it gets the weather from Open-Meteo, which sees the place that you ask about. When that finds nothing either, it says that the web search does not answer, not that there were no sources.
 
 When the chosen service bills each search, the plan card names it and says how many paid searches the plan makes. **Start research** approves them. If the service gives no answer, the built-in search takes over and the report says why.
 
-The job survives leaving the app. It is not a foreground service: if the system kills the app, the job starts again from the top, and a card that still says working after 20 minutes shows as failed with **Run again**.
+The job survives leaving the app. It is not a foreground service: if the system kills the app, the job starts again from the top, and a card that still says working past its deadline shows as failed with **Run again**.
 
 ### On iPhone
 

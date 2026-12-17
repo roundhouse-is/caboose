@@ -17,6 +17,7 @@ Debug builds read these `am start` extras. Release builds ignore them. They are 
 | `rh_url`, `rh_key` | string | Preload the gateway and skip onboarding. The key travels in adb arguments, so use it on test devices only. |
 | `rh_compact` | boolean | On cold start, compact the newest chat as if it ran on an 8k model, to exercise the summary path. |
 | `rh_drop` | string | Comma-separated model kinds to hide from the model list (`image_generation`, `audio`, `speech`), to see the UI adapt to a server without them. |
+| `rh_research_seed` | string | On cold start, open a pre-seeded research chat in state `plan`, `running`, or `report` for layout and screenshot checks. |
 | `svc_base` | string | Use a stand-in for the [known services](../architecture/service-sign-in.md) at this address: `/auth` for the sign-in page, `/openrouter`, `/mammouth` and so on for each service, and for a ChatGPT plan `/chatgpt-auth` in place of OpenAI's sign-in host and `/chatgpt` in place of its API. Kept until it is set to blank or the app's data is cleared. |
 | `svc_no_listener` | boolean | Sign in as on a phone that lets no app listen: the page ends with a code to paste. |
 | `mic_wav` | string | WAV files with `:` between them, by full path or by name in the app's files folder. Live, realtime or not, and dictation hear them in place of the microphone, at the pace of a microphone: 2 seconds of silence, a file, 2 seconds of silence, the next file, and silence after the last. Each file is heard once. Any rate and mono or stereo, made 16-bit mono at the rate the app records at. Blank turns it off. For an emulator, which has no sound. |
@@ -69,6 +70,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 | `CABOOSE_ASK` | Asks this in a new chat once the app is connected, as the Shortcut does |
 | `CABOOSE_SEED_ACTIONS` | With `demo`, seeds invented **Your turn** items (stopped run, overdue bill, today folder step, tomorrow letter, later bill and `You decide` ask) offline for screenshots. With `empty`, clears seeded items |
 | `CABOOSE_SEED_SCREEN` | Used with `CABOOSE_SEED_ACTIONS` (`timetable`, `chats`, `newchat`) to land directly on that screen and suppress startup prompts and background refresh |
+| `CABOOSE_RESEARCH_SEED` | Open a pre-seeded research chat or report (`plan`, `running`, or `report`) for layout and screenshot checks |
 | `CABOOSE_TEST_HOST` | Start as the app that holds the unit tests: no setting is read, no work is started and notices stay in memory. The test action of the `Caboose` scheme sets it |
 
 Debug builds log the same realtime line per answer to the unified log, subsystem `is.roundhouse.caboose`, category `realtime`, numbers only. Console on a Mac shows it for an iPhone on its cable.
