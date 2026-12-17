@@ -393,3 +393,15 @@ Without Live Activities for Caboose in the Settings app, Live does the same and 
 | Focus | Keyboard and switch focus shows a 3dp amber outline. |
 | Reduced motion | When the system animation scale is 0, lamps, track stops and the turntable stop moving, and Live shows a static ring with a level bar. |
 | Large fonts | Heights are minimums, and Live scrolls, so 200% text does not clip. |
+
+## Caboose helps itself
+
+Ask why something in Caboose does not work, such as "Why does search not work?" or "Why did my morning run not come?", and Caboose reads the state of that one part of the app. It can read the server, models, web search, services, mail, memory, scheduled runs, phone permissions and tool levels.
+
+The answer is followed by a **state card** drawn by the app from the same facts as the Settings or Connections screen. The card shows a lamp and the state in words, the reason, and at most two buttons: the one fix the app can make, and a link to the screen. When all is well the card is green and says so, with only **Open**. A tab on the fix button acts on what the button says, as a button on the screen does. A fix that costs money, such as checking a billed search service, or downloads a file asks first, also in auto mode.
+
+A key, a password, a client id or a sign-in is never asked for in the chat. The card opens the screen that takes it and seals it on this phone. Caboose does not look for key-shaped text in a message; the model says to paste it on the screen instead.
+
+Some things the model never changes, also not in auto mode or with **Always for this tool**: typing or changing a key; signing in or out; removing a server, service, mailbox or run; turning auto mode on or setting a tool to always; allowing a system permission; or changing the instructions. The card opens the right screen for those. A scheduled run can read the app state, never change it.
+
+The app state is read when the model asks, and reaches the model only as a tool result. It is not written into the system prompt or the tool list, so the prompt prefix stays the same between turns.

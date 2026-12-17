@@ -88,3 +88,7 @@ The request then has no `tools` field, so a server that takes none does not refu
 | Stand-in server without tools: words, results, prefix across turns | `ToolProtocolTest` | `ToolsForEveryModelTests` |
 | The same protocol bytes in both apps | `ToolProtocolTest.theWordsAreTheBytesOfTheIphone` | `StrictToolsTests.theWordsAreTheBytesOfAndroid` |
 | What lists say | `ModelsParseTest`, `KnownServersTest` | `StrictToolsTests`, `KnownServerTests` |
+
+## Tools about Caboose itself
+
+`app_status` and `app_change` are the two tools about the app. Both sit at the end of the registry with fixed descriptions and schemas. `app_status` is a read of one part and returns the report lines; it puts the app's own state card in the chat from the same report. `app_change` takes an allowed action and target from the report, is checked before the gate, and is offered only to chats, never to scheduled runs. Its checks that only read skip the gate; a billed search check and a download ask even in auto mode. Forbidden changes are refused before any gate. See [context engine](context-engine.md#the-state-of-the-app-stays-out-of-the-prefix) and [chat usage](../usage/chat.md#caboose-helps-itself).

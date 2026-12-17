@@ -10,7 +10,7 @@ tags: [design, ux, settings, approvals, tools, context]
 
 **Recommendation: option B.** One read tool, `app_status`, tells the model the state of one part of Caboose, built from the same code that draws the Settings screens, with the last fault of that part and what can be done about it. The app shows the same facts as a **state card** in the chat, drawn by the app, with up to two buttons: open the screen, and the one fix the app can make. A second tool, `app_change`, makes such a fix when the person asks for it in words, behind the usual gate. A key, a password or a sign-in is never asked for in the chat: the card opens the screen that takes it. Nothing about the app's state goes into the system prompt or the tool block.
 
-Mock: `design/mocks/self-help.html`, light and dark, at the normal and the largest text size. Backlog item #12. Nothing here is built.
+Mock: `design/mocks/self-help.html`, light and dark, at the normal and the largest text size. Backlog item #12. Built on both apps.
 
 ## The problem
 

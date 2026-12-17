@@ -302,3 +302,16 @@ A photo keeps its image part on replay instead of becoming text. The saved JPEG 
 - A result from which something was blanked, or that is not kept at all, is not what was sent, so the next turn reads the chat again from there, once.
 - The app trims blank lines around an answer and drops thinking, so the last words of the newest answer are read again on the next turn.
 - The smallest model measured sometimes writes that it will do a thing, or that it is done, without calling the tool it has. The prompt forbids that, and it still happens.
+
+## The state of the app stays out of the prefix
+
+`app_status` reads one part of Caboose (server, models, search, services, mail, memory, runs, phone or tools) from the same code that draws its screen and Connections rows. It returns a fixed report of the state, its last fault and the fixes the app offers. `app_change` makes one fix that the report offered, behind the usual gate, with these differences:
+
+- A check that only reads never asks; a check of a search service that bills each search asks first even in auto mode, and a download asks first with its size even in auto mode.
+- Keys, passwords, sign-ins, removals, auto mode, **Always**, system permissions and instructions are refused before the gate, also in auto mode and with **Always** set.
+- A model is picked for a job only when the person named it or exactly one model fits by its list, and then with the gate.
+- A scheduled run gets `app_status` and never `app_change`.
+
+The descriptions and schemas of both tools are fixed text. They name the parts and kinds of fix, never what is set up. A new chat carries both at the end of the registry when the window allows; an older chat gets them from `Sensor` or `more_tools`, and the tool block only grows. The report goes back as an ordinary tool result, kept and replayed with its turn. The state card is stored as a system message of kind `selfhelp` beside the answer and is not replayed to the model, so it adds no bytes to the prefix.
+
+The last fault of each part item is kept in a small file on the phone outside every backup: a short code, when and how often, never a request, an answer, a key, a message, a mail subject or a sender. It is cleared when that part works again. The shared cases in `self-help.json` hold the report lines, card, fixes and whether each asks, and both apps run them.
