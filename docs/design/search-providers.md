@@ -215,7 +215,7 @@ The levers that remain are money (a key) and privacy (**Do not use**, the one sw
 
 | Case | Words | Action |
 |---|---|---|
-| Every service resting, Wikipedia empty | "No web search answers right now. Parallel, Tavily, Firecrawl and Exa took too many searches and rest until 14:20. Wikipedia had nothing on it. Pages can still be opened by their address." | **Try again now** |
+| Every service resting, Wikipedia empty | "Parallel, Tavily, Firecrawl and Exa took too many searches and rest until 14:20. Wikipedia had nothing on it. Pages can still be opened by their address." | **Try again now** |
 | Own key refused | "Brave did not accept the key. The free ones answer meanwhile. Copy the key again at Brave." | **Paste key** |
 | Own service out of credit | "Brave took no more searches. Your credit at Brave may be used up." | **Open Brave** |
 | Offline | "This phone cannot reach the web. Nothing was searched." | None |

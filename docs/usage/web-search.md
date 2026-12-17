@@ -60,7 +60,7 @@ One line under an answer names the service that searched: "Searched with Paralle
 
 | Case | Words | Action |
 |---|---|---|
-| Every service resting, Wikipedia empty | "No web search answers right now. Parallel, Tavily, Firecrawl and Exa took too many searches and rest until 14:20. Wikipedia had nothing on it. Pages can still be opened by their address." | **Try again now** |
+| Every service resting, Wikipedia empty | "Parallel, Tavily, Firecrawl and Exa took too many searches and rest until 14:20. Wikipedia had nothing on it. Pages can still be opened by their address." | **Try again now** |
 | Your key refused | "Brave did not accept the key. The free ones answer meanwhile. Copy the key again at Brave." | **Paste key** |
 | Your service out of credit | "Brave took no more searches. Your credit at Brave may be used up." | **Open Brave** |
 | Offline | "This phone cannot reach the web. Nothing was searched." | None |
