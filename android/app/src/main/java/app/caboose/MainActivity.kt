@@ -146,6 +146,7 @@ class MainActivity : ComponentActivity() {
         var messagesChat: String? = null
         var searchSeed: String? = null
         var searchTheme: String? = null
+        var searchDetail: String? = null
         if (BuildConfig.DEBUG) intent?.let { i ->
             app.caboose.drive.DriveBuild.read(this, i)
             ServiceBuild.read(this, i)
@@ -161,6 +162,7 @@ class MainActivity : ComponentActivity() {
             selfHelpSeed = i.getStringExtra("seed_selfhelp")?.takeIf { it.isNotBlank() }
             searchSeed = i.getStringExtra("seed_search")?.takeIf { it.isNotBlank() }
             searchTheme = i.getStringExtra("seed_search_theme")?.takeIf { it.isNotBlank() }
+            searchDetail = i.getStringExtra("seed_search_detail")?.takeIf { it.isNotBlank() }
             if (searchSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             if (connSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             i.getStringExtra("seed_messages")?.takeIf { it.isNotBlank() }?.let { mode ->
@@ -291,11 +293,11 @@ class MainActivity : ComponentActivity() {
                         goChat()
                     } }
                     messagesChat?.let { id -> LaunchedEffect(id) { chat.open(id); goChat() } }
-                    searchSeed?.let { mode -> LaunchedEffect(mode, searchTheme) {
+                    searchSeed?.let { mode -> LaunchedEffect(mode, searchTheme, searchDetail) {
                         SearchBuild.apply(this@MainActivity, mode, searchTheme, chat)
                         if (mode == "source") goChat()
                         else {
-                            searchDetailState.value = if (mode == "service") "brave" else ""
+                            searchDetailState.value = if (mode == "service") searchDetail ?: "brave" else ""
                             Links.wanted.value = Place.Connections("search")
                             goDest(Dest.Tools)
                         }

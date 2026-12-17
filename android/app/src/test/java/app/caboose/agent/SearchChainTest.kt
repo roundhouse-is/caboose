@@ -151,7 +151,8 @@ class SearchChainTest {
         })
         val e = try { allFail.hits("q"); error("expected refusal") } catch (x: SearchRefused) { x }
         assertEquals("No web search answers right now", e.problem!!.title)
-        assertTrue(e.problem!!.words, e.problem!!.words.contains("took too many searches"))
+        assertTrue(e.problem!!.words, e.problem!!.words.startsWith("Parallel, Tavily, Firecrawl, Exa and DuckDuckGo took too many searches"))
+        assertFalse(e.problem!!.words, e.problem!!.words.contains("No web search answers right now"))
         assertTrue(e.problem!!.words, e.problem!!.words.contains("Wikipedia had nothing on it"))
         assertEquals("Try again now", e.problem!!.action)
     }
@@ -229,6 +230,11 @@ class SearchChainTest {
         val by = Searching(s, call = { k, _, _, _ -> asked += k.id; listOf(Builtins.Hit("T", "https://a.example", "", service = k.label)) })
         assertEquals("Firecrawl", by.hits("q").single().service)
         assertEquals(listOf("firecrawl"), asked)
+        // Taking one back off Do not use lets it answer again.
+        val back = mutableListOf<String>()
+        val again = Searching(s.copy(searchOff = s.searchOff - "parallel"), call = { k, _, _, _ -> back += k.id; listOf(Builtins.Hit("T", "https://a.example", "", service = k.label)) })
+        assertEquals("Parallel", again.hits("q").single().service)
+        assertEquals(listOf("parallel"), back)
         // No connection at all stops the chain, with no rest.
         var saved: Map<String, SearchRest> = emptyMap()
         val offline = Searching(Settings(), { r, _ -> saved = r }, { 0L }, call = { _, _, _, _ -> throw SearchFault("it could not be reached", kind = SearchFaultKind.Offline, offline = true) })
@@ -243,6 +249,12 @@ class SearchChainTest {
         })
         val h = resting.hits("q")
         assertTrue(h.single().wikipediaOnly); assertEquals("Only Wikipedia answered. The web searches are resting.", resting.trace!!.note)
+    }
+
+    @Test fun theFreeServicesThatMayTrainSayWhatTheyKeep() {
+        for (k in listOf(SearchKind.Parallel, SearchKind.Tavily, SearchKind.Exa)) {
+            assertTrue(k.label, k.keeps.contains("may keep the words searched for and train on them"))
+        }
     }
 
     @Test fun everyRequestNamesCabooseAndSendsNoKeyToAKeylessService() {

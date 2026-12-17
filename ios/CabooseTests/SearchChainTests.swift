@@ -113,7 +113,8 @@ struct SearchChainTests {
         })
         let fail = await allFail.run("q")
         #expect(fail.problem?.title == "No web search answers right now")
-        #expect(fail.problem?.words.contains("took too many searches") == true)
+        #expect(fail.problem?.words.hasPrefix("Parallel, Tavily, Firecrawl, Exa and DuckDuckGo took too many searches") == true)
+        #expect(fail.problem?.words.contains("No web search answers right now") == false)
         #expect(fail.problem?.words.contains("Wikipedia had nothing on it") == true)
         #expect(fail.problem?.action == "Try again now")
     }
@@ -185,6 +186,11 @@ struct SearchChainTests {
         let by = SearchEngine(settings: s, login: { _ in SearchLoginValue() }, now: { Date(timeIntervalSince1970: 0) }, call: { k, _, _, _ in asked.append(k.id); return [WebHit(title: "T", url: "https://a.example", snippet: "", service: k.label)] })
         let byOut = await by.run("q")
         #expect(byOut.hits.single?.service == "Firecrawl" && asked == ["firecrawl"])
+        var undone = s; undone.searchOff.remove("parallel")
+        var back: [String] = []
+        let again = SearchEngine(settings: undone, login: { _ in SearchLoginValue() }, now: { Date(timeIntervalSince1970: 0) }, call: { k, _, _, _ in back.append(k.id); return [WebHit(title: "T", url: "https://a.example", snippet: "", service: k.label)] })
+        let againOut = await again.run("q")
+        #expect(againOut.hits.single?.service == "Parallel" && back == ["parallel"])
         let offline = SearchEngine(settings: Settings(), login: { _ in SearchLoginValue() }, now: { Date(timeIntervalSince1970: 0) }, call: { _, _, _, _ in throw SearchFault(why: "it could not be reached", kind: .offline, offline: true) })
         let o = await offline.run("q")
         #expect(o.problem?.title == "No connection" && o.problem?.words == "This phone cannot reach the web. Nothing was searched." && o.rests.isEmpty)
@@ -227,6 +233,12 @@ struct SearchChainTests {
         var missing: SearchFault?
         do { _ = try await SearchProvider(.kagi, url: s.url + "/base", key: "").hits("q") } catch let e as SearchFault { missing = e } catch {}
         #expect(missing?.why == "it needs a key" && !String(describing: missing).contains("secret"))
+    }
+
+    @Test func freeServicesThatMayTrainSayWhatTheyKeep() {
+        for k in [SearchKind.parallel, .tavily, .exa] {
+            #expect(k.keeps.contains("may keep the words searched for and train on them"), "\(k.label)")
+        }
     }
 
     @Test func sourceLineNamesServiceAndResults() {

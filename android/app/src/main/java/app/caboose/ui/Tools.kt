@@ -91,6 +91,7 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
     var add by rememberSaveable { mutableStateOf(false) }
     var detail by rememberSaveable { mutableStateOf<Long?>(null) }
     var pane by rememberSaveable { mutableStateOf("") }      // "", "search", "mem"
+    var searchTitle by rememberSaveable { mutableStateOf("Web search") }
     var group by rememberSaveable { mutableStateOf("") }   // the built-in tools that are open
     var tool by rememberSaveable { mutableStateOf("") }   // one of them
     var mail by rememberSaveable { mutableIntStateOf(0) }   // 0 list, 1 add or sign in again, 2 account
@@ -168,9 +169,9 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
         pane == "search" -> ({
             BackHandler(enabled = !win.split, onBack = closePane)
             Column(Modifier.fillMaxSize().background(C.bg)) {
-                ScreenBar("Web search", leading = if (win.split) null else ({ IconBtn(Ic.Back, "Back", onClick = closePane) })) { if (win.split) IconBtn(Ic.Close, "Close Web search", onClick = closePane) }
+                ScreenBar(searchTitle, leading = if (win.split) null else ({ IconBtn(Ic.Back, "Back", onClick = closePane) })) { if (win.split) IconBtn(Ic.Close, "Close Web search", onClick = closePane) }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SearchSettings(app.prefs, s, initialDetail = if (searchDetail.isNotBlank()) SearchKind.of(searchDetail) else null)
+                    SearchSettings(app.prefs, s, initialDetail = if (searchDetail.isNotBlank()) SearchKind.of(searchDetail) else null) { searchTitle = it }
                 }
             }
         })

@@ -588,7 +588,7 @@ nonisolated struct SearchEngine {
         let tail = wikiEmpty ? " Wikipedia had nothing on it. Pages can still be opened by their address."
             : wikiRest != nil ? " Wikipedia rests until \(clock(wikiRest!))."
             : " Wikipedia had nothing on it. Pages can still be opened by their address."
-        out.problem = SearchProblem(title: "No web search answers right now", words: "No web search answers right now. \(why)\(restText).\(tail)", action: "Try again now", why: "all_resting")
+        out.problem = SearchProblem(title: "No web search answers right now", words: "\(why)\(restText).\(tail)", action: "Try again now", why: "all_resting")
         return out
     }
 

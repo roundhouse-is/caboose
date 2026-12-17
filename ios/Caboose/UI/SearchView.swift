@@ -109,7 +109,7 @@ struct SearchView: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
-        .settingsPage("Web search")
+        .settingsPage(detail?.label ?? "Web search")
         .onAppear { if detail == nil, let start = app.searchStartDetail { detail = start; app.searchStartDetail = nil } }
     }
 
@@ -169,8 +169,6 @@ struct SearchView: View {
         let own = app.settings.search == k
         let now = Date.now
         return Group {
-            Button("Back to Web search") { detail = nil; addKeyFor = nil }.buttonStyle(WordButton(color: Ink.soft))
-            Text(k.label).voice(.title).padding(.top, 4).accessibilityAddTraits(.isHeader)
             if addKeyFor == k {
                 keyEntry(k)
             } else if own {

@@ -200,7 +200,7 @@ enum Debug {
             router.settingsFocus = .search; router.showSettings = true
         case "none":
             for k in SearchTable.freeOrder { app.settings.searchRests[k.id] = SearchRest(until: until, reason: "too_many") }
-            app.searchProblem = SearchProblem(title: "No web search answers right now", words: "No web search answers right now. Parallel, Tavily, Firecrawl, Exa and DuckDuckGo took too many searches and rest until \(clock(until)). Wikipedia had nothing on it. Pages can still be opened by their address.", action: "Try again now", why: "all_resting")
+            app.searchProblem = SearchProblem(title: "No web search answers right now", words: "Parallel, Tavily, Firecrawl, Exa and DuckDuckGo took too many searches and rest until \(clock(until)). Wikipedia had nothing on it. Pages can still be opened by their address.", action: "Try again now", why: "all_resting")
             app.recordSearch(.failed)
             router.settingsFocus = .search; router.showSettings = true
         case "source":

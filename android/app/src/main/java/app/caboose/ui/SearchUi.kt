@@ -8,7 +8,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Text
@@ -155,7 +154,7 @@ private fun SectionTitle(text: String) = Stencil(text, C.text3, Modifier.padding
 /** Picking the free chain takes effect at once. A service with a key does so once its login is saved. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SearchSettings(prefs: Prefs, s: Settings, initialDetail: SearchKind? = null) {
+fun SearchSettings(prefs: Prefs, s: Settings, initialDetail: SearchKind? = null, onTitle: (String) -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val status by SearchHub.status.collectAsStateWithLifecycle()
@@ -163,6 +162,8 @@ fun SearchSettings(prefs: Prefs, s: Settings, initialDetail: SearchKind? = null)
     val now = remember(s.searchRests, s.searchLast) { System.currentTimeMillis() }
     var detail by remember { mutableStateOf<SearchKind?>(initialDetail) }
     var addKeyFor by remember { mutableStateOf<SearchKind?>(null) }
+    val pageTitle = detail?.label ?: "Web search"
+    LaunchedEffect(pageTitle) { onTitle(pageTitle) }
 
     fun tryAgain() { prefs.update { it.copy(searchRests = emptyMap(), searchLast = emptyMap()) }; SearchHub.fault(null); SearchHub.record(SearchStatusKind.Ok) }
     fun openDetail(k: SearchKind) { detail = k; addKeyFor = null }
@@ -170,7 +171,6 @@ fun SearchSettings(prefs: Prefs, s: Settings, initialDetail: SearchKind? = null)
     val own = s.searchKind
     if (detail != null) {
         val k = detail!!
-        TextAction("Back to Web search", C.text2) { detail = null; addKeyFor = null }
         if (addKeyFor == k) KeyEntry(k, s, prefs, onBack = { addKeyFor = null }, onSaved = { detail = null; addKeyFor = null })
         else ServicePage(k, s, prefs, scope, onAddKey = { addKeyFor = k }, onRemove = { detail = null; addKeyFor = null })
         return
@@ -317,7 +317,6 @@ private fun ServicePage(k: SearchKind, s: Settings, prefs: Prefs, scope: kotlinx
     val own = s.searchKind == k
     val rest = s.searchRests[k.id]?.takeIf { it.until > now }
     val last = s.searchLast[k.id]
-    Text(k.label, style = T.bold.copy(fontSize = 22.sp), color = C.text)
     if (own) {
         ToneCard("green", "In use, first", "Every web search in chats, Live, runs and research goes to ${k.label} first.")
         SwitchRow("When ${k.label} fails, use the free ones", s.searchFreeFallback, "Parallel, Tavily, Firecrawl, Exa, Wikipedia. Off: the search stops and says why.") { on ->
@@ -377,7 +376,6 @@ private fun KeyEntry(k: SearchKind, s: Settings, prefs: Prefs, onBack: () -> Uni
     var url by remember { mutableStateOf(saved.url) }
     var busy by remember { mutableStateOf(false) }
     var said by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
-    Text("${k.label} key", style = T.bold.copy(fontSize = 20.sp), color = C.text)
     if (k == SearchKind.Searxng) {
         Stencil("Address")
         Field(url, "https://search.example.org", mono = true, label = "Address") { url = it; said = null }

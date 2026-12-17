@@ -19,12 +19,10 @@ import java.util.Locale
 /** Debug builds only: invented web search states for screenshots (`seed_search`). */
 object SearchBuild {
     const val CHAT = "seed-search-source"
-    @Volatile var openDetail: String? = null
 
     fun apply(ctx: Context, mode: String, theme: String?, chat: ChatVm) {
         val now = System.currentTimeMillis()
         val prefs = Prefs.get(ctx)
-        openDetail = null
         fun clock(ms: Long) = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
         runBlocking(Dispatchers.IO) {
             val dao = AppDb.get(ctx).dao()
@@ -43,7 +41,7 @@ object SearchBuild {
                 }.also {
                     if (mode == "none") {
                         val until = (now / 60000 + 20) * 60000
-                        SearchHub.fault(SearchProblem("No web search answers right now", "No web search answers right now. Parallel, Tavily, Firecrawl, Exa and DuckDuckGo took too many searches and rest until ${clock(until)}. Wikipedia had nothing on it. Pages can still be opened by their address.", "Try again now", "all_resting"))
+                        SearchHub.fault(SearchProblem("No web search answers right now", "Parallel, Tavily, Firecrawl, Exa and DuckDuckGo took too many searches and rest until ${clock(until)}. Wikipedia had nothing on it. Pages can still be opened by their address.", "Try again now", "all_resting"))
                         SearchHub.record(app.caboose.connections.SearchStatusKind.Failed)
                     } else {
                         SearchHub.reset()
@@ -54,7 +52,6 @@ object SearchBuild {
                     prefs.update { s -> s.copy(servers = listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse", key = "k")), onboarded = true, theme = theme ?: s.theme,
                         searchBy = "", searchLogins = emptyMap(), searchOff = emptySet(), searchRests = emptyMap(), searchLast = emptyMap()) }
                     SearchHub.reset()
-                    openDetail = "brave"
                 }
                 "source" -> {
                     prefs.update { s -> s.copy(servers = listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse", key = "k")), onboarded = true, theme = theme ?: s.theme, searchBy = "", searchLogins = emptyMap(), searchRests = emptyMap(), searchLast = mapOf(SearchKind.Parallel.id to now - 120_000L)) }

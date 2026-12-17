@@ -598,7 +598,7 @@ class Searching(
             wikiRest != null -> " Wikipedia rests until ${clock(wikiRest)}."
             else -> " Wikipedia had nothing on it. Pages can still be opened by their address."
         }
-        val words = "No web search answers right now. $why$restText.$tail"
+        val words = "$why$restText.$tail"
         val p = SearchProblem("No web search answers right now", words, action = "Try again now", why = "all_resting")
         SearchHub.record(SearchStatusKind.Failed); SearchHub.fault(p)
         throw SearchRefused(problem = p)
