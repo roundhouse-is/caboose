@@ -33,9 +33,11 @@ final class PowerUITests: ScreenTest {
         tap("No, or I am not sure")
         tap("Agree and go to OpenRouter")
         allowTheBrowser()
+        seen("Connected to OpenRouter.")
+        tap("What works")
         seen("Caboose uses OpenRouter.")
         seen("OpenRouter stops Caboose at $10.")
-        tap("Send a first message")
+        tap("Done")
         say("Are you there?")
         seen("It is ready.")
         seen("a/b · $0.0021")
@@ -58,7 +60,10 @@ final class PowerUITests: ScreenTest {
         key.tap(); key.typeText("sk-or-stand-in-0123456789\n")
         seen("The key works")
         tap("Continue")
+        seen("Connected to OpenRouter.")
+        tap("What works")
         seen("Caboose uses OpenRouter.")
+        tap("Done")
     }
     func testAKeyThatIsThereIsEnough() {
         keyForOpenRouter()
@@ -80,7 +85,7 @@ final class PowerUITests: ScreenTest {
     func testAPlanIsAddedWithItsKey() {
         server.on("/mammouth/v1/models") { r in r.headers["authorization"] == "Bearer good-key-0123456789" ? .json(200, #"{"data":[{"id":"mammouth-recommended"},{"id":"other"}]}"#) : .json(401, "{}") }
         start()
-        tap("I have an AI plan already")
+        other("I have an AI plan already", until: app.staticTexts["Your AI plan"])
         tap("Mammouth")
         tap("Agree and go on")
         seen("In your browser, open mammouth.ai")
@@ -90,8 +95,11 @@ final class PowerUITests: ScreenTest {
         key.tap(); key.typeText("good-key-0123456789\n")
         seen("It opens 2 models.")
         tap("Continue")
+        seen("Connected to Mammouth.")
+        tap("What works")
         seen("Caboose uses Mammouth.")
         seen("Not from this server.")
+        tap("Done")
     }
     /// Keeps a picture of the screen. `CABOOSE_TEXT_SIZE` in the runner, as `TEST_RUNNER_CABOOSE_TEXT_SIZE` to xcodebuild, starts the app at that text size.
     private func shot(_ name: String) { let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
@@ -108,7 +116,7 @@ final class PowerUITests: ScreenTest {
         }
         sized()
         start()
-        tap("I have an AI plan already")
+        other("I have an AI plan already", until: app.staticTexts["Your AI plan"])
         shot("plans")
         tap("OpenCode Go")
         seen("kept from 0 to 55 days")
@@ -127,24 +135,27 @@ final class PowerUITests: ScreenTest {
         server.on("/bare/models") { _ in .json(200, #"{"data":[{"id":"local-chat","capabilities":{"tools":{"supported":true}},"modalities":{"input":["text"],"output":["text"]},"limit":{"context":32768}}]}"#) }
         sized()
         start()
-        tap("Type an address")
+        other("Type an address", until: app.textFields["Server address"])
         let address = app.textFields["Server address"]
         XCTAssert(address.waitForExistence(timeout: patience))
         shot("address")
         write(server.url + "/bare", into: address)
         app.buttons["Connect"].tap()
-        seen("Connected, 1 model")
+        seen("Connected to your server at 127.0.0.1.")
         shot("address-found")
+        tap("What works")
+        seen("Model: local-chat")
         XCTAssert(server.paths.contains("/bare/models"))
     }
     func testTheExampleNeedsNoServer() {
         start()
-        tap("See an example")
+        other("See an example", until: button("Connect Caboose"))
         seen("The words are fixed")
         tap("Not now")
         seen("I did not set the timer, because you said no.")
         XCTAssertEqual(server.paths, [])
         tap("Connect Caboose")
-        XCTAssert(app.buttons["I have an AI plan already, Mammouth, OpenCode Go and others."].waitForExistence(timeout: patience))
+        XCTAssert(button("Other ways").waitForExistence(timeout: patience))
+        XCTAssertFalse(button("See an example").exists)
     }
 }

@@ -13,7 +13,7 @@ final class ChatGptUITests: ScreenTest {
         getStarted()
     }
     private func planPage() {
-        tap(ChatGptWords.go)
+        other(ChatGptWords.go, until: button(ChatGptWords.go))
         seen("Your ChatGPT plan")
         seen("This needs ChatGPT Plus or Pro")
     }
@@ -27,7 +27,6 @@ final class ChatGptUITests: ScreenTest {
         let first = plan.forms.first { $0["grant_type"] == "authorization_code" }
         XCTAssertEqual(first?["client_id"], plan.client, "the id that the sign-in gave")
         tap("Got it")
-        tap("Send a first message")
         seen("Using ChatGPT plan")
         say("Are you there?")
         seen("Hello."); shot("plan-chat")
@@ -56,7 +55,6 @@ final class ChatGptUITests: ScreenTest {
         allowTheBrowser()
         seen("You're using your ChatGPT plan"); shot("plan-welcome-large")
         tap("Got it")
-        tap("Send a first message")
         tapFirst(app.buttons["Live"], until: button("Add a voice service"))
         seen("OpenAI does not let other apps use its voice"); shot("voice-choice-large")
         XCTAssertFalse(button("Start talking").exists, "nothing starts by itself")

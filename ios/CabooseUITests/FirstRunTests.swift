@@ -5,14 +5,67 @@ final class FirstRunTests: ScreenTest {
     private func connect() {
         app.launch()
         getStarted()
-        tap("Type an address")
+        other("Type an address", until: app.textFields["Server address"])
         write(server.url, into: app.textFields["Server address"])
         app.buttons["Connect"].tap()
-        seen("Connected, 5 models")
-        app.buttons["Continue"].tap()
-        seen("Caboose uses your server at 127.0.0.1.")
-        app.buttons["Send a first message"].tap()
+        seen("Connected to your server at 127.0.0.1.")
         seen("What are we working on?")
+    }
+
+    /// Connected opens the chat with one green line; What works opens the old list as a sheet, gone after the first answer.
+    func testConnectedOpensChatWithWhatWorks() {
+        server.add(.words("Hello there."))
+        connect()
+        XCTAssert(button("What works").waitForExistence(timeout: patience))
+        tap("What works")
+        seen("Caboose uses your server at 127.0.0.1.")
+        seen("Chat")
+        tap("Done")
+        seen("What are we working on?")
+        say("Hi")
+        seen("Hello there.")
+        XCTAssertFalse(app.staticTexts["Connected to your server at 127.0.0.1."].exists)
+    }
+
+    /// The first question shows three ways and folds ChatGPT, plans, typed address and example under Other ways.
+    func testOtherWaysFoldsTheQuestion() {
+        app.launch()
+        getStarted()
+        XCTAssertFalse(button("Type an address").exists)
+        XCTAssertFalse(button("See an example").exists)
+        XCTAssertFalse(button("Continue with ChatGPT").exists)
+        XCTAssertFalse(button("I have an AI plan already").exists)
+        tap("Other ways")
+        seen("Type an address")
+        seen("See an example")
+        seen("Continue with ChatGPT")
+        seen("I have an AI plan already")
+    }
+
+    /// A names-only list is probed with one word per model, and the first that answers becomes the chat model.
+    func testANamesOnlyListIsProbed() {
+        server.models(#"{"data":[{"id":"first"},{"id":"second"}]}"#)
+        server.on("/v1/chat/completions") { r in
+            r.body.contains(#""model":"first""#) ? .json(400, #"{"error":{"message":"no chat"}}"#) : .words("It answers.")
+        }
+        app.launch()
+        getStarted()
+        other("Type an address", until: app.textFields["Server address"])
+        write(server.url, into: app.textFields["Server address"])
+        app.buttons["Connect"].tap()
+        seen("Connected to your server at 127.0.0.1.")
+        XCTAssertEqual(server.chats.count, 2)
+        XCTAssertTrue(server.chats.allSatisfy { $0.body.contains(#""content":"OK""#) })
+        tap("What works")
+        seen("Model: second")
+    }
+
+    /// The welcome offers the backup before the server, as it did before.
+    func testAReturningPersonRestoresAtTheWelcome() {
+        app.launch()
+        XCTAssert(button("Restore a backup").waitForExistence(timeout: patience))
+        getStarted()
+        seen("Do you have an AI server?")
     }
 
     func testSetupChatApprovalAndHistory() {

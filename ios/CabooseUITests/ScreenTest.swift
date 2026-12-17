@@ -127,6 +127,16 @@ import XCTest
         let tv = app.textViews["Mail address"]
         return tv.exists ? tv : app.textFields["Mail address"]
     }
+    /// One of the ways folded under Other ways on the first question.
+    func other(_ name: String, until next: XCUIElement, _ file: StaticString = #filePath, _ line: UInt = #line) {
+        tap("Other ways", file, line)
+        let b = button(name)
+        for _ in 0..<5 {
+            if b.waitForExistence(timeout: 2), b.isHittable, b.frame.minY > 70, b.frame.maxY < app.frame.height - 90 { break }
+            app.swipeUp()
+        }
+        tapFirst(b, until: next, file, line)
+    }
     /// Something behind the plus.
     func turnOn(_ name: String) { tapFirst(app.buttons["Add to your message"], until: button(name)); tap(name) }
     /// The system asks before it shows the page. The stand-in says yes on that page at once.

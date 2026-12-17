@@ -18,10 +18,8 @@ final class HomeUITests: ScreenTest {
         let address = app.textFields["Address of the computer"]
         for _ in 0..<3 where !address.isHittable { app.swipeUp() }
         address.tap(); address.typeText(server.url.replacingOccurrences(of: "http://", with: "") + "\n")
-        seen("Found Lemonade at 127.0.0.1")
+        XCTAssert(app.textFields["Message"].waitForExistence(timeout: patience) || app.textViews["Message"].waitForExistence(timeout: patience))
         XCTAssertFalse(server.paths.contains("/v1/load"), "a look loads nothing")
-        tap("Continue")
-        tap("Send a first message")
         say("Are you there?")
         seen("Your computer is starting the model. This can take a minute.")
         server.release("/v1/load")
