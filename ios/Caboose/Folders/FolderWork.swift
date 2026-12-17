@@ -414,7 +414,7 @@ struct FolderWork {
     }
     /// Reads what `l` says in folder `id` without modifying the folder's stored entries.
     func tellPreview(_ id: UUID, _ l: ChatLine, open: String = "") async throws -> FolderRead.Told {
-        guard let f = open(id) else { return .init() }
+        guard let f = self.open(id) else { return .init() }
         return try await heard(f.shown, [l], open: open)
     }
     /// The folders that can be asked, the open ones first.

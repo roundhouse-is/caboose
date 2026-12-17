@@ -139,15 +139,15 @@ nonisolated enum FolderExpenses {
                 let preferNew = (!prev.isMail && item.isMail) || (prev.needsCompare && !item.needsCompare)
                 var kept = preferNew ? item : prev
                 let extra = preferNew ? prev : item
-                kept.duplicateNote = extra.isPaper ? "Also matched photo: \(extra.sourceLabel)" : "Also matched mail: \(extra.sourceLabel)"
-                if kept.file == nil {
-                    kept = ExpenseItem(
-                        id: kept.id, entry: kept.entry, amount: kept.amount, currency: kept.currency, day: kept.day,
-                        merchant: kept.merchant, paidWith: kept.paidWith, otherAmount: kept.otherAmount,
-                        needsCompare: kept.needsCompare, sourceLabel: kept.sourceLabel, isPaper: kept.isPaper,
-                        isMail: kept.isMail, mailId: kept.mailId, file: extra.file, duplicateNote: kept.duplicateNote
-                    )
-                }
+                let note = extra.isPaper ? "Also matched photo: \(extra.sourceLabel)" : "Also matched mail: \(extra.sourceLabel)"
+                kept = ExpenseItem(
+                    id: kept.id, entry: kept.entry, amount: kept.amount, currency: kept.currency, day: kept.day,
+                    merchant: kept.merchant, paidWith: kept.paidWith, otherAmount: kept.otherAmount,
+                    needsCompare: kept.needsCompare, sourceLabel: kept.sourceLabel,
+                    isPaper: kept.isPaper || extra.isPaper, isMail: kept.isMail || extra.isMail,
+                    mailId: kept.mailId != 0 ? kept.mailId : extra.mailId,
+                    file: kept.file ?? extra.file, duplicateNote: note
+                )
                 out[dupIndex] = kept
             } else {
                 out.append(item)
@@ -178,7 +178,8 @@ nonisolated enum FolderExpenses {
     }
 
     static func receiptWindow(trip: FolderTrip?, today: Day) -> (from: Day, before: Day)? {
-        guard let first = trip?.days.map(\.day).min(), let last = trip?.days.map(\.day).max() else { return nil }
+        let allDays = (trip?.days.map(\.day) ?? []) + (trip?.stops.flatMap { [$0.day, $0.endDay].compactMap(\.self) } ?? [])
+        guard let first = allDays.min(), let last = allDays.max() else { return nil }
         guard today >= first, today <= last.plus(days: 7) else { return nil }
         return (first, last.plus(days: 1))
     }

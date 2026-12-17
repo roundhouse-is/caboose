@@ -49,7 +49,7 @@ struct FolderExpensesView: View {
                         app.folders.word(folder) { _ in }
                     }
                 }
-                .buttonStyle(WordButton(color: Ink.accent))
+                .buttonStyle(WordButton(color: Ink.redText))
                 if count > 1 { Button("Pick") { picking = true }.buttonStyle(WordButton(color: Ink.text)) }
                 Button("Not these") { app.folders.work.dismissReceipts(folder, offers) }.buttonStyle(WordButton(color: Ink.soft))
             }
@@ -64,7 +64,7 @@ struct FolderExpensesView: View {
         HStack {
             Stencil("Expenses").accessibilityAddTraits(.isHeader)
             Spacer()
-            if open { Button("Add") { onAddExpense() }.buttonStyle(WordButton(color: Ink.accent)).accessibilityLabel("Add an expense") }
+            if open { Button("Add") { onAddExpense() }.buttonStyle(WordButton(color: Ink.redText)).accessibilityLabel("Add an expense") }
         }
         .padding(.top, 8)
         VStack(alignment: .leading, spacing: 4) {
@@ -122,7 +122,7 @@ struct FolderExpensesView: View {
                 if item.needsCompare {
                     Text(item.otherAmount.isEmpty ? "Compare: check the receipt amount" : "Compare: server read \(item.shown), photo shows \(item.otherAmount)")
                         .voice(.smallStrong, Ink.amberText)
-                    if open { Text("Check the amount").voice(.smallStrong, Ink.accent) }
+                    if open { Text("Check the amount").voice(.smallStrong, Ink.redText) }
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).padding(.vertical, 6).contentShape(.rect)

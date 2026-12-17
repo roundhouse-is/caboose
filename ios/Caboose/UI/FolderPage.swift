@@ -180,11 +180,11 @@ struct FolderPage: View {
     }
     private func choices(_ item: FolderItem) -> [Choice] {
         let open = folder?.state == .kept
-        let manual = e.said || e.added
         switch item {
         case .mail(let m): return open ? [Choice(label: "Not this", detail: "Takes out the mail and what it says", icon: "minus.circle") { notThis(m) }] : []
         case .conversation(let t): return open ? [Choice(label: "Not this", detail: ManyWords.out(t), icon: "minus.circle") { notThese(t.mails) }] : []
         case .entry(let e):
+            let manual = e.said || e.added
             return (manual ? [] : [Choice(label: e.posted ? "Open its letter" : state.mail(e)?.isPaper == true ? "Open its paper" : "Open its mail", icon: e.posted ? "doc.text" : "envelope") { read(e) }]) + (open ? [Choice(label: "Not right", detail: "Correct it or take it out", icon: "pencil") { fixing = e }] : [])
         }
     }
@@ -256,7 +256,7 @@ struct FolderPage: View {
         // The bookings of a trip have their days above.
         let rest = state.trip == nil ? state.timeline : state.timeline.filter { $0.kind != .plan || !$0.sure }
         if !rest.isEmpty { part("Timeline") { FirstFew(all: rest, first: 5, whole: true) { FolderTimeRow(state: state, entry: $0, acts: acts).plainRow() } } }
-        FolderPaperPart(folder: f, state: state, open: open, out: notThese, words: read, showAddButton: false)
+        FolderPaperPart(folder: f, state: state, open: open, out: notThese, words: read, showAddButton: true)
         if !threads.isEmpty { part("Mails") { FirstFew(all: threads, first: 3, whole: true) { t in conversation(t, open).plainRow() } } }
         if open, !state.waiting.isEmpty { part("Not sure about") { FirstFew(all: state.waiting) { waits(f, $0).plainRow() } } }
         if open, let remind, let leave { FolderSwitch(folder: f, remind: remind, leave: leave, asked: asked).padding(.top, 24).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }

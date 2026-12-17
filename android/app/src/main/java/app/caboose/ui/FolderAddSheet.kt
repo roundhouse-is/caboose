@@ -53,13 +53,14 @@ internal fun FolderAddSheet(
     folderName: String,
     initialChoice: AddChoice = AddChoice.Menu,
     dayPrefill: LocalDate? = null,
+    hasMailbox: Boolean? = null,
     onClose: () -> Unit,
     onAdded: (message: String, undoEntryId: Long?) -> Unit,
     onFault: (String) -> Unit,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val hasMail = remember { MailHub.linkedAll(ctx).any { it.trouble == null } }
+    val hasMail = remember(hasMailbox) { hasMailbox ?: MailHub.linkedAll(ctx).any { it.trouble == null } }
     var step by rememberSaveable { mutableStateOf(initialChoice) }
     var busy by remember { mutableStateOf(false) }
 

@@ -198,7 +198,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
             // The bookings of a trip have their days above.
             val rest = if (trip == null) state.timeline else state.timeline.filter { it.kind != Leg.KIND || !it.sure }
             if (rest.isNotEmpty()) Part("Timeline") { Some(rest, spot.room(rest, 5), whole = true) { e -> Box(spot.mark(FolderSpot.entry(e.id))) { TimelineRow(state, e, does) } } }
-            PapersPart(id, groups, if (now?.running == true || closed) 0 else FolderFiles.missing(mails).size, PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis), showAddButton = false) { snack.showSnackbar(it) }
+            PapersPart(id, groups, if (now?.running == true || closed) 0 else FolderFiles.missing(mails).size, PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis), showAddButton = true) { snack.showSnackbar(it) }
             ThreadsPart(inside, !closed, { t -> open = t.latest.id to "" }) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) }
             if (!closed && state.waiting.isNotEmpty()) Part("Not sure about") {
                 Some(state.waiting) { m ->
@@ -340,7 +340,7 @@ private fun AskRow(state: FolderState, e: FolderEntry, onOpen: () -> Unit, onMin
 /** What is right in place of [e], or that it is not so at all. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FixSheet(e: FolderEntry, mail: FolderMail?, onClose: () -> Unit, onOut: () -> Unit, onSave: (FolderEntry) -> Unit) {
+internal fun FixSheet(e: FolderEntry, mail: FolderMail?, onClose: () -> Unit, onOut: () -> Unit, onSave: (FolderEntry) -> Unit) {
     val ctx = LocalContext.current
     val named = e.kind == "number" || e.kind == "person"; val plan = Leg.of(e); val dated = e.kind == "deadline" || e.kind == "appointment" || plan != null; val step = e.kind == "step"
     val isExpense = e.kind == "money" && (e.label == "paid" || FolderExpenses.parseInfo(e) != ExpenseInfo())

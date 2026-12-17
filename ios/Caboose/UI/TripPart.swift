@@ -82,7 +82,7 @@ struct TripDayPart: View {
                 let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
                 layout {
                     Text(FolderTrip.on(day.day)).voice(.strong).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
-                    Button("Add") { addOnDay(day.day) }.buttonStyle(WordButton(color: Ink.accent)).accessibilityLabel("Add to \(FolderTrip.on(day.day))")
+                    Button("Add") { addOnDay(day.day) }.buttonStyle(WordButton(color: Ink.redText)).accessibilityLabel("Add to \(FolderTrip.on(day.day))")
                 }
             } else {
                 Text(FolderTrip.on(day.day)).voice(.strong).accessibilityAddTraits(.isHeader)
@@ -189,15 +189,14 @@ private struct TripActions: View {
     @Environment(\.openURL) private var open
     var body: some View {
         let l = stop.leg, at = ends ? l.last : l.from
-        let place = cancelled ? "" : l.moves ? (l.from.known ? (at.address.isEmpty ? (l.type == Leg.flight && !at.code.isEmpty ? "\(at.name) \(at.code)" : at.name) : at.address) : "")
-            : (at.address.isEmpty && at.name.isEmpty ? "" : [l.name, at.address.isEmpty ? at.name : at.address].filter { !$0.isEmpty }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: ", "))
+        let place = placeText(l, at)
         let canOpenChat = sHasChat && acts?.openChat != nil
         let canOpenMail = !stop.entry.said && !stop.entry.added && stop.entry.mail > 0 && acts != nil
         if !place.isEmpty || (!cancelled && !at.phone.isEmpty) || !papers.isEmpty || canOpenChat || canOpenMail {
             Wrap(gap: 4) {
                 ForEach(papers.prefix(3)) { p in
-                    let kind = p.file.map(PaperWords.kind) ?? "Paper", short = kind == "PDF" ? kind : kind.lowercased(), named = papers.count { $0.file?.kind == p.file?.kind } > 1
-                    Button("Open " + (named ? (p.subject.count > 28 ? p.subject.prefix(18) + "…" + p.subject.suffix(8) : p.subject) : short)) { (acts?.paper ?? opens)(p) }
+                    let kind = p.file.map(PaperWords.kind) ?? "Paper", short = kind == "PDF" ? kind : kind.lowercased()
+                    Button(paperLabel(p, short: short)) { (acts?.paper ?? opens)(p) }
                         .buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48).accessibilityLabel("Open \(short) \(p.subject)")
                 }
                 if !place.isEmpty, let u = MapLink.search(place) { Button("Map") { open(u) }.buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48).accessibilityLabel("Map of \(place)") }
@@ -211,6 +210,24 @@ private struct TripActions: View {
                 }
             }
         }
+    }
+    private func placeText(_ l: Leg, _ at: TripSpot) -> String {
+        if cancelled { return "" }
+        if l.moves {
+            guard l.from.known else { return "" }
+            if !at.address.isEmpty { return at.address }
+            return l.type == Leg.flight && !at.code.isEmpty ? "\(at.name) \(at.code)" : at.name
+        }
+        guard !at.address.isEmpty || !at.name.isEmpty else { return "" }
+        var seen: [String] = []
+        for s in [l.name, at.address.isEmpty ? at.name : at.address] where !s.isEmpty && !seen.contains(s) { seen.append(s) }
+        return seen.joined(separator: ", ")
+    }
+    private func paperLabel(_ p: FolderMail, short: String) -> String {
+        let named = papers.count { $0.file?.kind == p.file?.kind } > 1
+        guard named else { return "Open " + short }
+        let title = p.subject.count > 28 ? p.subject.prefix(18) + "…" + p.subject.suffix(8) : Substring(p.subject)
+        return "Open " + title
     }
     private var sHasChat: Bool { stop.entry.message != nil }
 }

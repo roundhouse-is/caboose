@@ -90,9 +90,9 @@ enum FolderTool {
     }
     static let gone = ToolFault("The folder is no longer there.")
 
-    private static func closedReply(_ f: Folder, _ c: Chat) -> String {
+    private static func closedReply(_ f: Folder, _ c: Chat, verb: String = "changed") -> String {
         c.show(FolderSlip(f.id))
-        return "Nothing was changed: the folder \(MailText.header(f.shown)) is closed. It is \(c.at), and Open again on its page lets it take things in. Tell the user that."
+        return "Nothing was \(verb): the folder \(MailText.header(f.shown)) is closed. It is \(c.at), and Open again on its page lets it take things in. Tell the user that."
     }
 
     private static func read(_ name: String, _ search: String, _ c: Chat, _ desk: FolderDesk) async throws -> String {
@@ -119,7 +119,7 @@ enum FolderTool {
         guard let said = mine.suffix(recent).last(where: { !words.isEmpty && FolderCheck.find($0.text, words) != nil }) ?? mine.last else { throw ToolFault("There is no message of the user to note.") }
         let (hit, ask) = choose(name, desk.work.all, c)
         guard let f = hit?.folder else { return ask }
-        if f.state == .closed { return closedReply(f, c) }
+        if f.state == .closed { return closedReply(f, c, verb: "noted") }
         guard let told = try await desk.work.tell(f.id, said) else { throw gone }
         return noted(f.id, told, c, desk) ?? "Nothing was noted: the user's message states nothing about \(MailText.header(f.shown)). If they said it in an earlier message, call this again and copy that sentence into words."
     }
@@ -129,8 +129,7 @@ enum FolderTool {
         guard !told.entries.isEmpty, let f = desk.folder(id) else { return nil }
         let unclear = told.unclear ? " No day was noted, because the user's words do not name one for sure. Ask them for the date." : ""
         let entryIds = told.entries.map(\.id)
-        let receipt = FolderReceipt(folder: id, action: noteAction, entries: entryIds, call: c.call)
-        c.show(FolderSlip(id, entryIds, call: c.call, receipt: receipt))
+        c.show(FolderSlip(id, entryIds, call: c.call))
         desk.word(f) { _ in }
         return "Noted in the folder \(MailText.header(f.shown)): \(words(told.entries)). A card with Undo is on the screen. Say in one short sentence what was noted.\(unclear) It is in the folder, not in the calendar."
     }
@@ -139,7 +138,7 @@ enum FolderTool {
         guard c.keeps else { throw ToolFault("This chat keeps nothing, so nothing can be added from it.") }
         let (hit, ask) = choose(name, desk.work.all, c)
         guard let f = hit?.folder else { return ask }
-        if f.state == .closed { return closedReply(f, c) }
+        if f.state == .closed { return closedReply(f, c, verb: "noted") }
         if !mailArg.isEmpty { return try await addMails(f, mailArg, c, desk) }
         if !paperArg.isEmpty { return try await addPaper(f, paperArg, c, desk) }
         return "Give mail (ids from email_search) or paper (a file of this chat or a Library document) to add to \(MailText.header(f.shown))."
@@ -216,7 +215,7 @@ enum FolderTool {
         guard let said = mine.suffix(recent).last(where: { !wordsArg.isEmpty && FolderCheck.find($0.text, wordsArg) != nil }) ?? mine.last else { throw ToolFault("There is no message of the user to read.") }
         let (hit, ask) = choose(name, desk.work.all, c)
         guard let f = hit?.folder else { return ask }
-        if f.state == .closed { return closedReply(f, c) }
+        if f.state == .closed { return closedReply(f, c, verb: "noted") }
         let live = f.entries.filter { !$0.gone && $0.replaced == nil }
         let (target, reply) = pickEntry(entryRef, fallback: said.text, live: live)
         guard let target else { return reply }
@@ -238,7 +237,7 @@ enum FolderTool {
         let (hit, ask) = choose(name, desk.work.all, c)
         guard let whole = hit else { return ask }
         let f = whole.folder, title = MailText.header(f.shown)
-        if f.state == .closed { return closedReply(f, c) }
+        if f.state == .closed { return closedReply(f, c, verb: "noted") }
         if !mailRef.isEmpty {
             let mails = whole.state.inside + whole.state.papers
             let trimmed = mailRef.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -286,7 +285,7 @@ enum FolderTool {
         return (nil, "No entry matches \"\(raw)\". Current entries:\n" + live.prefix(15).map { "e\($0.id): \(MailText.header($0.words)) (\(FolderState.shown($0)))" }.joined(separator: "\n"))
     }
 
-    private static let msgClock = Finder(#"(?<![\d.,:])(\d{1,2})[:h.](\d{2})(?![\d:])"#)
+    private static let msgClock = Finder(#"(?<![0-9.,:])([0-9]{1,2})[h.:]([0-9]{2})(?![0-9:])"#)
     private static func extractTime(from text: String) -> String? {
         guard let m = msgClock.groups(text).last, let hStr = m[1], let minStr = m[2], let h = Int(hStr), let min = Int(minStr), (0..<24).contains(h), (0..<60).contains(min) else { return nil }
         return String(format: "%02d:%02d", h, min)
@@ -402,7 +401,8 @@ enum FolderTool {
         if entries.isEmpty { return head }
         let extra = entries.map { e in
             if let l = Leg.of(e) {
-                return [l.title(e.words), FolderState.day(e.value), l.from.address.isBlank ? nil : l.from.address].compactMap(\.self).joined(separator: ", ")
+                let parts: [String] = [l.title(e.words), FolderWords.value(e), l.from.address].filter { !$0.isBlank }
+                return parts.joined(separator: ", ")
             }
             return [MailText.header(e.words), FolderState.shown(e)].filter { !$0.isBlank }.joined(separator: ": ")
         }.joined(separator: "; ")

@@ -98,13 +98,13 @@ internal fun ExpensesPart(
                 val dayHeading = FolderTrip.on(dayGroup.day)
                 val dayTotal = dayGroup.totals.joinToString(", ") { it.shown }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (bigText()) {
-                        Column(Modifier.semantics { heading() }) {
+                    if (bigText() || androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) {
+                        Column(Modifier.semantics { heading() }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(dayHeading, style = T.bold, color = C.text)
                             if (dayTotal.isNotEmpty()) Text(dayTotal, style = T.small, color = C.text2)
                         }
                     } else {
-                        Row(Modifier.fillMaxWidth().semantics { heading() }, verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().semantics { heading() }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text(dayHeading, style = T.bold, color = C.text, modifier = Modifier.weight(1f))
                             if (dayTotal.isNotEmpty()) Text(dayTotal, style = T.small, color = C.text2)
                         }
@@ -155,7 +155,7 @@ private fun ReceiptOffersCard(
             }
             if (offers.size > 4) Text("And ${offers.size - 4} more", style = T.small, color = C.text2)
             val addLabel = when (offers.size) { 1 -> "Add"; 2 -> "Add both"; else -> "Add all" }
-            if (bigText()) {
+            if (bigText() || androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) {
                 Column(Modifier.offset(x = (-8).dp)) {
                     TextAction(addLabel, C.accentText) { if (!busy) onAddAll() }
                     if (offers.size > 1) TextAction("Pick", C.text) { if (!busy) onPick() }

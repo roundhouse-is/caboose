@@ -129,7 +129,7 @@ object FolderExpenses {
                 val srcLabel = when {
                     e.added -> "Added by hand"
                     e.said -> "You said this"
-                    isPaper -> m!!.subject.ifBlank { "Photo receipt" }
+                    isPaper -> m.subject.ifBlank { "Photo receipt" }
                     m != null -> m.senderName.ifBlank { m.subject.ifBlank { "Mail" } }
                     else -> "Added by hand"
                 }
@@ -171,6 +171,8 @@ object FolderExpenses {
                 val extra = if (preferNew) prev else item
                 val note = if (extra.isPaper) "Also matched photo: ${extra.sourceLabel}" else "Also matched mail: ${extra.sourceLabel}"
                 out[dupIndex] = kept.copy(
+                    isPaper = kept.isPaper || extra.isPaper,
+                    isMail = kept.isMail || extra.isMail,
                     duplicateNote = note,
                     fileId = if (kept.fileId != 0L) kept.fileId else extra.fileId,
                 )
@@ -199,8 +201,9 @@ object FolderExpenses {
      */
     fun receiptWindow(trip: FolderTrip?, today: LocalDate): Pair<LocalDate, LocalDate>? {
         val t = trip ?: return null
-        val first = t.days.minOfOrNull { it.day } ?: return null
-        val last = t.days.maxOfOrNull { it.day } ?: return null
+        val allDays = t.days.map { it.day } + t.stops.flatMap { listOfNotNull(it.day, it.endDay) }
+        val first = allDays.minOrNull() ?: return null
+        val last = allDays.maxOrNull() ?: return null
         if (today.isBefore(first) || today.isAfter(last.plusDays(7))) return null
         return first to last.plusDays(1)
     }

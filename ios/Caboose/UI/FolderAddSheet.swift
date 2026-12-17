@@ -86,6 +86,7 @@ struct FolderAddSheet: View {
                 .buttonStyle(OutlineButton())
             }
         }
+        .id(step)
         .modifier(PageCamera(open: $camera, take: shot, failed: { fault = "The camera did not work. Try again." }, refused: $cameraOff))
         .photosPicker(isPresented: $photos, selection: $picked, maxSelectionCount: FolderPapers.perMail, selectionBehavior: .ordered, matching: .images)
         .fileImporter(isPresented: $files, allowedContentTypes: [.pdf, .image] + [UTType(filenameExtension: "pkpass")].compactMap(\.self), onCompletion: openedFile)
@@ -155,7 +156,7 @@ struct FolderAddSheet: View {
                                 Text(m.name.isBlank ? m.from : m.name).voice(.small, Ink.soft)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            Button("Add") { addSelectedMail(pair.0, m) }.buttonStyle(WordButton(color: Ink.accent)).disabled(busy)
+                            Button("Add") { addSelectedMail(pair.0, m) }.buttonStyle(WordButton(color: Ink.redText)).disabled(busy)
                         }
                         .padding(.vertical, 8)
                     }

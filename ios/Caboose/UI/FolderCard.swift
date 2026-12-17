@@ -212,7 +212,7 @@ struct FolderCard: View {
                         if !oldVal.isEmpty, oldVal != newVal { Text(oldVal).voice(.small, Ink.soft).strikethrough() }
                         if !newVal.isEmpty {
                             HStack(spacing: 6) {
-                                Text("New").voice(.small, Ink.accent).fontWeight(.bold)
+                                Text("New").voice(.small, Ink.redText).fontWeight(.bold)
                                 Text(newVal).voice(.body)
                             }
                         }
@@ -238,9 +238,9 @@ struct FolderCard: View {
         let canCal = !stops.isEmpty && calendarAllowed
         let layout = type.isAccessibilitySize && canCal ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
-            Button("Undo") { undo(); AccessibilityNotification.Announcement("Taken out again").post() }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("Undo, take this back from \(f.shown)")
+            Button("Undo") { undo(); AccessibilityNotification.Announcement("Taken out again").post() }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("Undo, take this out of \(f.shown)")
             if canCal {
-                Button("Add to calendar") { showCalendar = true }.buttonStyle(WordButton(color: Ink.accent))
+                Button("Add to calendar") { showCalendar = true }.buttonStyle(WordButton(color: Ink.redText))
             }
         }
     }
