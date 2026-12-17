@@ -106,10 +106,10 @@ class CalendarUiTest {
                             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { RunFacts(a, listOf("Tue 20 Oct 2026 07:30"), listOf(run)) {} }
                         }
                         else -> Column(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding().verticalScroll(rememberScrollState())) {
-                            ScreenBar("Tools") {}
-                            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                                Section("Accounts")
-                                ProtonLinkRows()
+                            ScreenBar("Calendars") {}
+                            Column(Modifier.padding(horizontal = 16.dp)) {
+                                val off = remember { mutableStateOf(setOf<String>()) }
+                                CalendarChoices(emptySet(), {}, off.value) { off.value = it }
                             }
                         }
                     }

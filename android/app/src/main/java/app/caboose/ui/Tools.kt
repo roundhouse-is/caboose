@@ -266,7 +266,6 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
                             groupRows.forEach { r ->
                                 ConnectionRow(r, picked = win.split && mail == 1, onClick = { mailbox = ""; show(mailStep = 1) })
                             }
-                            ProtonLinkRows()
                         } else {
                             groupRows.forEach { r ->
                                 val accId = r.id.removePrefix("mail:")
@@ -279,7 +278,6 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
                             }
                             TextAction("Add another mailbox") { mailbox = ""; show(mailStep = 1) }
                         }
-                        ProtonLinkRows()
                     }
                     ConnGroup.OtherServices -> {
                         ConnRules.servicesDisabledNote(listLoaded, caps.tools)?.let { note ->

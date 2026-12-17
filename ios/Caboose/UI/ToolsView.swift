@@ -61,6 +61,7 @@ struct CalendarsView: View {
     @State private var list: [PhoneCalendar] = []
     @State private var allowed = CalendarRead.allowed
     @State private var refused = false
+    @State private var adding = false
 
     private func toggle(_ key: String) -> Binding<Bool> {
         Binding { !app.settings.calendarsOff.contains(key) } set: { on in
@@ -104,15 +105,23 @@ struct CalendarsView: View {
                         Toggle(isOn: toggle(p.key)) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(p.link.name).voice(.body)
-                                Text(p.link.fault.isEmpty ? "Read only, by its link" : p.link.fault).voice(.small, Ink.faint)
+                                Text(p.link.fault.isEmpty ? ProtonLink.label : p.link.fault).voice(.small, p.link.fault.isEmpty ? Ink.faint : Ink.redText)
                             }
                         }.tint(Ink.green)
+                        .swipeActions { Button("Remove", systemImage: "trash", role: .destructive) { app.proton.remove(p.link.id) }.tint(Ink.button) }
                     }
+                    Button("Paste calendar link") { adding = true }.voice(.body)
                 } header: { head("From mail accounts and links") } footer: { foot("Read only calendars stay read only. Proton links never ask.") }
                 .listRowBackground(Ink.surface)
             }
         }
         .settingsPage("Calendars")
+        .sheet(isPresented: $adding) {
+            NavigationStack {
+                ProtonLinkForm()
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { adding = false }.tint(Ink.text) } }
+            }
+        }
         .task { await load() }
         .onChange(of: phase) { if phase == .active { Task { await load() } } }
     }

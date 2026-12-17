@@ -2,6 +2,8 @@ import Foundation
 
 /// One calendar shared from Proton by a link. The link itself is sealed in the Keychain; this record holds only what the screen needs.
 nonisolated struct ProtonLink: Codable, Identifiable, Equatable, Hashable, Sendable {
+    /// The plain words shown with every Proton link, since its name can be the same as another calendar's.
+    static let label = "Proton calendar · read only, by its link"
     var id = UUID()
     var name: String
     var addedAt = Date.now

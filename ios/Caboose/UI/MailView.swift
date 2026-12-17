@@ -114,10 +114,6 @@ struct AddMailView: View {
     @State private var showClient = false
     @State private var showAdmin = false
     @State private var signIn = MailSignIn()
-    @State private var protonName = "Proton calendar"
-    @State private var protonLink = ""
-    @State private var protonFault = ""
-    @State private var protonBusy = false
     @FocusState private var field: Int?
 
     private static let twoStep = "https://myaccount.google.com/signinoptions/two-step-verification", google = "https://myaccount.google.com/apppasswords", help = "https://support.google.com/accounts/answer/185833"
@@ -141,7 +137,7 @@ struct AddMailView: View {
                 case .google(let went): if went { copied } else { google }
                 case .password: password
                 case .servers: servers
-                case .proton: proton
+                case .proton: ProtonLinkForm()
                 case .working(let line): SetupPage(title: "One moment") { NoteCard(color: Ink.amber, title: line) }
                 case .failed(let why): failed(why)
                 case .allow(let id):
@@ -236,7 +232,7 @@ struct AddMailView: View {
             } else {
                 switch effectiveRoute {
                 case .unsupported(let u):
-                    if u.name == "Proton" { Button("Paste calendar link") { protonName = "Proton calendar"; protonLink = ""; protonFault = ""; stage = .proton }.buttonStyle(MainButton()) }
+                    if u.name == "Proton" { Button("Paste calendar link") { stage = .proton }.buttonStyle(MainButton()) }
                 case .microsoft:
                     Button("Sign in with Microsoft") { openMicrosoft() }.buttonStyle(MainButton())
                 case .known(let p):
@@ -539,45 +535,6 @@ struct AddMailView: View {
     /// To another page once the keyboard is gone.
     private func move(_ to: Stage) { field = nil; job?.cancel(); job = Task { await Keyboard.away(); if !Task.isCancelled { stage = to } } }
     private func port(_ s: String) -> Int? { Int(s).flatMap { (1...65_535).contains($0) ? $0 : nil } }
-
-    // MARK: Proton calendar link
-
-    private var proton: some View {
-        SetupPage(title: "Proton calendar") {
-            Text("Paste the link that Proton Calendar made when you chose Share with anyone. It is read only and kept sealed in the Keychain of this iPhone.").voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true)
-            VStack(alignment: .leading, spacing: 6) {
-                Stencil("Calendar name", Ink.soft).accessibilityHidden(true)
-                TextField("", text: $protonName).voice(.body).padding(12).card().accessibilityLabel("Calendar name")
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                Stencil("Calendar link", Ink.soft).accessibilityHidden(true)
-                TextField("", text: $protonLink, prompt: Text(verbatim: "https://calendar.proton.me/...").foregroundStyle(Ink.faint), axis: .vertical).lineLimit(1...6).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().voice(.mono).padding(12).card().accessibilityLabel("Calendar link")
-            }
-            if !protonFault.isEmpty { NoteCard(color: Ink.red, title: protonFault) }
-        } foot: {
-            Button(protonBusy ? "Checking the link" : "Add calendar") {
-                let link = protonLink.trimmingCharacters(in: .whitespacesAndNewlines)
-                let name = protonName.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard link.hasPrefix("http"), !protonBusy else { return }
-                protonBusy = true; protonFault = ""
-                Task {
-                    do {
-                        let ics = try await CalDavClient.shared.fetchIcs(url: link)
-                        guard ics.contains("BEGIN:VCALENDAR") else { throw CalDavFault("That link is not a calendar.") }
-                        _ = try app.proton.add(name: name, url: link)
-                        protonBusy = false
-                        dismiss()
-                    } catch let e as CalDavFault {
-                        protonBusy = false
-                        protonFault = e.refused ? "Proton no longer shares this calendar, or the link is not for a calendar." : e.message
-                    } catch {
-                        protonBusy = false
-                        protonFault = error.told("That link is not a calendar.")
-                    }
-                }
-            }.buttonStyle(MainButton()).disabled(protonBusy || !protonLink.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("http"))
-        }
-    }
 
     // MARK: Try it
 

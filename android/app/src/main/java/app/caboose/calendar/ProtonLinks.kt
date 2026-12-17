@@ -58,6 +58,8 @@ class ProtonLinks(private val kv: Kv, private val box: SecretBox = VaultBox) {
     fun remove(id: String) { kv.remove("link.$id"); kv.remove("secret.$id") }
 
     companion object {
+        /** The plain words shown with every Proton link, since its name can be the same as another calendar's. */
+        const val LABEL = "Proton calendar · read only, by its link"
         /** Named in res/xml/backup_rules.xml and data_extraction_rules.xml. */
         const val FILE = "calendar_links"
         fun of(ctx: Context): ProtonLinks = ProtonLinks(PrefsKv(ctx.applicationContext, FILE))

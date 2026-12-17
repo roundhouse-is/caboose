@@ -1,13 +1,20 @@
 package app.caboose.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import app.caboose.calendar.DayPicks
@@ -25,6 +32,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.caboose.calendar.CalendarAccess
 import app.caboose.calendar.CalendarAdd
 import app.caboose.calendar.CalendarHub
+import app.caboose.calendar.CalDav
+import app.caboose.calendar.CalDavFault
 import app.caboose.calendar.CalendarRead
 import app.caboose.calendar.PhoneCalendar
 import app.caboose.calendar.ProtonLinks
@@ -126,27 +135,60 @@ fun CalendarChoices(off: Set<Long>, onChange: (Set<Long>) -> Unit, remoteOff: Se
     }
     protons.forEach { p ->
         val on = p.key !in remoteOff
-        SwitchRow(p.link.name, on, if (p.link.fault.isNotBlank()) p.link.fault else "Read only, by its link") { v ->
-            onRemoteChange(if (v) remoteOff - p.key else remoteOff + p.key)
+        val line = if (p.link.fault.isNotBlank()) p.link.fault else ProtonLinks.LABEL
+        Column {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on, role = Role.Switch) { v ->
+                onRemoteChange(if (v) remoteOff - p.key else remoteOff + p.key)
+            }.semantics { stateDescription = if (on) "On" else "Off" }.padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                TitleAndDetail(p.link.name, line, Modifier.weight(1f), alert = p.link.fault.isNotBlank())
+                SwitchMark(on)
+            }
+            TextAction("Remove", C.accentText, "Remove ${p.link.name}") { ProtonLinks.of(ctx).remove(p.link.id) }
         }
     }
+    var adding by remember { mutableStateOf(false) }
+    TextAction("Paste calendar link", C.text) { adding = true }
+    if (adding) ProtonLinkSheet(onClose = { adding = false })
 }
 
-/** The Proton calendars in the Connections list, each read only by its sealed link. */
+/** Adds a read-only Proton calendar from a share link. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProtonLinkRows(showAdd: Boolean = false, onAdd: () -> Unit = {}) {
+private fun ProtonLinkSheet(onClose: () -> Unit) {
     val ctx = LocalContext.current
-    val links = CalendarHub.allProton(ctx)
-    links.forEach { p ->
-        val line = if (p.link.fault.isNotBlank()) p.link.fault else "Read only, by its link"
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Lamp(if (p.link.fault.isNotBlank()) C.accent else C.green, 10.dp)
-            Column(Modifier.weight(1f)) {
-                Text(p.link.name, style = T.bold, color = C.text)
-                Text(line, style = T.small, color = if (p.link.fault.isNotBlank()) C.accentText else C.text2)
+    val scope = rememberCoroutineScope()
+    var name by remember { mutableStateOf("Proton calendar") }
+    var link by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var fault by remember { mutableStateOf("") }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Display("Proton calendar", 24)
+            Text("Paste the link that Proton Calendar made when you chose Share with anyone. It is read only and kept sealed on this phone.", style = T.small, color = C.text2)
+            Field(name, "Calendar name", singleLine = true, label = "Calendar name") { name = it }
+            Field(link, "https://calendar.proton.me/...", secret = true, mono = true, label = "Calendar link") { link = it.trim() }
+            if (fault.isNotBlank()) Text(fault, style = T.small, color = C.accentText)
+            ButtonPair {
+                OutlineButton("Cancel") { onClose() }
+                PrimaryButton(if (busy) "Checking the link" else "Add calendar", enabled = !busy && link.startsWith("http")) {
+                    busy = true; fault = ""
+                    scope.launch {
+                        try {
+                            val ics = withContext(Dispatchers.IO) { CalDav().fetchIcs(link) }
+                            if (!ics.contains("BEGIN:VCALENDAR")) throw CalDavFault("That link is not a calendar.")
+                            ProtonLinks.of(ctx).add(name, link, System.currentTimeMillis())
+                            busy = false; onClose()
+                        } catch (e: CalDavFault) {
+                            busy = false
+                            fault = if (e.refused) "Proton no longer shares this calendar, or the link is not for a calendar." else e.message ?: "That link did not answer."
+                        } catch (e: Exception) {
+                            busy = false
+                            fault = e.message ?: "That link is not a calendar."
+                        }
+                    }
+                }
             }
-            TextAction("Remove", C.accentText) { ProtonLinks.of(ctx).remove(p.link.id) }
         }
-        Rule()
     }
 }
