@@ -1,0 +1,74 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Caboose: rename a folder (mock)</title><link rel="stylesheet" href="../tokens.css"><style>*{box-sizing:border-box}body{margin:0;background:var(--coal-950);color:#ece8db;font:16px/1.45 var(--font-body)}
+.wrap{max-width:1240px;margin:0 auto;padding:24px 16px 48px}h1{margin:0 0 8px}h2{margin:32px 0 12px;font-size:18px}.intro{max-width:70ch;color:#b9b7a9}
+.set{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}
+.ph{background:var(--bg);color:var(--text);border:2px solid var(--line);border-radius:22px;padding:14px;min-height:430px;font-size:calc(16px*var(--z,1));position:relative;overflow:hidden}
+.top{padding:4px 0 10px}.t{font-size:1.4em}.s{color:var(--text-2);font-size:.875em}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center;background:var(--surface);border:2px solid var(--line);border-radius:var(--r-card);padding:12px;margin-bottom:8px;min-height:56px}
+.dim{opacity:.7}.more{min-width:48px;min-height:48px;display:flex;align-items:center;justify-content:center;font-size:1.4em}
+.menu{background:var(--surface-2);border:2px solid var(--edge);border-radius:12px;margin:-8px 0 12px 20%;padding:4px}
+.mi{min-height:48px;display:flex;align-items:center;padding:0 14px}.mi:first-child{background:var(--surface);border-radius:8px}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--surface);border-top:2px solid var(--edge);border-radius:20px 20px 0 0;padding:16px;display:grid;gap:8px}
+.h{font-size:1.25em}.field{border:2px solid var(--edge);border-radius:10px;padding:10px 12px;min-height:48px;background:var(--bg);overflow-wrap:anywhere}
+.cur{display:inline-block;width:2px;height:1em;background:var(--accent-text);vertical-align:text-bottom;margin-left:1px}
+.btns{display:grid;gap:8px;grid-template-columns:1fr 1fr}.z2 .btns{grid-template-columns:1fr}
+.btn{min-height:48px;display:flex;align-items:center;justify-content:center;border:2px solid var(--edge);border-radius:var(--r-pill);font-weight:700}
+.pri{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+.link{min-height:48px;display:flex;align-items:center;color:var(--accent-text);font-weight:700;text-decoration:underline}
+.bar{position:absolute;left:12px;right:12px;bottom:14px;background:var(--inverse-bg);color:var(--inverse-text);border-radius:12px;padding:12px 14px;display:flex;justify-content:space-between;gap:10px;align-items:center;min-height:48px}
+.bar b{text-decoration:underline}.z2{min-height:700px}.cap{color:var(--text-2);font-size:.8em}</style></head><body><div class="wrap"><h1>Rename a folder</h1><p class="intro">The folder menu, the edit sheet and the result, in light and dark, at normal and the largest text. Invented data. At the largest text the sheet buttons stand one under the other and the screens scroll.</p><h2>Dark, Normal text</h2><div class="set" data-theme="dark" style="background:none"><div class="ph z1" data-theme="dark" style="--z:1"><div class="top"><b class="t">Library</b></div>
+<div class="row"><div><b>Laptop repair</b><br><span class="s">Your turn: answer by Tuesday</span></div><span class="more">&#8942;</span></div>
+<div class="menu" role="menu"><div class="mi" role="menuitem"><b>Rename</b></div><div class="mi">Close</div><div class="mi">Share</div><div class="mi">Delete</div></div>
+<div class="row dim"><div><b>Flight to Lisbon</b><br><span class="s">Last mail 14 December</span></div><span class="more">&#8942;</span></div>
+<p class="cap">Long press on a row opens this menu.</p></div><div class="ph z1" data-theme="dark" style="--z:1"><div class="top"><b class="t">Library</b></div>
+<div class="row dim"><div><b>Employment contract</b></div></div>
+<div class="sheet"><b class="h">Rename folder</b>
+<label class="s" for="f2">Folder name</label>
+<div class="field" id="f2">Laptop repair<span class="cur"></span></div>
+<div class="s">14 of 60</div>
+<div class="btns"><span class="btn pri">Save</span><span class="btn">Cancel</span></div>
+<span class="link">Use Caboose's name: Employment contract</span></div></div><div class="ph z1" data-theme="dark" style="--z:1"><div class="top"><b class="t">Library</b></div>
+<div class="row"><div><b>Laptop repair</b><br><span class="s">Your turn: answer by Tuesday</span></div><span class="more">&#8942;</span></div>
+<div class="row dim"><div><b>Flight to Lisbon</b><br><span class="s">Last mail 14 December</span></div><span class="more">&#8942;</span></div>
+<div class="bar"><span>Renamed to Laptop repair.</span><b>Undo</b></div></div></div><h2>Dark, Largest text</h2><div class="set" data-theme="dark" style="background:none"><div class="ph z2" data-theme="dark" style="--z:2"><div class="top"><b class="t">Library</b></div>
+<div class="row"><div><b>Laptop repair</b><br><span class="s">Your turn: answer by Tuesday</span></div><span class="more">&#8942;</span></div>
+<div class="menu" role="menu"><div class="mi" role="menuitem"><b>Rename</b></div><div class="mi">Close</div><div class="mi">Share</div><div class="mi">Delete</div></div>
+<div class="row dim"><div><b>Flight to Lisbon</b><br><span class="s">Last mail 14 December</span></div><span class="more">&#8942;</span></div>
+<p class="cap">Long press on a row opens this menu.</p></div><div class="ph z2" data-theme="dark" style="--z:2"><div class="top"><b class="t">Library</b></div>
+<div class="row dim"><div><b>Employment contract</b></div></div>
+<div class="sheet"><b class="h">Rename folder</b>
+<label class="s" for="f5">Folder name</label>
+<div class="field" id="f5">Laptop repair<span class="cur"></span></div>
+<div class="s">14 of 60</div>
+<div class="btns"><span class="btn pri">Save</span><span class="btn">Cancel</span></div>
+<span class="link">Use Caboose's name: Employment contract</span></div></div><div class="ph z2" data-theme="dark" style="--z:2"><div class="top"><b class="t">Library</b></div>
+<div class="row"><div><b>Laptop repair</b><br><span class="s">Your turn: answer by Tuesday</span></div><span class="more">&#8942;</span></div>
+<div class="row dim"><div><b>Flight to Lisbon</b><br><span class="s">Last mail 14 December</span></div><span class="more">&#8942;</span></div>
+<div class="bar"><span>Renamed to Laptop repair.</span><b>Undo</b></div></div></div><h2>Light, Normal text</h2><div class="set" data-theme="light" style="background:none"><div class="ph z1" data-theme="light" style="--z:1"><div class="top"><b class="t">Library</b></div>
+<div class="row"><div><b>Laptop repair</b><br><span class="s">Your turn: answer by Tuesday</span></div><span class="more">&#8942;</span></div>
+<div class="menu" role="menu"><div class="mi" role="menuitem"><b>Rename</b></div><div class="mi">Close</div><div class="mi">Share</div><div class="mi">Delete</div></div>
+<div class="row dim"><div><b>Flight to Lisbon</b><br><span class="s">Last mail 14 December</span></div><span class="more">&#8942;</span></div>
+<p class="cap">Long press on a row opens this menu.</p></div><div class="ph z1" data-theme="light" style="--z:1"><div class="top"><b class="t">Library</b></div>
+<div class="row dim"><div><b>Employment contract</b></div></div>
+<div class="sheet"><b class="h">Rename folder</b>
+<label class="s" for="f8">Folder name</label>
+<div class="field" id="f8">Laptop repair<span class="cur"></span></div>
+<div class="s">14 of 60</div>
+<div class="btns"><span class="btn pri">Save</span><span class="btn">Cancel</span></div>
+<span class="link">Use Caboose's name: Employment contract</span></div></div><div class="ph z1" data-theme="light" style="--z:1"><div class="top"><b class="t">Library</b></div>
+<div class="row"><div><b>Laptop repair</b><br><span class="s">Your turn: answer by Tuesday</span></div><span class="more">&#8942;</span></div>
+<div class="row dim"><div><b>Flight to Lisbon</b><br><span class="s">Last mail 14 December</span></div><span class="more">&#8942;</span></div>
+<div class="bar"><span>Renamed to Laptop repair.</span><b>Undo</b></div></div></div><h2>Light, Largest text</h2><div class="set" data-theme="light" style="background:none"><div class="ph z2" data-theme="light" style="--z:2"><div class="top"><b class="t">Library</b></div>
+<div class="row"><div><b>Laptop repair</b><br><span class="s">Your turn: answer by Tuesday</span></div><span class="more">&#8942;</span></div>
+<div class="menu" role="menu"><div class="mi" role="menuitem"><b>Rename</b></div><div class="mi">Close</div><div class="mi">Share</div><div class="mi">Delete</div></div>
+<div class="row dim"><div><b>Flight to Lisbon</b><br><span class="s">Last mail 14 December</span></div><span class="more">&#8942;</span></div>
+<p class="cap">Long press on a row opens this menu.</p></div><div class="ph z2" data-theme="light" style="--z:2"><div class="top"><b class="t">Library</b></div>
+<div class="row dim"><div><b>Employment contract</b></div></div>
+<div class="sheet"><b class="h">Rename folder</b>
+<label class="s" for="f11">Folder name</label>
+<div class="field" id="f11">Laptop repair<span class="cur"></span></div>
+<div class="s">14 of 60</div>
+<div class="btns"><span class="btn pri">Save</span><span class="btn">Cancel</span></div>
+<span class="link">Use Caboose's name: Employment contract</span></div></div><div class="ph z2" data-theme="light" style="--z:2"><div class="top"><b class="t">Library</b></div>
+<div class="row"><div><b>Laptop repair</b><br><span class="s">Your turn: answer by Tuesday</span></div><span class="more">&#8942;</span></div>
+<div class="row dim"><div><b>Flight to Lisbon</b><br><span class="s">Last mail 14 December</span></div><span class="more">&#8942;</span></div>
+<div class="bar"><span>Renamed to Laptop repair.</span><b>Undo</b></div></div></div></div></body></html>
