@@ -5,9 +5,6 @@ import app.caboose.net.RhException
 import app.caboose.net.whole
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -46,13 +43,17 @@ object WebSearch {
         "Sport and other facts: the Wikipedia page of the season or the subject. Anything else: the front page of a fitting site, then the links you get there, because an address below it that you only guess mostly does not exist. If a page does not show the answer, open another site of its kind. " +
         "When you have the whole answer, end it with a short source in the language of the answer, like Source: Open-Meteo or Quelle: Open-Meteo, and do not mention the search: the user sees that above the answer. Only when something is missing because of the search, say so in one short sentence."
     private const val MAX = 6
-    private const val UA = "Mozilla/5.0 (Android 15; Mobile) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36"
+    internal const val AGENT = "Caboose/${app.caboose.BuildConfig.VERSION_NAME} (Android app; https://caboose.roundhouse.is/)"
     private val http by lazy { Http.client.newBuilder().connectTimeout(4, TimeUnit.SECONDS).callTimeout(10, TimeUnit.SECONDS).build() }
     private const val REST_MS = 5 * 60_000L
     internal const val OFFLINE = "The web cannot be reached from this phone right now. Check the connection."
 
-    suspend fun hits(q: String): List<Builtins.Hit> = orWikipedia({ rest.ask { web(q) } }, { wikipedia(q) }, rest::sure)
+    suspend fun hits(q: String): List<Builtins.Hit> = hits(q, "")
+    suspend fun hits(q: String, language: String): List<Builtins.Hit> = orWikipedia({ rest.ask { web(q) } }, { wikipedia(q, wikiLanguage(language)) }, rest::sure)
     private val rest = Rest()
+
+    internal fun wikiLanguage(setting: String, phone: String = java.util.Locale.getDefault().language): String =
+        setting.trim().lowercase().ifEmpty { phone.lowercase() }.substringBefore('-').substringBefore('_').ifEmpty { "en" }
 
     internal suspend fun orWikipedia(web: suspend () -> List<Builtins.Hit>, wikipedia: suspend () -> List<Builtins.Hit>, connected: () -> Unit = {}): List<Builtins.Hit> = try { web() } catch (e: SearchRefused) {
         // When Wikipedia gives no answer either, the phone has no connection, and no page can be read.
@@ -80,7 +81,7 @@ object WebSearch {
     }
 
     private suspend fun web(q: String): List<Builtins.Hit> {
-        val rq = Request.Builder().url("https://html.duckduckgo.com/html/").header("User-Agent", UA).post(FormBody.Builder().add("q", q).build()).build()
+        val rq = Request.Builder().url("https://html.duckduckgo.com/html/").header("User-Agent", AGENT).post(FormBody.Builder().add("q", q).build()).build()
         return http.newCall(rq).whole { r ->
             if (r.code in 500..599) throw SearchRefused()
             val html = withContext(Dispatchers.IO) { r.body.string() }
@@ -103,20 +104,12 @@ object WebSearch {
         }
     }
 
-    /** In English, and in the language of the phone, since a question finds little in another one. Both lead on their first results. */
-    private suspend fun wikipedia(q: String): List<Builtins.Hit> = coroutineScope {
-        val all = listOf("en", java.util.Locale.getDefault().language).distinct().map { l -> async { runCatchingIo { wikipedia(q, l) } } }.awaitAll()
-        all.firstOrNull { it.isSuccess } ?: all.first().getOrThrow()
-        mixed(all.mapNotNull { it.getOrNull() })
-    }
-    private suspend fun <T> runCatchingIo(f: suspend () -> T): Result<T> = try { Result.success(f()) } catch (e: java.io.IOException) { Result.failure(e) }
-    internal fun mixed(l: List<List<Builtins.Hit>>) = (0 until MAX).flatMap { i -> l.mapNotNull { it.getOrNull(i) } }.take(MAX)
-
+    /** In the person's language, since a question finds little in another one. */
     private suspend fun wikipedia(q: String, language: String): List<Builtins.Hit> {
         val url = "https://$language.wikipedia.org/w/api.php?action=query&list=search&format=json&formatversion=2".toHttpUrl().newBuilder()
             .addQueryParameter("srsearch", q.take(300)).addQueryParameter("srlimit", "$MAX").build()
         // The address rules of Wikipedia ask an app to name itself.
-        return http.newCall(Request.Builder().url(url).header("User-Agent", "Caboose (Android app)").build()).whole { r ->
+        return http.newCall(Request.Builder().url(url).header("User-Agent", AGENT).build()).whole { r ->
             if (!r.isSuccessful) throw RhException("Wikipedia is unavailable (${r.code}).")
             parseWikipedia(withContext(Dispatchers.IO) { r.body.string() }, language)
         }

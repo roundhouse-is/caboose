@@ -18,7 +18,24 @@ nonisolated struct ToolFault: Told {
 /// Web search without an account, and reading of a page. Both go from the phone straight to the site and not through the server.
 nonisolated enum Web {
     static let agent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1"
+    /// Every search service and Wikipedia get the app's own name, never a browser's.
+    static let appAgent = "Caboose/\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0") (iPhone app; https://caboose.roundhouse.is/)"
     static let refusedNote = "The search engine turned this phone away for now"
+
+    /// An engine that turned the phone away is left alone for five minutes once the connection is known to work, as on Android.
+    final class Rest: @unchecked Sendable {
+        private let lock = NSLock()
+        private let now: () -> Date
+        private var last = false, until: Date?
+        init(now: @escaping () -> Date = { .now }) { self.now = now }
+        var away: Bool { lock.withLock { until.map { now() < $0 } ?? false } }
+        func begin() { lock.withLock { last = false; until = nil } }
+        func refused() { lock.withLock { last = true } }
+        /// The connection works, so it is the engine.
+        func sure() { lock.withLock { if last, until == nil { until = now().addingTimeInterval(300) } } }
+        func clear() { lock.withLock { last = false; until = nil } }
+    }
+    nonisolated(unsafe) static let rest = Rest()
     /// For the model: without it, it sends the user to a site that it could have read itself.
     static let stillReads = "Pages can still be read. Do not answer yet and do not ask which site: call web_fetch now on a fitting site you know, such as the front page of a news site, then answer from it and say where it is from."
 
@@ -30,26 +47,46 @@ nonisolated enum Web {
 
     // MARK: Search
 
-    static func search(_ query: String) async throws -> String {
+    static func search(_ query: String) async throws -> String { try await search(query, language: "") }
+    static func search(_ query: String, language: String) async throws -> String {
         do {
-            let found = try await find(query)
+            let found = try await find(query, language: language, rest: rest)
             return (found.wikipedia ? "\(refusedNote), so only Wikipedia was searched. If these results answer the question, answer from them. If not: \(stillReads)\n" : "") + list(found.hits)
         } catch is SearchRefused { return "\(refusedNote). Try again later. \(stillReads)" }
     }
-    @concurrent static func find(_ query: String) async throws -> WebFound {
+    @concurrent static func find(_ query: String) async throws -> WebFound { try await find(query, language: "", rest: rest) }
+    @concurrent static func find(_ query: String, language: String) async throws -> WebFound { try await find(query, language: language, rest: rest) }
+    @concurrent static func find(_ query: String, language: String, rest: Rest) async throws -> WebFound {
         let q = String(query.prefix(400))
         guard !q.isEmpty else { throw ToolFault("There was nothing to search for.") }
+        if rest.away { throw SearchRefused() }
+        rest.begin()
         var r = URLRequest(url: URL(string: "https://html.duckduckgo.com/html/")!)
         r.httpMethod = "POST"
-        r.setValue(agent, forHTTPHeaderField: "User-Agent")
+        r.setValue(appAgent, forHTTPHeaderField: "User-Agent")
         r.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         r.httpBody = Data("q=\(escape(q))".utf8)
         let (data, resp) = try await fetch(r)
         let html = String(decoding: data, as: UTF8.self)
         if resp.statusCode >= 500 { throw ToolFault("The search does not answer now (\(resp.statusCode)). Try again later.") }
         if !refused(resp.statusCode, html) { return WebFound(hits: results(html)) }
-        guard let wiki = try? await wikipedia(q), !wiki.isEmpty else { try Task.checkCancellation(); throw SearchRefused() }
+        rest.refused()
+        let wiki: [WebHit]
+        do { wiki = try await wikipedia(q, language: wikiLanguage(language)) } catch {
+            try Task.checkCancellation()
+            throw SearchRefused()
+        }
+        rest.sure()
+        guard !wiki.isEmpty else { throw SearchRefused() }
         return WebFound(hits: wiki, wikipedia: true)
+    }
+
+    /// The code of the person's language: the setting, else the iPhone's first language, else English.
+    static func wikiLanguage(_ setting: String, phone: String? = Locale.current.language.languageCode?.identifier) -> String {
+        let own = setting.trimmingCharacters(in: .whitespaces)
+        let tag = own.isEmpty ? phone ?? "" : Locale(identifier: own).language.languageCode?.identifier ?? own
+        let bare = tag.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? ""
+        return bare.isEmpty ? "en" : bare
     }
 
     /// A check for people comes as 202, or as a page with its own script. It is left alone.
@@ -66,19 +103,19 @@ nonisolated enum Web {
         }
     }
 
-    private static func wikipedia(_ q: String) async throws -> [WebHit] {
-        var r = URLRequest(url: URL(string: "https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&formatversion=2&srlimit=6&srsearch=\(escape(String(q.prefix(300))))")!)
+    private static func wikipedia(_ q: String, language: String) async throws -> [WebHit] {
+        var r = URLRequest(url: URL(string: "https://\(language).wikipedia.org/w/api.php?action=query&list=search&format=json&formatversion=2&srlimit=6&srsearch=\(escape(String(q.prefix(300))))")!)
         // The address rules of Wikipedia ask an app to name itself.
-        r.setValue("Caboose (iPhone app)", forHTTPHeaderField: "User-Agent")
-        return encyclopedia(try await fetch(r).0)
+        r.setValue(appAgent, forHTTPHeaderField: "User-Agent")
+        return encyclopedia(try await fetch(r).0, language: language)
     }
 
-    static func encyclopedia(_ body: Data) -> [WebHit] {
+    static func encyclopedia(_ body: Data, language: String = "en") -> [WebHit] {
         let o = try? JSONSerialization.jsonObject(with: body) as? [String: Any]
         return ((o?["query"] as? [String: Any])?["search"] as? [[String: Any]] ?? []).compactMap { row in
             guard let title = row["title"] as? String else { return nil }
             let page = title.replacingOccurrences(of: " ", with: "_").addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
-            return WebHit(title: title, url: "https://en.wikipedia.org/wiki/\(page)", snippet: plain(row["snippet"] as? String ?? ""))
+            return WebHit(title: title, url: "https://\(language).wikipedia.org/wiki/\(page)", snippet: plain(row["snippet"] as? String ?? ""))
         }
     }
 

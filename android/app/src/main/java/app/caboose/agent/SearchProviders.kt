@@ -149,6 +149,6 @@ class Searching(private val label: String, private val chosen: (suspend (String)
     fun notes(): List<String> = listOfNotNull(failure?.let { "$label could not be used: $it. The built-in search answered instead." })
 
     companion object {
-        fun of(s: Settings): Searching = s.searchKind.let { k -> Searching(k.label, if (k == SearchKind.BuiltIn) null else SearchProvider(k, s.searchLogin(k))::hits) }
+        fun of(s: Settings): Searching = s.searchKind.let { k -> Searching(k.label, if (k == SearchKind.BuiltIn) null else SearchProvider(k, s.searchLogin(k))::hits, { WebSearch.hits(it, s.language) }) }
     }
 }

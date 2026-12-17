@@ -94,6 +94,19 @@ import Testing
         #expect(!c.unsearched(try #require(c.entries.last)))
         #expect(SearchCheck.searched([Step(id: "1", tool: "kagi__search_web", arguments: "", state: .done)]) && !SearchCheck.searched([Step(id: "1", tool: "web_search", arguments: "", state: .failed)]))
     }
+    @Test func theEngineIsAskedAsCabooseAndWikipediaFollowsThePersonsLanguage() {
+        #expect(Web.appAgent.hasPrefix("Caboose/") && Web.appAgent.contains("(iPhone app;") && !Web.appAgent.contains("Mozilla"))
+        #expect(Web.wikiLanguage("de", phone: "en") == "de" && Web.wikiLanguage("", phone: "fr-FR") == "fr" && Web.wikiLanguage("en-US", phone: "de") == "en")
+    }
+    @Test func theIPhoneRestsAfterARefusalLikeAndroid() {
+        var now = Date(timeIntervalSince1970: 0)
+        let r = Web.Rest { now }
+        r.begin(); r.refused(); #expect(!r.away)
+        r.sure(); #expect(r.away)
+        r.begin(); r.refused(); #expect(!r.away)
+        r.sure(); now = Date(timeIntervalSince1970: 301); #expect(!r.away)
+        r.clear(); #expect(!r.away)
+    }
     @Test func theKeyOfAServiceIsInTheKeychainOnly() throws {
         let name = UUID().uuidString, d = UserDefaults(suiteName: name)!
         let a = AppModel(store: try .temporary(), defaults: d)

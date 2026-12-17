@@ -155,6 +155,8 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         connections.signIns.note = { id, e in
             if let e { SelfHelpFaults.record("services", id.uuidString, e.told("it did not answer as expected")) } else { SelfHelpFaults.clear("services", id.uuidString) }
         }
+        search = { [weak self] q in try await Web.search(q, language: self?.settings.language ?? "") }
+        find = { [weak self] q in try await Web.find(q, language: self?.settings.language ?? "") }
     }
     private func save(_ value: some Encodable, _ name: String) { defaults.set(try? JSONEncoder().encode(value), forKey: name) }
     /// For a part of the app that keeps a value of its own.

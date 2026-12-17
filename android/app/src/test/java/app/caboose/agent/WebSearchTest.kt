@@ -46,11 +46,13 @@ class WebSearchTest {
         assertEquals(1, asked); assertTrue(rest.away)
         now = 5 * 60_000L + 1; assertFalse(rest.away); search(); assertEquals(2, asked)
     }
-    @Test fun twoLanguagesOfWikipediaShareTheList() {
-        val l = { n: String, k: Int -> List(k) { Builtins.Hit("$n$it", "", "") } }
-        assertEquals(listOf("a0", "b0", "a1", "b1", "a2", "b2"), WebSearch.mixed(listOf(l("a", 6), l("b", 6))).map { it.title })
-        assertEquals(listOf("b0", "b1"), WebSearch.mixed(listOf(emptyList(), l("b", 2))).map { it.title })
+    @Test fun wikipediaIsSearchedInThePersonsLanguage() {
+        assertEquals("de", WebSearch.wikiLanguage("de", "en")); assertEquals("fr", WebSearch.wikiLanguage("", "fr-FR"))
+        assertEquals("en", WebSearch.wikiLanguage("en-US", "de"))
         assertTrue(WebSearch.parseWikipedia("""{"query":{"search":[{"title":"Wien","snippet":"x"}]}}""", "de").single().url.startsWith("https://de.wikipedia.org/wiki/Wien"))
+    }
+    @Test fun duckDuckGoIsAskedAsCaboose() {
+        assertTrue(WebSearch.AGENT.startsWith("Caboose/") && "(Android app;" in WebSearch.AGENT && "Mozilla" !in WebSearch.AGENT)
     }
     @Test fun withoutAConnectionTheFaultIsTheConnection() {
         val rest = WebSearch.Rest { 0 }
