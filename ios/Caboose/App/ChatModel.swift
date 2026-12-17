@@ -46,6 +46,7 @@ import SwiftData
     /// The document on the screen.
     var reading: Reading?
     private(set) var approval: Approval?
+    private(set) var approvalAt: Date?
     /// What is going on while a picture is made, and what the server cannot do with the photo.
     private(set) var drawing: String?
     private(set) var drawNote: String?
@@ -1024,7 +1025,7 @@ import SwiftData
     func ask(_ a: Approval) async -> Approval.Answer {
         await withTaskCancellationHandler {
             await withCheckedContinuation { c in
-                if Task.isCancelled { c.resume(returning: .stopped) } else { waiting = c; approval = a }
+                if Task.isCancelled { c.resume(returning: .stopped) } else { waiting = c; approval = a; approvalAt = Date() }
             }
         } onCancel: { Task { @MainActor in self.resolve(.stopped) } }
     }
@@ -1032,7 +1033,7 @@ import SwiftData
     func resolve(_ answer: Approval.Answer) {
         guard let waiting, let approval else { return }
         if answer == .always { app.settings.levels[approval.step.tool] = .auto }
-        self.waiting = nil; self.approval = nil
+        self.waiting = nil; self.approval = nil; self.approvalAt = nil
         waiting.resume(returning: answer)
     }
 

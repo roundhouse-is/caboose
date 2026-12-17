@@ -1,0 +1,281 @@
+import Foundation
+
+nonisolated enum ActionKind: String, CaseIterable, Sendable {
+    case approval
+    case run
+    case folderStep = "folder_step"
+    case folderDecide = "folder_decide"
+    case folderSilence = "folder_silence"
+    case letterStep = "letter_step"
+    case bill
+    case reminder
+    case mailReminder = "mail_reminder"
+}
+
+nonisolated enum ActionGroup: String, CaseIterable, Sendable {
+    case ok
+    case overdue
+    case today
+    case tomorrow
+    case later
+    case noday
+
+    var title: String {
+        switch self {
+        case .ok: "Waiting for your OK"
+        case .overdue: "Overdue"
+        case .today: "Today"
+        case .tomorrow: "Tomorrow"
+        case .later: "Later"
+        case .noday: "No day"
+        }
+    }
+}
+
+nonisolated enum ActionTarget: Equatable, Sendable {
+    case chatGate(gateId: UUID, chatId: UUID?, temporary: Bool)
+    case runStop(number: Int, chatId: UUID?)
+    case folderStep(folderId: UUID, entryId: Int)
+    case folderDecide(folderId: UUID, entryId: Int)
+    case folderSilence(folderId: UUID, about: String)
+    case letterStep(entryId: UUID, itemIndex: Int, folderId: UUID?)
+    case billPay(entryId: UUID)
+    case plain(id: String)
+    case none
+}
+
+nonisolated struct ActionInput: Sendable {
+    let id: String
+    let kind: ActionKind
+    let title: String
+    let fromKind: String
+    let fromName: String
+    let at: Int64
+    var dueDay: Day? = nil
+    var dueMinute: Int? = nil
+    var folderId: String = ""
+    var folderName: String = ""
+    var snoozedUntil: Day? = nil
+    var excluded: Bool = false
+    var primaryButton: String = ""
+    var target: ActionTarget = .none
+    var gateSummary: String = ""
+    var gateTool: String = ""
+}
+
+nonisolated struct ActionRow: Identifiable, Sendable {
+    let id: String
+    let kind: ActionKind
+    let group: ActionGroup
+    let title: String
+    let whenText: String
+    let fromText: String
+    let overdue: Bool
+    let button: String
+    let menu: [String]
+    let input: ActionInput
+}
+
+nonisolated struct ActionSection: Identifiable, Sendable {
+    let group: ActionGroup
+    let rows: [ActionRow]
+    var id: String { group.rawValue }
+}
+
+nonisolated struct ActionBoard: Sendable {
+    let sections: [ActionSection]
+    let count: Int
+    let overdueCount: Int
+    var rows: [ActionRow] { sections.flatMap(\.rows) }
+    var empty: Bool { sections.isEmpty }
+}
+
+nonisolated struct MorningCandidate: Identifiable, Sendable {
+    let id: String
+    let label: String
+    let at: Moment
+    let overdue: Bool
+    let ownTime: Bool
+    var done: Bool = false
+    var snoozedUntil: Day? = nil
+}
+
+nonisolated struct MorningGathered: Sendable {
+    let title: String
+    let body: String
+    let at: Moment
+    let count: Int
+    let lockedTitle: String
+    let lockedBody: String
+    let items: [MorningCandidate]
+}
+
+nonisolated struct MorningPlan: Sendable {
+    let gathered: MorningGathered?
+    let separate: [MorningCandidate]
+}
+
+/// Pure rules for Your turn, morning notice gathering, and count-only widget text. Tested against actions.json.
+nonisolated enum ActionRules {
+    private static let shortWeekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    private static let shortMonths = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+    static func dayText(_ d: Day) -> String {
+        "\(shortWeekdays[d.weekday - 1]) \(d.day) \(shortMonths[d.month - 1])"
+    }
+
+    static func timeText(_ minute: Int) -> String {
+        String(format: "%02d:%02d", minute / 60, minute % 60)
+    }
+
+    static func parseMinute(_ hhmm: String) -> Int? {
+        let p = hhmm.split(separator: ":")
+        guard p.count >= 2, let h = Int(p[0]), let m = Int(p[1]), (0..<24).contains(h), (0..<60).contains(m) else { return nil }
+        return h * 60 + m
+    }
+
+    static func build(_ inputs: [ActionInput], today: Day) -> ActionBoard {
+        let letterFolders = Set(inputs.filter { !$0.excluded && $0.kind == .letterStep && !$0.folderId.isEmpty }.map(\.folderId))
+
+        let active = inputs.filter { item in
+            if item.excluded { return false }
+            if let s = item.snoozedUntil, s > today { return false }
+            if item.kind == .folderStep, !item.folderId.isEmpty, letterFolders.contains(item.folderId) { return false }
+            if (item.kind == .reminder || item.kind == .mailReminder), let d = item.dueDay, d > today { return false }
+            return true
+        }
+
+        let classified = active.map { item -> ActionRow in
+            let g = groupOf(item, today: today)
+            return ActionRow(
+                id: item.id,
+                kind: item.kind,
+                group: g,
+                title: item.title,
+                whenText: whenLabel(item, group: g),
+                fromText: fromLabel(item),
+                overdue: g == .overdue,
+                button: item.primaryButton.isEmpty ? defaultButton(item.kind) : item.primaryButton,
+                menu: menuFor(item.kind),
+                input: item,
+            )
+        }
+
+        let byGroup = Dictionary(grouping: classified, by: \.group)
+        let sections = ActionGroup.allCases.compactMap { g -> ActionSection? in
+            let rows = sortGroup(g, byGroup[g] ?? [])
+            return rows.isEmpty ? nil : ActionSection(group: g, rows: rows)
+        }
+
+        let count = sections.filter { $0.group == .ok || $0.group == .overdue || $0.group == .today }.reduce(0) { $0 + $1.rows.count }
+        let overdueCount = byGroup[.overdue]?.count ?? 0
+        return ActionBoard(sections: sections, count: count, overdueCount: overdueCount)
+    }
+
+    private static func groupOf(_ item: ActionInput, today: Day) -> ActionGroup {
+        if item.kind == .approval || item.kind == .run { return .ok }
+        guard let d = item.dueDay else { return .noday }
+        if d < today { return .overdue }
+        if d == today { return .today }
+        if d == today.plus(days: 1) { return .tomorrow }
+        return .later
+    }
+
+    private static func sortGroup(_ group: ActionGroup, _ rows: [ActionRow]) -> [ActionRow] {
+        switch group {
+        case .ok, .noday:
+            return rows.sorted { ($0.input.at, $0.id) < ($1.input.at, $1.id) }
+        case .overdue, .today, .tomorrow, .later:
+            return rows.sorted { a, b in
+                let ad = a.input.dueDay?.iso ?? "9999-99-99", bd = b.input.dueDay?.iso ?? "9999-99-99"
+                let am = a.input.dueMinute ?? Int.max, bm = b.input.dueMinute ?? Int.max
+                return (ad, am, a.input.at, a.id) < (bd, bm, b.input.at, b.id)
+            }
+        }
+    }
+
+    static func whenLabel(_ item: ActionInput, group: ActionGroup) -> String {
+        if item.kind == .approval { return "" }
+        if item.kind == .run { return item.dueMinute.map { "Run at \(timeText($0))" } ?? "" }
+        if group == .overdue, let d = item.dueDay { return "Was due \(dayText(d))" }
+        if group == .today { return item.dueMinute.map { "Today \(timeText($0))" } ?? "Today" }
+        if group == .tomorrow { return item.dueMinute.map { "Tomorrow \(timeText($0))" } ?? "Tomorrow" }
+        if group == .later, let d = item.dueDay { return "By \(dayText(d))" + (item.dueMinute.map { " \(timeText($0))" } ?? "") }
+        if item.kind == .folderDecide { return "You decide" }
+        return ""
+    }
+
+    static func fromLabel(_ item: ActionInput) -> String {
+        if item.kind == .letterStep, !item.folderName.isEmpty { return "Letter from \(item.fromName) (\(item.folderName))" }
+        if item.kind == .reminder { return "Reminder" }
+        if item.kind == .run { return "Timetable" }
+        if item.fromKind == "Mail", !item.fromName.isEmpty { return "Mail from \(item.fromName)" }
+        if item.fromKind == "Letter", !item.fromName.isEmpty { return "Letter from \(item.fromName)" }
+        if !item.fromName.isEmpty { return "\(item.fromKind) \(item.fromName)" }
+        return item.fromKind
+    }
+
+    static func defaultButton(_ kind: ActionKind) -> String {
+        switch kind {
+        case .approval: "Allow once"
+        case .run: "Go on"
+        case .folderStep, .letterStep, .reminder: "Done"
+        case .bill, .folderDecide: "Open"
+        case .mailReminder, .folderSilence: "Read it"
+        }
+    }
+
+    static func menuFor(_ kind: ActionKind) -> [String] {
+        switch kind {
+        case .approval: ["Open the chat"]
+        case .run: ["Open the run"]
+        case .folderStep: ["Later", "Open the folder"]
+        case .letterStep: ["Later", "Open the letter"]
+        case .bill, .mailReminder, .folderSilence: ["Done", "Later"]
+        case .reminder: ["Later"]
+        case .folderDecide: []
+        }
+    }
+
+    static func widgetLine(count: Int, overdue: Int) -> String {
+        TurnBadge.line(count: count, overdue: overdue)
+    }
+
+    static func rowSpoken(_ row: ActionRow) -> String {
+        var parts: [String] = []
+        if row.overdue {
+            parts.append("Overdue since \(row.whenText.replacingOccurrences(of: "Was due ", with: "")).")
+        } else if !row.whenText.isEmpty {
+            parts.append("\(row.whenText).")
+        }
+        let end = row.title.hasSuffix(".") || row.title.hasSuffix("?") ? "" : "."
+        parts.append("\(row.title)\(end)")
+        if !row.fromText.isEmpty { parts.append("\(row.fromText).") }
+        return parts.joined(separator: " ")
+    }
+}
+
+nonisolated enum MorningNotice {
+    static let lockedTitle = "Reminder"
+    static let lockedBody = "Unlock to read it"
+
+    static func plan(_ candidates: [MorningCandidate], today: Day) -> MorningPlan {
+        let active = candidates.filter { !$0.done && ($0.snoozedUntil == nil || $0.snoozedUntil! <= today) }
+        let timed = active.filter(\.ownTime)
+        let morning = active.filter { !$0.ownTime }
+        guard morning.count >= 2, let earliest = morning.map(\.at).min() else {
+            return MorningPlan(gathered: nil, separate: active)
+        }
+        let body = morning.map { $0.overdue ? "\($0.label), overdue" : $0.label }.joined(separator: ". ") + "."
+        let gathered = MorningGathered(
+            title: "\(morning.count) things for you",
+            body: body,
+            at: earliest,
+            count: morning.count,
+            lockedTitle: lockedTitle,
+            lockedBody: lockedBody,
+            items: morning,
+        )
+        return MorningPlan(gathered: gathered, separate: timed)
+    }
+}

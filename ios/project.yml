@@ -114,6 +114,7 @@ targets:
       - path: Widgets
       - path: Caboose/PrivacyInfo.xcprivacy
         buildPhase: resources
+      - path: Caboose/Actions/TurnBadge.swift
       - path: Caboose/App/LiveActivity.swift
       - path: Caboose/App/Openers.swift
       - path: Caboose/UI/Theme.swift
@@ -123,6 +124,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: is.roundhouse.caboose.widgets
         TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_ENTITLEMENTS: Groups.entitlements
+        OTHER_LDFLAGS: $(inherited) $(UNSIGNED_LDFLAGS)
     info:
       path: Generated/Widgets.plist
       properties:

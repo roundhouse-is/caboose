@@ -143,8 +143,7 @@ ios/archive: ios/generate ## Archive the iPhone app for a real iPhone (needs no 
 	cd ios && for shell in $(IOS_ARCHIVED)/Frameworks/*.framework; do \
 		plutil -replace MinimumOSVersion -string "$$(plutil -extract MinimumOSVersion raw $(IOS_ARCHIVED)/Info.plist)" "$$shell/Info.plist" && \
 		codesign --force --sign - "$$shell" || exit 1; done
-	cd ios && codesign --force --sign - $(IOS_ARCHIVED)/PlugIns/Widgets.appex
-	cd ios && for program in $(IOS_ARCHIVED)/PlugIns/Share.appex $(IOS_ARCHIVED); do \
+	cd ios && for program in $(IOS_ARCHIVED)/PlugIns/Share.appex $(IOS_ARCHIVED)/PlugIns/Widgets.appex $(IOS_ARCHIVED); do \
 		codesign --force --sign - --entitlements Groups.entitlements "$$program" || exit 1; done
 
 ios/export: ios/archive ## Archive and sign for the App Store, as ios/build/export/Caboose.ipa (needs the Apple team and key)

@@ -1,0 +1,277 @@
+import Foundation
+import Testing
+import UserNotifications
+@testable import Caboose
+
+@MainActor struct ActionsTests {
+    private let zone = TimeZone(identifier: "UTC")!
+
+    private func int64(_ j: JSON?) -> Int64 {
+        if let n = j?.count { return Int64(n) }
+        if let d = j?.double { return Int64(d) }
+        return 0
+    }
+
+    private func day(_ s: String?) -> Day? {
+        guard let s, !s.isEmpty else { return nil }
+        return Day(s)
+    }
+
+    private func minute(_ s: String?) -> Int? {
+        guard let s, !s.isEmpty else { return nil }
+        let p = s.split(separator: ":")
+        guard p.count == 2, let h = Int(p[0]), let m = Int(p[1]) else { return nil }
+        return h * 60 + m
+    }
+
+    @Test func boardCasesMatchSharedVectors() throws {
+        let doc = try vectors("actions")
+        let today = try #require(day(doc["today"]?.text))
+        let cases = try #require(doc["boardCases"]?.items)
+
+        for bc in cases {
+            let caseId = bc["id"]?.text ?? ""
+            let rawItems = bc["items"]?.items ?? []
+            let inputs: [ActionInput] = rawItems.compactMap { item in
+                guard let id = item["id"]?.text,
+                      let kindRaw = item["kind"]?.text,
+                      let kind = ActionKind(rawValue: kindRaw),
+                      let title = item["title"]?.text else { return nil }
+                return ActionInput(
+                    id: id,
+                    kind: kind,
+                    title: title,
+                    fromKind: item["fromKind"]?.text ?? "",
+                    fromName: item["fromName"]?.text ?? "",
+                    at: int64(item["at"]),
+                    dueDay: day(item["dueDay"]?.text),
+                    dueMinute: minute(item["dueTime"]?.text),
+                    folderId: item["folderId"]?.text ?? "",
+                    folderName: item["folderName"]?.text ?? "",
+                    snoozedUntil: day(item["snoozedUntil"]?.text),
+                    excluded: item["excluded"]?.flag ?? false,
+                    primaryButton: item["primaryButton"]?.text ?? ""
+                )
+            }
+            let board = ActionRules.build(inputs, today: today)
+            let expect = try #require(bc["expect"])
+            #expect(board.count == expect["count"]?.count, Comment(rawValue: "count mismatch in \(caseId)"))
+            #expect(board.overdueCount == expect["overdueCount"]?.count, Comment(rawValue: "overdueCount mismatch in \(caseId)"))
+
+            let expectedGroups = expect["groups"]?.items?.compactMap(\.text) ?? []
+            #expect(board.sections.map(\.group.rawValue) == expectedGroups, Comment(rawValue: "groups mismatch in \(caseId)"))
+
+            let expectedOrder = expect["order"]?.items?.compactMap(\.text) ?? []
+            #expect(board.rows.map(\.id) == expectedOrder, Comment(rawValue: "order mismatch in \(caseId)"))
+
+            let byId = Dictionary(uniqueKeysWithValues: board.rows.map { ($0.id, $0) })
+            if let whenFields = expect["when"]?.fields {
+                for f in whenFields {
+                    #expect(byId[f.key]?.whenText == f.value.text, Comment(rawValue: "whenText mismatch for \(f.key) in \(caseId)"))
+                }
+            }
+            let expectedOverdue = Set(expect["overdueIds"]?.items?.compactMap(\.text) ?? [])
+            #expect(Set(board.rows.filter(\.overdue).map(\.id)) == expectedOverdue, Comment(rawValue: "overdueIds mismatch in \(caseId)"))
+        }
+    }
+
+    @Test func morningNoticeAndWidgetVectorsMatch() throws {
+        let doc = try vectors("actions")
+        let today = try #require(day(doc["today"]?.text))
+        let morningCases = try #require(doc["morningNotices"]?.items)
+
+        for mc in morningCases {
+            let candidates: [MorningCandidate] = (mc["candidates"]?.items ?? []).compactMap { c in
+                guard let id = c["id"]?.text,
+                      let label = c["label"]?.text,
+                      let atRaw = c["at"]?.text,
+                      let at = Moment(String(atRaw.prefix(16))) else { return nil }
+                return MorningCandidate(
+                    id: id,
+                    label: label,
+                    at: at,
+                    overdue: c["overdue"]?.flag ?? false,
+                    ownTime: c["ownTime"]?.flag ?? false,
+                    done: c["done"]?.flag ?? false,
+                    snoozedUntil: day(c["snoozedUntil"]?.text)
+                )
+            }
+            let plan = MorningNotice.plan(candidates, today: today)
+            let expect = try #require(mc["expect"])
+            if case .null? = expect["gathered"] {
+                #expect(plan.gathered == nil)
+            } else if let eg = expect["gathered"] {
+                let g = try #require(plan.gathered)
+                #expect(g.title == eg["title"]?.text)
+                #expect(g.count == eg["count"]?.count)
+                #expect(g.lockedTitle == eg["lockedTitle"]?.text)
+                #expect(g.lockedBody == eg["lockedBody"]?.text)
+                for inc in eg["includes"]?.items?.compactMap(\.text) ?? [] {
+                    #expect(g.body.contains(inc))
+                }
+                for exc in eg["excludes"]?.items?.compactMap(\.text) ?? [] {
+                    #expect(!g.body.contains(exc))
+                }
+            }
+            let expectedSeparate = expect["separateIds"]?.items?.compactMap(\.text) ?? []
+            #expect(plan.separate.map(\.id) == expectedSeparate)
+        }
+
+        for wc in doc["widgetCases"]?.items ?? [] {
+            let count = wc["count"]?.count ?? 0
+            let overdue = wc["overdue"]?.count ?? 0
+            #expect(ActionRules.widgetLine(count: count, overdue: overdue) == wc["line"]?.text)
+            #expect(TurnBadge.line(count: count, overdue: overdue) == wc["line"]?.text)
+        }
+
+        let approvalButtons = doc["buttons"]?["approval"]
+        let forbidden = approvalButtons?["forbidden"]?.items?.compactMap(\.text) ?? []
+        #expect(forbidden.contains("Allow all"))
+        #expect(!ActionRules.menuFor(.approval).contains("Allow all"))
+    }
+
+    @Test func pointerMutationsChangeOriginalSourcesAndSyncBadgeAndWidget() async throws {
+        let store = try Store.temporary()
+        let defaults = UserDefaults(suiteName: "actions-\(UUID().uuidString)")!
+        let badgeDefaults = UserDefaults(suiteName: "badge-\(UUID().uuidString)")!
+        let notices = KeptNotices()
+        let previousCenter = Notices.center
+        Notices.center = notices
+        defer { Notices.center = previousCenter }
+
+        let app = AppModel(store: store, defaults: defaults, secrets: Secrets(saved: false))
+        let router = Router(app)
+        let desk = ActionsDesk(laterStore: LaterStore(defaults: badgeDefaults))
+        let today = Day("2026-12-17")!
+
+        let f = Folder(name: "Flat on Elm Street", at: .now)
+        f.state = .kept
+        f.entries = [
+            FolderEntry(
+                id: f.numbered(),
+                kind: .step,
+                words: "E-sign the flat contract",
+                yours: true,
+                due: today.iso,
+                quote: "Please sign.",
+                mail: 1,
+                at: .now,
+                fix: .mine,
+                fixed: .now
+            ),
+        ]
+        store.context.insert(f)
+
+        let chat = Chat(title: "Letters & Bills", system: "")
+        store.context.insert(chat)
+
+        let letter = Letter(
+            sender: "Elm Water",
+            date: "2026-12-01",
+            country: "DE",
+            says: "Water bill due",
+            items: [
+                LetterItem(kind: .todo, words: "Pay water bill", value: today.plus(days: -1).iso, quote: "Pay by 16 Dec"),
+            ]
+        )
+        let letterEntry = Entry(order: 0, role: .assistant, kind: .letter, text: "")
+        letterEntry.letter = LetterNote(letter: letter)
+        letterEntry.chat = chat
+        store.context.insert(letterEntry)
+
+        var bill = Bill(kind: .pay)
+        bill.payee = Bill.Field("Nordic Power", .printed)
+        bill.amount = Bill.Field("64.20", .sum)
+        bill.due = Bill.Field(today.iso, .printed)
+        let billEntry = Entry(order: 1, role: .assistant, kind: .bill, text: "")
+        billEntry.bill = bill
+        billEntry.chat = chat
+        store.context.insert(billEntry)
+        try store.context.save()
+
+        let cm = ChatModel(app)
+        let gateTask = Task {
+            await cm.ask(Approval(step: Step(id: "s1", tool: "email_send", arguments: "{}"), summary: "Send mail to Kestrel?"))
+        }
+        await Task.yield()
+
+        let b1 = desk.board(store: store, folders: app.folders, timetable: router.timetable, chats: [cm], today: today, zone: zone)
+        #expect(b1.count == 4)
+        #expect(b1.overdueCount == 1)
+        desk.sync(board: b1)
+        #expect(notices.badge == 4)
+
+        let badgeDefaultsOnly = UserDefaults(suiteName: "badge-only-\(UUID().uuidString)")!
+        TurnBadge.save(.init(count: b1.count, overdue: b1.overdueCount), to: badgeDefaultsOnly)
+        let loaded = TurnBadge.load(from: badgeDefaultsOnly)
+        #expect(loaded == TurnBadge.State(count: 4, overdue: 1))
+        for rawVal in badgeDefaultsOnly.dictionaryRepresentation().values {
+            let s = String(describing: rawVal)
+            #expect(!s.contains("Elm Water"))
+            #expect(!s.contains("Kestrel"))
+        }
+
+        // Resolve live approval with Always -> persists to app.settings.levels and removes row.
+        let gateRow = try #require(b1.rows.first { $0.kind == ActionKind.approval })
+        #expect(desk.resolveGate(gateRow, answer: .always, chats: [cm]))
+        #expect(!desk.resolveGate(gateRow, answer: .once, chats: [cm]))
+        let gateAnswer = await gateTask.value
+        #expect(gateAnswer == .always)
+        #expect(app.settings.levels["email_send"] == .auto)
+
+        // Done on folder step mutates the original Folder and undo reverts it.
+        let folderRow = try #require(b1.rows.first { $0.kind == ActionKind.folderStep })
+        let undoFolder = try #require(desk.done(folderRow, store: store, folders: app.folders, today: today))
+        #expect(FolderState(f.mails, f.entries).next?.yours != true)
+        undoFolder()
+        #expect(FolderState(f.mails, f.entries).next?.yours == true)
+
+        // Later on letter step snoozes until tomorrow, removing it from today's board, and undo restores it.
+        let letterRow = try #require(b1.rows.first { $0.kind == ActionKind.letterStep })
+        let undoLater = try #require(desk.later(letterRow, store: store, folders: app.folders, today: today))
+        let bAfterLater = desk.board(store: store, folders: app.folders, timetable: router.timetable, chats: [], today: today, zone: zone)
+        #expect(!bAfterLater.rows.contains { $0.id == letterRow.id })
+        undoLater()
+
+        // Done on letter step mutates the original Entry.letter and undo reverts it.
+        let undoLetter = try #require(desk.done(letterRow, store: store, folders: app.folders, today: today))
+        #expect(letterEntry.letter?.doneOn != nil)
+        undoLetter()
+        #expect(letterEntry.letter?.doneOn == nil)
+
+        // Done on bill sets paid != nil on original Entry.bill and undo clears it.
+        let billRow = try #require(b1.rows.first { $0.kind == ActionKind.bill })
+        let undoBill = try #require(desk.done(billRow, store: store, folders: app.folders, today: today))
+        #expect(billEntry.bill?.paid != nil)
+        undoBill()
+        #expect(billEntry.bill?.paid == nil)
+    }
+
+    @Test func morningBellGathersSameDayMorningAndPreservesLockedPlaceholders() {
+        let day = Day("2026-12-18")!
+        let tMorning = Moment(day, 9 * 60).date(zone)
+        let tEvening = Moment(day, 18 * 60).date(zone)
+
+        let c1 = UNMutableNotificationContent(); c1.title = "Elm Power"
+        let c2 = UNMutableNotificationContent(); c2.title = "Rent"
+        let c3 = UNMutableNotificationContent(); c3.title = "Dentist"
+        let items = [
+            MorningBell.wrap(Planned(id: "bill:1", at: tMorning, content: c1), label: "Pay Elm Power", overdue: true, zone: zone),
+            MorningBell.wrap(Planned(id: "folder:1", at: tMorning, content: c2), label: "Send signed addendum", overdue: false, zone: zone),
+            MorningBell.wrap(Planned(id: "letter:1", at: tEvening, content: c3), label: "Clinic appointment", overdue: false, zone: zone),
+        ]
+
+        let open = MorningBell.gather(items, named: true, zone: zone)
+        #expect(open.count == 2)
+        let gathered = open.first { $0.id == MorningBell.name(day) }
+        #expect(gathered?.content.title == "2 things for you")
+        #expect(gathered?.content.body.contains("Pay Elm Power, overdue") == true)
+        #expect(gathered?.content.body.contains("Send signed addendum") == true)
+        #expect(open.contains { $0.id == "letter:1" })
+
+        let locked = MorningBell.gather(items, named: false, zone: zone)
+        let gatheredLocked = locked.first { $0.id == MorningBell.name(day) }
+        #expect(gatheredLocked?.content.title == MorningNotice.lockedTitle)
+        #expect(gatheredLocked?.content.body == MorningNotice.lockedBody)
+    }
+}

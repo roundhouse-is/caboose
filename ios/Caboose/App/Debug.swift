@@ -2,6 +2,7 @@
 import CryptoKit
 import Foundation
 import Network
+import SwiftData
 import UIKit
 import UserNotifications
 
@@ -21,6 +22,118 @@ enum Debug {
         Notices.center.dropAllPending()
         UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? "")
         try? FileManager.default.removeItem(at: .applicationSupportDirectory.appending(path: "Caboose"))
+    }
+
+    static var seedScreen: String? { env["CABOOSE_SEED_SCREEN"] }
+
+    /// Seeds invented Your turn items for screenshots and manual checks (`CABOOSE_SEED_ACTIONS=demo|empty`).
+    @MainActor
+    static func seed(_ app: AppModel, router: Router) {
+        guard let mode = env["CABOOSE_SEED_ACTIONS"] else { return }
+        if !app.ready {
+            app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Demo")]
+            app.settings.out = false
+        }
+        app.greeting = false
+        let ctx = app.store.context
+        router.actions.laterStore.clear()
+        if mode == "demo" {
+            let today = Day(.now, .current)
+            let alreadySeeded = app.store.folders.contains { $0.name == "Flat on Elm Street" }
+            if !alreadySeeded {
+                let f = Folder(name: "Flat on Elm Street", at: .now)
+                f.state = .kept
+                f.entries = [
+                    FolderEntry(
+                        id: f.numbered(),
+                        kind: .step,
+                        words: "E-sign the flat contract",
+                        yours: true,
+                        due: today.iso,
+                        quote: "Please sign and return.",
+                        mail: 1,
+                        at: .now,
+                        fix: .mine,
+                        fixed: .now
+                    ),
+                    FolderEntry(
+                        id: f.numbered(),
+                        kind: .event,
+                        words: "Check updated key pickup date",
+                        quote: "21 Dec",
+                        mail: 1,
+                        at: .now,
+                        doubt: .asks
+                    ),
+                ]
+                ctx.insert(f)
+
+                let chat = Chat(title: "Oakridge & Streamly", system: "")
+                ctx.insert(chat)
+
+                var billOverdue = Bill(kind: .pay)
+                billOverdue.payee = Bill.Field("Elm Power", .printed)
+                billOverdue.amount = Bill.Field("84.30", .sum)
+                billOverdue.due = Bill.Field(today.plus(days: -2).iso, .printed)
+                let billEntry1 = Entry(order: 0, role: .assistant, kind: .bill, text: "")
+                billEntry1.bill = billOverdue
+                billEntry1.chat = chat
+                ctx.insert(billEntry1)
+
+                var billLater = Bill(kind: .pay)
+                billLater.payee = Bill.Field("Streamly", .printed)
+                billLater.amount = Bill.Field("14.99", .sum)
+                billLater.due = Bill.Field(today.plus(days: 5).iso, .printed)
+                let billEntry2 = Entry(order: 1, role: .assistant, kind: .bill, text: "")
+                billEntry2.bill = billLater
+                billEntry2.chat = chat
+                ctx.insert(billEntry2)
+
+                let letter = Letter(
+                    sender: "City Tax Office",
+                    date: today.plus(days: -3).iso,
+                    country: "DE",
+                    says: "Needs bank confirmation",
+                    items: [
+                        LetterItem(kind: .todo, words: "Confirm bank details", value: today.plus(days: 1).iso, quote: "Confirm by tomorrow")
+                    ]
+                )
+                let letterEntry = Entry(order: 2, role: .assistant, kind: .letter, text: "")
+                letterEntry.letter = LetterNote(letter: letter)
+                letterEntry.chat = chat
+                ctx.insert(letterEntry)
+
+                let nextNum = (router.timetable.all.last?.number ?? 0) + 1
+                let a = Automation(number: nextNum)
+                a.name = "Morning mail digest"
+                a.prompt = "Summarize urgent mail"
+                ctx.insert(a)
+                let r = AutomationRun(at: .now, .open, "Ready to send confirmation?")
+                r.automation = a
+                ctx.insert(r)
+
+                try? ctx.save()
+            }
+        } else if mode == "empty" {
+            for f in app.store.folders { ctx.delete(f) }
+            for a in router.timetable.all { ctx.delete(a) }
+            if let chats = try? ctx.fetch(FetchDescriptor<Chat>()) {
+                for c in chats { app.store.delete(c) }
+            }
+            try? ctx.save()
+        }
+        router.actions.bump()
+        router.actions.sync(board: router.actionsBoard())
+        switch env["CABOOSE_SEED_SCREEN"] {
+        case "timetable":
+            router.path = [.timetable]
+        case "chats":
+            router.path = []
+        case "newchat":
+            router.new()
+        default:
+            break
+        }
     }
 
     /// Skips setup on a simulator.

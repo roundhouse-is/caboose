@@ -117,6 +117,7 @@ struct ChatLinks: View {
 /// The question before a tool does something. It is drawn by the app and nothing the model sends can change how it looks.
 struct ApprovalCard: View {
     let approval: Approval
+    var focusOnAppear = true
     let answer: (Approval.Answer) -> Void
     @AccessibilityFocusState private var focus: Bool
     /// A day has to be picked first.
@@ -146,7 +147,7 @@ struct ApprovalCard: View {
         }
         .clipShape(.rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Ink.amber, lineWidth: 2) }
         .sensoryFeedback(.warning, trigger: approval.id, condition: { _, _ in true })
-        .onAppear { focus = true }
+        .onAppear { if focusOnAppear { focus = true } }
     }
 }
 

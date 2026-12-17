@@ -6,7 +6,7 @@ import UserNotifications
 struct LetterBook {
     let store: Store
 
-    private var all: [(entry: Entry, note: LetterNote)] {
+    var all: [(entry: Entry, note: LetterNote)] {
         let kind = Entry.Kind.letter.rawValue
         let found = (try? store.context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.kindName == kind }, sortBy: [SortDescriptor(\.created, order: .reverse)]))) ?? []
         return found.filter { $0.chat != nil }.compactMap { e in e.letter.map { (e, $0) } }

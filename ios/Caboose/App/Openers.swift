@@ -3,7 +3,7 @@ import AppIntents
 /// What Siri, Shortcuts, Spotlight, the Action button, the widget and Control Center can start. Each one opens the app, so the answer and every
 /// approval are on the screen. The widget has this file too, but iOS runs the actions in the app.
 nonisolated enum Wish: Equatable, Sendable {
-    case ask(String), new, last, temporary, live
+    case ask(String), new, last, temporary, live, yourTurn
     /// What the running app does with one. The widget has none.
     @MainActor static var grant: (Wish) throws -> Void = { _ in throw IntentFault.notSetUp }
 }
@@ -35,4 +35,11 @@ struct StartLive: AppIntent {
     static let description = IntentDescription("Opens Live, where you talk and Caboose answers aloud.")
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult { try Wish.grant(.live); return .result() }
+}
+
+struct OpenYourTurn: AppIntent {
+    static let title: LocalizedStringResource = "Your turn"
+    static let description = IntentDescription("Opens Your turn in Caboose.")
+    static let supportedModes: IntentModes = .foreground
+    @MainActor func perform() async throws -> some IntentResult { try Wish.grant(.yourTurn); return .result() }
 }

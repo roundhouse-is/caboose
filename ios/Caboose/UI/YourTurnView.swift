@@ -1,0 +1,240 @@
+import SwiftData
+import SwiftUI
+
+struct YourTurnUndo: Identifiable {
+    let id = UUID()
+    let message: String
+    let undo: () -> Void
+}
+
+/// Renders either the full grouped Your turn sections (Timetable) or a compact top-3 preview (Chats).
+struct YourTurnSection: View {
+    let board: ActionBoard
+    var limit: Int? = nil
+    let onUndo: (String, @escaping () -> Void) -> Void
+
+    @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        let allRows = board.rows
+        if limit != nil, allRows.isEmpty {
+            EmptyView()
+        } else if allRows.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Your turn").voice(.title).accessibilityAddTraits(.isHeader)
+                Text("Nothing waiting on you.").voice(.small, Ink.soft)
+            }
+            .padding(.top, 8)
+            .plainRow()
+            .listRowSeparator(.hidden)
+        } else if let limit {
+            let preview = Array(allRows.prefix(limit))
+            HStack(alignment: .firstTextBaseline) {
+                Text("Your turn").voice(.title).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if board.count > 0 {
+                    Text(board.overdueCount > 0 ? "\(board.count) · \(board.overdueCount) overdue" : "\(board.count)")
+                        .voice(.monoSmall, board.overdueCount > 0 ? Ink.redText : Ink.amberText)
+                }
+            }
+            .padding(.top, 6)
+            .plainRow()
+            .listRowSeparator(.hidden)
+
+            ForEach(preview) { row in
+                rowView(row)
+                    .plainRow()
+            }
+
+            if allRows.count > limit {
+                NavigationLink(value: Router.Page.timetable) {
+                    Text("See all \(allRows.count)")
+                        .voice(.smallStrong, Ink.redText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 8)
+                }
+                .plainRow()
+                .listRowSeparator(.hidden)
+            }
+        } else {
+            ForEach(board.sections) { section in
+                Stencil(section.group.title, sectionColor(section.group))
+                    .padding(.top, 14)
+                    .accessibilityAddTraits(.isHeader)
+                    .plainRow()
+                    .listRowSeparator(.hidden)
+
+                ForEach(section.rows) { row in
+                    rowView(row)
+                        .plainRow()
+                }
+            }
+        }
+    }
+
+    private func sectionColor(_ group: ActionGroup) -> Color {
+        switch group {
+        case .ok: Ink.amberText
+        case .overdue: Ink.redText
+        case .today: Ink.text
+        case .tomorrow, .later, .noday: Ink.soft
+        }
+    }
+
+    @ViewBuilder
+    private func rowView(_ row: ActionRow) -> some View {
+        if row.kind == .approval, case .chatGate(let gateId, _, _) = row.input.target,
+           let chat = router.activeChats.first(where: { $0.approval?.id == gateId }),
+           let approval = chat.approval {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Lamp(color: Ink.amber)
+                    Text(row.fromText).voice(.smallStrong, Ink.amberText)
+                    Spacer()
+                    Button("Open chat") {
+                        router.open(chat)
+                    }
+                    .buttonStyle(WordButton(color: Ink.text))
+                }
+                ApprovalCard(approval: approval, focusOnAppear: false) { answer in
+                    _ = router.actions.resolveGate(row, answer: answer, chats: router.activeChats)
+                    router.actions.sync(board: router.actionsBoard())
+                }
+            }
+            .padding(.vertical, 6)
+        } else {
+            YourTurnRowCard(
+                row: row,
+                onOpen: { open(row) },
+                onPrimary: { primary(row) },
+                onDone: { runDone(row) },
+                onLater: { runLater(row) }
+            )
+        }
+    }
+
+    private func primary(_ row: ActionRow) {
+        switch row.kind {
+        case .run:
+            router.actions.goOnRun(row, router: router)
+            router.actions.sync(board: router.actionsBoard())
+        case .folderStep, .letterStep:
+            runDone(row)
+        case .bill, .folderDecide, .folderSilence:
+            open(row)
+        case .approval, .reminder, .mailReminder:
+            open(row)
+        }
+    }
+
+    private func runDone(_ row: ActionRow) {
+        if let undo = router.actions.done(row, store: app.store, folders: app.folders) {
+            onUndo("Done", undo)
+        }
+        router.actions.sync(board: router.actionsBoard())
+    }
+
+    private func runLater(_ row: ActionRow) {
+        if let undo = router.actions.later(row, store: app.store, folders: app.folders) {
+            onUndo("Moved to tomorrow", undo)
+        }
+        router.actions.sync(board: router.actionsBoard())
+    }
+
+    private func open(_ row: ActionRow) {
+        switch row.input.target {
+        case .chatGate(let gateId, _, _):
+            if let chat = router.activeChats.first(where: { $0.approval?.id == gateId }) {
+                router.open(chat)
+            }
+        case .runStop:
+            router.actions.goOnRun(row, router: router)
+        case .folderStep(let fid, _), .folderDecide(let fid, _):
+            _ = router.open(folder: fid, at: nil)
+        case .folderSilence(let fid, let about):
+            _ = router.open(folder: fid, at: about)
+        case .letterStep(let entryId, _, _):
+            _ = router.open(letter: entryId)
+        case .billPay(let entryId):
+            if let c = try? app.store.context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.id == entryId })).first?.chat {
+                router.open(c, at: entryId)
+            }
+        case .plain, .none:
+            break
+        }
+    }
+}
+
+private struct YourTurnRowCard: View {
+    let row: ActionRow
+    let onOpen: () -> Void
+    let onPrimary: () -> Void
+    let onDone: () -> Void
+    let onLater: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var accentColor: Color {
+        if row.overdue { return Ink.redText }
+        if row.group == .ok { return Ink.amberText }
+        return Ink.soft
+    }
+
+    var body: some View {
+        let info = VStack(alignment: .leading, spacing: 4) {
+            if !row.whenText.isEmpty {
+                HStack(spacing: 6) {
+                    if row.overdue || row.group == .ok {
+                        Lamp(color: row.overdue ? Ink.red : Ink.amber)
+                    }
+                    Text(row.whenText)
+                        .voice(row.overdue || row.group == .today || row.group == .ok ? .smallStrong : .small, accentColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Text(row.title)
+                .voice(.strong)
+                .fixedSize(horizontal: false, vertical: true)
+            if !row.fromText.isEmpty {
+                Text(row.fromText)
+                    .voice(.small, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
+        .onTapGesture(perform: onOpen)
+
+        let action = Button(row.button, action: onPrimary)
+            .buttonStyle(OutlineButton())
+
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 10) {
+                    info
+                    action
+                }
+            } else {
+                HStack(alignment: .center, spacing: 12) {
+                    info
+                    action
+                }
+            }
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(ActionRules.rowSpoken(row))
+        .contextMenu {
+            if row.menu.contains("Done") {
+                Button("Done", systemImage: "checkmark", action: onDone)
+            }
+            if row.menu.contains("Later") {
+                Button("Later", systemImage: "clock.arrow.circlepath", action: onLater)
+            }
+            if let openLabel = row.menu.first(where: { $0.hasPrefix("Open") }) {
+                Button(openLabel, systemImage: "arrow.up.right.square", action: onOpen)
+            }
+        }
+    }
+}

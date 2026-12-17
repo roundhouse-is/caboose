@@ -23,6 +23,7 @@ struct ChatsView: View {
     /// The chat that something is about to be done with.
     @State private var more: Chat?
     @State private var asks = false
+    @State private var turnUndo: YourTurnUndo?
     @ScaledMetric(relativeTo: .body) private var scaled = 48
     /// The button grows with the text, up to where it would take the line from the field.
     private var side: CGFloat { min(60, max(48, scaled)) }
@@ -39,13 +40,16 @@ struct ChatsView: View {
         let closeFiles = near.map { Meanings.similar($0.files, (documents.map(Filed.document) + attached.map(Filed.file)).filter(router.shows), found: files) } ?? []
         let closeChats = near.map { Meanings.similar($0.chats, there, found: found) } ?? [], closeMemories = near.map { Meanings.similar($0.memories, memories, found: known) } ?? []
         let close = !closeFiles.isEmpty || !closeChats.isEmpty || !closeMemories.isEmpty
+        let board = router.actionsBoard()
         List {
             if words.isEmpty {
                 VStack(alignment: .leading, spacing: 10) { Display("Chats", 44); Rule(heavy: true) }.padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+                YourTurnSection(board: board, limit: 3) { msg, undo in turnUndo = YourTurnUndo(message: msg, undo: undo) }
                 NavigationLink { MemoryView() } label: { way("Memory", "bookmark", memories.count, "saved") }.plainRow()
                 NavigationLink(value: Router.Page.files) { way("Files", "folder", (documents.map(Filed.document) + attached.map(Filed.file) + pictures.map(Filed.picture)).filter(router.shows).count, "kept") }.plainRow()
                 let waits = runs.contains { $0.last?.end == .open } || router.timetable.live.values.contains { $0.approval != nil }
-                NavigationLink(value: Router.Page.timetable) { way("Timetable", "clock", runs.count, "scheduled", waits ? "Needs you" : nil) }.plainRow()
+                let news = board.overdueCount > 0 ? "\(board.overdueCount) overdue" : (waits ? "Needs you" : nil)
+                NavigationLink(value: Router.Page.timetable) { way("Timetable", "clock", board.count, "for your turn", news) }.plainRow()
             }
             FolderShelf(folders: matters, searching: !typed.isEmpty)
             ForEach(groups(found), id: \.0) { name, rows in
@@ -82,13 +86,22 @@ struct ChatsView: View {
             if typed.count >= 2, (try? await Task.sleep(for: Self.typing)) != nil, let found = await app.near(typed), !Task.isCancelled { near = found }
         }
         .onChange(of: router.granted) { settings = false }
+        .onChange(of: "\(board.count):\(board.overdueCount)", initial: true) { router.actions.sync(board: board) }
+        .task(id: turnUndo?.id) {
+            if turnUndo != nil, (try? await Task.sleep(for: .seconds(5))) != nil { turnUndo = nil }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack(spacing: 10) {
-                SearchBox(label: "Search chats, files, memory", words: $words)
-                Button("New chat", systemImage: "square.and.pencil") { router.new() }.labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: side * 0.4, weight: .medium)).foregroundStyle(Ink.text)
-                    .frame(width: side, height: side).background(Ink.surface, in: .circle).overlay { Circle().strokeBorder(Ink.edge, lineWidth: 2) }.contentShape(.circle)
+            VStack(spacing: 0) {
+                if let turnUndo {
+                    UndoBar(said: turnUndo.message) { turnUndo.undo(); self.turnUndo = nil }
+                }
+                HStack(spacing: 10) {
+                    SearchBox(label: "Search chats, files, memory", words: $words)
+                    Button("New chat", systemImage: "square.and.pencil") { router.new() }.labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: side * 0.4, weight: .medium)).foregroundStyle(Ink.text)
+                        .frame(width: side, height: side).background(Ink.surface, in: .circle).overlay { Circle().strokeBorder(Ink.edge, lineWidth: 2) }.contentShape(.circle)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 8).background(Ink.ground)
             }
-            .padding(.horizontal, 16).padding(.vertical, 8).background(Ink.ground)
         }
         .undoes().files(desk)
     }

@@ -1,0 +1,423 @@
+import Foundation
+import Observation
+import SwiftData
+import WidgetKit
+
+/// Lightweight snooze dates for letter steps and bills until tomorrow morning. No item words are kept.
+nonisolated final class LaterStore {
+    static let defaultKey = "your_turn_later_v1"
+    private let defaults: UserDefaults
+    private let key: String
+
+    init(defaults: UserDefaults = .standard, key: String = defaultKey) {
+        self.defaults = defaults
+        self.key = key
+    }
+
+    func get(_ id: String, today: Day) -> Day? {
+        var map = load()
+        guard let raw = map[id] else { return nil }
+        guard let day = Day(raw), day > today else {
+            map.removeValue(forKey: id)
+            save(map)
+            return nil
+        }
+        return day
+    }
+
+    func set(_ id: String, until: Day?) {
+        var map = load()
+        if let until {
+            map[id] = until.iso
+        } else {
+            map.removeValue(forKey: id)
+        }
+        save(map)
+    }
+
+    func clear() {
+        defaults.removeObject(forKey: key)
+    }
+
+    private func load() -> [String: String] {
+        defaults.dictionary(forKey: key) as? [String: String] ?? [:]
+    }
+
+    private func save(_ map: [String: String]) {
+        if map.isEmpty {
+            defaults.removeObject(forKey: key)
+        } else {
+            defaults.set(map, forKey: key)
+        }
+    }
+}
+
+/// Live pointer board and source mutations for Your turn.
+@Observable @MainActor
+final class ActionsDesk {
+    var revision = 0
+    @ObservationIgnored let laterStore: LaterStore
+
+    init(laterStore: LaterStore = LaterStore()) {
+        self.laterStore = laterStore
+    }
+
+    func bump() {
+        revision += 1
+    }
+
+    func board(
+        store: Store,
+        folders: FolderDesk,
+        timetable: Timetable?,
+        chats: [ChatModel],
+        today: Day = Day(.now, .current),
+        zone: TimeZone = .current
+    ) -> ActionBoard {
+        _ = revision
+        let inputs = Self.collect(
+            store: store,
+            remind: { folders.work.remind($0) },
+            looked: { f, s in folders.work.looked(f, s) },
+            busy: { folders.busy[$0]?.runs == true },
+            timetable: timetable,
+            chats: chats,
+            laterStore: laterStore,
+            today: today,
+            zone: zone
+        )
+        return ActionRules.build(inputs, today: today)
+    }
+
+    static func collect(
+        store: Store,
+        remind: (Folder) -> FolderRemind,
+        looked: (Folder, Nudge) -> Bool,
+        busy: (UUID) -> Bool,
+        timetable: Timetable?,
+        chats: [ChatModel],
+        laterStore: LaterStore,
+        today: Day,
+        zone: TimeZone
+    ) -> [ActionInput] {
+        var out: [ActionInput] = []
+
+        var seenGates = Set<UUID>()
+        var allChats = chats
+        if let timetable {
+            allChats += timetable.live.values
+        }
+        for chat in allChats {
+            guard let gate = chat.approval, seenGates.insert(gate.id).inserted else { continue }
+            let atMs = Int64((chat.approvalAt ?? Date()).timeIntervalSince1970 * 1000)
+            let fromKind = chat.run != nil ? "Run" : "Chat"
+            let rawName = chat.run?.title ?? chat.title
+            let fromName = rawName.isEmpty ? "Chat" : rawName
+            out.append(
+                ActionInput(
+                    id: "gate:\(gate.id.uuidString)",
+                    kind: .approval,
+                    title: gate.summary,
+                    fromKind: fromKind,
+                    fromName: fromName,
+                    at: atMs,
+                    target: .chatGate(gateId: gate.id, chatId: chat.chat?.id, temporary: chat.temporary),
+                    gateSummary: gate.summary,
+                    gateTool: gate.step.tool
+                )
+            )
+        }
+
+        if let timetable {
+            for a in timetable.all where timetable.running(a) == nil {
+                guard let last = a.last, last.end == .open else { continue }
+                let comp = Calendar.current.dateComponents(in: zone, from: last.at)
+                let minute = (comp.hour ?? 0) * 60 + (comp.minute ?? 0)
+                out.append(
+                    ActionInput(
+                        id: "run:\(a.number)",
+                        kind: .run,
+                        title: a.name.isEmpty ? "Scheduled run" : a.name,
+                        fromKind: "Timetable",
+                        fromName: "",
+                        at: Int64(last.at.timeIntervalSince1970 * 1000),
+                        dueMinute: minute,
+                        target: .runStop(number: a.number, chatId: last.chat)
+                    )
+                )
+            }
+        }
+
+        let keptFolders = store.folders.filter { $0.state == .kept }
+        let folderNames = Dictionary(uniqueKeysWithValues: keptFolders.map { ($0.id, $0.name) })
+        for f in keptFolders {
+            let s = FolderState(f.mails, f.entries, zone: zone)
+            let told = f.told
+            if let next = s.next, next.yours, let entry = next.entry, entry.sure {
+                let rowId = "folder:\(f.id.uuidString):step:\(entry.id)"
+                let about = next.by.map { "turn:\(entry.id):\($0.iso)" } ?? "step:\(entry.id)"
+                let moved = told.moved[about].flatMap { Day($0) }
+                let snoozed = moved ?? laterStore.get(rowId, today: today)
+                out.append(
+                    ActionInput(
+                        id: rowId,
+                        kind: .folderStep,
+                        title: entry.words,
+                        fromKind: "Folder",
+                        fromName: f.name,
+                        at: Int64(entry.at.timeIntervalSince1970 * 1000),
+                        dueDay: next.by,
+                        folderId: f.id.uuidString,
+                        folderName: f.name,
+                        snoozedUntil: snoozed,
+                        target: .folderStep(folderId: f.id, entryId: entry.id)
+                    )
+                )
+            }
+            for ask in s.asks {
+                out.append(
+                    ActionInput(
+                        id: "folder:\(f.id.uuidString):decide:\(ask.id)",
+                        kind: .folderDecide,
+                        title: ask.words,
+                        fromKind: "Folder",
+                        fromName: f.name,
+                        at: Int64(ask.at.timeIntervalSince1970 * 1000),
+                        dueDay: nil,
+                        folderId: f.id.uuidString,
+                        folderName: f.name,
+                        target: .folderDecide(folderId: f.id, entryId: ask.id)
+                    )
+                )
+            }
+            if !busy(f.id), let quiet = remind(f).open(.silence), looked(f, quiet) {
+                let rowId = "folder:\(f.id.uuidString):silence:\(quiet.about)"
+                let moved = told.moved[quiet.about].flatMap { Day($0) }
+                let snoozed = moved ?? laterStore.get(rowId, today: today)
+                let day = Day(quiet.at.date(zone), zone)
+                out.append(
+                    ActionInput(
+                        id: rowId,
+                        kind: .folderSilence,
+                        title: "No reply yet",
+                        fromKind: "Folder",
+                        fromName: f.name,
+                        at: Int64(quiet.at.date(zone).timeIntervalSince1970 * 1000),
+                        dueDay: day,
+                        folderId: f.id.uuidString,
+                        folderName: f.name,
+                        snoozedUntil: snoozed,
+                        target: .folderSilence(folderId: f.id, about: quiet.about)
+                    )
+                )
+            }
+        }
+
+        for (entry, note) in LetterBook(store: store).all {
+            guard note.doneOn == nil else { continue }
+            let letter = note.letter
+            let sender = letter.sender.isEmpty ? "Unknown" : letter.sender
+            let folderUUID = note.kept ? note.home : nil
+            let folderName = folderUUID.flatMap { folderNames[$0] } ?? ""
+            for (idx, item) in letter.items.enumerated() where item.open && item.sure {
+                guard let day = item.day else { continue }
+                let minute = FolderCheck.time(item.value).map { $0.hour * 60 + $0.minute }
+                let rowId = "letter:\(entry.id.uuidString):\(idx)"
+                out.append(
+                    ActionInput(
+                        id: rowId,
+                        kind: .letterStep,
+                        title: LetterSay.name(item),
+                        fromKind: "Letter",
+                        fromName: sender,
+                        at: Int64(entry.created.timeIntervalSince1970 * 1000),
+                        dueDay: day,
+                        dueMinute: minute,
+                        folderId: folderUUID?.uuidString ?? "",
+                        folderName: folderName,
+                        snoozedUntil: laterStore.get(rowId, today: today),
+                        target: .letterStep(entryId: entry.id, itemIndex: idx, folderId: folderUUID)
+                    )
+                )
+            }
+        }
+
+        for (entry, bill) in BillBook(store: store).all {
+            guard bill.kind == .pay, bill.paid == nil else { continue }
+            let dueDay = bill.due.value.flatMap { FolderCheck.date($0) }
+            guard dueDay != nil || bill.reminder != nil else { continue }
+            let amount = bill.money
+            let payee = bill.payee.value ?? "Bill"
+            let title = amount.map { "Pay \(payee) (\($0))" } ?? "Pay \(payee)"
+            let rowId = "bill:\(entry.id.uuidString)"
+            out.append(
+                ActionInput(
+                    id: rowId,
+                    kind: .bill,
+                    title: title,
+                    fromKind: "Bill",
+                    fromName: payee,
+                    at: Int64(entry.created.timeIntervalSince1970 * 1000),
+                    dueDay: dueDay,
+                    snoozedUntil: laterStore.get(rowId, today: today),
+                    target: .billPay(entryId: entry.id)
+                )
+            )
+        }
+
+        return out
+    }
+
+    func done(_ row: ActionRow, store: Store, folders: FolderDesk, today: Day = Day(.now, .current)) -> (() -> Void)? {
+        var undo: (() -> Void)?
+        switch row.input.target {
+        case .folderStep(let fid, let entryId):
+            guard let f = store.folder(fid) else { return nil }
+            guard let doneId = folders.work.done(f, step: entryId) else { return nil }
+            undo = { [weak self] in
+                if let f = store.folder(fid) {
+                    folders.work.untell(f, [doneId])
+                }
+                self?.bump()
+            }
+        case .folderSilence(let fid, let about):
+            guard let f = store.folder(fid) else { return nil }
+            let prev = f.told.moved
+            folders.work.later(f, [about], days: 7)
+            undo = { [weak self] in
+                if let f = store.folder(fid) {
+                    folders.work.moved(f, prev)
+                }
+                self?.bump()
+            }
+        case .letterStep(let entryId, let idx, _):
+            guard let e = fetchEntry(entryId, in: store) else { return nil }
+            guard let changed = LetterBook(store: store).change(e, { $0.did([idx], today) }) else { return nil }
+            let prevItemDone = idx < changed.was.letter.items.count ? changed.was.letter.items[idx].doneOn : nil
+            let prevCardDone = changed.was.doneOn
+            undo = { [weak self] in
+                if let cur = Self.fetchEntry(entryId, in: store) {
+                    _ = LetterBook(store: store).change(cur) { note in
+                        var updated = note
+                        if idx < updated.letter.items.count {
+                            updated.letter.items[idx].doneOn = prevItemDone
+                        }
+                        updated.doneOn = prevCardDone
+                        return updated
+                    }
+                }
+                self?.bump()
+            }
+        case .billPay(let entryId):
+            guard let e = fetchEntry(entryId, in: store), let old = e.bill else { return nil }
+            var paid = old
+            paid.paid = Date()
+            paid.reminder = nil
+            e.bill = paid
+            try? store.context.save()
+            BillBell.drop(e.id)
+            PlannedNotices.soon()
+            undo = { [weak self] in
+                if let cur = Self.fetchEntry(entryId, in: store) {
+                    cur.bill = old
+                    try? store.context.save()
+                    PlannedNotices.soon()
+                }
+                self?.bump()
+            }
+        default:
+            return nil
+        }
+
+        bump()
+        return undo
+    }
+
+    func later(_ row: ActionRow, store: Store, folders: FolderDesk, days: Int = 1, today: Day = Day(.now, .current)) -> (() -> Void)? {
+        let tomorrow = today.plus(days: days)
+        var undo: (() -> Void)?
+        switch row.input.target {
+        case .folderStep(let fid, let entryId):
+            guard let f = store.folder(fid) else { return nil }
+            let about = row.input.dueDay.map { "turn:\(entryId):\($0.iso)" } ?? "step:\(entryId)"
+            let prevMoved = f.told.moved
+            let movedResult = folders.work.later(f, [about], days: days)
+            let prevSnooze = laterStore.get(row.id, today: today)
+            if movedResult == prevMoved {
+                laterStore.set(row.id, until: tomorrow)
+            }
+            undo = { [weak self] in
+                if let f = store.folder(fid) {
+                    folders.work.moved(f, prevMoved)
+                }
+                self?.laterStore.set(row.id, until: prevSnooze)
+                self?.bump()
+            }
+        case .folderSilence(let fid, let about):
+            guard let f = store.folder(fid) else { return nil }
+            let prevMoved = f.told.moved
+            folders.work.later(f, [about], days: days)
+            undo = { [weak self] in
+                if let f = store.folder(fid) {
+                    folders.work.moved(f, prevMoved)
+                }
+                self?.bump()
+            }
+        case .letterStep, .billPay:
+            let prev = laterStore.get(row.id, today: today)
+            laterStore.set(row.id, until: tomorrow)
+            undo = { [weak self] in
+                self?.laterStore.set(row.id, until: prev)
+                self?.bump()
+            }
+        default:
+            return nil
+        }
+
+        bump()
+        return undo
+    }
+
+    @discardableResult
+    func resolveGate(_ row: ActionRow, answer: Approval.Answer, chats: [ChatModel]) -> Bool {
+        guard case .chatGate(let gateId, _, _) = row.input.target else { return false }
+        guard let chat = chats.first(where: { $0.approval?.id == gateId }) else { return false }
+        chat.resolve(answer)
+        bump()
+        return true
+    }
+
+    func goOnRun(_ row: ActionRow, router: Router) {
+        guard case .runStop(let number, let chatId) = row.input.target else { return }
+        if let chatId, router.open(ref: chatId.uuidString) {
+            bump()
+            return
+        }
+        if let a = router.timetable[number] {
+            if let c = router.timetable.start(a, .person) {
+                router.open(c)
+            } else {
+                router.path.append(.run(a.number))
+            }
+        }
+        bump()
+    }
+
+    func sync(board: ActionBoard) {
+        let next = TurnBadge.State(count: board.count, overdue: board.overdueCount)
+        let prev = TurnBadge.load()
+        TurnBadge.save(next)
+        if prev != next {
+            WidgetCenter.shared.reloadTimelines(ofKind: "home")
+        }
+        Notices.center.setBadge(board.count)
+    }
+
+    private func fetchEntry(_ id: UUID, in store: Store) -> Entry? {
+        Self.fetchEntry(id, in: store)
+    }
+
+    private static func fetchEntry(_ id: UUID, in store: Store) -> Entry? {
+        try? store.context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.id == id })).first
+    }
+}

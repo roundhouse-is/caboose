@@ -25,6 +25,7 @@ protocol NoticeCenter: AnyObject {
     func dropAllPending()
     func dropAllShown()
     func set(_ kinds: Set<UNNotificationCategory>)
+    func setBadge(_ count: Int)
 }
 
 enum Notices {
@@ -46,7 +47,7 @@ final class PhoneNotices: NoticeCenter {
         await answer(nil) { give in Self.center.getNotificationSettings { give(NoticeSettings(status: $0.authorizationStatus, previews: $0.showPreviewsSetting)) } }
     }
     func ask() async {
-        _ = await answer(false, within: Self.question) { give in Self.center.requestAuthorization(options: [.alert, .sound]) { ok, _ in give(ok) } }
+        _ = await answer(false, within: Self.question) { give in Self.center.requestAuthorization(options: [.alert, .sound, .badge]) { ok, _ in give(ok) } }
     }
     func add(_ r: UNNotificationRequest) async -> Bool {
         nonisolated(unsafe) let r = r
@@ -65,6 +66,9 @@ final class PhoneNotices: NoticeCenter {
     func set(_ kinds: Set<UNNotificationCategory>) {
         nonisolated(unsafe) let kinds = kinds
         queue.async { Self.center.setNotificationCategories(kinds) }
+    }
+    func setBadge(_ count: Int) {
+        queue.async { Self.center.setBadgeCount(count) { _ in } }
     }
 
     /// What `ask` gives, or `none` when it has not given it within `within` seconds. The clock runs apart from the queue, which a call that
@@ -96,7 +100,7 @@ private nonisolated final class Once<T: Sendable>: @unchecked Sendable {
 /// In memory, for the app that holds the unit tests. It allows notices and keeps what it is given.
 final class KeptNotices: NoticeCenter {
     var allowed = NoticeSettings(status: .authorized, previews: .whenAuthenticated)
-    private(set) var waiting: [UNNotificationRequest] = [], showing: [String] = [], kinds: Set<UNNotificationCategory> = []
+    private(set) var waiting: [UNNotificationRequest] = [], showing: [String] = [], kinds: Set<UNNotificationCategory> = [], badge = 0
 
     func settings() async -> NoticeSettings? { allowed }
     func ask() async {}
@@ -113,5 +117,6 @@ final class KeptNotices: NoticeCenter {
     func dropAllPending() { waiting = [] }
     func dropAllShown() { showing = [] }
     func set(_ kinds: Set<UNNotificationCategory>) { self.kinds = kinds }
+    func setBadge(_ count: Int) { self.badge = count }
 }
 #endif

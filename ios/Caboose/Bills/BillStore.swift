@@ -8,7 +8,7 @@ struct BillBook {
     struct Payee: Identifiable, Equatable { let name: String, account: String, last: Date, paid: Date?; var id: String { "\(BillBook.key(name)) \(account)" } }
     let store: Store
 
-    private var all: [(entry: Entry, bill: Bill)] {
+    var all: [(entry: Entry, bill: Bill)] {
         let kind = Entry.Kind.bill.rawValue
         let found = (try? store.context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.kindName == kind }, sortBy: [SortDescriptor(\.created, order: .reverse)]))) ?? []
         return found.filter { $0.chat != nil }.compactMap { e in e.bill.map { (e, $0) } }

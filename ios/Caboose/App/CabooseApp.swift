@@ -23,11 +23,16 @@ extension ChatModel: Hashable {
     var now: ChatModel? { if case .chat(let c) = path.last { c } else { nil } }
     /// Also one that a folder was opened from, which stands on top of it.
     private var chats: [ChatModel] { running + path.compactMap { if case .chat(let c) = $0 { c } else { nil } } }
+    var activeChats: [ChatModel] { chats }
     /// Chats that were left while an answer was still coming. It goes on, and opening the chat again shows it.
     private var running: [ChatModel] = []
     /// Keeps a chat whose answer began without being opened.
     func hold(_ c: ChatModel) { running.removeAll { !$0.busy }; if !running.contains(c) { running.append(c) } }
     @ObservationIgnored private(set) lazy var timetable = Timetable(self)
+    @ObservationIgnored private(set) lazy var actions = ActionsDesk()
+    func actionsBoard(today: Day = Day(.now, .current)) -> ActionBoard {
+        actions.board(store: app.store, folders: app.folders, timetable: timetable, chats: chats + timetable.live.values, today: today)
+    }
     /// What was deleted from a list and can still be brought back.
     let removal: Removal<Filed>
     var deleted: Chat? { if case .chat(let c) = removal.thing { c } else { nil } }
@@ -55,6 +60,7 @@ extension ChatModel: Hashable {
     static func show(_ chat: String, about: [String] = []) {
         guard let r = current else { return }
         if chat == BackupPhone.notice { r.tellsBackups = true; r.granted += 1; return }
+        if chat.hasPrefix(MorningBell.front) { r.path = [.timetable]; r.granted += 1; return }
         if chat.hasPrefix(BillBell.front) {
             guard let id = UUID(uuidString: String(chat.dropFirst(BillBell.front.count))), let c = try? r.app.store.context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.id == id })).first?.chat, c != r.deleted else { return }
             r.open(c, at: id); r.granted += 1
@@ -80,7 +86,30 @@ extension ChatModel: Hashable {
     /// Everything that a notice can be planned for. Nil before the timetable has said what it wants.
     static func notices(_ leave: FolderBell.Leave) -> [Planned]? {
         guard let a = current?.app, a.ready, let runs = RunBell.planned else { return nil }
-        return runs + BillBook(store: a.store).ahead() + LetterBook(store: a.store).ahead() + a.folders.ahead(leave)
+        let now = Date.now
+        let today = Day(now, .current)
+        let bills: [MorningBell.SourceItem] = BillBook(store: a.store).all.compactMap { e, b in
+            guard let at = b.reminder, at > now else { return nil }
+            let overdue = b.due.value.flatMap { FolderCheck.date($0) }.map { $0 <= Day(at, .current) } ?? false
+            let label = b.payee.value.map { "Pay \($0)" } ?? "Bill due"
+            return MorningBell.wrap(BillBell.planned(e.id, b, at), label: label, overdue: overdue)
+        }
+        let moment = Moment(now, .current)
+        let letters: [MorningBell.SourceItem] = LetterBook(store: a.store).all.flatMap { e, n in
+            n.ahead(moment).compactMap { t -> MorningBell.SourceItem? in
+                guard let p = LetterBell.planned(e.id, n.letter, t) else { return nil }
+                let day = t.time?.day ?? today
+                let label = n.letter.sender.isEmpty ? LetterSay.title(n.letter, day) : n.letter.sender
+                return MorningBell.wrap(p, label: label)
+            }
+        }
+        let folders: [MorningBell.SourceItem] = a.folders.ahead(leave).map { p in
+            let title = p.content.title
+            let body = p.content.body.split(separator: "\n").first.map(String.init) ?? ""
+            let label = title.isEmpty || title == "Folder" ? body : "\(title): \(body)"
+            return MorningBell.wrap(p, label: label.isEmpty ? "Folder reminder" : label)
+        }
+        return runs + MorningBell.gather(bills + letters + folders, named: leave.named)
     }
     static func planned(_ ids: Set<String>) { current?.app.folders.planned(ids) }
     /// The folders that may say something by themselves.
@@ -104,6 +133,7 @@ extension ChatModel: Hashable {
     /// An answer is on its way that somebody can be told about.
     var answers: Bool { app.research.works || chats.contains { $0.busy || $0.talking != nil } }
     func grant(_ w: Wish) throws {
+        if w == .yourTurn { path = [.timetable]; granted += 1; return }
         if w == .live, now?.talking != nil { return }
         if w == .last, let last = app.store.newest(but: deleted) { if now?.chat != last { open(last) }; granted += 1; return }
         let c = ChatModel(app, store: w == .temporary ? try Store.temporary() : nil)
@@ -261,6 +291,9 @@ struct CabooseApp: App {
         _app = State(initialValue: app)
         let router = Router(app)
         router.takeWishes()
+        #if DEBUG
+        Debug.seed(app, router: router)
+        #endif
         _router = State(initialValue: router)
         Self.wakes()
         app.backups.plan()
@@ -296,16 +329,25 @@ struct RootView: View {
                 NavigationStack(path: $router.path) {
                     ChatsView().navigationDestination(for: Router.Page.self) { switch $0 { case .files: FilesView(); case .timetable: TimetableView(); case .run(let n): RunView(number: n); case .chat(let c): ChatScreen(chat: c).id(c.id); case .folder(let id): FolderPage(id: id); case .mail(let p): FolderReading(place: p); case .newFolder: NewFolderPage() } }
                 }
-                .onAppear { if router.path.isEmpty { router.start() }; router.receive() }
+                .onAppear {
+                    #if DEBUG
+                    let seededScreen = Debug.seedScreen != nil
+                    #else
+                    let seededScreen = false
+                    #endif
+                    if router.path.isEmpty, !seededScreen { router.start() }
+                    router.receive()
+                }
             } else { SetupView() }
         }
         .task {
             #if DEBUG
             if !app.ready { await Debug.connect(app); Debug.search(app) }
-            #endif
-            await app.refresh()
-            #if DEBUG
+            Debug.seed(app, router: router)
+            if Debug.seedScreen == nil { await app.refresh() }
             Debug.ask()
+            #else
+            await app.refresh()
             #endif
             await app.store.cleanSteps()
         }

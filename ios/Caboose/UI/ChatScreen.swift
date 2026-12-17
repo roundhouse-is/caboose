@@ -167,6 +167,19 @@ struct ChatScreen: View {
                 ArchMark(width: 54)
                 Display("What are we working on?", 44)
                 if !typing, !chat.temporary, app.settings.mem.active { MemCardView() }
+                let board = router.actionsBoard()
+                if !typing, !chat.temporary, board.count > 0 {
+                    Button {
+                        router.path = [.timetable]
+                    } label: {
+                        HStack(spacing: 8) {
+                            Lamp(color: board.overdueCount > 0 ? Ink.red : Ink.amber)
+                            Text(ActionRules.widgetLine(count: board.count, overdue: board.overdueCount))
+                                .voice(.smallStrong, Ink.text)
+                        }
+                    }
+                    .buttonStyle(OutlineButton())
+                }
                 // With the keyboard up there is room for one or the other.
                 if !typing { Wrap { ForEach(ideas, id: \.self) { idea in Chip(text: idea, on: false) { chat.submit(idea, mode: idea.hasPrefix("Draw") ? .image : .text) } } } }
             }

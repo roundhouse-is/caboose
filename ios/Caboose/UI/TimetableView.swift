@@ -36,10 +36,17 @@ struct TimetableView: View {
     @Query(sort: \Automation.number) private var all: [Automation]
     @State private var sheet = false
     @State private var refused = false
+    @State private var turnUndo: YourTurnUndo?
     var body: some View {
+        let board = router.actionsBoard()
         List {
             VStack(alignment: .leading, spacing: 10) {
                 Display("Timetable", 44); Rule(heavy: true)
+            }
+            .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+            YourTurnSection(board: board) { msg, undo in turnUndo = YourTurnUndo(message: msg, undo: undo) }
+            Stencil("Runs").padding(.top, 20).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden)
+            VStack(alignment: .leading, spacing: 10) {
                 if all.isEmpty {
                     Text("Nothing scheduled").voice(.strong)
                     Text("Describe a run in plain words, like “every weekday at 07:30 brief me on my day”. Caboose drafts it and shows it here first.").voice(.small, Ink.soft)
@@ -57,6 +64,13 @@ struct TimetableView: View {
         .listStyle(.plain).scrollContentBackground(.hidden).grounded()
         .navigationTitle("Timetable").toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
         .sheet(isPresented: $sheet) { RunSheet() }
+        .safeAreaInset(edge: .bottom) {
+            if let turnUndo { UndoBar(said: turnUndo.message) { turnUndo.undo(); self.turnUndo = nil } }
+        }
+        .onChange(of: "\(board.count):\(board.overdueCount)", initial: true) { router.actions.sync(board: board) }
+        .task(id: turnUndo?.id) {
+            if turnUndo != nil, (try? await Task.sleep(for: .seconds(5))) != nil { turnUndo = nil }
+        }
         // After the first one was added, and for those that came with a backup.
         .task(id: "\(phase) \(all.isEmpty) \(sheet)") {
             guard phase == .active, !sheet else { return }

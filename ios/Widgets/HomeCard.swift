@@ -5,7 +5,7 @@ import WidgetKit
 /// The widget: three buttons that open the app. It knows nothing of the chats or the server, so it has nothing to hide and never grows old.
 struct HomeCard: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "home", provider: Still()) { _ in HomeButtons() }
+        StaticConfiguration(kind: "home", provider: Still()) { entry in HomeButtons(entry: entry) }
             .configurationDisplayName("Caboose").description("New chat, Live and the last chat.")
             .supportedFamilies([.systemSmall, .systemMedium]).contentMarginsDisabled()
     }
@@ -13,17 +13,37 @@ struct HomeCard: Widget {
 
 /// One picture that stays.
 nonisolated private struct Still: TimelineProvider {
-    struct Entry: TimelineEntry { let date: Date }
-    func placeholder(in context: Context) -> Entry { Entry(date: .now) }
-    func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) { completion(Entry(date: .now)) }
-    func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) { completion(Timeline(entries: [Entry(date: .now)], policy: .never)) }
+    struct Entry: TimelineEntry {
+        let date: Date
+        let turn: TurnBadge.State
+    }
+    func placeholder(in context: Context) -> Entry { Entry(date: .now, turn: .zero) }
+    func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) { completion(Entry(date: .now, turn: TurnBadge.load())) }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
+        completion(Timeline(entries: [Entry(date: .now, turn: TurnBadge.load())], policy: .never))
+    }
 }
 
 private struct HomeButtons: View {
+    let entry: Still.Entry
     @Environment(\.widgetFamily) private var family
     private var small: Bool { family == .systemSmall }
+    private var turnLine: String { TurnBadge.line(count: entry.turn.count, overdue: entry.turn.overdue) }
     var body: some View {
         VStack(spacing: 8) {
+            if !turnLine.isEmpty {
+                Button(intent: OpenYourTurn()) {
+                    Text(turnLine)
+                        .voice(.smallStrong, entry.turn.overdue > 0 ? Ink.redText : Ink.amberText)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: small ? .center : .leading)
+                        .padding(.horizontal, small ? 8 : 16)
+                        .padding(.vertical, 6)
+                        .background(Ink.surface, in: .rect(cornerRadius: 12))
+                        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(entry.turn.overdue > 0 ? Ink.red : Ink.amber, lineWidth: 1.5) }
+                }
+                .accessibilityLabel(turnLine)
+            }
             Button(intent: NewChat()) { Face(words: small ? "New chat" : "Ask Caboose", icon: "square.and.pencil", leads: !small) }.accessibilityLabel("New chat")
             HStack(spacing: 8) {
                 Button(intent: StartLive()) { Face(words: small ? nil : "Live", icon: "waveform", red: true) }.accessibilityLabel("Live")
