@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: mail and calendar services (mock)</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#5d5d55;color:#f6f3ea;font:16px/1.45 var(--font-body)}
+h1,h2,h3,p{margin:0}
+.wrap{padding:24px 24px 48px}
+.intro{max-width:90ch;margin:8px 0 8px;color:#ece8db}
+.opt{margin:32px 0 12px;font:900 28px/1 var(--font-display);font-stretch:68%;text-transform:uppercase}
+.opt small{display:block;font:400 15px/1.4 var(--font-body);text-transform:none;color:#ece8db;margin-top:6px;max-width:90ch}
+.sheet{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.cap{font:800 12px/1.2 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:#fffbf2;margin:0 0 6px;max-width:360px}
+
+/* A phone. Everything inside is in em, so .big doubles it as Android's largest font scale does. */
+.phone{width:360px;height:760px;border-radius:28px;overflow:hidden;background:var(--bg);color:var(--text);border:6px solid #0c0c0a;display:flex;flex-direction:column;font-size:16px;line-height:1.4;position:relative}
+.phone.ios{width:390px;height:800px;border-radius:40px}
+.phone.big{font-size:32px}
+.status{height:24px;flex:none;font:600 12px/24px var(--font-body);padding:0 16px;color:var(--text-2);display:flex;justify-content:space-between}
+.ios .status{height:40px;line-height:40px;padding:0 28px}
+.bar{flex:none;display:flex;align-items:center;padding:8px 8px 8px 4px;border-bottom:2px solid var(--line);gap:4px}
+.ios .bar{border-bottom:0}
+.title{font:900 28px/1 var(--font-display);font-stretch:68%;text-transform:uppercase;letter-spacing:-.005em;overflow-wrap:anywhere}
+.big .title{font-size:40px}
+.ico{width:48px;height:48px;display:grid;place-items:center;color:var(--text);flex:none}
+.ico svg{width:24px;height:24px}
+.scroll{flex:1;overflow:hidden;padding:0 16px 12px}
+.st{font:800 .75em/1.2 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-3);margin:1.1em 0 .4em;display:flex;align-items:center;gap:.5em}
+.lamp{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
+.lamp.red{background:var(--accent)}.lamp.amb{background:var(--lamp-amber)}.lamp.grn{background:var(--lamp-green)}.lamp.off{border:2px solid var(--edge)}
+.tag{font:800 .6875em/1 var(--font-body);letter-spacing:.1em;color:var(--text-2)}
+.row{display:flex;gap:.6em;align-items:center;padding:.55em 0;border-bottom:2px solid var(--line);min-height:48px}
+.row .txt{flex:1;min-width:0}
+.what{font-weight:700}
+.meta{font-size:.875em;color:var(--text-2)}
+.meta,.what,p{overflow-wrap:anywhere}
+.p{margin:.5em 0;color:var(--text)}
+.p2{margin:.4em 0;font-size:.875em;color:var(--text-2)}
+.btn{min-height:44px;min-width:48px;padding:.35em .9em;border:2px solid var(--edge);border-radius:999px;font:700 .9375em/1.2 var(--font-body);color:var(--text);background:none;display:inline-flex;align-items:center;justify-content:center;flex:none;text-align:center}
+.btn.main{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+.btn.plain{border-color:transparent;padding:.35em .4em;color:var(--accent-text)}
+.btn.wide{display:flex;width:100%;margin:.45em 0}
+.field{overflow-wrap:anywhere;border:2px solid var(--edge);border-radius:12px;min-height:52px;padding:.55em .8em;margin:.3em 0 .2em;font-weight:600}
+.label{font-size:.8125em;font-weight:700;color:var(--text-2);margin-top:.8em}
+.match{border:2px solid var(--line);background:var(--surface);border-radius:14px;padding:.7em .8em;margin:.7em 0}
+.gives{display:grid;grid-template-columns:auto 1fr;gap:.25em .6em;align-items:baseline;margin:.4em 0}
+.yes::before{content:"✓";font-weight:900;color:var(--lamp-green)}
+.no::before{content:"✕";font-weight:900;color:var(--text-3)}
+.sw{width:52px;height:32px;border-radius:16px;border:2px solid var(--edge);flex:none;position:relative}
+.sw::after{content:"";position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:50%;background:var(--edge)}
+.sw.on{background:var(--accent-fill);border-color:var(--accent-fill)}
+.sw.on::after{left:24px;background:var(--on-accent)}
+.big .sw{width:60px;height:36px;border-radius:18px}.big .sw::after{width:24px;height:24px}.big .sw.on::after{left:28px}
+.big .row.s{display:grid;grid-template-columns:1fr auto;row-gap:.2em}
+.note{border-radius:14px;padding:.7em .8em;margin:.6em 0;display:grid;gap:.3em}
+.note.info{background:var(--surface-2)}
+.note.fault{background:var(--red-bg);border:2px solid var(--accent)}
+.gate{border:2px solid var(--lamp-amber);background:var(--amber-bg);border-radius:14px;padding:.7em .8em;margin:.5em 0;display:grid;gap:.35em}
+.gate .btns{display:flex;gap:.5em;flex-wrap:wrap;margin-top:.2em}
+.big .gate .btns .btn{flex-basis:100%}
+.from{display:flex;align-items:center;gap:.5em;flex-wrap:wrap;border-top:2px solid var(--line);border-bottom:2px solid var(--line);padding:.3em 0}
+.from .btn{min-height:40px;padding:.2em .7em}
+.quote{font-size:.875em;border-left:3px solid var(--edge);padding-left:.5em;color:var(--text-2)}
+.bubble{background:var(--surface-2);border-radius:18px 18px 4px 18px;padding:.6em .9em;margin:.8em 0 .4em auto;max-width:85%;width:fit-content}
+.ev{display:grid;grid-template-columns:auto 1fr;gap:.1em .6em;padding:.4em 0;border-bottom:2px solid var(--line)}
+.ev .d{font:800 .8125em/1.3 var(--font-body);text-transform:uppercase;letter-spacing:.06em;color:var(--text-2);min-width:3.2em}
+.ev:last-of-type{border-bottom:0}
+.big .ev{grid-template-columns:1fr}
+.composer{flex:none;margin:8px 12px 12px;border:2px solid var(--edge);border-radius:28px;min-height:52px;display:flex;align-items:center;gap:8px;padding:4px 6px 4px 14px;color:var(--text-3)}
+.composer .send{margin-left:auto;width:44px;height:44px;border-radius:999px 999px 6px 6px;background:var(--accent);flex:none}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1 class="title" style="font-size:44px;color:#fffbf2">Mail and calendar services</h1>
+<p class="intro">Mocks for <code>docs/design/mail-calendar.md</code>. Today is Thursday 17 December 2026. Every name and address is invented; service names are the real services the person would type. Each screen is shown light and dark, at the normal text size and at the largest (Android's 200 %, iPhone's largest accessibility size). Add <code>?theme=dark&amp;text=large</code> to see one look.</p>
+
+<h2 class="opt">1. One address, one sign-in, mail and calendar<small>The person types an address. Caboose finds the service and says in one box what this account gives. One app password or one sign-in serves both mail and calendar. A calendar the phone already shows is used from the phone, so it needs no second sign-in.</small></h2>
+<div class="sheet" id="s1"></div>
+
+<h2 class="opt">2. What the account gives<small>The account page lists what it gives, with the switches that are there today. A thing the service cannot do is not a switch: it is a line that says so, and the tool behind it is not offered.</small></h2>
+<div class="sheet" id="s2"></div>
+
+<h2 class="opt">3. Proton: honest about what a phone can reach<small>Proton Mail lets other apps in only through Proton Bridge on a computer. Caboose says so instead of a button that can only fail, and offers what does work: a Proton calendar by its share link, read only.</small></h2>
+<div class="sheet" id="s3"></div>
+
+<h2 class="opt">4. Which account Caboose uses<small>Caboose picks the sending mailbox and the calendar by itself and names them in the question. One tap on the name changes it for this time. A reply goes from the mailbox that got the mail.</small></h2>
+<div class="sheet" id="s4"></div>
+</div>
+
+<script>
+const I={
+ back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg>',
+ plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>'
+};
+const Q=new URLSearchParams(location.search), QT=Q.get('theme'), QX=Q.get('text');
+function phone(theme,big,inner,ios){
+ return `<div class="phone ${ios?'ios':''} ${big?'big':''}" data-theme="${theme}"><div class="status"><span>9:41</span><span>${ios?'':'5G ▮'}</span></div>${inner.replace(/([a-z])@([a-z])/g,'$1@<wbr>$2')}</div>`;
+}
+function frame(id,cap,theme,big,html,ios){
+ const hidden=(QT&&QT!==theme)||(QX&&(QX==='large')!==!!big);
+ document.getElementById(id).insertAdjacentHTML('beforeend',`<figure style="margin:0" class="${hidden?'hide':''}"><figcaption class="cap">${cap} · ${theme} · ${big?'largest':'normal'}</figcaption>${phone(theme,big,html,ios)}</figure>`);
+}
+function four(id,cap,make,ios){
+ for(const [t,b] of [['dark',0],['light',0],['dark',1],['light',1]]) frame(id,cap,t,b,make(b),ios);
+}
+const bar=(t)=>`<div class="bar"><span class="ico" aria-label="Back">${I.back}</span><h2 class="title" style="flex:1">${t}</h2></div>`;
+
+/* 1. Add an account: the address finds the service */
+const add=(big)=>bar('Add an account')+`<div class="scroll">
+ ${big?'':'<p class="p">Caboose can read and search this account when you ask, and the text goes to your server. It asks before it sends or adds anything.</p>'}
+ <div class="label">Your address</div><div class="field">sam@fastmail.example</div>
+ <div class="match" role="group" aria-label="Fastmail. Gives mail and calendar with one app password.">
+  <div class="what">Fastmail</div>
+  <div class="gives"><span class="yes"></span><span>${big?'Mail':'Mail: read, search, send with your OK'}</span><span class="yes"></span><span>${big?'Calendar':'Calendar: read and add with your OK'}</span></div>
+  ${big?'':'<div class="p2">One app password for both. Fastmail makes it on its own page.</div>'}
+ </div>
+ <span class="btn main wide">Open Fastmail app passwords</span>
+ ${big?'':'<span class="btn plain">Other ways</span>'}
+</div>`;
+four('s1','Android · add an account',add);
+
+const addMs=(big)=>bar('Add an account')+`<div class="scroll">
+ <div class="label">Your address</div><div class="field">dana@work.example</div>
+ <div class="match" role="group">
+  <div class="what">Microsoft 365</div>
+  <div class="gives"><span class="yes"></span><span>${big?'Mail':'Mail: read, search, send with your OK'}</span><span class="yes"></span><span>${big?'Calendar, on this iPhone':'Calendar: already on this iPhone'}</span></div>
+  ${big?'':'<div class="p2">Found from the mail records of work.example. One sign-in with Microsoft.</div>'}
+ </div>
+ <span class="btn main wide">Sign in with Microsoft</span>
+</div>`;
+four('s1','iPhone · an address of a company',addMs,1);
+
+/* 2. The account page */
+const page=(big)=>bar('Fastmail')+`<div class="scroll">
+ <div class="row"><span class="lamp grn" aria-hidden="true"></span><div class="txt"><div class="what">sam@fastmail.example</div><div class="meta"><span class="tag">CONNECTED</span>${big?'':' · Checked 4 min ago'}</div></div></div>
+ <div class="st">Mail</div>
+ <div class="row s"><div class="txt"><div class="what">Read and search</div></div><span class="sw on" role="switch" aria-checked="true"></span></div>
+ <div class="row s"><div class="txt"><div class="what">Send</div>${big?'':'<div class="meta">Asks you before each mail</div>'}</div><span class="sw" role="switch" aria-checked="false"></span></div>
+ <div class="st">Calendar</div>
+ <div class="row s"><div class="txt"><div class="what">Personal</div>${big?'':'<div class="meta">Through this account</div>'}</div><span class="sw on" role="switch" aria-checked="true"></span></div>
+ ${big?'':`<div class="row s"><div class="txt"><div class="what">Book club</div><div class="meta">Shared with you, read only</div></div><span class="sw on" role="switch" aria-checked="true"></span></div>`}
+ <div class="row s"><div class="txt"><div class="what">Add events</div>${big?'':'<div class="meta">Asks you, then adds to Personal</div>'}</div><span class="sw on" role="switch" aria-checked="true"></span></div>
+</div>`;
+four('s2','Android · a Fastmail account',page);
+
+const list=(big)=>bar('Services')+`<div class="scroll">
+ <div class="st">Accounts</div>
+ <div class="row"><span class="lamp grn" aria-hidden="true"></span><div class="txt"><div class="what">sam@gmail.example</div><div class="meta">Mail. Calendar is on this phone</div></div></div>
+ <div class="row"><span class="lamp grn" aria-hidden="true"></span><div class="txt"><div class="what">sam@fastmail.example</div><div class="meta">Mail and calendar</div></div></div>
+ <div class="row"><span class="lamp grn" aria-hidden="true"></span><div class="txt"><div class="what">Proton calendar Family</div><div class="meta">Read only, by its link</div></div></div>
+ <span class="btn wide">Add an account</span>
+ ${big?'':`<div class="st">On this phone</div>
+ <div class="row"><span class="lamp grn" aria-hidden="true"></span><div class="txt"><div class="what">Calendar</div><div class="meta">4 calendars, Android access allowed</div></div></div>`}
+</div>`;
+four('s2','Android · Services with three accounts',list);
+
+/* 3. Proton */
+const proton=(big)=>bar('Add an account')+`<div class="scroll">
+ <div class="label">Your address</div><div class="field">sam@proton.example</div>
+ <div class="match" role="group" aria-label="Proton. Mail cannot be reached from a phone. A calendar can be read by its link.">
+  <div class="what">Proton</div>
+  <div class="gives"><span class="no"></span><span>${big?'Mail: not from a phone':'Mail: Proton lets other apps in only through Proton Bridge on a computer'}</span><span class="yes"></span><span>${big?'Calendar, by its link':'Calendar: read, by the link you share from Proton'}</span></div>
+ </div>
+ ${big?'':'<div class="p2">In Proton Calendar on the web: the calendar\'s menu, Share, Share with anyone, then copy the link.</div>'}
+ <span class="btn main wide">Paste calendar link</span>
+</div>`;
+four('s3','Android · a Proton address',proton);
+
+const pAdd=(big)=>`<div class="bar"><span class="ico">${I.back}</span><h2 class="title" style="flex:1">Chat</h2></div><div class="scroll">
+ ${big?'':`<div class="bubble">Put the parents' evening on 14 January in the Family calendar</div>`}
+ <div class="note info" role="status"><div class="what">Family is read only</div><div class="meta">${big?'From a Proton link.':'It comes from a Proton link, and Proton lets no app add to it. Add it to Personal instead, or in Proton Calendar.'}</div></div>
+ <div class="gate" role="group"><div class="what">Add 1 event to Personal?</div>
+  <div class="ev"><span class="d">Thu 14 Jan</span><span><b>Parents' evening</b><br><span class="meta">18:00 to 19:30 · Elm School</span></span></div>
+  <div class="btns"><span class="btn main">Allow once</span><span class="btn">Not now</span></div></div>
+</div><div class="composer">Message<span class="send"></span></div>`;
+four('s3','Android · adding to a read-only calendar',pAdd);
+
+/* 4. Which account */
+const send=(big)=>`<div class="bar"><span class="ico">${I.back}</span><h2 class="title" style="flex:1">Chat</h2></div><div class="scroll">
+ ${big?'':'<div class="bubble">Write to Kestrel Laptops that I collect it on Monday</div>'}
+ <div class="gate" role="group">
+  <div class="what">Send this mail?</div>
+  <div class="from"><span class="meta">From</span><b style="overflow-wrap:anywhere">sam@fastmail.example</b><span class="btn">Change</span></div>
+  ${big?'':'<div class="meta">You wrote to Kestrel Laptops from it before.</div>'}
+  <div class="meta">To service@kestrel.example</div>
+  <div class="quote">I will collect the laptop on Monday 21 December. Sam</div>
+  <div class="btns"><span class="btn main">Allow once</span><span class="btn">Not now</span>${big?'':'<span class="btn plain">Always for this tool</span>'}</div></div>
+</div><div class="composer">Message<span class="send"></span></div>`;
+four('s4','Android · the From that Caboose picked',send);
+
+const change=(big)=>`<div class="bar"><span class="ico">${I.back}</span><h2 class="title" style="flex:1">Send from</h2></div><div class="scroll">
+ <div class="row"><span class="lamp grn" aria-hidden="true"></span><div class="txt"><div class="what">sam@fastmail.example</div><div class="meta">Picked: you wrote to Kestrel from it</div></div><span aria-label="Chosen" style="font-weight:900">✓</span></div>
+ <div class="row"><span class="lamp grn" aria-hidden="true"></span><div class="txt"><div class="what">sam@gmail.example</div></div></div>
+ ${big?'':'<p class="p2">Only for this mail. Caboose keeps picking by itself. A mailbox with Send off is not listed.</p>'}
+</div>`;
+four('s4','iPhone · Change, for this mail only',change,1);
+</script>
+</body>
+</html>
