@@ -145,14 +145,24 @@ Ranked by people served, then by cost. Each becomes its own issue.
 |---|---|---|---|---|
 | 1 | Sign in with Microsoft on iPhone, mail only | Every Outlook.com and Microsoft 365 person on iPhone, who today cannot add their mailbox at all | Medium. Android's client and flow exist, iPhone has PKCE for MCP | The largest group that is shut out today |
 | 2 | Kagi in the table on both apps, address lookup (`MX`, `SRV`, autoconfig over https) on Android, and the honest line for Proton, Tuta and HEY | Kagi, custom domains, and everyone who typed a Proton address | Small | Cheap, and the backlog item names Kagi |
-| 3 | Calendars through the account: CalDAV for iCloud, Fastmail, Kagi and other hosts, on both apps | iCloud people on Android; Fastmail and Kagi everywhere | Medium to large. A CalDAV client and an iCalendar reader on each app | Biggest new ability, but the phone's calendar already covers Google and iPhone users |
+| 3 | Calendars through the account by the open standard (CalDAV, which is WebDAV), for any host that offers it: iCloud, Kagi, Fastmail, Nextcloud, a company's own server, on both apps | iCloud people on Android; anyone whose host speaks CalDAV | Medium to large. A CalDAV client and an iCalendar reader on each app | Biggest new ability, but the phone's calendar already covers Google and iPhone users |
 | 4 | A Proton calendar by its share link, read only | Proton people | Small once 3 exists, it reuses the iCalendar reader | The one thing Proton allows |
 | 5 | Microsoft calendar through Graph when it is not on the phone | Outlook people who keep their calendar only in the Outlook app | Medium. One more scope in the sign-in of 1 | After 1, and only once a spike shows how many lack it on the phone |
-| 6 | Sign in with Fastmail instead of an app password | Fastmail people | Spike first: whether a token works for IMAP and CalDAV | Fewer steps, but app passwords already work |
 
-**Not built:** Gmail through Caboose's own Google client (ADR 0006), Proton Mail (no route from a phone), Tuta and HEY (no route), Kagi's read-only MCP server as a mail account, Yahoo calendar (needs an agreement).
+**Not built:** a Fastmail sign-in of its own (Fastmail works through the standards, IMAP, SMTP and CalDAV, with an app password, like any other host), Gmail through Caboose's own Google client (ADR 0006), Proton Mail (no route from a phone), Tuta and HEY (no route), Kagi's read-only MCP server as a mail account, Yahoo calendar (needs an agreement).
 
-## Open questions for the owner
+## Decisions
+
+Owner, 17 December 2026:
+
+- One "Add an account" flow by address, built in the order above.
+- Caboose picks the sending mailbox itself and shows From with **Change** in the question.
+- Proton calendar share links are accepted, sealed like a password and marked read only. No Proton Bridge.
+- Verify as a Microsoft publisher, and list calendar events in the privacy texts before step 3 ships.
+- No first-class Fastmail support: it is not popular enough to earn its own sign-in. Fastmail, like any other host, comes in through the open standards (IMAP, SMTP, CalDAV) with an app password.
+- Several accounts, personal and work, stay supported as today ([Email, section 14](email.md#14-several-mailboxes)); calendars follow the account they came with.
+
+## Open questions for the owner (answered)
 
 1. **Pick the sending mailbox by itself?** Today a send with several mailboxes and none named refuses. Recommended: yes, pick by the order above and show From with **Change** in the question, since the OK already guards it.
 2. **Proton calendar links.** A share link gives read-only access to anyone who holds it. Recommended: accept it, keep it sealed like a password, and say "read only" everywhere.
