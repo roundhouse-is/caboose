@@ -57,7 +57,7 @@ sequenceDiagram
 | Key | The server's own key in the upgrade request, sealed as for every request. Client secrets are for browsers and are not used |
 | Opening | The session goes on at `session.created` and `session.updated`. 15 s only bound a server that never answers |
 | Pings | Every 20 s on the socket |
-| Instructions | The chat's frozen system prompt from the [context engine](context-engine.md), byte for byte, sent once |
+| Instructions | The chat's frozen system prompt from the [context engine](context-engine.md), byte for byte, then one fixed line that the person is talking by voice in Live on their phone, the model hears their audio directly, answers as in a spoken conversation, briefly, never says it cannot hear them, and a word that looks wrong may be misheard. Sent once per session, so the session stays stable; the chat keeps the frozen prompt without it |
 | Tools | The one tool `ask`, in every session, see below |
 | Room | Prompt, `ask` and room for one answer (the tier's most output, at most 4096 tokens) must fit 85% of the model's window. The oldest history goes first. Where they do not fit, Live takes the loop |
 | History | The chat's replayed text as user and assistant items |
@@ -104,7 +104,7 @@ The voice model talks, the chat model acts. Every session has one tool, `ask`, w
 
 | What | Where |
 |---|---|
-| Each turn | A user message (the server's transcript, else `[Spoken]`) and an assistant message with its tool steps, as a turn of the loop. A new chat is made at the first turn, with the frozen prompt the session used |
+| Each turn | A user message (the server's transcript, else `[Spoken]`) and an assistant message with its tool steps, as a turn of the loop. A new chat is made at the first turn, with the frozen prompt the session used. A stored `[Spoken]` placeholder reads to the model in history as "[The person spoke in Live, and speech recognition did not write down their words.]", so it is never taken for typed text |
 | A late transcript | The input transcript may come after a short answer was played and saved. It is matched to the saved turn by its input item, and the saved user message is rewritten with it |
 | The answers' sound | One m4a for each session, an audio card "Spoken answers" as in [Read this to me](../usage/rich-chat.md#read-this-to-me). Only what was played is kept |
 | The person's voice | Never kept |
