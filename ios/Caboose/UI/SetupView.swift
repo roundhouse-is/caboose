@@ -46,6 +46,7 @@ struct ConnectView: View {
     @State private var busy = false
     @State private var problem: String?
     @State private var nothing = false
+    @State private var help = false
     @FocusState private var field: Int?
     @Environment(\.scenePhase) private var phase
     private var roundhouse: Bool { kind == .roundhouse }
@@ -58,7 +59,7 @@ struct ConnectView: View {
 
     var body: some View {
         SetupPage(title: roundhouse ? "Connect Roundhouse" : "Type an address") {
-            Text(roundhouse ? "Roundhouse runs on your own computers. Caboose needs its address and your key." : "For any server that speaks the OpenAI format. Its maker calls this the base URL.").voice(.body, Ink.soft)
+            Text(roundhouse ? "Roundhouse runs on your own computers. Caboose needs its address and your key." : FirstRunChoices.addressIntro).voice(.body, Ink.soft)
             if roundhouse { paste }
             VStack(alignment: .leading, spacing: 6) {
                 Stencil("Address", Ink.soft)
@@ -73,8 +74,11 @@ struct ConnectView: View {
             if let found, [.noAnswer, .shut].contains(found), guessed { Button("Use http instead") { address = at.replacingOccurrences(of: "https://", with: "http://"); check() }.buttonStyle(OutlineButton()) }
             if asksModel { model }
             if let problem { Text(problem).voice(.small, Ink.redText) }
+            Button(help ? "Fewer details" : FirstRunChoices.connectHelp) { help.toggle() }.buttonStyle(WordButton(color: Ink.text))
+            if help {
+                Text(roundhouse ? FirstRunChoices.roundhouseHelp : FirstRunChoices.addressHelp).voice(.small, Ink.soft)
+            }
             if found == nil {
-                if roundhouse { Text("The address is the one you open Roundhouse with from another device. To make a key, run `rh keys mint` on a computer that runs it.").voice(.small, Ink.soft) }
                 Text("The key stays in the Keychain of this iPhone. It is in no backup and goes only to your server.").voice(.small, Ink.soft)
             }
         } foot: {

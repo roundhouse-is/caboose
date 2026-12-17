@@ -289,6 +289,7 @@ private fun ColumnScope.Connect(app: AppVm, sv: ModelServer, ask: Ask, onBack: (
     val form = SETUP + sv.id
     val f = app.forms.of(form, sv)
     var nothing by remember { mutableStateOf(false) }
+    var help by rememberSaveable { mutableStateOf(false) }
     val id = s.placeFor(f.at)
     fun keep() { s.placeFor(f.at).let { app.saveServer(f, f.key.trim(), it); app.forms.close(form); onDone(it) } }
     fun connect() { focus.clearFocus(); nothing = false; scope.launch { f.check(s, Address.clean(f.url)?.url?.let { s.placeFor(it) }); if (settled(f, s, s.placeFor(f.at))) keep() } }
@@ -297,7 +298,7 @@ private fun ColumnScope.Connect(app: AppVm, sv: ModelServer, ask: Ask, onBack: (
         if (f.list == null || f.found == Checked.Empty) PrimaryButton(if (f.busy) "Checking" else "Connect", Modifier.fillMaxWidth(), enabled = f.url.isNotBlank() && !f.busy) { connect() }
         else PrimaryButton("Continue", Modifier.fillMaxWidth(), enabled = !f.busy && chatReady(f, s, id)) { keep() }
     }) {
-        Text(if (ask == Ask.Key) (if (s.restored) "Your chats are back. " else "") + "Your server ${sv.name} needs its key again." else if (roundhouse) "Roundhouse runs on your own computers. Caboose needs its address and your key." else "For any server that speaks the OpenAI format. Its maker calls this the base URL.", style = T.body, color = C.text2)
+        Text(if (ask == Ask.Key) (if (s.restored) "Your chats are back. " else "") + "Your server ${sv.name} needs its key again." else if (roundhouse) "Roundhouse runs on your own computers. Caboose needs its address and your key." else FirstRunChoices.ADDRESS_INTRO, style = T.body, color = C.text2)
         if (roundhouse) {
             OutlineButton("Paste address or key", Modifier.fillMaxWidth()) {
                 val p = Pasted.of(clipboard(ctx))
@@ -311,10 +312,14 @@ private fun ColumnScope.Connect(app: AppVm, sv: ModelServer, ask: Ask, onBack: (
         f.found?.let { CheckCard(if (it == Checked.NoAnswer && HomeServer.isPhone(f.url)) HomeWords.card(it, f.url) else ServerLogic.card(it, f.guessed)) }
         if (f.found == Checked.NoAnswer && f.guessed) OutlineButton("Use http instead", Modifier.fillMaxWidth()) { f.url = Address.http(f.at); connect() }
         if (f.list?.let { ServerLogic.asksChat(s.named(ModelJob.Chat), s.server(id)?.takeIf { it.url == f.at }, it) } == true) AskChatModel(f, f.key.trim())
-        if (f.list == null) {
-            if (roundhouse) Text(buildAnnotatedString { append("The address is the one you open Roundhouse with from another device. To make a key, run "); withStyle(SpanStyle(fontFamily = Mono)) { append("rh keys mint") }; append(" on a computer that runs it.") }, style = T.small, color = C.text2)
-            Text("The key stays on this phone, locked by Android.", style = T.small, color = C.text2)
+        if (ask != Ask.Key) {
+            Box(Modifier.offset(x = (-8).dp)) { TextAction(if (help) "Fewer details" else FirstRunChoices.CONNECT_HELP, C.text) { help = !help } }
+            if (help) {
+                if (roundhouse) Text(buildAnnotatedString { append("The address is the one you open Roundhouse with from another device. To make a key, run "); withStyle(SpanStyle(fontFamily = Mono)) { append("rh keys mint") }; append(" on a computer that runs it.") }, style = T.small, color = C.text2)
+                else Text(FirstRunChoices.ADDRESS_HELP, style = T.small, color = C.text2)
+            }
         }
+        if (f.list == null) Text("The key stays on this phone, locked by Android.", style = T.small, color = C.text2)
     }
 }
 

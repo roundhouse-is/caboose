@@ -30,6 +30,12 @@ class StartersTest {
         assertEquals(listOf("Continue with ChatGPT", "I have an AI plan already", "See an example", "Type an address"), FirstRunChoices.other.map { it.title })
         assertTrue(FirstRunChoices.main.all { it.line.length <= 44 })
     }
+    @Test fun theAddressTextStaysBehindTheHelpLink() {
+        assertFalse(FirstRunChoices.ADDRESS_INTRO.contains("base URL", ignoreCase = true))
+        assertTrue(FirstRunChoices.ADDRESS_HELP.contains("base URL"))
+        assertTrue(FirstRunChoices.ROUNDHOUSE_HELP.contains("rh keys mint"))
+        assertEquals("Where do I find these?", FirstRunChoices.CONNECT_HELP)
+    }
     @Test fun theCalendarReplacesThePlanOnceAllowed() {
         assertEquals(listOf(Starters.NEWS, Starters.REMINDER, Starters.CALENDAR), Starters.list(all.copy(calendar = true)).map { it.text })
     }

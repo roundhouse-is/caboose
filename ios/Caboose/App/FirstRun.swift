@@ -39,6 +39,10 @@ nonisolated enum FirstRunChoices {
     static let address = "Type an address"
     static let mainLines = ["Use OpenRouter. You pay for what you use.", "On your own computers.", "With Lemonade, Ollama or LM Studio."]
     static let otherTitles = ["Continue with ChatGPT", planTitle, example, address]
+    static let connectHelp = "Where do I find these?"
+    static let addressIntro = "For any server that speaks the OpenAI format."
+    static let addressHelp = "The address is where your server listens. Its maker often calls it the base URL."
+    static let roundhouseHelp = "The address is the one you open Roundhouse with from another device. To make a key, run `rh keys mint` on a computer that runs it."
 }
 
 

@@ -43,6 +43,12 @@ import Testing
         #expect(PermissionTiming.mic.contains("microphone"))
         #expect(PermissionTiming.calendar.contains("changes nothing"))
     }
+    @Test func addressTextStaysBehindTheHelpLink() {
+        #expect(!FirstRunChoices.addressIntro.lowercased().contains("base url"))
+        #expect(FirstRunChoices.addressHelp.contains("base URL"))
+        #expect(FirstRunChoices.roundhouseHelp.contains("rh keys mint"))
+        #expect(FirstRunChoices.connectHelp == "Where do I find these?")
+    }
     @Test func aSettingsValueFromBeforeTheLineHasItOff() throws {
         let old = Settings()
         #expect(!old.connectedLine)

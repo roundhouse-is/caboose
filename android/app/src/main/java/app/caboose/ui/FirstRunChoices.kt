@@ -10,6 +10,10 @@ object FirstRunChoices {
     const val EXAMPLE = "example"
     const val ADDRESS = "address"
     const val OTHER = "Other ways"
+    const val CONNECT_HELP = "Where do I find these?"
+    const val ADDRESS_INTRO = "For any server that speaks the OpenAI format."
+    const val ADDRESS_HELP = "The address is where your server listens. Its maker often calls it the base URL."
+    const val ROUNDHOUSE_HELP = "The address is the one you open Roundhouse with from another device. To make a key, run rh keys mint on a computer that runs it."
 
     data class Choice(val id: String, val title: String, val line: String, val tag: String = "")
 
