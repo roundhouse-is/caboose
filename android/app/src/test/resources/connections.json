@@ -1,0 +1,499 @@
+{
+  "stateCases": [
+    {
+      "id": "server_ok_42",
+      "kind": "server",
+      "input": { "name": "Roundhouse", "link": "ok", "modelCount": 42, "hasList": true, "network": true, "checkedAt": "14:02" },
+      "expect": { "state": "on", "tag": "On", "name": "Roundhouse", "line": "42 models", "checking": false }
+    },
+    {
+      "id": "server_ok_1",
+      "kind": "server",
+      "input": { "name": "Roundhouse", "link": "ok", "modelCount": 1, "hasList": true, "network": true, "checkedAt": "14:02" },
+      "expect": { "state": "on", "tag": "On", "name": "Roundhouse", "line": "1 model", "checking": false }
+    },
+    {
+      "id": "server_ok_no_list",
+      "kind": "server",
+      "input": { "name": "Home", "link": "ok", "modelCount": 0, "hasList": false, "network": true, "checkedAt": "14:02" },
+      "expect": { "state": "on", "tag": "On", "name": "Home", "line": "Connected, no model list", "checking": false }
+    },
+    {
+      "id": "server_checking_keeps_last",
+      "kind": "server",
+      "input": { "name": "Roundhouse", "link": "checking", "lastLink": "ok", "modelCount": 42, "hasList": true, "network": true },
+      "expect": { "state": "on", "tag": "On", "name": "Roundhouse", "line": "42 models", "checking": true }
+    },
+    {
+      "id": "server_refused_key",
+      "kind": "server",
+      "input": { "name": "Roundhouse", "link": "refused", "network": true },
+      "expect": { "state": "needs_you", "tag": "Needs you", "name": "Roundhouse", "action": "Fix the key", "line": "The server refused the key." }
+    },
+    {
+      "id": "server_needs_key",
+      "kind": "server",
+      "input": { "name": "Roundhouse", "link": "unknown", "needsKey": true, "network": true },
+      "expect": { "state": "needs_you", "tag": "Needs you", "name": "Roundhouse", "action": "Fix the key", "line": "Needs its key." }
+    },
+    {
+      "id": "server_oauth_signed_out",
+      "kind": "server",
+      "input": { "name": "OpenRouter", "link": "refused", "needsKey": true, "oauth": true, "network": true },
+      "expect": { "state": "needs_you", "tag": "Needs you", "name": "OpenRouter", "action": "Sign in again", "line": "Sign-in expired. Sign in again." }
+    },
+    {
+      "id": "server_down_online",
+      "kind": "server",
+      "input": { "name": "Roundhouse", "link": "down", "lastLink": "ok", "network": true },
+      "expect": { "state": "not_working", "tag": "Not working", "name": "Roundhouse", "line": "Cannot reach the server." }
+    },
+    {
+      "id": "server_down_offline",
+      "kind": "server",
+      "input": { "name": "Roundhouse", "link": "down", "lastLink": "ok", "modelCount": 42, "hasList": true, "network": false, "checkedAt": "14:02" },
+      "expect": { "state": "on", "tag": "On", "name": "Roundhouse", "lineContains": "Not checked since 14:02" }
+    },
+    {
+      "id": "search_builtin",
+      "kind": "web_search",
+      "input": { "searchKind": "builtin", "network": true },
+      "expect": { "state": "on", "tag": "On", "name": "Built in", "line": "No account needed" }
+    },
+    {
+      "id": "search_kagi_ok",
+      "kind": "web_search",
+      "input": { "searchKind": "kagi", "hasKey": true, "status": "ok", "network": true },
+      "expect": { "state": "on", "tag": "On", "name": "Kagi", "line": "Every web search, in chats, runs and research" }
+    },
+    {
+      "id": "search_kagi_no_key",
+      "kind": "web_search",
+      "input": { "searchKind": "kagi", "hasKey": false, "status": "ok", "network": true },
+      "expect": { "state": "needs_you", "tag": "Needs you", "name": "Kagi", "action": "Fix the key", "line": "Kagi needs a key." }
+    },
+    {
+      "id": "search_kagi_refused",
+      "kind": "web_search",
+      "input": { "searchKind": "kagi", "hasKey": true, "status": "key_refused", "network": true },
+      "expect": { "state": "needs_you", "tag": "Needs you", "name": "Kagi", "action": "Fix the key", "line": "Kagi refused the key." }
+    },
+    {
+      "id": "search_kagi_failed_online",
+      "kind": "web_search",
+      "input": { "searchKind": "kagi", "hasKey": true, "status": "failed", "network": true },
+      "expect": { "state": "not_working", "tag": "Not working", "name": "Kagi", "line": "Kagi does not answer. Built in answers until it works." }
+    },
+    {
+      "id": "search_kagi_offline",
+      "kind": "web_search",
+      "input": { "searchKind": "kagi", "hasKey": true, "status": "failed", "lastStatus": "ok", "network": false, "checkedAt": "14:02" },
+      "expect": { "state": "on", "tag": "On", "name": "Kagi", "lineContains": "Not checked since 14:02" }
+    },
+    {
+      "id": "search_searxng_ok",
+      "kind": "web_search",
+      "input": { "searchKind": "searxng", "hasKey": false, "status": "ok", "network": true },
+      "expect": { "state": "on", "tag": "On", "name": "SearXNG", "line": "Every web search, in chats, runs and research" }
+    },
+    {
+      "id": "mem_unconfigured",
+      "kind": "memory",
+      "input": { "hasUrl": false, "memOn": false, "status": "not_checked", "network": true },
+      "expect": { "state": "set_up", "tag": "Set up", "name": "On this phone", "line": "Use the memory you keep in Nowledge Mem", "action": "Use Nowledge Mem" }
+    },
+    {
+      "id": "mem_off",
+      "kind": "memory",
+      "input": { "hasUrl": true, "memOn": false, "status": "not_checked", "network": true },
+      "expect": { "state": "off", "tag": "Off", "name": "Nowledge Mem", "line": "Off. Chats use this phone's memory." }
+    },
+    {
+      "id": "mem_connected_default",
+      "kind": "memory",
+      "input": { "hasUrl": true, "memOn": true, "status": "connected", "space": "", "network": true },
+      "expect": { "state": "on", "tag": "On", "name": "Nowledge Mem", "line": "Chats use your Mem" }
+    },
+    {
+      "id": "mem_connected_space",
+      "kind": "memory",
+      "input": { "hasUrl": true, "memOn": true, "status": "connected", "space": "Work", "network": true },
+      "expect": { "state": "on", "tag": "On", "name": "Nowledge Mem", "line": "Chats use your Mem, space Work" }
+    },
+    {
+      "id": "mem_key_refused",
+      "kind": "memory",
+      "input": { "hasUrl": true, "memOn": true, "status": "key_refused", "network": true },
+      "expect": { "state": "needs_you", "tag": "Needs you", "name": "Nowledge Mem", "line": "Mem refused the key. Chats use this phone's memory.", "action": "Fix the key" }
+    },
+    {
+      "id": "mem_unreachable_online",
+      "kind": "memory",
+      "input": { "hasUrl": true, "memOn": true, "status": "unreachable", "network": true },
+      "expect": { "state": "not_working", "tag": "Not working", "name": "Nowledge Mem", "line": "Cannot reach Mem. Using this phone's memory." }
+    },
+    {
+      "id": "mem_unreachable_offline",
+      "kind": "memory",
+      "input": { "hasUrl": true, "memOn": true, "status": "unreachable", "lastStatus": "connected", "space": "Work", "network": false, "checkedAt": "14:02" },
+      "expect": { "state": "on", "tag": "On", "name": "Nowledge Mem", "lineContains": "Not checked since 14:02" }
+    },
+    {
+      "id": "mem_checking",
+      "kind": "memory",
+      "input": { "hasUrl": true, "memOn": true, "status": "checking", "lastStatus": "connected", "network": true },
+      "expect": { "state": "on", "tag": "On", "name": "Nowledge Mem", "checking": true }
+    },
+    {
+      "id": "mail_empty",
+      "kind": "mail_empty",
+      "input": {},
+      "expect": { "state": "set_up", "tag": "Set up", "name": "Mail", "line": "Codes, reminders and alerts from your mail", "action": "Add mail" }
+    },
+    {
+      "id": "mail_connected",
+      "kind": "mail",
+      "input": { "address": "alex@example.com", "state": "connected", "detail": "Codes and reminders · asks before it sends", "network": true },
+      "expect": { "state": "on", "tag": "On", "name": "alex@example.com", "monoName": true, "line": "Codes and reminders · asks before it sends" }
+    },
+    {
+      "id": "mail_disabled",
+      "kind": "mail",
+      "input": { "address": "alex@example.com", "state": "disabled", "network": true },
+      "expect": { "state": "off", "tag": "Off", "name": "alex@example.com", "monoName": true, "line": "Off." }
+    },
+    {
+      "id": "mail_needs_signin",
+      "kind": "mail",
+      "input": { "address": "alex@example.com", "state": "needs_signin", "network": true },
+      "expect": { "state": "needs_you", "tag": "Needs you", "name": "alex@example.com", "action": "Sign in again", "line": "Sign-in expired. Sign in again." }
+    },
+    {
+      "id": "mail_password_refused",
+      "kind": "mail",
+      "input": { "address": "alex@example.com", "state": "password_refused", "network": true },
+      "expect": { "state": "needs_you", "tag": "Needs you", "name": "alex@example.com", "action": "Sign in again", "line": "The password was refused." }
+    },
+    {
+      "id": "mail_offline_device",
+      "kind": "mail",
+      "input": { "address": "alex@example.com", "state": "offline", "lastState": "connected", "network": false, "checkedAt": "14:02" },
+      "expect": { "state": "on", "tag": "On", "name": "alex@example.com", "lineContains": "Not checked since 14:02" }
+    },
+    {
+      "id": "mail_failed_online",
+      "kind": "mail",
+      "input": { "address": "alex@example.com", "state": "failed", "network": true },
+      "expect": { "state": "not_working", "tag": "Not working", "name": "alex@example.com", "line": "Cannot reach mail." }
+    },
+    {
+      "id": "svc_ready",
+      "kind": "service",
+      "input": { "name": "alphaXiv", "state": "ready", "toolCount": 12, "network": true },
+      "expect": { "state": "on", "tag": "On", "name": "alphaXiv", "line": "12 tools" }
+    },
+    {
+      "id": "svc_partial",
+      "kind": "service",
+      "input": { "name": "alphaXiv", "state": "partial", "detail": "Reachable, slow or some tools failed", "network": true },
+      "expect": { "state": "on", "tag": "On", "name": "alphaXiv", "line": "Reachable, slow or some tools failed" }
+    },
+    {
+      "id": "svc_off",
+      "kind": "service",
+      "input": { "name": "My notes", "state": "off", "network": true },
+      "expect": { "state": "off", "tag": "Off", "name": "My notes", "line": "Off. Tools are not offered." }
+    },
+    {
+      "id": "svc_sign_in",
+      "kind": "service",
+      "input": { "name": "Readwise", "state": "sign_in", "detail": "Sign in to use this service", "network": true },
+      "expect": { "state": "needs_you", "tag": "Needs you", "name": "Readwise", "action": "Sign in", "line": "Sign in to use this service" }
+    },
+    {
+      "id": "svc_sign_in_expired",
+      "kind": "service",
+      "input": { "name": "Readwise", "state": "sign_in", "detail": "Sign-in expired. Sign in again.", "network": true },
+      "expect": { "state": "needs_you", "tag": "Needs you", "name": "Readwise", "action": "Sign in again", "line": "Sign-in expired. Sign in again." }
+    },
+    {
+      "id": "svc_fault_online",
+      "kind": "service",
+      "input": { "name": "My server", "state": "fault", "detail": "Timed out after 10 s", "network": true },
+      "expect": { "state": "not_working", "tag": "Not working", "name": "My server", "line": "Cannot connect. Timed out after 10 s" }
+    },
+    {
+      "id": "svc_fault_offline",
+      "kind": "service",
+      "input": { "name": "alphaXiv", "state": "fault", "lastState": "ready", "toolCount": 12, "network": false, "checkedAt": "14:02" },
+      "expect": { "state": "on", "tag": "On", "name": "alphaXiv", "lineContains": "Not checked since 14:02" }
+    },
+    {
+      "id": "svc_checking",
+      "kind": "service",
+      "input": { "name": "alphaXiv", "state": "checking", "lastState": "ready", "toolCount": 12, "network": true },
+      "expect": { "state": "on", "tag": "On", "name": "alphaXiv", "checking": true }
+    },
+    {
+      "id": "phone_allowed",
+      "kind": "phone",
+      "input": { "name": "Microphone", "granted": true, "asked": true, "canAsk": true, "allowedLine": "Allowed, for dictation and Live", "notAskedLine": "Asked the first time you dictate", "refusedLine": "Blocked in phone settings" },
+      "expect": { "state": "on", "tag": "On", "name": "Microphone", "line": "Allowed, for dictation and Live" }
+    },
+    {
+      "id": "phone_not_asked",
+      "kind": "phone",
+      "input": { "name": "Location", "granted": false, "asked": false, "canAsk": true, "allowedLine": "Allowed", "notAskedLine": "Asked the first time Caboose needs it", "refusedLine": "Blocked in phone settings" },
+      "expect": { "state": "set_up", "tag": "Not asked", "name": "Location", "line": "Asked the first time Caboose needs it" }
+    },
+    {
+      "id": "phone_refused",
+      "kind": "phone",
+      "input": { "name": "Location", "granted": false, "asked": true, "canAsk": false, "allowedLine": "Allowed", "notAskedLine": "Asked the first time Caboose needs it", "refusedLine": "Blocked in phone settings" },
+      "expect": { "state": "needs_you", "tag": "Needs you", "name": "Location", "line": "Blocked in phone settings" }
+    }
+  ],
+  "groupOrderCases": [
+    {
+      "id": "android_tools",
+      "platform": "android",
+      "listLoaded": true,
+      "canUseTools": true,
+      "expect": {
+        "groups": ["server", "web_search", "memory", "mail", "other_services", "this_phone"],
+        "servicesDisabledNote": false
+      }
+    },
+    {
+      "id": "iphone_settings",
+      "platform": "ios",
+      "listLoaded": true,
+      "canUseTools": true,
+      "expect": {
+        "groups": ["web_search", "memory", "mail", "other_services", "this_phone"],
+        "servicesDisabledNote": false
+      }
+    },
+    {
+      "id": "android_unknown_model_list_shows_all",
+      "platform": "android",
+      "listLoaded": false,
+      "canUseTools": false,
+      "expect": {
+        "groups": ["server", "web_search", "memory", "mail", "other_services", "this_phone"],
+        "servicesDisabledNote": false
+      }
+    },
+    {
+      "id": "iphone_unknown_model_list_shows_all",
+      "platform": "ios",
+      "listLoaded": false,
+      "canUseTools": false,
+      "expect": {
+        "groups": ["web_search", "memory", "mail", "other_services", "this_phone"],
+        "servicesDisabledNote": false
+      }
+    },
+    {
+      "id": "android_no_tools_hides_search_and_mail",
+      "platform": "android",
+      "listLoaded": true,
+      "canUseTools": false,
+      "expect": {
+        "groups": ["server", "memory", "other_services", "this_phone"],
+        "servicesDisabledNote": true
+      }
+    },
+    {
+      "id": "iphone_no_tools_hides_search_and_mail",
+      "platform": "ios",
+      "listLoaded": true,
+      "canUseTools": false,
+      "expect": {
+        "groups": ["memory", "other_services", "this_phone"],
+        "servicesDisabledNote": true
+      }
+    }
+  ],
+  "headingCases": [
+    {
+      "id": "none_need_you",
+      "states": ["on", "set_up", "not_working", "off"],
+      "expect": { "needsYou": 0, "heading": "Connections", "pointer": "All on", "pointerAmber": false }
+    },
+    {
+      "id": "one_needs_you",
+      "states": ["on", "needs_you", "not_working", "set_up"],
+      "expect": { "needsYou": 1, "heading": "Connections · 1 needs you", "pointer": "1 needs you", "pointerAmber": true }
+    },
+    {
+      "id": "two_need_you",
+      "states": ["needs_you", "on", "needs_you", "not_working"],
+      "expect": { "needsYou": 2, "heading": "Connections · 2 need you", "pointer": "2 need you", "pointerAmber": true }
+    }
+  ],
+  "offerCases": [
+    {
+      "id": "search_refused_eligible",
+      "kind": "search",
+      "isNewest": true,
+      "temporary": false,
+      "canUseTools": true,
+      "alreadyConnected": false,
+      "offeredAtMessageId": null,
+      "currentMessageId": "m2",
+      "dismissedInChat": false,
+      "notNowCount": 0,
+      "triggered": true,
+      "expect": {
+        "shown": true,
+        "line": "The free search was turned away, so only Wikipedia was searched.",
+        "button": "Set up a search service"
+      }
+    },
+    {
+      "id": "mail_decision_eligible",
+      "kind": "mail",
+      "isNewest": true,
+      "temporary": false,
+      "canUseTools": true,
+      "alreadyConnected": false,
+      "offeredAtMessageId": null,
+      "currentMessageId": "m2",
+      "dismissedInChat": false,
+      "notNowCount": 2,
+      "triggered": true,
+      "expect": {
+        "shown": true,
+        "line": "Caboose can look in your mail once a mailbox is added.",
+        "button": "Add mail"
+      }
+    },
+    {
+      "id": "same_message_keeps_showing",
+      "kind": "mail",
+      "isNewest": true,
+      "temporary": false,
+      "canUseTools": true,
+      "alreadyConnected": false,
+      "offeredAtMessageId": "m2",
+      "currentMessageId": "m2",
+      "dismissedInChat": false,
+      "notNowCount": 0,
+      "triggered": true,
+      "expect": { "shown": true }
+    },
+    {
+      "id": "once_per_kind_per_chat_blocks_later_answer",
+      "kind": "mail",
+      "isNewest": true,
+      "temporary": false,
+      "canUseTools": true,
+      "alreadyConnected": false,
+      "offeredAtMessageId": "m2",
+      "currentMessageId": "m4",
+      "dismissedInChat": false,
+      "notNowCount": 0,
+      "triggered": true,
+      "expect": { "shown": false }
+    },
+    {
+      "id": "only_on_newest_answer",
+      "kind": "search",
+      "isNewest": false,
+      "temporary": false,
+      "canUseTools": true,
+      "alreadyConnected": false,
+      "offeredAtMessageId": "m2",
+      "currentMessageId": "m2",
+      "dismissedInChat": false,
+      "notNowCount": 0,
+      "triggered": true,
+      "expect": { "shown": false }
+    },
+    {
+      "id": "never_in_temporary_chat",
+      "kind": "mail",
+      "isNewest": true,
+      "temporary": true,
+      "canUseTools": true,
+      "alreadyConnected": false,
+      "offeredAtMessageId": null,
+      "currentMessageId": "m2",
+      "dismissedInChat": false,
+      "notNowCount": 0,
+      "triggered": true,
+      "expect": { "shown": false }
+    },
+    {
+      "id": "never_without_tools",
+      "kind": "mail",
+      "isNewest": true,
+      "temporary": false,
+      "canUseTools": false,
+      "alreadyConnected": false,
+      "offeredAtMessageId": null,
+      "currentMessageId": "m2",
+      "dismissedInChat": false,
+      "notNowCount": 0,
+      "triggered": true,
+      "expect": { "shown": false }
+    },
+    {
+      "id": "never_when_already_connected",
+      "kind": "search",
+      "isNewest": true,
+      "temporary": false,
+      "canUseTools": true,
+      "alreadyConnected": true,
+      "offeredAtMessageId": null,
+      "currentMessageId": "m2",
+      "dismissedInChat": false,
+      "notNowCount": 0,
+      "triggered": true,
+      "expect": { "shown": false }
+    },
+    {
+      "id": "dismissed_in_chat_hides",
+      "kind": "mail",
+      "isNewest": true,
+      "temporary": false,
+      "canUseTools": true,
+      "alreadyConnected": false,
+      "offeredAtMessageId": "m2",
+      "currentMessageId": "m2",
+      "dismissedInChat": true,
+      "notNowCount": 1,
+      "triggered": true,
+      "expect": { "shown": false }
+    },
+    {
+      "id": "stops_after_three_not_now",
+      "kind": "mail",
+      "isNewest": true,
+      "temporary": false,
+      "canUseTools": true,
+      "alreadyConnected": false,
+      "offeredAtMessageId": null,
+      "currentMessageId": "m2",
+      "dismissedInChat": false,
+      "notNowCount": 3,
+      "triggered": true,
+      "expect": { "shown": false }
+    },
+    {
+      "id": "three_not_now_is_per_kind",
+      "kind": "search",
+      "isNewest": true,
+      "temporary": false,
+      "canUseTools": true,
+      "alreadyConnected": false,
+      "offeredAtMessageId": null,
+      "currentMessageId": "m2",
+      "dismissedInChat": false,
+      "notNowCount": 0,
+      "triggered": true,
+      "expect": { "shown": true }
+    }
+  ]
+}
