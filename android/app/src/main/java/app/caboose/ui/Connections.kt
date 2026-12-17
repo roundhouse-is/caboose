@@ -87,18 +87,30 @@ fun ConnectionLamp(state: ConnState, checking: Boolean = false) {
  */
 @Composable
 fun ConnectionsHeading(needsYou: Int, modifier: Modifier = Modifier) {
-    Row(
-        modifier.semantics(mergeDescendants = true) { heading() },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text("CONNECTIONS", style = T.label, color = C.text)
-        if (needsYou > 0) {
+    val countText = if (needsYou > 0) ConnRules.heading(needsYou).removePrefix("Connections") else ""
+    if (bigText() && countText.isNotEmpty()) {
+        Column(modifier.semantics(mergeDescendants = true) { heading() }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("CONNECTIONS", style = T.label, color = C.text)
             Text(
-                ConnRules.heading(needsYou).removePrefix("Connections"),
+                countText.trimStart(' ', '·'),
                 style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
                 color = C.amberText,
             )
+        }
+    } else {
+        Row(
+            modifier.semantics(mergeDescendants = true) { heading() },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text("CONNECTIONS", style = T.label, color = C.text)
+            if (countText.isNotEmpty()) {
+                Text(
+                    countText,
+                    style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                    color = C.amberText,
+                )
+            }
         }
     }
 }

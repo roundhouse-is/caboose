@@ -21,6 +21,7 @@ import app.caboose.mail.MailAccount
 import app.caboose.mail.MailHub
 import app.caboose.mail.MailState
 import app.caboose.mem.MemHub
+import app.caboose.mem.MemStatus
 import app.caboose.net.McpAuth
 import app.caboose.net.McpState
 import app.caboose.net.NeedsSignInException
@@ -60,7 +61,7 @@ object ConnSeed {
                 }
                 Catalog.put(
                     ModelServer.FIRST,
-                    SavedList((1..42).map { i -> RhModel("model-$i", "Text", "model-$i", alias = false, tools = true) }, state = ListState.Full),
+                    SavedList((1..42).map { i -> RhModel("model-$i", "text", "model-$i", alias = false, tools = true) }, state = ListState.Full),
                     keep = false,
                 )
                 GatewayLink.set(ModelServer.FIRST, Link.Ok, "42 models")
@@ -85,12 +86,12 @@ object ConnSeed {
                 }
                 Catalog.put(
                     ModelServer.FIRST,
-                    SavedList((1..42).map { i -> RhModel("model-$i", "Text", "model-$i", alias = false, tools = true) }, state = ListState.Full),
+                    SavedList((1..42).map { i -> RhModel("model-$i", "text", "model-$i", alias = false, tools = true) }, state = ListState.Full),
                     keep = false,
                 )
                 GatewayLink.set(ModelServer.FIRST, Link.Ok, "42 models")
                 SearchHub.record(SearchStatusKind.Ok)
-                try { MemHub.check(prefs.value) } catch (_: Exception) {}
+                MemHub.seedStatus(MemStatus.KeyRefused)
 
                 mails.all.toList().forEach { mails.remove(it.id) }
                 val mail1 = mails.save(
@@ -131,7 +132,7 @@ object ConnSeed {
                 }
                 Catalog.put(
                     ModelServer.FIRST,
-                    SavedList(listOf(RhModel("auto", "Text", "auto", alias = true, tools = true)), state = ListState.Full),
+                    SavedList(listOf(RhModel("auto", "text", "auto", alias = true, tools = true)), state = ListState.Full),
                     keep = false,
                 )
                 GatewayLink.set(ModelServer.FIRST, Link.Ok, "1 model")

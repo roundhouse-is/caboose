@@ -19,6 +19,12 @@ object MemHub {
     private val _checkedAt = MutableStateFlow(0L)
     val checkedAt: StateFlow<Long> = _checkedAt
 
+    internal fun seedStatus(status: MemStatus) {
+        _status.value = status
+        _lastStatus.value = status
+        _checkedAt.value = System.currentTimeMillis()
+    }
+
     private const val BUNDLE_CHARS = 1_200
     private const val WAIT_MS = 3_000L
 
