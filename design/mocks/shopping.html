@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: help with shopping (mock)</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+@font-face{font-family:"Archivo";src:url("../../site/assets/fonts/archivo-body.woff2") format("woff2");font-weight:400 900}
+@font-face{font-family:"Archivo Display";src:url("../../site/assets/fonts/archivo-display.woff2") format("woff2");font-weight:900}
+@font-face{font-family:"JetBrains Mono";src:url("../../site/assets/fonts/jetbrains-mono.woff2") format("woff2")}
+:root{--font-display:"Archivo Display","Archivo","Arial Narrow",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface-2);color:var(--text);font:16px/1.45 var(--font-body)}
+h1,h2,h3,p{margin:0}
+button{font:inherit;color:inherit}
+.wrap{max-width:1960px;margin:0 auto;padding:24px 16px 48px}
+.intro{max-width:96ch;margin-bottom:16px;color:var(--text-2)}
+.toggle{min-height:48px;padding:0 16px;border:2px solid var(--text);border-radius:var(--r-pill);background:none;font-weight:800;font-size:15px;margin:0 8px 24px 0;cursor:pointer}
+:focus-visible{outline:3px solid var(--lamp-amber);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(5,360px);gap:36px 24px;justify-content:center;align-items:start}
+.job{grid-column:1/-1;border-top:2px solid var(--text);padding-top:14px;margin-top:8px}
+.job h2{font:900 30px/1 var(--font-display);text-transform:uppercase}
+.job p{color:var(--text-2);max-width:110ch;margin-top:6px}
+section{width:360px}
+.cap{margin-bottom:10px;min-height:118px;font-size:14px;color:var(--text-2)}
+.cap b{display:block;font-size:16px;color:var(--text);margin-bottom:2px}
+.phone{width:100%;min-height:780px;border:2px solid var(--line);border-radius:34px;background:var(--bg);overflow:hidden;display:flex;flex-direction:column}
+.head{display:flex;align-items:center;gap:10px;padding:18px 18px 12px;border-bottom:2px solid var(--text);font-size:17px;font-weight:800}
+.head .back{font-weight:400;color:var(--text-2)}
+.head .lk{margin-left:auto;font-size:14px;font-weight:700;color:var(--text-2)}
+.body{flex:1;padding:16px;display:flex;flex-direction:column;gap:14px}
+.small{font-size:14px;color:var(--text-2);line-height:1.4}
+.st{font:800 12px/1.3 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2)}
+.lamp{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none;background:var(--lamp-green)}
+.lamp.a{background:var(--lamp-amber)}.lamp.r{background:var(--accent-text)}.lamp.g{background:var(--text-3)}
+.card{border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface);overflow:hidden}
+.ch{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:8px 14px;border-bottom:2px solid var(--line)}
+.cb{padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.q{font-weight:700;line-height:1.3}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btns.one{grid-template-columns:1fr}
+.btn{min-height:48px;padding:8px 12px;border:2px solid var(--text);border-radius:var(--r-pill);font-weight:800;font-size:15px;line-height:1.2;background:none;text-align:center}
+.btn.p{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+.btn.t{border-color:transparent;text-decoration:underline}
+.row{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row .m{flex:1;min-width:0}
+.row b{display:block;line-height:1.3;overflow-wrap:anywhere}
+.row .d{display:block;font-size:14px;color:var(--text-2);line-height:1.35;overflow-wrap:anywhere}
+.row .v{font:700 15px/1.3 var(--font-mono);white-space:nowrap}
+.row .lamp{margin-top:6px}
+.sw{width:52px;height:32px;border-radius:16px;background:var(--text-3);flex:none;position:relative;margin-top:2px}
+.sw::after{content:"";position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:50%;background:var(--bg)}
+.sw.on{background:var(--accent-fill)}.sw.on::after{left:24px;background:var(--on-accent)}
+.stand{border-left:6px solid var(--text-3);background:var(--surface);padding:12px 14px;border-radius:0 var(--r-card) var(--r-card) 0;display:flex;flex-direction:column;gap:8px}
+.turn{border:2px solid var(--lamp-amber);background:var(--amber-bg);border-radius:var(--r-card);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.turn .st{color:var(--text)}
+.warn{border:2px solid var(--accent-text);background:var(--red-bg);border-radius:var(--r-card);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.warn .st{color:var(--text)}
+.okbox{border:2px solid var(--lamp-green);background:var(--green-bg);border-radius:var(--r-card);padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.okbox .st{color:var(--text)}
+.mono{font-family:var(--font-mono);font-size:13px}
+.quote{border-left:3px solid var(--edge);padding:6px 10px;font-size:14px;color:var(--text-2);line-height:1.4}
+.box{border:2px solid var(--line);border-radius:var(--r-card);padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.boundary{border:2px solid var(--edge);border-radius:var(--r-card);padding:10px 12px;font-size:14px;line-height:1.4}
+.boundary b{display:block;font-size:15px;margin-bottom:2px}
+.sec{display:flex;justify-content:space-between;align-items:baseline;margin-top:4px;gap:8px}
+.more{font-weight:700;font-size:14px;min-height:48px;display:flex;align-items:center}
+.notice{border:2px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--surface-2);font-size:14px}
+.notice b{display:block;font-size:15px}
+.sp{flex:1}
+/* chat */
+.me{align-self:flex-end;max-width:88%;background:var(--surface-2);border-radius:18px 18px 4px 18px;padding:10px 14px;line-height:1.35;overflow-wrap:anywhere}
+.ai{line-height:1.45}
+.link{font:600 13px/1.3 var(--font-mono);color:var(--text-2);overflow-wrap:anywhere}
+.composer{border:2px solid var(--edge);border-radius:28px;min-height:52px;display:flex;align-items:center;padding:4px 6px 4px 14px;color:var(--text-3);margin:0 12px 14px}
+.composer .send{margin-left:auto;width:44px;height:44px;border-radius:var(--r-arch);background:var(--accent);flex:none}
+/* price */
+.price{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.price .now{font:800 30px/1 var(--font-mono)}
+.price .was{font:600 14px/1.2 var(--font-mono);color:var(--text-2)}
+.verdict{display:flex;gap:10px;align-items:flex-start;font-weight:700;line-height:1.3}
+.verdict .lamp{margin-top:5px}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px;line-height:1.35}
+.facts dt{color:var(--text-2)}
+.facts dd{margin:0;font-family:var(--font-mono);font-size:13px;overflow-wrap:anywhere}
+.chart svg{display:block;width:100%;height:auto}
+.chart text{font:600 11px var(--font-mono);fill:var(--text-2)}
+.chart .ln{stroke:var(--text);stroke-width:2.4;fill:none}
+.chart .lo{stroke:var(--lamp-amber);stroke-width:2;stroke-dasharray:5 4}
+.chart .pt{fill:var(--accent-fill);stroke:var(--bg);stroke-width:2}
+.chart .ax{stroke:var(--line);stroke-width:1}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{min-height:40px;padding:6px 12px;border:2px solid var(--edge);border-radius:10px;font-size:14px;font-weight:700;display:inline-flex;align-items:center}
+.chip.on{border-color:var(--text);background:var(--surface-2)}
+.lock{background:linear-gradient(160deg,#4a5a52,#2c3530);padding:18px 14px;display:flex;flex-direction:column;gap:12px;flex:1}
+.lock .clock{font:900 64px/1 var(--font-display);color:#fffbf2;text-align:center;margin:20px 0 10px}
+.lock .note{background:var(--surface);color:var(--text);border-radius:18px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.lock .app{font:600 12px/1.2 var(--font-body);color:var(--text-2)}
+.lock .acts{display:flex;gap:18px;font-weight:800;color:var(--accent-text);margin-top:4px;flex-wrap:wrap}
+.flag{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line);font-size:15px;line-height:1.35}
+.flag:first-of-type{border-top:0}
+.flag .k{font:800 12px/1.6 var(--font-body);letter-spacing:.08em;text-transform:uppercase;min-width:52px}
+.flag .k.r{color:var(--accent-text)}.flag .k.a{color:var(--text)}.flag .k.g{color:var(--text-2)}
+/* largest text: about twice the letter size */
+.big .phone{min-height:0}
+.big .cap{min-height:0}
+.big .head{font-size:30px;line-height:1.15;flex-wrap:wrap}
+.big .head .lk{font-size:24px;margin-left:0;width:100%}
+.big .body{font-size:31px;line-height:1.3;padding:14px 12px}
+.big .small,.big .row .d,.big .quote,.big .boundary,.big .notice,.big .more,.big .facts,.big .flag{font-size:27px}
+.big .boundary b,.big .notice b{font-size:29px}
+.big .st{font-size:22px}
+.big .ch{flex-direction:column;align-items:flex-start;gap:6px;padding:10px 12px}
+.big .q,.big .row b{font-size:31px}
+.big .row .v{font-size:27px;white-space:normal}
+.big .btns{grid-template-columns:1fr}
+.big .btn{font-size:30px;min-height:64px}
+.big .row{flex-wrap:wrap}
+.big .row .m{flex:1 1 220px}
+.big .sw{width:72px;height:44px;border-radius:22px}.big .sw::after{width:34px;height:34px}.big .sw.on::after{left:34px}
+.big .mono,.big .link,.big .facts dd{font-size:24px}
+.big .facts{grid-template-columns:1fr;gap:0}
+.big .facts dd{margin-bottom:8px}
+.big .price .now{font-size:52px}
+.big .price .was{font-size:24px}
+.big .chart text{font-size:15px}
+.big .chip{font-size:26px;min-height:60px}
+.big .lamp{width:16px;height:16px}
+.big .sec{flex-direction:column}
+.big .composer{font-size:28px;min-height:72px}
+.big .lock .clock{font-size:90px}
+.big .lock .app{font-size:22px}
+.big .lock .note{font-size:28px}
+.big .flag .k{font-size:22px;min-width:0;width:100%}
+.big .flag{flex-wrap:wrap;gap:2px}
+.big .hide-big{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="st" style="margin-bottom:8px">Caboose design mock, draft, a discovery</p>
+  <h1 class="display" style="font-size:44px;margin-bottom:12px">Help with shopping</h1>
+  <p class="intro">Static, no network. Spec: docs/design/shopping.md. Today is Thursday 17 December 2026. Every person, brand, shop, product, price and seller here is invented, and every address ends in .example. Nothing here is built. The screens follow the recommended option: a shopping folder started by a tap, watches checked by the app's own code once a day, deals told at most once a day, used-item help that checks a listing rather than combing marketplaces, and gift ideas offered once through the quiet suggestion rules. Add <span class="mono">?theme=light</span> and <span class="mono">&amp;text=large</span> to the address for the other looks.</p>
+  <button class="toggle" type="button" id="th">Switch light and dark</button><button class="toggle" type="button" id="tx">Switch largest text</button>
+  <div class="grid">
+
+  <div class="job"><h2>1. Watch a product for a deal</h2><p>It starts in a chat, with a link or a name. A watch is a short rule that the app's own code checks, not a model run each time. Deals come as one notice a day at most, and as a row in Your turn.</p></div>
+
+  <!-- 1 chat to watch -->
+  <section>
+    <div class="cap"><b>1. "Watch this for me"</b>A link shared from a shop, or a product named in a chat. Caboose reads the page once, finds the price the shop states, and drafts a watch. Nothing is watched until the person taps <b style="display:inline">Watch it</b>.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>SSD for the old laptop</div><div class="body">
+      <div class="me">Watch this for me, I want it under 90&nbsp;€ <span class="link">bytehaus.example/p/tern-nv2-2tb</span></div>
+      <p class="ai">Bytehaus sells the Tern NV2 2 TB for 104.90&nbsp;€ today. Its page says the lowest price in the last 30 days was 99.90&nbsp;€.</p>
+      <div class="card"><div class="ch"><span class="st">A watch</span><span class="small">Draft</span></div><div class="cb">
+        <p class="q">Tern NV2 2 TB, NVMe SSD</p>
+        <div class="row"><div class="m"><b>Tell me when</b><span class="d">It costs 90&nbsp;€ or less with delivery, at any shop Caboose checks</span></div></div>
+        <div class="row"><div class="m"><b>Where Caboose looks</b><span class="d">This page at Bytehaus once a day, and price alerts in your mail</span></div></div>
+        <div class="row"><div class="m"><b>Until</b><span class="d">You stop it, or 17 June 2027. You are asked before then</span></div></div>
+        <div class="btns"><button class="btn" type="button">Change</button><button class="btn p" type="button">Watch it</button></div>
+      </div></div>
+    </div><div class="composer">Message<span class="send"></span></div></div>
+  </section>
+
+  <!-- 2 folder -->
+  <section>
+    <div class="cap"><b>2. Your shopping, one folder</b>Started by a tap, like Your health. It holds deals that came in, what is watched, what the person buys again and gift lists. Every part says where its facts came from.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Your shopping</div><div class="body">
+      <div class="turn" role="region" aria-label="A deal">
+        <p class="st">A deal came in today</p>
+        <p class="q">Tern NV2 2 TB, 84.90&nbsp;€ at Pixelmarkt</p>
+        <p class="small" style="color:var(--text)">Under your 90&nbsp;€. The lowest Caboose has seen since it began watching on 3 Dec.</p>
+        <div class="btns"><button class="btn" type="button">Later</button><button class="btn p" type="button">Look</button></div>
+      </div>
+      <div class="sec"><p class="st">Watching, 3</p><span class="more">All</span></div>
+      <div class="stand">
+        <div class="row"><span class="lamp a"></span><div class="m"><b>Tern NV2 2 TB</b><span class="d">84.90&nbsp;€ now. You said 90&nbsp;€</span></div></div>
+        <div class="row"><span class="lamp g"></span><div class="m"><b>Hardshell jacket, Northpeak Arete, M</b><span class="d">279&nbsp;€ now. You said 220&nbsp;€</span></div></div>
+        <div class="row"><span class="lamp g"></span><div class="m"><b>Used: 2 TB NVMe SSD</b><span class="d">Mail from your saved searches. 2 new this week</span></div></div>
+      </div>
+      <div class="sec"><p class="st">Buy again</p><span class="more">All 4</span></div>
+      <div class="row"><div class="m"><b>Merino socks from Fjellbrook</b><span class="d">3 orders since 2025. Last 59.90&nbsp;€ for 3 pairs</span></div></div>
+      <div class="sec"><p class="st">Gift lists</p></div>
+      <div class="row"><div class="m"><b>Christmas</b><span class="d">5 people, 3 done</span></div></div>
+      <div class="row"><div class="m"><b>Mia, birthday Sat 9 Jan</b><span class="d">2 ideas</span></div></div>
+    </div></div>
+  </section>
+
+  <!-- 3 deal card -->
+  <section>
+    <div class="cap"><b>3. The deal card</b>Price now with delivery, the shop's own lowest price of the last 30 days as the law makes it state, Caboose's own record, the seller, and where each number came from. The verdict is a fact, never "great deal".</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Tern NV2 2 TB</div><div class="body">
+      <div class="price"><span class="now">84.90&nbsp;€</span><span class="was">with delivery · Pixelmarkt</span></div>
+      <div class="verdict"><span class="lamp"></span><span>The lowest Caboose has seen. 15&nbsp;€ under the lowest price in the shops' last 30 days.</span></div>
+      <div class="chart" role="img" aria-label="Price since 3 December. 104.90 euros on 3 December, 99.90 on 8 December, 104.90 on 12 December, 84.90 today. Lowest of the last 30 days, as Bytehaus states it, 99.90.">
+        <svg viewBox="0 0 320 150">
+          <line class="ax" x1="40" y1="20" x2="310" y2="20"/><line class="ax" x1="40" y1="65" x2="310" y2="65"/><line class="ax" x1="40" y1="110" x2="310" y2="110"/>
+          <text x="0" y="24">110&nbsp;€</text><text x="0" y="69">95&nbsp;€</text><text x="0" y="114">80&nbsp;€</text>
+          <line class="lo" x1="40" y1="50" x2="310" y2="50"/>
+          <polyline class="ln" points="45,35 110,35 125,50 190,50 205,35 280,35 300,95"/>
+          <circle class="pt" cx="300" cy="95" r="6"/>
+          <text x="44" y="138">3 Dec</text><text x="300" y="138" text-anchor="end">today</text>
+        </svg>
+      </div>
+      <p class="small">Line: what Caboose saw, once a day. Dashes: 99.90&nbsp;€, the lowest of the last 30 days that Bytehaus states.</p>
+      <dl class="facts">
+        <dt>Seller</dt><dd>Pixelmarkt, a shop. Sold and sent by Pixelmarkt</dd>
+        <dt>Delivery</dt><dd>Free, 2 to 3 days</dd>
+        <dt>Return</dt><dd>14 days, the legal minimum</dd>
+        <dt>Found in</dt><dd>A price alert mail from Preisfuchs, 07:12</dd>
+        <dt>Checked</dt><dd>pixelmarkt.example, 07:15</dd>
+      </dl>
+      <div class="btns"><button class="btn" type="button">Bought it</button><button class="btn p" type="button">Open the shop</button></div>
+      <button class="btn t" type="button">Keep watching, tell me if it drops more</button>
+    </div></div>
+  </section>
+
+  <!-- 4 fake discount -->
+  <section>
+    <div class="cap"><b>4. A discount that is not one</b>A shop shows "-40&nbsp;%" against a list price nobody charged. Caboose sets it beside the shop's own 30-day lowest price and its own record, and says what it found. It still tells the person nothing they did not ask about: this card only opens from a watch or a chat.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Northpeak Arete jacket</div><div class="body">
+      <div class="price"><span class="now">249&nbsp;€</span><span class="was">"-40&nbsp;%, was 415&nbsp;€" · Gipfelwerk</span></div>
+      <div class="warn" role="note">
+        <p class="st">Not lower than before</p>
+        <p class="q">Gipfelwerk's own page says its lowest price in the last 30 days was 239&nbsp;€.</p>
+        <p class="small" style="color:var(--text)">The 40&nbsp;% is from the maker's list price, not from an earlier price at this shop. Caboose saw 239&nbsp;€ here on 28 Nov.</p>
+      </div>
+      <div class="chart" role="img" aria-label="Jacket price at Gipfelwerk since October. 279 euros, then 239 on 28 November, 279 again, 249 today. Shop's stated 30 day low 239.">
+        <svg viewBox="0 0 320 130">
+          <line class="ax" x1="40" y1="20" x2="310" y2="20"/><line class="ax" x1="40" y1="95" x2="310" y2="95"/>
+          <text x="0" y="24">290&nbsp;€</text><text x="0" y="99">230&nbsp;€</text>
+          <line class="lo" x1="40" y1="83" x2="310" y2="83"/>
+          <polyline class="ln" points="45,34 170,34 180,84 210,84 220,34 290,34 300,71"/>
+          <circle class="pt" cx="300" cy="71" r="6"/>
+          <text x="44" y="122">1 Oct</text><text x="300" y="122" text-anchor="end">today</text>
+        </svg>
+      </div>
+      <dl class="facts">
+        <dt>Your mark</dt><dd>220&nbsp;€, size M, any colour</dd>
+        <dt>30-day low</dt><dd>239&nbsp;€, from the shop's page, 07:20</dd>
+        <dt>List price</dt><dd>415&nbsp;€, the maker's. Not a price paid</dd>
+      </dl>
+      <div class="btns"><button class="btn" type="button">Stop watching</button><button class="btn p" type="button">Keep watching</button></div>
+    </div></div>
+  </section>
+
+  <!-- 5 notice and your turn -->
+  <section>
+    <div class="cap"><b>5. How a deal reaches the phone</b>One notice a day at most, at the morning time the person set or when the deal is found, never between 22:00 and 7:00. On a locked phone it names no product. The deal also stands in Your turn until it is looked at or its day passes.</div>
+    <div class="phone"><div class="lock">
+      <p class="clock">7:16</p>
+      <div class="note"><span class="app">Caboose · now</span><b>A deal from your watches</b><span class="small">Unlock to see it</span></div>
+      <div class="note"><span class="app">Caboose · unlocked</span><b>Tern NV2 2 TB, 84.90&nbsp;€</b><span class="small">Under your 90&nbsp;€, at Pixelmarkt</span><div class="acts"><span>Look</span><span>Stop this watch</span></div></div>
+      <div class="note"><span class="app">Your turn, Timetable</span><b>Today</b>
+        <div class="row" style="border:0"><span class="lamp a"></span><div class="m"><b>A deal: Tern NV2 2 TB</b><span class="d">84.90&nbsp;€ until it changes · Your shopping</span></div></div>
+        <div class="acts"><span>Look</span><span>Later</span></div></div>
+    </div></div>
+  </section>
+
+  <div class="job"><h2>2. Used, refurbished and returned</h2><p>Caboose looks where a source lets an app look: eBay's own interface where the person added it, refurbished shops by web search, a deal feed. Kleinanzeigen does not allow it, so Caboose opens Kleinanzeigen with the search ready and checks a listing the person shares.</p></div>
+
+  <!-- 6 used search -->
+  <section>
+    <div class="cap"><b>6. "Find me a used 2 TB SSD near me"</b>Results by kind, not by a ranking: near enough to collect, refurbished with a warranty. eBay shows only where the person added their own eBay key. A source Caboose may not read is a button to open it, with the search ready.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Used SSD</div><div class="body">
+      <div class="me">Find a used 2 TB NVMe SSD near 04109, up to 70&nbsp;€</div>
+      <div class="card"><div class="ch"><span class="st">Collect within 30 km</span><span class="small">eBay, your key</span></div><div class="cb">
+        <div class="row"><div class="m"><b>Tern NV2 2 TB, used 4 months</b><span class="d">Leipzig, 6 km · private seller, 212 ratings, 100&nbsp;%</span></div><span class="v">62&nbsp;€</span></div>
+        <div class="row"><div class="m"><b>Lumen P5 2 TB</b><span class="d">Markkleeberg, 11 km · shop, 98.9&nbsp;%</span></div><span class="v">69&nbsp;€</span></div>
+      </div></div>
+      <div class="card"><div class="ch"><span class="st">Refurbished, 12 months warranty</span><span class="small">web search</span></div><div class="cb">
+        <div class="row"><div class="m"><b>Lumen P5 2 TB, "very good"</b><span class="d">refurb-store.example · sent in 2 days</span></div><span class="v">74&nbsp;€</span></div>
+      </div></div>
+      <div class="card"><div class="ch"><span class="st">Kleinanzeigen</span></div><div class="cb">
+        <p class="small" style="color:var(--text)">Kleinanzeigen does not let apps read it. Open it with this search, near 04109. Share a listing back to check it.</p>
+        <button class="btn" type="button">Open in Kleinanzeigen</button>
+      </div></div>
+      <button class="btn t" type="button">Watch for new ones</button>
+    </div></div>
+  </section>
+
+  <!-- 7 listing check -->
+  <section>
+    <div class="cap"><b>7. Check a listing</b>A listing shared from any app. Caboose reads what the page shows and says what it found, as facts with a level: what to stop at, what to ask, what looks fine. It never contacts the seller.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Check this listing</div><div class="body">
+      <p class="link">kleinanzeigen listing, shared 10:42</p>
+      <p class="q">"Tern NV2 2 TB NEU OVP", 39&nbsp;€, shipping only</p>
+      <div class="card"><div class="cb">
+        <div class="flag"><span class="k r">Stop</span><span>The text asks for payment by "PayPal Freunde". That has no buyer protection.</span></div>
+        <div class="flag"><span class="k r">Stop</span><span>39&nbsp;€ for a new one is less than half of the lowest shop price, 84.90&nbsp;€.</span></div>
+        <div class="flag"><span class="k a">Ask</span><span>The seller is active since November 2026, with no ratings.</span></div>
+        <div class="flag"><span class="k g">Seen</span><span>The photo is the maker's own picture, not one of this drive.</span></div>
+      </div></div>
+      <div class="boundary"><b>Safer ways to buy used</b>Collect it, see it work, and pay then. Or pay inside the marketplace with its buyer protection. Never pay from a link sent in a message.</div>
+      <div class="btns"><button class="btn" type="button">Draft a question</button><button class="btn p" type="button">Find others</button></div>
+    </div></div>
+  </section>
+
+  <!-- 8 refurbished / returned -->
+  <section>
+    <div class="cap"><b>8. Returned and open-box stock</b>Returned goods sold by a shop or a maker's own outlet, with what the grade means at that seller in its own words. A returned item from a shop keeps the person's legal rights; a private sale does not.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Open-box</div><div class="body">
+      <div class="card"><div class="ch"><span class="st">Pixelmarkt returns</span><span class="small">shop</span></div><div class="cb">
+        <div class="row"><div class="m"><b>Tern NV2 2 TB, "like new"</b><span class="d">Box opened, not used. 14 day return, 1 year warranty</span></div><span class="v">72&nbsp;€</span></div>
+        <p class="quote">"Like new: the packaging was opened, the product shows no signs of use." From pixelmarkt.example/returns</p>
+      </div></div>
+      <div class="card"><div class="ch"><span class="st">Flash deal</span><span class="small">deal feed</span></div><div class="cb">
+        <div class="row"><div class="m"><b>Lumen P5 2 TB, 74.99&nbsp;€</b><span class="d">Posted 2 h ago by the community, at datamax.example. Ends tonight</span></div></div>
+        <p class="small">"Ends tonight" is what the shop says. Caboose cannot see when it really ends.</p>
+      </div></div>
+      <div class="notice"><b>Buying from a person</b>Germany's 14-day return and the 2-year guarantee are rights against a trader, not a private seller.</div>
+    </div></div>
+  </section>
+
+  <div class="job"><h2>3. Things you buy again</h2><p>Found in order and shipping mails, kept only after the person says yes. A deal on them is the same deal card. A big item like a jacket is a watch with a size and a mark.</p></div>
+
+  <!-- 9 buy again -->
+  <section>
+    <div class="cap"><b>9. Buy again, from your order mails</b>Caboose finds what was ordered more than once and asks before it keeps anything. The price is per pair or per piece, so a pack of 3 and a pack of 5 compare.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Buy again</div><div class="body">
+      <div class="turn">
+        <p class="st">Found in your mail</p>
+        <p class="q">You ordered merino socks from Fjellbrook 3 times since March 2025. Keep an eye on them?</p>
+        <div class="btns"><button class="btn" type="button">No</button><button class="btn p" type="button">Yes</button></div>
+      </div>
+      <div class="stand">
+        <div class="row"><div class="m"><b>Merino socks, Fjellbrook Trail</b><span class="d">Last 59.90&nbsp;€ for 3 pairs, 19.97&nbsp;€ a pair, 2 Oct 2026</span></div></div>
+        <div class="row"><div class="m"><b>Merino boxers, Fjellbrook Base</b><span class="d">Last 34.90&nbsp;€ each, 2 Oct 2026</span></div></div>
+        <div class="row"><div class="m"><b>Coffee beans, Linde Roasters</b><span class="d">Every 5 weeks or so. Last 14.50&nbsp;€ for 500 g</span></div></div>
+      </div>
+      <p class="small">From mails at mail.example. Caboose never orders. "Buy again" opens the shop.</p>
+    </div></div>
+  </section>
+
+  <!-- 10 brand deal -->
+  <section>
+    <div class="cap"><b>10. A sale at a brand you like</b>Found in the brand's own newsletter, already in the person's mail. The card compares with what the person paid, per pair, and quotes the mail. A code in the mail is shown, never used.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Merino socks</div><div class="body">
+      <div class="price"><span class="now">44.90&nbsp;€</span><span class="was">3 pairs · 14.97&nbsp;€ a pair</span></div>
+      <div class="verdict"><span class="lamp"></span><span>5&nbsp;€ a pair under what you paid on 2 Oct.</span></div>
+      <p class="quote">"Winter sale: 25&nbsp;% off all Trail socks until Sunday 20 December." From the Fjellbrook newsletter, today 06:30</p>
+      <dl class="facts">
+        <dt>Your size</dt><dd>42 to 44, from your last order</dd>
+        <dt>Delivery</dt><dd>4.90&nbsp;€, free from 50&nbsp;€</dd>
+        <dt>Ends</dt><dd>Sun 20 Dec, as the mail says</dd>
+      </dl>
+      <p class="small">With delivery, 3 pairs cost 49.80&nbsp;€. 6 pairs are free to send: 89.80&nbsp;€, 14.97&nbsp;€ a pair.</p>
+      <div class="btns"><button class="btn" type="button">Not now</button><button class="btn p" type="button">Open the shop</button></div>
+    </div></div>
+  </section>
+
+  <!-- 11 big ticket -->
+  <section>
+    <div class="cap"><b>11. A big item: a jacket</b>A watch with a size, colours and a mark. Several shops, each checked once a day where its page allows it. The history is Caboose's own, from the day it began, and says so.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Watch</div><div class="body">
+      <p class="q">Northpeak Arete hardshell jacket</p>
+      <p class="st">Size</p>
+      <div class="chips"><span class="chip">S</span><span class="chip on">M</span><span class="chip">L</span></div>
+      <p class="st">Colours</p>
+      <div class="chips"><span class="chip on">Any</span><span class="chip">Black</span><span class="chip">Moss</span></div>
+      <p class="st">Tell me at</p>
+      <div class="chips"><span class="chip on">220&nbsp;€ or less</span><span class="chip">The lowest in 90 days</span></div>
+      <div class="stand">
+        <div class="row"><div class="m"><b>Gipfelwerk</b><span class="d">249&nbsp;€. Size M in stock</span></div></div>
+        <div class="row"><div class="m"><b>Northpeak's own shop</b><span class="d">279&nbsp;€. Size M in stock</span></div></div>
+        <div class="row"><div class="m"><b>Bergladen</b><span class="d">Its site asks apps not to read it. Not checked</span></div></div>
+      </div>
+      <p class="small">Watching since 1 Oct. Checked once a day.</p>
+    </div></div>
+  </section>
+
+  <div class="job"><h2>4. Occasions and gifts</h2><p>A birthday or Christmas, from the calendar or from the person's own words. Offered once, under the quiet suggestion rules. After a yes, each birthday becomes a step in Your turn two weeks ahead.</p></div>
+
+  <!-- 12 suggestion -->
+  <section>
+    <div class="cap"><b>12. Offered once, when it fits</b>The person asked what is on next week and the answer named a birthday. That is the moment for the one suggestion of this kind. No thanks means never again; Settings can still turn it on.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Next week</div><div class="body">
+      <div class="me">What's on next week?</div>
+      <p class="ai">Monday the dentist at 9. Thursday the team dinner at Linde. <b>Saturday 9 January is Mia's birthday</b>, from your Birthdays calendar.</p>
+      <div class="card" role="region" aria-label="Suggestion"><div class="cb">
+        <p class="st">Suggestion</p>
+        <p class="q">Caboose can remind you two weeks before a birthday in your calendar, with gift ideas when you want them.</p>
+        <div class="btns"><button class="btn" type="button">No thanks</button><button class="btn p" type="button">Turn it on</button></div>
+      </div></div>
+      <p class="small">At most one suggestion a day and two a week, of any kind.</p>
+    </div><div class="composer">Message<span class="send"></span></div></div>
+  </section>
+
+  <!-- 13 your turn birthday -->
+  <section>
+    <div class="cap"><b>13. Two weeks ahead, in Your turn</b>A step like any other, by day. <b style="display:inline">Gift ideas</b> opens a chat with the occasion, the gift list of that person and what was given before. Done or no gift this year ends it.</div>
+    <div class="phone"><div class="head">Timetable</div><div class="body">
+      <p class="st">Today</p>
+      <div class="card"><div class="cb">
+        <div class="row"><span class="lamp a"></span><div class="m"><b>A deal: Tern NV2 2 TB</b><span class="d">84.90&nbsp;€ · Your shopping</span></div></div>
+        <div class="btns"><button class="btn" type="button">Later</button><button class="btn p" type="button">Look</button></div>
+      </div></div>
+      <p class="st">Later</p>
+      <div class="card"><div class="cb">
+        <div class="row"><span class="lamp g"></span><div class="m"><b>Order Christmas gifts that ship</b><span class="d">By Sat 19 Dec · Gift list Christmas</span></div></div>
+        <div class="btns"><button class="btn" type="button">Later</button><button class="btn p" type="button">Done</button></div>
+      </div></div>
+            <div class="card"><div class="cb">
+        <div class="row"><span class="lamp g"></span><div class="m"><b>A gift for Mia</b><span class="d">By Sat 9 Jan, her birthday · Birthdays calendar</span></div></div>
+        <div class="btns"><button class="btn" type="button">No gift this year</button><button class="btn p" type="button">Gift ideas</button></div>
+      </div></div>
+    </div></div>
+  </section>
+
+  <!-- 14 gift ideas -->
+  <section>
+    <div class="cap"><b>14. Gift ideas, then a list</b>Ideas from what the person says and keeps about Mia, with a price range each, not a ranking. A tap keeps an idea on her list; a kept idea can be watched like any product.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Gifts for Mia</div><div class="body">
+      <div class="me">She's into pottery lately and drinks a lot of tea. Up to 50&nbsp;€.</div>
+      <p class="ai">Five ideas from what you said and your notes on Mia. Last year you gave her a book on glazes.</p>
+      <div class="card"><div class="cb">
+        <div class="row"><div class="m"><b>A taster evening at a pottery studio near her</b><span class="d">35 to 50&nbsp;€</span></div><button class="btn" type="button" style="min-height:44px">Keep</button></div>
+        <div class="row"><div class="m"><b>Loose-leaf tea sampler and a hand-thrown cup</b><span class="d">25 to 40&nbsp;€</span></div><button class="btn" type="button" style="min-height:44px">Kept</button></div>
+        <div class="row"><div class="m"><b>A set of good trimming tools</b><span class="d">20 to 45&nbsp;€</span></div><button class="btn" type="button" style="min-height:44px">Keep</button></div>
+      </div></div>
+      <p class="small">Prices are a range from a web search today. Look at a shop for the real price.</p>
+      <div class="btns"><button class="btn" type="button">More ideas</button><button class="btn p" type="button">Find where to buy</button></div>
+    </div></div>
+  </section>
+
+  <!-- 15 christmas list -->
+  <section>
+    <div class="cap"><b>15. A Christmas list</b>One list for the occasion, a row per person with the idea, the price and where it stands. The last day to order is from the shop's own words where it gives one.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Christmas</div><div class="body">
+      <div class="facts" style="font-size:15px"><span>Planned</span><span class="mono">180&nbsp;€</span><span>Spent</span><span class="mono">131.40&nbsp;€</span></div>
+      <div class="stand">
+        <div class="row"><span class="lamp"></span><div class="m"><b>Jonas</b><span class="d">Bike lights, 39.90&nbsp;€. Bought, arrives Fri</span></div></div>
+        <div class="row"><span class="lamp"></span><div class="m"><b>Ana</b><span class="d">Board game "Harbour Lines", 34.50&nbsp;€. Bought</span></div></div>
+        <div class="row"><span class="lamp"></span><div class="m"><b>Grandad Lev</b><span class="d">Photo calendar, 57&nbsp;€. Bought</span></div></div>
+        <div class="row"><span class="lamp a"></span><div class="m"><b>Mia</b><span class="d">Tea sampler and cup, about 35&nbsp;€. Order by Sat 19 Dec for Christmas, says teahouse.example</span></div></div>
+        <div class="row"><span class="lamp g"></span><div class="m"><b>Theo</b><span class="d">No idea yet</span></div></div>
+      </div>
+      <div class="btns"><button class="btn" type="button">Add a person</button><button class="btn p" type="button">Ideas for Theo</button></div>
+    </div></div>
+  </section>
+
+  <div class="job"><h2>5. Seeing, stopping and what is missing</h2><p>Every watch can be seen and stopped in one place. Each source is listed with what it allows. What has nothing behind it is not shown.</p></div>
+
+  <!-- 16 watches list -->
+  <section>
+    <div class="cap"><b>16. All watches, and how to stop one</b>Each watch with its last check, what it looks at and its end. A long press or the menu stops it. A watch that found nothing for 3 months asks once whether to go on.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Watching</div><div class="body">
+      <div class="turn"><p class="st">Still want this?</p><p class="q">Lumen P5 1 TB: nothing under 45&nbsp;€ in 3 months. The lowest was 52&nbsp;€.</p><div class="btns"><button class="btn" type="button">Stop</button><button class="btn p" type="button">Keep 3 months</button></div></div>
+      <div class="row"><span class="lamp a"></span><div class="m"><b>Tern NV2 2 TB</b><span class="d">Deal today. 3 shops and your mail. Checked 07:15</span></div></div>
+      <div class="row"><span class="lamp g"></span><div class="m"><b>Northpeak Arete jacket, M</b><span class="d">2 shops. Checked 07:20. Until 1 Apr</span></div></div>
+      <div class="row"><span class="lamp g"></span><div class="m"><b>Merino socks, Fjellbrook</b><span class="d">Fjellbrook's newsletter in your mail</span></div></div>
+      <div class="row"><span class="lamp g"></span><div class="m"><b>Used: 2 TB NVMe SSD</b><span class="d">eBay near 04109, once a day</span></div></div>
+      <div class="boundary"><b>How often you hear</b>One notice a day at most, gathered, never between 22:00 and 7:00. The same price is never told twice.</div>
+      <button class="btn" type="button">Pause all watches</button>
+    </div></div>
+  </section>
+
+  <!-- 17 sources -->
+  <section>
+    <div class="cap"><b>17. Where Caboose looks</b>In Connections, a row for each source, in words of what it gives. A source that needs the person's own key or account is only listed once it is added. Rows with nothing behind them are not there.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Shopping sources</div><div class="body">
+      <div class="row"><div class="m"><b>Shop pages you share</b><span class="d">The price a shop states on its page, once a day, where its site allows apps</span></div><span class="sw on" role="switch" aria-checked="true" aria-label="Shop pages"></span></div>
+      <div class="row"><div class="m"><b>Your mail</b><span class="d">Price alerts, newsletters, orders and saved-search mails you already get</span></div><span class="sw on" role="switch" aria-checked="true" aria-label="Mail"></span></div>
+      <div class="row"><div class="m"><b>eBay</b><span class="d">Search new and used, near you. Only with your own eBay developer key, and its listings are never kept as a history</span></div><span class="sw on" role="switch" aria-checked="true" aria-label="eBay"></span></div>
+      <div class="row"><div class="m"><b>A deal feed</b><span class="d">A community feed of deals, for words you choose. Once an hour</span></div><span class="sw" role="switch" aria-checked="false" aria-label="Deal feed"></span></div>
+      <div class="row"><div class="m"><b>Where you are</b><span class="d">Postcode 04109, for "near me". Sent only with a search that needs it</span></div></div>
+      <p class="small">Not read by Caboose: Kleinanzeigen, Amazon pages and sites that ask apps not to. They open with the search ready, and their own alert mails are matched to your watches.</p>
+    </div></div>
+  </section>
+
+  <!-- 18 never -->
+  <section>
+    <div class="cap"><b>18. What Caboose never does</b>Said once when the first watch is made, and always on the folder's About page. The buying, paying and talking to sellers stay with the person.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>About Your shopping</div><div class="body">
+      <div class="boundary"><b>Caboose never</b>buys, pays, bids or puts anything in a basket by itself. Signs in to a shop or marketplace. Writes to a seller. Uses a discount code for you. Takes money from a shop for showing it.</div>
+      <div class="box">
+        <p class="st">Stays on this phone</p>
+        <p class="small" style="color:var(--text)">Watches, prices seen, buy-again items, gift lists, your postcode.</p>
+        <p class="st">Goes to your server</p>
+        <p class="small" style="color:var(--text)">A page or mail when it is read, a listing you share, what you ask. Your server, Example AI, nowhere else.</p>
+        <p class="st">Goes to a shop or source</p>
+        <p class="small" style="color:var(--text)">The page request or search, as when you look yourself. Your postcode only for a search near you.</p>
+      </div>
+      <button class="btn danger" type="button" style="border-color:var(--accent-text);color:var(--accent-text)">Delete all shopping data</button>
+    </div></div>
+  </section>
+
+  <!-- 19 hidden -->
+  <section>
+    <div class="cap"><b>19. With little set up</b>No mailbox, no eBay, no deal feed: a watch still works on a shop's page alone, and the parts with nothing behind them are not shown. Without web search, a watch starts only from a shared link.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Your shopping</div><div class="body">
+      <div class="sec"><p class="st">Watching, 1</p></div>
+      <div class="stand">
+        <div class="row"><span class="lamp g"></span><div class="m"><b>Tern NV2 2 TB</b><span class="d">104.90&nbsp;€ at Bytehaus. Checked 07:15. You said 90&nbsp;€</span></div></div>
+      </div>
+      <div class="sec"><p class="st">Gift lists</p></div>
+      <div class="row"><div class="m"><b>Christmas</b><span class="d">5 people</span></div></div>
+      <p class="small">Share a link from a shop to watch it. Buy again needs a mailbox, and is not shown here until one is added.</p>
+      <div class="sp"></div>
+      <div class="notice"><b>The server is not reachable</b>Watches still check prices: that is the app's own code. A new watch and a listing check wait for the server.</div>
+    </div></div>
+  </section>
+
+  <!-- 20 iphone timing -->
+  <section>
+    <div class="cap"><b>20. On iPhone, when iOS lets it</b>iOS decides when a background check runs. The watch says when it last looked, checks again whenever Caboose opens, and does not promise a flash deal in time. Mail alerts come as fast as the mail check.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Tern NV2 2 TB</div><div class="body">
+      <div class="price"><span class="now">104.90&nbsp;€</span><span class="was">Bytehaus</span></div>
+      <div class="notice"><b>Last checked yesterday 21:40</b>iPhone runs Caboose in the background when it chooses. Opening Caboose checks now.</div>
+      <div class="stand">
+        <div class="row"><div class="m"><b>Bytehaus page</b><span class="d">Yesterday 21:40</span></div></div>
+        <div class="row"><div class="m"><b>Price alert mails</b><span class="d">Today 06:58, with your mail</span></div></div>
+      </div>
+      <p class="small">For flash deals, an alert from the shop or a deal site to your mail is the fastest way. Caboose matches it to this watch.</p>
+      <div class="btns"><button class="btn" type="button">Stop watching</button><button class="btn p" type="button">Check now</button></div>
+    </div></div>
+  </section>
+
+  </div>
+</div>
+<script>
+const p=new URLSearchParams(location.search),h=document.documentElement;
+if(p.get('theme')==='light')h.dataset.theme='light';
+if(p.get('text')==='large')document.body.classList.add('big');
+document.getElementById('th').onclick=()=>h.dataset.theme=h.dataset.theme==='dark'?'light':'dark';
+document.getElementById('tx').onclick=()=>document.body.classList.toggle('big');
+</script>
+</body>
+</html>
