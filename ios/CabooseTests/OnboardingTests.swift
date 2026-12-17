@@ -49,6 +49,9 @@ import Testing
         #expect(FirstRunChoices.roundhouseHelp.contains("rh keys mint"))
         #expect(FirstRunChoices.connectHelp == "Where do I find these?")
     }
+    @Test func theHomeComputerPageSaysAboutTheLocalNetworkFirst() {
+        #expect(HomeWords.localNetwork == "iPhone will ask to let Caboose find devices on your Wi-Fi. Allow it.")
+    }
     @Test func aSettingsValueFromBeforeTheLineHasItOff() throws {
         let old = Settings()
         #expect(!old.connectedLine)

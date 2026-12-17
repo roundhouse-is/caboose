@@ -44,6 +44,7 @@ nonisolated enum HomeWords {
         }()
     }
     static let starting = "Your computer is starting the model. This can take a minute."
+    static let localNetwork = "iPhone will ask to let Caboose find devices on your Wi-Fi. Allow it."
 }
 
 /// How a program on a computer is opened to the phone, in the words of that program.
@@ -100,6 +101,7 @@ struct HomeView: View {
             NumberedStep(number: 2, title: "Type its address") {
                 TextField("", text: $address, prompt: Text("192.168.1.20").foregroundStyle(Ink.faint)).keyboardType(.URL).submitLabel(.go).onSubmit(find).focused($typing).entry(typing).accessibilityLabel("Address of the computer")
                 Text("It is in the network settings of that computer. The iPhone must be on the same Wi-Fi. Caboose tries the usual ports.").voice(.small, Ink.soft)
+                Text(HomeWords.localNetwork).voice(.small, Ink.soft)
                 GoesToServer()
                 if wantsKey { KeyField(text: $key, hint: "Key", label: "Key", short: "Key", go: find) }
             }
