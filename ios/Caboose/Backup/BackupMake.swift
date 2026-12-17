@@ -122,7 +122,7 @@ struct BackupMake {
                 case .folder:
                     guard let card = FolderSlip(e.text) else { continue }
                     m.kind = "folder"; slips.append((messages.count, card))
-                case .selfHelp:
+                case .selfHelp, .messageDraft:
                     continue
                 case .card:
                     m.kind = "ui"

@@ -37,7 +37,7 @@ import SwiftData
     /// an answer is missing or cut, `memory` that something was remembered, `card` is what `ui_show` drew, and `document` the way to a document
     /// that an answer wrote, `research` how research in this chat stands, `bill` a bill to pay, `folder` the card of a folder, by its id, `letter` what a letter wants, and `audio` a sound that was made, see
     /// `AudioNote`. None of these nine goes to the model.
-    enum Kind: String, Codable { case text, photo, picture, fault, memory, card, document, research, bill, folder, letter, audio, selfHelp }
+    enum Kind: String, Codable { case text, photo, picture, fault, memory, card, document, research, bill, folder, letter, audio, selfHelp, messageDraft }
     var id = UUID()
     var order = 0
     var created = Date.now
@@ -95,7 +95,7 @@ import SwiftData
     var service: ServiceFault? { reason.flatMap(ServiceFault.init) }
     /// It stands beside an answer and is not one, so the answer above it is still the newest. Words of the system are the receipt of what a
     /// person did on a card.
-    var beside: Bool { [.memory, .card, .document, .research, .bill, .folder, .letter, .audio, .selfHelp].contains(kind) || kind == .text && role == .system }
+    var beside: Bool { [.memory, .card, .document, .research, .bill, .folder, .letter, .audio, .selfHelp, .messageDraft].contains(kind) || kind == .text && role == .system }
     var picks: [Int]? {
         get { picked?.split(separator: ",").compactMap { Int($0) } }
         set { picked = newValue?.map(String.init).joined(separator: ",") }
@@ -111,7 +111,7 @@ import SwiftData
         if kind == .letter { return letter.map { n in ([n.letter.sender, n.letter.says] + n.letter.items.flatMap { [$0.words, $0.quote] }).filter { !$0.isEmpty }.joined(separator: "\n") } ?? "" }
         if kind == .folder { return "" }
         if kind == .audio { return audio?.shown ?? "" }
-        if kind == .selfHelp { return "" }
+        if kind == .selfHelp || kind == .messageDraft { return "" }
         guard kind == .card else { return text }
         return switch Cards.load(text) { case .text(let t): t; case .shown(let c): Cards.words(of: c) }
     }

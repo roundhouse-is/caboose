@@ -58,8 +58,8 @@ import UniformTypeIdentifiers
             reading = false
         }
     }
-    func add() {
-        do { try inbox?.put(text, pictures: pictures, files: files); finish(true) } catch { problem = "It could not be saved. Is the iPhone full?" }
+    func add(_ mode: String = "chat") {
+        do { try inbox?.put(text, pictures: pictures, files: files, mode: mode); finish(true) } catch { problem = "It could not be saved. Is the iPhone full?" }
     }
     func cancel() { finish(false) }
     private func finish(_ added: Bool) { try? FileManager.default.removeItem(at: place); done(added) }
@@ -111,7 +111,14 @@ struct ShareView: View {
                             if !parcel.text.isEmpty { Text(parcel.text.prefix(2_000)).voice(.body).lineLimit(8).frame(maxWidth: .infinity, alignment: .leading) }
                         }
                         .padding(16).frame(maxWidth: .infinity, alignment: .leading).card()
-                        Text("It waits as a draft in a new chat. Open Caboose to add your question and send it.").voice(.small, Ink.soft)
+                        Text("Add waits as a draft in a new chat. Summarise or Draft a reply asks Caboose on your server when you open it.").voice(.small, Ink.soft)
+                        if parcel.ready, !parcel.text.isEmpty, parcel.pictures.isEmpty, parcel.files.isEmpty {
+                            HStack(spacing: 8) {
+                                Button("Summarise") { parcel.add("summarise") }
+                                Button("Draft a reply") { parcel.add("draft") }
+                            }
+                            .font(.callout.weight(.semibold))
+                        }
                     }
                 }
                 .padding(20)

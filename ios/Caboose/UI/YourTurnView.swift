@@ -124,7 +124,7 @@ struct YourTurnSection: View {
             runDone(row)
         case .bill, .folderDecide, .folderSilence:
             open(row)
-        case .approval, .reminder, .mailReminder:
+        case .approval, .reminder, .mailReminder, .replyDraft:
             open(row)
         }
     }
@@ -161,6 +161,8 @@ struct YourTurnSection: View {
             if let c = try? app.store.context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.id == entryId })).first?.chat {
                 router.open(c, at: entryId)
             }
+        case .replyDraft:
+            break
         case .plain, .none:
             break
         }

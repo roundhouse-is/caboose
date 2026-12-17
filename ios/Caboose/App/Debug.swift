@@ -167,6 +167,32 @@ enum Debug {
     }
 
     static var selfHelpSeed: String? { env["CABOOSE_SEED_SELFHELP"].flatMap { $0.isEmpty ? nil : $0 } }
+    static var messagesSeed: String? { env["CABOOSE_SEED_MESSAGES"].flatMap { $0.isEmpty ? nil : $0 } }
+
+    /// Seeds a chat with a requested draft card (`CABOOSE_SEED_MESSAGES=draft`) for screenshots.
+    @MainActor
+    static func seedMessages(_ app: AppModel, router: Router) {
+        guard let mode = messagesSeed else { return }
+        let url = "http://127.0.0.1:1/"
+        app.settings.servers = [ModelServer(id: ModelServer.first, url: url, name: "Roundhouse")]
+        app.settings.out = false
+        app.greeting = false
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        let ctx = app.store.context
+        for c in (try? ctx.fetch(FetchDescriptor<Chat>())) ?? [] { ctx.delete(c) }
+        if mode == "draft" {
+            let chat = Chat(title: "Reply to Sam", system: "")
+            ctx.insert(chat)
+            let asked = Entry(order: 0, role: .user, text: "Draft a reply to Sam saying 8 not 7.")
+            ctx.insert(asked); asked.chat = chat
+            let note = MessageDraftNote(draftId: "seed-dr", contactId: "sam", name: "Sam", app: .whatsApp, convId: "w1", group: false, draft: "Let's say 8 instead of 7. See you Friday!", at: Int64(Date.now.timeIntervalSince1970 * 1000))
+            let card = Entry(order: 1, role: .system, kind: .messageDraft, text: note.encode())
+            ctx.insert(card); card.chat = chat
+            try? ctx.save()
+            router.open(router.model(chat))
+        }
+    }
+
 
     /// Seeds the state card (a fault and all well) and an app_change gate for screenshots (`CABOOSE_SEED_SELFHELP`).
     @MainActor

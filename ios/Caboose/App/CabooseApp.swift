@@ -154,6 +154,14 @@ extension ChatModel: Hashable {
     /// Puts what was shared into the message box of a new chat, or of the one that has not started. It is not sent.
     func receive(_ inbox: Inbox? = .shared()) {
         guard app.ready, let parcel = inbox?.take() else { return }
+        if parcel.mode == "summarise" || parcel.mode == "draft" {
+            let c = ChatModel(app)
+            let ask = parcel.mode == "summarise" ? "Summarise this chat:\n\n" : "Draft a reply to this message. Keep it short and plain. Do not repeat any code.\n\n"
+            c.draft = ask + parcel.text
+            path = [.chat(c)]; granted += 1
+            c.send()
+            return
+        }
         var c = ChatModel(app)
         if let now, now.empty, !now.temporary { c = now }
         if !Paste.long(parcel.text) || !c.paste(parcel.text) { c.draft = Inbox.join(c.draft, parcel.text) }
@@ -307,6 +315,9 @@ struct CabooseApp: App {
         if Debug.selfHelpSeed != nil {
             Debug.seedSelfHelp(app, router: router)
         }
+        if Debug.messagesSeed != nil {
+            Debug.seedMessages(app, router: router)
+        }
         #endif
         _router = State(initialValue: router)
         Self.wakes()
@@ -346,7 +357,7 @@ struct RootView: View {
                 }
                 .onAppear {
                     #if DEBUG
-                    let seededScreen = Debug.seedScreen != nil || Debug.mailAddSeed != nil || Debug.selfHelpSeed != nil
+                    let seededScreen = Debug.seedScreen != nil || Debug.mailAddSeed != nil || Debug.selfHelpSeed != nil || Debug.messagesSeed != nil
                     #else
                     let seededScreen = false
                     #endif
@@ -357,7 +368,7 @@ struct RootView: View {
         }
         .task {
             #if DEBUG
-            if Debug.researchSeed == nil && Debug.connSeed == nil && Debug.mailAddSeed == nil && Debug.selfHelpSeed == nil {
+            if Debug.researchSeed == nil && Debug.connSeed == nil && Debug.mailAddSeed == nil && Debug.selfHelpSeed == nil && Debug.messagesSeed == nil {
                 if !app.ready { await Debug.connect(app); Debug.search(app) }
                 Debug.seed(app, router: router)
                 if Debug.seedScreen == nil { await app.refresh() }

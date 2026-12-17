@@ -265,6 +265,23 @@ final class ActionsDesk {
             )
         }
 
+        let nowMs = Int64(Date.now.timeIntervalSince1970 * 1000)
+        for draft in RequestedDraftStore.shared.drafts(now: nowMs) {
+            let comp = Calendar.current.dateComponents(in: zone, from: Date(timeIntervalSince1970: Double(draft.at) / 1000))
+            let minute = (comp.hour ?? 0) * 60 + (comp.minute ?? 0)
+            out.append(ActionInput(
+                id: "draft:\(draft.id)",
+                kind: .replyDraft,
+                title: "Reply to \(draft.name)",
+                fromKind: draft.app.name,
+                fromName: "",
+                at: draft.at,
+                dueDay: today,
+                dueMinute: minute,
+                target: .replyDraft(draftId: draft.id, chatId: UUID(uuidString: draft.chatId))
+            ))
+        }
+
         return out
     }
 
@@ -376,6 +393,12 @@ final class ActionsDesk {
 
         bump()
         return undo
+    }
+
+    func dismissDraft(_ row: ActionRow) {
+        guard case .replyDraft(let id, _) = row.input.target else { return }
+        RequestedDraftStore.shared.remove(id)
+        bump()
     }
 
     @discardableResult

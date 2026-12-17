@@ -11,7 +11,7 @@ import Testing
         try inbox.put("  Two ")
         try inbox.put("", pictures: [Data([2])])
         let p = try #require(inbox.take())
-        #expect(p.text == "One\n\nTwo" && p.pictures == [Data([1]), Data([2])])
+        #expect(p.text == "One\n\nTwo" && p.pictures == [Data([1]), Data([2])] && p.mode == "chat")
         #expect(inbox.take() == nil)
     }
     @Test func aPageIsItsTitleAndAddressOnce() {
@@ -55,4 +55,9 @@ import Testing
         #expect(r.path.isEmpty && inbox.take()?.text == "Later")
     }
     @Test func bothProgramsHaveAFolder() { #expect(Inbox.shared() != nil) }
+    @Test func aSharedMessageCanAskForASummaryOrDraft() throws {
+        try inbox.put("Sam: 7 at the pub?", mode: "draft")
+        let p = try #require(inbox.take())
+        #expect(p.mode == "draft" && p.text == "Sam: 7 at the pub?")
+    }
 }

@@ -14,13 +14,14 @@ nonisolated struct Inbox: Sendable {
     }
 
     private var words: URL { folder.appending(path: "text") }
+    private var modeFile: URL { folder.appending(path: "mode") }
     private var pictures: URL { folder.appending(path: "pictures") }
     private var files: URL { folder.appending(path: "files") }
     private func inside(_ u: URL) -> [URL] { ((try? FileManager.default.contentsOfDirectory(at: u, includingPropertiesForKeys: nil)) ?? []).sorted { $0.lastPathComponent < $1.lastPathComponent } }
     /// What is put in counts up, so it stays in order.
     private func next(in u: URL) -> Int { 1 + (inside(u).last.flatMap { Int($0.lastPathComponent) } ?? 1_000) }
 
-    func put(_ text: String, pictures datas: [Data] = [], files new: [URL] = []) throws {
+    func put(_ text: String, pictures datas: [Data] = [], files new: [URL] = [], mode: String = "chat") throws {
         var home = folder
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         var out = URLResourceValues()
@@ -37,17 +38,18 @@ nonisolated struct Inbox: Sendable {
             try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: to.path)
         }
         if !all.isEmpty { try Data(all.utf8).write(to: words, options: [.atomic, .completeFileProtection]) }
+        try Data(mode.utf8).write(to: modeFile, options: [.atomic, .completeFileProtection])
     }
     /// Each file is moved to a temporary folder of its own, and whoever takes them deletes these folders.
-    func take() -> (text: String, pictures: [Data], files: [URL])? {
-        let text = (try? String(contentsOf: words, encoding: .utf8)) ?? "", datas = inside(pictures).compactMap { try? Data(contentsOf: $0) }, shared = inside(files).flatMap(inside)
+    func take() -> (text: String, pictures: [Data], files: [URL], mode: String)? {
+        let text = (try? String(contentsOf: words, encoding: .utf8)) ?? "", datas = inside(pictures).compactMap { try? Data(contentsOf: $0) }, shared = inside(files).flatMap(inside), mode = (try? String(contentsOf: modeFile, encoding: .utf8)) ?? "chat"
         guard !text.isEmpty || !datas.isEmpty || !shared.isEmpty else { return nil }
         let files = shared.compactMap { f in
             let to = URL.temporaryDirectory.appending(path: "shared-\(UUID().uuidString)")
             return (try? FileManager.default.moveItem(at: f.deletingLastPathComponent(), to: to)) == nil ? nil : to.appending(path: f.lastPathComponent)
         }
         clear()
-        return (text, datas, files)
+        return (text, datas, files, mode)
     }
     func clear() { try? FileManager.default.removeItem(at: folder) }
 

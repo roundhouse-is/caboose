@@ -10,6 +10,7 @@ nonisolated enum ActionKind: String, CaseIterable, Sendable {
     case bill
     case reminder
     case mailReminder = "mail_reminder"
+    case replyDraft = "reply_draft"
 }
 
 nonisolated enum ActionGroup: String, CaseIterable, Sendable {
@@ -40,6 +41,7 @@ nonisolated enum ActionTarget: Equatable, Sendable {
     case folderSilence(folderId: UUID, about: String)
     case letterStep(entryId: UUID, itemIndex: Int, folderId: UUID?)
     case billPay(entryId: UUID)
+    case replyDraft(draftId: String, chatId: UUID?)
     case plain(id: String)
     case none
 }
@@ -174,6 +176,7 @@ nonisolated enum ActionRules {
 
     private static func groupOf(_ item: ActionInput, today: Day) -> ActionGroup {
         if item.kind == .approval || item.kind == .run { return .ok }
+        if item.kind == .replyDraft { return .today }
         guard let d = item.dueDay else { return .noday }
         if d < today { return .overdue }
         if d == today { return .today }
@@ -197,6 +200,7 @@ nonisolated enum ActionRules {
     static func whenLabel(_ item: ActionInput, group: ActionGroup) -> String {
         if item.kind == .approval { return "" }
         if item.kind == .run { return item.dueMinute.map { "Run at \(timeText($0))" } ?? "" }
+        if item.kind == .replyDraft { return item.dueMinute.map { "Today \(timeText($0))" } ?? "Today" }
         if group == .overdue, let d = item.dueDay { return "Was due \(dayText(d))" }
         if group == .today { return item.dueMinute.map { "Today \(timeText($0))" } ?? "Today" }
         if group == .tomorrow { return item.dueMinute.map { "Tomorrow \(timeText($0))" } ?? "Tomorrow" }
@@ -222,6 +226,7 @@ nonisolated enum ActionRules {
         case .folderStep, .letterStep, .reminder: "Done"
         case .bill, .folderDecide: "Open"
         case .mailReminder, .folderSilence: "Read it"
+        case .replyDraft: "Open"
         }
     }
 
@@ -234,6 +239,7 @@ nonisolated enum ActionRules {
         case .bill, .mailReminder, .folderSilence: ["Done", "Later"]
         case .reminder: ["Later"]
         case .folderDecide: []
+        case .replyDraft: ["Dismiss"]
         }
     }
 
