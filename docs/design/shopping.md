@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Help with shopping
-description: A discovery for shopping help woven into chat, folders, Your turn, the Timetable, research, Connections and quiet suggestions. Watching a product for a deal, used and refurbished items near the person, things bought again and again, and gifts for occasions. What each source allows a phone app with no server of its own, how often a watch may look, how a real deal is judged, used-item risks, privacy, options, a phased plan, risks and open questions.
+description: A discovery for shopping help woven into chat, folders, Your turn, the Timetable, research, Connections and quiet suggestions. Watching a product for a deal, used and refurbished items near the person, things bought again and again, gifts for occasions, and an evaluation of closed marketplaces such as Kleinanzeigen in the person's own session in the Android browser lane. What each source allows a phone app with no server of its own, how often a watch may look, how a real deal is judged, used-item risks, privacy, options, a phased plan, risks and open questions.
 status: draft
 tags: [design, shopping, folder, timetable, suggestions, sources]
 ---
@@ -14,7 +14,7 @@ Mock: `design/mocks/shopping.html`, light and dark, at the normal and the larges
 
 ## Recommendation
 
-**No shopping screen. Shopping is woven into what exists: a chat starts everything, one shopping folder keeps it, the app's own code checks watches once a day, a deal is a row in Your turn and at most one notice a day, and gifts come in through the quiet suggestion rules once.** The sources are the ones that allow an app: a shop's own page, the alert and order mails the person already gets, a deal feed, and eBay only with the person's own key. Where a source forbids apps, Kleinanzeigen and Amazon first among them, Caboose opens it with the search ready and checks a listing the person shares.
+**No shopping screen. Shopping is woven into what exists: a chat starts everything, one shopping folder keeps it, the app's own code checks watches once a day, a deal is a row in Your turn and at most one notice a day, and gifts come in through the quiet suggestion rules once.** The sources are the ones that allow an app: a shop's own page, the alert and order mails the person already gets, a deal feed, and eBay only with the person's own key. Where a source forbids apps, Kleinanzeigen and Amazon first among them, Caboose opens it with the search ready and checks a listing the person shares. Whether the Android browser lane may search such a site in the person's own signed-in session is an evaluation first, not a feature, see [Closed marketplaces through the browser lane](#closed-marketplaces-through-the-browser-lane).
 
 | | What | Why in this order |
 |---|---|---|
@@ -22,7 +22,9 @@ Mock: `design/mocks/shopping.html`, light and dark, at the normal and the larges
 | Phase 2 | Gift lists and occasions: Christmas and birthdays from the calendar, offered once; gift ideas in a chat; an idea can become a watch | Calendar, suggestions and Your turn are built. Ideas are what models do well |
 | Phase 3 | Buy again from order mails, and deals from the brand newsletters already in the mail, priced per piece | Needs a mailbox and careful reading of order mails; worth it once watches have proved quiet and right |
 | Phase 4 | Used and refurbished: a used search near a postcode, refurbished shops by web search, a deal feed for chosen words, eBay with the person's own developer key, open-box stock at shops | The sources are the hardest: few allow apps, and the one that does well (eBay) gives production access to partners and forbids sharing its keys |
-| Not planned | Buying, paying, bidding, a basket, sign-ins at shops, writing to sellers, affiliate links, reading Kleinanzeigen or Amazon pages by code | The owner's rules, and the terms of those sites [5][9][13] |
+| Phase 4b: evaluate | Kleinanzeigen in Caboose's browser with the person's own sign-in, on Android: 30 days on a test account in the emulator, measured against a bar. Nothing ships in this phase | The owner asked for it. The terms of these sites forbid automated tools, so it is measured and read by a lawyer before anything is built |
+| Phase 4c: build, only if 4b passes | A per-site switch in Connections, a one-time explanation, a search the person can watch, a used watch that uses it | Only after the bar and a lawyer's answer |
+| Not planned | Buying, paying, bidding, a basket, Caboose signing in for the person, writing to sellers without the person's OK, affiliate links, reading Kleinanzeigen or Amazon pages by code in the background without the person's session | The owner's rules, and the terms of those sites [5][9][13] |
 
 ## Who it is for
 
@@ -62,9 +64,11 @@ Nothing shopping-specific is built: no watch, no price record, no listing check.
 |---|---|---|---|
 | **eBay Browse API** | Search listings, EBAY_DE supported. Every call needs an application token from a client ID and **secret**. Keys "must not be shared or exposed publicly" and may not be shared with users. Buy APIs are "Limited Release", production access through the eBay Partner Network, not guaranteed. 5,000 calls a day per method | A secret cannot ship inside an app. The only lane is the person's own eBay developer keys, entered like a key for Kagi. That is a technical step few people take. **Unknown** whether a personal key gets production access to Browse | [1][2][3][4] |
 | eBay licence on data | Listings shown at most 6 hours older than eBay; data no longer public deleted; no use of eBay content "to suggest or model prices" | No eBay price history is kept. An eBay listing shows its price now and leaves | [3] |
-| **Kleinanzeigen** | Terms in force since 17 February 2024 forbid crawlers, spiders, scrapers and other automated tools without written consent. robots.txt blocks its RSS feeds and saved-search pages for all agents. No public API | Caboose never reads Kleinanzeigen by code. It opens the app or site with the search ready, reads a listing the person shares as the person's own reading, and matches the saved-search mails the person already gets | [5][6] |
+| **Kleinanzeigen** | Terms in force since 17 February 2024 forbid crawlers, spiders, scrapers and other automated tools without written consent, and getting around measures that limit access; a breach can mean a warning or a temporary or lasting block. robots.txt blocks its RSS feeds and saved-search pages for all agents. No public API | Caboose does not read Kleinanzeigen by code in the background. It opens the app or site with the search ready, reads a listing the person shares as the person's own reading, and matches the saved-search mails the person already gets. A search in the person's own session in Caboose's browser is under evaluation, see [Closed marketplaces](#closed-marketplaces-through-the-browser-lane) | [5][6] |
 | Kleinanzeigen saved searches | Push and mail alerts exist in its app; people report them late. Only secondary sources | The person sets one in Kleinanzeigen; its mails come in through mail | [7] |
-| **Amazon** | The Product Advertising API was deprecated; its successor needs an Associates account with 10 sales in 30 days. The Amazon.de policy for mobile apps says an app "must not have price tracking and/or price alerting functionality" | No Amazon interface. No Amazon page read by code. Price history for Amazon comes from the person's own camelcamelcamel alert mails, or opens on that site | [8][9][10] |
+| **Amazon** | The Product Advertising API was deprecated; its successor needs an Associates account with 10 sales in 30 days. The Amazon.de policy for mobile apps says an app "must not have price tracking and/or price alerting functionality". Its conditions of use forbid robots and data gathering tools and, since May 2025, ask agents to identify themselves; Amazon sued an AI browser for shopping in customers' own sessions | No Amazon interface. No Amazon page read by code. Price history for Amazon comes from the person's own camelcamelcamel alert mails, or opens on that site. Last in line for the browser lane evaluation | [8][9][10][38][39] |
+| **Vinted** | Terms in force since 5 October 2026 forbid external software tools, naming bots, scrapers, crawlers and spiders, unless Vinted allowed them, and data mining and screen scraping; remedies include a temporary or lasting block | As Kleinanzeigen: opened with the search ready, a shared listing checked. Second in line for the evaluation | [35] |
+| **Facebook Marketplace** | Meta's terms, in force since 1 January 2025, forbid access to or collection of data by automated means without prior permission. Needs a Facebook account | Opened with the search ready. Not evaluated until the others are | [36] |
 | **A shop's own product page** | No general rule. Many shops state the price on the page, and must state the lowest price of the last 30 days beside a reduction [16]. robots.txt is a request, not an access control | The universal source. Read once a day, robots rules kept, conditional requests, the person's link only | [15] |
 | Affiliate feeds (Awin and others) | For approved publishers with a site, checked by the network and each advertiser | Not for a person on a phone, and Caboose takes no money from shops | [11] |
 
@@ -211,7 +215,7 @@ A deal is the result of the person's own watch, so it is not a suggestion and is
 |---|---|
 | Where | A postcode the person says, once, kept on the phone. The phone's position is not used; [Location](location.md) stays for its own jobs |
 | Sources | eBay with the person's key, sorted into **collect within 30 km** and **sent with buyer protection**; refurbished shops by web search; a deal feed. Each card says its source |
-| Kleinanzeigen | A card: "Kleinanzeigen does not let apps read it", **Open in Kleinanzeigen** with the words and the postcode ready. Share a listing back to check it |
+| Kleinanzeigen | A card: "Kleinanzeigen does not let apps read it", **Open in Kleinanzeigen** with the words and the postcode ready. Share a listing back to check it. Only if phase 4c ships and the person turned on its switch: results from a search in Caboose's browser, in the person's own session, see [Closed marketplaces](#closed-marketplaces-through-the-browser-lane) |
 | Order | By kind and then by distance or price, as the person asked. Never by a guess of which seller is best |
 | A listing | **Check this listing**: Stop, Ask, Seen, each a fact from the page; the safe ways box; **Draft a question** writes a message to copy, Caboose sends nothing |
 | Watch for new ones | A used watch: new matches once a day, told the same way as a deal |
@@ -258,7 +262,7 @@ Birthdays come from the calendar only. Contacts are not read: Caboose does not a
 
 ### What Caboose never does
 
-Never buys, pays, bids or fills a basket by itself; never signs in to a shop or a marketplace it was not given; never writes to a seller (a draft to copy only); never uses a discount code; never shares the person's address with a seller; never adds affiliate links or takes money from a shop for showing it; never reads a site by code whose terms or robots rules forbid it. The browser lane on Android keeps its own gate before a purchase; shopping adds nothing that passes it.
+Never buys, pays, bids or fills a basket by itself; never signs in for the person, never sees or keeps a password (the person signs in by hand in Caboose's browser); never writes to a seller without the person's OK on the browser lane's own card (else a draft to copy); never uses a discount code; never shares the person's address with a seller; never adds affiliate links or takes money from a shop for showing it; never reads a site in the background by code whose terms or robots rules forbid it; never hides that its browser is an app's browser, solves a captcha or works around a block. The browser lane on Android keeps its own gate before a purchase, a message or a post; shopping adds nothing that passes it. A closed marketplace in the person's own session is under evaluation and not built, see [Closed marketplaces](#closed-marketplaces-through-the-browser-lane).
 
 ### Privacy
 
@@ -269,8 +273,77 @@ Never buys, pays, bids or fills a basket by itself; never signs in to a shop or 
 | Postcode | Yes | When a search names it | Only to a source for a search near it |
 | A gift recipient | Name and ideas in the list | In a gift ideas chat | Never |
 | eBay key | Sealed, as every key | Never | eBay |
+| A marketplace sign-in (phase 4c only) | Its cookies, in the browser's own jar, out of backups. Never the password | Never the cookies. The text of result pages and listings the agent reads | The marketplace, as when the person browses |
 
 Nothing goes to a server of ours. The person's server is trusted with private text, as everywhere in Caboose.
+
+## Closed marketplaces through the browser lane
+
+The owner's comment on this page, 17 December 2026:
+
+> For projects like Kleinanzeigen we need to note we might need browser based automation to make it work. We need some evaluations there, or even in some cases the user to have the agent's browser session signed in.
+
+The fallback above (open with the search ready, check a shared listing, match saved-search mails) works but leaves the searching to the person. This section asks whether Caboose's own browser, in the person's own signed-in session, could search Kleinanzeigen, Vinted, Facebook Marketplace or Amazon for them, and what has to be measured before anyone builds it. **Recommendation: evaluate Kleinanzeigen first, on a test account in the emulator, against the bar below. Build nothing for the person until it passes and a lawyer has read the terms.**
+
+### How it would work
+
+Everything here rests on the Android browser lane as it is built (`android/app/src/main/java/app/caboose/browser/`, [In-app browser lane](../architecture/browser-lane.md)). The iPhone has no browser for the agent, only a web view that reads a page without cookies (`ios/Caboose/Page/`), so on the iPhone the fallback stays.
+
+| Step | What happens | What exists today |
+|---|---|---|
+| Turn it on | Connections, Shopping sources: a switch per site, **Kleinanzeigen with your sign-in**, off. The first time, a one-time explanation (below), then the site's own sign-in page in Caboose's browser | The site list the agent may drive (`SiteList`, `BrowserStore.sites`); the per-site switch is new |
+| Sign in | The person signs in by hand, in the panel, on the site's own page. Caboose never types, reads or keeps the password; a password field is never typed into by the agent, and a sign-in form makes it the person's turn | `BrowserPolicy.mayType`, `PageTurns` and `YourTurn.SignIn` |
+| The session | The site's cookies stay in Caboose's own cookie jar on the phone (`app_webview_browser`), apart from Chrome and Firefox, out of cloud backup and phone-to-phone transfer. **Sign out** per site and **Clear all sign-ins** in Settings | `BrowserStore`, `backup_rules.xml`, `data_extraction_rules.xml` |
+| Sign in with Google | Not offered: Google refuses its sign-in inside an embedded WebView [42]. The person uses the site's own e-mail sign-in | |
+| Search | The agent opens the site's search with the words and the postcode, reads the result page and the listings it needs, at a human pace: one search when asked, a pause between pages, no parallel tasks on one site, at most the pages a person would open | One task per site at a time (`BrowserDesk`); the pace and the page cap are new |
+| Watch | The task card in the chat, and the panel when the person opens it: the page, the trace, **Take over**, **Stop**. The person can watch every step | `BrowserCard`, `BrowserPanel`, `BrowserNotice` |
+| Send, message, buy, post | The browser lane's own approval card, drawn by the app from the real call. It asks by default; the person's own **Always** and auto mode work as [ADR 0003](../adr/0003-approvals-are-the-users-to-set.md) sets them. Shopping adds no shortcut | `Act`, `ControlJudge`, the approval card in `BrowserPanel` |
+| A captcha or a block | The person's turn, never solved or worked around by the agent. A block ends the task with the site's own words | `YourTurn.Captcha`; a block page is new |
+| Honest browser | The WebView's own user agent, which carries the `wv` token that tells a site it is an app's browser [43]. Caboose sets none of its own (checked, no `setUserAgentString` in `browser/`) and never poses as Chrome | |
+| Results | Each listing as a row with its source: "Kleinanzeigen, read in your session at 10:42". The listing check above runs on it | The listing check is new (phase 1) |
+
+### What could go wrong
+
+This is not legal advice. It says what the sources say and what a lawyer would need to read.
+
+| Risk | What the public sources say | Source |
+|---|---|---|
+| The terms | Kleinanzeigen forbids crawlers, spiders, scrapers "or other automated mechanisms" to access its services without express written consent, and getting around measures that limit access (§ 5 Nr. 1). Vinted forbids external software tools including bots, unless it allowed them. Meta forbids access to data by automated means without prior permission. Amazon forbids robots and data gathering tools, and its agent terms ask agents to identify themselves and not to get around measures that block or limit them | [5][35][36][37] |
+| What "automated" covers | None of these terms says whether a browser the person told to search, in the person's own session, at a person's pace, counts. In the one court test so far, Amazon sued Perplexity over its Comet browser shopping in customers' own sessions: Amazon said it did not identify itself and posed as Chrome. A district court granted a preliminary injunction in March 2026, finding access "with the Amazon user's permission but without authorization by Amazon". The Ninth Circuit reversed it in August 2026 under US computer-fraud law, holding that the user, not the maker, accessed Amazon. That is US law on one statute; a site's own contract terms and German law are separate questions | [38][39][40] |
+| The person's account | Kleinanzeigen may warn, or block a person for a time or for good, and a blocked person may not use another account (§ 6). Vinted may block an account for a time or for good. The person, not Caboose, carries this | [5][35] |
+| Bot detection | Kleinanzeigen blocks an IP range for about 15 to 60 minutes after too many requests, fast scrolling or parallel access, and often blocks VPNs (secondary). Captchas on sign-in are reported. Nothing public says how it treats a WebView | [41] |
+| Page changes | The sites change their pages without notice. A reader that misses a change may report "nothing new" when it is broken | |
+| Privacy | Result pages, listings and, where the person asks, the site's messages go to the person's model server as page text, as every browser task does. The server is trusted with this, as everywhere in Caboose. The cookies never leave the phone | |
+
+**What a lawyer would need to read:** Kleinanzeigen's terms § 5 and § 6 [5]; Vinted's sections 6 and 7 [35]; Meta's section 3.2 [36]; Amazon's conditions of use with its agent terms [37]; the Comet orders [39][40]. The questions: is a browser the person drives through their own model, in their own session, an "automated mechanism" in those terms; does showing the steps and asking before each send change that; does the risk sit with the person, with the maker of the app, or both; and does a written request to Kleinanzeigen for consent help or hurt.
+
+### Evaluation before anything ships
+
+Kleinanzeigen first, then Vinted. On a **test account made for the evaluation**, made and signed in by a person by hand (no agent signs in to an account), in the Android emulator. Never the owner's account, never the owner's phone, never a real person's data.
+
+| Measure | How | Pass |
+|---|---|---|
+| A search and a listing read work | One search a day with fixed words and a postcode, 30 days. Each result page and 3 listings compared field by field (title, price, place, date, seller kind) with what a person sees on the same page | 95 % of fields right, no price wrong |
+| Captchas and blocks | Count each captcha, IP block, warning mail and account notice over the 30 days, at once a day and a human pace | No warning, no block of the account; at most 2 captchas in 30 days |
+| Load | Requests per search, counted by path, against a person doing the same search by hand | No more than the person's own count |
+| Session life | Days until the site asks to sign in again | A lapsed session is shown as the person's turn every time, never as an empty result. The median is written down for the explanation |
+| A page change | A canary search that always has results; markup checked for the fields the reader needs | A broken reader says "Could not read Kleinanzeigen since Tuesday" and stops; it never says "nothing new" |
+| Privacy | What reaches the server per search, and what reaches debug logs | Only page text of the pages read; logs carry hashes |
+| Consent | Every send, message and post in a scripted run | Each shows the approval card first |
+| The terms | A lawyer's written answer to the questions above | No answer that it breaches the terms, or written consent from the site |
+
+**Pass:** every row. Then 4c may build the switch, the explanation and a search the person starts. A daily used watch in the background is a second step and needs its own week at that pace. **Fail:** any warning or block of the test account, more than 2 captchas, a wrong price, or a lawyer's no. Then the site stays as it is today: opened with the search ready, a shared listing checked, saved-search mails matched. The page records what failed and the date, so it is not tried again blind.
+
+### What the person sees
+
+| Moment | What shows |
+|---|---|
+| Before the first use | One explanation, once per site: "Caboose can search Kleinanzeigen for you in its own browser, signed in as you. You sign in yourself; Caboose never sees your password. Kleinanzeigen's terms forbid automated tools, and it can block your account. Caboose goes slowly, shows every step and asks before it sends anything. The pages it reads go to your server." **Sign in to Kleinanzeigen** and **Not now** |
+| Connections | **Kleinanzeigen with your sign-in**, a switch, with "Signed in" or "Not signed in" and **Sign out**. Off removes the site from the agent's list; the cookies go with **Sign out** |
+| A search | The task card: "Searching Kleinanzeigen as you, page 2 of 3", **Watch**, **Stop** |
+| Results | Rows with "read in your session" and the time; the listing check on each |
+| A captcha or a lapsed sign-in | The person's turn, with the site's page |
+| Hidden | On the iPhone; in a build or on a server with no tool-capable model; before the person turned the switch on; and for every site until it passed the evaluation |
 
 ### Screen reader, largest text, light and dark
 
@@ -287,7 +360,8 @@ Nothing goes to a server of ours. The person's server is trusted with private te
 | Risk | How it is handled |
 |---|---|
 | A wrong price told as a deal | Price read by code from the shop's structured data; the model never states a price; source and time on every number |
-| Breaking a site's terms | A list of sites never read by code (Kleinanzeigen, Amazon), robots rules for all others, one request a day, conditional requests, an honest User-Agent |
+| Breaking a site's terms | A list of sites never read by code in the background (Kleinanzeigen, Amazon, Vinted, Facebook), robots rules for all others, one request a day, conditional requests, an honest User-Agent. The person's own session in the browser lane only after phase 4b and a lawyer's read |
+| A person's marketplace account blocked | Phase 4b measures it on a test account first; one warning ends the evaluation. In 4c the explanation says it plainly before the first use |
 | eBay access | Phase 4, with the person's own key. If personal keys do not get Browse in production, eBay stays a button that opens the search |
 | Noise | Only on a verdict, once per price, one notice a day, watches that end |
 | A scam slips through | The check states facts and levels, never "safe". The safe ways box is on every used listing |
@@ -305,13 +379,18 @@ None yet. This page waits for the owner's review.
 |---|---|
 | One shopping folder, or watches on the Timetable board? | One folder, started by a tap, like Your health. The board stays for runs |
 | May a watch read a shop's page every day? | Yes, once a day, with robots rules and conditional requests, and only pages the person gave or confirmed |
-| Kleinanzeigen? | Never by code. Open it with the search ready, check a listing the person shares, and match its saved-search mails |
+| Kleinanzeigen? | Not by code in the background. Open it with the search ready, check a listing the person shares, and match its saved-search mails. Its search in the person's own session in Caboose's browser is evaluated in phase 4b and built only if it passes |
+| When does the browser lane evaluation run? | Start it as soon as phase 1 ships, beside phase 2. It builds nothing for the person and needs 30 days of measuring; the build stays at 4c |
+| Ask Kleinanzeigen for written consent? | Yes, before 4c. Its terms allow automated access with written consent, and a yes removes the largest risk. A no, or no answer, keeps the fallback |
+| A daily used watch on Kleinanzeigen in the background? | Not in the first build. A search the person starts and can watch comes first; a daily one only if 4b showed no block at that pace and the lawyer saw no difference between the two |
+| Which sites after Kleinanzeigen? | Vinted, then Facebook Marketplace. Amazon last or never: its agent terms and its lawsuit against an AI browser make it the highest risk, and alert mails already cover its prices |
 | eBay with the person's own developer key? | Yes, in phase 4, as a key under Connections. Not in phase 1: it is a technical step for few people and its production access is unclear |
 | Deals in the suggestion budget? | No. A deal is the person's own watch. It has its own limit: one notice a day, only on a verdict |
 | Birthdays offered by a timer? | No. The `gifts` suggestion shows once under an answer that met a birthday; after **Turn it on**, birthday steps are the person's own |
 | Price history from comparison sites? | Not read. Their own alert mails are matched; the history opens on their site. Caboose keeps its own record from the day a watch begins |
 | Affiliate links to earn money? | No. They tie Caboose to shops, need a publisher account, and Amazon forbids price alerts in such apps |
 | Fill a basket in the browser lane? | No. **Open the shop** and stop there |
+| Message a seller from the browser lane? | Only in 4c, and only through the browser lane's own Send card, which asks by default as ADR 0003 sets it. Shopping adds no shortcut past it |
 
 ## Sources
 
@@ -351,3 +430,12 @@ None yet. This page waits for the owner's review.
 | 32 | [eBay.de, fraudulent seller behaviour](https://www.ebay.de/help/buying/resolving-issues-sellers/betrgerisches-verkuferverhalten-erkennen-und-verhindern?id=4024) | read 17 Dec 2026 |
 | 33 | [Omnibus Directive, marketplaces, Herbert Smith Freehills Kramer](https://www.hsfkramer.com/notes/tmt/2020-07/omnibus-directive-a-new-deal-for-eu-consumers-part-3), secondary | July 2020 |
 | 34 | [DSA and online marketplaces, Freshfields](https://www.freshfields.com/en/our-thinking/blogs/technology-quotient/dsa-decoded-9-the-dsa-and-online-marketplaces-102lx12), secondary | read 17 Dec 2026 |
+| 35 | [Vinted, terms and conditions](https://www.vinted.de/terms_and_conditions), sections 6 and 7 | in force 5 Oct 2026, read 17 Dec 2026 |
+| 36 | [Meta, terms of service](https://www.facebook.com/terms.php), sections 3.2 and 4.2 | in force 1 Jan 2025, read 17 Dec 2026 |
+| 37 | [Amazon, conditions of use](https://www.amazon.com/gp/help/customer/display.html?nodeId=508088), refused to load (503); wording from [ConductAtlas, agent transparency](https://conductatlas.com/platform/amazon/amazon-conditions-of-use/agent-transparency-and-access-requirements/) and [data mining](https://conductatlas.com/platform/amazon/amazon-conditions-of-use/provision/CA-P-018441/prohibition-on-data-mining-and-scraping-tools/), secondary | read 17 Dec 2026 |
+| 38 | [Retail Dive, Amazon sues Perplexity](https://www.retaildive.com/news/amazon-sues-perplexity-ai-shopping-agents/804871/); [complaint](https://storage.courtlistener.com/recap/gov.uscourts.cand.459191/gov.uscourts.cand.459191.1.0_1.pdf), not read in full | 6 Nov 2025 |
+| 39 | [Search Engine Journal, preliminary injunction against Comet](https://www.searchenginejournal.com/amazon-wins-preliminary-injunction-against-perplexitys-comet/569256/), secondary | 10 Mar 2026 |
+| 40 | [Engadget, Ninth Circuit reverses the injunction](https://www.engadget.com/2230471/), secondary; the opinion itself was not found | 4 Aug 2026 |
+| 41 | [GIGA, Kleinanzeigen blocks an IP range](https://www.giga.de/tech/kleinanzeigen-sperrt-euch-aus-so-loest-ihr-das-nervige-ip-problem-sofort--01KAB79060F23DJX7J6D6JB3N2), secondary | 18 Nov 2025 |
+| 42 | [Google, OAuth in embedded webviews](https://developers.googleblog.com/en/upcoming-security-changes-to-googles-oauth-20-authorization-endpoint-in-embedded-webviews/) | 29 June 2021 |
+| 43 | [Android Developers, user agent reduction on WebView](https://android-developers.googleblog.com/2024/12/user-agent-reduction-on-android-webview.html) | December 2024 |

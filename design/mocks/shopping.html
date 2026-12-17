@@ -466,7 +466,7 @@ section{width:360px}
       <div class="row"><div class="m"><b>eBay</b><span class="d">Search new and used, near you. Only with your own eBay developer key, and its listings are never kept as a history</span></div><span class="sw on" role="switch" aria-checked="true" aria-label="eBay"></span></div>
       <div class="row"><div class="m"><b>A deal feed</b><span class="d">A community feed of deals, for words you choose. Once an hour</span></div><span class="sw" role="switch" aria-checked="false" aria-label="Deal feed"></span></div>
       <div class="row"><div class="m"><b>Where you are</b><span class="d">Postcode 04109, for "near me". Sent only with a search that needs it</span></div></div>
-      <p class="small">Not read by Caboose: Kleinanzeigen, Amazon pages and sites that ask apps not to. They open with the search ready, and their own alert mails are matched to your watches.</p>
+      <p class="small">Not read by Caboose: Kleinanzeigen, Amazon pages and sites that ask apps not to. They open with the search ready, and their own alert mails are matched to your watches. A search in your own Kleinanzeigen session is being evaluated, see 21 and 22.</p>
     </div></div>
   </section>
 
@@ -474,7 +474,7 @@ section{width:360px}
   <section>
     <div class="cap"><b>18. What Caboose never does</b>Said once when the first watch is made, and always on the folder's About page. The buying, paying and talking to sellers stay with the person.</div>
     <div class="phone"><div class="head"><span class="back">&larr;</span>About Your shopping</div><div class="body">
-      <div class="boundary"><b>Caboose never</b>buys, pays, bids or puts anything in a basket by itself. Signs in to a shop or marketplace. Writes to a seller. Uses a discount code for you. Takes money from a shop for showing it.</div>
+      <div class="boundary"><b>Caboose never</b>buys, pays, bids or puts anything in a basket by itself. Signs in for you or sees your password. Writes to a seller without your OK. Uses a discount code for you. Takes money from a shop for showing it.</div>
       <div class="box">
         <p class="st">Stays on this phone</p>
         <p class="small" style="color:var(--text)">Watches, prices seen, buy-again items, gift lists, your postcode.</p>
@@ -515,6 +515,46 @@ section{width:360px}
       </div>
       <p class="small">For flash deals, an alert from the shop or a deal site to your mail is the fastest way. Caboose matches it to this watch.</p>
       <div class="btns"><button class="btn" type="button">Stop watching</button><button class="btn p" type="button">Check now</button></div>
+    </div></div>
+  </section>
+
+  <div class="job"><h2>6. Closed marketplaces, under evaluation</h2><p>Android only, and not built: phase 4b measures it on a test account first. If it passes, the person can let Caboose's own browser search a marketplace like Kleinanzeigen in their own session, signed in by hand, with every step in view. If it fails, the button that opens the search stays.</p></div>
+
+  <!-- 21 sign in once -->
+  <section>
+    <div class="cap"><b>21. Sign in once, in Caboose's browser</b>Before the first use, one explanation per site: the risk to the account, what goes to the server, what Caboose never does. Then the site's own sign-in page in Caboose's browser. The person types the password; the agent never does.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Kleinanzeigen with your sign-in</div><div class="body">
+      <p class="q">Caboose can search Kleinanzeigen for you in its own browser, signed in as you.</p>
+      <div class="row"><div class="m"><b>You sign in yourself</b><span class="d">Caboose never sees your password. The sign-in stays in Caboose's browser on this phone, not in backups</span></div></div>
+      <div class="row"><div class="m"><b>It goes slowly and shows every step</b><span class="d">One search when you ask, like a person. Watch or stop it any time</span></div></div>
+      <div class="row"><div class="m"><b>It asks before it sends</b><span class="d">A message to a seller, a post or a buy waits for your OK</span></div></div>
+      <div class="row"><div class="m"><b>The pages go to your server</b><span class="d">Results and listings it reads, to Example AI</span></div></div>
+      <div class="warn" role="note">
+        <p class="st">Your account</p>
+        <p class="small" style="color:var(--text)">Kleinanzeigen's terms forbid automated tools without its consent. It can block your account. You decide.</p>
+      </div>
+      <div class="btns"><button class="btn" type="button">Not now</button><button class="btn p" type="button">Sign in to Kleinanzeigen</button></div>
+    </div></div>
+  </section>
+
+  <!-- 22 watched search -->
+  <section>
+    <div class="cap"><b>22. A search the person can watch</b>The browser panel over the chat: the site's page, what the agent does now, the last steps, Take over and Stop. A captcha or a lapsed sign-in makes it the person's turn; Caboose never solves one.</div>
+    <div class="phone"><div class="head"><span class="back">&times;</span><span>Kleinanzeigen</span><span class="lk">Signed in</span></div><div class="body">
+      <div class="turn" style="flex-direction:row;align-items:center;gap:10px"><span class="lamp a"></span><span class="st">Searching as you · page 2 of 3</span></div>
+      <div class="card"><div class="cb">
+        <div class="row"><div class="m"><b>Tern NV2 2 TB, kaum benutzt</b><span class="d">04109 Leipzig · today 09:51 · private</span></div><span class="v">60&nbsp;€</span></div>
+        <div class="row"><div class="m"><b>NVMe SSD 2 TB, OVP</b><span class="d">04229 Leipzig · yesterday · private</span></div><span class="v">39&nbsp;€</span></div>
+        <div class="row"><div class="m"><b>Lumen P5 2 TB</b><span class="d">04416 Markkleeberg · Tue · trader</span></div><span class="v">68&nbsp;€</span></div>
+      </div></div>
+      <div class="box">
+        <p class="st">Steps</p>
+        <div class="row" style="padding:4px 0"><span class="lamp"></span><div class="m"><span class="d">Searched "2 TB NVMe SSD" near 04109</span></div></div>
+        <div class="row" style="padding:4px 0"><span class="lamp"></span><div class="m"><span class="d">Read page 1, 25 listings</span></div></div>
+        <div class="row" style="padding:4px 0"><span class="lamp a"></span><div class="m"><span class="d">Reading page 2</span></div></div>
+      </div>
+      <p class="small">Read in your session. Nothing sent. Slow on purpose, about a minute.</p>
+      <div class="btns"><button class="btn" type="button">Take over</button><button class="btn" type="button" style="border-color:var(--accent-text);color:var(--accent-text)">Stop</button></div>
     </div></div>
   </section>
 
