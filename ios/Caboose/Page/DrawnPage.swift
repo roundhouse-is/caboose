@@ -30,18 +30,32 @@ final class DrawnPage: NSObject {
 
     private let web: WKWebView
     private var trail: Trail
-    private var gone = false, moves = 0, leaving = false, blank = false
+    private var moves = 0, leaving = false, blank = false, reused = false, committed = false
+    /// Why the page gives no words, once that is known. The first reason counts.
+    private var why: String?
+    private var gone: Bool { why != nil }
 
-    /// Nil when the page shows no words in time, and `stalled` when WebKit stops answering. iOS stops the pages of an app that is not in
-    /// front, so none is tried there.
-    static func read(_ url: URL, most: Int) async throws -> Web.Page? {
-        guard UIApplication.shared.applicationState != .background else { return nil }
-        let trail = Trail(), p = try await reader(trail)
-        var done = false
-        defer { p.leave(done) }
-        let page = try await p.words(url, most)
-        done = true
-        return page
+    /// The page, or why there is none: no words in time, or a load that failed. Throws `stalled` when WebKit stops answering. iOS stops the
+    /// pages of an app that is not in front, so none is tried there.
+    static func read(_ url: URL, most: Int) async throws -> (page: Web.Page?, why: String) {
+        let state = UIApplication.shared.applicationState
+        guard state != .background else { return (nil, "the app is in the background") }
+        let trail = Trail()
+        var p = try await reader(trail, fresh: false), page = try await p.attempt(url, most)
+        // A view that is used again and never showed the page is no answer about the page. A new view is, as before views were kept.
+        if page == nil, p.reused, !p.committed {
+            trail.saw("\(p.why ?? "no words") in a kept view, again in a new one")
+            p.leave(false)
+            p = try await reader(trail, fresh: true)
+            page = try await p.attempt(url, most)
+        }
+        let why = page == nil ? "\(p.why ?? "no words"). Seen: \(trail.told)" : ""
+        p.leave(page != nil)
+        return (page, why)
+    }
+    /// The words, and a view that is ended when WebKit stalls or the read is stopped.
+    private func attempt(_ url: URL, _ most: Int) async throws -> Web.Page? {
+        do { return try await words(url, most) } catch { leave(false); throw error }
     }
 
     private init(_ rules: WKContentRuleList?, _ trail: Trail) {
@@ -60,11 +74,11 @@ final class DrawnPage: NSObject {
     }
 
     /// A free view whose store holds nothing any more, else a new one.
-    private static func reader(_ trail: Trail) async throws -> DrawnPage {
+    private static func reader(_ trail: Trail, fresh: Bool) async throws -> DrawnPage {
         watch()
-        while let p = free.popLast() {
+        while !fresh, let p = free.popLast() {
             p.trail = trail
-            if p.blank, !p.gone, (try? await p.wipe()) != nil { p.show(); trail.saw("wiped"); return p }
+            if p.blank, !p.gone, (try? await p.wipe()) != nil { p.show(); p.reused = true; trail.saw("wiped"); return p }
             p.close()
         }
         if rules == nil {
@@ -94,21 +108,25 @@ final class DrawnPage: NSObject {
         guard try await ask("window.name = ''; return window.name", in: .page) as? String == "" else { throw WentQuiet() }
     }
     /// WebKit draws nothing for a view without a window, and some pages wait for that. It lies behind everything that the app shows.
-    private func show() { UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.insertSubview(web, at: 0) }
+    private func show() {
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        window?.insertSubview(web, at: 0)
+        trail.saw("\(window == nil ? "no window" : "in window"), app \(["active", "inactive", "background"][UIApplication.shared.applicationState.rawValue])")
+    }
     /// After a read that ended well the view goes to the blank page and waits for the next. One that stalled or lost its page is ended.
     private func leave(_ done: Bool) {
         web.stopLoading()
         web.removeFromSuperview()
         guard done, !gone, Self.free.count < Self.kept else { return close() }
-        moves = 0; blank = false; leaving = true
+        moves = 0; blank = false; leaving = true; why = nil
         web.load(URLRequest(url: URL(string: "about:blank")!))
         Self.free.append(self)
     }
     private func close() { web.stopLoading(); web.navigationDelegate = nil; web.uiDelegate = nil; web.removeFromSuperview() }
 
     private func words(_ url: URL, _ most: Int) async throws -> Web.Page? {
-        leaving = false
-        web.load(URLRequest(url: url, timeoutInterval: 20))
+        leaving = false; committed = false
+        guard web.load(URLRequest(url: url, timeoutInterval: 20)) != nil else { why = "WebKit did not start the load"; return nil }
         trail.saw("load")
         let clock = ContinuousClock(), end = clock.now + Self.limit
         var last = -1, since = clock.now
@@ -118,8 +136,10 @@ final class DrawnPage: NSObject {
             if now.count != last { last = now.count; since = clock.now }
             if clock.now - since > (now.ready && now.count >= Self.enough ? Self.settled : Self.unsure) { break }
         }
-        guard !gone, last > 0, let at = web.url, Self.schemes.contains(at.scheme?.lowercased() ?? ""),
-              let html = try await ask("return document.documentElement.outerHTML.slice(0, most)", ["most": most + 1]) as? String else { return nil }
+        if gone { return nil }
+        guard last > 0 else { why = clock.now < end ? "no words for \(Self.unsure)" : "no words in \(Self.limit)"; return nil }
+        guard let at = web.url, Self.schemes.contains(at.scheme?.lowercased() ?? "") else { why = "it ended at \(web.url?.scheme ?? "no address")"; return nil }
+        guard let html = try await ask("return document.documentElement.outerHTML.slice(0, most)", ["most": most + 1]) as? String else { why = "its markup could not be read"; return nil }
         trail.saw("read")
         return await Web.read(html: html, at: at, cut: html.utf16.count > most)
     }
@@ -133,7 +153,11 @@ final class DrawnPage: NSObject {
     private func ask(_ script: String, _ arguments: [String: Any] = [:], in world: WKContentWorld = .defaultClient) async throws -> Any? {
         let web = web
         nonisolated(unsafe) let arguments = arguments
-        return try await Self.wait(trail) { Answer(try? await web.callAsyncJavaScript(script, arguments: arguments, contentWorld: world)) }.value
+        let a = try await Self.wait(trail) { () async -> Answer in
+            do { return Answer(try await web.callAsyncJavaScript(script, arguments: arguments, contentWorld: world)) } catch { return Answer(nil, error) }
+        }
+        if let e = a.error as NSError? { trail.saw("no answer, \(e.domain) \(e.code)") }
+        return a.value
     }
     /// One call into WebKit. A stall is told as `stalled`, and names the step of the page after which WebKit went quiet.
     private static func wait<T: Sendable>(_ trail: Trail, _ work: @escaping () async throws -> T) async throws -> T {
@@ -156,20 +180,27 @@ extension DrawnPage: WKNavigationDelegate, WKUIDelegate {
         trail.saw("response")
         guard r.isForMainFrame else { return r.canShowMIMEType ? .allow : .cancel }
         let fits = r.response.mimeType?.contains("html") == true && (200..<300).contains((r.response as? HTTPURLResponse)?.statusCode ?? 0)
-        if !fits { gone = true }
+        if !fits { why = "the answer was \((r.response as? HTTPURLResponse)?.statusCode ?? 0) \(r.response.mimeType ?? "")" }
         return fits ? .allow : .cancel
     }
     func webView(_ w: WKWebView, respondTo c: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
         c.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust ? (.performDefaultHandling, nil) : (.rejectProtectionSpace, nil)
     }
     func webView(_ w: WKWebView, didStartProvisionalNavigation: WKNavigation!) { trail.saw("started") }
-    func webView(_ w: WKWebView, didCommit: WKNavigation!) { trail.saw("committed") }
+    func webView(_ w: WKWebView, didCommit: WKNavigation!) { trail.saw("committed"); if !leaving { committed = true } }
     func webView(_ w: WKWebView, didFinish: WKNavigation!) {
         trail.saw("finished")
         if leaving, w.url?.absoluteString == "about:blank" { blank = true }
     }
-    func webView(_ w: WKWebView, didFailProvisionalNavigation: WKNavigation!, withError e: Error) { trail.saw("failed"); if web.url == nil { gone = true } }
-    func webViewWebContentProcessDidTerminate(_ w: WKWebView) { trail.saw("process ended"); gone = true }
+    /// A page that moves on cancels the load before it. That is no failure as long as the next one comes.
+    func webView(_ w: WKWebView, didFailProvisionalNavigation: WKNavigation!, withError e: Error) { failed(e) }
+    func webView(_ w: WKWebView, didFail: WKNavigation!, withError e: Error) { failed(e) }
+    private func failed(_ e: Error) {
+        let e = e as NSError
+        trail.saw("failed, \(e.domain) \(e.code)")
+        if !leaving, e.code != NSURLErrorCancelled, why == nil, web.url == nil || web.url?.absoluteString == "about:blank" { why = "the load failed, \(e.domain) \(e.code)" }
+    }
+    func webViewWebContentProcessDidTerminate(_ w: WKWebView) { trail.saw("process ended"); if why == nil { why = "its process ended" } }
     func webView(_ w: WKWebView, requestMediaCapturePermissionFor: WKSecurityOrigin, initiatedByFrame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) { decisionHandler(.deny) }
     func webView(_ w: WKWebView, requestDeviceOrientationAndMotionPermissionFor: WKSecurityOrigin, initiatedByFrame: WKFrameInfo, decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) { decisionHandler(.deny) }
 }
@@ -203,8 +234,8 @@ private nonisolated struct WentQuiet: Error {}
 
 /// What WebKit gives, which it does not mark as safe to pass on, and which nobody changes.
 private nonisolated struct Answer: @unchecked Sendable {
-    let value: Any?
-    init(_ value: Any?) { self.value = value }
+    let value: Any?, error: Error?
+    init(_ value: Any?, _ error: Error? = nil) { self.value = value; self.error = error }
 }
 private nonisolated struct Rules: @unchecked Sendable {
     let value: WKContentRuleList

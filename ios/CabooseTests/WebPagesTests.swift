@@ -90,6 +90,14 @@ import WebKit
         withExtendedLifetime(s) {}
         #expect(!UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.contains { $0.subviews.contains { $0 is WKWebView } })
     }
+    /// Views wait for the next page only while the app is in front and the phone has memory to spare. Neither warning stops a read.
+    @Test func aReadAfterAWarningIsRead() async throws {
+        let s = try site("<body><div id=root></div><script>setTimeout(() => root.textContent = 'Drawn late. '.repeat(30), 300)</script></body>")
+        for warning in [UIApplication.didReceiveMemoryWarningNotification, UIApplication.didEnterBackgroundNotification, nil] {
+            #expect(try await read(s).contains("Drawn late."), "\(warning?.rawValue ?? "none")")
+            if let warning { NotificationCenter.default.post(name: warning, object: nil) }
+        }
+    }
     /// A script that never lets go holds the process of the page, and WebKit answers nothing. The reading ends with a fault in time.
     @Test func aPageThatHoldsWebKitIsLeftInTime() async throws {
         let s = try site("<body><div id=root></div><script>for (;;) {}</script></body>"), start = ContinuousClock.now

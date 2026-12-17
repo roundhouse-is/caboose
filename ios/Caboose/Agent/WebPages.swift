@@ -33,7 +33,7 @@ enum WebPages {
     }
 
     @concurrent nonisolated static func show(_ p: Web.Page, _ search: String, _ parts: String, _ room: Int) async -> String {
-        if p.text.isEmpty, !p.cut { return Web.render(p) + "\n\nThis page has no text of its own." }
+        if p.text.isEmpty, !p.cut { return Web.render(p) + whyEmpty(p) + "\n\nThis page has no text of its own." }
         let whole = Web.render(p)
         if !p.cut, whole.utf16.count <= room { return whole }
         let t = LongText(p.text, more: p.cut, size: part)
@@ -50,6 +50,15 @@ enum WebPages {
         }
         let links = Web.links(p), extra = links.utf16.count <= room / 5 ? links : ""
         return head + fill(t, Array(t.parts.indices), left - extra.utf16.count, ahead: room / 5) + extra
+    }
+
+    /// Only a debug build tells the model why a page drawn by its scripts gave nothing, so that a test that fails names it.
+    nonisolated private static func whyEmpty(_ p: Web.Page) -> String {
+        #if DEBUG
+        p.why.isEmpty ? "" : "\n\nNot drawn: \(p.why)"
+        #else
+        ""
+        #endif
     }
 
     nonisolated private static let goOn = " The rest is left out. To go on, call \(name) with this url and search (words to find) or parts (like 5 or 3-9)."

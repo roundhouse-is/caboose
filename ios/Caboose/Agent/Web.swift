@@ -90,7 +90,8 @@ nonisolated enum Web {
 
     struct Link: Equatable, Sendable { let label: String, url: String }
     /// `cut` is set when the page went on after what was read.
-    struct Page: Equatable, Sendable { var url: String, title = "", text: String, links: [Link] = [], cut = false }
+    /// `why` says why a page drawn by its scripts gave no words, for a debug build.
+    struct Page: Equatable, Sendable { var url: String, title = "", text: String, links: [Link] = [], cut = false, why = "" }
 
     /// Takes any http or https address, also one in the home network: the phone is the user's own. `WebPages` is the tool around it. A page
     /// without a word in its markup is opened by `DrawnPage`.
@@ -111,7 +112,8 @@ nonisolated enum Web {
         guard type.contains("html") else { return Page(url: at, text: raw.trimmingCharacters(in: .whitespacesAndNewlines), cut: cut) }
         let page = await Web.read(html: raw, at: resp.url ?? url, cut: cut)
         guard page.text.isEmpty, !cut else { return page }
-        return try await DrawnPage.read(resp.url ?? url, most: most) ?? page
+        let drawn = try await DrawnPage.read(resp.url ?? url, most: most)
+        return drawn.page ?? Page(url: page.url, title: page.title, text: page.text, links: page.links, cut: page.cut, why: drawn.why)
     }
     @concurrent static func read(html: String, at: URL, cut: Bool) async -> Page {
         let t = text(html: html, at: at)

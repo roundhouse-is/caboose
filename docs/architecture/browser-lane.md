@@ -189,11 +189,12 @@ There is no browser for the agent on the iPhone. A page without a word in its ma
 | When | Only when the quiet read gave a page without a single word. A refusal (401, 403, 429, 503) stays a refusal |
 | When it is read | After 1.5 seconds without a change when the page is loaded and has 200 letters, else after 5. After 20 seconds it is read as it is |
 | No sign-ins | A store in memory, wiped before each page: no cookies, storage, caches, workers or window name of another page. A question for a password is refused |
-| One view again | After a page the view goes to a blank page, and the next page is read in it. A new store and view for each page started a process of WebKit and ended the one before, and on a busy GitHub Mac the next page then got no process, or one that never answered. Up to two views wait, none while the phone is short of memory or the app is not in front. A view that stalled or lost its page is ended |
+| One view again | After a page the view goes to a blank page, and the next page is read in it. A new store and view for each page started a process of WebKit and ended the one before, and on a busy GitHub Mac the next page then got no process, or one that never answered. Up to two views wait, none while the phone is short of memory or the app is not in front. A view that stalled or lost its page is ended. When a kept view never shows the page, it is read again in a new view: on a GitHub Mac kept views showed nothing while a Mac at home read them |
 | Where it goes | `http` and `https` only, with up to five more steps when the page moves on by itself. No new windows, downloads or other apps |
 | What it cannot do | Nothing is clicked or typed. Camera, microphone, motion and place are refused, and pictures, sound and fonts are not loaded |
 | Not in front | iOS stops the pages of an app that is not on the screen, so a run in the background gets "This page has no text of its own." |
 | WebKit stalls | Each call into WebKit gets 10 seconds. A page whose script never lets go, or a busy phone, holds the page's process, and then the tool says that the page did not answer in time. In a test the fault also names the last steps of WebKit and when they came |
+| No words | A debug build says why before "This page has no text of its own.": the app was in the background, the load failed, the process ended or no words came, with the steps of WebKit |
 
 `WebPagesTests` has a page that draws itself late, tries to leave, to open a window and to ask for the place, one that never lets go, and five pages from two sites in a row that each leave all they can behind.
 
