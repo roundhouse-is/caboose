@@ -30,6 +30,10 @@ class StartersTest {
         assertEquals(listOf("Continue with ChatGPT", "I have an AI plan already", "See an example", "Type an address"), FirstRunChoices.other.map { it.title })
         assertTrue(FirstRunChoices.main.all { it.line.length <= 44 })
     }
+    @Test fun settingsSaysNothingForWhatIsNotSetUp() {
+        for (quiet in listOf("Off", "Not picked", "Not installed", "Not backed up", "None", "Not chosen", "Not set", "No sites")) assertEquals("", SettingsQuiet.state(quiet))
+        assertEquals("Connected", SettingsQuiet.state("Connected")); assertEquals("2 sites", SettingsQuiet.state("2 sites")); assertEquals("Installed", SettingsQuiet.state("Installed"))
+    }
     @Test fun theAddressTextStaysBehindTheHelpLink() {
         assertFalse(FirstRunChoices.ADDRESS_INTRO.contains("base URL", ignoreCase = true))
         assertTrue(FirstRunChoices.ADDRESS_HELP.contains("base URL"))

@@ -148,9 +148,9 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
             val (modelsState, modelsFault) = ServerLogic.summary(s, links)
             Section("Models", modelsState, alert = modelsFault) { ModelsSettings(app, onServer) }
 
-            if (caps.tts) Section("Voice", voiceState(s, models)) { VoiceSettings(app) }
+            if (caps.tts) Section("Voice", SettingsQuiet.state(voiceState(s, models))) { VoiceSettings(app) }
 
-            Section("Your instructions", if (s.instructions.isBlank()) "None" else "Set") {
+            Section("Your instructions", SettingsQuiet.state(if (s.instructions.isBlank()) "None" else "Set")) {
                 ActionRow("Language", languageLine(s.language), "Change") { picking = true }
                 Text("Caboose writes to you in it, whatever language a mail or letter is in.", style = T.small, color = C.text2)
                 Rule()
@@ -160,20 +160,20 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
             }
 
             val skills by remember { SkillPrefs.get(ctx) }.on.collectAsStateWithLifecycle()
-            Section("Skills", if (caps.skills && skills) "On" else "Off") { SkillsSettings(caps) }
+            Section("Skills", SettingsQuiet.state(if (caps.skills && skills) "On" else "Off")) { SkillsSettings(caps) }
 
-            Section("Bank app", s.bank.name.ifEmpty { "Not picked" }) { BankSettings(app.prefs, s.bank) }
+            Section("Bank app", SettingsQuiet.state(s.bank.name.ifEmpty { "Not picked" })) { BankSettings(app.prefs, s.bank) }
 
             if (caps.drafting && canListen(ctx)) Section("Reply help", onReturn { messagesState(ctx) }, open = { openMessages(ctx) }) { MessagesEntry() }
             if (CallLane.available) Section("Calls", onReturn { CallLane.state(ctx) }, open = { CallLane.open(ctx) }) { CallLane.SettingsRow() }
             if (caps.research) {
                 val sites by remember { BrowserStore.get(ctx) }.sites.collectAsStateWithLifecycle()
-                Section("Browser", if (sites.isEmpty()) "No sites" else plural(sites.size, "site")) { BrowserSettings() }
+                Section("Browser", SettingsQuiet.state(if (sites.isEmpty()) "No sites" else plural(sites.size, "site"))) { BrowserSettings() }
                 if (ScreenLane.available) Section("Screen control", onReturn { ScreenLane.state(ctx) }, open = { ScreenLane.open(ctx) }) { ScreenLane.SettingsRow() }
             }
-            Section("Python", onReturn { if (PyRuntime(ctx.applicationContext).installed()) "Installed" else "Not installed" }) { PythonSettings() }
+            Section("Python", SettingsQuiet.state(onReturn { if (PyRuntime(ctx.applicationContext).installed()) "Installed" else "Not installed" })) { PythonSettings() }
 
-            Section("Suggestions", if (s.suggestionsOn) "On" else "Off") {
+            Section("Suggestions", SettingsQuiet.state(if (s.suggestionsOn) "On" else "Off")) {
                 SwitchRow(
                     "Suggestions",
                     s.suggestionsOn,
@@ -186,7 +186,7 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
             val drive by remember { DriveStore.get(ctx) }.view.collectAsStateWithLifecycle()
             val driveEnded = s.backupDrive && drive?.ended != ""
             val trouble = BackupPlan.trouble(s)
-            Section("Backup", if (driveEnded) "Sign in again" else if (BackupPlan.fails(s)) "Not working" else if (trouble != null) "Needs a passphrase" else if (s.lastBackup > 0) SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(s.lastBackup)) else "Not backed up", alert = driveEnded || trouble != null) {
+            Section("Backup", SettingsQuiet.state(if (driveEnded) "Sign in again" else if (BackupPlan.fails(s)) "Not working" else if (trouble != null) "Needs a passphrase" else if (s.lastBackup > 0) SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(s.lastBackup)) else "Not backed up"), alert = driveEnded || trouble != null) {
                 val sending by DriveBackup.status.collectAsStateWithLifecycle()
                 var pickDrive by remember(s.backupDrive) { mutableStateOf(s.backupDrive) }
                 val offerDrive = DriveAuth.offered(drive != null); val toDrive = pickDrive && offerDrive

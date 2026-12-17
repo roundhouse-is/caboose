@@ -53,3 +53,10 @@ nonisolated enum PermissionTiming {
     static let calendar = "Caboose needs this to see your events. It reads them only when you or a scheduled run ask, and sends them to your server for the answer. It changes nothing."
     static func ownLineFirst(allowed: Bool) -> Bool { !allowed }
 }
+
+
+/// Settings says nothing for what is not set up. The row stays; its state is quiet.
+nonisolated enum SettingsQuiet {
+    private static let unset: Set<String> = ["Off", "Not picked", "Not installed", "Not backed up", "None", "Not chosen", "Not set", "No sites", "Not used"]
+    static func state(_ raw: String) -> String { unset.contains(raw) ? "" : raw }
+}

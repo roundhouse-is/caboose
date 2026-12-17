@@ -41,7 +41,7 @@ struct SettingsView: View {
                         if app.caps.tools {
                             Section {
                                 Toggle(isOn: $app.settings.autoMode) { Text("Auto mode").voice(.body) }.tint(Ink.green)
-                                if app.skilled() { NavigationLink { SkillsView() } label: { valueRow("Skills", { let n = app.skills.ready.count; return n == 0 ? "None" : "\(n) on" }()) } }
+                                if app.skilled() { NavigationLink { SkillsView() } label: { valueRow("Skills", SettingsQuiet.state({ let n = app.skills.ready.count; return n == 0 ? "None" : "\(n) on" }())) } }
                                 NavigationLink { ToolsView() } label: { Text("What Caboose may do").voice(.body) }
                             } header: { head("Tools") } footer: { foot("Auto mode grants every approval until you turn it off.") }
                         }
@@ -157,7 +157,7 @@ struct SettingsView: View {
     }
     private func row(_ job: Job) -> some View {
         let m = app.model(job), s = app.settings.of(job), none = job == .second ? ModelPicker.notSet : job == .research ? "Same as chat" : "Not chosen"
-        return valueRow(job.label, m.isEmpty ? none : app.title(m, on: s), under: s.id == app.settings.of(.chat).id ? "" : app.settings.label(s), note: app.gone(job))
+        return valueRow(job.label, SettingsQuiet.state(m.isEmpty ? none : app.title(m, on: s)), under: s.id == app.settings.of(.chat).id ? "" : app.settings.label(s), note: app.gone(job))
     }
     private var spares: some View {
         ForEach(app.sparesAsked, id: \.server.id) { s in

@@ -287,19 +287,21 @@ fun TimetableScreen(
             }
             ReminderList(futureReminders, anyReminders = reminders.isNotEmpty())
             PrimaryButton("Describe a new run", Modifier.fillMaxWidth()) { sheet = true }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-                Lamp(if (exact) C.green else C.amber)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(if (exact) "Runs and reminders are on time. With battery saver on they can be a few minutes late."
-                    else "Runs and reminders can be a few minutes late. For the exact minute, Android wants you to allow Alarms and reminders.", style = T.small.copy(fontSize = 13.sp), color = C.text2)
-                    if (!exact && android.os.Build.VERSION.SDK_INT >= 31) TextAction("Allow exact times", C.amberText) {
-                        runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${ctx.packageName}"))) }
+            if (list.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                    Lamp(if (exact) C.green else C.amber)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(if (exact) "Runs and reminders are on time. With battery saver on they can be a few minutes late."
+                        else "Runs and reminders can be a few minutes late. For the exact minute, Android wants you to allow Alarms and reminders.", style = T.small.copy(fontSize = 13.sp), color = C.text2)
+                        if (!exact && android.os.Build.VERSION.SDK_INT >= 31) TextAction("Allow exact times", C.amberText) {
+                            runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${ctx.packageName}"))) }
+                        }
                     }
                 }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-                Lamp(C.text3)
-                Text("Runs wait for a connection. " + if (auto.autoMode) "Auto mode is on, so a run acts without asking." else "A phone action in a scheduled run asks first in a notification, unless you always allow it. Without an answer it is not done.", style = T.small.copy(fontSize = 13.sp), color = C.text2)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                    Lamp(C.text3)
+                    Text("Runs wait for a connection. " + if (auto.autoMode) "Auto mode is on, so a run acts without asking." else "A phone action in a scheduled run asks first in a notification, unless you always allow it. Without an answer it is not done.", style = T.small.copy(fontSize = 13.sp), color = C.text2)
+                }
             }
         }
     }

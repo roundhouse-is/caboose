@@ -52,6 +52,11 @@ import Testing
     @Test func theHomeComputerPageSaysAboutTheLocalNetworkFirst() {
         #expect(HomeWords.localNetwork == "iPhone will ask to let Caboose find devices on your Wi-Fi. Allow it.")
     }
+    @Test func settingsSaysNothingForWhatIsNotSetUp() {
+        for quiet in ["Off", "Not picked", "Not installed", "Not backed up", "None", "Not chosen", "Not set", "No sites"] { #expect(SettingsQuiet.state(quiet).isEmpty) }
+        #expect(SettingsQuiet.state("Connected") == "Connected")
+        #expect(SettingsQuiet.state("Installed") == "Installed")
+    }
     @Test func aSettingsValueFromBeforeTheLineHasItOff() throws {
         let old = Settings()
         #expect(!old.connectedLine)
