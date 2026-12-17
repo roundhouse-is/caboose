@@ -2,7 +2,7 @@
 type: Design
 title: Folders that keep themselves
 description: How Caboose keeps one page for a matter such as a repair claim or a trip, what belongs to it, how it stays true and up to date, reminders, chat, adding and changing it from a chat or the page, trip expenses, storage, what others do, and the order to build.
-status: draft
+status: stable
 tags: [design, dossier, folder, mail, memory, reminders, trips]
 ---
 
@@ -74,7 +74,7 @@ A sender is known once the person kept a mail of theirs in this folder: the doma
 
 A chat belongs when it was started from the folder or added to it. From chats only what the person said becomes an entry ("they called, it is ready on Friday"), never what the assistant said. A paper is added by hand or comes with its mail. Calendar entries belong when the folder made them.
 
-**Added by the person (draft for the owner, 17 December 2026).** The first rule also covers what the person adds from a chat, from the [Add button](#adding-and-changing-on-the-page-draft) or from a found receipt, the same way:
+**Added by the person.** The first rule also covers what the person adds from a chat, from the [Add button](#adding-and-changing-on-the-page) or from a found receipt, the same way:
 
 | Added | What the folder does |
 |---|---|
@@ -133,10 +133,10 @@ flowchart LR
 | Order | The date of the mail counts, not the order of reading |
 | The person | A correction wins for good. A later mail that differs asks: "You wrote 12 January. The maker now says 14." **Keep mine**, **Take theirs** |
 | The two sentences | Each date, amount and number in them must be in a current entry. If not, they are asked for once more. Then the app writes them itself: "Waiting for the workshop since 29 December." |
-| Every entry has one source (draft) | A mail, a paper, or the person: "You said this in a chat on 17 December at 16:05", with a tap that opens the chat at that message, or "You added this" for what was typed on the page. No entry without one |
-| Changed from a chat or the page (draft) | Like a correction: the person's value wins for good, the old one stays struck through, a later mail that differs asks **Keep mine** or **Take theirs**. The new value comes from the person's own message or form, never from the words of a tool call |
-| Taken out (draft) | The entry is **gone**, as **Not this** on a mail takes its entries. A taken out mail takes its entries with it. Both have **Undo** |
-| Read from a photo (draft) | An amount, a date or a number from a photo counts only when two readings agree: the server's reading and the phone's own reading of the printed words, as for bills (`scan/Amounts.kt`). Otherwise it says **Compare**, shows both and counts nowhere until the person picks or types the value |
+| Every entry has one source | A mail, a paper, or the person: "You said this in a chat on 17 December at 16:05", with a tap that opens the chat at that message, or "You added this" for what was typed on the page. No entry without one |
+| Changed from a chat or the page | Like a correction: the person's value wins for good, the old one stays struck through, a later mail that differs asks **Keep mine** or **Take theirs**. The new value comes from the person's own message or form, never from the words of a tool call |
+| Taken out | The entry is **gone**, as **Not this** on a mail takes its entries. A taken out mail takes its entries with it. Both have **Undo** |
+| Read from a photo | An amount, a date or a number from a photo counts only when two readings agree: the server's reading and the phone's own reading of the printed words, as for bills (`scan/Amounts.kt`). Otherwise it says **Compare**, shows both and counts nowhere until the person picks or types the value |
 
 **Mails are data from strangers.** The request that reads them has no tools and can only return entries. It follows no link. A forger can copy a name, an address and a case number, so:
 
@@ -165,7 +165,7 @@ iPhone reminders are planned ahead and cannot look first. They say "An answer wa
 | System prompt, memory list | Nothing. A folder never enters the front of the prompt |
 | Finding it | On the phone: the name, senders and numbers of open folders against the words of the message. By meaning where the server can |
 | Tail of the newest message | The folder card inside an untrusted wrapper: two sentences, next step, numbers, last change, freshness. 1,200 characters, 600 in a window up to 8k. Sent again in the same chat only after a change |
-| The rest | One tool, `folder`: list, read a part, search, note what the person says, and as a draft add a mail or a paper, change and remove an entry, see [below](#adding-and-changing-from-a-chat-draft). Its text is fixed, and it joins a chat like [other tools](../architecture/context-engine.md#which-tools-a-chat-carries) |
+| The rest | One tool, `folder`: list, read a part, search, note what the person says, add a mail or a paper, and change and remove an entry, see [below](#adding-and-changing-from-a-chat). Its text is fixed, and it joins a chat like [other tools](../architecture/context-engine.md#which-tools-a-chat-carries) |
 | Results | Capped like others. Codes and passwords are taken out, as for mail |
 | **Ask about this** on the page | A new chat with the card in its first message |
 | Live | The same card and tool |
@@ -173,9 +173,9 @@ iPhone reminders are planned ahead and cannot look first. They say "An answer wa
 
 What the person says is noted with a receipt and **Undo**. Folder facts are not copied into memory, so there are not two truths.
 
-### Adding and changing from a chat (draft)
+### Adding and changing from a chat
 
-Draft for the owner, 17 December 2026. In a chat about a trip, "Add the summit email to this trip please, along with the event address" added a calendar event under auto mode and nothing to the folder. The tool could read, note the person's sentence, start and undo, and nothing else, so the model took the only tool that adds. The owner: "Would be good it can edit/modify as well the location and times etc in the folder."
+In a chat about a trip, "Add the summit email to this trip please, along with the event address" added a calendar event under auto mode and nothing to the folder. The tool could read, note the person's sentence, start and undo, and nothing else, so the model took the only tool that adds. The owner: "Would be good it can edit/modify as well the location and times etc in the folder."
 
 **Today**: `folder` in `android/.../folders/FolderTool.kt` and `ios/Caboose/Folders/FolderTool.swift` has `read`, `note`, `start` and `undo`. `FolderWork` already has what the page uses: `correct` and `takeOut` for an entry, `decide` for a mail, `add` for a paper. The chat cannot reach them.
 
@@ -230,9 +230,9 @@ There is no type to choose. When two entries have a time and a place, the page g
 
 The same engine serves **a claim with an insurer** (damage number, papers asked for, deadline), **a move** (contracts, handover, deposit) and **a purchase with a guarantee** (receipt, serial number, last day), which sleeps until something breaks.
 
-**What the person adds, in the day view (draft).** An entry with a day, a time and a place stands on its day like a booking, from the mail or from the person (`folders/FolderTrip.kt`, `ui/TripPage.kt`, `UI/TripPart.swift`): the time, the name, until when, the place and its address, **Map** (as today for a stay, through `MapLinks.geo` and `MapLink.search`), and the source line. From a mail: "From events.example's mail of 2 December" with **Open the mail**. From the person: "You said this in a chat on 17 December" with **Open the chat**, or "You added this". A changed time shows "Was 20:00". An event without a known zone says "local time", as bookings do. A plan of the person counts for the two that make a day view, and **Add the trip to your calendar** takes it along.
+**What the person adds, in the day view.** An entry with a day, a time and a place stands on its day like a booking, from the mail or from the person (`folders/FolderTrip.kt`, `ui/TripPage.kt`, `UI/TripPart.swift`): the time, the name, until when, the place and its address, **Map** (as today for a stay, through `MapLinks.geo` and `MapLink.search`), and the source line. From a mail: "From events.example's mail of 2 December" with **Open the mail**. From the person: "You said this in a chat on 17 December" with **Open the chat**, or "You added this". A changed time shows "Was 20:00". An event without a known zone says "local time", as bookings do. A plan of the person counts for the two that make a day view, and **Add the trip to your calendar** takes it along.
 
-### Expenses on a trip (draft)
+### Expenses on a trip
 
 The owner, 17 December 2026: "also allow for expense receipts for trips to be added to a trip folder as we go. Or detect invoices like taxi or uber ones from email etc."
 
@@ -247,9 +247,9 @@ The owner, 17 December 2026: "also allow for expense receipts for trips to be ad
 | Sharing | **Share for an expense claim**: a PDF with the list and every receipt attached in order, numbered as in the list, made like **Share as PDF** (`FolderPdf.kt`), and a CSV with day, merchant, what for, amount, currency, paid with and source (`documents/Csv.kt`). It shows what goes in, and rows can be taken out |
 | Other folders | The same list shows on any folder with two paid amounts, such as a move. The mail search for receipts is only for trips |
 
-## Adding and changing on the page (draft)
+## Adding and changing on the page
 
-Draft for the owner, 17 December 2026. The owner: "Would be good if I can direct add in a folder than via chat or detection."
+The owner: "Would be good if I can direct add in a folder than via chat or detection."
 
 Today the page has **Add a paper** (`ui/FolderPapersUi.kt`) and a sheet to correct or take out an entry (`FixSheet` in `ui/FolderPage.kt`, `UI/FolderRows.swift`). They become one way in:
 
@@ -318,8 +318,8 @@ Built in small steps. Each one works from end to end, lands by itself, and the n
 | 5 | Papers: attachments, camera pages, bills and the life admin card. Share as PDF. [Filed in the person's drive](#filed-in-the-persons-drive), when one is connected |
 | 6 | Trips: day view, time zones, original files without a connection |
 | 7 | The offer under an answer, Live |
-| 8 (draft) | Adding and changing: `add`, `change`, `remove` in a chat, the tool texts that keep it out of the calendar, the receipts with **Add to calendar**, the Add sheet and the edit form on the page. Android first, iPhone with the same cases |
-| 9 (draft) | Expenses on a trip: receipts as papers with two readings, receipts found in the mail of the trip days, the list with totals, the PDF and CSV for a claim |
+| 8 | Adding and changing: `add`, `change`, `remove` in a chat, the tool texts that keep it out of the calendar, the receipts with **Add to calendar**, the Add sheet and the edit form on the page. Android and iPhone with the same cases |
+| 9 | Expenses on a trip: receipts as papers with two readings, receipts found in the mail of the trip days, the list with totals, the PDF and CSV for a claim |
 
 The checks under [Truth](#truth) belong to step 1, not to a later one: a page that is wrong once is not opened again.
 
@@ -345,7 +345,7 @@ The checks under [Truth](#truth) belong to step 1, not to a later one: a page th
 | Two turns in a chat, entry changed between | The front of the prompt equal byte for byte |
 | Model or mailbox away | The page as it was, with the time of the last check |
 
-**Shared test cases for adding and changing (draft)**, as a new part of `folders.json`, run against the tool on both phones with invented mails and with a small model on the test server:
+**Shared test cases for adding and changing**, as a new part of `folders.json`, run against the tool on both phones with invented mails and with a small model on the test server:
 
 | Case | Expect |
 |---|---|
@@ -379,7 +379,7 @@ The checks under [Truth](#truth) belong to step 1, not to a later one: a page th
 - "When you let Caboose keep a folder, it looks in your mailbox for mails that belong to it, until you close the folder. The text and papers of those mails go to your AI server, also without a new tap."
 - "The folder keeps copies of these mails and papers on your phone. Deleting the folder deletes them, not the mails in your mailbox."
 - Under Backup: "folders, with their copies of mails and papers when the backup is encrypted".
-- With trip expenses (draft): "While a trip runs, Caboose also looks in your mailbox for receipts from the trip days and shows them to you. Only those you add are copied and read by your AI server."
+- With trip expenses: "While a trip runs, Caboose also looks in your mailbox for receipts from the trip days and shows them to you. Only those you add are copied and read by your AI server."
 
 ## Decided
 
@@ -387,15 +387,13 @@ The owner asked on 14 December 2026 to build this design in quick, small steps. 
 
 The owner confirmed the three points on the same day and added that the papers may also be organised in Google Drive, or in iCloud, where one is connected.
 
-## Questions for the owner (draft)
+On 17 December 2026 the owner approved adding, changing and removing in folders and trip expenses with the recommended answers:
 
-| Question | Recommended answer |
-|---|---|
-| Do adding, changing and taking out in a folder ask first? | No. They stay in Caboose on the phone, as notes do today. Each shows what changed with **Undo**. The calendar keeps asking by its own rule |
-| May a value from the assistant's answer, such as an address found on the web, become an entry? | Not by itself. The Truth rule keeps entries to mails, papers and the person. The model offers to add the page as a paper, which gives the address a source, or the person says it |
-| Does a mail added by hand bring its thread? | Yes, its earlier mails of the thread, as taking out holds for the whole thread. Later replies follow by the rules |
-| Are receipts in the mail looked for on every trip? | Yes while the trip runs and a week after it, offered with one tap, never added by themselves. A trip with none found shows nothing |
-| Should expenses be converted to one currency? | No, one total for each currency. A rate would be a guess, and the claim form of the employer has its own |
+1. Adding, changing and removing in a folder do not ask first, even outside auto mode. They stay in Caboose on the phone, as notes do, and each shows a receipt with **Undo**. The calendar keeps asking by its own rule.
+2. A value from the assistant's answer, such as an address found on the web, does not become an entry by itself. The model offers to add the page as a paper, which gives the address a source, or the person states it.
+3. A mail added by hand brings its earlier mails of the thread, as taking out holds for the whole thread. Later replies follow by the rules.
+4. Receipts in the mail are looked for while a trip runs and for a week after it, offered with one tap (**Add both**, **Pick**, **Not these**) and never added by themselves. A trip with none found shows nothing.
+5. Expenses are not converted to one currency; one total is shown for each currency.
 
 ## Sources
 
