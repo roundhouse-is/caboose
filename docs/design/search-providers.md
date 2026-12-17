@@ -2,7 +2,7 @@
 type: Design
 title: Web search with several services
 description: One web search tool for the model with several search services behind it, the free ones on by default in a measured order with rests after a refusal, a person's own key first, what each service allows and keeps, the Web search page, the source line under an answer, a test plan with a stand-in server and the order to build.
-status: draft
+status: stable
 tags: [design, search, privacy, cost]
 ---
 
@@ -294,6 +294,20 @@ Agents run no real searches. The owner runs one check by hand, on the test phone
 5. **Write to Parallel, Tavily, Firecrawl and Exa before a store build?** Recommended: yes, a short note that a free app uses their keyless offer by default, naming the app and its page.
 6. **Offer Marginalia or Mwmbl as free fallbacks?** Recommended: no. Their licence is non-commercial share-alike, their indexes are small, and Mwmbl bans heavy automated use.
 7. **Will you run the real check: 20 questions, each free service, about an hour?** Recommended: yes, on the test phone, before the order is set. It is the only way the order is measured rather than guessed.
+
+## Decisions
+
+17 December 2026. The owner decided to build the page as recommended, with the designer's answers to the open questions.
+
+| Question | Decision |
+|---|---|
+| Take DuckDuckGo out? | Yes, in step 4, once the free chain has passed the owner's real check. Until then DuckDuckGo stays in the chain, asked as Caboose and never in disguise. |
+| Keep the free services that may train on search words on by default? | Yes, Parallel, Tavily and Exa stay on, each with one line on its row and **Do not use** beside it. |
+| Use the free services when the person's own service fails? | Yes, by default, with one switch to stop it. Never another paid service. |
+| One own service at a time, or several in an order? | One at a time, as today. |
+| Write to Parallel, Tavily, Firecrawl and Exa before a store build? | Yes, a short note naming the app and its page that a free app uses their keyless offer by default. |
+| Offer Marginalia or Mwmbl as free fallbacks? | No. |
+| Run the real check? | Yes, the owner runs it on the test phone: 20 questions, each free service alone, about an hour, before the order is set. |
 
 ## Sources
 
