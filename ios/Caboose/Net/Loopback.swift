@@ -10,6 +10,8 @@ nonisolated final class Loopback: Sendable {
     private struct State { var listener: NWListener?, port: NWEndpoint.Port? }
     private let state = Mutex(State())
     private let queue = DispatchQueue(label: "sign-in")
+    /// Seconds for the listener of iOS to open or to let go. It takes a moment, and on a busy GitHub Mac a listener did neither for minutes.
+    private static let bound = 10.0
 
     var callback: String { "http://\(host):\(state.withLock { $0.port?.rawValue ?? 0 })\(path)" }
 
@@ -33,6 +35,8 @@ nonisolated final class Loopback: Sendable {
                     guard case .cancelled = s, once.withLock({ let was = $0; $0 = true; return !was }) else { return }
                     gone.resume()
                 }
+                // Without that word the port may still be held, and then the new one fails and says so.
+                queue.asyncAfter(deadline: .now() + Self.bound) { if once.withLock({ let was = $0; $0 = true; return !was }) { gone.resume() } }
                 old.cancel()
             }
         }
@@ -52,6 +56,7 @@ nonisolated final class Loopback: Sendable {
                 guard let ok, once.withLock({ let was = $0; $0 = true; return !was }) else { return }
                 done.resume(returning: ok)
             }
+            DispatchQueue.global().asyncAfter(deadline: .now() + Self.bound) { if once.withLock({ let was = $0; $0 = true; return !was }) { done.resume(returning: false) } }
             l.start(queue: queue)
         }
         guard ready else { l.cancel(); return false }

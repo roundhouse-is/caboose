@@ -157,12 +157,24 @@ nonisolated struct CalendarRead {
         // Before the question, so that a bad call does not bring it up.
         let w = try read.window(from, to, searching: !words.isEmpty)
         guard await ask() else { throw ToolFault(missing, settings: true) }
-        let store = EKEventStore(), all = store.calendars(for: .event)
-        guard !all.isEmpty else { throw ToolFault("There is no calendar to read: this iPhone has none.") }
-        let use = all.filter { !off.contains($0.calendarIdentifier) }
-        guard !use.isEmpty else { throw ToolFault("Not read. Every calendar is switched off for Caboose. Choose some in Settings of Caboose, under Tools, Calendars.") }
-        let events = store.events(matching: store.predicateForEvents(withStart: w.from, end: w.to, calendars: use))
-        return read.text(events.filter { $0.status != .canceled }.map(read.occurrence), w, words: words)
+        return try await bounded {
+            let store = EKEventStore(), all = store.calendars(for: .event)
+            guard !all.isEmpty else { throw ToolFault("There is no calendar to read: this iPhone has none.") }
+            let use = all.filter { !off.contains($0.calendarIdentifier) }
+            guard !use.isEmpty else { throw ToolFault("Not read. Every calendar is switched off for Caboose. Choose some in Settings of Caboose, under Tools, Calendars.") }
+            let events = store.events(matching: store.predicateForEvents(withStart: w.from, end: w.to, calendars: use))
+            return read.text(events.filter { $0.status != .canceled }.map(read.occurrence), w, words: words)
+        }
+    }
+
+    static let stalled = ToolFault("The calendar of this iPhone did not answer in time. Try again.")
+    private static let queue = DispatchQueue(label: "is.roundhouse.caboose.calendar", qos: .userInitiated)
+    /// What `read` gives, else `stalled` after `within`. The calendar of iOS answers from a service of its own, which can stall, and a call
+    /// into it cannot be stopped. So it leaves from a queue of its own and is left behind.
+    static func bounded<T: Sendable>(within: Duration = .seconds(20), _ read: @escaping @Sendable () throws -> T) async throws -> T {
+        let got = await first(within: within) { await withCheckedContinuation { c in queue.async { c.resume(returning: Result(catching: read)) } } }
+        guard let got else { throw stalled }
+        return try got.get()
     }
 
     /// What is in the calendar between two moments, for a look before something is added. Nil when iOS does not let Caboose read it: the card

@@ -11,6 +11,12 @@ enum Patience {
     }
 }
 
+/// The answer, or nil when it takes longer. What is still under way is cancelled and left behind, also when it does not hear that.
+nonisolated func first<T: Sendable>(within time: Duration, _ work: @escaping @Sendable () async -> T) async -> T? {
+    let watch = Watch<T?>(quiet: time)
+    return (try? await watch.run(CancellationError()) { Task { watch.give(.success(await work())) } }) ?? nil
+}
+
 /// The first of an answer, a stall and a stop.
 nonisolated final class Watch<T: Sendable>: @unchecked Sendable {
     private let lock = NSLock(), quiet: Duration

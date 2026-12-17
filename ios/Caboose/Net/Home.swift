@@ -199,16 +199,6 @@ nonisolated enum HomeServer {
     }
 }
 
-/// The answer, or nil when it takes longer. What is still under way is cancelled.
-nonisolated func first<T: Sendable>(within time: Duration, _ work: @escaping @Sendable () async -> T) async -> T? {
-    await withTaskGroup(of: T?.self) { g in
-        g.addTask { await work() }
-        g.addTask { try? await Task.sleep(for: time); return nil }
-        defer { g.cancelAll() }
-        return await g.next() ?? nil
-    }
-}
-
 /// Ollama cuts the start off a chat that a text-only model has no room for, and answers as if it had read all of it. Asked in its own way it
 /// refuses, with the words of any other server. How long a text is in tokens is a guess here, so the guess only decides whether to ask. The
 /// same messages follow at once, and by then Ollama has read them.

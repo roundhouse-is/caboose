@@ -11,7 +11,8 @@ struct BackupPhone {
 
     var now: () -> Date = { .now }
     /// There is a network that costs nothing.
-    var wifi: () async -> Bool = { for await p in NWPathMonitor() { return p.status == .satisfied && !p.isExpensive }; return false }
+    /// iOS gives the first state at once. When it does not, the network counts as one that costs.
+    var wifi: () async -> Bool = { await first(within: .seconds(10)) { for await p in NWPathMonitor() { return p.status == .satisfied && !p.isExpensive }; return false } ?? false }
     var unlocked: () -> Bool = { UIApplication.shared.isProtectedDataAvailable }
     /// iOS may start Caboose by itself.
     var refresh: () -> Bool = { UIApplication.shared.backgroundRefreshStatus == .available }

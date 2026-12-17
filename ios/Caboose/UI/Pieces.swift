@@ -312,6 +312,9 @@ enum Keyboard {
         // iOS says at once that the keyboard will go. When it does not, nothing had it and no end will come.
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         guard leaving else { up = false; return }
+        // The word that it is gone may not come, as when its slide is held up, and the page must change all the same.
+        let late = Task { try? await Task.sleep(for: .seconds(2)); if !Task.isCancelled { done() } }
+        defer { late.cancel() }
         await withCheckedContinuation { gone.append($0) }
     }
     private static func done() { let waiting = gone; gone = []; waiting.forEach { $0.resume() } }
