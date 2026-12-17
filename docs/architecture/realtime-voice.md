@@ -75,9 +75,11 @@ sequenceDiagram
 |---|---|
 | Speaking over | On `input_audio_buffer.speech_started` while an answer plays or is made: what waits to be played is dropped, `conversation.item.truncate` goes with the ms heard, and `response.cancel` while the response is still made. Its late deltas are ignored |
 | What a cut answer keeps | As much of its transcript as the ms heard are of the ms received, back to the end of a whole word |
-| Echo, Android | `VOICE_COMMUNICATION` with `AcousticEchoCanceler` where `isAvailable()`. With it or a headset the microphone always sends. Without both it sends nothing while an answer plays |
-| Tap to speak over | Without echo cancelling and headset, a tap on the circle, or on **Speak over the answer** under it, stops the answer as above: truncate, and cancel while it is still made. Then the microphone opens. It is the same input, `Interrupt`, in `RtTalk` |
+| Echo, Android | `RtCallAudio` sets `MODE_IN_COMMUNICATION` and the call's device (a headset, else the loudspeaker) before the player and the microphone, and restores the mode at the end. The answer plays as `USAGE_VOICE_COMMUNICATION`, the microphone is `VOICE_COMMUNICATION` with `AcousticEchoCanceler` on its session |
 | Echo, iPhone | `AVAudioSession` in `.voiceChat` with voice processing on the input node of Live's one engine |
+| Echo guard | `EchoGuard`, both apps: over the loudspeaker each microphone part goes only where it is 10 dB above the measured echo, else as silence, and in turns where the echo cannot be told from the person's voice. A headset is full duplex. Thresholds and why: [realtime voice design](../design/realtime-voice.md#echo-on-the-loudspeaker) |
+| Echo rule | Speech that starts while the answer sounds (`Sounding`, from the guard) waits for its transcript. Words close to the answer's words near where its sound was are deleted with `conversation.item.delete`; what they started is cancelled, not played and not run |
+| Tap to speak over | Over the loudspeaker, a tap on the circle, or on **Speak over the answer** under it, stops the answer as above: truncate, and cancel while it is still made. It is the same input, `Interrupt`, in `RtTalk` |
 | Mute | Nothing is sent. The socket stays |
 | Captions | The answer from the output transcript, the person's words from the input transcript. The last words stay until the next turn has some |
 | Calls in the words | A model may write a call into its output transcript as well as, or instead of, making it: `<tool_call>`, `<function=...>` or DSML blocks. `TextCalls.lift` takes them out of the captions and the saved answer, also a block that is still being written. At `response.done` a written call that the turn did not also make, with the same name and arguments, is a call of the turn as one made through the tool interface is: `ask` runs, any other name gets the line that `ask` is the only tool, and the guards below count it. It goes back as a `function_call` item made by the app, then its output, so the model sees a call and its answer. Markup is never shown |
@@ -121,7 +123,8 @@ The voice model talks, the chat model acts. Every session has one tool, `ask`, w
 |---|---|---|
 | `realtime/RtTalk.kt`, `RtWire.kt` | `Voice/Realtime.swift` | The state machine and the events it sends |
 | `realtime/RtSession.kt` | `Voice/RealtimeSocket.swift` | The socket (`OkHttp` WebSocket, `URLSessionWebSocketTask`), the pings and the bound |
-| `realtime/RtAudio.kt` | `Voice/RealtimeAudio.swift` | Microphone and streamed player that says when all was played. On iPhone both on one engine, so voice processing hears the answer |
+| `realtime/RtAudio.kt` | `Voice/RealtimeAudio.swift` | Call mode, microphone and streamed player that says when all was played and how loud it plays now. On iPhone both on one engine, so voice processing hears the answer |
+| `realtime/EchoGuard.kt` | `Voice/EchoGuard.swift` | What of the microphone the server gets while an answer sounds |
 | `agent/RtSetup.kt` | `App/ChatRealtime.swift`, `App/Talker.swift` | Prompt, tools, room, tail, the gate and saving; route and refusals |
 | `ui/LiveRealtime.kt` | `Voice/RealtimeVoice.swift` | Captions, phases, the answers' sound and falling back |
 | `RealtimeStandIn` in `RtSessionTest.kt` | `StandIn/RealtimeStandIn.swift`, `RealtimeUITests` | A stand-in server on the GA events for tests |

@@ -22,14 +22,16 @@ interface RtSink {
     val playing: Boolean
     /** Called on another thread each time all that was given has been played. */
     var drained: () -> Unit
+    /** dBFS of what leaves the loudspeaker now, -100 when nothing does. What [EchoGuard] compares the microphone with. */
+    val outDb: Float
 }
 
 /** Sound of the person, in parts of [RtWire.PART_MS]. */
 interface RtSource {
     /** Runs until cancelled, giving each part. */
     suspend fun run(part: (ByteArray) -> Unit)
-    /** The phone takes the answer's sound out of what it hears, or the person wears a headset. Else nothing is sent while an answer plays. */
-    val duplex: Boolean
+    /** The person wears a headset: the answer's sound does not reach the microphone, and every part goes as it is heard. */
+    val headset: Boolean
 }
 
 /** What the session needs from Live: the tail, the gate and the chat. */
@@ -75,11 +77,13 @@ class RtSession(
     /** Turns saved in this session. */
     @Volatile var turns = 0; private set
 
+    private val guard = EchoGuard()
+
     /**
-     * Where the phone cannot hear the person over the answer, the microphone is closed while it plays, and a tap is how they speak over
-     * it. Then it stops, the server forgets what was not heard, and the microphone opens.
+     * Over the loudspeaker the phone may not hear the person over its own answer, see [EchoGuard], so a tap speaks over it: the answer
+     * stops, the server forgets what was not heard, and the microphone opens.
      */
-    val tapToSpeak: Boolean get() = !source.duplex
+    val tapToSpeak: Boolean get() = !source.headset
     fun interrupt() { inbox.trySend(Box.Tap) }
 
     /** Runs until the socket closes, the server refuses, or the coroutine is cancelled (End). */
@@ -107,7 +111,7 @@ class RtSession(
                         val e = runCatching { Json.parseToJsonElement(box.text) as? JsonObject }.getOrNull() ?: continue
                         val type = (e["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                         // The ms heard are only needed when the person speaks over the answer.
-                        if (type == "input_audio_buffer.speech_started") talk.step(RtIn.Played(sink.playedMs()))
+                        if (type == "input_audio_buffer.speech_started") { talk.step(RtIn.Played(sink.playedMs())); talk.step(RtIn.Sounding(guard.sounding)) }
                         if (type == "response.output_item.added") sink.mark()
                         talk.step(RtIn.Server(e))
                     }
@@ -116,7 +120,12 @@ class RtSession(
                     is RtOut.Send -> socket?.send(o.event.toString())
                     RtOut.Ready -> {
                         opened = true; bound.cancel()
-                        mic = launch(Dispatchers.IO) { source.run { part -> if (!host.muted() && (source.duplex || !sink.playing)) socket?.send(RtWire.append(part)) } }
+                        mic = launch(Dispatchers.IO) {
+                            source.run { part ->
+                                val go = guard.hear(part, EchoGuard.db(part), sink.outDb, source.headset)
+                                if (!host.muted()) go.forEach { socket?.send(RtWire.append(it)) }
+                            }
+                        }
                     }
                     // An answer may wait for it, so a tail that fails is an empty one.
                     RtOut.NeedTail -> launch { val t = try { host.tail() } catch (e: CancellationException) { throw e } catch (e: Exception) { "" }; inbox.send(Box.In(RtIn.Tail(t))) }

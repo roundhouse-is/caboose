@@ -12,7 +12,7 @@ The owner asked why Live cannot use ChatGPT's live voice "or similar endpoints w
 
 **Live is a loop over three plain HTTP jobs that every OpenAI-compatible server shares: hear (`/v1/audio/transcriptions`), think (`/v1/chat/completions`) and speak (`/v1/audio/speech`). A realtime model is another protocol, one open WebSocket that hears and speaks itself, and no code in either app speaks it yet. ChatGPT's own voice is not reachable at all: the ChatGPT plan route allows the Responses API only, and says that audio input is not supported.**
 
-Built for both apps on 16 December 2026 on OpenAI's GA events, see [realtime voice](../architecture/realtime-voice.md). Where the build differs: there is no separate probe, the first session is the probe and a refusal is kept while the app runs; of the mix of section 7 every session gets the `ask` tool alone, see below; without echo cancelling a tap on the circle speaks over an answer, not on the caption. Facts were read on 15 December 2026 from the providers' own pages, linked at the end. No account was made and no server was called but OpenRouter's public model list. See also [speech](../architecture/speech.md), [model servers](providers.md), [hosted and home servers](hosted-providers.md) and [Live vision](live-vision-widget-adaptive.md).
+Built for both apps on 16 December 2026 on OpenAI's GA events, see [realtime voice](../architecture/realtime-voice.md). Where the build differs: there is no separate probe, the first session is the probe and a refusal is kept while the app runs; of the mix of section 7 every session gets the `ask` tool alone, see below; over the loudspeaker a measured echo guard and an echo rule on the input transcript keep the model from hearing itself, and a tap on the circle speaks over an answer, see section 6. Facts were read on 15 December 2026 from the providers' own pages, linked at the end. No account was made and no server was called but OpenRouter's public model list. See also [speech](../architecture/speech.md), [model servers](providers.md), [hosted and home servers](hosted-providers.md) and [Live vision](live-vision-widget-adaptive.md).
 
 ## 1. What each server offers
 
@@ -100,9 +100,9 @@ stateDiagram-v2
 | Part | Android | iPhone |
 |---|---|---|
 | Socket | `OkHttpClient.newWebSocket`, the client every request already uses, with a ping each 20 s | `URLSessionWebSocketTask`, `sendPing` each 20 s |
-| Microphone | `AudioRecord` with `VOICE_COMMUNICATION` and `AcousticEchoCanceler` where `isAvailable()` | The one `AVAudioEngine` of Live with voice processing on the input node |
+| Microphone | `AudioRecord` with `VOICE_COMMUNICATION` and `AcousticEchoCanceler`, in `MODE_IN_COMMUNICATION`, see section 6 | The one `AVAudioEngine` of Live with voice processing on the input node |
 | Sound in | PCM16 mono at the rate the session states: 24 kHz for OpenAI, the model's own for llama.cpp. Cut into 40 ms parts, base64 | The same |
-| Sound out | PCM16 into the player of Live, so speed, Stop and captions stay one code | The same, through `AVAudioPlayerNode` |
+| Sound out | PCM16 on one `AudioTrack` with `USAGE_VOICE_COMMUNICATION`, to the loudspeaker without a headset | The same, through `AVAudioPlayerNode` |
 | Screen off | The Live foreground service holds the socket as it holds the loop | `audio` in `UIBackgroundModes`, as today |
 | Mute | Nothing is sent. The socket stays | Nothing is sent. What the microphone hears is dropped at once, as today |
 | Session length | OpenAI and Roundhouse end a session after 60 minutes [O4] [H1]. A new session gets the transcript so far as text items, and Live goes on |
@@ -131,12 +131,28 @@ stateDiagram-v2
 | Topic | Rule |
 |---|---|
 | Speaking over an answer | On `input_audio_buffer.speech_started`: playback stops and what waits to be played is dropped. The server gets `conversation.item.truncate` with the milliseconds heard, and `response.cancel` while it is still made [O4]. Roundhouse then cuts the text of the answer at that point too [H1] |
-| Echo | A headset: full duplex. The loudspeaker with the phone's echo cancelling: full duplex. Without it (`AcousticEchoCanceler.isAvailable()` false): the microphone is closed while an answer plays, as in the loop, and a tap on the caption speaks over it |
-| Captions | The answer from the output transcript (`response.output_audio_transcript.delta`). The person's words from the input transcript where the server gives one. OpenRouter refuses transcription settings for several models [R1], so there the caption of the person shows "Listening" only |
+| Echo | Three layers, below. A headset: full duplex. The loudspeaker: the microphone goes through only where it is clearly louder than the measured echo, else talking in turns, and a tap on the circle speaks over the answer. Words that are still the answer heard back are dropped |
+| Captions | The answer from the output transcript (`response.output_audio_transcript.delta`), never the words of a reply to an echo. The person's words from the input transcript where the server gives one. OpenRouter refuses transcription settings for several models [R1], so there the caption of the person shows "Listening" only |
 | Saved text | Each turn becomes a user message and an answer, with its tool calls and results, as a turn of the loop. A cut answer keeps the words that were heard. The person's words come from the server's transcript, else from the ear of the phone after the turn when it is loaded, else the line `[Spoken]` |
 | Saved sound | The sound of the answers of one session becomes one m4a in the chat, an audio card as in [Read this to me](read-to-me.md). The sound of the person is never kept, as today |
 | Later chats | The saved turns replay as text, so a chat that went through realtime reads like one that went through the loop |
 | Look | A frame goes in as an image item where the list states image input for that model. Where it does not, turning on the camera moves that Live to the loop |
+
+### Echo on the loudspeaker
+
+On the owner's first real run (17 December 2026, Android, loudspeaker, Roundhouse's `lfm3-audio-2b`) the app heard its own answer: the input transcripts read "Stand.", "Stat,", "Stay at?" and "San is a" while the answer said "Staan is a European search API". Each echo cut the answer and started a turn, and Live looped into searches. The phone had `AcousticEchoCanceler.isAvailable()`, so the microphone sent all the time, but the answer played as `USAGE_ASSISTANT` outside the call path, where most phones take the canceller's reference. `isAvailable()` says nothing about whether it works.
+
+| Layer | Android | iPhone |
+|---|---|---|
+| 1. The call path | `MODE_IN_COMMUNICATION` is set before the player and the microphone, the answer plays as `USAGE_VOICE_COMMUNICATION`, and `setCommunicationDevice` (API 31+, `setSpeakerphoneOn` before) picks a headset that can carry a call, else the loudspeaker. The canceller sits on the microphone's own session, opened after the mode. On End the device is cleared and the mode the phone had comes back. Needs `MODIFY_AUDIO_SETTINGS` | `.playAndRecord` in `.voiceChat` with voice processing on the one engine, as before |
+| 2. The measured guard | `EchoGuard`, the same rule as on iPhone | `EchoGuard`. It costs nothing where voice processing works: the echo it measures is then low, and the person gets through at once |
+| 3. The echo rule | `RtWire.echo` in `RtTalk` | `Realtime.isEcho` in `RealtimeTalk` |
+
+**The guard.** For each 40 ms part of the microphone it compares the microphone's level with the loudest part played in the 400 ms before, which covers output latency, the microphone's buffer and the room. While the answer sounds, it measures the 90th percentile of microphone minus played level over the last 3 s: the echo. A part is the person when it is above -55 dBFS and 10 dB, about twice as loud to the ear, above that echo. Three such parts in a row (120 ms) open the microphone, and the parts that waited go first, so the server hears the first syllable. Until then each part waits 120 ms and goes as silence, so the server's turn detection hears quiet, not the answer. Nothing opens during the first 400 ms of echo, which are measured. With a headset every part goes as heard. When the echo of an ordinary part of the answer plus the 10 dB reaches the person's own voice, measured between answers as parts 15 dB above the room's floor, the two cannot be told apart: nothing opens while the answer sounds, and the microphone opens 400 ms after it drained. The tap speaks over it then.
+
+**The echo rule.** Words whose speech started while the answer sounded, or up to 2 s after it drained, are held until their transcript comes. They show nowhere and nothing is asked for them, and a reply the server made by itself is not played yet. They are an echo when, near the character the answer's sound had reached (30 characters before it, 15 after), a run of its whole words is at least 0.6 close to them by edit distance over letters and digits. The owner's echoes were 0.6 to 0.75 close; a short word matches some word of any answer by chance, which is why only the words near the sound count, and fewer than 4 letters never do. An echo leaves the conversation with `conversation.item.delete`, a reply it started is cancelled and dropped, a call made on it gets an output that runs nothing, and no turn is saved. Words that are not an echo are answered as usual. A transcript that failed counts as the person's. A person who repeats the answer's last words while it still sounds can be taken for its echo; that is the price of the rule, and the guard keeps it rare.
+
+The cases of all three are in `realtime.json`: `guard`, `echo` and the echo talks.
 
 ## 7. Falling back and mixing
 

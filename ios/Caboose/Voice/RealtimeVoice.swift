@@ -40,8 +40,9 @@ import Foundation
 
     init(chat: ChatModel, model: ServerModel) { self.chat = chat; self.model = model }
 
-    /// Where the iPhone cannot hear the person over the answer, the microphone is closed while it plays, and a tap is how they speak over it.
-    var tapToSpeak: Bool { !audio.duplex }
+    /// Over the loudspeaker the iPhone may not hear the person over its own answer, see `EchoGuard`, so a tap speaks over it.
+    var tapToSpeak: Bool { !audio.headset }
+    private var guardian = EchoGuard()
     /// The tap: the answer stops, the server forgets what was not heard, and the microphone opens.
     func interrupt() {
         guard talk != nil else { return }
@@ -107,7 +108,7 @@ import Foundation
         do {
             for try await e in events {
                 let type = e["type"]?.text
-                if type == "input_audio_buffer.speech_started" { _ = talk?.take(.played(ms: audio.playedMs)) }
+                if type == "input_audio_buffer.speech_started" { _ = talk?.take(.played(ms: audio.playedMs)); _ = talk?.take(.sounding(guardian.sounding)) }
                 if type == "response.output_item.added", e["item"]?["type"]?.text == "message" { audio.begin() }
                 guard let out = talk?.take(.server(e)) else { break }
                 if let why = out.lazy.compactMap({ if case .failed(let w) = $0 { w } else { nil } }).first { return .refused(RealtimeFault(status: nil, code: why)) }
@@ -162,10 +163,12 @@ import Foundation
         tell()
     }
 
-    /// The microphone's parts go out in order, and none while muted. Without the iPhone's echo cancelling none go while an answer plays.
+    /// The microphone's parts go out in order, as `EchoGuard` lets them, and none while muted.
     private func heard(_ pcm: Data) {
-        guard talk?.ready == true, !muted(), audio.duplex || !audio.playing else { return }
-        outbox?.yield(Realtime.append(pcm))
+        guard talk?.ready == true else { return }
+        let go = guardian.hear(pcm, mic: EchoGuard.db(pcm), out: audio.outDb, headset: audio.headset)
+        guard !muted() else { return }
+        for p in go { outbox?.yield(Realtime.append(p)) }
     }
 
     private func tell() {

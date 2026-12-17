@@ -2,7 +2,7 @@ package app.caboose.realtime
 
 import android.content.Context
 import android.media.*
-import android.media.audiofx.AcousticEchoCanceler
+import android.os.Build
 import app.caboose.audio.MicException
 import app.caboose.audio.MicIn
 import kotlinx.coroutines.currentCoroutineContext
@@ -19,13 +19,65 @@ internal fun pcmLevel(b: ByteArray): Float {
 }
 
 /**
- * The microphone for a realtime session: the voice call source, which phones tune for talking, with the echo canceller where the phone
- * has one. The person's sound is never kept.
+ * The phone's audio set up as for a call while a realtime session runs, so that its echo canceller works: most phones take the
+ * canceller's reference only from the call path, which is `MODE_IN_COMMUNICATION` with sound of `USAGE_VOICE_COMMUNICATION`. Without a
+ * headset the call goes to the loudspeaker, not the earpiece. Opened before the player and the microphone, closed after both: the mode
+ * comes first, since the device chosen for a call belongs to the app that set the mode last, and the selection lives until it is cleared.
+ * Then the mode the phone had comes back.
  */
-class RtMic(private val ctx: Context, private val rate: Int = RtWire.RATE) : RtSource {
+class RtCallAudio(ctx: Context) : AutoCloseable {
+    private val am = ctx.getSystemService(AudioManager::class.java)
+    private val mode = am.mode
+    @Suppress("DEPRECATION") private val speaker = am.isSpeakerphoneOn
+    private val devices = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = route()
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = route()
+    }
+
+    init {
+        am.mode = AudioManager.MODE_IN_COMMUNICATION
+        route()
+        am.registerAudioDeviceCallback(devices, android.os.Handler(android.os.Looper.getMainLooper()))
+    }
+
+    /** A headset carries the call, so the answer's sound does not reach the microphone. */
+    val headset: Boolean get() =
+        if (Build.VERSION.SDK_INT >= 31) am.communicationDevice?.type in HEADSETS
+        else am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in WIRED }
+
+    /** A headset that can carry a call where there is one, else the loudspeaker. */
+    private fun route() {
+        if (Build.VERSION.SDK_INT >= 31) {
+            val all = am.availableCommunicationDevices
+            val pick = HEADSETS.firstNotNullOfOrNull { t -> all.firstOrNull { it.type == t } } ?: all.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+            if (pick != null && am.communicationDevice?.id != pick.id) am.setCommunicationDevice(pick)
+        } else {
+            @Suppress("DEPRECATION")
+            am.isSpeakerphoneOn = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).none { it.type in WIRED }
+        }
+    }
+
+    override fun close() {
+        am.unregisterAudioDeviceCallback(devices)
+        @Suppress("DEPRECATION")
+        if (Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice() else am.isSpeakerphoneOn = speaker
+        am.mode = mode
+    }
+
+    private companion object {
+        /** In the order they are chosen for the call. */
+        val HEADSETS = listOf(AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES)
+        val WIRED = setOf(AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_USB_HEADSET)
+    }
+}
+
+/**
+ * The microphone for a realtime session: the voice call source, which phones tune for talking, with the echo canceller where the phone
+ * has one, opened after [RtCallAudio] so that the canceller hears the call path. The person's sound is never kept.
+ */
+class RtMic(private val call: RtCallAudio, private val rate: Int = RtWire.RATE) : RtSource {
     val level = MutableStateFlow(0f)
-    private val headset get() = (ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager).getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in HEADSETS }
-    override val duplex get() = AcousticEchoCanceler.isAvailable() || headset
+    override val headset get() = call.headset
 
     override suspend fun run(part: (ByteArray) -> Unit) {
         val bytes = rate * 2 * RtWire.PART_MS / 1000
@@ -42,21 +94,17 @@ class RtMic(private val ctx: Context, private val rate: Int = RtWire.RATE) : RtS
             }
         }
     }
-
-    private companion object {
-        val HEADSETS = setOf(AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_BLE_HEADSET)
-    }
 }
 
 /**
- * Plays the answers as they come, on one track for the session. [kept] gets each part as it is played, for the sound that the chat keeps.
+ * Plays the answers as they come, on one track for the session, as the sound of a call, see [RtCallAudio]. [kept] gets each part as it is played, for the sound that the chat keeps.
  * The track says when it has played all it was given, so nothing waits for a fixed time.
  */
 class RtPlayer(private val rate: Int = RtWire.RATE, private val kept: (ByteArray) -> Unit = {}) : RtSink {
     val level = MutableStateFlow(0f)
     private val queue = LinkedBlockingQueue<ByteArray>()
     private val track: AudioTrack = AudioTrack.Builder()
-        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
         .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
         .setBufferSizeInBytes(maxOf(AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT), rate / 5 * 2))
         .setTransferMode(AudioTrack.MODE_STREAM).build()
@@ -67,6 +115,14 @@ class RtPlayer(private val rate: Int = RtWire.RATE, private val kept: (ByteArray
     @Volatile private var open = true
     override var drained: () -> Unit = {}
     override val playing get() = queue.isNotEmpty() || head() < written
+    /** The level of each part of [RtWire.PART_MS] given to the track, by the frame it starts at: what plays at the head now. */
+    private val levels = java.util.concurrent.ConcurrentLinkedDeque<Pair<Long, Float>>()
+    override val outDb: Float get() {
+        val h = head()
+        if (h >= written) return -100f
+        while (levels.size > 1 && (levels.elementAtOrNull(1)?.first ?: Long.MAX_VALUE) <= h) levels.pollFirst()
+        return levels.peekFirst()?.takeIf { it.first <= h }?.second ?: -100f
+    }
 
     private fun head() = track.playbackHeadPosition.toLong() and 0xffffffffL
 
@@ -75,6 +131,8 @@ class RtPlayer(private val rate: Int = RtWire.RATE, private val kept: (ByteArray
             val pcm = try { queue.take() } catch (_: InterruptedException) { break }
             if (pcm.isEmpty()) continue
             val gen = generation
+            val part = rate * 2 * RtWire.PART_MS / 1000
+            for (at in pcm.indices step part) levels.addLast(written + at / 2 to EchoGuard.db(pcm.copyOfRange(at, minOf(pcm.size, at + part))))
             track.write(pcm, 0, pcm.size)
             if (gen != generation) continue
             written += pcm.size / 2
@@ -101,7 +159,7 @@ class RtPlayer(private val rate: Int = RtWire.RATE, private val kept: (ByteArray
     override fun stop() {
         generation++; queue.clear()
         runCatching { track.pause(); track.flush(); track.play() }
-        written = 0; markAt = 0; level.value = 0f
+        written = 0; markAt = 0; level.value = 0f; levels.clear()
     }
 
     fun close() { open = false; queue.clear(); writer.interrupt(); runCatching { track.pause(); track.flush(); track.stop() }; track.release() }

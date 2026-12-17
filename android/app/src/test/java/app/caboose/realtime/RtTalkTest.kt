@@ -23,6 +23,7 @@ class RtTalkTest {
         "played_ms" in e -> RtIn.Played(e["played_ms"]!!.jsonPrimitive.long)
         "played_all" in e -> RtIn.PlayedAll
         "interrupt" in e -> RtIn.Interrupt
+        "sounding" in e -> RtIn.Sounding(e["sounding"]!!.jsonPrimitive.boolean)
         "results" in e -> RtIn.Results(e["results"]!!.jsonArray.map { it.jsonObject.let { r -> r.s("call_id") to r.s("output") } })
         else -> RtIn.Tail(e.s("tail"))
     }
@@ -36,7 +37,7 @@ class RtTalkTest {
     private fun like(want: JsonElement, got: JsonObject) = if ("key" in want.jsonObject) got else JsonObject(got - "key")
 
     @Test fun everyTalkSendsAndSavesWhatItsCaseSays() {
-        assertEquals(31, each("talks").size)
+        assertEquals(37, each("talks").size)
         for (case in each("talks")) {
             val name = case.s("name")
             val talk = RtTalk(config(case["config"]!!.jsonObject))
@@ -105,6 +106,39 @@ class RtTalkTest {
     }
 
     @Test fun theAskToolIsTheSameInBothApps() = assertEquals(cases["ask"], RtWire.askTool)
+
+    @Test fun whatTheModelSaysToItsOwnEchoIsNeverShown() {
+        val case = each("talks").first { it.s("name").startsWith("an echo the server answered by itself") }
+        val talk = RtTalk(config(case["config"]!!.jsonObject))
+        for (e in case["events"]!!.jsonArray) { talk.step(input(e.jsonObject)); assertTrue(!talk.said.contains("look that up")) }
+    }
+
+    @Test fun wordsCloseToTheAnswerNearWhereItsSoundWasAreItsEcho() {
+        assertEquals(13, each("echo").size)
+        for (case in each("echo")) assertEquals(case.s("name"), case["echo"]!!.jsonPrimitive.boolean, RtWire.echo(case.s("heard"), case.s("said"), case["at"]!!.jsonPrimitive.int))
+    }
+
+    @Test fun theGuardSendsWhatItsCaseSays() {
+        assertEquals(7, each("guard").size)
+        for (case in each("guard")) {
+            val g = EchoGuard(); val sent = StringBuilder()
+            for (f in case["frames"]!!.jsonArray.map { it.jsonObject }) repeat(f["n"]?.jsonPrimitive?.int ?: 1) {
+                val pcm = byteArrayOf(1, 0)
+                g.hear(pcm, f["mic"]!!.jsonPrimitive.float, f["out"]!!.jsonPrimitive.float, f["headset"]?.jsonPrimitive?.boolean ?: false)
+                    .forEach { sent.append(if (it === pcm || it[0] == 1.toByte()) 'r' else 's') }
+                sent.append('|')
+            }
+            assertEquals(case.s("name"), case.s("sent"), sent.toString())
+            assertEquals(case.s("name"), case["turns"]!!.jsonPrimitive.boolean, g.turns)
+        }
+    }
+
+    @Test fun theLevelOfAPartIsItsLoudnessInDbfs() {
+        assertEquals(-100f, EchoGuard.db(ByteArray(1_920)), 0f)
+        // A square wave at half of full scale.
+        val half = ByteArray(1_920) { i -> if (i % 2 == 0) 0 else if (i / 2 % 2 == 0) 0x40 else 0xC0.toByte() }
+        assertEquals(-6.02f, EchoGuard.db(half), 0.01f)
+    }
 
     @Test fun aCutAnswerKeepsTheWholeWordsThatWereHeard() {
         for (case in each("cut")) assertEquals(case.s("text"), case.s("kept"), RtWire.kept(case.s("text"), case["played_ms"]!!.jsonPrimitive.long, case["received_ms"]!!.jsonPrimitive.long))

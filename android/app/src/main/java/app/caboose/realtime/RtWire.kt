@@ -90,6 +90,59 @@ object RtWire {
 
     fun cancel(): JsonObject = buildJsonObject { put("type", "response.cancel") }
 
+    /** Takes an input item out of the conversation: the model never hears its own echo as the person's words. */
+    fun delete(itemId: String): JsonObject = buildJsonObject { put("type", "conversation.item.delete"); put("item_id", itemId) }
+
+    /** The output of a call made on an echo of the answer. */
+    const val ECHO = "Not run: those words were your own answer, heard back by the microphone. Say nothing."
+
+    /**
+     * Whether [heard], words written down while an answer sounded, are that answer heard back: they are as close as [ECHO_SIMILAR] to a
+     * run of whole words of [said] near [at], the character the sound had reached. Speech recognition hears a phone's own speaker badly,
+     * so the owner's first run wrote "Staan is a" as "Stand.", "Stat," and "San is a": the match is by edit distance, not by equal words.
+     * Short words match some word of any answer by chance, so only the words around where the sound was count, and fewer than
+     * [ECHO_LETTERS] letters never do: "no" and "yes" stay the person's.
+     */
+    fun echo(heard: String, said: String, at: Int): Boolean {
+        val p = letters(heard)
+        if (p.length < ECHO_LETTERS || said.isBlank()) return false
+        val from = (at - ECHO_BACK - p.length).coerceAtLeast(0); val to = (at + ECHO_AHEAD).coerceIn(from, said.length)
+        // Whole words: the window grows to the word boundaries on both sides.
+        var a = from; while (a > 0 && said[a - 1].isLetterOrDigit()) a--
+        var b = to; while (b < said.length && said[b].isLetterOrDigit()) b++
+        val words = said.substring(a, b).split(Regex("[^\\p{L}\\p{N}]+")).map(::letters).filter(String::isNotEmpty)
+        for (i in words.indices) {
+            var run = ""
+            for (j in i until words.size) {
+                run += words[j]
+                if (1.0 - distance(p, run).toDouble() / maxOf(p.length, run.length) >= ECHO_SIMILAR) return true
+                if (run.length > 2 * p.length) break
+            }
+        }
+        return false
+    }
+
+    /** At least this close, 1 being the same letters: the owner's echoes were 0.6 to 0.75 close, chance matches near the sound rarer. */
+    const val ECHO_SIMILAR = 0.6
+    /** Fewer letters than this are never taken for an echo. */
+    const val ECHO_LETTERS = 4
+    /** How far before and after the sound's place the words count, in characters: about two seconds and one of speech. */
+    const val ECHO_BACK = 30
+    const val ECHO_AHEAD = 15
+
+    private fun letters(s: String) = buildString { for (ch in s) if (ch.isLetterOrDigit()) append(ch.lowercaseChar()) }
+
+    /** Levenshtein distance. */
+    private fun distance(a: String, b: String): Int {
+        var prev = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val cur = IntArray(b.length + 1); cur[0] = i
+            for (j in 1..b.length) cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+            prev = cur
+        }
+        return prev[b.length]
+    }
+
     fun append(pcm: ByteArray): String = buildJsonObject {
         put("type", "input_audio_buffer.append"); put("audio", java.util.Base64.getEncoder().encodeToString(pcm))
     }.toString()

@@ -44,6 +44,8 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
     @Volatile private var wrote: String? = null
     /** The rows of the person's words of the saved turns, by the turn's key, for words that are written down only after it. */
     private val userRows = HashMap<String, Long>()
+    /** The session that runs now: whether a tap speaks over its answer changes when a headset comes or goes. */
+    @Volatile private var current: RtSession? = null
 
     suspend fun run(): RtSwitch {
         var again = false
@@ -72,7 +74,8 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
     /** Null when Look was turned on and the model reads no pictures. */
     private suspend fun session(p: RtPlan, chat: String, sound: File): RtEnd? = coroutineScope {
         val out = sound.outputStream().buffered()
-        val mic = RtMic(ctx)
+        val call = RtCallAudio(ctx)
+        val mic = RtMic(call)
         val player = RtPlayer(kept = { synchronized(out) { out.write(it) } })
         val levels = launch { kotlinx.coroutines.flow.combine(mic.level, player.level) { a, b -> maxOf(a, b) }.collect { level.value = it } }
         val host = object : RtHost {
@@ -80,12 +83,12 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
             override suspend fun run(calls: List<RtCall>): List<Pair<String, String>> = calls.map { c -> c.callId to call(p, c) }
             override suspend fun saved(turn: RtTurn) = save(turn, p)
             override suspend fun reheard(key: String, user: String) = rewrite(key, user)
-            override fun changed(talk: RtTalk, playing: Boolean) = show(talk, playing)
+            override fun changed(talk: RtTalk, playing: Boolean) { show(talk, playing); vm.speakOver.value = current?.takeIf { it.tapToSpeak }?.let { it::interrupt } }
             override fun muted() = vm.muted.value
         }
         val session = RtSession(route.server.url, route.server.key, route.model.id, p.config, mic, player, host)
+        current = session
         // Look needs a model that reads pictures. Where the list does not say so, the loop takes over.
-        if (session.tapToSpeak) vm.speakOver.value = session::interrupt
         val looks = if (route.model.vision == true) null else async { vm.look.state.map { it.camera }.first { it } }
         try {
             val ran = async { session.run() }
@@ -94,8 +97,8 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
                 looks.onAwait { ran.cancel(); null }
             }
         } finally {
-            vm.speakOver.value = null
-            levels.cancel(); looks?.cancel(); player.close(); level.value = 0f
+            current = null; vm.speakOver.value = null
+            levels.cancel(); looks?.cancel(); player.close(); call.close(); level.value = 0f
             withContext(NonCancellable + Dispatchers.IO) { runCatching { synchronized(out) { out.close() } } }
         }
     }

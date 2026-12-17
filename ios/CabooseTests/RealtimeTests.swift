@@ -29,6 +29,7 @@ struct RealtimeTests {
         if let r = e["results"]?.items { return .results(r.map { ($0["call_id"]?.text ?? "", $0["output"]?.text ?? "") }) }
         if let t = e["tail"]?.text { return .tail(t) }
         if e["interrupt"] != nil { return .interrupt }
+        if let on = e["sounding"]?.flag { return .sounding(on) }
         return nil
     }
     static func word(_ e: RealtimeTalk.Effect) -> String? {
@@ -46,7 +47,7 @@ struct RealtimeTests {
     }
 
     @Test func everyTalkSendsAndSavesAsWritten() throws {
-        #expect(each("talks").count == 31)
+        #expect(each("talks").count == 37)
         for c in each("talks") {
             let name = c["name"]?.text ?? ""
             var talk = RealtimeTalk(Self.config(try #require(c["config"])))
@@ -69,6 +70,37 @@ struct RealtimeTests {
             let keyed = (c["turns"]?.items ?? []).map { $0["key"] != nil }
             #expect(turns.enumerated().map { i, t in var t = t; if i < keyed.count, !keyed[i] { t.key = "" }; return t } == want, "\(name)")
         }
+    }
+    @Test func whatTheModelSaysToItsOwnEchoIsNeverShown() throws {
+        let c = try #require(each("talks").first { $0["name"]?.text?.hasPrefix("an echo the server answered by itself") == true })
+        var talk = RealtimeTalk(Self.config(try #require(c["config"])))
+        for e in c["events"]?.items ?? [] { _ = talk.take(try #require(Self.input(e))); #expect(!talk.said.contains("look that up")) }
+    }
+    @Test func wordsCloseToTheAnswerNearWhereItsSoundWasAreItsEcho() {
+        #expect(each("echo").count == 13)
+        for c in each("echo") {
+            #expect(Realtime.isEcho(c["heard"]?.text ?? "", said: c["said"]?.text ?? "", at: c["at"]?.count ?? 0) == (c["echo"]?.flag ?? false), "\(c["name"]?.text ?? "")")
+        }
+    }
+    @Test func theGuardSendsWhatItsCaseSays() {
+        #expect(each("guard").count == 7)
+        for c in each("guard") {
+            var g = EchoGuard(), sent = ""
+            for f in c["frames"]?.items ?? [] {
+                for _ in 0..<(f["n"]?.count ?? 1) {
+                    let pcm = Data([1, 0])
+                    for p in g.hear(pcm, mic: f["mic"]?.double ?? 0, out: f["out"]?.double ?? 0, headset: f["headset"]?.flag ?? false) { sent += p.first == 1 ? "r" : "s" }
+                    sent += "|"
+                }
+            }
+            #expect(sent == c["sent"]?.text, "\(c["name"]?.text ?? "")")
+            #expect(g.turns == (c["turns"]?.flag ?? false), "\(c["name"]?.text ?? "")")
+        }
+    }
+    @Test func theLevelOfAPartIsItsLoudnessInDbfs() {
+        #expect(EchoGuard.db(Data(count: 1_920)) == -100)
+        let half = Data((0..<1_920).map { i in i % 2 == 0 ? 0 : (i / 2 % 2 == 0 ? 0x40 : 0xC0) })
+        #expect(abs(EchoGuard.db(half) + 6.02) < 0.01)
     }
     @Test func onlyStatedFactsMakeACandidate() {
         #expect(each("lists").count == 6)

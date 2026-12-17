@@ -35,11 +35,11 @@ private nonisolated final class MicParts: @unchecked Sendable {
 }
 
 /// The sound of a realtime session: the microphone in and the answer out on one engine, so that the voice processing of iOS hears what
-/// the iPhone plays and takes it out of the microphone. Where that cannot be switched on, nothing is sent while an answer plays.
+/// the iPhone plays and takes it out of the microphone. `EchoGuard` measures what it leaves, with the level of what plays now.
 @Observable final class RealtimeAudio {
     private(set) var level = 0.0
-    /// The iPhone takes its own voice out of what it hears, so the person can speak over an answer.
-    private(set) var duplex = false
+    /// The iPhone's voice processing is on. Where it is not, `EchoGuard` still keeps the answer's sound from the server.
+    private(set) var processed = false
     @ObservationIgnored private let engine = AVAudioEngine()
     @ObservationIgnored private let player = AVAudioPlayerNode()
     @ObservationIgnored private let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(Realtime.rate), channels: 1, interleaved: false)!
@@ -56,6 +56,22 @@ private nonisolated final class MicParts: @unchecked Sendable {
     @ObservationIgnored private var feeding: Task<Void, Never>?
 
     var playing: Bool { pending > 0 }
+    /// The level of each part of 40 ms given to the player, by the sample it starts at.
+    @ObservationIgnored private var levels: [(at: Int64, db: Double)] = []
+
+    /// A headset carries the sound, so the answer does not reach the microphone.
+    var headset: Bool {
+        AVAudioSession.sharedInstance().currentRoute.outputs.contains { [.headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .usbAudio, .carAudio].contains($0.portType) }
+    }
+
+    /// dBFS of what leaves the loudspeaker now, -100 when nothing does. What `EchoGuard` compares the microphone with.
+    var outDb: Double {
+        guard pending > 0, let t = player.lastRenderTime, let p = player.playerTime(forNodeTime: t) else { return -100 }
+        let now = p.sampleTime
+        while levels.count > 1, levels[1].at <= now { levels.removeFirst() }
+        guard let first = levels.first, first.at <= now, now < scheduled else { return -100 }
+        return first.db
+    }
 
     func open() throws {
         do {
@@ -69,7 +85,7 @@ private nonisolated final class MicParts: @unchecked Sendable {
         if Debug.speaksForMicrophone { try start(); feeding = Task { [weak self] in await self?.feed() }; return }
         #endif
         let input = engine.inputNode
-        duplex = (try? input.setVoiceProcessingEnabled(true)) != nil
+        processed = (try? input.setVoiceProcessingEnabled(true)) != nil
         let from = input.outputFormat(forBus: 0)
         guard from.sampleRate > 0, let parts = MicParts(from, give: { [gate] in gate.give($0) }) else { throw ToolFault("The microphone is not available.") }
         input.installTap(onBus: 0, bufferSize: 2048, format: from) { [weak self] b, _ in
@@ -105,7 +121,7 @@ private nonisolated final class MicParts: @unchecked Sendable {
         stop()
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
-        if duplex { try? engine.inputNode.setVoiceProcessingEnabled(false) }
+        if processed { try? engine.inputNode.setVoiceProcessingEnabled(false) }
         level = 0
     }
 
@@ -118,6 +134,8 @@ private nonisolated final class MicParts: @unchecked Sendable {
         guard n > 0, let b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(n)), let out = b.floatChannelData?[0] else { return }
         b.frameLength = AVAudioFrameCount(n)
         pcm.withUnsafeBytes { raw in for i in 0..<n { out[i] = Float(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: i * 2, as: Int16.self))) / 32_768 } }
+        let part = Realtime.part
+        for at in stride(from: 0, to: pcm.count, by: part) { levels.append((scheduled + Int64(at / 2), EchoGuard.db(pcm.subdata(in: at..<min(pcm.count, at + part))))) }
         scheduled += Int64(n); pending += 1
         level = min(1, Wave.loudness(pcm) * 10)
         let g = generation
@@ -140,7 +158,7 @@ private nonisolated final class MicParts: @unchecked Sendable {
 
     /// Drops what waits to be played, at once.
     func stop() {
-        generation += 1; pending = 0; scheduled = 0; itemStart = 0
+        generation += 1; pending = 0; scheduled = 0; itemStart = 0; levels = []
         player.stop()
         if engine.isRunning { player.play() }
         level = 0

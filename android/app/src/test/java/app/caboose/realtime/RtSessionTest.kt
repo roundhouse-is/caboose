@@ -23,6 +23,8 @@ import java.util.concurrent.TimeUnit
 class RealtimeStandIn(private val script: RealtimeStandIn.(type: String, e: JsonObject, ws: WebSocket) -> Unit) : WebSocketListener() {
     val got = CopyOnWriteArrayList<JsonObject>()
     @Volatile var parts = 0
+    /** Parts that were not silence. */
+    @Volatile var sounds = 0
     @Volatile var auth = ""
     val server = MockWebServer().apply { start() }
     val url get() = server.url("/").toString().trimEnd('/')
@@ -32,7 +34,7 @@ class RealtimeStandIn(private val script: RealtimeStandIn.(type: String, e: Json
     override fun onOpen(webSocket: WebSocket, response: Response) { webSocket.send(ev("session.created") { putJsonObject("session") { put("id", "s1") } }) }
     override fun onMessage(webSocket: WebSocket, text: String) {
         val e = Json.parseToJsonElement(text).jsonObject; val type = e["type"]!!.jsonPrimitive.content
-        if (type == "input_audio_buffer.append") parts++ else got += e
+        if (type == "input_audio_buffer.append") { parts++; if (Base64.getDecoder().decode(e["audio"]!!.jsonPrimitive.content).any { it != 0.toByte() }) sounds++ } else got += e
         script(type, e, webSocket)
     }
     fun types() = got.map { it["type"]!!.jsonPrimitive.content }
@@ -61,7 +63,7 @@ class RtSessionTest {
     @After fun close() { stands.forEach { it.server.shutdown() } }
     private fun stand(script: RealtimeStandIn.(String, JsonObject, WebSocket) -> Unit) = RealtimeStandIn(script).also { stands += it; it.upgrade() }
 
-    private class Source(val parts: Int = 3, override val duplex: Boolean = true) : RtSource {
+    private class Source(val parts: Int = 3, override val headset: Boolean = false) : RtSource {
         override suspend fun run(part: (ByteArray) -> Unit) { repeat(parts) { part(ByteArray(1_920)) }; awaitCancellation() }
     }
     private class Sink(val heard: Long = 0) : RtSink {
@@ -73,6 +75,7 @@ class RtSessionTest {
         override fun playedMs() = heard
         override val playing get() = heard > 0 && played.isNotEmpty() && stopped == 0
         override var drained: () -> Unit = {}
+        override val outDb = -100f
     }
     private class Host(val results: (RtCall) -> String = { "" }, val tail: () -> String = { "Now: 10:00." }) : RtHost {
         val saved = LinkedBlockingQueue<RtTurn>(); val asked = CopyOnWriteArrayList<RtCall>(); val reheard = LinkedBlockingQueue<Pair<String, String>>()
@@ -219,7 +222,7 @@ class RtSessionTest {
             }
         }
         val host = Host(); val sink = Sink(heard = 40)
-        val session = session(s, host, sink, source = Source(duplex = false))
+        val session = session(s, host, sink, source = Source())
         assertTrue(session.tapToSpeak)
         val job = async(Dispatchers.IO) { session.run() }
         withTimeout(10_000) { sink.first.await() }
@@ -231,6 +234,50 @@ class RtSessionTest {
         assertTrue("response.cancel" in s.types())
         assertEquals(1, stops)
         assertTrue(turn!!.cut)
+    }
+
+    /** A loudspeaker that plays all the time, and a microphone that hears it back as loud as [db]. */
+    private class Echo(val db: Double = -26.0, val parts: Int = 30) : RtSource {
+        override val headset = false
+        override suspend fun run(part: (ByteArray) -> Unit) {
+            val amp = (32768 * Math.pow(10.0, db / 20)).toInt()
+            repeat(parts) { part(ByteArray(1_920) { i -> if (i % 2 == 0) (amp and 0xff).toByte() else (amp shr 8).toByte() }) }
+            awaitCancellation()
+        }
+    }
+
+    @Test fun theAnswersEchoGoesAsSilenceAndItsWordsAreDropped() = runBlocking {
+        val s = stand { type, _, ws ->
+            when (type) {
+                "session.update" -> ws.send(RealtimeStandIn.ev("session.updated"))
+                "input_audio_buffer.append" -> if (parts == 20) {
+                    RealtimeStandIn.answer(ws, "What is Staan?", "Staan is a European search API.")
+                    // The server took the answer's sound for speech: what a phone without a working echo canceller would let through.
+                    ws.send(RealtimeStandIn.ev("input_audio_buffer.speech_started") { put("item_id", "u2") })
+                    ws.send(RealtimeStandIn.ev("input_audio_buffer.committed") { put("item_id", "u2") })
+                    ws.send(RealtimeStandIn.ev("conversation.item.input_audio_transcription.completed") { put("item_id", "u2"); put("transcript", "Stand.") })
+                }
+                "response.cancel" -> ws.send(RealtimeStandIn.ev("response.done") { putJsonObject("response") { put("id", "r1"); put("status", "cancelled") } })
+            }
+        }
+        val host = Host(); val sink = object : RtSink by Sink(heard = 40) { override val outDb = -20f }
+        val job = async(Dispatchers.IO) { session(s, host, sink, source = Echo()).run() }
+        withTimeout(10_000) { while ("conversation.item.delete" !in s.types()) yield() }
+        val turn = withContext(Dispatchers.IO) { host.saved.poll(10, TimeUnit.SECONDS) }
+        job.cancel()
+        assertEquals(0, s.sounds)
+        assertEquals("u2", s.got.first { it["type"]!!.jsonPrimitive.content == "conversation.item.delete" }["item_id"]!!.jsonPrimitive.content)
+        assertEquals("What is Staan?", turn!!.user)
+        assertTrue(host.saved.isEmpty())
+        assertTrue("response.create" !in s.types())
+    }
+
+    @Test fun aHeadsetSendsWhatTheMicrophoneHears() = runBlocking {
+        val s = stand { type, _, ws -> if (type == "session.update") ws.send(RealtimeStandIn.ev("session.updated")) }
+        val sink = object : RtSink by Sink() { override val outDb = -20f }
+        val job = async(Dispatchers.IO) { session(s, Host(), sink, source = object : RtSource by Echo() { override val headset = true }).run() }
+        withTimeout(10_000) { while (s.sounds < 30) yield() }
+        job.cancel()
     }
 
     @Test fun anErrorWhenItOpensIsARefusal() = runBlocking {
