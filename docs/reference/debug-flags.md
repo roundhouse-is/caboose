@@ -73,6 +73,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 | `CABOOSE_SEED_CONNECTIONS` | With `demo`, `fresh`, `settings` or `offer`, seeds invented Connections fixtures offline for layout and screenshot checks |
 | `CABOOSE_SEED_SCREEN` | Used with seeded fixtures (`timetable`, `chats`, `newchat`, `settings`, `settings_suggestions`, `chat`) to land directly on that screen and suppress startup prompts and background refresh |
 | `CABOOSE_RESEARCH_SEED` | Open a pre-seeded research chat or report (`plan`, `running`, or `report`) for layout and screenshot checks |
+| `CABOOSE_MAIL_ADD_SEED` | Open **Add an account** pre-seeded with `address:<email>` or `microsoft:<email>` for layout and screenshot checks |
 | `CABOOSE_TEST_HOST` | Start as the app that holds the unit tests: no setting is read, no work is started and notices stay in memory. The test action of the `Caboose` scheme sets it |
 
 Debug builds log the same realtime line per answer to the unified log, subsystem `is.roundhouse.caboose`, category `realtime`, numbers only. Console on a Mac shows it for an iPhone on its cable.

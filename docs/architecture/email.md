@@ -17,7 +17,7 @@ User-facing design and the comparison of routes: [Email design](../design/email.
 | Kind | `imap_password` (app password) and `imap_oauth` (Google or Microsoft, XOAUTH2). Any number of accounts, see [several accounts](#several-accounts) |
 | Server | Host, port, security. IMAP 993 over TLS, SMTP 465 over TLS or 587 with STARTTLS required. Plain text is refused, and a certificate error is a fault with no bypass |
 | User name | The address, or what was typed by hand. iCloud wants [the part before the @ for IMAP and the full address for SMTP](https://support.apple.com/en-us/102525) and says that the full one may work for IMAP too. So both apps try the full address first. When iCloud refuses it, they try the short name once and keep what worked, for IMAP only |
-| Provider table | Built in for Gmail, iCloud, Fastmail and Yahoo. Outlook.com and Microsoft 365 addresses are offered OAuth, a Gmail address an app password (Outlook: `outlook.office365.com` 993, `smtp.office365.com` 587 STARTTLS). Anything else is entered by hand |
+| Provider table | Built in for Gmail, iCloud, Fastmail, Yahoo and Kagi Mail (`mail.kagimail.com`, IMAP 993 TLS, SMTP 465 implicit TLS). Outlook.com and Microsoft 365 addresses are offered OAuth (`outlook.office365.com` 993, `smtp.office365.com` 587 STARTTLS). Proton, Tuta and HEY show an honest line on the address step with no action. Unknown domains are looked up via `MX`, `SRV` (`_imaps`, `_submissions`, `_submission`) and Thunderbird autoconfig XML over `https` only (never sending the address, and refusing plain sockets). Anything else falls back to `imap.`/`smtp.` or manual entry |
 | Secret | The app password, or for OAuth the access token, the refresh token, its expiry and the granted scope, in the preferences file `mail_auth`, sealed by the `Vault` key. A record that cannot be opened reads as signed out (`NeedsSignIn`) |
 | Backup | `mail_auth` and `mail_state` are excluded in `backup_rules.xml` and `data_extraction_rules.xml`, and the app's own backup never reads them. Removing an account deletes its records in both files, its code handles and its code card. The recipient taint set goes with the last account |
 | XOAUTH2 | IMAP `AUTHENTICATE XOAUTH2` with `user=<address>^Aauth=Bearer <token>^A^A`, and SMTP `AUTH XOAUTH2` with the same string. A refusal arrives as a continuation holding a base64 error, answered with an empty line, and ends as `Fault.SignInAgain` |
@@ -205,7 +205,7 @@ A match or a reminder carries the Message-ID and the account. `OpenMail` looks f
 
 ## Test vectors
 
-Every row is a unit test in `app/src/test/java/app/caboose/mail/` (`CodesTest`, `MailTextTest`, `OpsTest`, `StateTest`, `RemindersTest`, `ProtocolTest`, `OAuthTest`, `IdleTest`, `CodeCardTest`, `AccountsTest`). A vector that needs a server is run against a scripted wire.
+Every row is a unit test in `app/src/test/java/app/caboose/mail/` (`CodesTest`, `MailTextTest`, `OpsTest`, `StateTest`, `RemindersTest`, `ProtocolTest`, `OAuthTest`, `IdleTest`, `CodeCardTest`, `AccountsTest`, `ProvidersLookupTest`). Provider detection and lookup rules are pinned in shared contract file `mail-providers.json` and run on both apps. A vector that needs a server is run against a scripted wire.
 
 | Case | Input | Expect |
 |---|---|---|
@@ -280,11 +280,12 @@ The code is in `ios/Caboose/Mail/`. Tool names, results, the untrusted wrapper a
 | Part | Rule |
 |---|---|
 | Connection | The Network framework, TLS 1.2 or later, with the certificate and name check of the system and no bypass. A protocol framer below TLS speaks `STARTTLS` on port 587, so nothing else is said in the clear and what came before TLS is dropped |
-| Servers | The provider table, then the mail records (`MX`) of the domain for a known provider, then its service records (`_imaps`, `_submissions`, `_submission`), then `imap.` and `smtp.` before the domain. The question goes to the name server that the iPhone uses anyway |
-| Tools | `email_search`, `email_read`, `email_draft`, `email_send`, at the end of the tool list. A mailbox that is offline keeps its tools. A refused password takes them away |
+| OAuth | Microsoft sign-in (`MailOAuth.swift`, `MailSignIn`) with `ASWebAuthenticationSession`, PKCE S256, `MS_CLIENT`, redirect `is.roundhouse.caboose://oauth`, scopes `IMAP.AccessAsUser.All`, `offline_access`, and `SMTP.Send` when sending is on. Uses IMAP `AUTHENTICATE XOAUTH2` and SMTP `AUTH XOAUTH2`, with coalesced token renewal 120 s before expiry and `MailAdminApproval` for enterprise consent errors |
+| Servers | The provider table (Gmail, iCloud, Fastmail, Yahoo, Kagi Mail), Proton/Tuta/HEY unsupported match, then the mail records (`MX`) of the domain, then its service records (`_imaps`, `_submissions`, `_submission`), then the domain's autoconfig XML over `https` only (encrypted servers only), then `imap.` and `smtp.` before the domain. DNS asks the name server the iPhone uses anyway, and autoconfig asks only for the domain |
+| Tools | `email_search`, `email_read`, `email_draft`, `email_send`, at the end of the tool list. A mailbox that is offline keeps its tools. A refused password or ended sign-in (`signInAgain`) takes them away |
 | Before the question | The tool settles who the mail is from, so the From on the card is the one that is used. A mail to an address found only in mail text asks in auto mode too |
 | State | Each connection of a tool or of the mailbox page sets the lamp. Nothing runs in the background |
-| Storage | The password in the Keychain, this device only. `mail.json` beside the database, which is in no backup, holds the rest and the next mailbox number |
+| Storage | App passwords and Microsoft OAuth tokens (`MailOAuthToken` inside `Secret`) are in the Keychain (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, this device only). `mail.json` beside the database, which is in no backup, holds metadata, state and the next mailbox number |
 
 ### Attachments on iPhone
 

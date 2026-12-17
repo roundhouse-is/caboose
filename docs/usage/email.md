@@ -20,8 +20,8 @@ Once connected, Caboose can read and search the mailbox when you ask, and the te
 
 | Step | What you do |
 |---|---|
-| 1 | Type your address, or tap "Choose a Google account" and pick one of this phone. Caboose sees only the one you pick. The provider is matched from the domain: Gmail, iCloud, Fastmail or Yahoo. "Other mail server" takes a host, a port, a user and a password by hand. |
-| 2 | Gmail: check that 2-Step Verification is on, because Google gives app passwords only then. Tap "Open Google app passwords", make one called Caboose and copy it. Come back and tap "Paste and connect". Caboose reads the clipboard only on that tap. Outlook.com and Microsoft 365: "Sign in with Microsoft". A Google account of a company or school: "Google (work or school)". Other providers: paste an app password. |
+| 1 | Type your address, or tap "Choose a Google account" and pick one of this phone. Caboose sees only the one you pick. Caboose matches Gmail, iCloud, Fastmail, Yahoo, Kagi Mail, Outlook.com and Microsoft 365 directly, and looks up custom domains via `MX`, `SRV` and the domain's own autoconfig file over `https`. Proton, Tuta and HEY show one honest line that a phone app cannot reach their mail, with nothing to tap. "Other mail server" takes a host, a port, a user and a password by hand. |
+| 2 | Gmail: check that 2-Step Verification is on, because Google gives app passwords only then. Tap "Open Google app passwords", make one called Caboose and copy it. Come back and tap "Paste and connect". Caboose reads the clipboard only on that tap. Outlook.com and Microsoft 365: "Sign in with Microsoft". A Google account of a company or school: "Google (work or school)". iCloud, Fastmail, Yahoo and Kagi Mail: open the provider's app-password page from Caboose, copy the password and paste it. |
 | 3 | Caboose logs in and counts the inbox. A failure shows one line of reason and one action. |
 | 4 | Three switches: Read and search (on), Watch for new mail (on), Send (off). |
 
@@ -167,21 +167,21 @@ The app password, or the Google or Microsoft access and refresh tokens, are seal
 
 ## On iPhone
 
-Settings, **Connections**, **Add mail**. The iPhone app has the same tools for searching, reading, drafting and sending, with the same approvals and the same choice of mailbox.
+Settings, **Connections**, **Add mail** (opens **Add an account**). The iPhone app has the same tools for searching, reading, drafting and sending, with the same approvals and the same choice of mailbox.
 
 | Step | What you do |
 |---|---|
-| 1 | Type your address. Caboose knows Gmail, iCloud, Fastmail and Yahoo, also for an address of your own that one of them runs. For any other domain it looks up where that domain says its servers are, and **Use other servers** takes them by hand. |
-| 2 | Make an app password on the page that Caboose opens, copy it and tap **Paste**, or type it. |
+| 1 | Type your address. Caboose knows Gmail, iCloud, Fastmail, Yahoo, Kagi Mail, Outlook.com and Microsoft 365, and looks up custom domains via `MX`, `SRV` and the domain's own autoconfig file over `https`. Proton, Tuta and HEY show one honest line that a phone app cannot reach their mail, with nothing to tap. |
+| 2 | Outlook.com and Microsoft 365: **Sign in with Microsoft** (opens in the browser with PKCE; **Allow sending** is off until switched on). Gmail, iCloud, Fastmail, Yahoo, Kagi Mail and other hosts: make an app password on the page that Caboose opens, copy it and tap **Paste**, or type it. **Use other servers** takes server settings by hand. |
 | 3 | Caboose signs in and looks into the inbox. Nothing is saved before that worked. |
 | 4 | Two switches: Read and search (on), Send (off). |
 
 | | On iPhone |
 |---|---|
-| Sign-in | An app password only. Outlook.com and Microsoft 365 take none, so they cannot be added |
+| Sign-in | Microsoft OAuth with PKCE for Outlook.com and Microsoft 365 (including custom domains whose records point to Microsoft), and app passwords for Gmail, iCloud, Fastmail, Yahoo, Kagi Mail and other hosts. Turning **Send** on later for a Microsoft account asks for `SMTP.Send` in one more sign-in. Work accounts that require administrator approval show the same shareable message as Android |
 | Attachments | Ask what is in one, such as "When does the lease Dana sent end?". Caboose loads that one file, reads its words on the iPhone and answers. It reads the same files as behind [the plus](chat.md#on-iphone), and photos of text |
 | Attachments it does not open | Programs and archives such as `.zip`, files with a password, and anything above 25 MB. The answer says why. It does not open attachments to look through them, and it does not save or send any |
 | Draft | Opens the mail app while Caboose is on the screen, or saves it to Drafts. With several mailboxes the mail app picks the sender, and the card says so |
-| Not there | Watching a mailbox, rules, reminders, the code card, an on and off switch, the activity log |
+| Not there | Sign-in to Google via OAuth (uses an app password), watching a mailbox, rules, reminders, the code card, an on and off switch, the activity log |
 | Off | Switch off both **Read and search** and **Send**, or remove the mailbox |
-| Kept | The app password is in the Keychain for this iPhone only. Addresses, servers and switches are in a file that is in no backup, so on another iPhone you add the mailbox again |
+| Kept | The app password or Microsoft access and refresh tokens are in the Keychain for this iPhone only. Addresses, servers and switches are in a file that is in no backup, so on another iPhone you add the mailbox or sign in again |

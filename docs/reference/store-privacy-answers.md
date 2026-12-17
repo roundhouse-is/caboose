@@ -82,7 +82,7 @@ The iPhone app has a privacy manifest, `PrivacyInfo.xcprivacy`, and a link to th
 
 | | On iPhone |
 |---|---|
-| Not there | The camera, sign-in to Google for mail |
+| Not there | The camera, sign-in to Google via OAuth for mail (uses an app password; Microsoft OAuth is supported) |
 | Nowledge Mem | A server that the person adds with its address and key. It gets what is searched and saved there, and whole chats only after the person turns sync on |
 | Calendar, reminders, alarms | It reads and adds calendar events, and adds reminders and alarms |
 | Location | Read once for an answer, only while the app is on the screen. Apple looks the address up. For a place alert iOS compares the position by itself, and Caboose does not get it |
