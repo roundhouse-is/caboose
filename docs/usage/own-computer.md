@@ -76,7 +76,7 @@ It works in the same way, with these differences:
 | Part | On iPhone |
 |---|---|
 | Where | **My own computer** on the first page. Later in Settings, **Add a server** |
-| Local network | iOS asks once whether Caboose may find devices on your network. Say yes. If you said no, turn it on in the iPhone's Settings, Privacy & Security, Local Network |
+| Local network | The page says before **Connect** that iPhone will ask to let Caboose find devices on your Wi-Fi. iOS asks once; say yes. If you said no, turn it on in the iPhone's Settings, Privacy & Security, Local Network |
 | What its models can do | In Settings, in the list for each job |
 | Little room | **What to do** on the line over the chat opens Settings, where the change is under the servers |
 | Found on your Wi-Fi | Not yet. Type the address |

@@ -74,7 +74,7 @@ Each row shows its next-run date.
 | `2` or more same-day morning items | Gathered into one notice titled `"N things for you"`, with each label listed inside. Locked screen: `"Reminder"` and `"Unlock to read it"` |
 | Locked phone (single reminder) | The notice says "Reminder" and "Unlock to read it". If you set Android to show everything on the lock screen, it shows the words |
 | The phone was off or restarted | It comes when you first unlock the phone. One you did not answer comes back without a sound |
-| Notices of Caboose are off | It only shows in the Timetable, which says so. Caboose asks for notices when you set the first one |
+| Notices of Caboose are off | It only shows in the Timetable, which says so. The OK of the first reminder says it shows a notice, then Android asks once |
 | You force-stopped Caboose | It comes when you open the app again |
 
 A reminder comes once. For something that repeats, or that has to look something up, describe a run.
@@ -103,7 +103,7 @@ Android does not give a run your position, so a run cannot use [where you are](l
 
 ## Exact times
 
-Runs and reminders fire at the exact minute when the Alarms and reminders permission is granted. The Timetable says so, or shows one line and a button to the system setting when it is not. Without the permission a reminder can come some minutes late, and the runs go through Android's background scheduler and can land a few minutes late.
+Runs and reminders fire at the exact minute when the Alarms and reminders permission is granted. Once a run exists, the Timetable says so, or shows one line and a button to the system setting when it is not. Without the permission a reminder can come some minutes late, and the runs go through Android's background scheduler and can land a few minutes late.
 
 ## On iPhone
 
@@ -128,4 +128,4 @@ Only the newest time that has passed is run, late. Earlier ones are not made up 
 
 The others are those of the board above. When the next time comes first, a run that still needs you ends as failed.
 
-A run on iPhone asks first as a chat does, and there is nothing to approve in the notification itself. Its result notification shows the text without the marks of markdown, bullets as "•", and ends with "…" between two words when it is long. **Reply** on it opens the chat of the run and sends what you typed there, as on Android. It also cannot use Apple Maps or write a mail. Caboose asks for notifications when you add the first run. Without them nothing comes at the time, and a run starts when you open Caboose or with Shortcuts. Snooze 1h and Preview are not there.
+A run on iPhone asks first as a chat does, and there is nothing to approve in the notification itself. Its result notification shows the text without the marks of markdown, bullets as "•", and ends with "…" between two words when it is long. **Reply** on it opens the chat of the run and sends what you typed there, as on Android. It also cannot use Apple Maps or write a mail. On Android, a new run asks for notices when it is saved, inside the run sheet, with "A run tells you what it did with a notice.", not on **Describe a new run**. Without them nothing comes at the time, and a run starts when you open Caboose or with Shortcuts. Snooze 1h and Preview are not there.

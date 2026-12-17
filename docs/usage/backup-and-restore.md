@@ -68,7 +68,7 @@ In a folder Caboose keeps the newest three backups that this phone made there. F
 
 ## Restore
 
-Restore is on the last page of setup, under "Send a first message", and is also in Settings under Backup.
+Restore is on the welcome page under **I used Caboose before** on Android and **Restore a backup** on iPhone, so it comes before the server question. It is also in Settings under Backup.
 
 1. Tap "Find it in Google Drive" and sign in, then tap a backup in the list: it shows the time, size and phone of each. Or tap "Choose backup file" and pick the file. A "Backup found" card shows the save time, size, what it holds and the device it came from, read from the file header without the passphrase.
 2. Enter the passphrase or key if the file is locked. **There is no way around a forgotten one**: no reset, and no copy with Caboose or Google. If the old phone still works, set a new passphrase there and back up again.

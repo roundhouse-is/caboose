@@ -19,6 +19,7 @@ Behaviour for the user is in [model servers](../usage/model-servers.md). The rea
 | Choice | `JobPick` | server id and model name in two fields. A blank server is the main one, a blank name means nothing was chosen |
 | What does a job now | `Jobs.use` in `agent/Catalog.kt` | server, model, and the chosen model when that is not listed |
 | Client | `Rh` in `net/Rh.kt`, `Decide` in `net/Decide.kt` | one server each. `Rh(settings)` is the server chats run on, `Rh(settings, job)` the one with that job |
+| Model probe | `ModelProbe` in `ui/ModelProbe.kt` and `App/FirstRun.swift` | for a Names list, one short message per model to find the one that chats |
 | Lists | `Catalog` | the last good model list of each server |
 | Link | `GatewayLink` and `ServerWatch` in `ui/Links.kt` | whether each server answers |
 
@@ -30,7 +31,7 @@ A server at the address of a known service behaves a little differently: [servic
 
 ## Paths
 
-`ModelServer.paths` holds only what differs from `ModelJob.path`. Images have a second one, `ModelServer.edits`, for changing a picture, and the model list and the Responses format have `list` and `responses`. A typed server whose list is not under `/v1` is asked once more without it; when that answers, every path of the server leaves `/v1` out (`ModelServer.BARE`). The iPhone keeps that fact with the list (`ModelList.bare`). A known service is never asked so. `Rh` and `Decide` take the path from the server they were made with. `Address.path` decides what can be a path. `Rh.test(job, model)` sends the smallest real request of a job and is run only when a person asks for it.
+`ModelServer.paths` holds only what differs from `ModelJob.path`. Images have a second one, `ModelServer.edits`, for changing a picture, and the model list and the Responses format have `list` and `responses`. A typed server whose list is not under `/v1` is asked once more without it; when that answers, every path of the server leaves `/v1` out (`ModelServer.BARE`). The iPhone keeps that fact with the list (`ModelList.bare`). A known service is never asked so. `Rh` and `Decide` take the path from the server they were made with. `Address.path` decides what can be a path. `Rh.test(job, model)` sends the smallest real request of a job and is run only when a person asks for it, or during setup's model probe.
 
 ## Storage
 
@@ -61,7 +62,7 @@ A server at the address of a known service behaves a little differently: [servic
 | State | When | Effect |
 |---|---|---|
 | Full | Some entry states its kind | Features follow the kinds listed |
-| Names | No entry does | Only a picked or typed model does a job. Chat offers every name that is not one of those above, the other jobs offer all of them |
+| Names | No entry does | Only a picked or typed model does a job. Chat offers every name that is not one of those above, the other jobs offer all of them. During setup, `ModelProbe` sends one word to each chat candidate and keeps the first that answers, instead of asking the person to choose from bare names |
 | None | The path answers 404 or 405 | Only a typed model does a job |
 
 `SavedList.open` says whether a name can be typed for a job: the list has names only, or it is not from a Roundhouse and has nothing for that job. OpenRouter leaves out models that draw or speak.

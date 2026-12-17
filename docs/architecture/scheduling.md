@@ -99,6 +99,8 @@ A run with a waiting action reports "Not done yet. Tap the notification to ..." 
 
 ## No position in a run
 
+On Android a new run asks for notification permission when it is saved, inside the run sheet, with one plain reason; opening **Describe a new run** asks nothing. The Timetable shows **Allow exact times** only once a run exists.
+
 Android gives an app its position only while it is on the screen or runs a foreground service of the type location that was started from there. A run is neither, so the agent and `RunTools.available` leave out the tools in `PlaceTools.needScreen`. `maps_open` needs no position and stays, as a tap to finish. See [Location](../design/location.md).
 
 ## Live notification

@@ -12,7 +12,7 @@ tags: [design, ux, onboarding, permissions, connections, words]
 
 The first useful moment is **a reminder set on the phone from the first message**: "Remind me to call the dentist at 9", with the OK that a change on the phone asks for anyway, and a reminder that comes. It is something Caboose did, not only said, it needs nothing but the server, and it is the moment the notice question makes sense to anyone, so the OK carries that reason and Android or iOS asks right after it.
 
-Mock: `design/mocks/onboarding.html`, light and dark, at the normal and the largest text size. Nothing here is built.
+Mock: `design/mocks/onboarding.html`, light and dark, at the normal and the largest text size. Built on both apps on 17 December 2026.
 
 ## Who it is for
 
@@ -76,10 +76,12 @@ Shot on a clean install of the `play` debug build on the headless emulator, agai
 
 | Way | Today: taps | Today: words | Improved: taps | Improved: words |
 |---|---|---|---|---|
-| Roundhouse, address and key copied | 5: Get started, Roundhouse, Paste, Send a first message, a starter | about 250 | 4: Get started, Roundhouse, Paste, a starter | about 115 |
-| Type an address, a list that does not say which model chats (shot) | 11: Get started, Type an address, two fields, Connect, Chat model, a model, Continue, Send a first message, the box, send | 307 | 7: Get started, Other ways, Type an address, two fields, Connect, a starter | about 150 |
+| Roundhouse, address and key copied | 5: Get started, Roundhouse, Paste, Send a first message, a starter | about 250 | 4: Get started, Roundhouse, Paste, a starter | about 130 |
+| Type an address, a list that does not say which model chats (shot) | 11: Get started, Type an address, two fields, Connect, Chat model, a model, Continue, Send a first message, the box, send | 307 | 7: Get started, Other ways, Type an address, two fields, Connect, a starter | about 165 |
 | No server | No way in. The example: 3 taps, 124 words, then back to the question | | The same; the first card is the way for them | |
 | Sign-in services | OpenRouter 127, ChatGPT 157, an AI plan 120 and its service 126 words, before the website | | Unchanged: these pages say what money and data depend on | |
+
+Measured again on 17 December 2026 from a clean install of the `play` debug build on the headless emulator, with the same invented server of two bare model names: the improved way took 7 taps and about 165 words through **Other ways** and **Type an address** (predicted 7 and about 150), and 4 taps and about 130 words on Roundhouse (predicted 4 and about 115). The words are every visible word on the screens along the way, without the persistent top and bottom bars, with **Other ways** open and the typed address counted. The probe removed the chat model question and the Continue tap.
 
 The biggest single cost on the shot way was a question the person could not answer: which of two model names chats.
 

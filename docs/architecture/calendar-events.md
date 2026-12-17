@@ -67,7 +67,7 @@ Each id is deleted only while title and start are as they were written. The even
 
 ## On iPhone
 
-`Agent/EventPlan.swift` makes the card and `Agent/Phone.swift` writes. The calendar of iOS answers from a service of its own, which can stall, and a call into it cannot be stopped. So every read and write leaves from the calendar's own queue, one after the other, and the app waits a bounded time.
+On iPhone, `CalendarRead.ask()` first shows the app's plain reason through `CalendarConsent`, then asks iOS. A no on our line keeps iOS's question for a later yes. `Agent/EventPlan.swift` makes the card and `Agent/Phone.swift` writes. The calendar of iOS answers from a service of its own, which can stall, and a call into it cannot be stopped. So every read and write leaves from the calendar's own queue, one after the other, and the app waits a bounded time.
 
 | Wait | Bound | Then |
 |---|---|---|

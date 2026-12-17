@@ -64,25 +64,25 @@ A server with no model list cannot be asked for its models, so there you type th
 | Gives only names | Pick a model for each job you want. Caboose does not guess from a name |
 | Has no model list | Type the model names, and a path if it is not the standard one |
 
-A chat model you typed gets "Reply with OK", and a decision model that the list does not mark as one gets one fixed question. Neither holds text of yours. The name is kept only if the answer has the right form.
+A chat model you typed gets "OK", and a decision model that the list does not mark as one gets one fixed question. Neither holds text of yours. The name is kept only if the answer has the right form.
 
 A service has no address to type. The form names OpenRouter and the plans first, with the pages below.
 
 ## First server
 
-Setup asks whether you have an AI server, which is what runs the models that answer you.
+Setup asks whether you have an AI server, which is what runs the models that answer you. The first screen shows three ways and puts the rest under **Other ways**. Android's welcome also offers **I used Caboose before**, so a backup comes back before setup asks for a server.
 
 | Choice | What you do |
 |---|---|
 | **No, or I am not sure** | This leads to OpenRouter, a service on the internet. Read what it costs and who gets your messages, pick where it stops ($5, $10 or $25), agree on their page, and you are back. On iPhone, **I have a key** takes one you made there yourself |
-| **Yes, Roundhouse**, recommended | Paste the address and your key. Everyone who uses a Roundhouse has their own key |
-| **Yes, on my computer** | For Lemonade, Ollama, LM Studio and others. The page names the one setting that lets the phone in. Type the computer's address. Without a port, Caboose asks the usual ones |
-| **Continue with ChatGPT** | Use your own ChatGPT plan, see [below](#your-chatgpt-plan) |
-| **I have an AI plan already** | Mammouth, OpenCode Go, Mistral, Gemini or Ollama Cloud. Make a key on their page, come back and tap **Paste key** |
-| **Type an address** | Any other server that speaks like OpenAI: the address, and a key if it needs one. Caboose finds the model list with or without `/v1` in the address, reads what each model can do, and names the server after its address. You can add as many as you like |
-| **See an example** | A short chat with fixed words and an approval to try. Nothing is sent, done or saved |
+| **Yes, Roundhouse**, recommended | Paste the address and your key. Everyone who uses a Roundhouse has their own key. Address help and `rh keys mint` are behind **Where do I find these?** |
+| **Yes, on my computer** | For Lemonade, Ollama, LM Studio and others. The page names the one setting that lets the phone in, and on iPhone warns about the local network question. Type the computer's address. Without a port, Caboose asks the usual ones |
+| Under **Other ways**: **Continue with ChatGPT** | Use your own ChatGPT plan, see [below](#your-chatgpt-plan) |
+| Under **Other ways**: **I have an AI plan already** | Mammouth, OpenCode Go, Mistral, Gemini or Ollama Cloud. Make a key on their page, come back and tap **Paste key** |
+| Under **Other ways**: **Type an address** | Any other server that speaks like OpenAI: the address, and a key if it needs one. Caboose finds the model list with or without `/v1` in the address, reads what each model can do, and names the server after its address. You can add as many as you like. Base URL wording is behind **Where do I find these?** |
+| Under **Other ways**: **See an example** | A short chat with fixed words and an approval to try. Nothing is sent, done or saved |
 
-**Ready** then says what works with it. It comes by itself when nothing is left to ask, and again if you closed the app before the first message. A job the service has nothing for is not offered. When the server has no model named `auto` and several for chats, setup asks for one before it goes on. With only one, Caboose uses that. When there is no list, type a name and tap **Test with a short message**, which sends "Reply with OK".
+Connected goes straight to the chat. One green line at the top says **Connected to Roundhouse. What works** (with the server's name there); **What works** opens the old Ready list as a sheet, and the line goes once the first answer is in. The same list is in Settings, **What works**. A job the service has nothing for is not offered. When the list gives names but not what each model does, Caboose sends one word to each model and keeps the first that chats; that choice is in **What works** and can be changed in Settings, **Models**. When there is no model list, type a name and tap **Test with a short message**, which sends "OK".
 
 ### Your ChatGPT plan
 

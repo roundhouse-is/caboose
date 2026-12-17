@@ -8,6 +8,8 @@ tags: [chat, consent, accessibility]
 
 # Chat, approvals and attachments
 
+An empty chat shows at most three starters, each only when its tool can work: news when web search is on, a reminder when the phone can set one, a plan, the calendar once it is allowed in place of the plan, and a drawing when the server makes pictures. After a restored backup they stay away. The connected green line opens **What works** as a sheet and is gone once the first answer is in.
+
 ## Approvals
 
 A gated tool shows an amber card that takes focus when it appears. Open approvals also surface at the top of [Timetable](timetable.md#your-turn) (and **Your turn** at the top of Chats on iPhone) with the same three choices (`Allow once`, `Not now`, `Always for this tool`, never `Allow all`), so answering in either place closes the original gate. After a choice it collapses to one receipt line. An empty non-temporary new chat shows one quiet line with the live **Your turn** count while items need you today or earlier, and hides it once you start typing.
@@ -192,7 +194,7 @@ You can leave. The answer goes on when you open another chat, switch to another 
 
 Several chats can have an answer on its way at the same time. Each says when it is ready.
 
-The first time you come back from leaving an answer, the chat asks once whether Caboose shall tell you. Without that permission answers go on just the same, and no notification comes. [Temporary chats](temporary-chat.md) are never named in a notification.
+The first time you come back from leaving an answer, the chat asks once whether Caboose shall tell you, from the shared suggestion ledger. Without that permission answers go on just the same, and no notification comes. [Temporary chats](temporary-chat.md) are never named in a notification.
 
 ### On iPhone
 
@@ -200,7 +202,7 @@ You can leave there too. Every answer gets about half a minute more from iOS. An
 
 | When | What you see |
 |---|---|
-| The answer ends while you are elsewhere | A notification, "Answer ready", and nothing of the chat. A tap opens the chat. iOS asks whether Caboose may show it the first time you leave during an answer. |
+| The answer ends while you are elsewhere | A notification, "Answer ready", and nothing of the chat. A tap opens the chat. iOS offers notices when you come back from leaving an answer, as Android does, not while you leave. |
 | A tool needs your OK | A notification, "Caboose needs your OK". Hold it to see what it is about, with **Allow once** and **Not now**. The iPhone has to be unlocked for both, and a locked one shows only that there is a question. The Live Activity says "Waiting for your OK". |
 | iOS ends the answer, the connection is lost, or you end the answer in the Live Activity | "Answer cut off". What came is in the chat, with **Go on** and **Try again**. A question for your OK is gone then. |
 | You close Caboose in the app switcher | The answer ends. What was written up to the last seconds is there when you open Caboose again. |
