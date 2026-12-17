@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.9.0](https://github.com/roundhouse-is/caboose/compare/v0.8.0...v0.9.0) (2026-12-17)
+
+
+### Features
+
+* let the person choose how Live talks ([29f0fef](https://github.com/roundhouse-is/caboose/commit/29f0fefaf979c764886cb42a15811fe263f56417))
+
+
+### Bug Fixes
+
+* **ios:** bound the writes and the sound start ([6d57f85](https://github.com/roundhouse-is/caboose/commit/6d57f850045d6d448206108df65a5873a3717896))
+* **ios:** look for Undo off the main thread ([d7d771a](https://github.com/roundhouse-is/caboose/commit/d7d771a26906e720f305260c6923308467c42e1c))
+* keep the Live caption above the controls ([7fa5c78](https://github.com/roundhouse-is/caboose/commit/7fa5c7876b768ed5e01e3abd27191463b4a00a25))
+* keep the person's language over mail ([4ca966e](https://github.com/roundhouse-is/caboose/commit/4ca966e0ccc0a80c08f85aab49f42ea38ca73d84)), closes [#16](https://github.com/roundhouse-is/caboose/issues/16)
+* **realtime:** stop an answer only for the person ([1dc3fa5](https://github.com/roundhouse-is/caboose/commit/1dc3fa5270c9df385a775956299ce1e70635d9f5))
+
 ## [0.8.0](https://github.com/roundhouse-is/caboose/compare/v0.7.0...v0.8.0) (2026-12-17)
 
 
