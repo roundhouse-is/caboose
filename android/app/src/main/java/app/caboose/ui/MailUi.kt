@@ -30,6 +30,7 @@ import app.caboose.agent.ToolGroups
 import app.caboose.calendar.CalDav
 import app.caboose.calendar.CalDavFault
 import app.caboose.calendar.CalendarHub
+import app.caboose.calendar.CalendarSeed
 import app.caboose.calendar.Ical
 import app.caboose.calendar.ProtonLinks
 import app.caboose.agent.ToolLevels
@@ -386,6 +387,7 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
     val v = MailLogic.rowView(state, a?.label ?: "Mail", p.checkedAt, System.currentTimeMillis())
     BackHandler(onBack = onBack)
     LaunchedEffect(Unit) {
+        if (CalendarSeed.active) return@LaunchedEffect
         if (state == MailState.Connected || state == MailState.Offline) runCatching { MailHub.check(core) }
         if (p.calendarState.isEmpty() || p.caldavCalendars.isEmpty()) runCatching { CalendarHub.syncAccount(ctx, core) }
     }

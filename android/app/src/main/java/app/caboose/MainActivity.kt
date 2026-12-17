@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import app.caboose.actions.ActionBoard
 import app.caboose.actions.ActionsBuild
+import app.caboose.calendar.CalendarSeed
 import app.caboose.actions.ActionsStore
 import app.caboose.browser.Browser
 import app.caboose.browser.BrowserPanelHost
@@ -147,6 +148,7 @@ class MainActivity : ComponentActivity() {
         var searchSeed: String? = null
         var searchTheme: String? = null
         var searchDetail: String? = null
+        var calendarScreen: String? = null
         if (BuildConfig.DEBUG) intent?.let { i ->
             app.caboose.drive.DriveBuild.read(this, i)
             ServiceBuild.read(this, i)
@@ -164,6 +166,8 @@ class MainActivity : ComponentActivity() {
             searchTheme = i.getStringExtra("seed_search_theme")?.takeIf { it.isNotBlank() }
             searchDetail = i.getStringExtra("seed_search_detail")?.takeIf { it.isNotBlank() }
             if (searchSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
+            CalendarSeed.read(this, i)
+            if (CalendarSeed.active) calendarScreen = i.getStringExtra("seed_calendar_screen")?.takeIf { it.isNotBlank() } ?: "tools"
             if (connSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             i.getStringExtra("seed_messages")?.takeIf { it.isNotBlank() }?.let { mode ->
                 messagesChat = app.caboose.messages.MessagesBuild.seed(this, mode, i.getStringExtra("messages_theme"))
@@ -309,6 +313,13 @@ class MainActivity : ComponentActivity() {
                             "settings" -> goSettings("")
                             "settings_suggestions" -> goSettings("Suggestions")
                             "chat" -> goChat()
+                        }
+                    } }
+                    calendarScreen?.let { dest -> LaunchedEffect(dest) {
+                        when (dest) {
+                            "account" -> { Links.wanted.value = Place.Mail(CalendarSeed.accountId); goDest(Dest.Tools) }
+                            "timetable" -> goDest(Dest.Timetable)
+                            else -> goDest(Dest.Tools)
                         }
                     } }
                     NavHost(nav, startDestination = "chat", modifier = Modifier.weight(1f)) {

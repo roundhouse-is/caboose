@@ -41,29 +41,31 @@ final class CalendarShotsUITests: ScreenTest {
         reach("Work")
         shot("account-\(tag)")
         back()
-        XCTAssert(app.buttons["Done"].firstMatch.waitForExistence(timeout: patience), "Settings did not return")
-        app.swipeDown()
 
-        // 4. The Proton calendar added by its link in Connections.
-        reach("Read only, by its link")
-        shot("proton-\(tag)")
-
-        // 2. The calendar list in Tools, with the account's calendars and the Proton link.
+        // 2. The calendar list in Tools, with the account's calendars and the Proton link under Calendars.
+        reach("What Caboose may do")
         tap("What Caboose may do")
         tap("Calendars")
         reach("From mail accounts and links")
         shot("list-\(tag)")
+
+        // 4. The Proton calendar added by its link, labelled beside the calendars it shares a name with.
+        reach("Proton calendar · read only, by its link")
+        shot("proton-\(tag)")
         back()
         back()
         tap("Done")
 
-        // 3. A Timetable run whose last result read the event from CalDAV.
+        // 3. A Timetable run whose last result read the event from CalDAV, named plainly and without ids.
         tap("Timetable")
         let run = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "What is on today?")).firstMatch
         for _ in 0..<8 { if run.exists, run.isHittable { break }; app.swipeUp() }
         XCTAssert(run.waitForExistence(timeout: patience), "The seeded run is not on the screen")
         run.tap()
         reach("Standup")
+        reach("in Work")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "{id:")).firstMatch.exists, "event id shown")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "[Work]")).firstMatch.exists, "bracket tag shown")
         shot("timetable-\(tag)")
         app.terminate()
     }
