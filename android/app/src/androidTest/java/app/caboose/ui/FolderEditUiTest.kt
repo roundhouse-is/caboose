@@ -102,7 +102,7 @@ class FolderEditUiTest {
             at = ms("2026-12-02T10:00:00Z"),
             plan = Leg(
                 type = Leg.OTHER, name = "Harbour Summit", end = "2027-03-18T17:30",
-                from = Spot(name = "Harbour Summit", address = "Pavilion of the River, Rua das Gaivotas 12, Lisbon", zone = "Europe/Lisbon"),
+                from = Spot(name = "Harbour Summit", address = "Pavilion of the River, Rua das Gaivotas 12, Lisbon"),
             ).text,
         )
         val hotelPlan = FolderEntry(
@@ -112,7 +112,7 @@ class FolderEditUiTest {
             at = ms("2027-03-10T10:00:00Z"),
             plan = Leg(
                 type = Leg.STAY, name = "Hotel Miradouro", end = "2027-03-21T11:00",
-                from = Spot(name = "Hotel Miradouro", zone = "Europe/Lisbon"),
+                from = Spot(name = "Hotel Miradouro"),
             ).text,
         )
         val dinnerEntry = FolderEntry(
@@ -123,7 +123,7 @@ class FolderEditUiTest {
             at = ms("2027-03-18T12:00:00Z"),
             plan = Leg(
                 type = Leg.OTHER, name = "Dinner at Casa Lumi",
-                from = Spot(name = "Casa Lumi", address = "Rua do Norte 40, Lisbon", zone = "Europe/Lisbon"),
+                from = Spot(name = "Casa Lumi", address = "Rua do Norte 40, Lisbon"),
             ).text,
         )
         val hotelExp = FolderEntry(
@@ -225,6 +225,7 @@ class FolderEditUiTest {
         page.waitForIdle()
         page.onNodeWithText("Harbour Summit").assertExists()
         page.onNodeWithText("Pavilion of the River, Rua das Gaivotas 12, Lisbon").assertExists()
+        page.onAllNodesWithText("local time").onFirst().assertExists()
         shot("android-$tag-trip-day")
 
         page.runOnUiThread { screenState.value = "add-sheet" }
