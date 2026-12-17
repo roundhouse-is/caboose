@@ -171,9 +171,7 @@ object Away {
 
     // ----- may Caboose tell -----
 
-    private fun memo() = ctx.getSharedPreferences("answers", Context.MODE_PRIVATE)
-    /** Only where Android has a question to ask. Somebody who switched notifications off in its settings has answered. */
-    private fun mayOffer() = Build.VERSION.SDK_INT >= 33 && !memo().getBoolean("asked", false) &&
+    /** Only where Android has a question to ask. Somebody who switched notifications off in its settings has answered. The ledger decides whether it is offered. */
+    private fun mayOffer() = Build.VERSION.SDK_INT >= 33 &&
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-    fun offered() = memo().edit().putBoolean("asked", true).apply()
 }

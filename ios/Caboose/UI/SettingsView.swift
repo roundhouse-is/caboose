@@ -167,11 +167,24 @@ struct SettingsView: View {
             .tint(Ink.green)
         }
     }
-    /// Said once when chats run on a plan that can do nothing else, and nobody else does it.
-    private func missingRow(_ words: String) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(words).voice(.small, Ink.soft).padding(.top, 6)
-            Button(words.hasPrefix("Voice") ? "Add voice" : words.contains("voice") ? "Add pictures and voice" : "Add pictures") { power = .add() }.buttonStyle(WordButton()).sheet(item: $power) { $0 }
+    /// Said once when chats run on a plan that can do nothing else, and nobody else does it. It is a suggestion in the ledger and can be declined.
+    @ViewBuilder private func missingRow(_ words: String) -> some View {
+        let nowMs = Int64(Date.now.timeIntervalSince1970 * 1_000)
+        let ctx = SuggestionContext(suggestionsEnabled: app.settings.suggestionsOn, relevant: true, alreadySetUp: false, canWork: true, isNewestAnswer: true, hasCompletedFirstAnswer: true, temporary: false, surface: .chat)
+        let shown = SuggestionRules.evaluate(ledger: app.settings.suggestionLedger, kind: .voice, context: ctx, nowMs: nowMs).shown
+        if shown {
+            SuggestionCardView(line: words, button: words.hasPrefix("Voice") ? "Add voice" : words.contains("voice") ? "Add pictures and voice" : "Add pictures", onAccept: {
+                app.settings.suggestionLedger = app.settings.suggestionLedger.accept(kind: SuggestionKind.voice.rawValue, nowMs: nowMs)
+                power = .add()
+            }, onDecline: {
+                app.settings.suggestionLedger = app.settings.suggestionLedger.decline(kind: SuggestionKind.voice.rawValue, nowMs: nowMs)
+            })
+            .listRowBackground(Ink.surface)
+            .task(id: app.settings.suggestionLedger.records.count) {
+                if SuggestionRules.evaluate(ledger: app.settings.suggestionLedger, kind: .voice, context: ctx, nowMs: nowMs).countsAsNewOffer {
+                    app.settings.suggestionLedger = app.settings.suggestionLedger.recordShown(kind: SuggestionKind.voice.rawValue, offeredAt: nowMs, chatId: "", messageId: "")
+                }
+            }
         }
     }
     private var add: some View { Button("Add a server") { power = .add() }.voice(.body).sheet(item: $power) { $0 } }

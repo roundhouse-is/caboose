@@ -1,5 +1,7 @@
 package app.caboose.ui
 
+import app.caboose.data.Prefs
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
@@ -45,11 +47,18 @@ fun FolderOfferLine(m: Message, onYes: (FolderOffers.Line) -> Unit, other: @Comp
     val lines by FolderOffers.lines.collectAsStateWithLifecycle()
     LaunchedEffect(m.conversationId) { FolderOffers.load(ctx, m.conversationId) }
     val line = lines[m.conversationId]?.takeIf { it.answer == m.id } ?: return other()
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-        Text("Keep track of this?", style = T.small, color = C.text2)
-        TextAction("Yes", C.accentText, "Yes, keep track of this") { onYes(line) }
-        TextAction("No", C.text2, "No, do not keep track of this") { FolderOffers.done(ctx, m.conversationId) }
-    }
+    SuggestionCard(
+        line = "Keep track of this? Caboose can make a folder for these mails.",
+        button = "Make a folder",
+        onAccept = {
+            Prefs.get(ctx).update { it.copy(suggestionLedger = it.suggestionLedger.accept(app.caboose.suggestions.SuggestionKind.Folder.id, System.currentTimeMillis(), m.conversationId, m.id.toString())) }
+            onYes(line)
+        },
+        onDecline = {
+            Prefs.get(ctx).update { it.copy(suggestionLedger = it.suggestionLedger.decline(app.caboose.suggestions.SuggestionKind.Folder.id, System.currentTimeMillis(), m.conversationId, m.id.toString())) }
+            FolderOffers.done(ctx, m.conversationId)
+        },
+    )
 }
 
 /** What a talk did with a folder: what was noted, with a way back, or the place to go on by hand, since nobody picks mails by voice. [onLeave] ends the talk. */

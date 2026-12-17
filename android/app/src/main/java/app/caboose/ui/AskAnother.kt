@@ -70,9 +70,9 @@ object AskAnother {
     /** Said under the action that asks [c]. The server has a name only when the chat leaves its own. */
     fun who(s: Settings, c: Choice) = c.model + if (c.on.isBlank() || c.server == s.of(ModelJob.Chat).id) "" else " on ${c.on}"
 
-    /** The model that gave [m], when it can be offered as the one for second opinions: none is set, and the offer was never made under another answer. */
+    /** The model that gave [m], when it can be offered as the one for second opinions: none is set. The ledger decides whether it is shown. */
     fun habit(s: Settings, m: Message): JobPick? =
-        if (s.second != null || m.kind != "text" || s.secondOffer != 0L && s.secondOffer != m.id) null else AnswerTag.server(m.mediaPath)?.let { JobPick(it, AnswerTag.added(m.mediaPath)!!) }
+        if (s.second != null || m.kind != "text") null else AnswerTag.server(m.mediaPath)?.let { JobPick(it, AnswerTag.added(m.mediaPath)!!) }
 
     /** What a second answer reads again, in pages of about 500 tokens. Nothing for a short chat, where it does not matter. */
     fun reread(tokens: Int): String = if (tokens < 2_000) "" else "It reads this chat again, about ${tokens / 500} pages."

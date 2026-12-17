@@ -767,37 +767,24 @@ import SwiftData
     private(set) var mailOfferEntries: Set<UUID> = []
     @ObservationIgnored private var pendingMailOfferForAsked: UUID?
 
-    func recordSuggestionShown(_ kind: OfferKind, entryId: UUID) {
-        let nowMs = Int64(Date.now.timeIntervalSince1970 * 1_000)
-        let chatId = chat?.id.uuidString ?? ""
-        app.settings.suggestionLedger = app.settings.suggestionLedger.recordShown(
-            kind: kind.rawValue,
-            offeredAt: nowMs,
-            chatId: chatId,
-            messageId: entryId.uuidString
-        )
-    }
+    func recordSuggestionShown(_ kind: OfferKind, entryId: UUID) { recordSuggestionShown(kind.rawValue, entryId: entryId) }
+    func declineSuggestion(_ kind: OfferKind, entryId: UUID) { declineSuggestion(kind.rawValue, entryId: entryId) }
+    func acceptSuggestion(_ kind: OfferKind, entryId: UUID) { acceptSuggestion(kind.rawValue, entryId: entryId) }
+    func recordSuggestionShown(_ kind: SuggestionKind, entryId: UUID? = nil) { recordSuggestionShown(kind.rawValue, entryId: entryId) }
+    func declineSuggestion(_ kind: SuggestionKind, entryId: UUID? = nil) { declineSuggestion(kind.rawValue, entryId: entryId) }
+    func acceptSuggestion(_ kind: SuggestionKind, entryId: UUID? = nil) { acceptSuggestion(kind.rawValue, entryId: entryId) }
 
-    func declineSuggestion(_ kind: OfferKind, entryId: UUID) {
+    private func recordSuggestionShown(_ kind: String, entryId: UUID?) {
         let nowMs = Int64(Date.now.timeIntervalSince1970 * 1_000)
-        let chatId = chat?.id.uuidString ?? ""
-        app.settings.suggestionLedger = app.settings.suggestionLedger.decline(
-            kind: kind.rawValue,
-            nowMs: nowMs,
-            chatId: chatId,
-            messageId: entryId.uuidString
-        )
+        app.settings.suggestionLedger = app.settings.suggestionLedger.recordShown(kind: kind, offeredAt: nowMs, chatId: chat?.id.uuidString ?? "", messageId: entryId?.uuidString ?? "")
     }
-
-    func acceptSuggestion(_ kind: OfferKind, entryId: UUID) {
+    private func declineSuggestion(_ kind: String, entryId: UUID?) {
         let nowMs = Int64(Date.now.timeIntervalSince1970 * 1_000)
-        let chatId = chat?.id.uuidString ?? ""
-        app.settings.suggestionLedger = app.settings.suggestionLedger.accept(
-            kind: kind.rawValue,
-            nowMs: nowMs,
-            chatId: chatId,
-            messageId: entryId.uuidString
-        )
+        app.settings.suggestionLedger = app.settings.suggestionLedger.decline(kind: kind, nowMs: nowMs, chatId: chat?.id.uuidString ?? "", messageId: entryId?.uuidString ?? "")
+    }
+    private func acceptSuggestion(_ kind: String, entryId: UUID?) {
+        let nowMs = Int64(Date.now.timeIntervalSince1970 * 1_000)
+        app.settings.suggestionLedger = app.settings.suggestionLedger.accept(kind: kind, nowMs: nowMs, chatId: chat?.id.uuidString ?? "", messageId: entryId?.uuidString ?? "")
     }
 
     /// Gives the chat the tools that a question needs and the chat lacks, see `Sensor`.

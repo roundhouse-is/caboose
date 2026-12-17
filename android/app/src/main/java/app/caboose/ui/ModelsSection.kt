@@ -38,6 +38,9 @@ import app.caboose.data.ModelServer
 import app.caboose.data.Settings
 import app.caboose.net.Rh
 import app.caboose.speech.PhoneEar
+import app.caboose.suggestions.SuggestionContext
+import app.caboose.suggestions.SuggestionKind
+import app.caboose.suggestions.SuggestionRules
 import app.caboose.speech.PhoneVoice
 import kotlinx.coroutines.launch
 
@@ -124,8 +127,30 @@ fun ColumnScope.ModelsSettings(app: AppVm, onServer: (String) -> Unit) {
     val voices by PhoneVoice.voices.collectAsStateWithLifecycle()
     val ear by PhoneEar.state.collectAsStateWithLifecycle()
     val missing = remember(s, lists, voices, ear.can) { ServerLogic.missing(s, Caps.of(s, lists, voices.isNotEmpty(), ear.can)) }
-    if (missing.isNotEmpty()) Text(missing, style = T.small, color = C.text2)
-    TextAction(when { missing.isEmpty() -> "Add another server"; missing.startsWith("Voice") -> "Add voice"; "voice" in missing -> "Add pictures and voice"; else -> "Add pictures" }) { onServer(ADD_SERVER) }
+    val voiceNote = missing.contains("voice", ignoreCase = true)
+    val now = System.currentTimeMillis()
+    val voiceShow = voiceNote && SuggestionRules.evaluate(s.suggestionLedger, SuggestionKind.Voice,
+        SuggestionContext(suggestionsEnabled = s.suggestionsOn, relevant = true, alreadySetUp = !voiceNote, canWork = true, isNewestAnswer = true, hasCompletedFirstAnswer = true, temporary = false), now).shown
+    if (missing.isNotEmpty() && (!voiceNote || voiceShow)) {
+        if (voiceShow) LaunchedEffect(s.suggestionLedger) {
+            if (SuggestionRules.evaluate(s.suggestionLedger, SuggestionKind.Voice, SuggestionContext(suggestionsEnabled = s.suggestionsOn, relevant = true, alreadySetUp = false, canWork = true, isNewestAnswer = true, hasCompletedFirstAnswer = true, temporary = false), now).countsAsNewOffer)
+                app.prefs.update { it.copy(suggestionLedger = it.suggestionLedger.recordShown(SuggestionKind.Voice.id, now, "", "")) }
+        }
+        if (voiceShow) SuggestionCard(
+            line = missing,
+            button = when { missing.startsWith("Voice") -> "Add voice"; "voice" in missing -> "Add pictures and voice"; else -> "Add pictures" },
+            onAccept = {
+                app.prefs.update { it.copy(suggestionLedger = it.suggestionLedger.accept(SuggestionKind.Voice.id, System.currentTimeMillis(), "", "")) }
+                onServer(ADD_SERVER)
+            },
+            onDecline = { app.prefs.update { it.copy(suggestionLedger = it.suggestionLedger.decline(SuggestionKind.Voice.id, System.currentTimeMillis(), "", "")) } },
+        ) else {
+            Text(missing, style = T.small, color = C.text2)
+            TextAction(when { missing.startsWith("Voice") -> "Add voice"; "voice" in missing -> "Add pictures and voice"; else -> "Add pictures" }) { onServer(ADD_SERVER) }
+        }
+    } else {
+        TextAction("Add another server") { onServer(ADD_SERVER) }
+    }
 }
 
 /** What a test is doing or why it failed. It is there before it says anything, so TalkBack hears the change. */

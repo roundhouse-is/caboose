@@ -21,7 +21,9 @@ import app.caboose.agent.ToolNames
 import app.caboose.connections.ConnOffers
 import app.caboose.connections.OfferKind
 import app.caboose.suggestions.SuggestionContext
+import app.caboose.suggestions.SuggestionKind
 import app.caboose.suggestions.SuggestionSurface
+import app.caboose.suggestions.SuggestionRules
 import app.caboose.mail.MailHub
 import app.caboose.agent.Meter
 import app.caboose.agent.KeepRules
@@ -431,8 +433,31 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
                             nowMs = nowMs,
                         )
                         val activeOffer = searchOffer ?: mailOffer
-                        LaunchedEffect(m.id, activeOffer?.kind) {
-                            activeOffer?.let { vm.recordSuggestionShown(offerConvId, it.kind, m.id) }
+                        val habit = if (offerTemporary || first || next.isBlank()) null else AskAnother.habit(offerSettings, m)
+                        val secondContext = SuggestionContext(
+                            suggestionsEnabled = offerSettings.suggestionsOn,
+                            relevant = habit != null,
+                            alreadySetUp = offerSettings.second != null,
+                            canWork = offerCaps.tools,
+                            isNewestAnswer = true,
+                            hasCompletedFirstAnswer = true,
+                            temporary = offerTemporary,
+                            surface = SuggestionSurface.Chat,
+                            answering = suggestionAnswering,
+                            approvalWaiting = suggestionApprovalWaiting,
+                            researchRunning = suggestionResearchRunning,
+                            runGoing = false,
+                            composerTextNotEmpty = suggestionComposerNotEmpty,
+                            composerFocused = suggestionComposerFocused,
+                            chatId = offerConvId.orEmpty(),
+                            messageId = m.id.toString(),
+                            alreadyHasCardOnAnswer = activeOffer != null,
+                        )
+                        val secondShown = activeOffer == null && habit != null &&
+                            SuggestionRules.evaluate(offerSettings.suggestionLedger, SuggestionKind.Second, secondContext, nowMs).shown
+                        LaunchedEffect(m.id, activeOffer?.kind, secondShown) {
+                            if (activeOffer != null) vm.recordSuggestionShown(offerConvId, activeOffer.kind, m.id)
+                            else if (secondShown) vm.recordSuggestionShown(offerConvId, SuggestionKind.Second, m.id)
                         }
                         if (activeOffer != null) {
                             ConnOfferCard(
@@ -442,6 +467,17 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
                                     onConnections(if (activeOffer.kind == OfferKind.Search) "search" else "mail_add")
                                 },
                                 onDecline = { vm.declineSuggestion(offerConvId, activeOffer.kind, m.id) },
+                            )
+                        } else if (secondShown && habit != null) {
+                            SuggestionCard(
+                                line = "Always ask ${habit.model} for a second opinion?",
+                                button = "Always ask",
+                                onAccept = {
+                                    vm.acceptSuggestion(offerConvId, SuggestionKind.Second, m.id)
+                                    app.prefs.update { it.choose(ModelJob.Second, habit.model, habit.server) }
+                                    vm.notice.tryEmit("Ask another model asks ${habit.model} now. Change it in Settings, Models.")
+                                },
+                                onDecline = { vm.declineSuggestion(offerConvId, SuggestionKind.Second, m.id) },
                             )
                         } else {
                             ConnOffers.searchFactLine(steps, offerShown = false)?.let { fact ->
@@ -454,16 +490,7 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
             MadeLine(m, canDraw, onSource, onModels) { vm.newPicture(m) }
             // Nothing is finished yet, so there is nothing to act on.
             if (m.id !in drawing) MessageActions(m, vm, last, canSpeak, speaking, skills, canDraw, another)
-            if (next.isNotEmpty() && last) {
-                Text(next, style = T.small, color = C.text3)
-                val temporary by vm.temporary.collectAsStateWithLifecycle(); val now by app.settings.collectAsStateWithLifecycle()
-                // An answer in place of the own computer is no second opinion.
-                val habit = if (temporary || first) null else AskAnother.habit(now, m)
-                if (habit != null) {
-                    LaunchedEffect(m.id) { if (now.secondOffer == 0L) app.prefs.update { it.copy(secondOffer = m.id) } }
-                    Box(Modifier.offset(x = (-8).dp)) { TextAction("Always ask ${habit.model} for a second opinion", C.text) { app.prefs.update { it.choose(ModelJob.Second, habit.model, habit.server) }; vm.notice.tryEmit("Ask another model asks ${habit.model} now. Change it in Settings, Models.") } }
-                }
-            }
+            if (next.isNotEmpty() && last) Text(next, style = T.small, color = C.text3)
         }
     }
 }

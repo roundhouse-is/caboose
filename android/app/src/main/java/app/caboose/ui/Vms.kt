@@ -284,25 +284,25 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     /** Assistant message ids where the decision model judged that missing mail was needed. */
     val offerMailMessages = MutableStateFlow<Set<Long>>(emptySet())
 
-    fun recordSuggestionShown(conv: String?, kind: app.caboose.connections.OfferKind, messageId: Long) {
-        val id = conv.orEmpty()
-        prefs.update { s ->
-            s.copy(suggestionLedger = s.suggestionLedger.recordShown(kind.id, System.currentTimeMillis(), id, messageId.toString()))
-        }
-    }
+    fun recordSuggestionShown(conv: String?, kind: app.caboose.connections.OfferKind, messageId: Long) = recordSuggestionShown(conv, kind.id, messageId)
+    fun declineSuggestion(conv: String?, kind: app.caboose.connections.OfferKind, messageId: Long) = declineSuggestion(conv, kind.id, messageId)
+    fun acceptSuggestion(conv: String?, kind: app.caboose.connections.OfferKind, messageId: Long) = acceptSuggestion(conv, kind.id, messageId)
 
-    fun declineSuggestion(conv: String?, kind: app.caboose.connections.OfferKind, messageId: Long) {
-        val id = conv.orEmpty()
-        prefs.update { s ->
-            s.copy(suggestionLedger = s.suggestionLedger.decline(kind.id, System.currentTimeMillis(), id, messageId.toString()))
-        }
-    }
+    fun recordSuggestionShown(conv: String?, kind: app.caboose.suggestions.SuggestionKind, messageId: Long) = recordSuggestionShown(conv, kind.id, messageId)
+    fun declineSuggestion(conv: String?, kind: app.caboose.suggestions.SuggestionKind, messageId: Long) = declineSuggestion(conv, kind.id, messageId)
+    fun acceptSuggestion(conv: String?, kind: app.caboose.suggestions.SuggestionKind, messageId: Long) = acceptSuggestion(conv, kind.id, messageId)
 
-    fun acceptSuggestion(conv: String?, kind: app.caboose.connections.OfferKind, messageId: Long) {
+    private fun recordSuggestionShown(conv: String?, kind: String, messageId: Long) {
         val id = conv.orEmpty()
-        prefs.update { s ->
-            s.copy(suggestionLedger = s.suggestionLedger.accept(kind.id, System.currentTimeMillis(), id, messageId.toString()))
-        }
+        prefs.update { s -> s.copy(suggestionLedger = s.suggestionLedger.recordShown(kind, System.currentTimeMillis(), id, messageId.toString())) }
+    }
+    private fun declineSuggestion(conv: String?, kind: String, messageId: Long) {
+        val id = conv.orEmpty()
+        prefs.update { s -> s.copy(suggestionLedger = s.suggestionLedger.decline(kind, System.currentTimeMillis(), id, messageId.toString())) }
+    }
+    private fun acceptSuggestion(conv: String?, kind: String, messageId: Long) {
+        val id = conv.orEmpty()
+        prefs.update { s -> s.copy(suggestionLedger = s.suggestionLedger.accept(kind, System.currentTimeMillis(), id, messageId.toString())) }
     }
 
     val convId = MutableStateFlow<String?>(null)

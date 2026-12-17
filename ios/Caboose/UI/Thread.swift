@@ -489,10 +489,34 @@ struct EntryView: View {
             nowMs: nowMs
         )
         let activeOffer = searchOffer ?? mailOffer
+        let habitModel = entry.another?.isEmpty == false ? entry.another! : nil
+        let habitServer = entry.place.flatMap(chat.app.settings.server(_:)) ?? chat.app.settings.of(.chat)
+        let secondContext = SuggestionContext(
+            suggestionsEnabled: chat.app.settings.suggestionsOn,
+            relevant: habitModel != nil,
+            alreadySetUp: !chat.app.settings.pick(.second).model.isEmpty,
+            canWork: chat.app.caps.tools,
+            isNewestAnswer: newest,
+            hasCompletedFirstAnswer: true,
+            temporary: chat.temporary,
+            surface: .chat,
+            answering: chat.busy || !chat.queue.isEmpty,
+            approvalWaiting: chat.approval != nil,
+            researchRunning: researchRunning,
+            runGoing: false,
+            composerTextNotEmpty: !chat.draft.isEmpty,
+            composerFocused: composerFocused,
+            chatId: chatId,
+            messageId: entry.id.uuidString,
+            alreadyHasCardOnAnswer: activeOffer != nil
+        )
+        let secondShown = activeOffer == nil && habitModel != nil &&
+            SuggestionRules.evaluate(ledger: chat.app.settings.suggestionLedger, kind: .second, context: secondContext, nowMs: nowMs).shown
         Color.clear
             .frame(height: 0)
-            .task(id: "\(entry.id.uuidString)-\(activeOffer?.kind.rawValue ?? "none")") {
+            .task(id: "\(entry.id.uuidString)-\(activeOffer?.kind.rawValue ?? "none")-\(secondShown)") {
                 if let activeOffer { chat.recordSuggestionShown(activeOffer.kind, entryId: entry.id) }
+                else if secondShown { chat.recordSuggestionShown(.second, entryId: entry.id) }
             }
         if let activeOffer {
             ConnOfferCard(
@@ -503,6 +527,11 @@ struct EntryView: View {
                 },
                 onDecline: { chat.declineSuggestion(activeOffer.kind, entryId: entry.id) }
             )
+        } else if secondShown, let habitModel {
+            SuggestionCardView(line: "Always ask \(habitModel) for a second opinion?", button: "Always ask", onAccept: {
+                chat.acceptSuggestion(.second, entryId: entry.id)
+                chat.app.choose(.second, habitModel, on: habitServer)
+            }, onDecline: { chat.declineSuggestion(.second, entryId: entry.id) })
         } else if let fact = ConnOffers.searchFactLine(entry.steps, offerShown: false) {
             Text(fact).voice(.small, Ink.faint)
         }

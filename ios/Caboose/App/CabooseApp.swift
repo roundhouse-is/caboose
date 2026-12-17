@@ -379,7 +379,7 @@ struct RootView: View {
             if now == .active { Task { await app.backups.wake() }; app.mem.wake(); Task { await app.folders.pass(); router.timetable.plan() } }
             if now == .active, app.link != .unknown { Task { await app.refresh(quiet: true) } }
             if now == .background { router.removal.finish(); router.now?.removal.finish() }
-            if now == .background, router.answers, !app.noticeOfferDeclined, NoticeTiming.offer(leftDuringAnswer: true, alreadyAnswered: false) { app.noticeOffer = true }
+            if now == .background, router.answers, NoticeTiming.offer(leftDuringAnswer: true, alreadyAnswered: false) { app.noticeOffer = true }
         }
     }
 }

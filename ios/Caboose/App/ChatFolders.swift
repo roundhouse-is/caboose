@@ -43,7 +43,9 @@ extension ChatModel {
         for r in rows { if let s = seen.first(where: { $0.id == r.id }) { by[r.mail.id] = s } }
         guard let m = FolderOffer.matter(rows.map(\.mail), opened: Set(by.filter { $0.value.opened }.keys), now: Set(by.filter { $0.value.turns.contains(turn) }.keys)) else { return }
         let marks = FolderOffer.marks(m), offers = app.folders.offers
-        if offers.offered(marks) || app.store.everyFolder.contains(where: { FolderOffer.has(m, $0.mails) }) { return }
+        let nowMs = Int64(Date.now.timeIntervalSince1970 * 1_000)
+        guard SuggestionRules.mayConsider(ledger: app.settings.suggestionLedger, kind: .folder, suggestionsEnabled: app.settings.suggestionsOn, nowMs: nowMs),
+              !app.store.everyFolder.contains(where: { FolderOffer.has(m, $0.mails) }) else { return }
         let said = await app.decide([FolderOffer.question], FolderOffer.about(m), seconds: FolderOffers.wait)
         switch said {
         case .of:
@@ -55,5 +57,6 @@ extension ChatModel {
         // The person may have written on meanwhile.
         guard entries.last(where: { $0.role == .user })?.id == turn, let seed = rows.first(where: { $0.mail.id == m.seed.id }) else { return }
         offers.put(chat, .init(answer: answer.id, mail: seed.id), marks)
+        app.settings.suggestionLedger = app.settings.suggestionLedger.recordShown(kind: SuggestionKind.folder.rawValue, offeredAt: nowMs, chatId: chat.id.uuidString, messageId: answer.id.uuidString)
     }
 }

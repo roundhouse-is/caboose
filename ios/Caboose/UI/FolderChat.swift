@@ -6,11 +6,13 @@ struct FolderOfferLine: View {
     var body: some View {
         let offers = chat.app.folders.offers
         if let id = chat.chat?.id, let l = offers.lines[id], l.answer == answer.id, chat.tracks {
-            Wrap(gap: 16) {
-                Text("Keep track of this?").voice(.small, Ink.soft).frame(minHeight: 48)
-                Button("Yes") { chat.keepTrack(l) }.buttonStyle(WordButton()).frame(minWidth: 48, minHeight: 48).accessibilityLabel("Yes, keep track of this")
-                Button("No") { offers.done(id) }.buttonStyle(WordButton(color: Ink.soft)).frame(minWidth: 48, minHeight: 48).accessibilityLabel("No, do not keep track of this")
-            }
+            SuggestionCardView(line: "Keep track of this? Caboose can make a folder for these mails.", button: "Make a folder", onAccept: {
+                chat.acceptSuggestion(.folder, entryId: answer.id)
+                chat.keepTrack(l)
+            }, onDecline: {
+                chat.declineSuggestion(.folder, entryId: answer.id)
+                offers.done(id)
+            })
         }
     }
 }

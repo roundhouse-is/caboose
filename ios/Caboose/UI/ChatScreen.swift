@@ -58,7 +58,23 @@ struct ChatScreen: View {
                 NavigationStack { ModelPicker(job: .chat).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { choosing = false }.tint(Ink.text) } } }
             }
             .onAppear(perform: begin)
-            .onChange(of: phase) { _, now in if now == .active, app.noticeOffer { app.noticeOffer = false; Task { if await Bell.needsAsk() { showNoticeOffer = true } } } }
+            .onChange(of: phase) { _, now in if now == .active, app.noticeOffer {
+                app.noticeOffer = false
+                Task {
+                    guard await Bell.needsAsk() else { return }
+                    let nowMs = Int64(Date.now.timeIntervalSince1970 * 1_000)
+                    let answerId = chat.entries.last(where: { $0.role == .assistant })?.id
+                    let ctx = SuggestionContext(
+                        suggestionsEnabled: app.settings.suggestionsOn, relevant: true, alreadySetUp: false, canWork: true,
+                        isNewestAnswer: true, hasCompletedFirstAnswer: true, temporary: chat.temporary, surface: .chat,
+                        answering: chat.busy, approvalWaiting: chat.approval != nil,
+                        composerTextNotEmpty: !chat.draft.isEmpty, composerFocused: typing,
+                        chatId: chat.chat?.id.uuidString ?? "", messageId: answerId?.uuidString ?? ""
+                    )
+                    let d = SuggestionRules.evaluate(ledger: app.settings.suggestionLedger, kind: .notices, context: ctx, nowMs: nowMs)
+                    if d.shown { if d.countsAsNewOffer { chat.recordSuggestionShown(.notices, entryId: answerId) }; showNoticeOffer = true }
+                }
+            } }
             .onDisappear { aloud.stop() }
             .onChange(of: settings) { if settings { chat.watchSettings() } }
             .onChange(of: choosing) { if choosing { chat.watchSettings(["models"]) } }
@@ -101,13 +117,15 @@ struct ChatScreen: View {
         VStack(spacing: 0) {
             if chat.temporary { notice(Ink.amber, "Temporary chat. Nothing is saved, and it is gone when you close the app or start another chat.") }
             if showNoticeOffer, !chat.temporary {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 10) { Lamp(color: Ink.amber); Text(NoticeTiming.reason).voice(.small).frame(maxWidth: .infinity, alignment: .leading) }
-                    HStack(spacing: 0) {
-                        Button("No thanks") { showNoticeOffer = false; app.noticeOffer = false; app.noticeOfferDeclined = true }.buttonStyle(WordButton(color: Ink.soft))
-                        Button("Tell me") { showNoticeOffer = false; app.noticeOffer = false; Task { await Bell.ask() } }.buttonStyle(WordButton(color: Ink.text))
-                    }
-                }
+                let answerId = chat.entries.last(where: { $0.role == .assistant })?.id
+                SuggestionCardView(line: NoticeTiming.reason, button: "Tell me", onAccept: {
+                    chat.acceptSuggestion(.notices, entryId: answerId)
+                    showNoticeOffer = false; app.noticeOffer = false
+                    Task { await Bell.ask() }
+                }, onDecline: {
+                    chat.declineSuggestion(.notices, entryId: answerId)
+                    showNoticeOffer = false; app.noticeOffer = false
+                })
                 .padding(.horizontal, 16).padding(.vertical, 6).background(Ink.raised)
             }
             if app.settings.connectedLine, app.link == .ok, !chat.temporary, !chat.entries.contains(where: { $0.role == .assistant }) {

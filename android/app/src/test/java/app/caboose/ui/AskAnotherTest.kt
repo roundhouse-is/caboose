@@ -106,10 +106,10 @@ class AskAnotherTest {
         assertEquals("one that really has that name", listOf("opus"), AskAnother.choices(settings("a"), mapOf("a" to names(model("opus"))), o).map { it.model })
         assertTrue("sonnet" in ServerLogic.options(settings("a").main, l["a"], ModelJob.Chat))
     }
-    @Test fun itIsOfferedAsAHabitUnderOneAnswerOnly() {
+    @Test fun theSecondOpinionOfferComesFromTheLedger() {
         val a = m("assistant", ref = AnswerTag.also("phi", "b")); val later = m("assistant", ref = AnswerTag.also("gemma", "a"))
-        assertEquals(JobPick("b", "phi"), AskAnother.habit(two, a)); assertEquals(JobPick("b", "phi"), AskAnother.habit(two.copy(secondOffer = a.id), a))
-        assertNull(AskAnother.habit(two.copy(secondOffer = a.id), later)); assertNull(AskAnother.habit(set, a)); assertNull(AskAnother.habit(two, answered[1])); assertNull(AskAnother.habit(two, m("assistant", ref = "think:opus")))
+        assertEquals(JobPick("b", "phi"), AskAnother.habit(two, a)); assertEquals(JobPick("a", "gemma"), AskAnother.habit(two, later))
+        assertNull(AskAnother.habit(set, a)); assertNull(AskAnother.habit(two, answered[1])); assertNull(AskAnother.habit(two, m("assistant", ref = "think:opus")))
     }
     @Test fun howMuchIsReadAgainIsSaidForALongChat() { assertEquals("It reads this chat again, about 24 pages.", AskAnother.reread(12_000)); assertEquals("", AskAnother.reread(300)) }
 
