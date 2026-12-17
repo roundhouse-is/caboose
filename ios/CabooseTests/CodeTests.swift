@@ -47,6 +47,32 @@ import UIKit
         #expect(long == "Error: stopped, the script used too much memory.")
         #expect(try await told("1 + 1") == "=> 2")
     }
+    /// A page whose web process ends as it starts, as one may just after a script that took too much memory, and that comes up again only
+    /// when the test lets it, however long that takes.
+    @Observable fileprivate final class SlowPage: CodePage {
+        @ObservationIgnored var heard: ((CodePageEvent) -> Void)?
+        var loads = 0
+        var closed = false
+        func load() { loads += 1 }
+        func run(_ code: String, _ text: String?) async -> String? { #"{"value":"2"}"# }
+        func close() { closed = true }
+    }
+    @Test func aWebProcessThatEndsAsItStartsIsNotTheScripts() async throws {
+        let page = SlowPage()
+        let t = Task { try await CodeRoom.run("1 + 1", in: page) }
+        try await until { page.loads == 1 }
+        page.heard?(.ended)
+        try await until { page.loads == 2 }
+        page.heard?(.ready)
+        #expect(CodeRun.told(try await t.value, text: false) == "=> 2")
+        #expect(page.closed)
+    }
+    @Test func aPageWhoseWebProcessKeepsEndingIsBroken() async throws {
+        let page = SlowPage()
+        let t = Task { try await CodeRoom.run("1 + 1", in: page) }
+        for n in 1...CodeRoom.loads { try await until { page.loads == n }; page.heard?(.ended) }
+        #expect(try await t.value == .broken && page.loads == CodeRoom.loads)
+    }
     /// It can talk to the page, which takes one message of a fixed size and reads it as text.
     @Test func theAppTakesOneMessage() async throws {
         #expect(try await told("postMessage('mine'); for (let i = 0; i < 1e4; i++) postMessage('more')") == "mine")

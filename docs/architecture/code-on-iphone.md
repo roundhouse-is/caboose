@@ -22,6 +22,7 @@ Each script gets a hidden `WKWebView` of its own, with a page of the app. The pa
 | Words out | The first message of the worker, at most 100,000 characters, read as text. The worker has no way to call the app. What it says in place of the app's own message counts as printed |
 | Time | 5 seconds, counted by the app from the start of the script. The page then ends the worker, also one that hangs, and the view goes a second later |
 | Memory | WebKit works in a process of its own. When it dies, the app goes on and says so. Apple gives no number |
+| Start | A web process that ends before the script starts goes with the last script, which took too much memory, and the page is loaded again, three times at most. Just after such a script WebKit took 10.8 seconds on a slow Mac to start the next one, so a page has 30 seconds to start |
 | Not on the screen | `inactiveSchedulingPolicy` is `none`, or WebKit would hold a view without a window |
 | Caboose is left | The script ends. iOS promises no time for it, so a [scheduled run](../usage/timetable.md#on-iphone) does not get the tool |
 | Nothing left over | A new view with a store that is not kept. A script finds nothing of the last one and hears nothing of another |

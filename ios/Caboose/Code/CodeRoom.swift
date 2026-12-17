@@ -10,9 +10,21 @@ nonisolated enum CodeEnd: Equatable {
 /// What a script printed, its last value, and why it stopped when it did not reach its end.
 nonisolated struct CodeSaid: Equatable { var out = "", err = "", value = "", why = "" }
 
+/// What a page of a room says while it starts: once for each `load`, and `ended` also whenever its web process ends.
+enum CodePageEvent { case ready, ended, failed }
+
+/// Where a room runs its script. Apart from the room so that a test can hand it one that is slow to start.
+protocol CodePage: AnyObject {
+    var heard: ((CodePageEvent) -> Void)? { get set }
+    func load()
+    /// The first message of the worker, or nil when the page could not run the script.
+    func run(_ code: String, _ text: String?) async -> String?
+    func close()
+}
+
 /// The room for one script: a worker without any connection, in a page of the app that nobody sees. Each script gets a new one, so nothing of
 /// the last is there. What keeps it shut is in docs/architecture/code-on-iphone.md, and `EscapeTests` tries to get out.
-final class CodeRoom: NSObject, WKNavigationDelegate {
+final class CodeRoom {
     nonisolated static let scheme = "caboose-code", origin = "\(scheme)://room/"
     nonisolated static let page = "<!doctype html><title>Code</title>"
     /// The page may start the worker and load nothing. The worker may run the words it is handed and load nothing, also not another worker.
@@ -23,6 +35,11 @@ final class CodeRoom: NSObject, WKNavigationDelegate {
     #endif
     /// More than is ever shown, and little enough to take from a script that prints without end.
     nonisolated static let most = 100_000
+    /// Bounds the start of a page, all loads together. Just after a script that took too much memory, WebKit took 10.8 seconds on a
+    /// slow Mac to start the next web process.
+    static let starts = 30.0
+    /// A page whose web process ends this often before the script starts is broken. Once is the last script, which took the memory.
+    static let loads = 3
 
     /// The first message ends the script, whoever sent it: the script can say what it likes, and it is read as text.
     nonisolated static let start = """
@@ -59,29 +76,25 @@ final class CodeRoom: NSObject, WKNavigationDelegate {
     };
     """
 
-    private let web: WKWebView, code: String, text: String?, seconds: Double
-    private var done: CheckedContinuation<CodeEnd, Never>?, clock: Task<Void, Never>?
+    private let page: CodePage, code: String, text: String?, seconds: Double
+    private var done: CheckedContinuation<CodeEnd, Never>?, clock: Task<Void, Never>?, loaded = 0, running = false
 
-    private init(_ code: String, _ text: String?, _ seconds: Double) {
-        self.code = code; self.text = text; self.seconds = seconds
-        let c = WKWebViewConfiguration()
-        c.websiteDataStore = .nonPersistent()
-        // A view that is in no window would be held.
-        c.preferences.inactiveSchedulingPolicy = .none
-        c.setURLSchemeHandler(Files(), forURLScheme: Self.scheme)
-        web = WKWebView(frame: .zero, configuration: c)
-        super.init()
-        web.navigationDelegate = self
+    private init(_ page: CodePage, _ code: String, _ text: String?, _ seconds: Double) {
+        self.page = page; self.code = code; self.text = text; self.seconds = seconds
+        page.heard = { [weak self] in self?.heard($0) }
     }
 
     /// Runs a script that has `text` in a variable of that name. It ends with the task it is called from.
     static func run(_ code: String, text: String? = nil, seconds: Double = CodeRun.seconds) async throws -> CodeEnd {
         guard UIApplication.shared.applicationState != .background else { return .left }
-        let room = CodeRoom(code, text, seconds)
+        return try await run(code, text: text, seconds: seconds, in: WebPage())
+    }
+    static func run(_ code: String, text: String? = nil, seconds: Double = CodeRun.seconds, in page: CodePage) async throws -> CodeEnd {
+        let room = CodeRoom(page, code, text, seconds)
         let left = Task {
             for await _ in NotificationCenter.default.notifications(named: UIApplication.didEnterBackgroundNotification).map({ _ in }) { room.end(.left) }
         }
-        defer { left.cancel(); room.close() }
+        defer { left.cancel(); page.heard = nil; page.close() }
         let end = await withTaskCancellationHandler { await room.open() } onCancel: { Task { @MainActor in room.end(.late) } }
         try Task.checkCancellation()
         return end
@@ -90,36 +103,81 @@ final class CodeRoom: NSObject, WKNavigationDelegate {
     private func open() async -> CodeEnd {
         await withCheckedContinuation { c in
             done = c
-            wait(10, .broken)
-            web.load(URLRequest(url: URL(string: Self.origin)!))
+            wait(Self.starts, .broken)
+            load()
         }
     }
+    private func load() { loaded += 1; page.load() }
     private func wait(_ seconds: Double, _ e: CodeEnd) {
         clock?.cancel()
         clock = Task { [weak self] in try? await Task.sleep(for: .seconds(seconds)); if !Task.isCancelled { self?.end(e) } }
     }
     private func end(_ e: CodeEnd) { clock?.cancel(); done?.resume(returning: e); done = nil }
 
+    /// A web process that ends before the script starts is not the script's: it may go with the last script, which took too much memory.
+    /// The page is loaded again. One that ends while the script runs is the script's.
+    private func heard(_ e: CodePageEvent) {
+        guard done != nil else { return }
+        switch (e, running) {
+        case (.ready, false):
+            running = true
+            wait(seconds, .late)
+            Task { [weak self, page, code, text] in
+                let said = await page.run(code, text)
+                self?.end(said.map { CodeRun.read($0) } ?? .broken)
+            }
+        case (.ended, true): end(.full)
+        case (.ended, false) where loaded < Self.loads: load()
+        case (_, false): end(.broken)
+        case (_, true): break
+        }
+    }
+}
+
+/// A hidden web view with the page of the room, and a store that is not kept.
+private final class WebPage: NSObject, CodePage, WKNavigationDelegate {
+    var heard: ((CodePageEvent) -> Void)?
+    private let web: WKWebView
+    /// The load that is answered. What WebKit says of an earlier one, such as that it failed with its process, is not heard twice.
+    private var now: WKNavigation?
+
+    override init() {
+        let c = WKWebViewConfiguration()
+        c.websiteDataStore = .nonPersistent()
+        // A view that is in no window would be held.
+        c.preferences.inactiveSchedulingPolicy = .none
+        c.setURLSchemeHandler(Files(), forURLScheme: CodeRoom.scheme)
+        web = WKWebView(frame: .zero, configuration: c)
+        super.init()
+        web.navigationDelegate = self
+    }
+
+    func load() { now = web.load(URLRequest(url: URL(string: CodeRoom.origin)!)) }
+    private func say(_ e: CodePageEvent, of n: WKNavigation?) {
+        guard n != nil, n === now else { return }
+        now = nil
+        heard?(e)
+    }
+
+    func run(_ code: String, _ text: String?) async -> String? {
+        // In the world of the page: a worker that another world starts passes by the policy and reaches the network.
+        try? await web.callAsyncJavaScript(CodeRoom.start, arguments: ["code": code, "text": text ?? NSNull()], contentWorld: .page) as? String
+    }
+
     /// Ends the worker, also one that hangs, and then the page. A page that does not answer is stopped after `closes`.
-    private func close() {
+    func close() {
         web.navigationDelegate = nil
         web.evaluateJavaScript("globalThis.worker?.terminate()", in: nil, in: .page) { [web] _ in web.stopLoading() }
         Task { [weak web] in try? await Task.sleep(for: Self.closes); web?.stopLoading() }
     }
     private static let closes = Duration.seconds(1)
 
-    func webView(_ w: WKWebView, didFinish: WKNavigation!) {
-        wait(seconds, .late)
-        Task { [weak self, web, code, text] in
-            // In the world of the page: a worker that another world starts passes by the policy and reaches the network.
-            let said = try? await web.callAsyncJavaScript(Self.start, arguments: ["code": code, "text": text ?? NSNull()], contentWorld: .page) as? String
-            self?.end(said.map { CodeRun.read($0) } ?? .broken)
-        }
-    }
-    func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction) async -> WKNavigationActionPolicy { a.request.url?.absoluteString == Self.origin ? .allow : .cancel }
-    func webView(_ w: WKWebView, didFail: WKNavigation!, withError: Error) { end(.broken) }
-    func webView(_ w: WKWebView, didFailProvisionalNavigation: WKNavigation!, withError: Error) { end(.broken) }
-    func webViewWebContentProcessDidTerminate(_ w: WKWebView) { end(.full) }
+    func webView(_ w: WKWebView, didFinish n: WKNavigation!) { say(.ready, of: n) }
+    func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction) async -> WKNavigationActionPolicy { a.request.url?.absoluteString == CodeRoom.origin ? .allow : .cancel }
+    func webView(_ w: WKWebView, didFail n: WKNavigation!, withError e: Error) { say(Self.ended(e) ? .ended : .failed, of: n) }
+    func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) { say(Self.ended(e) ? .ended : .failed, of: n) }
+    func webViewWebContentProcessDidTerminate(_ w: WKWebView) { now = nil; heard?(.ended) }
+    private static func ended(_ e: Error) -> Bool { (e as? WKError)?.code == .webContentProcessTerminated }
 
     /// Answers with the page and the worker, and with nothing else.
     private final class Files: NSObject, WKURLSchemeHandler {
