@@ -293,7 +293,7 @@ Impact on the way to the first answer and on noise later, against cost. Each is 
 
 ## Decisions
 
-Owner, 17 December 2026: the suggestion rules are accepted, with one addition: a single **Suggestions** switch in Settings turns every suggestion off. The rest of the design waits for the owner's review before it is built.
+Owner, 17 December 2026: the suggestion rules are accepted, with one addition: a single **Suggestions** switch in Settings turns every suggestion off. Owner, 17 December 2026: the onboarding changes are approved ("onboarding changes look good") and the recommended answers in Open questions are taken.
 
 ## Open questions for the owner
 
