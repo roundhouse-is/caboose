@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.8.0](https://github.com/roundhouse-is/caboose/compare/v0.7.0...v0.8.0) (2026-12-17)
+
+
+### Features
+
+* **android:** add OpenCode Go and any server ([fef3acd](https://github.com/roundhouse-is/caboose/commit/fef3acd2f3e882e18bd88f2c25595be56eb18cf7))
+* **android:** say how many pages a paper has ([5949ac9](https://github.com/roundhouse-is/caboose/commit/5949ac9107051cbc742b2f1af78d778afb22678c))
+* **android:** show papers as small pictures ([4d6c703](https://github.com/roundhouse-is/caboose/commit/4d6c703a83b736db52b195c89feb58249c85241d))
+* **ios:** add OpenCode Go and any server ([7b43176](https://github.com/roundhouse-is/caboose/commit/7b431767d12b966ea35365c187c94fa134c259c8))
+* **ios:** say how many pages a paper has ([55181ad](https://github.com/roundhouse-is/caboose/commit/55181ad482bd510929566acdd8b98fe252a5a2b0))
+* **ios:** show papers as small pictures ([fce6c82](https://github.com/roundhouse-is/caboose/commit/fce6c82f6f9bb4d30d1ba8bdb405caf4ce5a6f5e))
+
+
+### Bug Fixes
+
+* **android:** pace the WAV mic from its first read ([68fd0b2](https://github.com/roundhouse-is/caboose/commit/68fd0b271859a7c096a0d7feda9a4a19813670c3))
+* **folders:** correct numbers on top, no echo ([e18870b](https://github.com/roundhouse-is/caboose/commit/e18870b9f29f6582b3be6e1aeb9ae424692ba761))
+* **folders:** keep what the person put right ([d74c1ed](https://github.com/roundhouse-is/caboose/commit/d74c1ed3e5379dde6680c4926707a8042c9583ea))
+* **folders:** tell past days as past ([dfdc5ea](https://github.com/roundhouse-is/caboose/commit/dfdc5ea2120e9dc4f53712d9c2ab9d55ad2df426))
+* **ios:** bound every WebKit call of a drawn page ([74688af](https://github.com/roundhouse-is/caboose/commit/74688afb85657893d9cf7ab3ce992c5d31db098d))
+* **ios:** bound the other waits on iOS ([e5562fc](https://github.com/roundhouse-is/caboose/commit/e5562fcc8e8724809aa82e00cefce8480ab7802a))
+* **ios:** bound the waits on the iOS voice ([39e9d58](https://github.com/roundhouse-is/caboose/commit/39e9d58559a241086e873541725219f5b532d640))
+* **ios:** cap a drawn read, test WebKit off push ([687bca2](https://github.com/roundhouse-is/caboose/commit/687bca234e2db9ab4fb39319027c76986dc36a81))
+* **ios:** never wait on iOS for notices ([acc761d](https://github.com/roundhouse-is/caboose/commit/acc761d18b3a485e017719964de19b965f33937f))
+* **ios:** read each drawn page in one view again ([bee222f](https://github.com/roundhouse-is/caboose/commit/bee222fb4a248bce90cf161eab60a1ee56e4dee1))
+* **ios:** restore without waiting for notices ([d952c16](https://github.com/roundhouse-is/caboose/commit/d952c16c4e4c818da5ac225f10b3b4480f623d45))
+* **ios:** say why a drawn page gave no words ([8c445da](https://github.com/roundhouse-is/caboose/commit/8c445da2329f3def72d80a77b8bee649c07cdeab))
+* **ios:** start a script's page again after OOM ([c997c2b](https://github.com/roundhouse-is/caboose/commit/c997c2bef1c6f5e1695993c04a0c4df170fbcdf5))
+* keep words said while a realtime call runs ([60b8a05](https://github.com/roundhouse-is/caboose/commit/60b8a05e854a2e6f987ec380a81b6e1d7ab3aafa))
+* let a busy phone finish a PDF and a port ([7b56382](https://github.com/roundhouse-is/caboose/commit/7b56382cf6967d9682e134f13a61ab07e95954ce))
+* **realtime:** keep Live from hearing its own echo ([fa29d14](https://github.com/roundhouse-is/caboose/commit/fa29d14a282b91c0471b9727cdb80cdf4effcd37))
+* **realtime:** let no echo stop the answer ([92e2d40](https://github.com/roundhouse-is/caboose/commit/92e2d401a7fb80e160595c9753755e1ab8fb2093))
+* **realtime:** let the echo tests wait for the end ([2742e57](https://github.com/roundhouse-is/caboose/commit/2742e57261ab8405bebd795f00dfcc3657bc0acd))
+* **realtime:** polish Live after a first real run ([4df3d5f](https://github.com/roundhouse-is/caboose/commit/4df3d5f02c57687f213e3c793ee5abef1b201b52))
+* **realtime:** refuse a session without turns ([553d760](https://github.com/roundhouse-is/caboose/commit/553d7605adbb20c4be8da883dd6af9b8bb3a6cb3))
+
 ## [0.7.0](https://github.com/roundhouse-is/caboose/compare/v0.6.0...v0.7.0) (2026-12-16)
 
 
