@@ -2,7 +2,7 @@
 type: Design
 title: Connections
 description: One place on each phone where a person finds and sets up everything Caboose connects to, the server, web search, Nowledge Mem, mail, other services and the phone itself, each with one state, plus a one-line offer in a chat and pointers from where people look first. Then MCP services, sign-in and Nowledge Mem in detail.
-status: draft
+status: stable
 tags: [design, ux, mcp, memory, search, mail, connections]
 ---
 
@@ -154,21 +154,16 @@ When a chat could have used a connection that is not set up, one line under the 
 | A wide window | Connections is the list, the page of a row opens beside it, as Tools does today |
 | Backup and restore | Unchanged: the list of services and the choice of search come back, keys and sign-ins do not. After a restore those rows say **Needs you** |
 
-## Open questions for the owner
-
-| Question | Recommended answer |
-|---|---|
-| Call the list **Connections**, or **Services** as the iPhone does today? | **Connections**. "Services" stays the name of the group for MCP services, as **Other services** on iPhone today |
-| Move Web search and Nowledge Mem out of Android Settings, or show them in both places? | Move them, with the **Connections** row in Settings as the pointer. One home for each |
-| Show the server in Connections on Android, as a row that opens its page? | Yes, first. It is what Caboose connects to most of all |
-| Offer a missing connection in a chat, when the decision model says a message needs it? | Yes, once a chat for each kind, never in a temporary chat, and no more after three **Not now** |
-| A row in the plus menu? | Yes, **Connections**, fixed, last |
-| A dot on the Tools tab when something needs the person? | No. The chat that needs it says so, and the heading counts it |
-| Show the Memory row when Mem has no address? | Yes, as "On this phone" with **Use Nowledge Mem** |
-
 ## Decided
 
-- Nothing yet.
+- Option A (17 December 2026): Android Tools opens on **Connections** (server, web search, memory, mail, other services, this phone) with **What Caboose may do** below; iPhone Settings gets one **Connections** section under Models.
+- Name (17 December 2026): called **Connections**; "Services" stays the name of the MCP group (**Other services**).
+- Settings migration on Android (17 December 2026): Web search and Nowledge Mem move out of Android Settings into Connections, leaving a **Connections** pointer row first in Settings.
+- Server row on Android (17 December 2026): the server stands first in Connections and opens its page as Settings, Models does.
+- Chat offers (17 December 2026): offer a missing connection once per kind per chat on the newest answer, never in a temporary chat, and stop offering that kind after three **Not now**.
+- Plus menu (17 December 2026): a fixed last row **Connections** in the chat plus menu on both phones.
+- No tab dot (17 December 2026): no dot on the Tools tab; chats surface problems where needed and the Connections heading counts what needs the user.
+- Unconfigured Memory row (17 December 2026): always shown, reading "On this phone" with **Use Nowledge Mem** when Mem has no address.
 
 ## Services in detail
 
