@@ -93,6 +93,8 @@ object Backup {
                 documents = documents, documentVersions = texts,
                 bills = if (pass.isNullOrEmpty()) null else AppDb.get(ctx).bills().allOnce(),
                 folders = if (pass.isNullOrEmpty()) null else AppDb.get(ctx).folders().copy(),
+                suggestionsOn = s.suggestionsOn,
+                suggestionLedger = s.suggestionLedger,
             )
             // The papers that the person put into folders exist nowhere else.
             val papers = doc.folders?.takeIf { s.backupMedia }?.let { app.caboose.folders.FolderFiles.saved(ctx, it.files) }.orEmpty().map { (n, f) -> BackupCodec.Media(n, f.length()) { f.inputStream() } }
@@ -150,7 +152,9 @@ object Backup {
         Prefs.get(ctx).update {
             it.withServersFrom(d).copy(ttsVoice = d.ttsVoice, ttsSpeed = d.ttsSpeed ?: it.ttsSpeed, phoneSpeaks = d.phoneSpeaks ?: it.phoneSpeaks,
                 theme = d.theme, instructions = d.instructions, language = d.language, toolOn = d.toolOn, toolPerm = app.caboose.calendar.CalendarAdd.askAgain(d.toolPerm),
-                searchBy = d.searchBy ?: it.searchBy, searchLogins = SearchLogin.restored(d.searchUrls, it.searchLogins), restored = !it.onboarded)
+                searchBy = d.searchBy ?: it.searchBy, searchLogins = SearchLogin.restored(d.searchUrls, it.searchLogins),
+                suggestionsOn = d.suggestionsOn ?: it.suggestionsOn, suggestionLedger = d.suggestionLedger ?: it.suggestionLedger,
+                restored = !it.onboarded)
         }
         val hdr = BackupCodec.parseHeader(file)
         RestoreReport(d.conversations.size, d.memories.size, d.automations.size, opened.media.size,

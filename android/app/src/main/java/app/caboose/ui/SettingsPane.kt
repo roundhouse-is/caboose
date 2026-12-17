@@ -44,7 +44,7 @@ class SettingsIndex(selected: String) {
         private val groups = listOf(
             "" to listOf("Connections", "Models", "Voice", "Your instructions", "Skills"),
             "On this phone" to listOf("Bank app", "Reply help", "Calls", "Browser", "Screen control", "Python"),
-            "App" to listOf("Look", "Backup", "About"),
+            "App" to listOf("Suggestions", "Look", "Backup", "About"),
         )
         private val known = groups.flatMap { it.second }
         /** Screen order. A title this list does not know goes before the closing section. */

@@ -180,7 +180,7 @@ struct BackupMake {
                 .init(skillId: k.key, v: v.number, description: t.about, body: t.body, allowedTools: JSON.array(t.tools.map { .string($0) }).encoded, extra: JSON.object(t.extra.map { .init($0.key, .string($0.value)) }).encoded, contentHash: v.mark, origin: v.originName, rationale: v.why, createdAt: v.created.milliseconds)
             },
             skillFiles: texts.flatMap { k, v, t in t.files.map { .init(skillId: k.key, v: v.number, path: $0.path, kind: $0.kind, text: $0.text, bytes: $0.bytes) } },
-            memSkip: app.mem.sync.skipped.sorted(), runs: runs, runTools: Dictionary(uniqueKeysWithValues: plans.compactMap { a in a.tools.map { ("\(a.number)", $0) } }), runToolsForHelpers: true, reminders: reminders, folders: keys ? folders.copy : nil, app: BackupDoc.iPhone)
+            memSkip: app.mem.sync.skipped.sorted(), runs: runs, runTools: Dictionary(uniqueKeysWithValues: plans.compactMap { a in a.tools.map { ("\(a.number)", $0) } }), runToolsForHelpers: true, reminders: reminders, folders: keys ? folders.copy : nil, suggestionsOn: s.suggestionsOn, suggestionLedger: s.suggestionLedger, app: BackupDoc.iPhone)
     }
 }
 

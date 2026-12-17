@@ -46,6 +46,14 @@ struct SettingsView: View {
                     } header: { head("Instructions") } footer: { foot("Used in chats you start from now on.") }
 
                     Section {
+                        Toggle(isOn: $app.settings.suggestionsOn) {
+                            Text("Suggestions").voice(.body)
+                        }
+                        .tint(Ink.green)
+                        .id("suggestions")
+                    } header: { head("Suggestions") } footer: { foot("Show one quiet card under an answer when a missing ability would have helped. Off turns every suggestion card off.") }
+
+                    Section {
                         ChoiceRow("Appearance", [(Settings.Look.system, "System"), (.light, "Light"), (.dark, "Dark")], app.settings.look) { app.settings.look = $0 }
                     } header: { head("Look") }
 
@@ -83,6 +91,10 @@ struct SettingsView: View {
                         pushSearch = true
                     case .mailAdd:
                         addMail = true
+                    case .suggestions:
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                            proxy.scrollTo("suggestions", anchor: .center)
+                        }
                     }
                 }
             }

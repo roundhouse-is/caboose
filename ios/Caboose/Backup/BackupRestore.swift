@@ -293,6 +293,8 @@ struct BackupRestore {
         s.searchURLs.merge((doc.searchUrls ?? [:]).filter { !$0.value.isEmpty }) { $1 }
         let wanted = doc.searchBy.flatMap(SearchKind.init) ?? s.search, ready = wanted == .builtIn || wanted.ready(url: s.searchURLs[wanted.rawValue] ?? "", hasKey: !app.searchLogin(wanted).key.isEmpty)
         if ready { s.searchBy = wanted.rawValue }
+        s.suggestionsOn = doc.suggestionsOn ?? s.suggestionsOn
+        s.suggestionLedger = doc.suggestionLedger ?? s.suggestionLedger
         app.settings = s
         app.mem.sync.skipped.formUnion(doc.memSkip ?? [])
         // One that never had a key can be asked at once.

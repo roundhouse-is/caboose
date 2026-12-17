@@ -45,6 +45,10 @@ nonisolated struct Settings: Codable, Equatable {
     var researchMinutes: [String: [Int]] = [:]
     /// Per-kind "Not now" dismissals for chat missing-connection offers.
     var connOfferNotNow: [String: Int] = [:]
+    /// Whether quiet suggestion cards under answers are enabled. On by default.
+    var suggestionsOn = true
+    /// Single ledger of every suggestion kind offered on this iPhone.
+    var suggestionLedger = SuggestionLedger()
 
     mutating func recordResearchMinutes(_ depth: ResearchDepth, _ sv: ModelServer, _ model: String, _ mins: Int) {
         let k = ResearchDepth.historyKey(depth, server: sv, model: model)
@@ -70,6 +74,8 @@ nonisolated struct Settings: Codable, Equatable {
         speed = read(.speed, usual.speed); spares = read(.spares, usual.spares); bankTold = read(.bankTold, usual.bankTold); mem = read(.mem, usual.mem)
         researchMinutes = read(.researchMinutes, usual.researchMinutes)
         connOfferNotNow = read(.connOfferNotNow, usual.connOfferNotNow)
+        suggestionsOn = read(.suggestionsOn, usual.suggestionsOn)
+        suggestionLedger = read(.suggestionLedger, usual.suggestionLedger)
         if servers.isEmpty { try adopt(decoder) }
     }
     private enum Old: CodingKey { case url, models, lastURL }

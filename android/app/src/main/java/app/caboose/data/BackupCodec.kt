@@ -63,6 +63,9 @@ data class BackupDoc(
     val bills: List<app.caboose.bills.BillRow>? = null,
     /** Folders with the words of their mails, under the same rule as [bills]. */
     val folders: app.caboose.folders.FolderCopy? = null,
+    /** Quiet suggestions switch and offer ledger, so a restored phone does not re-offer kinds. */
+    val suggestionsOn: Boolean? = null,
+    val suggestionLedger: app.caboose.suggestions.SuggestionLedger? = null,
 )
 
 /**

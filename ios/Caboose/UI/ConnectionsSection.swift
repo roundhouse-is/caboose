@@ -8,6 +8,7 @@ enum ConnectionsFocus: Hashable {
     case connections
     case search
     case mailAdd
+    case suggestions
 }
 
 private struct GroupLabel: View {

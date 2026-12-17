@@ -213,6 +213,9 @@ enum Debug {
         if seedScreen == "settings" {
             router.settingsFocus = .connections
             router.showSettings = true
+        } else if seedScreen == "settings_suggestions" {
+            router.settingsFocus = .suggestions
+            router.showSettings = true
         }
     }
 

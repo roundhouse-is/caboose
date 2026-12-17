@@ -73,6 +73,8 @@ class PanesTest {
 
     @Test fun everySectionHasAGroupAndAnUnknownOneIsStillListed() {
         assertEquals("On this phone", SettingsIndex.group("Calls")); assertEquals("App", SettingsIndex.group("Something new"))
+        assertEquals("App", SettingsIndex.group("Suggestions"))
+        assertEquals(listOf("Suggestions", "Look", "Backup", "About"), SettingsIndex.order(listOf("About", "Backup", "Look", "Suggestions")))
     }
 
     @Test fun toolsScreenHidesImageAndClipWithoutBackingModels() {

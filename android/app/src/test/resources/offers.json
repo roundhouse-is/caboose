@@ -1,0 +1,976 @@
+{
+  "about": "Shared rules for One quiet suggestion (docs/design/onboarding.md). Both apps read this file. Timestamps are UTC epoch milliseconds (2026-12-17T14:00:00Z = 1797516000000).",
+  "cases": [
+    {
+      "id": "fresh_eligible_search",
+      "why": "Eligible suggestion on an idle chat after first answer shows and counts as a new offer.",
+      "kind": "search",
+      "nowMs": 1797516000000,
+      "ledger": { "records": [] },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": true, "countsAsNewOffer": true }
+    },
+    {
+      "id": "left_alone_stays_under_same_answer",
+      "why": "A card left alone stays under its answer and does not count as a second offer.",
+      "kind": "mail",
+      "nowMs": 1797516060000,
+      "ledger": {
+        "records": [
+          { "kind": "mail", "offeredAt": 1797516000000, "chatId": "c1", "messageId": "m2", "status": "shown" }
+        ]
+      },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": true, "countsAsNewOffer": false }
+    },
+    {
+      "id": "once_per_kind_blocks_later_answer",
+      "why": "Each kind is offered once; a later answer in the same or another chat does not repeat it.",
+      "kind": "mail",
+      "nowMs": 1797602400000,
+      "ledger": {
+        "records": [
+          { "kind": "mail", "offeredAt": 1797516000000, "chatId": "c1", "messageId": "m2", "status": "shown" }
+        ]
+      },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m4",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "once_per_kind_blocks_after_accepted",
+      "why": "An accepted kind is never offered again.",
+      "kind": "mail",
+      "nowMs": 1797602400000,
+      "ledger": {
+        "records": [
+          { "kind": "mail", "offeredAt": 1797516000000, "chatId": "c1", "messageId": "m2", "status": "accepted" }
+        ]
+      },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c2",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "no_thanks_hides_immediately_on_same_answer",
+      "why": "Tapping No thanks hides the card immediately.",
+      "kind": "mail",
+      "nowMs": 1797516010000,
+      "ledger": {
+        "records": [
+          { "kind": "mail", "offeredAt": 1797516000000, "chatId": "c1", "messageId": "m2", "status": "declined" }
+        ]
+      },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "no_thanks_means_never_again_even_months_later",
+      "why": "No thanks permanently blocks that kind even 30 days later.",
+      "kind": "mail",
+      "nowMs": 1800108000000,
+      "ledger": {
+        "records": [
+          { "kind": "mail", "offeredAt": 1797516000000, "chatId": "c1", "messageId": "m2", "status": "declined" }
+        ]
+      },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c9",
+        "messageId": "m9",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "daily_budget_blocks_second_offer_same_day",
+      "why": "At most 1 suggestion per day: another kind 3 hours later on the same UTC day is blocked.",
+      "kind": "mail",
+      "nowMs": 1797526800000,
+      "ledger": {
+        "records": [
+          { "kind": "search", "offeredAt": 1797516000000, "chatId": "c1", "messageId": "m2", "status": "shown" }
+        ]
+      },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m4",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "daily_budget_allows_next_calendar_day",
+      "why": "Crossing UTC midnight opens the next day's budget of 1 even under 24h later.",
+      "kind": "mail",
+      "nowMs": 1797580800000,
+      "ledger": {
+        "records": [
+          { "kind": "search", "offeredAt": 1797516000000, "chatId": "c1", "messageId": "m2", "status": "shown" }
+        ]
+      },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m4",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": true, "countsAsNewOffer": true }
+    },
+    {
+      "id": "weekly_budget_blocks_third_in_seven_days",
+      "why": "At most 2 suggestions in the last 7 days: 5 days ago and 2 days ago block a 3rd today.",
+      "kind": "backup",
+      "nowMs": 1797516000000,
+      "ledger": {
+        "records": [
+          { "kind": "search", "offeredAt": 1797084000000, "chatId": "c1", "messageId": "m2", "status": "shown" },
+          { "kind": "mail", "offeredAt": 1797343200000, "chatId": "c2", "messageId": "m2", "status": "accepted" }
+        ]
+      },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c3",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "weekly_budget_opens_after_seven_days",
+      "why": "When the older of two offers is 7 full days old, only 1 falls in the last 7 days so a new offer is allowed.",
+      "kind": "backup",
+      "nowMs": 1797516000000,
+      "ledger": {
+        "records": [
+          { "kind": "search", "offeredAt": 1796911200000, "chatId": "c1", "messageId": "m2", "status": "shown" },
+          { "kind": "mail", "offeredAt": 1797343200000, "chatId": "c2", "messageId": "m2", "status": "accepted" }
+        ]
+      },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c3",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": true, "countsAsNewOffer": true }
+    },
+    {
+      "id": "two_declines_in_a_row_drop_weekly_budget_to_one",
+      "why": "After two No thanks in a row, the weekly budget drops to 1 per 7 days.",
+      "kind": "backup",
+      "nowMs": 1797516000000,
+      "ledger": {
+        "records": [
+          { "kind": "search", "offeredAt": 1796824800000, "chatId": "c1", "messageId": "m2", "status": "declined" },
+          { "kind": "mail", "offeredAt": 1797256800000, "chatId": "c2", "messageId": "m2", "status": "declined" }
+        ]
+      },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c3",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "two_declines_in_a_row_allows_one_after_seven_days",
+      "why": "With weekly budget dropped to 1, an offer is allowed once 7 days pass with 0 recent offers.",
+      "kind": "backup",
+      "nowMs": 1797516000000,
+      "ledger": {
+        "records": [
+          { "kind": "search", "offeredAt": 1796306400000, "chatId": "c1", "messageId": "m2", "status": "declined" },
+          { "kind": "mail", "offeredAt": 1796911200000, "chatId": "c2", "messageId": "m2", "status": "declined" }
+        ]
+      },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c3",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": true, "countsAsNewOffer": true }
+    },
+    {
+      "id": "accept_between_declines_resets_decline_streak",
+      "why": "An accepted suggestion between two No thanks keeps the weekly budget at 2.",
+      "kind": "backup",
+      "nowMs": 1797516000000,
+      "ledger": {
+        "records": [
+          { "kind": "search", "offeredAt": 1796824800000, "chatId": "c1", "messageId": "m2", "status": "declined" },
+          { "kind": "notices", "offeredAt": 1796911200000, "chatId": "c1", "messageId": "m4", "status": "accepted" },
+          { "kind": "mail", "offeredAt": 1797256800000, "chatId": "c2", "messageId": "m2", "status": "declined" }
+        ]
+      },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c3",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": true, "countsAsNewOffer": true }
+    },
+    {
+      "id": "busy_answering_blocks",
+      "why": "Never while an answer is being written.",
+      "kind": "search",
+      "nowMs": 1797516000000,
+      "ledger": { "records": [] },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": true,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "busy_approval_waiting_blocks",
+      "why": "Never while an OK is waiting.",
+      "kind": "search",
+      "nowMs": 1797516000000,
+      "ledger": { "records": [] },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": true,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "busy_research_running_blocks",
+      "why": "Never while research is going in this chat.",
+      "kind": "search",
+      "nowMs": 1797516000000,
+      "ledger": { "records": [] },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": true,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "busy_run_going_blocks",
+      "why": "Never while a run is going in this chat.",
+      "kind": "search",
+      "nowMs": 1797516000000,
+      "ledger": { "records": [] },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": true,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "busy_composer_not_empty_blocks",
+      "why": "Never while the message box is not empty.",
+      "kind": "search",
+      "nowMs": 1797516000000,
+      "ledger": { "records": [] },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": true,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "busy_composer_focused_blocks",
+      "why": "Never while the message box has focus (person is typing).",
+      "kind": "search",
+      "nowMs": 1797516000000,
+      "ledger": { "records": [] },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": true,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "not_relevant_blocks",
+      "why": "Only right after something the person did needed the missing ability.",
+      "kind": "mail",
+      "nowMs": 1797516000000,
+      "ledger": { "records": [] },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": false,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "already_set_up_blocks",
+      "why": "Never when the ability is already set up.",
+      "kind": "mail",
+      "nowMs": 1797516000000,
+      "ledger": { "records": [] },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": true,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "cannot_work_blocks",
+      "why": "Never when the server cannot use the ability.",
+      "kind": "mail",
+      "nowMs": 1797516000000,
+      "ledger": { "records": [] },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": false,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "one_card_per_answer_blocks_second_card",
+      "why": "At most one card under that answer.",
+      "kind": "mail",
+      "nowMs": 1797516000000,
+      "ledger": { "records": [] },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": true
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "older_answer_never_shows",
+      "why": "Only on the newest answer.",
+      "kind": "search",
+      "nowMs": 1797516060000,
+      "ledger": {
+        "records": [
+          { "kind": "search", "offeredAt": 1797516000000, "chatId": "c1", "messageId": "m2", "status": "shown" }
+        ]
+      },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": false,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "before_first_answer_ever_blocked",
+      "why": "Never before the first answer ever.",
+      "kind": "notices",
+      "nowMs": 1797516000000,
+      "ledger": { "records": [] },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": false,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "temporary_chat_blocked",
+      "why": "Never in a temporary chat.",
+      "kind": "mail",
+      "nowMs": 1797516000000,
+      "ledger": { "records": [] },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": true,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "surface_live_blocked",
+      "why": "Never in Live.",
+      "kind": "mail",
+      "nowMs": 1797516000000,
+      "ledger": { "records": [] },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "live",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "surface_scheduled_run_blocked",
+      "why": "Never in a scheduled run.",
+      "kind": "mail",
+      "nowMs": 1797516000000,
+      "ledger": { "records": [] },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "scheduled_run",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "surface_notice_blocked",
+      "why": "Never in a notice.",
+      "kind": "mail",
+      "nowMs": 1797516000000,
+      "ledger": { "records": [] },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "notice",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "surface_widget_blocked",
+      "why": "Never in a widget.",
+      "kind": "mail",
+      "nowMs": 1797516000000,
+      "ledger": { "records": [] },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "widget",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "switch_off_blocks_new_offer",
+      "why": "Suggestions switch off turns every new suggestion card off.",
+      "kind": "search",
+      "nowMs": 1797516000000,
+      "ledger": { "records": [] },
+      "context": {
+        "suggestionsEnabled": false,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "switch_off_hides_shown_card_too",
+      "why": "Suggestions switch off hides even an already-shown card.",
+      "kind": "mail",
+      "nowMs": 1797516060000,
+      "ledger": {
+        "records": [
+          { "kind": "mail", "offeredAt": 1797516000000, "chatId": "c1", "messageId": "m2", "status": "shown" }
+        ]
+      },
+      "context": {
+        "suggestionsEnabled": false,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": false, "countsAsNewOffer": false }
+    },
+    {
+      "id": "switch_on_still_respects_no_thanks",
+      "why": "Turning Suggestions back on respects per-kind No thanks while allowing un-offered kinds.",
+      "kind": "search",
+      "nowMs": 1797602400000,
+      "ledger": {
+        "records": [
+          { "kind": "mail", "offeredAt": 1797516000000, "chatId": "c1", "messageId": "m2", "status": "declined" }
+        ]
+      },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m4",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": { "shown": true, "countsAsNewOffer": true }
+    }
+  ],
+  "notCountedCases": [
+    { "kind": "self_help", "counted": false },
+    { "kind": "permission_ask", "counted": false },
+    { "kind": "your_turn", "counted": false },
+    { "kind": "fault", "counted": false },
+    { "kind": "working_memory", "counted": false },
+    { "kind": "search", "counted": true },
+    { "kind": "mail", "counted": true },
+    { "kind": "notices", "counted": true },
+    { "kind": "backup", "counted": true },
+    { "kind": "second", "counted": true },
+    { "kind": "folder", "counted": true },
+    { "kind": "voice", "counted": true }
+  ]
+}

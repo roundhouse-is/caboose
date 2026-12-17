@@ -173,6 +173,14 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
             }
             Section("Python", onReturn { if (PyRuntime(ctx.applicationContext).installed()) "Installed" else "Not installed" }) { PythonSettings() }
 
+            Section("Suggestions", if (s.suggestionsOn) "On" else "Off") {
+                SwitchRow(
+                    "Suggestions",
+                    s.suggestionsOn,
+                    "Show one quiet card under an answer when a missing ability would have helped. Off turns every suggestion card off.",
+                ) { v -> app.prefs.update { it.copy(suggestionsOn = v) } }
+            }
+
             Section("Look", s.theme.replaceFirstChar { it.uppercase() }) { Segmented(listOf("System", "Dark", "Light"), s.theme.replaceFirstChar { it.uppercase() }) { v -> app.prefs.update { it.copy(theme = v.lowercase()) } } }
 
             val drive by remember { DriveStore.get(ctx) }.view.collectAsStateWithLifecycle()

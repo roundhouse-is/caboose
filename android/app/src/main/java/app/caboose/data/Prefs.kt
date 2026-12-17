@@ -153,6 +153,10 @@ data class Settings(
     val researchMinutes: Map<String, List<Int>> = emptyMap(),
     /** Number of times each connection offer kind was dismissed with "Not now". Not in a backup. */
     val connOfferNotNow: Map<String, Int> = emptyMap(),
+    /** Whether quiet suggestion cards under answers are enabled. On by default. */
+    val suggestionsOn: Boolean = true,
+    /** Single ledger of every suggestion kind offered on this phone. */
+    val suggestionLedger: app.caboose.suggestions.SuggestionLedger = app.caboose.suggestions.SuggestionLedger(),
     /** Android permissions that Caboose has asked for at least once. Not in a backup. */
     val askedPerms: Set<String> = emptySet(),
 ) {
@@ -300,6 +304,8 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         bank = sp.getString("bank", null)?.let { runCatching { Json.decodeFromString<app.caboose.bills.BankPick>(it) }.getOrNull() } ?: app.caboose.bills.BankPick(),
         researchMinutes = runCatching { Json.decodeFromString<Map<String, List<Int>>>(sp.getString("researchMinutes", "").orEmpty()) }.getOrDefault(emptyMap()),
         connOfferNotNow = runCatching { Json.decodeFromString<Map<String, Int>>(sp.getString("connOfferNotNow", "").orEmpty()) }.getOrDefault(emptyMap()),
+        suggestionsOn = sp.getBoolean("suggestionsOn", true),
+        suggestionLedger = runCatching { Json.decodeFromString<app.caboose.suggestions.SuggestionLedger>(sp.getString("suggestionLedger", "").orEmpty()) }.getOrDefault(app.caboose.suggestions.SuggestionLedger()),
         askedPerms = sp.getStringSet("askedPerms", emptySet()).orEmpty().toSet(),
     )
 
@@ -310,6 +316,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putLong("secondOffer", n.secondOffer).putString("askedServer", n.lastAsked.server).putString("askedModel", n.lastAsked.model)
             .putString("spares", Json.encodeToString(n.spares)).putString("bank", Json.encodeToString(n.bank)).putString("researchMinutes", Json.encodeToString(n.researchMinutes))
             .putString("connOfferNotNow", Json.encodeToString(n.connOfferNotNow)).putStringSet("askedPerms", n.askedPerms)
+            .putBoolean("suggestionsOn", n.suggestionsOn).putString("suggestionLedger", Json.encodeToString(n.suggestionLedger))
             .putString("ttsVoice", n.ttsVoice).putFloat("ttsSpeed", n.ttsSpeed).putString("theme", n.theme)
             .putBoolean("phoneSpeaks", n.phoneSpeaks).putBoolean("phoneSpeaksTold", n.phoneSpeaksTold).putBoolean("phoneHears", n.phoneHears).putBoolean("phoneHearsTold", n.phoneHearsTold).putString("phoneVoices", Json.encodeToString(n.phoneVoices)).putString("liveWays", Json.encodeToString(n.liveWays))
             .putString("instructions", n.instructions).putString("language", n.language).putString("saidIn", n.saidIn).putBoolean("speakReplies", n.speakReplies).putBoolean("autoMode", n.autoMode)

@@ -55,6 +55,8 @@ nonisolated struct BackupDoc: Codable, Sendable {
     var reminders: [Reminder]?
     /// Only in a locked backup. Nil in one that is not locked, and in a file from before there were any.
     var folders: FolderCopy?
+    var suggestionsOn: Bool?
+    var suggestionLedger: SuggestionLedger?
     /// The app that made it, since a tool can do more on one phone than on the other. Android writes none.
     var app: String?
     static let iPhone = "iphone"

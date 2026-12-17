@@ -259,6 +259,7 @@ class MainActivity : ComponentActivity() {
                         when (connScreen) {
                             "tools" -> goDest(Dest.Tools)
                             "settings" -> goSettings("")
+                            "settings_suggestions" -> goSettings("Suggestions")
                             "chat" -> goChat()
                         }
                     } }
