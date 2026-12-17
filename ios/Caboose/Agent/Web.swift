@@ -112,7 +112,7 @@ nonisolated enum Web {
         guard type.contains("html") else { return Page(url: at, text: raw.trimmingCharacters(in: .whitespacesAndNewlines), cut: cut) }
         let page = await Web.read(html: raw, at: resp.url ?? url, cut: cut)
         guard page.text.isEmpty, !cut else { return page }
-        let drawn = try await DrawnPage.read(resp.url ?? url, most: most)
+        let drawn = try await DrawnPage.shared.read(resp.url ?? url, most: most)
         return drawn.page ?? Page(url: page.url, title: page.title, text: page.text, links: page.links, cut: page.cut, why: drawn.why)
     }
     @concurrent static func read(html: String, at: URL, cut: Bool) async -> Page {

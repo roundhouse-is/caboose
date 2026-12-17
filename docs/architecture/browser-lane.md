@@ -193,10 +193,10 @@ There is no browser for the agent on the iPhone. A page without a word in its ma
 | Where it goes | `http` and `https` only, with up to five more steps when the page moves on by itself. No new windows, downloads or other apps |
 | What it cannot do | Nothing is clicked or typed. Camera, microphone, motion and place are refused, and pictures, sound and fonts are not loaded |
 | Not in front | iOS stops the pages of an app that is not on the screen, so a run in the background gets "This page has no text of its own." |
-| WebKit stalls | Each call into WebKit gets 10 seconds. A page whose script never lets go, or a busy phone, holds the page's process, and then the tool says that the page did not answer in time. In a test the fault also names the last steps of WebKit and when they came |
+| WebKit stalls | Each call into WebKit gets 10 seconds, and the whole read 40, twice the time a page has to settle, which leaves room for the wipe, the markup and a second view. A page whose script never lets go, or a busy phone, holds the page's process, and then the tool says that the page did not answer in time. In a test the fault also names the last steps of WebKit and when they came |
 | No words | A debug build says why before "This page has no text of its own.": the app was in the background, the load failed, the process ended or no words came, with the steps of WebKit |
 
-`WebPagesTests` has a page that draws itself late, tries to leave, to open a window and to ask for the place, one that never lets go, and five pages from two sites in a row that each leave all they can behind.
+`WebKitPageTests` reads in WebKit a page that draws itself late, tries to leave, to open a window and to ask for the place, one that never lets go, and five pages from two sites in a row that each leave all they can behind. It runs on a Mac and by hand: on GitHub's Macs WebKit stalls at random. `DrawnPageTests` runs on each push with views that stand in for WebKit: why a page gives no words, the second view, the order of the wipe, and the bounds of each call and of the whole read.
 
 ## Not built
 

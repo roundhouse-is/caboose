@@ -21,7 +21,7 @@ The hooks, the docs and the Android checks are those of `make check`, so a chang
 
 The `ios` job uses the machine and the Xcode of `release.yml`, set as `DEVELOPER_DIR` in both, so the tests compile what ships. Another Xcode can refuse Swift that this one takes. Change both together.
 
-All interface tests take an hour or more on the machines of GitHub, so a push gets only the unit tests and `FirstRunTests`. It also leaves out `PhoneEngineTests`, which tests the speech engine of iOS and not Caboose: on a busy machine its list of voices took minutes. Start the workflow by hand for all of them, or run the ones that fit your change on a Mac. A test that runs for more than three minutes is stopped as stuck: the slowest one takes under two. A failed test gets no second try.
+All interface tests take an hour or more on the machines of GitHub, so a push gets only the unit tests and `FirstRunTests`. It also leaves out `PhoneEngineTests`, which tests the speech engine of iOS and not Caboose: on a busy machine its list of voices took minutes. And it leaves out `WebKitPageTests`, which reads pages drawn by their scripts in WebKit itself: on these machines the process of WebKit stalled or showed nothing at random, and one commit passed on one machine and failed on the next. `DrawnPageTests` runs on each push and tries what Caboose does around WebKit with views that stand in for it. Start the workflow by hand for all of them, or run the ones that fit your change on a Mac. A test that runs for more than three minutes is stopped as stuck: the slowest one takes under two. A failed test gets no second try.
 
 ## When a download fails
 
