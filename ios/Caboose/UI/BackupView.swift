@@ -153,7 +153,7 @@ struct RestoreRow: View {
     var body: some View {
         Group {
             if quiet {
-                Button("Restore a backup") { if app.backups.drive.offered { sources = true } else { picks = true } }.buttonStyle(WordButton(color: Ink.text)).multilineTextAlignment(.center)
+                Button("I used Caboose before") { if app.backups.drive.offered { sources = true } else { picks = true } }.buttonStyle(WordButton(color: Ink.text)).multilineTextAlignment(.center)
                     .choices($sources, "Restore a backup") { [Choice(label: "Choose a backup file", icon: "folder") { picks = true }, Choice(label: DriveRow.title, icon: "externaldrive.badge.icloud") { looks = true }] }
                     .drives($looks)
             } else { Button("Choose a backup file") { picks = true }.voice(.body, Ink.redText) }

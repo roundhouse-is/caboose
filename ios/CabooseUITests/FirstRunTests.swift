@@ -63,7 +63,7 @@ final class FirstRunTests: ScreenTest {
     /// The welcome offers the backup before the server, as it did before.
     func testAReturningPersonRestoresAtTheWelcome() {
         app.launch()
-        XCTAssert(button("Restore a backup").waitForExistence(timeout: patience))
+        XCTAssert(button("I used Caboose before").waitForExistence(timeout: patience))
         getStarted()
         seen("Do you have an AI server?")
     }
