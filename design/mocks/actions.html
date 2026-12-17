@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: your turn, one place (mock)</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#5d5d55;color:#f6f3ea;font:16px/1.45 var(--font-body)}
+h1,h2,h3,p{margin:0}
+.wrap{padding:24px 24px 48px}
+.intro{max-width:90ch;margin:8px 0 8px;color:#ece8db}
+.opt{margin:32px 0 12px;font:900 28px/1 var(--font-display);font-stretch:68%;text-transform:uppercase}
+.opt small{display:block;font:400 15px/1.4 var(--font-body);text-transform:none;color:#ece8db;margin-top:6px;max-width:90ch}
+.sheet{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.cap{font:800 12px/1.2 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:#fffbf2;margin:0 0 6px}
+
+/* A phone. Everything inside is in em, so .big doubles it as Android's largest font scale does. */
+.phone{width:360px;height:760px;border-radius:28px;overflow:hidden;background:var(--bg);color:var(--text);border:6px solid #0c0c0a;display:flex;flex-direction:column;font-size:16px;line-height:1.4;position:relative}
+.phone.ios{width:390px;height:800px;border-radius:40px}
+.phone.big{font-size:32px}
+.status{height:24px;flex:none;font:600 12px/24px var(--font-body);padding:0 16px;color:var(--text-2);display:flex;justify-content:space-between}
+.ios .status{height:40px;line-height:40px;padding:0 28px}
+.bar{flex:none;display:flex;align-items:center;justify-content:space-between;padding:8px 16px;border-bottom:2px solid var(--line);gap:8px}
+.ios .bar{border-bottom:0}
+.title{font:900 28px/1 var(--font-display);font-stretch:68%;text-transform:uppercase;letter-spacing:-.005em}
+.big .title{font-size:40px}
+.ico{width:48px;height:48px;display:grid;place-items:center;color:var(--text);flex:none}
+.ico svg{width:24px;height:24px}
+.scroll{flex:1;overflow:hidden;padding:0 16px}
+.st{font:800 .75em/1.2 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-3);margin:1.1em 0 .4em;display:flex;align-items:center;gap:.5em}
+.st.red{color:var(--accent-text)}
+.st.amb{color:var(--amber-text,var(--lamp-amber))}
+[data-theme="light"]{--amber-text:#805300}
+.lamp{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
+.lamp.red{background:var(--accent)}.lamp.amb{background:var(--lamp-amber)}.lamp.grn{background:var(--lamp-green)}.lamp.off{border:2px solid var(--edge)}
+.row{display:flex;gap:.6em;align-items:center;padding:.55em 0;border-bottom:2px solid var(--line);min-height:48px}
+.row .txt{flex:1;min-width:0}
+.what{font-weight:700}
+.meta{font-size:.875em;color:var(--text-2)}
+.meta b{font-weight:700;color:var(--accent-text)}
+.btn{min-height:44px;min-width:48px;padding:.35em .9em;border:2px solid var(--edge);border-radius:999px;font:700 .9375em/1.2 var(--font-body);color:var(--text);background:none;display:inline-flex;align-items:center;justify-content:center;flex:none;white-space:nowrap}
+.btn.main{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+.btn.plain{border-color:transparent;padding:.35em .4em}
+.more{width:40px;height:48px;display:grid;place-items:center;color:var(--text-2);flex:none;font-weight:900;letter-spacing:.05em}
+.big .row{display:grid;grid-template-columns:auto 1fr auto;column-gap:.4em;row-gap:.3em}
+.big .row .lamp{align-self:start;margin-top:.55em}
+.big .row .txt{grid-column:2/4}
+.big .row .btn{grid-column:2;grid-row:2}
+.big .row .more{grid-column:3;grid-row:2}
+.meta,.what{overflow-wrap:anywhere}
+.gate{border:2px solid var(--lamp-amber);background:var(--amber-bg);border-radius:14px;padding:.7em .8em;margin:.2em 0 .6em;display:grid;gap:.35em}
+.gate .btns{display:flex;gap:.5em;flex-wrap:wrap;margin-top:.2em}
+.big .gate .btns .btn{flex-basis:100%}
+.quote{font-size:.875em;border-left:3px solid var(--edge);padding-left:.5em;color:var(--text-2)}
+.see{min-height:48px;display:flex;align-items:center;font-weight:700;color:var(--accent-text)}
+.board{font:500 13px/1.3 var(--font-mono);}
+.big .board{font-size:26px}
+.board .row{gap:.8em}
+.tabs{flex:none;display:flex;border-top:2px solid var(--text);background:var(--surface);height:72px;align-items:flex-end;padding-bottom:8px;position:relative}
+.big .tabs{height:84px}
+.tab{flex:1;display:grid;justify-items:center;gap:2px;font:700 12px/1 var(--font-body);color:var(--text-2);position:relative}
+.big .tab{font-size:16px}
+.tab .i{width:56px;height:28px;border-radius:14px;display:grid;place-items:center}
+.tab.on{color:var(--text)}.tab.on .i{background:var(--surface-2)}
+.tab svg{width:22px;height:22px}
+.tab .badge{position:absolute;top:-4px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--accent-fill);color:var(--on-accent);font:800 11px/18px var(--font-body);text-align:center}
+.big .tab .badge{height:24px;min-width:24px;font-size:15px;line-height:24px;border-radius:12px}
+.arch{width:64px;height:58px;border-radius:999px 999px 6px 6px;background:var(--accent);margin-top:-30px;display:grid;place-items:center;color:var(--on-accent)}
+.composer{flex:none;margin:8px 12px 12px;border:2px solid var(--edge);border-radius:28px;min-height:52px;display:flex;align-items:center;gap:8px;padding:4px 6px 4px 14px;color:var(--text-3)}
+.composer .send{margin-left:auto;width:44px;height:44px;border-radius:999px 999px 6px 6px;background:var(--accent);flex:none}
+.empty{display:grid;justify-items:center;text-align:center;gap:.6em;padding:2.2em .5em}
+.empty .a{width:72px;height:60px;border-radius:999px 999px 6px 6px;border:2px solid var(--edge)}
+.strip{border:2px solid var(--line);border-radius:14px;background:var(--surface);padding:.2em .8em .4em;margin:.6em 0}
+.strip .row:last-of-type{border-bottom:0}
+.line1{display:flex;align-items:center;gap:.5em;min-height:48px;margin:0 12px;padding:.3em .9em;border:2px solid var(--edge);border-radius:999px;font-weight:700}
+.line1 .go{margin-left:auto;color:var(--text-2)}
+.snack{position:absolute;left:12px;right:12px;bottom:84px;background:var(--inverse-bg);color:var(--inverse-text);border-radius:10px;padding:.6em .9em;display:flex;justify-content:space-between;align-items:center;font-weight:600}
+.big .snack{bottom:96px}
+.snack b{color:inherit;text-decoration:underline}
+.done .what{text-decoration:line-through;color:var(--text-3)}
+.search{margin:4px 0 0;border:2px solid var(--edge);border-radius:999px;min-height:44px;display:flex;align-items:center;padding:0 14px;color:var(--text-3)}
+.home{width:360px;height:760px;border-radius:28px;border:6px solid #0c0c0a;background:linear-gradient(160deg,#4a5a52,#2c3530);padding:28px 14px;display:grid;gap:14px;align-content:start;font-size:16px}
+.widget{border-radius:22px;padding:14px 16px;display:grid;gap:8px}
+.note{border-radius:18px;padding:12px 14px;display:grid;gap:4px}
+.note .app{font:600 12px/1 var(--font-body);color:var(--text-2)}
+.note .acts{display:flex;gap:18px;font-weight:700;color:var(--accent-text);margin-top:4px}
+.mini{font-size:.8125em;color:var(--text-2)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1 class="title" style="font-size:44px;color:#fffbf2">Your turn, in one place</h1>
+<p class="intro">Mocks for <code>docs/design/actions.md</code>. Today is Thursday 17 December 2026. Every name, address and amount is invented. Each option is shown light and dark, at the normal text size and at the largest (Android's 200 %, iPhone's largest accessibility size).</p>
+
+<h2 class="opt">A. At the top of Timetable (recommended)<small>Android: the Timetable tab opens on <b>Your turn</b>, then the runs. The tab has a count when something is overdue, due today or waiting for an OK. iPhone: the same list at the top of Chats, and one line on an empty new chat.</small></h2>
+<div class="sheet" id="optA"></div>
+
+<h2 class="opt">B. A tab of its own<small>Your turn replaces Tools in the bar, which moves to Settings. iPhone has no tab bar, so B is A there.</small></h2>
+<div class="sheet" id="optB"></div>
+
+<h2 class="opt">C. In Chat<small>The first three items stand on an empty new chat, above the box. A chat with messages shows nothing.</small></h2>
+<div class="sheet" id="optC"></div>
+
+<h2 class="opt">All options: Done, empty, notice and widget</h2>
+<div class="sheet" id="optX"></div>
+</div>
+
+<script>
+const I={
+ gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>',
+ chat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v11H9l-5 4z"/></svg>',
+ lib:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4v16M10 4v16M15 5l4 15"/></svg>',
+ time:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="15"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+ tools:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4l6 6-10 10H4v-6z"/></svg>',
+ turn:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12l5 5L20 6"/></svg>',
+ live:'<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v10M8 10a4 4 0 0 0 8 0M12 18v2"/></svg>',
+ back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg>',
+ plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>'
+};
+
+/* The invented items. Group order is fixed: Now, Overdue, Today, Tomorrow, Later, No day. */
+const gate=`<div class="gate" role="group" aria-label="Waiting for your OK">
+  <div class="what">Send a mail to Kestrel Laptops?</div>
+  <div class="meta">To service@kestrel.example. From the chat Laptop repair.</div>
+  <div class="quote">“Please collect the laptop on Monday 21 December.”</div>
+  <div class="btns"><span class="btn main">Allow once</span><span class="btn">Not now</span><span class="btn plain">Always for this tool</span></div></div>`;
+const run=`<div class="row"><span class="lamp amb" aria-hidden="true"></span><div class="txt"><div class="what">Morning mail stopped for your OK</div><div class="meta">Run at 07:30 · Timetable</div></div><span class="btn">Go on</span></div>`;
+const R=(lamp,what,meta,btn,more=true)=>`<div class="row"><span class="lamp ${lamp}" aria-hidden="true"></span><div class="txt"><div class="what">${what}</div><div class="meta">${meta}</div></div><span class="btn">${btn}</span>${more?'<span class="more" aria-label="More">⋮</span>':''}</div>`;
+const items={
+ now:`<div class="st amb"><span class="lamp amb"></span>Waiting for your OK</div>`+gate+run,
+ over:`<div class="st red"><span class="lamp red"></span>Overdue</div>`+R('red','Pay the water bill, 64.20&nbsp;€','<b>Was due Tue 15 Dec</b> · Letter from Elm Water','Done'),
+ today:`<div class="st">Today</div>`+R('off','Call the dentist','09:00 · Reminder','Done'),
+ tom:`<div class="st">Tomorrow</div>`+R('off','Send proof of income to Harbour Insurance','By Fri 18 Dec · Folder Car claim','Done'),
+ later:`<div class="st">Later</div>`+R('off','E-sign the flat contract','By Thu 31 Dec · Folder Flat on Elm Street','Done')+R('off','Cancel the Streamly trial','Before Mon 4 Jan · Mail from Streamly','Done'),
+ noday:`<div class="st">No day</div>`+R('off','The workshop says 89 €, you wrote 79 €','You decide · Folder Laptop repair','Open',false)
+};
+const all=items.now+items.over+items.today+items.tom+items.later+items.noday;
+
+function tabs(on,variant){
+ const t=variant==='B'
+  ?[['chat','Chat'],['lib','Library'],['live','Live'],['time','Timetable'],['turn','Your turn',4]]
+  :[['chat','Chat'],['lib','Library'],['live','Live'],['time','Timetable',4],['tools','Tools']];
+ return `<nav class="tabs" aria-label="Main">`+t.map(([k,l,b])=>k==='live'
+  ?`<div class="tab"><div class="arch">${I.live}</div>${l}</div>`
+  :`<div class="tab ${l===on?'on':''}"><div class="i">${I[k]}</div>${l}${b?`<span class="badge" aria-hidden="true">${b}</span>`:''}</div>`).join('')+`</nav>`;
+}
+function phone(theme,big,inner,ios){
+ return `<div class="phone ${ios?'ios':''} ${big?'big':''}" data-theme="${theme}"><div class="status"><span>9:41</span><span>${ios?'':'5G ▮'}</span></div>${inner}</div>`;
+}
+function frame(id,cap,html){document.getElementById(id).insertAdjacentHTML('beforeend',`<figure style="margin:0"><figcaption class="cap">${cap}</figcaption>${html}</figure>`)}
+const bar=(t,left='',right=I.gear)=>`<div class="bar">${left?`<span class="ico">${left}</span>`:''}<h2 class="title" style="flex:1">${t}</h2><span class="ico" aria-label="Settings">${right}</span></div>`;
+const boardRows=`<div class="st">Runs</div><div class="board">
+ <div class="row"><span class="lamp amb"></span><div class="txt">NEXT  Fri 07:30<br>Morning mail</div></div>
+ <div class="row"><span class="lamp grn"></span><div class="txt">ON    Sun 18:00<br>Week ahead</div></div></div>`;
+
+/* A. Timetable */
+const A=(big,down)=>bar('Timetable')+`<div class="scroll">${down?items.over+items.today+items.tom:`<h3 class="st" style="font-size:.9em;color:var(--text)">Your turn</h3>`+(big?items.now:all+boardRows)}</div>`+tabs('Timetable','A');
+frame('optA','A · Android · dark · normal',phone('dark',0,A(0)));
+frame('optA','A · Android · light · normal',phone('light',0,A(0)));
+frame('optA','A · Android · dark · largest',phone('dark',1,A(1)));
+frame('optA','A · Android · light · largest, scrolled',phone('light',1,A(1,1)));
+const iosChats=(big)=>`<div class="bar"><h2 class="title" style="flex:1">Chats</h2><span class="ico">${I.gear}</span></div><div class="scroll">
+ <h3 class="st" style="font-size:.9em;color:var(--text)">Your turn</h3>${big?items.now:items.now.replace(run,'')+items.over+items.today}
+ <div class="see">See all 8</div>${big?'':`<div class="st">Folders</div>${R('off','Laptop repair','Their turn · last mail 14 Dec','',false).replace('<span class="btn"></span>','')}<div class="st">Timetable</div>${R('amb','Morning mail','Next Fri 07:30','',false).replace('<span class="btn"></span>','')}`}</div>
+ <div class="search" style="margin:8px 16px 28px">Search chats</div>`;
+frame('optA','A · iPhone · Chats · light · normal',phone('light',0,iosChats(0),1));
+frame('optA','A · iPhone · Chats · dark · largest',phone('dark',1,iosChats(1),1));
+const iosNew=(big)=>`<div class="bar"><span class="ico">${I.back}</span><span style="flex:1"></span><span class="ico">${I.plus}</span></div><div class="scroll"><div class="empty"><div class="a"></div><div class="what">What can I do for you?</div></div></div>
+ <a class="line1" aria-label="Your turn: 4, one is overdue. Opens the list."><span class="lamp red" aria-hidden="true"></span>Your turn: 4, 1 overdue<span class="go">›</span></a>
+ <div class="composer" style="margin-bottom:28px">Message<span class="send"></span></div>`;
+frame('optA','A · iPhone · new chat · dark · normal',phone('dark',0,iosNew(0),1));
+frame('optA','A · iPhone · new chat · light · largest',phone('light',1,iosNew(1),1));
+
+/* B. Own tab */
+const B=(big,down)=>bar('Your turn')+`<div class="scroll">${down?items.over+items.today+items.tom:big?items.now:all}</div>`+tabs('Your turn','B');
+frame('optB','B · Android · dark · normal',phone('dark',0,B(0)));
+frame('optB','B · Android · light · normal',phone('light',0,B(0)));
+frame('optB','B · Android · dark · largest',phone('dark',1,B(1)));
+frame('optB','B · Android · light · largest, scrolled',phone('light',1,B(1,1)));
+
+/* C. In Chat */
+const C=(big)=>`<div class="bar"><span class="ico">☰</span><span style="flex:1"></span><span class="ico">${I.gear}</span></div><div class="scroll">
+ <div class="strip"><div class="st" style="color:var(--text)">Your turn · 8</div>${R('amb','Send a mail to Kestrel Laptops?','Waiting for your OK · Laptop repair','Look',false)}${big?'':R('red','Pay the water bill, 64.20&nbsp;€','<b>Was due Tue 15 Dec</b> · Elm Water','Done',false)+R('off','Call the dentist','Today 09:00 · Reminder','Done',false)}<div class="see">See all 8</div></div>
+ ${big?'':'<div class="empty" style="padding-top:1em"><div class="a"></div><div class="what">What can I do for you?</div></div>'}</div>
+ <div class="composer">Message<span class="send"></span></div>`+tabs('Chat','A');
+frame('optC','C · Android · dark · normal',phone('dark',0,C(0)));
+frame('optC','C · Android · light · normal',phone('light',0,C(0)));
+frame('optC','C · Android · dark · largest',phone('dark',1,C(1)));
+frame('optC','C · Android · light · largest',phone('light',1,C(1)));
+
+/* Shared: Done with Undo, empty, notice and widget */
+const Xdone=bar('Timetable')+`<div class="scroll"><h3 class="st" style="font-size:.9em;color:var(--text)">Your turn</h3>`+items.over.replace('class="row"','class="row done"').replace('>Done<','>Undo<')+items.today+items.tom+boardRows+`</div><div class="snack" role="status">Water bill marked done. Also in its letter.<b>Undo</b></div>`+tabs('Timetable','A');
+frame('optX','Done, with Undo · light · normal',phone('light',0,Xdone));
+const Xempty=(big)=>bar('Timetable')+`<div class="scroll"><h3 class="st" style="font-size:.9em;color:var(--text)">Your turn</h3><div class="row" style="border:0"><span class="lamp grn" aria-hidden="true"></span><div class="txt"><div class="what">Nothing for you now.</div><div class="meta">Days from your folders, letters and reminders, and what waits for your OK, come here.</div></div></div>${big?'':boardRows}</div>`+tabs('Timetable','A').replace(/<span class="badge"[^<]*<\/span>/,'');
+frame('optX','Empty · dark · normal',phone('dark',0,Xempty(0)));
+frame('optX','Empty · light · largest',phone('light',1,Xempty(1)));
+const home=(theme)=>`<div class="home" data-theme="${theme}">
+ <div class="note" style="background:var(--surface);color:var(--text)"><div class="app">Caboose · now</div><div class="what">3 things for you</div><div class="mini">Water bill, overdue. Call the dentist. Proof of income for Harbour Insurance.</div><div class="acts"><span>Open</span></div></div>
+ <div class="note" style="background:var(--surface);color:var(--text);border:2px solid var(--lamp-amber)"><div class="app">Caboose · Morning mail</div><div class="what">Send a mail to Kestrel Laptops?</div><div class="mini">A run waits for your OK.</div><div class="acts"><span>Allow once</span><span>Not now</span></div></div>
+ <div class="widget" style="background:var(--surface);color:var(--text)"><div class="st" style="margin:0">Caboose</div><div class="what"><span class="lamp red" style="margin-right:6px"></span>Your turn: 4, 1 overdue</div><div class="mini">Next run: Morning mail, Fri 07:30</div><div style="display:flex;gap:8px"><span class="composer" style="margin:0;flex:1;min-height:44px">Ask Caboose</span><span class="arch" style="margin:0;width:48px;height:44px"></span></div></div></div>`;
+frame('optX','Notices and widget · dark',home('dark'));
+frame('optX','Notices and widget · light',home('light'));
+</script>
+</body>
+</html>
