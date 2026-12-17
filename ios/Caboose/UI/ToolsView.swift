@@ -62,13 +62,19 @@ struct CalendarsView: View {
     @State private var allowed = CalendarRead.allowed
     @State private var refused = false
 
+    private func toggle(_ key: String) -> Binding<Bool> {
+        Binding { !app.settings.calendarsOff.contains(key) } set: { on in
+            if on { app.settings.calendarsOff.remove(key) } else { app.settings.calendarsOff.insert(key) }
+        }
+    }
+
     var body: some View {
         Form {
             Group {
                 if allowed {
                     Section {
                         ForEach(list) { c in
-                            Toggle(isOn: Binding { !app.settings.calendarsOff.contains(c.id) } set: { if $0 { app.settings.calendarsOff.remove(c.id) } else { app.settings.calendarsOff.insert(c.id) } }) {
+                            Toggle(isOn: toggle(c.id)) {
                                 VStack(alignment: .leading, spacing: 2) { Text(c.name).voice(.body); if !c.account.isEmpty, c.account != c.name { Text(c.account).voice(.small, Ink.faint) } }
                             }
                             .tint(Ink.green)
@@ -84,6 +90,27 @@ struct CalendarsView: View {
                 }
             }
             .listRowBackground(Ink.surface)
+            if !app.calendars.entries.isEmpty || !app.calendars.protonEntries.isEmpty {
+                Section {
+                    ForEach(app.calendars.entries, id: \.key) { r in
+                        Toggle(isOn: toggle(r.key)) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(r.calendar.name).voice(.body)
+                                Text((r.accountLabel.isEmpty ? "Mail account" : r.accountLabel) + (r.calendar.writable ? "" : ", read only")).voice(.small, Ink.faint)
+                            }
+                        }.tint(Ink.green)
+                    }
+                    ForEach(app.calendars.protonEntries, id: \.key) { p in
+                        Toggle(isOn: toggle(p.key)) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(p.link.name).voice(.body)
+                                Text(p.link.fault.isEmpty ? "Read only, by its link" : p.link.fault).voice(.small, Ink.faint)
+                            }
+                        }.tint(Ink.green)
+                    }
+                } header: { head("From mail accounts and links") } footer: { foot("Read only calendars stay read only. Proton links never ask.") }
+                .listRowBackground(Ink.surface)
+            }
         }
         .settingsPage("Calendars")
         .task { await load() }

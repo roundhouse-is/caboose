@@ -134,7 +134,7 @@ fun TimetableScreen(
         owner.lifecycle.addObserver(o); onDispose { owner.lifecycle.removeObserver(o) }
     }
     // A run has nobody to ask, so the calendar question comes while the user is here.
-    fun ensureCalendar(tools: Set<String>?) { if (tools != null && CalendarRead.NAME in tools && !CalendarAccess.has(ctx)) CalendarAccess.show(ctx) }
+    fun ensureCalendar(tools: Set<String>?) { if (tools != null && CalendarRead.NAME in tools && !CalendarRead.exists(ctx)) CalendarAccess.show(ctx) }
     val now = ZonedDateTime.now()
     val nexts = list.map { Scheduler.nextRun(it, now) }
     val nextIdx = Plan.nextIndex(nexts)

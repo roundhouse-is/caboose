@@ -1,0 +1,188 @@
+package app.caboose.calendar
+
+import android.content.Context
+import app.caboose.data.Prefs
+import app.caboose.mail.AccountKind
+import app.caboose.mail.MailAccount
+import app.caboose.mail.MailCore
+import app.caboose.mail.MailHub
+import app.caboose.mail.Providers
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.ZoneId
+
+/** One calendar that comes from a mail account, with the account it belongs to. */
+data class RemoteEntry(
+    val accountId: String,
+    val accountLabel: String,
+    val calendar: RemoteCalendar,
+    val key: String,
+)
+
+/** One Proton share link calendar. Read only. */
+data class ProtonEntry(val link: ProtonLink, val url: String, val key: String)
+
+/** Finds and reads calendars that come from a mail account over CalDAV, and calendars shared by a Proton link. */
+object CalendarHub {
+    private val http = CalDav()
+    const val KEY_PREFIX = "caldav:"
+    const val PROTON_PREFIX = "proton:"
+
+    fun calendarKey(accountId: String, calendarId: String) = "$KEY_PREFIX$accountId:$calendarId"
+    fun protonKey(id: String) = "$PROTON_PREFIX$id"
+
+    /** The address where an account's CalDAV service is found: known providers first, else the domain's well-known path. */
+    fun discoveryBase(account: MailAccount, providerCalDav: String = ""): String {
+        if (providerCalDav.isNotBlank()) return providerCalDav
+        val domain = Providers.domain(account.address)
+        return if (domain.isBlank()) "" else "https://$domain"
+    }
+
+    /** The CalDAV base for a known provider name, or blank. */
+    fun providerBase(providerName: String): String = when (providerName) {
+        "iCloud" -> "https://caldav.icloud.com"
+        "Fastmail" -> "https://caldav.fastmail.com"
+        "Kagi Mail" -> "https://mail.kagimail.com"
+        else -> ""
+    }
+
+    /** Uses the account's app password, with the same user name as mail. iCloud also accepts the short name when the full one is refused. */
+    suspend fun discover(account: MailAccount, base: String = providerBase(account.provider), client: CalDav = http): List<RemoteCalendar> {
+        val where = base.ifBlank { discoveryBase(account) }
+        if (where.isBlank()) return emptyList()
+        val user = account.username.ifBlank { account.address }
+        return try {
+            client.discover(where, user, account.secret)
+        } catch (e: CalDavFault) {
+            if (e.refused && '@' in user && account.provider == "iCloud") {
+                client.discover(where, user.substringBefore('@'), account.secret)
+            } else throw e
+        }.map { it.copy(account = account.address) }
+    }
+
+    /** Looks for calendars with the account's saved password and records what it found. Never throws: a calendar fault does not stop mail. */
+    suspend fun syncAccount(ctx: Context, core: MailCore, client: CalDav = http) {
+        val account = runCatching { core.account() }.getOrNull() ?: return
+        if (account.kind != AccountKind.imap_password) return
+        try {
+            val found = discover(account, providerBase(account.provider), client)
+            core.store.update { it.copy(caldavCalendars = found, calendarState = if (found.isEmpty()) "none" else "found", calendarNote = "") }
+        } catch (e: CalDavFault) {
+            val state = when { e.refused -> "refused"; e.offline -> "offline"; else -> "error" }
+            core.store.update { it.copy(calendarState = state, calendarNote = e.message.orEmpty()) }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            core.store.update { it.copy(calendarState = "error", calendarNote = e.message.orEmpty()) }
+        }
+    }
+
+    /** Every CalDAV calendar of the mail accounts, including those of accounts that are switched off. */
+    fun all(ctx: Context): List<RemoteEntry> {
+        val accounts = MailHub.accounts(ctx)
+        return accounts.all.flatMap { core ->
+            val prefs = core.store.value
+            val label = core.address
+            prefs.caldavCalendars.map { c -> RemoteEntry(core.id, label, c, calendarKey(core.id, c.id)) }
+        }
+    }
+
+    fun enabled(ctx: Context): List<RemoteEntry> {
+        val off = Prefs.get(ctx).value.remoteCalendarsOff
+        return all(ctx).filter { it.key !in off }
+    }
+
+    fun writable(ctx: Context): List<RemoteEntry> {
+        val off = Prefs.get(ctx).value.remoteCalendarsOff
+        return all(ctx).filter { it.key !in off && it.calendar.writable && credential(ctx, it.accountId) != null }
+    }
+
+    fun credential(ctx: Context, accountId: String): Pair<String, String>? {
+        val core = MailHub.accounts(ctx).get(accountId) ?: return null
+        if (!core.ready()) return null
+        val a = core.account() ?: return null
+        if (a.kind != AccountKind.imap_password || a.secret.isBlank()) return null
+        return (a.imapUser.ifBlank { a.username.ifBlank { a.address } }) to a.secret
+    }
+
+    fun protonLinks(ctx: Context): List<ProtonEntry> {
+        val store = ProtonLinks.of(ctx)
+        val off = Prefs.get(ctx).value.remoteCalendarsOff
+        return store.all().map { l -> ProtonEntry(l, store.secret(l.id), protonKey(l.id)) }.filter { it.key !in off && it.url.isNotBlank() }
+    }
+
+    fun allProton(ctx: Context): List<ProtonEntry> {
+        val store = ProtonLinks.of(ctx)
+        return store.all().map { l -> ProtonEntry(l, store.secret(l.id), protonKey(l.id)) }
+    }
+
+    /** True when there is at least one calendar to read: on this phone, through a mail account, or by a Proton link. */
+    fun hasReadable(ctx: Context): Boolean = runCatching {
+        val asked = android.Manifest.permission.READ_CALENDAR in Prefs.get(ctx).value.askedPerms
+        (CalendarAccess.has(ctx) && CalendarRead.calendars(ctx).isNotEmpty()) ||
+            !asked ||
+            all(ctx).any { it.key !in Prefs.get(ctx).value.remoteCalendarsOff } ||
+            protonLinks(ctx).isNotEmpty()
+    }.getOrDefault(false)
+
+    /** True when at least one calendar takes new events. Read-only Proton links and calendars do not count. */
+    fun hasWritable(ctx: Context): Boolean = runCatching {
+        val asked = android.Manifest.permission.WRITE_CALENDAR in Prefs.get(ctx).value.askedPerms
+        (CalendarAccess.has(ctx, write = true) && phoneWritable(ctx)) ||
+            !asked ||
+            writable(ctx).isNotEmpty()
+    }.getOrDefault(false)
+
+    private fun phoneWritable(ctx: Context): Boolean = runCatching {
+        val off = Prefs.get(ctx).value.calendarsOff
+        val cols = arrayOf(android.provider.CalendarContract.Calendars._ID)
+        ctx.contentResolver.query(android.provider.CalendarContract.Calendars.CONTENT_URI, cols,
+            "${android.provider.CalendarContract.Calendars.VISIBLE} = 1 AND ${android.provider.CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL} >= ${android.provider.CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR}", null, null)?.use { c ->
+            var any = false
+            while (c.moveToNext()) if (c.getLong(0) !in off) any = true
+            any
+        } ?: false
+    }.getOrDefault(false)
+
+    /** Reads all enabled calendars from accounts and Proton links, and says which could not be read. */
+    suspend fun occurrences(ctx: Context, from: Instant, to: Instant, off: Set<String>, zone: ZoneId, client: CalDav = http): Pair<List<Occurrence>, List<String>> = withContext(Dispatchers.IO) {
+        val out = ArrayList<Occurrence>()
+        val missed = ArrayList<String>()
+        val accounts = MailHub.accounts(ctx)
+        for (entry in all(ctx)) {
+            if (entry.key in off) continue
+            val label = entry.calendar.name.ifBlank { "Calendar" }
+            val core = accounts.get(entry.accountId)
+            val cred = credential(ctx, entry.accountId)
+            if (core == null || cred == null) {
+                missed += "$label was not read: its mail account is not connected or needs a sign in."
+                continue
+            }
+            try {
+                out += client.events(entry.calendar, from, to, cred.first, cred.second, zone)
+            } catch (e: CalDavFault) {
+                missed += "$label was not read: ${e.message}"
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                missed += "$label was not read: the calendar server did not answer."
+            }
+        }
+        val store = ProtonLinks.of(ctx)
+        for (entry in protonLinks(ctx)) {
+            val label = entry.link.name
+            try {
+                val ics = client.fetchIcs(entry.url)
+                out += Ical.occurrences(ics, from, to, label, zone)
+                if (entry.link.fault.isNotEmpty()) store.update(entry.link.id) { it.copy(fault = "", checkedAt = System.currentTimeMillis()) }
+            } catch (e: CalDavFault) {
+                val line = if (e.refused) "Proton no longer shares this calendar." else e.message.orEmpty().ifBlank { "The calendar link did not answer." }
+                store.update(entry.link.id) { it.copy(fault = line, checkedAt = System.currentTimeMillis()) }
+                missed += "$label was not read: $line"
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                missed += "$label was not read: the calendar link did not answer."
+            }
+        }
+        out to missed
+    }
+}

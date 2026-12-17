@@ -4,7 +4,7 @@ import Security
 /// What the app keeps secret. It can be read only on this phone and is in no backup.
 nonisolated enum Keychain {
     enum Drawer: String, CaseIterable {
-        case server = "server-key", search = "search-key", connection, backup, drive, mem = "mem-key", chatgpt
+        case server = "server-key", search = "search-key", connection, backup, drive, mem = "mem-key", chatgpt, calendar = "calendar-links"
     }
     /// A scheduled run can begin while the phone is locked, and a sign-in that is renewed then has to be kept.
     private static var open: CFString { kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly }

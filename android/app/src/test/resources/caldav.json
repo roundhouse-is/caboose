@@ -1,0 +1,66 @@
+{
+  "discovery": {
+    "user": "alex@example.test",
+    "password": "app-password",
+    "wellKnown": "/.well-known/caldav",
+    "principal": "/principals/alex/",
+    "home": "/calendars/alex/",
+    "calendars": [
+      {"href": "/calendars/alex/work/", "name": "Work", "writable": true},
+      {"href": "/calendars/alex/family/", "name": "Family", "writable": false}
+    ]
+  },
+  "ics": [
+    {
+      "name": "all-day",
+      "file": "caldav-all-day.ics",
+      "calendar": "Personal",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-13T00:00:00Z",
+      "to": "2026-12-17T00:00:00Z",
+      "expect": [
+        {"uid": "holiday-1@example.test", "title": "School holiday", "allDay": true, "begin": "2026-12-14T00:00:00Z", "end": "2026-12-16T00:00:00Z", "place": "Elm School"}
+      ]
+    },
+    {
+      "name": "recurring-zone-change",
+      "file": "caldav-recurring.ics",
+      "calendar": "Work",
+      "zone": "Europe/Berlin",
+      "from": "2026-10-18T00:00:00Z",
+      "to": "2026-11-10T00:00:00Z",
+      "expect": [
+        {"uid": "standup@example.test", "title": "Standup", "allDay": false, "begin": "2026-10-19T07:00:00Z", "end": "2026-10-19T07:30:00Z", "place": "Room 2"},
+        {"uid": "standup@example.test", "title": "Standup", "allDay": false, "begin": "2026-10-26T08:00:00Z", "end": "2026-10-26T08:30:00Z", "place": "Room 2"},
+        {"uid": "standup@example.test", "title": "Standup", "allDay": false, "begin": "2026-11-02T08:00:00Z", "end": "2026-11-02T08:30:00Z", "place": "Room 2"},
+        {"uid": "standup@example.test", "title": "Standup", "allDay": false, "begin": "2026-11-09T08:00:00Z", "end": "2026-11-09T08:30:00Z", "place": "Room 2"}
+      ]
+    },
+    {
+      "name": "recurrence-override-and-exdate",
+      "file": "caldav-overrides.ics",
+      "calendar": "Home",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-01T00:00:00Z",
+      "to": "2026-12-06T00:00:00Z",
+      "expect": [
+        {"uid": "gym@example.test", "title": "Gym", "allDay": false, "begin": "2026-12-01T17:00:00Z", "end": "2026-12-01T18:00:00Z", "place": ""},
+        {"uid": "gym@example.test", "title": "Gym with Sam", "allDay": false, "begin": "2026-12-02T19:00:00Z", "end": "2026-12-02T20:00:00Z", "place": ""},
+        {"uid": "gym@example.test", "title": "Gym", "allDay": false, "begin": "2026-12-04T17:00:00Z", "end": "2026-12-04T18:00:00Z", "place": ""}
+      ]
+    },
+    {
+      "name": "custom-vtimezone",
+      "file": "caldav-custom-zone.ics",
+      "calendar": "Work",
+      "zone": "Europe/Berlin",
+      "from": "2026-10-18T00:00:00Z",
+      "to": "2026-11-03T00:00:00Z",
+      "expect": [
+        {"uid": "custom@example.test", "title": "Custom zone call", "allDay": false, "begin": "2026-10-19T07:00:00Z", "end": "2026-10-19T07:30:00Z", "place": ""},
+        {"uid": "custom@example.test", "title": "Custom zone call", "allDay": false, "begin": "2026-10-26T08:00:00Z", "end": "2026-10-26T08:30:00Z", "place": ""},
+        {"uid": "custom@example.test", "title": "Custom zone call", "allDay": false, "begin": "2026-11-02T08:00:00Z", "end": "2026-11-02T08:30:00Z", "place": ""}
+      ]
+    }
+  ]
+}

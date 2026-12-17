@@ -291,7 +291,7 @@ private struct RunSheet: View {
         let a = router.timetable.keep(draft, in: old)
         Task {
             // Nobody is there to allow it when the run needs it.
-            if a.tools?.contains(CalendarRead.name) == true { _ = await CalendarRead.ask() }
+            if a.tools?.contains(CalendarRead.name) == true, CalendarRead.allowed == false, app.calendars.hasReadable(off: app.settings.calendarsOff) == false { _ = await CalendarRead.ask() }
             dismiss()
         }
     }

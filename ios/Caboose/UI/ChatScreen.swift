@@ -232,14 +232,15 @@ struct ChatScreen: View {
         .scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively).defaultScrollAnchor(.center, for: .alignment)
     }
     private var ideas: [String] {
-        let tools = Tools.offered(app.caps, app.settings.level, temporary: chat.temporary).map(\.name)
+        let cal = app.calendarOffer
+        let tools = Tools.offered(app.caps, app.settings.level, temporary: chat.temporary, calendar: cal.read, calendarWrite: cal.write).map(\.name)
         return Starters.list(Starters.State(
             listLoaded: app.list != nil || app.unlisted,
             fromBackup: app.settings.fromBackup,
             temporary: chat.temporary,
             webSearch: tools.contains("web_search"),
             reminders: tools.contains("reminder_add"),
-            calendar: tools.contains(CalendarRead.name) && CalendarRead.allowed,
+            calendar: tools.contains(CalendarRead.name),
             images: app.caps.images
         ))
     }
@@ -377,7 +378,10 @@ private struct Composer: View {
 
     private var caps: Caps { app.caps }
     private var thumb: CGFloat { type.isAccessibilitySize ? 80 : 64 }
-    private func has(_ tool: String) -> Bool { Tools.offered(caps, app.settings.level, temporary: chat.temporary).contains { $0.name == tool } }
+    private func has(_ tool: String) -> Bool {
+        let cal = app.calendarOffer
+        return Tools.offered(caps, app.settings.level, temporary: chat.temporary, calendar: cal.read, calendarWrite: cal.write).contains { $0.name == tool }
+    }
     /// What is made from the words in the box alone.
     private var alone: Bool { chat.mode == .image || chat.mode == .research }
     private var writes: Bool { !chat.draft.isEmpty || !chat.photos.isEmpty || !chat.files.isEmpty || chat.files.reading != nil }

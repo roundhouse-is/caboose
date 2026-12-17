@@ -31,6 +31,7 @@ data class NewEvent(
     val title: String, val begin: Long, val end: Long, val allDay: Boolean, val zone: ZoneId, val place: String = "", val notes: String = "",
     /** The weekday the source names beside the date. */ val said: String = "",
     /** The clocks go forward over the time that was asked for, so it is an hour later. */ val moved: Boolean = false,
+    /** A remote event's UID when it is to be changed instead of added. */ val uid: String = "",
 ) {
     val first: LocalDate get() = Instant.ofEpochMilli(begin).atZone(if (allDay) ZoneOffset.UTC else zone).toLocalDate()
     val last: LocalDate get() = if (allDay) Instant.ofEpochMilli(end).atZone(ZoneOffset.UTC).toLocalDate().minusDays(1) else Instant.ofEpochMilli(end).atZone(zone).toLocalDate()
@@ -41,7 +42,12 @@ data class OpenCalendar(val id: Long, val name: String, val account: String, val
 
 /** An event that Caboose wrote. The id is only good on this phone, so the other two say whether it is still the same event. */
 @Serializable
-data class Written(val id: Long, val title: String, val begin: Long, /** The call that wrote it, to tell the kept turn when it is taken out. */ val call: String = "")
+data class Written(
+    val id: Long, val title: String, val begin: Long,
+    /** The call that wrote it, to tell the kept turn when it is taken out. */ val call: String = "",
+    /** A calendar through an account: where the event is, for a change or Undo. Empty for one on this phone. */
+    val remoteHref: String = "", val remoteEtag: String = "", val remoteAccount: String = "", val remoteCalendar: String = "", val uid: String = "",
+)
 
 /** Adds events after one yes for all of them, see docs/architecture/calendar-events.md. Without Android's permission the calendar app opens and the user saves there. */
 object CalendarAdd {
@@ -51,6 +57,7 @@ object CalendarAdd {
     const val MAX = 40
     /** Set by the app before it asks, so that the calendar on the card is the one that is written to. */
     private const val INTO = "calendar_id"
+    private const val REMOTE = "calendar_ref"
     private const val HOUR = 3_600_000L
 
     private val day = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH)
@@ -82,12 +89,12 @@ object CalendarAdd {
         date(start)?.let { d ->
             val last = if (end.isEmpty()) d else date(end.substringBefore('T')) ?: throw RhException("I could not read the date \"${end.take(40)}\". Use 2026-12-19.")
             if (last.isBefore(d)) throw RhException("\"$title\" ends before it starts.")
-            return NewEvent(title, utc(d), utc(last.plusDays(1)), true, zone, place, notes, a.word("weekday"))
+            return NewEvent(title, utc(d), utc(last.plusDays(1)), true, zone, place, notes, a.word("weekday"), uid = a.word("uid"))
         }
         val b = Builtins.parseTime(start, zone)
         val asked = runCatching { LocalDateTime.parse(start) }.getOrNull()
         val moved = asked != null && Instant.ofEpochMilli(b).atZone(zone).toLocalDateTime() != asked
-        return NewEvent(title, b, Builtins.eventEnd(b, end.ifEmpty { null }?.let { Builtins.parseTime(it, zone) }), false, zone, place, notes, a.word("weekday"), moved)
+        return NewEvent(title, b, Builtins.eventEnd(b, end.ifEmpty { null }?.let { Builtins.parseTime(it, zone) }), false, zone, place, notes, a.word("weekday"), moved, a.word("uid"))
     }
     private fun utc(d: LocalDate) = d.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 
@@ -166,13 +173,40 @@ object CalendarAdd {
      */
     suspend fun pin(ctx: Context, tool: String, a: JsonObject, attended: Boolean): JsonObject {
         if (tool != NAME) return a
-        val plain = JsonObject(a - INTO)
+        val plain = JsonObject(a - INTO - REMOTE)
         val new = events(plain)
-        if (!CalendarAccess.ensure(ctx, attended, write = true)) return plain
+        val named = plain.word("calendar")
+        val remotes = CalendarHub.writable(ctx)
+        // A named calendar through an account is written there without asking for the phone's calendar permission.
+        if (named.isNotEmpty()) {
+            val remote = remotes.firstOrNull { it.calendar.name.equals(named.trim(), true) }
+                ?: remotes.firstOrNull { it.calendar.name.contains(named.trim(), true) || it.accountLabel.contains(named.trim(), true) }
+            if (remote != null) {
+                if (new.all { e -> there(e, near(ctx, e)) }) throw RhException("Nothing added: ${if (new.size == 1) "\"${new[0].title}\" is" else "all of them are"} in the calendar already.")
+                return JsonObject(plain + (REMOTE to JsonPrimitive(remote.key)))
+            }
+        }
+        val phoneAllowed = CalendarAccess.ensure(ctx, attended, write = true)
         return withContext(Dispatchers.IO) {
-            val c = choose(open(ctx), plain.word("calendar"), Prefs.get(ctx).value.calendarTo) ?: return@withContext plain
-            if (new.all { e -> there(e, near(ctx, e)) }) throw RhException("Nothing added: ${if (new.size == 1) "\"${new[0].title}\" is" else "all of them are"} in the calendar already.")
-            JsonObject(plain + (INTO to JsonPrimitive(c.id)))
+            if (phoneAllowed) {
+                val c = runCatching { choose(open(ctx), named, Prefs.get(ctx).value.calendarTo) }.getOrNull()
+                if (c != null) {
+                    if (new.all { e -> there(e, near(ctx, e)) }) throw RhException("Nothing added: ${if (new.size == 1) "\"${new[0].title}\" is" else "all of them are"} in the calendar already.")
+                    return@withContext JsonObject(plain + (INTO to JsonPrimitive(c.id)))
+                }
+                // A named calendar that is not on the phone may still be one of the account calendars below.
+            }
+            if (named.isNotEmpty() && remotes.isEmpty()) {
+                // Keep the old error when there is no account calendar to choose from.
+                if (phoneAllowed) choose(open(ctx), named, Prefs.get(ctx).value.calendarTo)
+            }
+            if (remotes.isNotEmpty()) {
+                val before = Prefs.get(ctx).value.remoteCalendarTo
+                val r = remotes.firstOrNull { it.key == before } ?: remotes.first()
+                if (new.all { e -> there(e, near(ctx, e)) }) throw RhException("Nothing added: ${if (new.size == 1) "\"${new[0].title}\" is" else "all of them are"} in the calendar already.")
+                return@withContext JsonObject(plain + (REMOTE to JsonPrimitive(r.key)))
+            }
+            plain
         }
     }
 
@@ -217,13 +251,22 @@ object CalendarAdd {
     // ---- writing ----
 
     suspend fun run(a: JsonObject, env: ToolEnv): String {
-        val new = events(a); val into = withContext(Dispatchers.IO) { into(env.ctx, a) } ?: return editor(new, env)
+        val new = events(a); val target = withContext(Dispatchers.IO) { into(env.ctx, a) } ?: return editor(new, env)
         val (done, left) = withContext(Dispatchers.IO) {
             val (old, fresh) = new.partition { there(it, near(env.ctx, it)) }
-            write(env.ctx, into.id, fresh, env.call) to old
+            val made = when (target) {
+                is WriteInto.Phone -> write(env.ctx, target.calendar.id, fresh, env.call)
+                is WriteInto.Remote -> writeRemote(env.ctx, target.entry, fresh, env.call)
+            }
+            made to old
         }
-        if (done.isNotEmpty()) env.prefs.update { it.copy(calendarTo = if (a.word("calendar").isEmpty() || it.calendarTo == 0L) into.id else it.calendarTo) }
-        val name = flat(into.name, 60); val here = ZoneId.systemDefault()
+        if (done.isNotEmpty()) env.prefs.update {
+            when (target) {
+                is WriteInto.Phone -> it.copy(calendarTo = if (a.word("calendar").isEmpty() || it.calendarTo == 0L) target.calendar.id else it.calendarTo)
+                is WriteInto.Remote -> it.copy(remoteCalendarTo = if (a.word("calendar").isEmpty() || it.remoteCalendarTo.isBlank()) target.entry.key else it.remoteCalendarTo)
+            }
+        }
+        val name = flat(target.name, 60); val here = ZoneId.systemDefault()
         val head = "Added ${if (done.size == 1) "1 event" else "${done.size} events"} to $name"
         val lines = (new - left.toSet()).map { "${it.title}, ${time(it, here)}" }
         if (done.isNotEmpty()) env.show(AgentEvent.Events("$head\n" + lines.joinToString("\n"), Json.encodeToString(done)))
@@ -240,9 +283,17 @@ object CalendarAdd {
         return PhoneStart.open(env.ctx, i, "open the new event \"${flat(e.title, 80)}\"", "Opened the calendar editor for \"${e.title}\". The user still has to tap Save there.$rest")
     }
 
-    private fun into(ctx: Context, a: JsonObject): OpenCalendar? {
+    private sealed interface WriteInto {
+        val name: String
+        data class Phone(val calendar: OpenCalendar) : WriteInto { override val name get() = calendar.name }
+        data class Remote(val entry: RemoteEntry) : WriteInto { override val name get() = entry.calendar.name }
+    }
+
+    private suspend fun into(ctx: Context, a: JsonObject): WriteInto? {
+        val ref = (a[REMOTE] as? JsonPrimitive)?.contentOrNull
+        if (!ref.isNullOrBlank()) return CalendarHub.writable(ctx).firstOrNull { it.key == ref }?.let(WriteInto::Remote)
         val id = (a[INTO] as? JsonPrimitive)?.longOrNull ?: return null
-        return if (CalendarAccess.has(ctx, write = true)) open(ctx).firstOrNull { it.id == id } else null
+        return if (CalendarAccess.has(ctx, write = true)) open(ctx).firstOrNull { it.id == id }?.let(WriteInto::Phone) else null
     }
 
     private fun open(ctx: Context): List<OpenCalendar> {
@@ -266,6 +317,30 @@ object CalendarAdd {
         return CalendarRead.occurrences(ctx, TimeWindow(Instant.ofEpochMilli(e.begin).atZone(z), Instant.ofEpochMilli(e.end).atZone(z)), shown)
     }
 
+    /** Writes new events, or changes events with a uid, through the account's CalDAV server. All or none: what was added is taken out again on a fault. */
+    private suspend fun writeRemote(ctx: Context, entry: RemoteEntry, new: List<NewEvent>, call: String): List<Written> {
+        if (new.isEmpty()) return emptyList()
+        val cred = CalendarHub.credential(ctx, entry.accountId) ?: throw RhException("This calendar's mail account needs you to sign in again.")
+        val client = CalDav()
+        val made = ArrayList<Written>()
+        try {
+            for (e in new) {
+                val changing = e.uid.isNotBlank()
+                val uid = if (changing) e.uid else java.util.UUID.randomUUID().toString() + "@caboose"
+                val item = if (changing) client.find(entry.calendar, uid, cred.first, cred.second) ?: throw RhException("That event is no longer in the calendar.")
+                    else null
+                val ics = IcalWrite.event(uid, e.title, e.begin, e.end, e.allDay, e.place, e.notes, if (e.allDay) ZoneId.systemDefault() else e.zone)
+                val done = client.put(entry.calendar, uid, ics, cred.first, cred.second, href = item?.href, etag = item?.etag)
+                made += Written(0, e.title, e.begin, call, remoteHref = done.href, remoteEtag = done.etag, remoteAccount = entry.accountId, remoteCalendar = entry.calendar.id, uid = uid)
+            }
+        } catch (e: CalDavFault) {
+            // Best effort: take back what this call added, and never what it changed.
+            for (w in made) if (new.none { it.uid == w.uid }) runCatching { client.delete(w.remoteHref, w.remoteEtag, cred.first, cred.second) }
+            throw RhException(if (e.refused) "The calendar server refused the account's password." else e.message ?: "The calendar did not take it. Nothing was added.")
+        }
+        return made
+    }
+
     /** All of them or none. An event gets no alert, because every calendar has its own idea of a default and none tells it here. */
     private fun write(ctx: Context, calendar: Long, new: List<NewEvent>, call: String): List<Written> {
         if (new.isEmpty()) return emptyList()
@@ -282,13 +357,26 @@ object CalendarAdd {
     /** Takes out what is still as Caboose wrote it. Returns how many that were, or null without the permission. */
     suspend fun undo(ctx: Context, made: String?): Int? = takeOut(ctx, made)?.size
 
-    /** What was taken out, or null without the permission. */
+    /** What was taken out, or null without the permission or a working account. */
     suspend fun takeOut(ctx: Context, made: String?): List<Written>? = withContext(Dispatchers.IO) {
-        if (!CalendarAccess.has(ctx, write = true)) return@withContext null
-        written(made).filter { w ->
-            // The address of a single event takes no conditions, so its id is one of them.
-            runCatching { ctx.contentResolver.delete(Events.CONTENT_URI, "${Events._ID} = ? AND ${Events.TITLE} = ? AND ${Events.DTSTART} = ? AND ${Events.DELETED} = 0", arrayOf("${w.id}", w.title, "${w.begin}")) > 0 }.getOrDefault(false)
+        val all = written(made)
+        if (all.isEmpty()) return@withContext emptyList()
+        val out = ArrayList<Written>()
+        val phone = all.filter { it.remoteHref.isEmpty() }
+        if (phone.isNotEmpty()) {
+            if (!CalendarAccess.has(ctx, write = true)) return@withContext null
+            for (w in phone) {
+                // The address of a single event takes no conditions, so its id is one of them.
+                if (runCatching { ctx.contentResolver.delete(Events.CONTENT_URI, "${Events._ID} = ? AND ${Events.TITLE} = ? AND ${Events.DTSTART} = ? AND ${Events.DELETED} = 0", arrayOf("${w.id}", w.title, "${w.begin}")) > 0 }.getOrDefault(false)) out += w
+            }
         }
+        val client = CalDav()
+        for (w in all.filter { it.remoteHref.isNotEmpty() }) {
+            val cred = CalendarHub.credential(ctx, w.remoteAccount) ?: continue
+            val gone = try { client.delete(w.remoteHref, w.remoteEtag.ifBlank { null }, cred.first, cred.second); true } catch (e: CalDavFault) { false }
+            if (gone) out += w
+        }
+        out
     }
     /** What the model reads in place of "Added" once the events were taken out, and which of them are still there. */
     fun takenBack(all: List<Written>, out: List<Written>): String =
@@ -321,6 +409,7 @@ object CalendarAdd {
                         put("title", p()); put("start", p("Local, like 2026-12-19T21:40, or only the date for all day")); put("end", p("For all day the last day"))
                         put("weekday", p("Only if the source writes one beside the date: that word")); put("location", p()); put("notes", p())
                         put("zone", p("Like America/New_York, if not the phone's"))
+                        put("uid", p("Only to change an event in a calendar through an account: the id shown with the event"))
                     })
                     put("required", JsonArray(listOf("title", "start").map(::JsonPrimitive)))
                 })

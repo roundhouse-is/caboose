@@ -120,6 +120,8 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     let links: FolderLinks
     let connections: Connections
     let mail: Mailboxes
+    let proton: ProtonCalendars
+    let calendars: CalendarDesk
     let phone = PhoneVoice()
     /// The sound that is kept in chats, and its player.
     let audio = AudioDesk()
@@ -159,7 +161,10 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
 
     init(store: Store, defaults: UserDefaults = .standard, secrets: Secrets = Secrets()) {
         SelfHelpFaults.use(store.home.appending(path: "selfhelp.json"))
-        self.store = store; self.defaults = defaults; links = FolderLinks(store.home, moving: defaults); self.secrets = secrets; connections = Connections(folder: store.home, secrets: secrets); mail = Mailboxes(folder: store.home, secrets: secrets)
+        self.store = store; self.defaults = defaults; links = FolderLinks(store.home, moving: defaults); self.secrets = secrets; connections = Connections(folder: store.home, secrets: secrets)
+        let mail = Mailboxes(folder: store.home, secrets: secrets), proton = ProtonCalendars(folder: store.home)
+        self.mail = mail; self.proton = proton
+        calendars = CalendarDesk(mail: mail, proton: proton)
         func load<T: Decodable>(_ name: String) -> T? { defaults.data(forKey: name).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
         let kept = load("settings") ?? Settings()
         settings = kept
@@ -202,6 +207,15 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     /// For a part of the app that keeps a value of its own.
     func keep(_ value: some Encodable, _ name: String) { save(value, name) }
     func kept<T: Decodable>(_ name: String) -> T? { defaults.data(forKey: name).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
+
+    /// Whether the calendar tools have something to work with: a phone calendar Caboose may read, a calendar of a mail account, or a Proton link.
+    var calendarOffer: (read: Bool, write: Bool) {
+        let off = settings.calendarsOff
+        let mayAsk = CalendarRead.phoneMayAsk
+        let phoneRead = CalendarRead.phoneExists || mayAsk
+        let phoneWrite = phoneRead || Phone.mayWriteEvents
+        return (phoneRead || calendars.hasReadable(off: off), phoneWrite || calendars.hasWritable(off: off))
+    }
 
     var ready: Bool { settings.ready }
     /// The iPhone has some network. Without one nobody else can be reached either.

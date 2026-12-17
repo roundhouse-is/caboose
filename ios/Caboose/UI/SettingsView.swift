@@ -131,7 +131,7 @@ struct SettingsView: View {
         }
         .task {
             #if DEBUG
-            if Debug.mailAddSeed != nil { return }
+            if Debug.mailAddSeed != nil || Debug.calendarSeed != nil { return }
             #endif
             await app.refresh()
         }

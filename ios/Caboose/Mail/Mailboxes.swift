@@ -27,6 +27,11 @@ nonisolated struct Mailbox: Codable, Identifiable, Equatable, Hashable, Sendable
     var asksFound = true
     var state = State.ready, checked: Date?
     var signInNote = ""
+    /// The CalDAV calendars found with this account's app password.
+    var caldavCalendars: [RemoteCalendar] = []
+    /// Blank until discovery was tried, else found, none, refused, offline or error.
+    var calendarState = ""
+    var calendarNote = ""
 
     init(_ address: String, _ p: Provider, user: String? = nil, imapPort: Int? = nil) {
         self.address = address; imap = p.imap; smtp = p.smtp; smtpPort = p.smtpPort; provider = p.name; self.user = user ?? address; self.imapPort = imapPort ?? p.imapPort
@@ -52,6 +57,9 @@ nonisolated struct Mailbox: Codable, Identifiable, Equatable, Hashable, Sendable
         state = try c.decodeIfPresent(State.self, forKey: .state) ?? .ready
         checked = try c.decodeIfPresent(Date.self, forKey: .checked)
         signInNote = try c.decodeIfPresent(String.self, forKey: .signInNote) ?? ""
+        caldavCalendars = try c.decodeIfPresent([RemoteCalendar].self, forKey: .caldavCalendars) ?? []
+        calendarState = try c.decodeIfPresent(String.self, forKey: .calendarState) ?? ""
+        calendarNote = try c.decodeIfPresent(String.self, forKey: .calendarNote) ?? ""
     }
 
     /// The port where SMTP changes to TLS before anything is said. Every other one is secure from the start.
@@ -191,6 +199,9 @@ nonisolated struct MailServer: MailBackend {
     /// The mailbox of an address, however it is written.
     func find(_ address: String) -> Mailbox? { all.first { Providers.key($0.address) == Providers.key(address) } }
     func change(_ id: Int, _ f: (inout Mailbox) -> Void) { if let i = all.firstIndex(where: { $0.id == id }) { f(&saved.all[i]) } }
+    func setCalendars(_ id: Int, _ list: [RemoteCalendar], state: String, note: String = "") {
+        change(id) { $0.caldavCalendars = list; $0.calendarState = state; $0.calendarNote = note }
+    }
 
     /// Keeps a mailbox once its password has worked, and gives back its number. The switches of one that is there stay.
     func add(_ new: Mailbox, _ password: String) async throws -> Int {
@@ -200,7 +211,10 @@ nonisolated struct MailServer: MailBackend {
     func keep(_ new: Mailbox, _ password: String) throws -> Int {
         var b = new
         b.kind = .password; b.oauthProvider = ""; b.state = .ready; b.checked = .now; b.signInNote = ""
-        if let old = find(new.address) { b.id = old.id; b.key = old.key; b.read = old.read; b.send = old.send; b.asksFound = old.asksFound } else { b.id = saved.next }
+        if let old = find(new.address) {
+            b.id = old.id; b.key = old.key; b.read = old.read; b.send = old.send; b.asksFound = old.asksFound
+            b.caldavCalendars = old.caldavCalendars; b.calendarState = old.calendarState; b.calendarNote = old.calendarNote
+        } else { b.id = saved.next }
         try secrets.put(b.key, Secret(key: password))
         if self[b.id] != nil { change(b.id) { $0 = b } } else { saved = Saved(next: saved.next + 1, all: all + [b]) }
         return b.id
@@ -210,6 +224,7 @@ nonisolated struct MailServer: MailBackend {
         b.kind = .oauth; b.state = .ready; b.checked = .now; b.signInNote = ""
         if let old = find(new.address) {
             b.id = old.id; b.key = old.key; b.read = old.read; b.send = old.send || send; b.asksFound = old.asksFound
+            b.caldavCalendars = old.caldavCalendars; b.calendarState = old.calendarState; b.calendarNote = old.calendarNote
         } else {
             b.id = saved.next; b.send = send
         }

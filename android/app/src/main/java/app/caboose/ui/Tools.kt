@@ -47,6 +47,7 @@ import app.caboose.agent.ToolGroups
 import app.caboose.agent.ToolLevels
 import app.caboose.agent.ToolRegistry
 import app.caboose.calendar.CalendarAccess
+import app.caboose.calendar.CalendarHub
 import app.caboose.calendar.CalendarRead
 import app.caboose.connections.ConnGroup
 import app.caboose.connections.ConnRules
@@ -227,7 +228,10 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
                 }
             }
         }, more = {
-            if (tools.any { it.name == CalendarRead.NAME }) CalendarChoices(s.calendarsOff) { off -> app.prefs.update { it.copy(calendarsOff = off) } }
+            if (tools.any { it.name == CalendarRead.NAME } || CalendarHub.hasReadable(ctx)) CalendarChoices(
+                s.calendarsOff, { off -> app.prefs.update { it.copy(calendarsOff = off) } },
+                s.remoteCalendarsOff, { off -> app.prefs.update { it.copy(remoteCalendarsOff = off) } },
+            )
         }, onBack = back)
     }
     if (sub != null && !win.split) { sub(); return }
@@ -262,6 +266,7 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
                             groupRows.forEach { r ->
                                 ConnectionRow(r, picked = win.split && mail == 1, onClick = { mailbox = ""; show(mailStep = 1) })
                             }
+                            ProtonLinkRows()
                         } else {
                             groupRows.forEach { r ->
                                 val accId = r.id.removePrefix("mail:")
@@ -274,6 +279,7 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
                             }
                             TextAction("Add another mailbox") { mailbox = ""; show(mailStep = 1) }
                         }
+                        ProtonLinkRows()
                     }
                     ConnGroup.OtherServices -> {
                         ConnRules.servicesDisabledNote(listLoaded, caps.tools)?.let { note ->

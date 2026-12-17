@@ -82,6 +82,19 @@ struct ConnectionsSection: View {
                         Button("Add mail") { onAddMail() }
                             .voice(.body)
                     }
+                    ForEach(app.proton.all) { l in
+                        HStack(spacing: 10) {
+                            Lamp(color: l.fault.isEmpty ? Ink.green : Ink.red, size: 10)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(l.name).voice(.body)
+                                Text(l.fault.isEmpty ? "Read only, by its link" : l.fault).voice(.small, l.fault.isEmpty ? Ink.soft : Ink.redText)
+                            }
+                            Spacer()
+                            Button("Remove") { app.proton.remove(l.id) }.voice(.small, Ink.redText).buttonStyle(.plain)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .listRowBackground(Ink.surface)
+                    }
                 case .otherServices:
                     if let note = ConnRules.servicesDisabledNote(listLoaded: listLoaded, canUseTools: canUseTools) {
                         Text(note)
@@ -163,7 +176,8 @@ struct ConnectionsSection: View {
             switch box.state {
             case .ready:
                 state = .connected
-                detail = box.send ? "Reads and sends" : "Connected"
+                if !box.caldavCalendars.isEmpty { detail = "Mail and \(box.caldavCalendars.count == 1 ? "calendar" : "calendars")" }
+                else { detail = box.send ? "Reads and sends" : "Connected" }
             case .failed(.signInAgain):
                 state = .needsSignIn
                 detail = ""

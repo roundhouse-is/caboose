@@ -90,7 +90,7 @@ struct AddMailView: View {
     /// Called with the number of a mailbox that is ready to be opened.
     var open: (Int) -> Void = { _ in }
 
-    private enum Stage: Equatable { case address, microsoft, google(went: Bool), password, servers, working(String), failed(MailFault), allow(Int) }
+    private enum Stage: Equatable { case address, microsoft, google(went: Bool), password, servers, proton, working(String), failed(MailFault), allow(Int) }
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var browse
@@ -114,6 +114,10 @@ struct AddMailView: View {
     @State private var showClient = false
     @State private var showAdmin = false
     @State private var signIn = MailSignIn()
+    @State private var protonName = "Proton calendar"
+    @State private var protonLink = ""
+    @State private var protonFault = ""
+    @State private var protonBusy = false
     @FocusState private var field: Int?
 
     private static let twoStep = "https://myaccount.google.com/signinoptions/two-step-verification", google = "https://myaccount.google.com/apppasswords", help = "https://support.google.com/accounts/answer/185833"
@@ -137,6 +141,7 @@ struct AddMailView: View {
                 case .google(let went): if went { copied } else { google }
                 case .password: password
                 case .servers: servers
+                case .proton: proton
                 case .working(let line): SetupPage(title: "One moment") { NoteCard(color: Ink.amber, title: line) }
                 case .failed(let why): failed(why)
                 case .allow(let id):
@@ -188,6 +193,7 @@ struct AddMailView: View {
         case .address, .allow: nil
         case .google(went: true): .google(went: false)
         case .servers: .password
+        case .proton: .address
         case .working, .failed: isGoogle ? .google(went: true) : .password
         case .microsoft: old == nil ? .address : nil
         case .google, .password: old == nil ? .address : nil
@@ -229,8 +235,8 @@ struct AddMailView: View {
                 Button("Open it") { open(there.id); dismiss() }.buttonStyle(MainButton())
             } else {
                 switch effectiveRoute {
-                case .unsupported:
-                    EmptyView()
+                case .unsupported(let u):
+                    if u.name == "Proton" { Button("Paste calendar link") { protonName = "Proton calendar"; protonLink = ""; protonFault = ""; stage = .proton }.buttonStyle(MainButton()) }
                 case .microsoft:
                     Button("Sign in with Microsoft") { openMicrosoft() }.buttonStyle(MainButton())
                 case .known(let p):
@@ -271,12 +277,13 @@ struct AddMailView: View {
                 spoken: "\(title). Mail: read, search, send with your OK."
             )
         case .unsupported(let u):
+            let proton = u.name == "Proton"
             serviceCard(
                 title: u.name,
                 mailYes: false,
-                mailLine: "Mail: \(u.reason)",
-                note: nil,
-                spoken: "\(u.name). Mail cannot be reached from a phone. \(u.reason)"
+                mailLine: "Mail: \(u.reason)" + (proton ? "\nCalendar: read, by the link you share from Proton" : ""),
+                note: proton ? "In Proton Calendar on the web: the calendar's menu, Share, Share with anyone, then copy the link." : nil,
+                spoken: "\(u.name). Mail cannot be reached from a phone. \(u.reason)" + (proton ? " A calendar can be read by its link." : "")
             )
         case .other:
             EmptyView()
@@ -533,6 +540,45 @@ struct AddMailView: View {
     private func move(_ to: Stage) { field = nil; job?.cancel(); job = Task { await Keyboard.away(); if !Task.isCancelled { stage = to } } }
     private func port(_ s: String) -> Int? { Int(s).flatMap { (1...65_535).contains($0) ? $0 : nil } }
 
+    // MARK: Proton calendar link
+
+    private var proton: some View {
+        SetupPage(title: "Proton calendar") {
+            Text("Paste the link that Proton Calendar made when you chose Share with anyone. It is read only and kept sealed in the Keychain of this iPhone.").voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 6) {
+                Stencil("Calendar name", Ink.soft).accessibilityHidden(true)
+                TextField("", text: $protonName).voice(.body).padding(12).card().accessibilityLabel("Calendar name")
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Stencil("Calendar link", Ink.soft).accessibilityHidden(true)
+                TextField("", text: $protonLink, prompt: Text(verbatim: "https://calendar.proton.me/...").foregroundStyle(Ink.faint), axis: .vertical).lineLimit(1...6).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().voice(.mono).padding(12).card().accessibilityLabel("Calendar link")
+            }
+            if !protonFault.isEmpty { NoteCard(color: Ink.red, title: protonFault) }
+        } foot: {
+            Button(protonBusy ? "Checking the link" : "Add calendar") {
+                let link = protonLink.trimmingCharacters(in: .whitespacesAndNewlines)
+                let name = protonName.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard link.hasPrefix("http"), !protonBusy else { return }
+                protonBusy = true; protonFault = ""
+                Task {
+                    do {
+                        let ics = try await CalDavClient.shared.fetchIcs(url: link)
+                        guard ics.contains("BEGIN:VCALENDAR") else { throw CalDavFault("That link is not a calendar.") }
+                        _ = try app.proton.add(name: name, url: link)
+                        protonBusy = false
+                        dismiss()
+                    } catch let e as CalDavFault {
+                        protonBusy = false
+                        protonFault = e.refused ? "Proton no longer shares this calendar, or the link is not for a calendar." : e.message
+                    } catch {
+                        protonBusy = false
+                        protonFault = error.told("That link is not a calendar.")
+                    }
+                }
+            }.buttonStyle(MainButton()).disabled(protonBusy || !protonLink.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("http"))
+        }
+    }
+
     // MARK: Try it
 
     private func connect() {
@@ -548,6 +594,7 @@ struct AddMailView: View {
             do {
                 let id = try await app.mail.add(box, secret)
                 secret = ""
+                await app.calendars.discover(id)
                 if old != nil { dismiss() } else { stage = .allow(id) }
             } catch is CancellationError {} catch { stage = .failed(error as? MailFault ?? MailFault(.other, error.told("The mail connection failed."))) }
         }
@@ -669,6 +716,28 @@ struct MailboxView: View {
                             replacing = true
                         }
                     } header: { head("What Caboose may do") }
+                    if !b.caldavCalendars.isEmpty || !b.calendarNote.isEmpty {
+                        Section {
+                            if b.caldavCalendars.isEmpty {
+                                Text(b.calendarNote).voice(.small, Ink.redText)
+                            }
+                            ForEach(b.caldavCalendars) { c in
+                                let key = CalendarDesk.calendarKey(b.id, c.id)
+                                Toggle(isOn: Binding { !app.settings.calendarsOff.contains(key) } set: { on in
+                                    if on { app.settings.calendarsOff.remove(key) } else { app.settings.calendarsOff.insert(key) }
+                                }) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(c.name).voice(.body)
+                                        Text(c.writable ? "Through this account" : "Shared with you, read only").voice(.small, Ink.soft)
+                                    }
+                                }.tint(Ink.green)
+                            }
+                        } header: { head("Calendar") } footer: {
+                            if !b.caldavCalendars.isEmpty {
+                                foot(b.caldavCalendars.contains(where: \.writable) ? "Adding events asks you first. Caboose picks the calendar and names it in the question." : "This account's calendars are read only.")
+                            }
+                        }
+                    }
                     if b.read || b.send { Section {
                         ForEach(MailTools.all.filter { $0.name == MailTools.send ? b.send : b.read }) { LevelRow(tool: $0) }
                         if b.send {
@@ -689,7 +758,13 @@ struct MailboxView: View {
                 }
                 .listRowBackground(Ink.surface)
                 .sheet(isPresented: $replacing) { AddMailView(old: b, requestSend: upgradingSend) }
-                .task { await app.mail.check(b) }
+                .task {
+                    #if DEBUG
+                    if Debug.calendarSeed != nil { return }
+                    #endif
+                    await app.mail.check(b)
+                    if b.calendarState.isEmpty || b.caldavCalendars.isEmpty { await app.calendars.discover(id) }
+                }
             }
         }
         .settingsPage("Mail")

@@ -106,6 +106,10 @@ data class Settings(
     val calendarsOff: Set<Long> = emptySet(),
     /** The calendar that new events went to last, 0 for none yet. */
     val calendarTo: Long = 0,
+    /** Remote calendars (CalDAV through a mail account, Proton links) switched off for Caboose, by their key. Not in a backup. */
+    val remoteCalendarsOff: Set<String> = emptySet(),
+    /** The remote calendar that new events went to last, blank for none yet. */
+    val remoteCalendarTo: String = "",
     val onboarded: Boolean = false,
     /** The green line in the first chat after a server was connected, gone with the first answer. */
     val connectedLine: Boolean = false,
@@ -286,6 +290,8 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         toolPerm = parseMap(sp.getString("toolPerm", "")).let { if (sp.contains("calendarTo")) it else app.caboose.calendar.CalendarAdd.askAgain(it) },
         calendarTo = sp.getLong("calendarTo", 0),
         calendarsOff = sp.getString("calendarsOff", "").orEmpty().split(",").mapNotNull { it.toLongOrNull() }.toSet(),
+        remoteCalendarsOff = sp.getStringSet("remoteCalendarsOff", emptySet()).orEmpty().toSet(),
+        remoteCalendarTo = sp.getString("remoteCalendarTo", "") ?: "",
         onboarded = sp.getBoolean("onboarded", false),
         connectedLine = sp.getBoolean("connectedLine", false),
         fromBackup = sp.getBoolean("fromBackup", false),
@@ -339,6 +345,8 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putString("toolPerm", n.toolPerm.entries.joinToString(",") { "${it.key}=${it.value}" })
             .putLong("calendarTo", n.calendarTo)
             .putString("calendarsOff", n.calendarsOff.joinToString(","))
+            .putStringSet("remoteCalendarsOff", n.remoteCalendarsOff)
+            .putString("remoteCalendarTo", n.remoteCalendarTo)
             .putBoolean("onboarded", n.onboarded).putBoolean("connectedLine", n.connectedLine).putBoolean("fromBackup", n.fromBackup)
             .putBoolean("restored", n.restored)
             .putString("backupUri", n.backupUri).putString("backupEvery", n.backupFreq).remove("backupFreq")

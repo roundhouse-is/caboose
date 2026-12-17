@@ -54,6 +54,12 @@ data class MailPrefs(
     val watchContinuously: Boolean = false,
     /** Plain words for why the last OAuth sign-in ended, shown with the SIGN IN lamp. */
     val signInNote: String = "",
+    /** The CalDAV calendars found with this account's app password. */
+    val caldavCalendars: List<app.caboose.calendar.RemoteCalendar> = emptyList(),
+    /** Blank until discovery was tried, else found, none, refused, offline or error. */
+    val calendarState: String = "",
+    /** Plain words for a calendar discovery fault. */
+    val calendarNote: String = "",
 )
 
 class MailStore(private val kv: Kv, id: String = MailKeys.FIRST) {

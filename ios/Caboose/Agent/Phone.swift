@@ -13,6 +13,13 @@ enum Phone {
     /// What was added since the app started. Access that can only add finds nothing again, so the events are held here for Undo.
     nonisolated(unsafe) private static let events = EKEventStore()
     private static var added: [String: EKEvent] = [:]
+    /// Events added through a calendar of a mail account, by their receipt id, with the call that takes them out again.
+    private static var remote: [String: () async -> Bool] = [:]
+    static var mayWriteEvents: Bool {
+        let s = EKEventStore.authorizationStatus(for: .event)
+        return s == .fullAccess || s == .writeOnly
+    }
+    static func registerRemote(_ id: String, _ undo: @escaping () async -> Bool) { remote[id] = undo }
     /// An event as EventKit made it, which crosses from the calendar's queue.
     private nonisolated struct Made: @unchecked Sendable, Hashable {
         let event: EKEvent, id: String
@@ -70,13 +77,18 @@ enum Phone {
     private static func find(_ id: String) -> EKEvent? { (CalendarRead.allowed ? events.event(withIdentifier: id) : nil) ?? added[id] }
     /// Whether any of them is known to be there. The look by identifier runs on the calendar's queue, without a bound: `TakeBacks` bounds it.
     static func canTakeBack(_ ids: [String]) async -> Bool {
-        if ids.contains(where: { added[$0] != nil }) { return true }
+        if ids.contains(where: { added[$0] != nil || remote[$0] != nil }) { return true }
         guard CalendarRead.allowed else { return false }
         return (try? await Patience.on(CalendarRead.queue) { ids.contains { events.event(withIdentifier: $0) != nil } }) ?? false
     }
     /// Takes them out of the calendar again. iOS is asked for full access only when it does not let go of them without. False also when the
     /// calendar did not answer in time: then the person looks in Calendar.
     static func takeBack(_ ids: [String]) async -> Bool {
+        var tookRemote = false
+        for id in ids where remote[id] != nil {
+            if await remote[id]?() == true { remote[id] = nil; tookRemote = true }
+        }
+        if tookRemote { return true }
         if await remove(ids) { return true }
         guard !CalendarRead.allowed, await CalendarRead.ask() else { return false }
         events.reset()

@@ -24,8 +24,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.caboose.calendar.CalendarAccess
 import app.caboose.calendar.CalendarAdd
+import app.caboose.calendar.CalendarHub
 import app.caboose.calendar.CalendarRead
 import app.caboose.calendar.PhoneCalendar
+import app.caboose.calendar.ProtonLinks
+import app.caboose.data.Prefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -94,21 +97,56 @@ fun EventsChip(text: String, modifier: Modifier = Modifier, onUndo: () -> Unit) 
     }
 }
 
-/** Which calendars are read. [off] holds the ids of those that are not. */
+/** Which calendars are read. [off] holds the phone ids that are not, [remoteOff] the keys of account and Proton calendars. */
 @Composable
-fun CalendarChoices(off: Set<Long>, onChange: (Set<Long>) -> Unit) {
+fun CalendarChoices(off: Set<Long>, onChange: (Set<Long>) -> Unit, remoteOff: Set<String> = emptySet(), onRemoteChange: (Set<String>) -> Unit = {}) {
     val ctx = LocalContext.current
     val ok = calendarAllowed()
     var list by remember { mutableStateOf<List<PhoneCalendar>?>(null) }
     LaunchedEffect(ok) { list = if (ok) withContext(Dispatchers.IO) { runCatching { CalendarRead.calendars(ctx) }.getOrDefault(emptyList()) } else null }
+    val remotes = CalendarHub.all(ctx)
+    val protons = CalendarHub.allProton(ctx)
     Section("Calendars", modifier = Modifier.padding(top = 14.dp))
     if (!ok) {
-        Text("Android has not allowed Caboose to read the calendar.", style = T.small, color = C.text2)
+        Text("Android has not allowed Caboose to read the calendar on this phone.", style = T.small, color = C.text2)
         TextAction("Allow") { CalendarAccess.show(ctx) }
-        return
+    } else {
+        val l = list
+        if (l != null) {
+            if (l.isEmpty() && remotes.isEmpty() && protons.isEmpty()) Text("No calendar to show yet. Add one with a mail account or a Proton link.", style = T.small, color = C.text2)
+            l.forEach { c -> SwitchRow(c.name, c.id !in off, c.account.takeIf { it != c.name }.orEmpty()) { on -> onChange(if (on) off - c.id else off + c.id) } }
+            if (l.isNotEmpty()) Text("A calendar that is hidden in your calendar app is not read and not listed.", style = T.small, color = C.text2)
+        }
     }
-    val l = list ?: return
-    if (l.isEmpty()) Text("No account on this phone has a calendar to show.", style = T.small, color = C.text2)
-    l.forEach { c -> SwitchRow(c.name, c.id !in off, c.account.takeIf { it != c.name }.orEmpty()) { on -> onChange(if (on) off - c.id else off + c.id) } }
-    if (l.isNotEmpty()) Text("A calendar that is hidden in your calendar app is not read and not listed.", style = T.small, color = C.text2)
+    remotes.forEach { r ->
+        val on = r.key !in remoteOff
+        SwitchRow(r.calendar.name, on, (r.accountLabel.takeIf { it.isNotBlank() } ?: "Mail account") + if (r.calendar.writable) "" else ", read only") { v ->
+            onRemoteChange(if (v) remoteOff - r.key else remoteOff + r.key)
+        }
+    }
+    protons.forEach { p ->
+        val on = p.key !in remoteOff
+        SwitchRow(p.link.name, on, if (p.link.fault.isNotBlank()) p.link.fault else "Read only, by its link") { v ->
+            onRemoteChange(if (v) remoteOff - p.key else remoteOff + p.key)
+        }
+    }
+}
+
+/** The Proton calendars in the Connections list, each read only by its sealed link. */
+@Composable
+fun ProtonLinkRows(showAdd: Boolean = false, onAdd: () -> Unit = {}) {
+    val ctx = LocalContext.current
+    val links = CalendarHub.allProton(ctx)
+    links.forEach { p ->
+        val line = if (p.link.fault.isNotBlank()) p.link.fault else "Read only, by its link"
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Lamp(if (p.link.fault.isNotBlank()) C.accent else C.green, 10.dp)
+            Column(Modifier.weight(1f)) {
+                Text(p.link.name, style = T.bold, color = C.text)
+                Text(line, style = T.small, color = if (p.link.fault.isNotBlank()) C.accentText else C.text2)
+            }
+            TextAction("Remove", C.accentText) { ProtonLinks.of(ctx).remove(p.link.id) }
+        }
+        Rule()
+    }
 }

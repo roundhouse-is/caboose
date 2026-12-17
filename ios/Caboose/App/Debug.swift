@@ -150,6 +150,7 @@ enum Debug {
     static var researchSeed: String? { env["CABOOSE_RESEARCH_SEED"].flatMap { $0.isEmpty ? nil : $0 } }
     static var connSeed: String? { env["CABOOSE_SEED_CONNECTIONS"].flatMap { $0.isEmpty ? nil : $0 } }
     static var mailAddSeed: String? { env["CABOOSE_MAIL_ADD_SEED"].flatMap { $0.isEmpty ? nil : $0 } }
+    static var calendarSeed: String? { env["CABOOSE_SEED_CALENDARS"].flatMap { $0.isEmpty ? nil : $0 } }
 
     @MainActor
     static func seedMailAdd(app: AppModel, router: Router) {
@@ -164,6 +165,48 @@ enum Debug {
         app.greeting = false
         router.settingsFocus = .mailAdd
         router.showSettings = true
+    }
+
+    /// Seeds an invented mail account with CalDAV calendars, a Proton link and a Timetable run whose result shows an event from it.
+    @MainActor
+    static func seedCalendars(app: AppModel, router: Router) {
+        guard calendarSeed != nil else { return }
+        let url = "http://127.0.0.1:1/"
+        if !app.ready {
+            app.settings.servers = [ModelServer(id: ModelServer.first, url: url, name: "Roundhouse")]
+            app.settings.out = false
+        }
+        app.states.set(url, list: ModelList(models: [ServerModel(id: "model-1", tools: true)], url: url))
+        app.states.set(url, link: .ok)
+        app.greeting = false
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        for b in app.mail.all { app.mail.remove(b) }
+        for l in app.proton.all { app.proton.remove(l.id) }
+        let box = Mailbox("alex@example.com", Provider(name: "Fastmail", imap: "imap.example.com", smtp: "smtp.example.com"), user: "alex@example.com")
+        if let id = try? app.mail.keep(box, "app-password") {
+            app.mail.change(id) {
+                $0.checked = .now
+                $0.caldavCalendars = [
+                    RemoteCalendar(id: "work", name: "Work", href: "https://caldav.example.test/calendars/alex/work/", writable: true, account: "alex@example.com"),
+                    RemoteCalendar(id: "family", name: "Family", href: "https://caldav.example.test/calendars/alex/family/", writable: false, account: "alex@example.com"),
+                ]
+                $0.calendarState = "found"; $0.calendarNote = ""
+            }
+        }
+        _ = try? app.proton.add(name: "Family", url: "https://calendar.proton.me/share/invented-link")
+        let ctx = app.store.context
+        let existing = (try? ctx.fetch(FetchDescriptor<Automation>())) ?? []
+        if !existing.contains(where: { $0.name == "What is on today?" }) {
+            let a = Automation(number: (existing.map(\.number).max() ?? 0) + 1)
+            a.name = "What is on today?"
+            a.prompt = "Tell me what is on my calendar today."
+            a.kind = Repeat.daily.kind; a.hour = 7; a.minute = 30; a.tools = [CalendarRead.name]
+            ctx.insert(a)
+            let r = AutomationRun(at: .now, .ok, "Mon 19 Oct 2026:\n- 09:00 to 09:30: Standup, at Room 2 [Work] {id: standup@example.test}")
+            r.automation = a
+            ctx.insert(r)
+            try? ctx.save()
+        }
     }
 
     static var selfHelpSeed: String? { env["CABOOSE_SEED_SELFHELP"].flatMap { $0.isEmpty ? nil : $0 } }

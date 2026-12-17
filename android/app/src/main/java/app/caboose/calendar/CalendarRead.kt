@@ -28,6 +28,8 @@ data class PhoneCalendar(val id: Long, val name: String, val account: String)
 data class Occurrence(
     val title: String, val begin: Long, val end: Long, val allDay: Boolean = false, val place: String = "", val notes: String = "",
     val calendar: String = "", val free: Boolean = false, val answer: Int = 0,
+    /** The event's iCalendar UID, for changing a calendar through an account. Empty for a phone event. */
+    val uid: String = "",
 )
 
 /** From [from], up to but not including [to]. [cut] when more was asked for than is read at once. */
@@ -51,15 +53,35 @@ object CalendarRead {
         val words = arg("words")
         // Before the question, so that a bad call does not bring it up.
         val w = window(arg("from"), arg("to"), words.isNotEmpty(), now)
-        if (!CalendarAccess.ensure(env.ctx, env.attended)) throw RhException(CalendarAccess.MISSING)
+        val remoteExists = CalendarHub.hasReadable(env.ctx)
+        if (!CalendarAccess.has(env.ctx) && !remoteExists) {
+            if (!CalendarAccess.ensure(env.ctx, env.attended)) throw RhException(CalendarAccess.MISSING)
+        }
         return withContext(Dispatchers.IO) {
-            val shown = calendars(env.ctx)
-            if (shown.isEmpty()) throw RhException("There is no calendar to read: no account on this phone syncs one, or all are hidden in the calendar app.")
-            val use = shown.filter { it.id !in env.prefs.value.calendarsOff }
-            if (use.isEmpty()) throw RhException("Not read. Every calendar is switched off for Caboose. Choose some on the Tools tab of Caboose, under Read the calendar.")
-            text(occurrences(env.ctx, w, use), w, words, now)
+            val off = env.prefs.value
+            val shown = if (CalendarAccess.has(env.ctx)) calendars(env.ctx) else emptyList()
+            val use = shown.filter { it.id !in off.calendarsOff }
+            val remote = CalendarHub.all(env.ctx).filter { it.key !in off.remoteCalendarsOff }
+            val proton = CalendarHub.protonLinks(env.ctx)
+            if (shown.isEmpty() && remote.isEmpty() && proton.isEmpty()) {
+                if (remoteExists || CalendarHub.all(env.ctx).isNotEmpty() || CalendarHub.allProton(env.ctx).isNotEmpty())
+                    throw RhException("Not read. Every calendar is switched off for Caboose. Choose some on the Tools tab of Caboose, under Read the calendar.")
+                throw RhException("There is no calendar to read: no account on this phone syncs one, or all are hidden in the calendar app.")
+            }
+            if (use.isEmpty() && remote.isEmpty() && proton.isEmpty())
+                throw RhException("Not read. Every calendar is switched off for Caboose. Choose some on the Tools tab of Caboose, under Read the calendar.")
+            val all = ArrayList<Occurrence>()
+            if (use.isNotEmpty()) all += occurrences(env.ctx, w, use)
+            val (fromAccounts, missed) = CalendarHub.occurrences(env.ctx, w.from.toInstant(), w.to.toInstant(), off.remoteCalendarsOff, w.from.zone)
+            all += fromAccounts
+            text(all, w, words, now, missed)
         }
     }
+
+    /** True when there is a calendar to read: on this phone, through a mail account, or by a Proton link. */
+    fun exists(ctx: Context): Boolean = CalendarHub.hasReadable(ctx)
+    /** True when at least one calendar can take new events. */
+    fun canWrite(ctx: Context): Boolean = CalendarHub.hasWritable(ctx)
 
     /** The days [s] names, as first and last, or null when it is a time. Models count weekdays wrongly, so they may send the name. */
     private fun days(s: String, today: LocalDate, after: LocalDate, weekStart: DayOfWeek): Pair<LocalDate, LocalDate>? {
@@ -107,7 +129,7 @@ object CalendarRead {
     private fun tokens(s: String) = s.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
     private fun hits(e: Occurrence, words: List<String>) = "${e.title} ${e.place} ${e.notes} ${e.calendar}".lowercase().let { t -> words.count { it in t } }
 
-    fun text(all: List<Occurrence>, w: TimeWindow, words: String, now: ZonedDateTime): String {
+    fun text(all: List<Occurrence>, w: TimeWindow, words: String, now: ZonedDateTime, missed: List<String> = emptyList()): String {
         val z = w.from.zone
         val want = tokens(words)
         val open = all.filter { inside(it, w) }.distinct()
@@ -118,6 +140,7 @@ object CalendarRead {
         if (w.cut) lines += "Only the first $MAX_DAYS days of that time were read."
         if (found.isEmpty()) {
             lines += if (want.isEmpty()) "No events." else "No event has the words \"$words\". It may be written in other words or another language: try those, or leave the words out."
+            if (missed.isNotEmpty()) lines += "Not read: " + missed.joinToString(" ")
             return lines.joinToString("\n")
         }
         if (exact.isEmpty()) lines += "No event has all of the words \"$words\". These have some of them."
@@ -128,6 +151,7 @@ object CalendarRead {
             lines += "- " + line(e, d, z, notes = want.isNotEmpty() && found.size <= NOTES_FOR)
         }
         if (found.size > MAX_EVENTS) lines += "Only the first $MAX_EVENTS of ${found.size} events are shown. Ask for a shorter time for the rest."
+        if (missed.isNotEmpty()) lines += "Not read: " + missed.joinToString(" ")
         // Last, because the step in the chat shows the first lines.
         lines += DATA
         return lines.joinToString("\n")
@@ -156,6 +180,7 @@ object CalendarRead {
         val marks = listOfNotNull(answers[e.answer], "marked as free".takeIf { e.free })
         if (marks.isNotEmpty()) append(" (").append(marks.joinToString(", ")).append(")")
         if (e.calendar.isNotBlank()) append(" [").append(flat(e.calendar, 40)).append("]")
+        if (e.uid.isNotBlank()) append(" {id: ").append(flat(e.uid, 120)).append("}")
         if (notes && e.notes.isNotBlank()) append("\n  Notes: ").append(flat(Builtins.stripHtml(e.notes), 400))
     }
 

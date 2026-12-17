@@ -107,7 +107,12 @@ object ConnSnapshot {
                     val who = core.auth.who()
                     val v = MailLogic.rowView(st, who?.label ?: "Mail", prefs.checkedAt, System.currentTimeMillis())
                     val detail = when (st) {
-                        MailState.Connected -> if (prefs.rules.isNotEmpty()) "Reads · ${prefs.rules.size} ${if (prefs.rules.size == 1) "rule" else "rules"}" else v.line
+                        MailState.Connected -> when {
+                            prefs.caldavCalendars.isNotEmpty() && prefs.rules.isNotEmpty() -> "Mail and ${prefs.caldavCalendars.size} ${if (prefs.caldavCalendars.size == 1) "calendar" else "calendars"} · ${prefs.rules.size} ${if (prefs.rules.size == 1) "rule" else "rules"}"
+                            prefs.caldavCalendars.isNotEmpty() -> "Mail and ${if (prefs.caldavCalendars.size == 1) "calendar" else "${prefs.caldavCalendars.size} calendars"}"
+                            prefs.rules.isNotEmpty() -> "Reads · ${prefs.rules.size} ${if (prefs.rules.size == 1) "rule" else "rules"}"
+                            else -> v.line
+                        }
                         else -> v.line
                     }
                     out += ConnRules.mailRow(

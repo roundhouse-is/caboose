@@ -34,6 +34,8 @@ private extension Character { nonisolated var isMark: Bool { unicodeScalars.allS
 nonisolated struct PlannedEvent: Identifiable, Equatable {
     let id: Int
     var title: String, place: String, notes: String
+    /// The id shown with a calendar event, only to change an event in a calendar through an account.
+    var uid = ""
     /// As the call has them.
     var from: String, to: String
     var span: When.Span
@@ -68,7 +70,7 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
             guard !title.isEmpty else { throw ToolFault("An event has no title. Nothing was added.") }
             guard let span = When.Span(from, to, calendar: calendar) else { throw ToolFault("I could not read the time \"\(from.prefix(60))\" of \"\(title)\". Use 2026-12-19T21:40. Nothing was added.") }
             guard !events.contains(where: { $0.title == title && $0.span == span }) else { continue }
-            var p = PlannedEvent(id: i, title: title, place: CalendarRead.flat(e.text("location"), 200), notes: String(MailText.clean(e.text("notes")).prefix(1_000)), from: from, to: to, span: span)
+            var p = PlannedEvent(id: i, title: title, place: CalendarRead.flat(e.text("location"), 200), notes: String(MailText.clean(e.text("notes")).prefix(1_000)), uid: CalendarRead.flat(e.text("uid"), 120), from: from, to: to, span: span)
             let word = CalendarRead.flat(e.text("weekday"), 30), want = Weekday.named(word)
             if !want.isEmpty, let d = Self.day(from), !want.contains(Self.plain.component(.weekday, from: d)) { p.said = word; p.days = others(d, want) }
             events.append(p)
@@ -187,9 +189,12 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
     func settled(_ a: Arguments) -> Arguments {
         guard !picks.isEmpty else { return a }
         func one(_ e: PlannedEvent) -> JSON {
-            .object([("title", e.title), ("start", e.from), ("end", e.to), ("location", e.place), ("notes", e.notes)].filter { !$0.1.isEmpty }.map { .init($0.0, .string($0.1)) })
+            let fields: [JSON.Field] = [("title", e.title), ("start", e.from), ("end", e.to), ("location", e.place), ("notes", e.notes), ("uid", e.uid)].filter { !$0.1.isEmpty }.map { .init($0.0, .string($0.1)) }
+            return .object(fields)
         }
-        return Arguments((events.count == 1 ? one(events[0]) : .obj(("events", .array(events.map(one))))).encoded) ?? a
+        var top: [JSON.Field] = events.count == 1 ? (one(events[0]).fields ?? []) : [.init("events", .array(events.map(one)))]
+        if !a.text("calendar").isEmpty { top.append(.init("calendar", .string(a.text("calendar")))) }
+        return Arguments(JSON.object(top).encoded) ?? a
     }
 
     // MARK: The tool
@@ -203,9 +208,10 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
         return .obj(("type", .string("object")), ("properties", .object(fields.map { .init($0.0, .obj(("type", .string("string")), ("description", .string($0.1)))) } + [.init("events", list)])))
     }()
     nonisolated static let name = "calendar_add"
-    nonisolated static let description = "Add events to the user's calendar. Several go into one call with events. Times are local, like 2026-12-19T21:40."
+    nonisolated static let description = "Add events to the user's calendar. Several go into one call with events. Times are local, like 2026-12-19T21:40. Give calendar only if the user names one, and uid only to change an event in a calendar through an account."
     static func settle(_ a: Arguments, _ c: ToolContext) async throws -> Settled {
-        let p = try EventPlan(a, there: CalendarRead.there(off: c.calendarsOff))
+        let look = c.calendars?.there(off: c.calendarsOff) ?? CalendarRead.there(off: c.calendarsOff)
+        let p = try EventPlan(a, there: look)
         await p.look()
         return Settled(arguments: a, question: p.summary, plan: p)
     }

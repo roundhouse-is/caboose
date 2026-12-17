@@ -27,6 +27,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.ToolGroups
+import app.caboose.calendar.CalDav
+import app.caboose.calendar.CalDavFault
+import app.caboose.calendar.CalendarHub
+import app.caboose.calendar.Ical
+import app.caboose.calendar.ProtonLinks
 import app.caboose.agent.ToolLevels
 import app.caboose.agent.ToolNames
 import app.caboose.data.Prefs
@@ -80,6 +85,7 @@ private sealed interface Step {
     data class Password(val provider: Provider) : Step
     data object Other : Step
     data class OAuth(val provider: OAuthProvider) : Step
+    data object ProtonLink : Step
     data object Working : Step
     /** [from]: the step to go back to. [refused]: the server answered and said no. */
     data class Fault(val line: String, val from: Step, val refused: Boolean) : Step
@@ -111,6 +117,10 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
     var user by remember { mutableStateOf("") }
     var lookupState by remember { mutableStateOf<Pair<String, LookupResult>?>(null) }
     var busyLookup by remember { mutableStateOf(false) }
+    var protonName by remember { mutableStateOf("Proton calendar") }
+    var protonLink by remember { mutableStateOf("") }
+    var protonBusy by remember { mutableStateOf(false) }
+    var protonFault by remember { mutableStateOf("") }
     // Once saved, leaving shows the new account instead of nothing.
     val leave = { onClose((step as? Step.Perms)?.account ?: account) }
     BackHandler(onBack = leave)
@@ -134,6 +144,7 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                 val now = System.currentTimeMillis()
                 val core = accounts.save(worked, account, now)
                 core.store.update { it.copy(inbox = n, checkedAt = now) }
+                CalendarHub.syncAccount(ctx, core)
                 MailHub.sync(ctx)
                 step = Step.Perms(core.id)
             } catch (e: MailException) { step = Step.Fault(if (e.fault == Fault.Offline) "No connection. Nothing was saved." else e.message.orEmpty(), from, e.fault in MailLogic.refusals) }
@@ -224,13 +235,15 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                             PrimaryButton("Sign in with Microsoft", Modifier.fillMaxWidth()) { MailSignIn.reset(); step = Step.OAuth(OAuthProvider.Microsoft) }
                         }
                         is AddressRoute.Unsupported -> {
+                            val proton = r.service.name == "Proton"
                             ServiceMatchCard(
                                 title = r.service.name,
                                 mailYes = false,
-                                mailLine = "Mail: ${r.service.reason}",
-                                note = "",
-                                spoken = "${r.service.name}. Mail cannot be reached from a phone. ${r.service.reason}",
+                                mailLine = if (proton) "Mail: ${r.service.reason} Calendar: read, by the link you share from Proton" else "Mail: ${r.service.reason}",
+                                note = if (proton) "In Proton Calendar on the web: the calendar's menu, Share, Share with anyone, then copy the link." else "",
+                                spoken = "${r.service.name}. Mail cannot be reached from a phone. ${r.service.reason}" + if (proton) " A calendar can be read by its link." else "",
                             )
+                            if (proton && old == null) PrimaryButton("Paste calendar link", Modifier.fillMaxWidth()) { protonName = "Proton calendar"; protonLink = ""; protonFault = ""; step = Step.ProtonLink }
                         }
                         AddressRoute.Other -> {
                             PrimaryButton("Continue", Modifier.fillMaxWidth()) { lookupAndContinue() }
@@ -275,6 +288,34 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                         OutlineButton("Back") { step = Step.Address }
                         PrimaryButton("Connect", enabled = ok) {
                             connect(MailAccount(address = address, imapHost = imapHost, imapPort = imapPort.toInt(), smtpHost = smtpHost, smtpPort = smtpPort.toIntOrNull() ?: 465, smtpStarttls = smtpPort == "587", username = user, secret = secret))
+                        }
+                    }
+                }
+                Step.ProtonLink -> {
+                    Display("Proton calendar", 24)
+                    Text("Paste the link that Proton Calendar made when you chose Share with anyone. It is read only and kept sealed on this phone.", style = T.small, color = C.text2)
+                    Field(protonName, "Calendar name", singleLine = true, label = "Calendar name") { protonName = it }
+                    Field(protonLink, "https://calendar.proton.me/...", secret = true, mono = true, label = "Calendar link") { protonLink = it.trim() }
+                    if (protonFault.isNotBlank()) Text(protonFault, style = T.small, color = C.accentText)
+                    ButtonPair {
+                        OutlineButton("Back") { step = Step.Address }
+                        PrimaryButton(if (protonBusy) "Checking the link" else "Add calendar", enabled = !protonBusy && protonLink.startsWith("http")) {
+                            protonBusy = true; protonFault = ""
+                            scope.launch {
+                                try {
+                                    val ics = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { CalDav().fetchIcs(protonLink) }
+                                    if (!ics.contains("BEGIN:VCALENDAR")) throw CalDavFault("That link is not a calendar.")
+                                    ProtonLinks.of(ctx).add(protonName, protonLink, System.currentTimeMillis())
+                                    protonBusy = false
+                                    leave()
+                                } catch (e: CalDavFault) {
+                                    protonBusy = false
+                                    protonFault = if (e.refused) "Proton no longer shares this calendar, or the link is not for a calendar." else e.message ?: "That link did not answer."
+                                } catch (e: Exception) {
+                                    protonBusy = false
+                                    protonFault = e.message ?: "That link is not a calendar."
+                                }
+                            }
                         }
                     }
                 }
@@ -344,7 +385,10 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
     val a = core.auth.who()
     val v = MailLogic.rowView(state, a?.label ?: "Mail", p.checkedAt, System.currentTimeMillis())
     BackHandler(onBack = onBack)
-    LaunchedEffect(Unit) { if (state == MailState.Connected || state == MailState.Offline) runCatching { MailHub.check(core) } }
+    LaunchedEffect(Unit) {
+        if (state == MailState.Connected || state == MailState.Offline) runCatching { MailHub.check(core) }
+        if (p.calendarState.isEmpty() || p.caldavCalendars.isEmpty()) runCatching { CalendarHub.syncAccount(ctx, core) }
+    }
 
     Column(Modifier.fillMaxSize().background(C.bg)) {
         ScreenBar("Mail", leading = { IconBtn(Ic.Back, "Back", onClick = onBack) }) {
@@ -367,6 +411,10 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
             }
             Rule()
             MailPermissions(core, ctx, detail = true)
+
+            AccountCalendarsSection(core.id, p.caldavCalendars, p.calendarNote, s.remoteCalendarsOff) { off ->
+                app.prefs.update { st -> st.copy(remoteCalendarsOff = off) }
+            }
 
             val oauthProvider = a?.takeIf { it.kind == AccountKind.imap_oauth }?.let { OAuthProvider.of(it.oauth) }
             if (oauthProvider != null) {
@@ -427,6 +475,25 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
         title = { Text("Remove ${if (several) core.address.ifBlank { "this mail account" } else "this mail account"}, its rules and reminders from this phone? Nothing in the mailbox is touched.", style = T.bold, color = C.text) },
         confirmButton = { TextAction("Remove", C.accentText) { confirm = false; MailHub.remove(ctx, core.id); onBack() } },
         dismissButton = { TextAction("Cancel", C.text2) { confirm = false } })
+}
+
+/** The calendars found with a mail account, each with a switch. Also shown on its own for screenshots and tests. */
+@Composable
+fun AccountCalendarsSection(accountId: String, calendars: List<app.caboose.calendar.RemoteCalendar>, note: String, off: Set<String>, onChange: (Set<String>) -> Unit) {
+    if (calendars.isEmpty() && note.isBlank()) return
+    Section("Calendar", modifier = Modifier.padding(top = 12.dp))
+    if (calendars.isEmpty() && note.isNotBlank()) Text(note, style = T.small, color = C.accentText, modifier = Modifier.padding(bottom = 4.dp))
+    calendars.forEach { c ->
+        val key = CalendarHub.calendarKey(accountId, c.id)
+        SwitchRow(c.name, key !in off, if (c.writable) "Through this account" else "Shared with you, read only") { v ->
+            onChange(if (v) off - key else off + key)
+        }
+    }
+    if (calendars.isNotEmpty()) {
+        val writable = calendars.any { it.writable }
+        Text(if (writable) "Adding events asks you first. Caboose picks the calendar and names it in the question." else "This account's calendars are read only.", style = T.small, color = C.text3, modifier = Modifier.padding(top = 6.dp))
+    }
+    Rule()
 }
 
 @Composable

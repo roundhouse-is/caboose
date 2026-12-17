@@ -313,7 +313,13 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
 
     /** Every tool on offer. [chat] keeps the server tools it has, see [ServerTools]. */
     suspend fun all(chat: String = ""): List<ToolDef> {
-        val list = Builtins.all.toMutableList()
+        val list = Builtins.all.filter { t ->
+            when (t.name) {
+                app.caboose.calendar.CalendarRead.NAME -> app.caboose.calendar.CalendarRead.exists(ctx)
+                app.caboose.calendar.CalendarAdd.NAME -> app.caboose.calendar.CalendarRead.canWrite(ctx)
+                else -> true
+            }
+        }.toMutableList()
         for ((s, tools) in servers.forChat(chat, db.dao().serversOnce().filter { it.enabled && it.permission != "off" }) { auth.needsSignIn(it.url) }) {
             tools.forEach { t ->
                 list += ToolDef(ToolLevels.toolName(s.name, t.name), "${s.name}/${t.name}", t.description.take(500), t.schema, "remote", ToolLevels.defaultPerm(s.permission), s.name, reads = t.readOnly && !t.destructive) { a, _ ->

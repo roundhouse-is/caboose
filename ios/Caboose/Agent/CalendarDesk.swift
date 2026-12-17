@@ -1,0 +1,200 @@
+import EventKit
+import Foundation
+
+/// One calendar that comes from a mail account, with the account it belongs to.
+nonisolated struct RemoteEntry: Equatable, Sendable {
+    let accountId: Int, accountLabel: String, calendar: RemoteCalendar, key: String
+}
+nonisolated struct ProtonEntry: Equatable, Sendable {
+    let link: ProtonLink, url: String, key: String
+}
+
+/// Finds and reads calendars that come from a mail account over CalDAV, and calendars shared by a Proton link. Writes only through the same
+/// approval as the phone's own calendars.
+@Observable final class CalendarDesk {
+    let mail: Mailboxes
+    let proton: ProtonCalendars
+    private let client: CalDavClient
+
+    init(mail: Mailboxes, proton: ProtonCalendars, client: CalDavClient = .shared) {
+        self.mail = mail; self.proton = proton; self.client = client
+    }
+
+    static func calendarKey(_ accountId: Int, _ calendarId: String) -> String { "caldav:\(accountId):\(calendarId)" }
+    static func protonKey(_ id: UUID) -> String { "proton:\(id.uuidString)" }
+
+    static func providerBase(_ provider: String) -> String {
+        switch provider {
+        case "iCloud": "https://caldav.icloud.com"
+        case "Fastmail": "https://caldav.fastmail.com"
+        case "Kagi Mail": "https://mail.kagimail.com"
+        default: ""
+        }
+    }
+    static func discoveryBase(_ box: Mailbox) -> String {
+        let known = providerBase(box.provider)
+        if !known.isEmpty { return known }
+        let domain = Providers.domain(box.address)
+        return domain.isEmpty ? "" : "https://\(domain)"
+    }
+
+    var entries: [RemoteEntry] {
+        mail.all.flatMap { box in
+            box.caldavCalendars.map { c in RemoteEntry(accountId: box.id, accountLabel: box.address, calendar: c, key: Self.calendarKey(box.id, c.id)) }
+        }
+    }
+    var protonEntries: [ProtonEntry] {
+        proton.all.compactMap { l in
+            let url = proton.secret(l.id)
+            return url.isEmpty ? nil : ProtonEntry(link: l, url: url, key: Self.protonKey(l.id))
+        }
+    }
+    func hasReadable(off: Set<String>) -> Bool {
+        entries.contains { !off.contains($0.key) } || protonEntries.contains { !off.contains($0.key) }
+    }
+    private func credential(_ box: Mailbox) -> (String, String)? {
+        guard box.kind == .password, mail.works(box) else { return nil }
+        let pw = mail.password(box)
+        guard !pw.isEmpty else { return nil }
+        return (box.imapUser ?? box.user, pw)
+    }
+    func hasWritable(off: Set<String>) -> Bool {
+        entries.contains { !off.contains($0.key) && $0.calendar.writable && mail[$0.accountId].flatMap(credential) != nil }
+    }
+
+    /// Looks for calendars with the account's saved password and records what it found. Never throws: a calendar fault does not stop mail.
+    func discover(_ id: Int, now: Date = .now) async {
+        guard let box = mail[id], box.kind == .password else { return }
+        let whereBase = Self.discoveryBase(box)
+        if whereBase.isEmpty { return }
+        let pw = mail.password(box)
+        guard !pw.isEmpty else { return }
+        let user = box.imapUser ?? box.user
+        do {
+            var found: [RemoteCalendar]
+            do {
+                found = try await client.discover(base: whereBase, user: user, password: pw)
+            } catch let e as CalDavFault where e.refused && user.contains("@") && box.provider == "iCloud" {
+                found = try await client.discover(base: whereBase, user: String(user.prefix { $0 != "@" }), password: pw)
+            }
+            found = found.map { var c = $0; c.account = box.address; return c }
+            mail.setCalendars(id, found, state: found.isEmpty ? "none" : "found")
+        } catch let e as CalDavFault {
+            let state = e.refused ? "refused" : e.offline ? "offline" : "error"
+            mail.setCalendars(id, box.caldavCalendars, state: state, note: e.message)
+        } catch {
+            mail.setCalendars(id, box.caldavCalendars, state: "error", note: error.told(""))
+        }
+    }
+
+    /// Reads all enabled calendars from accounts and Proton links, and says which could not be read.
+    func occurrences(from: Date, to: Date, off: Set<String>, zone: TimeZone = .current) async -> (events: [Occurrence], missed: [String]) {
+        var out: [Occurrence] = []
+        var missed: [String] = []
+        for entry in entries where !off.contains(entry.key) {
+            let label = entry.calendar.name.isEmpty ? "Calendar" : entry.calendar.name
+            guard let box = mail[entry.accountId], let cred = credential(box) else {
+                missed.append("\(label) was not read: its mail account is not connected or needs a sign in.")
+                continue
+            }
+            do {
+                out += try await client.events(calendar: entry.calendar, from: from, to: to, user: cred.0, password: cred.1, zone: zone)
+            } catch let e as CalDavFault {
+                missed.append("\(label) was not read: \(e.message)")
+            } catch {
+                missed.append("\(label) was not read: the calendar server did not answer.")
+            }
+        }
+        for entry in protonEntries where !off.contains(entry.key) {
+            let label = entry.link.name
+            do {
+                let ics = try await client.fetchIcs(url: entry.url)
+                out += Ical.occurrences(ics, from: from, to: to, calendar: label, zone: zone)
+                if !entry.link.fault.isEmpty { proton.update(entry.link.id) { $0.fault = ""; $0.checkedAt = .now } }
+            } catch let e as CalDavFault {
+                let line = e.refused ? "Proton no longer shares this calendar." : (e.message.isEmpty ? "The calendar link did not answer." : e.message)
+                proton.update(entry.link.id) { $0.fault = line; $0.checkedAt = .now }
+                missed.append("\(label) was not read: \(line)")
+            } catch {
+                missed.append("\(label) was not read: the calendar link did not answer.")
+            }
+        }
+        return (out, missed)
+    }
+
+    /// What is in the calendar between two moments, combining the phone's calendars and the connected remote ones, for the card before an add.
+    func there(off: Set<String>) -> EventPlan.Look {
+        let phoneLook = CalendarRead.there(off: off)
+        return { [weak self] from, to in
+            var all: [Occurrence] = []
+            var any = false
+            if CalendarRead.allowed, let look = phoneLook, let got = await look(from, to) { all += got; any = true }
+            if let self {
+                let counts = await MainActor.run { (active: self.entries.contains { !off.contains($0.key) } || self.protonEntries.contains { !off.contains($0.key) },
+                    total: self.entries.filter { !off.contains($0.key) }.count + self.protonEntries.filter { !off.contains($0.key) }.count) }
+                if counts.active {
+                    let rem = await self.occurrences(from: from, to: to, off: off)
+                    if rem.missed.count < counts.total { any = true }
+                    all += rem.events
+                }
+            }
+            return any ? all : nil
+        }
+    }
+
+    /// Adds events through the usual approval: to the phone's calendar when it has access, else to a writable calendar of an account.
+    func addEvents(_ a: Arguments, off: Set<String>, _ done: @escaping ([String]) -> Void) async throws -> String {
+        let plan = try EventPlan(a)
+        guard plan.open == 0 else { throw ToolFault("The day of an event is not clear. Nothing was added. Ask the user.") }
+        let named = a.text("calendar")
+        let writable = entries.filter { !off.contains($0.key) && $0.calendar.writable && mail[$0.accountId].flatMap(credential) != nil }
+        let match = named.isEmpty ? nil : writable.first { $0.calendar.name.caseInsensitiveCompare(named) == .orderedSame } ?? writable.first { $0.calendar.name.localizedCaseInsensitiveContains(named) || $0.accountLabel.localizedCaseInsensitiveContains(named) }
+        if !named.isEmpty && match == nil && writable.isEmpty && !Phone.mayWriteEvents {
+            throw ToolFault("No calendar that takes new events is called \"\(named.prefix(60))\".")
+        }
+        let status = EKEventStore.authorizationStatus(for: .event)
+        let phoneLikely = Phone.mayWriteEvents || status == .fullAccess || status == .writeOnly
+        let target = match ?? ((!phoneLikely && !writable.isEmpty) ? writable.first : nil)
+        guard let t = target else { return try await Phone.addEvents(a, done) }
+        let ids = try await addRemote(plan, in: t.calendar, account: t.accountId, calendarName: t.calendar.name)
+        done(ids)
+        let name = t.calendar.name.isEmpty ? "the calendar" : t.calendar.name
+        let when = plan.events.map { plan.when($0) }
+        if plan.events.count == 1 {
+            return "Added \"\(plan.events[0].title)\" to \(name) for \(when[0])."
+        }
+        return "Added \(plan.events.count) events to \(name):\n" + plan.events.enumerated().map { "- \($0.element.title), \(when[$0.offset])" }.joined(separator: "\n")
+    }
+
+    /// Adds events to a remote calendar through CalDAV, or changes the ones with a uid. All or none.
+    func addRemote(_ plan: EventPlan, in calendar: RemoteCalendar, account id: Int, calendarName: String) async throws -> [String] {
+        guard let box = mail[id], let cred = credential(box) else { throw ToolFault("This calendar's mail account needs you to sign in again.") }
+        let events = plan.events
+        var made: [String] = []
+        var written: [(CalDavWritten, String)] = []
+        do {
+            for p in events {
+                let changing = !p.uid.isEmpty
+                let uid = changing ? p.uid : UUID().uuidString.lowercased() + "@caboose"
+                let item = changing ? try await client.find(calendar: calendar, uid: uid, user: cred.0, password: cred.1) : nil
+                if changing, item == nil { throw ToolFault("That event is no longer in the calendar.") }
+                let ics = IcalWrite.event(uid: uid, title: p.title, begin: p.span.start, end: p.span.end, allDay: p.span.allDay, place: p.place, notes: p.notes, zone: .current)
+                let done = try await client.put(calendar: calendar, uid: uid, ics: ics, user: cred.0, password: cred.1, href: item?.href, etag: item?.etag)
+                written.append((done, uid))
+                let eventId = "caldav:\(id):\(done.href)"
+                made.append(eventId)
+                if !changing {
+                    let href = done.href, etag = done.etag, user = cred.0, pass = cred.1, client = self.client
+                    Phone.registerRemote(eventId) { try? await client.delete(href: href, etag: etag, user: user, password: pass); return true }
+                }
+            }
+        } catch let e as CalDavFault {
+            for (done, uid) in written where !events.contains(where: { $0.uid == uid }) {
+                try? await client.delete(href: done.href, etag: done.etag, user: cred.0, password: cred.1)
+            }
+            if e.refused { throw ToolFault("The calendar server refused the account's password.") }
+            throw ToolFault(e.message.isEmpty ? "The calendar did not take it. Nothing was added." : e.message)
+        }
+        return made
+    }
+}

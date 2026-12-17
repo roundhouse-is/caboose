@@ -152,7 +152,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
     /// iOS shows its question once. It comes when somebody leaves an answer for the first time, which is when it makes sense.
     static func ask() async {
         #if DEBUG
-        if Debug.seedScreen != nil || Debug.mailAddSeed != nil { return }
+        if Debug.seedScreen != nil || Debug.mailAddSeed != nil || Debug.calendarSeed != nil { return }
         #endif
         guard await center.settings()?.status == .notDetermined else { return }
         await center.ask()
