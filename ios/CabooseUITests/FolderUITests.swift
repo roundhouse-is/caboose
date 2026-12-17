@@ -678,7 +678,7 @@ final class FolderUITests: ScreenTest {
         tap("More for this folder"); tap("Share as PDF")
         seen("Papers at the end")
         let pick = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'offer.pdf'")).firstMatch
-        for _ in 0..<6 where !pick.isHittable { app.swipeUp(velocity: .slow) }
+        for _ in 0..<10 { if pick.exists, pick.isHittable, pick.frame.midY < app.frame.height * 0.72 { break }; app.swipeUp(velocity: .slow) }
         pick.tap()
         shot("share\(end)")
         tap("Look at it")
