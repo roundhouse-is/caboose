@@ -2,7 +2,7 @@
 type: Design
 title: Caboose helps set itself up and fix itself
 description: How a chat answers "Why does search not work?" from the app's real state, which fixes the model may make and which wait for the person's OK, how a step that needs a key or a sign-in hands over to its screen, and how all of it stays out of the frozen prompt, on both apps.
-status: draft
+status: stable
 tags: [design, ux, settings, approvals, tools, context]
 ---
 
@@ -236,4 +236,12 @@ Shared cases in `self-help.json`, next to `actions.json`, hold for each part a s
 
 ## Decided
 
-Nothing yet.
+The owner accepted option B on 17 December 2026 with every recommended answer:
+
+- Option B: one read tool `app_status`, one change tool `app_change`, a state card drawn by the app, and fixes behind the usual gate.
+- Checking a search service that bills per search asks first, also in auto mode.
+- The model may pick a model for a job only when exactly one model fits by its list, and then with the gate.
+- A scheduled run only reads state; it never gets `app_change`.
+- A green "all well" card is shown when nothing is wrong, with **Open** to the part.
+- The app does not warn when a pasted message looks like a key. The model says where to paste it.
+- The `docs/usage` pages are not shipped for the model; the screens' own sentences are used.
