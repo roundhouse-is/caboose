@@ -164,13 +164,29 @@ class FolderEditUiTest {
     private fun shot(name: String, isDialog: Boolean = false) {
         if (!shots) return
         page.waitForIdle()
+        if (isDialog) InstrumentationRegistry.getInstrumentation().waitForIdleSync()
         val bmp: Bitmap = if (isDialog) {
-            InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            page.onNode(isDialog()).captureToImage().asAndroidBitmap()
         } else {
             page.onRoot().captureToImage().asAndroidBitmap()
         }
         File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }
             .resolve("$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** Waits until a Compose ModalBottomSheet dialog and its expected items are laid out on screen. */
+    private fun waitForDialog(vararg labels: String) {
+        val height = ctx.getSystemService(android.view.WindowManager::class.java).maximumWindowMetrics.bounds.height().toFloat()
+        page.waitUntil(10_000) {
+            page.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty() && labels.all { label ->
+                page.onAllNodesWithText(label, ignoreCase = true).fetchSemanticsNodes().any { n ->
+                    val b = n.boundsInWindow
+                    b.width > 0f && b.height > 0f && b.top >= 0f && b.bottom <= height
+                }
+            }
+        }
+        page.waitForIdle()
+        labels.forEach { page.onAllNodesWithText(it, ignoreCase = true).onFirst().assertIsDisplayed() }
     }
 
     private fun state(): Pair<Folder, FolderState> = runBlocking {
@@ -229,17 +245,19 @@ class FolderEditUiTest {
         shot("android-$tag-trip-day")
 
         page.runOnUiThread { screenState.value = "add-sheet" }
-        page.waitUntil(5_000) { page.onAllNodesWithText("Add to Lisbon trip", ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
-        page.waitForIdle()
-        page.onNodeWithText("Add to Lisbon trip", ignoreCase = true).assertExists()
-        page.onNodeWithText("An expense").assertExists()
+        waitForDialog(
+            "Add to Lisbon trip",
+            "A mail",
+            "A photo or file",
+            "An event or appointment",
+            "A place",
+            "An expense",
+            "A note",
+        )
         shot("android-$tag-add-sheet", isDialog = true)
 
         page.runOnUiThread { screenState.value = "edit-form" }
-        page.waitUntil(5_000) { page.onAllNodesWithText("What is right?", ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
-        page.waitForIdle()
-        page.onNodeWithText("What is right?", ignoreCase = true).assertExists()
-        page.onNodeWithText("Rua do Norte 40, Lisbon").assertExists()
+        waitForDialog("What is right?", "Rua do Norte 40, Lisbon", "Save")
         shot("android-$tag-edit-form", isDialog = true)
 
         page.runOnUiThread { screenState.value = "expenses" }
