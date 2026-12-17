@@ -196,7 +196,7 @@ Settings ── server, models, tools, instructions, look, last answer   sheet
 - **Sheets** are the system's, with the swipe down. Swiping an approval away in Live means Not now.
 - **Nothing shows through.** Bars are paper or coal, not glass, so a title never stands on the words that scroll under it. What iOS would put into a menu or an alert is a small sheet of our own, as high as its rows: what can be done with an answer or a chat, a question before something is deleted, a choice in Settings. The search field is our own too, at the thumb, because the one of iOS has pale words that do not grow with the text.
 - **Contrast**: every text has at least 4.5 to 1 on what is behind it, light and dark, the placeholder and the label of a button too. With Increase Contrast it is 7 to 1, and every line has 3 to 1. The edge round what can be tapped always has it. `InkTests` measures the colours.
-- **Back to the end**: a round button over the box, while the end is out of sight. It never stands on the thread.
+- **Back to the end**: a round button over the thread at the bottom right, just above the composer, while the end is out of sight. Its surface and edge keep it legible over words, the composer keeps its height, and the thread leaves room below its last line for it.
 - **Wide tables and code**: they scroll sideways. An edge with more behind it fades, with an arrow beside the first line.
 - **Keyboard**: the thread scrolls with it and a drag puts it away.
 

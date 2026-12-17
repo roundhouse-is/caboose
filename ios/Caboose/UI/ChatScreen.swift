@@ -261,7 +261,8 @@ struct ChatScreen: View {
                     ForEach(chat.queue) { WaitingRow(w: $0, chat: chat) }
                     if let spareAsk { spareAsk }
                 }
-                .padding(.horizontal, 16).padding(.vertical, 16)
+                // Leaves room for the floating way to the end, which takes the last 52 above the box.
+                .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 56)
             }
             .scrollPosition($position)
             .picksParts("Ask about this", parts) { chat.ask(about: $0) }
@@ -383,14 +384,8 @@ private struct Composer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if lit || toEnd != nil {
-                HStack(spacing: 0) {
-                    Wrap { chips }.padding(.horizontal, 14).frame(maxWidth: .infinity, alignment: .leading)
-                    if let toEnd {
-                        Button("Go to the end", systemImage: "arrow.down", action: toEnd).labelStyle(.iconOnly).font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
-                            .frame(width: 44, height: 44).background(Ink.surface, in: .circle).overlay { Circle().strokeBorder(Ink.edge, lineWidth: 2) }.padding(.trailing, 14)
-                    }
-                }
+            if lit {
+                Wrap { chips }.padding(.horizontal, 14).frame(maxWidth: .infinity, alignment: .leading)
             }
             if chat.mode == .image { PictureStart(chat: chat) }
             if app.onPlan, !lit, toEnd == nil { PlanLine() }
@@ -428,6 +423,13 @@ private struct Composer: View {
             .padding(.horizontal, 12).padding(.bottom, 8)
         }
         .padding(.top, 4).background(Ink.ground)
+        .overlay(alignment: .topTrailing) {
+            if let toEnd {
+                Button("Go to the end", systemImage: "arrow.down", action: toEnd).labelStyle(.iconOnly).font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
+                    .frame(width: 44, height: 44).background(Ink.surface, in: .circle).overlay { Circle().strokeBorder(Ink.edge, lineWidth: 2) }.padding(.trailing, 14)
+                    .offset(y: -52)
+            }
+        }
         .onChange(of: chat.part) { if !chat.part.isEmpty { typing.wrappedValue = true } }
         .onChange(of: chat.tapped) { if chat.tapped != nil { typing.wrappedValue = true } }
         .onChange(of: caps) { if !caps.images, chat.mode == .image { chat.mode = .text }; if !has(Research.name), chat.mode == .research { chat.mode = .text } }
