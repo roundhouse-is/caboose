@@ -2,7 +2,7 @@
 type: Design
 title: Reading a web page, and its pictures
 description: Where the words of a web page come from when the model reads it or reads it out, with the built-in reader first, Kagi's reader for a signed-in Kagi person and free readers only when the phone is turned away; and how charts, diagrams and photos that carry meaning are put into words by the server's vision model, said once in a read-out and shown in a chat answer.
-status: draft
+status: stable
 tags: [design, web, reading, images, vision, voice, kagi]
 ---
 
@@ -279,13 +279,17 @@ Stored as files in both test suites, the same input and the same expected lines.
 | Private address | `http://192.168.1.20/page`, 403 | No service called |
 | Public refusal, Kagi signed in | 403 | `kagi_extract` called once, then the answer names Kagi |
 
-## Questions for the owner
+## Decisions
 
-1. **Kagi's extract only after the phone is turned away, not first?** Recommended: yes. First would cost on every page, send every address to Kagi and lose the pictures, for no gain on the pages that already read well.
-2. **Free readers after a refusal for everyone, without asking?** Recommended: yes. They are the same services that already take the search words, and only a public address goes. **Do not use** on their rows also turns off reading.
-3. **Up to 6 pictures described in each part read, without asking?** Recommended: yes. They go to the person's own server; no cap or question about usage, and reading on describes more.
-4. **Show the chart itself in a chat answer?** Recommended: yes, when the model points to it; the phone already has it, and a person trusts a chart they can see more than a sentence about it.
-5. **Draw inline SVG and canvas charts on the phone to look at them?** Recommended: not now. They are rare in the pages measured, and their labels already say what they are.
+Approved by the owner on 18 December 2026 (17 December evening), with the designer's answers to the open questions:
+
+| Decision | Choice |
+|---|---|
+| Kagi's extract only after the phone is turned away, not first | Yes. First would cost on every page, send every address to Kagi and lose the pictures, for no gain on the pages that already read well |
+| Free readers after a refusal for everyone, without asking | Yes. They are the same services that already take the search words, and only a public address goes. **Do not use** on their rows also turns off reading |
+| Up to 6 pictures described in each part read, without asking | Yes. They go to the person's own server; no cap or question about usage, and reading on describes more |
+| Show the chart itself in a chat answer | Yes, when the model points to it; the phone already has it, and a person trusts a chart they can see more than a sentence about it |
+| Draw inline SVG and canvas charts on the phone to look at them | Not now. They are rare in the pages measured, and their labels already say what they are |
 
 ## Sources
 
