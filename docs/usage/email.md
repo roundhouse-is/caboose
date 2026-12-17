@@ -23,7 +23,11 @@ Once connected, Caboose can read and search the mailbox when you ask, and the te
 | 1 | Type your address, or tap "Choose a Google account" and pick one of this phone. Caboose sees only the one you pick. Caboose matches Gmail, iCloud, Fastmail, Yahoo, Kagi Mail, Outlook.com and Microsoft 365 directly, and looks up custom domains via `MX`, `SRV` and the domain's own autoconfig file over `https`. Proton, Tuta and HEY show one honest line that a phone app cannot reach their mail, with nothing to tap. "Other mail server" takes a host, a port, a user and a password by hand. |
 | 2 | Gmail: check that 2-Step Verification is on, because Google gives app passwords only then. Tap "Open Google app passwords", make one called Caboose and copy it. Come back and tap "Paste and connect". Caboose reads the clipboard only on that tap. Outlook.com and Microsoft 365: "Sign in with Microsoft". A Google account of a company or school: "Google (work or school)". iCloud, Fastmail, Yahoo and Kagi Mail: open the provider's app-password page from Caboose, copy the password and paste it. |
 | 3 | Caboose logs in and counts the inbox. A failure shows one line of reason and one action. |
-| 4 | Three switches: Read and search (on), Watch for new mail (on), Send (off). |
+| 4 | Three switches: Read and search (on), Watch for new mail (on), Send (off). If the account offers calendars over CalDAV, they are listed on the same page with a switch. For a Proton address, **Paste calendar link** adds a read-only Proton calendar by its share link |
+
+## Calendar with the same password
+
+When the account is an app-password account, Caboose looks for calendars with that same password after mail works and lists them under **Calendar** on the account page. Nothing is asked twice, and a calendar fault leaves mail working. See [Calendar](calendar.md#calendars-through-a-mail-account).
 
 ## Several mailboxes
 

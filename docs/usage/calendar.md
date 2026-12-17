@@ -1,14 +1,14 @@
 ---
 type: Guide
 title: Calendar
-description: Ask what is on or when you are free, add several events with one OK, how to allow both, which calendars are read, and what a scheduled run does.
+description: Ask what is on or when you are free, add several events with one OK, connect calendars through a mail account or a Proton link, how to allow both, which calendars are read, and what a scheduled run does.
 status: stable
 tags: [calendar, tools, permissions]
 ---
 
 # Calendar
 
-Caboose reads the calendars Android already syncs, so a Google, Microsoft or CalDAV calendar that shows in your calendar app works without another sign-in.
+Caboose reads the calendars Android already syncs, so a Google, Microsoft or CalDAV calendar that shows in your calendar app works without another sign-in. It can also read calendars through a mail account over CalDAV, using the same app password, and a Proton calendar by its share link, read only.
 
 | Ask, for example | What happens |
 |---|---|
@@ -19,6 +19,18 @@ Caboose reads the calendars Android already syncs, so a Google, Microsoft or Cal
 | "Put all the dates of this letter in my calendar" | One card lists them all, and one OK saves them |
 
 Reading changes nothing. Times are those of the time zone your phone is in.
+
+## Calendars through a mail account
+
+When you add a mail account with an app password, Caboose looks for its calendars with the same password. It tries `/.well-known/caldav` on the address's domain, then the principal and the calendar home (RFC 6764). iCloud, Fastmail and Kagi Mail start at their own calendar host. A calendar that fails does not stop mail: the account page says the calendar was not found.
+
+The account page then lists each calendar with a switch: **Work**, **Family**, and whether it is read only. A calendar that is shared with you read only is never written to. **Read and search**, **Send** and the calendar switches can be changed there. Removing the account removes its calendars too; the app password is sealed on the phone like the other keys and is not in a backup.
+
+Reading a calendar through an account expands repeats on the phone, keeps each event's own time zone and all-day dates, and shows them in the calendar tools, a scheduled run and the dates a letter or trip puts into the calendar. Adding or changing an event goes through the same card and **Allow once** as the phone's calendar, and the card names the calendar. **Undo** takes back what was added. A calendar that cannot be reached is named in the answer while the others still answer.
+
+## Proton calendar by link
+
+Proton does not let other apps in from a phone, so a Proton address step says so and offers **Paste calendar link**. In Proton Calendar on the web, open the calendar's menu, choose Share, Share with anyone, and copy the link. Caboose checks the link, names the calendar, and keeps the link sealed like a password. It is read only and never asks for an approval; it is listed in the calendar switches and in the account list as "Read only, by its link". When Proton stops sharing it, the row says "Proton no longer shares this calendar." and **Replace link** takes a new one.
 
 ## Add events
 
@@ -65,7 +77,7 @@ The questions and the answers are the same. These parts differ:
 
 | Part | On iPhone |
 |---|---|
-| Which calendars | Every calendar iOS syncs or holds, also one that is hidden in the Calendar app, because iOS does not tell apps which are hidden |
+| Which calendars | Every calendar iOS syncs or holds, also one that is hidden in the Calendar app, because iOS does not tell apps which are hidden. Calendars through a mail account and Proton links work the same as on Android, on the mailbox page and on Calendars |
 | Allow it | The first answer that needs the calendar shows our plain reason first, then iOS asks. That answer is the consent, so **Read the calendar** runs by itself afterwards. **Not now** keeps iOS's own question for a later yes |
 | After "Don't Allow" | iOS does not ask again. Allow **Full Access** in the Settings app, under Caboose, Calendars. An event that could not be added has **Open Settings** under it |
 | Access that can only add | Enough for **Add to calendar**. The first question about your events asks for full access |
@@ -90,4 +102,4 @@ Photograph a letter, attach it or ask about a mail, and say "put the dates into 
 
 ## Limits
 
-One look covers at most 366 days and lists at most 60 events, and the answer says when there are more. Guests and reminders are not read. Caboose does not change events, and deletes only what it added, with **Undo**.
+One look covers at most 366 days and lists at most 60 events, and the answer says when there is more. Guests and reminders are not read. On the phone Caboose does not change events that were there before; in a calendar through a mail account it can change one when you give its id from the calendar read, after the same approval. It deletes only what it added, with **Undo**.

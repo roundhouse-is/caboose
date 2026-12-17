@@ -45,7 +45,7 @@
   <li>Your timetable with the last 20 runs of each entry. On Android also your reminders, and the rules and reminders you set for mail.</li>
   <li>Your folders with copies of their mails, the PDF files, pictures and tickets in these mails, and the papers you add.</li>
   <li>If your server can search by meaning, rows of numbers that say what your chats, files and memories are about. How that works is below.</li>
-  <li>Keys and sign-ins for the servers and services you connect. On Android they are locked with a key held by the phone's own key store. On iPhone they are in the Keychain, for this phone only.</li>
+  <li>Keys and sign-ins for the servers and services you connect, including a calendar share link. On Android they are locked with a key held by the phone's own key store. On iPhone they are in the Keychain, for this phone only.</li>
 </ul>
 <p>Chats and memories are in the app's own storage, which other apps cannot open. They have the protection of your phone's screen lock, and no second lock by Caboose.</p>
 <p>A message you have not sent yet is kept on Android with its pictures and files, until you send it, empty it or delete its chat. On iPhone it is gone when the app ends.</p>
@@ -60,7 +60,7 @@
 <ul>
   <li>the chat so far, with the text, photos and files you add, one or several at a time. Caboose reads files on the phone and sends their words, only the parts it needs of a long one. On Android a scanned page goes as a picture. The iPhone reads scanned pages itself, and only pages where it finds no words go as pictures, three at most for each file;</li>
   <li>your instructions, some of your memories, your skills, and the date, the time and your time zone;</li>
-  <li>what Caboose looked up for you, such as web pages, calendar entries, your position, mail and the attachments you ask about, or answers of a service you connected;</li>
+  <li>what Caboose looked up for you, such as web pages, calendar entries from your phone or a connected calendar, your position, mail and the attachments you ask about, or answers of a service you connected;</li>
   <li>parts of your past chats, when Caboose looks there for an answer;</li>
   <li>on Android, when it is asked for, the battery level, the kind of network, the phone's model and its Android version.</li>
 </ul>
@@ -96,6 +96,10 @@
 <p>On iPhone, when you ask about an attachment, Caboose loads that one file from your mailbox and reads it on the phone. The words needed for the answer go to your AI server. Other attachments are not loaded.</p>
 <p>On Android, when you ask about an attachment, Caboose fetches that one file from your mail provider, reads it on the phone and sends the words it needs to your AI server. A scanned page or a picture goes as a picture. The file is deleted after reading. Its words stay in the app's temporary storage until the next start at most, or until you remove the mailbox.</p>
 
+<h3>Calendar</h3>
+<p>Caboose reads the calendars your phone already shows when you allow it, and sends the events it looks at to your AI server for the answer. If your mail account offers calendars over CalDAV, your phone talks straight to that calendar server with the same app password; it looks for the calendars through the domain's <code>/.well-known/caldav</code>, the account's calendar home and the calendar list. The same password is sealed on the phone and is in no backup. The calendar list is kept with the mail account, also in no backup. Reading runs when you ask or a scheduled run does. Adding or changing an event asks you first. Removing the mail account removes its calendars.</p>
+<p>A Proton calendar can be added by a share link. Anyone with that link can read the calendar, so Caboose keeps it sealed like a password on the phone and in no backup. It is read only. When an answer needs it, Caboose fetches the calendar from Proton and reads its events on the phone; the events it uses go to your AI server, never to us. A calendar through an account or a Proton link that cannot be reached is named in the answer and nothing else is changed.</p>
+
 <h3>Bills</h3>
 <p>When you scan a bill, Caboose reads the payment code on the phone. If something is missing, the words of the bill go to your AI server. The picture does not.</p>
 <p>When you tap Open in my bank app, the payee, account, amount and reference go to the app you pick. Caboose cannot see your account and does not learn whether you paid unless you say so.</p>
@@ -121,7 +125,7 @@
   <li>On iPhone you can also save a single backup anywhere, and Caboose does not delete that one.</li>
 </ul>
 <p>If you pick a folder or place that belongs to a cloud service, such as iCloud Drive, that service gets the file.</p>
-<p>A backup holds your chats with their documents, your memories, skills, instructions, connections, server addresses and settings, your timetable, on Android your reminders, and the pictures and files if you leave that on. Of what Caboose looked up, it holds only the first few lines shown in the steps under an answer. It does not hold the keys of AI servers and search services, your mail account or your sign-ins. It holds your search service choice and your Do not use choices, never a key. A fixed key that you typed for a connection is in it only when the backup is encrypted. Folders are in a backup only when it is encrypted. On Android that includes the state of their reminders, a mail that asks for news if one is ready, and the papers you added if pictures and files are in it. The papers of mails are not in it. They come from your mailbox again.</p>
+<p>A backup holds your chats with their documents, your memories, skills, instructions, connections, server addresses and settings, your timetable, on Android your reminders, and the pictures and files if you leave that on. Of what Caboose looked up, it holds only the first few lines shown in the steps under an answer. It does not hold the keys of AI servers and search services, your mail account, its calendars, a Proton calendar link or your sign-ins. It holds your search service choice and your Do not use choices, never a key. A fixed key that you typed for a connection is in it only when the backup is encrypted. Folders are in a backup only when it is encrypted. On Android that includes the state of their reminders, a mail that asks for news if one is ready, and the papers you added if pictures and files are in it. The papers of mails are not in it. They come from your mailbox again.</p>
 <p>It is encrypted with your passphrase unless you turn that off. Nobody can open it without the passphrase, and we cannot reset it. The phone keeps the passphrase locked for the next backup. The time, the size, the kind of phone, and how many chats, memories and other things are in it stay readable. If you turn encryption off, anyone with the file can read it, and that includes the cloud service it is in.</p>
 
 <h3>Places and maps</h3>
@@ -150,7 +154,7 @@
   <tbody>
     <tr><td>Microphone</td><td>For Live, also with the screen off, and on Android for speaking a message, while you do it.</td></tr>
     <tr><td>Camera</td><td>For Look in Live, for bills you scan, and for photos or pages you take in a chat.</td></tr>
-    <tr><td>Calendar</td><td>To read your events when you ask about them. They go to your AI server for the answer. Caboose adds the events you approve. On Android it can take them out again with Undo, and if you do not allow adding, your calendar app opens for you to save them. Your calendar account then syncs them as usual. On iPhone, Caboose adds the events you approve and removes them again when you tap Undo. If it may read your calendar, it looks for clashes on the phone and shows them only on the card.</td></tr>
+    <tr><td>Calendar</td><td>To read your events when you ask about them. They go to your AI server for the answer. Caboose adds the events you approve. On Android it can take them out again with Undo, and if you do not allow adding, your calendar app opens for you to save them. Your calendar account then syncs them as usual. On iPhone, Caboose adds the events you approve and removes them again when you tap Undo. If it may read your calendar, it looks for clashes on the phone and shows them only on the card. Calendars through a mail account use that account's sealed password, and a Proton link uses its sealed share link.</td></tr>
     <tr><td>Reminders and alarms (iPhone)</td><td>To add the reminders, alarms and timers you approve.</td></tr>
     <tr><td>Location</td><td>To answer questions about where you are, to tell you when you are near a place you named, and on Android to follow a trip you started. The position goes to your AI server for the answer that needs it.</td></tr>
     <tr><td>Notifications</td><td>To tell you that an answer is ready, was cut off or needs your OK, that a scheduled run is due, and what it answered, and to tell you when you are near a place you named. That notification names the place. On Android also for reminders, finished work, and what is running.</td></tr>

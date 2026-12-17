@@ -27,6 +27,7 @@
 - [Letters](letters.md) - How the apps find out what a letter wants and by when, how days are counted for Germany and the UK, and what is kept.
 - [Scheduling](scheduling.md) - How timed runs are computed and fired, how plain reminders ring, and how approvals reach a background run.
 - [Calendar events](calendar-events.md) - How several events are added after one OK, which calendar is picked, what always asks, and what Undo takes out.
+- [Calendars by CalDAV and Proton links](caldav.md) - How discovery, the iCalendar reader, recurrence, time zones, all-day events, writes, Proton share links and their test vectors work.
 - [Skills](skills.md) - Skill data model, the skill tool, deterministic index selection, versioning, telemetry, import validation, limits and test vectors.
 - [Message replies](messages.md) - How the quiet recorder keeps what WhatsApp and SMS notifications showed for 7 days, summarises and drafts on demand, and sends only on a tap.
 - [Missed calls](missed-calls.md) - How the full flavor recognises a missed call from a notification and hands over to the user's own apps.

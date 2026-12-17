@@ -8,7 +8,7 @@ tags: [calendar, tools, permissions, approvals]
 
 # Calendar events
 
-Code: `calendar/CalendarAdd.kt`, with the rules as pure functions. Reading is in `calendar/CalendarRead.kt`. What the user sees is in [Calendar](../usage/calendar.md#add-events).
+Code: `calendar/CalendarAdd.kt`, with the rules as pure functions. Reading is in `calendar/CalendarRead.kt`. Calendars through a mail account and Proton links are in [Calendars by CalDAV and Proton links](caldav.md). What the user sees is in [Calendar](../usage/calendar.md#add-events).
 
 ## One call
 
@@ -18,14 +18,14 @@ Code: `calendar/CalendarAdd.kt`, with the rules as pure functions. Reading is in
 |---|---|
 | `pin`, before the card | Asks for `WRITE_CALENDAR` with its reason, when it is missing and somebody is there. Settles the calendar and puts it in the arguments, so the card and the write use the same one |
 | `summary` | The card. Title, time, place, note, what is at the same time, and what is doubtful |
-| `run` | One `applyBatch`: all events or none. What is there already is left out |
+| `run` | One batch: all events or none. What is there already is left out. A calendar through a mail account is written over CalDAV, and an event with a `uid` is changed there instead of added |
 | Row in the chat | A message of the kind `events` holds the ids. It carries **Undo** and is not sent to the model |
 
 A "Not now" to the app's own question holds until the app starts again. Without the permission the calendar app opens for each event, one at a time, and the result says that nothing is saved yet.
 
 ## Which calendar
 
-The first that fits, among those that are writable and visible:
+The phone's calendars and the writable calendars found through a mail account are both choices. The first that fits, among those that are writable and visible:
 
 1. The one that the call names.
 2. The one that Caboose used before (`Prefs.calendarTo`). Naming another for one call does not change it.
@@ -63,7 +63,7 @@ There is no "Add anyway" any more, since a doubtful date is never written as it 
 
 ## Undo
 
-Each id is deleted only while title and start are as they were written. The event's own address takes no conditions, so the delete goes to the list of events with the id as one of them. The row of the chat that held **Undo** then becomes a note, shown below the answer that added the events and kept there. The kept turn is changed too: the result of that `calendar_add` call, found by the call id that each written event carries, now says "Added, but the user took it out of the calendar again." When only some could be taken out, it names those that are still there. Only a stored result changes, so the system prompt and the tool block stay as they were.
+For a calendar through a mail account, the event's address and ETag are kept, so Undo deletes only the object this call added. On both phones, each id of a phone calendar is deleted only while title and start are as they were written. The event's own address takes no conditions, so the delete goes to the list of events with the id as one of them. The row of the chat that held **Undo** then becomes a note, shown below the answer that added the events and kept there. The kept turn is changed too: the result of that `calendar_add` call, found by the call id that each written event carries, now says "Added, but the user took it out of the calendar again." When only some could be taken out, it names those that are still there. Only a stored result changes, so the system prompt and the tool block stay as they were.
 
 ## On iPhone
 
