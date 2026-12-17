@@ -85,9 +85,10 @@ private fun wire(live: List<Message>, i: Int, m: Message, keepImages: Boolean, i
     val b64 = if (keepImages && m.role == "user" && m.kind == "image" && m.mediaPath != null) imageBase64(m.mediaPath) else null
     // Photos sent together have one time.
     val more = m.content.isBlank() && live.getOrNull(i + 1)?.let { it.role == "user" && it.createdAt == m.createdAt } == true
+    val content = if (m.role == "user") LiveText.shown(m.content) else m.content
     return listOf(b64?.let { userImageMessage(if (more) MORE_PHOTOS else m.content, it) } ?: buildJsonObject {
         put("role", m.role)
-        put("content", m.content.ifBlank { if (m.kind == "image") IMAGE_PLACEHOLDER else "" })
+        put("content", content.ifBlank { if (m.kind == "image") IMAGE_PLACEHOLDER else "" })
     })
 }
 

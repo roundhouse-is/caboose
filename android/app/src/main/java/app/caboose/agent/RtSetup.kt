@@ -58,7 +58,7 @@ class RtSetup(private val ctx: Context, private val db: AppDb, private val agent
         val conv = db.dao().conversation(chat)
         val system = engine.system(chat, budget)
         val history = db.dao().messagesOnce(chat).let { liveWindow(it, conv?.summaryUpTo) }.filter { replayable(it) && it.content.isNotBlank() }
-        return config(system, history.map { it.role to it.content }, budget, transcribe)?.let { RtPlan(it, budget, system) }
+        return config(system, history.map { it.role to LiveText.shown(it.content) }, budget, transcribe)?.let { RtPlan(it, budget, system) }
     }
 
     /**
@@ -88,14 +88,15 @@ class RtSetup(private val ctx: Context, private val db: AppDb, private val agent
          */
         fun config(system: String, history: List<Pair<String, String>>, budget: Budget, transcribe: String?): RtConfig? {
             val sent = JsonArray(listOf(RtWire.askTool))
+            val instructions = LiveText.instructions(system)
             val reserve = minOf(budget.maxOut ?: 2_048, 4_096)
             val limit = budget.ctx * 85 / 100
-            val fixed = estTokens(system) + estTokens(sent.toString()) + reserve
+            val fixed = estTokens(instructions) + estTokens(sent.toString()) + reserve
             if (fixed > limit) return null
             // The oldest words go first where the whole chat does not fit. It is still all in the chat, and a summary is in the prompt.
             var room = limit - fixed
             val kept = history.asReversed().takeWhile { (_, text) -> (estTokens(text) + 4).let { room -= it; room >= 0 } }.asReversed()
-            return RtConfig(system, sent, kept, RtWire.RATE, budget.maxRounds, transcribe)
+            return RtConfig(instructions, sent, kept, RtWire.RATE, budget.maxRounds, transcribe)
         }
 
         /**

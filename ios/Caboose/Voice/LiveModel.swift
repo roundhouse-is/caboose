@@ -264,7 +264,7 @@ nonisolated struct Quiet {
         }
         chat.reached = { [look] in look.sent(seen != nil) }
         hush = { voice.stop() }
-        chat.submit(text, waits: false, look: seen)
+        chat.submit(text, waits: false, look: seen, spoken: true)
         turns += 1
         await withTaskCancellationHandler {
             await chat.wait()

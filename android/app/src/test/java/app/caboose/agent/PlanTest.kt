@@ -1,6 +1,9 @@
 package app.caboose.agent
 
 import app.caboose.agent.Fixtures.tool
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.ZoneId
@@ -108,6 +111,20 @@ class PlanTest {
         for (none in listOf("", "82.4?")) assertFalse("a photo or a number has no language", "language" in buildTail(none, "sys", emptyList(), at))
     }
     @Test fun tailIsDeterministic() = assertEquals(buildTail("remind me today", "s", listOf("x today"), at), buildTail("remind me today", "s", listOf("x today"), at))
+    @Test fun aSpokenTailCarriesTheLiveLineAndATypedOneDoesNot() {
+        val typed = buildTail("Can you hear me right now?", "sys", emptyList(), at)
+        val spoken = buildTail("Can you hear me right now?", "sys", emptyList(), at, spoken = true)
+        assertFalse(typed.contains(LiveText.TAIL))
+        assertTrue(spoken.endsWith("\n\n" + LiveText.TAIL))
+        assertEquals(typed, buildTail("Can you hear me right now?", "sys", emptyList(), at, spoken = false))
+    }
+    @Test fun theLiveWordsMatchTheSharedCases() {
+        val live = Json.parseToJsonElement(javaClass.getResource("/live.json")!!.readText()).jsonObject
+        assertEquals(live.getValue("tail").jsonPrimitive.content, LiveText.TAIL)
+        assertEquals(live.getValue("instructions").jsonPrimitive.content, LiveText.INSTRUCTIONS)
+        assertEquals(live.getValue("placeholder").jsonPrimitive.content, LiveText.NO_TRANSCRIPT)
+        assertEquals(live.getValue("spoken").jsonPrimitive.content, LiveText.SPOKEN_TURN)
+    }
     @Test fun withTailAppendsToPlainAndFirstTextPartOnly() {
         val plain = kotlinx.serialization.json.buildJsonObject { put("role", kotlinx.serialization.json.JsonPrimitive("user")); put("content", kotlinx.serialization.json.JsonPrimitive("hi")) }
         assertEquals("hi[t]", (withTail(plain, "[t]")["content"] as kotlinx.serialization.json.JsonPrimitive).content)

@@ -1,5 +1,6 @@
 package app.caboose.realtime
 
+import app.caboose.agent.LiveText
 import app.caboose.agent.TextCalls
 import app.caboose.agent.WrittenCall
 import kotlinx.serialization.json.*
@@ -475,7 +476,7 @@ class RtTalk(private val c: RtConfig) {
 
     companion object {
         /** The person's words when the server wrote none down. */
-        const val SPOKEN = "[Spoken]"
+        const val SPOKEN = LiveText.NO_TRANSCRIPT
         /** Stands for the answer the guard asked for, until the server names it. */
         private const val GUARD = "guard"
         /** The refusal of a session that turned the server's turn detection off. */

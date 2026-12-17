@@ -20,6 +20,17 @@ import Testing
         #expect(setup.config.tools == [Realtime.askTool])
     }
 
+    @Test func theSessionInstructionsSayThePersonIsSpoken() async throws {
+        let server = try StandIn(models: Self.models)
+        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        try a.connect(url: server.url, key: "", list: ModelList.parse(Data(Self.models.utf8), url: server.url), chatModel: "auto")
+        let m = try #require(a.list?.models.first { $0.id == "talk-2b" })
+        let setup = try #require(await ChatModel(a).realtimeSetup(m))
+        #expect(setup.config.instructions == setup.system + "\n\n" + LiveText.instructions)
+        #expect(setup.config.instructions.contains(LiveText.instructions) && !setup.system.contains(LiveText.instructions))
+        #expect(RealtimeTalk(setup.config).update["session"]?["instructions"]?.text == setup.config.instructions)
+    }
+
     @Test(.timeLimit(.minutes(1))) func askRunsTheChatModelWithItsToolsAndApprovals() async throws {
         let question = "Remember that I like tea."
         let server = try StandIn(.call("memory_save", #"{"text":"Likes tea"}"#), .words("Saved: you like tea."), models: Self.models)

@@ -95,13 +95,15 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         server: String? = null,
         /** A Live turn in a chat the user also types in. It gets the tools of that chat, so that the server can use what it has read before. */
         inChat: Boolean = false,
+        /** A spoken Live turn of the loop: its transcript came from speech recognition and the answer is read aloud. */
+        spoken: Boolean = false,
         emit: suspend (AgentEvent) -> Unit,
     ) {
         val docs = DocTurn(db.documents(), conversationId, DocAgain.take(conversationId), { DocPictures.of(db.dao().messagesOnce(conversationId)) })
         val go: suspend () -> Unit = {
             var log: KeptLog? = null
             // However it ends: an answer that was cut off keeps what its tools said.
-            try { turn(conversationId, history, lastUser, useTools, model, interactive, action, only, server, inChat, docs, { log = it }, emit) } finally { withContext(NonCancellable) { log?.save(); docs.close(emit) } }
+            try { turn(conversationId, history, lastUser, useTools, model, interactive, action, only, server, inChat, spoken, docs, { log = it }, emit) } finally { withContext(NonCancellable) { log?.save(); docs.close(emit) } }
         }
         // Only a person stops a chat turn. The system ending a scheduled run says nothing about the skill it used.
         if (temporary || (action != Action.Main && action != Action.Live)) go()
@@ -109,13 +111,13 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
     }
 
     /** Lets the model read what the next message of this chat will start with, see [WarmUp]. It is the code of a turn up to the first request, and it only reads. */
-    suspend fun warm(conversationId: String, history: List<Message>) = turn(conversationId, history, null, true, null, true, Action.Main, null, null, false, DocTurn(db.documents(), conversationId), {}, {}, warm = true)
+    suspend fun warm(conversationId: String, history: List<Message>) = turn(conversationId, history, null, true, null, true, Action.Main, null, null, false, false, DocTurn(db.documents(), conversationId), {}, {}, warm = true)
 
     /** How a tool call went. [since]: when it began to run, after the answer of the user. */
     private class Used(val step: ToolStep, val result: String, val since: Long)
 
     private suspend fun turn(
-        conversationId: String, stored: List<Message>, lastUser: JsonElement?, useTools: Boolean, model: String?, interactive: Boolean, action: Action, only: Set<String>?, server: String?, inChat: Boolean, docs: DocTurn, begun: (KeptLog) -> Unit, emit: suspend (AgentEvent) -> Unit, warm: Boolean = false,
+        conversationId: String, stored: List<Message>, lastUser: JsonElement?, useTools: Boolean, model: String?, interactive: Boolean, action: Action, only: Set<String>?, server: String?, inChat: Boolean, spoken: Boolean, docs: DocTurn, begun: (KeptLog) -> Unit, emit: suspend (AgentEvent) -> Unit, warm: Boolean = false,
     ) {
         val usual = prefs.value
         // For this one turn only, chats run on the server that was asked for. Its list, its key and what was learned about it are used.
@@ -224,7 +226,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         // The request's front half: system, replayed history, newest message with its tail. Rebuilt only after a compaction.
         suspend fun base(): List<JsonElement> = front(photos).request(lastUser) {
             val hint = if (skillRepo == null) "" else SkillText.hintLine(SkillText.hint(skillRepo.pool(), userTexts.lastOrNull().orEmpty(), skillSes.loaded.keys, skillBudget))
-            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, hint) + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + SelfHelpTail.consume(ctx, conversationId) + found.tail + wordsMore()).also(log::tail)
+            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, hint, spoken) + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + SelfHelpTail.consume(ctx, conversationId) + found.tail + wordsMore()).also(log::tail)
         }
         val msgs = base().toMutableList()
         var baseSize = msgs.size

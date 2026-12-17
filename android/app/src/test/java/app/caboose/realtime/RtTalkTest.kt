@@ -1,5 +1,6 @@
 package app.caboose.realtime
 
+import app.caboose.agent.LiveText
 import app.caboose.agent.RtSetup
 import app.caboose.agent.TextCalls
 import app.caboose.net.parseList
@@ -97,6 +98,15 @@ class RtTalkTest {
         val td = RtWire.sessionUpdate(RtConfig("", JsonArray(emptyList()), emptyList(), maxRounds = 3))["session"]!!.jsonObject["audio"]!!.jsonObject["input"]!!.jsonObject["turn_detection"]!!.jsonObject
         assertEquals(500, td["silence_duration_ms"]!!.jsonPrimitive.int)
         assertEquals(false, td["create_response"]!!.jsonPrimitive.boolean)
+    }
+
+    @Test fun theSessionInstructionsSayThePersonIsSpoken() {
+        val frozen = "You are Caboose."
+        val c = RtSetup.config(frozen, listOf("user" to "Hi", "assistant" to "Hello."), app.caboose.agent.Budget.forCtx(32_768), null)!!
+        assertTrue(c.instructions.startsWith(frozen + "\n\n"))
+        assertTrue(c.instructions.endsWith(LiveText.INSTRUCTIONS))
+        val sent = RtWire.sessionUpdate(c)["session"]!!.jsonObject["instructions"]!!.jsonPrimitive.content
+        assertEquals(c.instructions, sent)
     }
 
     @Test fun everySessionHasAskAloneWhateverTheWindow() {

@@ -61,11 +61,11 @@ class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(
 
     // ---- tail ----------------------------------------------------------------------------------
 
-    /** The volatile bits for this one message. Never written into the system prompt. */
-    suspend fun tail(convId: String, userText: String, system: String, skillHint: String = ""): String {
+    /** The volatile bits for this one message. Never written into the system prompt. [spoken]: the words of a loop Live turn, heard through the microphone. */
+    suspend fun tail(convId: String, userText: String, system: String, skillHint: String = "", spoken: Boolean = false): String {
         val s = prefs.value
-        return if (!temporary && MemHub.active(s) && convId !in MemSyncStore.get(ctx).value.offline) buildTail(userText, system, recall.matches(userText), ZonedDateTime.now(), ranked = true, skillHint = skillHint)
-        else buildTail(userText, system, recall.local(), ZonedDateTime.now(), skillHint = skillHint)
+        return if (!temporary && MemHub.active(s) && convId !in MemSyncStore.get(ctx).value.offline) buildTail(userText, system, recall.matches(userText), ZonedDateTime.now(), ranked = true, skillHint = skillHint, spoken = spoken)
+        else buildTail(userText, system, recall.local(), ZonedDateTime.now(), skillHint = skillHint, spoken = spoken)
     }
 
     // ---- compaction ----------------------------------------------------------------------------
@@ -87,7 +87,7 @@ class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(
         val window = ContextWindow.of(ctx, s.url, model, Catalog.find(model))
         var text = prior.text
         // The rest of its window is for the summary so far and the new one.
-        for (transcript in portions(cut.map { (if (it.role == "user") "User: " else "Assistant: ") + it.content.take(1_200) }, if (window > 0) window / 2 else 0)) {
+        for (transcript in portions(cut.map { (if (it.role == "user") "User: " else "Assistant: ") + LiveText.shown(it.content).take(1_200) }, if (window > 0) window / 2 else 0)) {
             val sb = StringBuilder()
             Rh(s).chat(model, JsonArray(listOf(buildJsonObject { put("role", "user"); put("content", summaryPrompt(b.summaryWords, text, transcript)) })), null, "$convId-sum", intent = "background", maxTokens = b.maxOut) { sb.collect(it) }
             text = sb.toString().trim().ifEmpty { return false }

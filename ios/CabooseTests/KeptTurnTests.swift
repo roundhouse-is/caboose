@@ -72,6 +72,11 @@ struct KeptTurnTests {
         #expect(roles(Prompt.replay([a, next]) { _ in nil }) == "uatau")
         for half in [said("Looking."), said("")] { #expect(Prompt.replay([a, half, next]) { _ in nil }[3]["content"]?.text == KeptTurn.cut) }
     }
+    @Test func aSpokenPlaceholderTurnReadsAsSpoken() {
+        let m = Prompt.replay([Turn(role: .user, text: Realtime.spoken), said("Yes."), Turn(role: .user, text: "And now typed?")]) { _ in nil }
+        #expect(m[0]["content"]?.text == LiveText.spokenTurn)
+        #expect(!m.contains { ($0["content"]?.text ?? "").contains(Realtime.spoken) })
+    }
     @Test func aPictureIsNotReplayedTwice() {
         let hat = Turn(role: .assistant, text: "a hat", drawn: true)
         #expect(roles(Prompt.replay([asked("Draw", [KeptRound("", [call("Drawn.", name: "image_generate")])]), hat, said("Here.")]) { _ in nil }) == "uata")

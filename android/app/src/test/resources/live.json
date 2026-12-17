@@ -1,0 +1,7 @@
+{
+ "about": "The words a spoken Live turn adds, the same bytes in both apps. tail is the fixed line at the tail of the loop's spoken user message; instructions is the line in a realtime session's instructions; placeholder is the stored text of a turn with no transcript, which reads to the model as spoken.",
+ "tail": "[Live: the person is talking to you by voice in Live on their phone. Their words were heard through the microphone and written down by speech recognition, and your answer will be spoken aloud. Answer as in a spoken conversation, briefly. Never say you cannot hear them; a word that looks wrong may be misheard.]",
+ "instructions": "The person is talking to you by voice in Live on their phone. Their words are heard through the microphone, and your answer is spoken aloud. Answer as in a spoken conversation, briefly. Never say you cannot hear them; a word that looks wrong may be misheard.",
+ "placeholder": "[Spoken]",
+ "spoken": "[The person spoke in Live, and speech recognition did not write down their words.]"
+}

@@ -1627,7 +1627,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
         voice.patient = thinksAloud
         val asked = android.os.SystemClock.elapsedRealtime(); wait.value = ""
         try {
-            (here?.agent ?: own).run(id, history, lastUser, useTools = true, action = Action.Live, inChat = here != null) { ev ->
+            (here?.agent ?: own).run(id, history, lastUser, useTools = true, action = Action.Live, inChat = here != null, spoken = true) { ev ->
                 if (!sentFrame) { sentFrame = true; look.finishSend(frame != null) }
                 when (ev) {
                     is AgentEvent.Text -> {

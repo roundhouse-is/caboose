@@ -31,6 +31,8 @@ import SwiftData
     @ObservationIgnored weak var talking: LiveModel?
     /// The picture of the camera that goes with the question of this turn. It is in no file, and no later turn sends it again.
     @ObservationIgnored private var seeing: Data?
+    /// The turn now is a spoken Live turn of the loop.
+    @ObservationIgnored private var spokenTurn = false
     /// The server has read the question of this turn.
     @ObservationIgnored var reached: (() -> Void)?
 
@@ -183,8 +185,8 @@ import SwiftData
     func continues(_ c: ChatModel) { draft = c.draft; part = c.part; photos = c.photos; files = c.files; shared = c.shared; mode = c.mode }
     private func kept(_ files: [FileDrafts.Draft]) -> [Attached] { files.map { $0.seen(app.caps.vision) }.enumerated().map { let a = Attached(order: $0.offset, name: $0.element.name, text: $0.element.text); a.codes = $0.element.codes; a.shots = $0.element.pictures.compactMap { try? store.keep($0, as: "jpg") }; store.context.insert(a); return a } }
 
-    /// `waits` is false for what somebody is waiting for aloud. `look` is a picture of the camera in Live.
-    func submit(_ text: String, part: String = "", photos: [String] = [], files: [FileDrafts.Draft] = [], mode: Mode = .text, waits: Bool = true, look: Data? = nil) {
+    /// `waits` is false for what somebody is waiting for aloud. `look` is a picture of the camera in Live. `spoken` is a loop Live turn, whose words came from speech recognition.
+    func submit(_ text: String, part: String = "", photos: [String] = [], files: [FileDrafts.Draft] = [], mode: Mode = .text, waits: Bool = true, look: Data? = nil, spoken: Bool = false) {
         guard !busy else { return }
         seeing = look
         let later = waits && self.waits(mode)
@@ -195,7 +197,7 @@ import SwiftData
         put(LiveLook.stored(text, look != nil), part: part, photos: photos, search: mode == .search, files: kept(files), draws: mode == .image)
         if mode == .research { return research(text) }
         // Nobody waits for a decision that is asked aloud, and what is picked on a card is an answer.
-        start(mode, wishes: waits || run != nil)
+        start(mode, wishes: waits || run != nil, spoken: spoken)
     }
     /// Adds the card of research, which plans it. No answer of the model comes with it.
     private func research(_ question: String) {
@@ -371,10 +373,11 @@ import SwiftData
     }
 
     /// `wishes` is false where the app does not look for what the question needs. `again` are the documents of the answer that this one replaces.
-    private func start(_ mode: Mode, another: String? = nil, at: ModelServer? = nil, wishes: Bool = true, again: [UUID] = []) {
+    private func start(_ mode: Mode, another: String? = nil, at: ModelServer? = nil, wishes: Bool = true, again: [UUID] = [], spoken: Bool = false) {
         // What was deleted is not sent again.
         removal.finish()
         app.warm.answer(in: id)
+        spokenTurn = spoken
         streaming = ""; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; thought = ""; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil; readBills = []; readLetters = []; slips = []
         let meter = CostMeter()
         self.meter = meter
@@ -397,7 +400,7 @@ import SwiftData
             try? store.context.save()
             flush?.cancel(); flush = nil
             streaming = ""; full = ""; steps = []; cards = []; papers = []; drawing = nil; drawNote = nil; asking = nil; askingAt = nil; waitsFor = nil
-            work = nil; seeing = nil
+            work = nil; seeing = nil; spokenTurn = false
             stopped = Task.isCancelled
             if !held { finished += 1 }
             if !temporary { app.mem.sync.plan() }
@@ -497,7 +500,7 @@ import SwiftData
             if above.isEmpty {
                 let matches = !temporary && app.mem.active && !app.mem.sync.offline(chat) ? await app.mem.matches(question) : nil
                 try Task.checkCancellation()
-                let tail = Prompt.tail(question, system: sent, memories: matches ?? (temporary ? [] : app.memories.all.map(\.text)), ranked: matches != nil, now: .now)
+                let tail = Prompt.tail(question, system: sent, memories: matches ?? (temporary ? [] : app.memories.all.map(\.text)), ranked: matches != nil, now: .now, spoken: spokenTurn)
                 let reads = has(DocRead.name), before = entries.last { $0.role == .user && $0.kind == .text && $0 != asked }?.created ?? .distantPast
                 let written = DocRead.tail(chat.papers, open: reading?.doc, kept: reads && !app.plain(model, on: on) ? entries.compactMap(\.kept) : [], since: before, reads: reads, writes: has(DocWrite.name), pictures: DocPictures.of(chat).count)
                 let places = places(asked, budget, reads: reads && !app.plain(model, on: on))

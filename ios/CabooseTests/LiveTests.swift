@@ -68,6 +68,17 @@ import Testing
         let one = try front(b[0]), two = try front(b[1])
         #expect(two.count > 200 && one == two)
     }
+    @Test func aLiveTurnSaysItIsSpokenAndATypedOneDoesNotAndThePromptStaysTheSame() async throws {
+        let s = try StandIn(.words("I hear you."), .words("Typed.")), (_, c) = try saved(s), (l, _, _) = live(c)
+        await l.turn("Can you hear me right now?")
+        c.submit("And now typed?"); await c.wait()
+        #expect(s.chats.count == 2)
+        let spoken = try #require(JSON.parse(s.chats[0].body)), typed = try #require(JSON.parse(s.chats[1].body))
+        let spokenMessages = try #require(spoken["messages"]?.items), typedMessages = try #require(typed["messages"]?.items)
+        #expect(spokenMessages.first?["role"]?.text == "system" && spokenMessages.first?["content"]?.text == typedMessages.first?["content"]?.text)
+        #expect(spokenMessages.last?["content"]?.text?.contains(LiveText.tail) == true)
+        #expect(typedMessages.last?["content"]?.text?.contains(LiveText.tail) == false)
+    }
     @Test func aServerThatRefusesThePictureIsToldOnce() async throws {
         let s = try StandIn(.json(400, #"{"error":{"message":"image input is not supported - hint: if this is unexpected, you may need to provide the mmproj"}}"#)), (a, c) = try saved(s), (l, _, _) = live(c)
         #expect(a.caps.vision)

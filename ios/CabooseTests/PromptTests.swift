@@ -64,6 +64,22 @@ struct PromptTests {
         #expect(!Prompt.tail("My platform length", system: "Known: The platform is 420 m", memories: ["The platform is 420 m"], now: friday, zone: gmt).contains("Also known"))
     }
 
+    @Test func aSpokenTailCarriesTheLiveLineAndATypedOneDoesNot() {
+        let typed = Prompt.tail("Can you hear me right now?", system: "", memories: [], now: friday, zone: gmt)
+        let spoken = Prompt.tail("Can you hear me right now?", system: "", memories: [], now: friday, zone: gmt, spoken: true)
+        #expect(!typed.contains(LiveText.tail))
+        #expect(spoken.hasSuffix("\n\n" + LiveText.tail))
+        #expect(Prompt.adding(spoken, to: Prompt.message(.user, "Hi"))["content"]?.text == "Hi" + spoken)
+    }
+
+    @Test func theLiveWordsMatchTheSharedCases() throws {
+        let live = try vectors("live")
+        #expect(LiveText.tail == live["tail"]?.text)
+        #expect(LiveText.instructions == live["instructions"]?.text)
+        #expect(LiveText.noTranscript == live["placeholder"]?.text)
+        #expect(LiveText.spokenTurn == live["spoken"]?.text)
+    }
+
     @Test func theLanguageStandsLastRightBehindTheMessage() {
         let t = Prompt.tail("Plot my weight Jan 82.4", system: "", memories: ["M\u{f6}chte 78 kg weight."], now: friday, zone: gmt)
         #expect(t.contains("Also known: M\u{f6}chte 78 kg weight. Write the reply, cards and documents in the language of the user's words above") && t.hasSuffix("unless they ask for another.]"))

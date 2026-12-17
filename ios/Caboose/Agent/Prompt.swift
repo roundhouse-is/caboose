@@ -64,7 +64,8 @@ nonisolated enum Prompt {
                 ahead += [t.photo].compactMap(\.self)
                 if t.leads { continue }
                 let own = ahead.compactMap(photo), pages = t.pages.compactMap(photo), all = own + pages
-                let words = !t.text.isEmpty || ahead.isEmpty ? t.text : own.isEmpty ? photoPlaceholder : photoQuestion(own.count)
+                let said = LiveText.shown(t.text)
+                let words = !said.isEmpty || ahead.isEmpty ? said : own.isEmpty ? photoPlaceholder : photoQuestion(own.count)
                 ahead = []
                 out.append(adding(t.tail + (pages.count < t.pages.count ? pagesUnseen : ""), to: all.isEmpty ? message(.user, words) : userPhotos(words, all)))
                 kept = calls ? t.kept : nil
@@ -130,7 +131,7 @@ nonisolated enum Prompt {
     /// The volatile part of one message: the time, up to three memories it mentions, and which language to write in. Every message has the time: "the next train" needs it
     /// in any language. The offset is there because models get it wrong from the name of the zone, and the next days because they get the weekday
     /// of a date wrong. `ranked` memories come from a search that already matched them to this message.
-    static func tail(_ text: String, system: String, memories: [String], ranked: Bool = false, now: Date, zone: TimeZone = .current) -> String {
+    static func tail(_ text: String, system: String, memories: [String], ranked: Bool = false, now: Date, zone: TimeZone = .current, spoken: Bool = false) -> String {
         let place = zone.identifier == "GMT" ? "Z" : zone.identifier == "UTC" ? "UTC" : "\(zone.identifier) (\(stamp(now, "OOOO", zone)))"
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
@@ -145,7 +146,8 @@ nonisolated enum Prompt {
         }.joined(separator: "; ") + ".") }
         // A photo alone has no words to go by.
         if text.contains(where: \.isLetter) { parts.append(tongue) }
-        return "\n\n[Background, do not mention unless asked. \(parts.joined(separator: " "))]"
+        let background = "\n\n[Background, do not mention unless asked. \(parts.joined(separator: " "))]"
+        return spoken ? background + "\n\n" + LiveText.tail : background
     }
 
     /// Adds `tail` to the text of a user message and leaves the rest of it alone.

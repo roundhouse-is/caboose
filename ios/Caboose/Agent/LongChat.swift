@@ -22,7 +22,8 @@ nonisolated enum Summary {
 
     static func said(_ t: Turn) -> String {
         if t.drawn { return "Assistant: [drew a picture] \(t.text.prefix(each))" }
-        return (t.role == .user ? "User: " : t.another.map { "Assistant, another model (\($0)): " } ?? "Assistant: ") + (t.photo != nil ? "[with a photo] " : "") + t.text.prefix(each)
+        let said = t.role == .user ? LiveText.shown(t.text) : t.text
+        return (t.role == .user ? "User: " : t.another.map { "Assistant, another model (\($0)): " } ?? "Assistant: ") + (t.photo != nil ? "[with a photo] " : "") + said.prefix(each)
     }
     /// Approvals are named so that the summary leaves them out: they are settings and not a part of the chat.
     static func request(_ words: Int, soFar: String, _ new: String) -> String {

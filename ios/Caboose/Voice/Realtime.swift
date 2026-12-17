@@ -9,7 +9,7 @@ nonisolated enum Realtime {
     /// A part of the microphone's sound: 40 ms.
     static let part = rate / 25 * 2
     /// The person's words when the server sent none.
-    static let spoken = "[Spoken]"
+    static let spoken = LiveText.noTranscript
     /// How long a pause ends the person's turn. Roundhouse's server VAD defaults to 200 ms, which split one spoken sentence in the first real
     /// run; 500 ms is OpenAI's default for server VAD. Sent, so that the turn does not depend on the server's default.
     static let silenceMs = 500

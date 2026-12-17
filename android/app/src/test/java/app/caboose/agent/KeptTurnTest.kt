@@ -50,6 +50,12 @@ class KeptTurnTest {
         assertEquals(listOf(KeptTurn.CUT, "go on"), half.takeLast(2).map(::text))
         assertEquals("The first h", text(replay(listOf(u, m("assistant", "Looking. The first h"), m("user", "go on")), row)[3]))
     }
+    @Test fun aSpokenPlaceholderTurnReadsAsSpoken() {
+        val h = listOf(m("user", app.caboose.realtime.RtTalk.SPOKEN), m("assistant", "Yes."), m("user", "And now typed?"))
+        val out = replay(h, emptyMap())
+        assertEquals(LiveText.SPOKEN_TURN, text(out[0]))
+        assertFalse("[Spoken]" in out.toString())
+    }
     @Test fun aPictureIsNotReplayedTwice() {
         val u = m("user", "draw a hat"); val pic = m("assistant", "a hat", "image", "/p/1.png"); val h = listOf(u, pic, m("assistant", "Here."), m("user", "blue"))
         assertEquals("uatau", roles(replay(h, mapOf(log(u, KeptRound("", listOf(call("The image was created.", name = "image_generate"))))))))

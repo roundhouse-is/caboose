@@ -66,6 +66,20 @@ class FrontTest {
     /** An answer that was stopped after its tools ran has no words in the thread. */
     @Test fun aChatThatWasStopped() = same(chat.dropLast(1), { kept(5, 5) }) { t, _ -> assertTrue(KeptTurn.CUT in t) }
 
+    /** The system prompt and the history before the newest message keep their bytes; the Live line rides at the tail only. */
+    @Test fun theSystemPromptIsTheSameBytesForATypedAndASpokenTurnInOneChat() = runBlocking {
+        val history = listOf(m(1, "user", "hello"), m(2, "assistant", "hi"), m(3, "user", "Can you hear me right now?"))
+        val store = Store(); val log = Front.log(store, "c", history, b, keeps = true, warm = false); log.load(0)
+        val now = java.time.ZonedDateTime.parse("2026-12-17T10:00:00Z")
+        suspend fun request(spoken: Boolean) = Front("SYSTEM", liveWindow(history, 0), false, log, true)
+            .request(null) { buildTail("Can you hear me right now?", "SYSTEM", emptyList(), now, spoken = spoken) }
+        val typed = request(false); val spoken = request(true)
+        assertEquals(typed.first().toString(), spoken.first().toString())
+        assertEquals(typed.dropLast(1).map { it.toString() }, spoken.dropLast(1).map { it.toString() })
+        assertFalse(typed.last().toString().contains(LiveText.TAIL))
+        assertTrue(spoken.last().toString().contains(LiveText.TAIL))
+    }
+
     @Test fun notOnMobileData() {
         val wifi = 1; val cell = 0; val vpn = 4; val wire = 3
         assertTrue(WarmUp.free(setOf(wifi)::contains)); assertTrue(WarmUp.free(setOf(wire)::contains)); assertTrue("a VPN over Wi-Fi", WarmUp.free(setOf(vpn, wifi)::contains))
