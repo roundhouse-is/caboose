@@ -51,7 +51,21 @@ data class SelfHelpCase(val name: String, val state: SelfHelpState, val lines: L
 data class ForbiddenCase(val action: String, val target: String = "", val value: String = "", val candidates: List<String> = emptyList())
 
 @Serializable
-data class SelfHelpVectors(val cases: List<SelfHelpCase>, val forbidden: List<ForbiddenCase> = emptyList())
+data class SelfHelpUndo(val action: String, val target: String = "", val old: String = "")
+
+@Serializable
+data class UndoCase(val name: String, val action: String, val result: String, val canUndo: Boolean, val receipt: String)
+
+@Serializable
+data class TailCase(val name: String, val before: String, val after: String, val line: String? = null)
+
+@Serializable
+data class SelfHelpVectors(
+    val cases: List<SelfHelpCase>,
+    val forbidden: List<ForbiddenCase> = emptyList(),
+    val undo: List<UndoCase> = emptyList(),
+    val tail: List<TailCase> = emptyList(),
+)
 
 object SelfHelp {
     const val STATUS_NAME = "app_status"
@@ -145,6 +159,55 @@ object SelfHelp {
     fun readCard(raw: String): SelfHelpCard? = runCatching { Json { ignoreUnknownKeys = true }.decodeFromString(SelfHelpCard.serializer(), raw) }.getOrNull()
     fun encodeState(s: SelfHelpState): String = Json { encodeDefaults = true }.encodeToString(SelfHelpState.serializer(), s)
     fun readState(raw: String): SelfHelpState? = runCatching { Json { ignoreUnknownKeys = true }.decodeFromString(SelfHelpState.serializer(), raw) }.getOrNull()
+    fun encodeUndo(u: SelfHelpUndo): String = Json { encodeDefaults = true }.encodeToString(SelfHelpUndo.serializer(), u)
+    fun readUndo(raw: String): SelfHelpUndo? = if (raw.isBlank()) null else runCatching { Json { ignoreUnknownKeys = true }.decodeFromString(SelfHelpUndo.serializer(), raw) }.getOrNull()
+
+    /** The sentence on a receipt after an `app_change`, or why it did not help. */
+    fun receipt(result: String): String {
+        val t = result.trim().replace(Regex("\\s+"), " ")
+        if (t.isEmpty()) return "Setting changed."
+        return if (t.last() in ".!?") t else "$t."
+    }
+
+    /** Whether Undo is offered on the receipt of an `app_change` that returned [result]. */
+    fun canUndo(action: String, result: String): Boolean {
+        if (result.startsWith("Error:") || result.startsWith("Still not working")) return false
+        return when (action) {
+            "use_builtin_search" -> result != "The built-in search was already in use."
+            "set_model", "switch_service", "switch_mail", "allow_again" -> true
+            "turn_run_on" -> result != "It is already on."
+            else -> false
+        }
+    }
+
+    /** One short phrase for the tail line when [part] changed from [before] to [after], in the words of its screen. */
+    fun changeSummary(part: String, s: SelfHelpState): String {
+        fun clean(t: String) = t.trim().trimEnd('.').replace(Regex("\\s+"), " ")
+        return when (part) {
+            "search" -> "web search is ${clean(s.subject)}, " + when {
+                s.tone == "green" && s.why.startsWith("Last search") -> "it answers"
+                s.tone == "green" -> "it is ready"
+                else -> s.status.lowercase()
+            }
+            "server" -> "the server is ${clean(s.subject)}, " + if (s.tone == "green") "it answers" else s.status.lowercase()
+            "models" -> "models are ${s.status.lowercase()}"
+            "services" -> if (s.tone == "green") "services are ready" else "services: ${clean(s.subject)} is ${s.status.lowercase()}"
+            "mail" -> if (s.tone == "green") "mail is working" else "mail: ${clean(s.subject)} is ${s.status.lowercase()}"
+            "memory" -> "memory is ${clean(s.subject)}"
+            "runs" -> "runs: ${clean(s.subject)} is ${s.status.lowercase()}"
+            "phone" -> "phone permissions are ${s.status.lowercase()}"
+            "tools" -> if (s.tone == "green") "tools are ready" else "tools: ${clean(s.why)}"
+            else -> "${s.title.lowercase()} is ${s.status.lowercase()}"
+        }
+    }
+
+    /** The single tail line after a change made on a screen opened from the chat, or null when nothing changed. */
+    fun changedTail(before: Map<String, SelfHelpState>, after: Map<String, SelfHelpState>): String? {
+        val changed = PARTS.filter { p -> before[p] != null && after[p] != null && lines(before[p]!!) != lines(after[p]!!) } +
+            (before.keys + after.keys).filter { it !in PARTS }.distinct().sorted()
+        val parts = changed.mapNotNull { p -> after[p]?.let { changeSummary(p, it) } }
+        return if (parts.isEmpty()) null else "Changed in Settings since your last answer: ${parts.joinToString("; ")}."
+    }
 
     /** What the gate of `app_change` does before it runs. A read fix does not ask, except a billed search check and a download. */
     data class Gate(val refused: String? = null, val asks: Boolean = false, val evenInAuto: Boolean = false)

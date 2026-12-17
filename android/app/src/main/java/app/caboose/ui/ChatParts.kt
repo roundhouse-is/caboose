@@ -103,10 +103,19 @@ internal fun liveCaption(said: String, saying: String, voice: Boolean): String {
 /** True when [head] holds every word of the tool's name already, as "Start a 20 minute timer" does for "Start a timer". */
 fun saysTool(head: String, tool: String): Boolean { val has = head.lowercase().split(Regex("\\W+")); return tool.lowercase().split(Regex("\\W+")).all { it in has } }
 
+/** The tool's plain words under an approval title, or null when the title says them or the name is still a tool identifier. One place for every approval card. */
+fun gateToolLine(head: String, name: String): String? {
+    val words = app.caboose.agent.ToolNames.plain(name)
+    if (name in setOf("app.change", "app_change", "App change") || words in setOf("app.change", "app_change", "App change")) return null
+    if (words == name && ('.' in words || '_' in words || '/' in words)) return null
+    return words.takeIf { it.isNotBlank() && !saysTool(head, it) }
+}
+
 /** One line for a decided gate, e.g. "Text drafted". It says only what is known: the calendar and clock apps do not tell whether the event was saved or the alarm set. */
 fun receiptText(label: String, decision: String, result: String = ""): String {
     app.caboose.surfaces.PhoneStart.waiting(result)?.let { return "Not done yet. Tap the notification to $it." }
     val what = when (label) {
+        "app.change", "app_change", "App change" -> app.caboose.agent.SelfHelp.receipt(result)
         "calendar.add" -> app.caboose.calendar.CalendarAdd.added(result) ?: "Event opened in your calendar app to save"
         "reminder.add" -> "Reminder set"
         "alarm.set" -> "Alarm handed to the clock app"

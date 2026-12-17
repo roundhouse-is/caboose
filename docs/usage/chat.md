@@ -14,7 +14,7 @@ A gated tool shows an amber card that takes focus when it appears. Open approval
 
 | Choice | Effect |
 |---|---|
-| Allow once | Runs this call. The receipt reads for example "Alarm handed to the clock app". For events it reads "Added 3 events to Family", with **Undo** above it. Without the permission to add events it reads "Event opened in your calendar app to save", because the calendar app does not tell Caboose whether you saved it. |
+| Allow once | Runs this call. The receipt reads for example "Alarm handed to the clock app". For events it reads "Added 3 events to Family", with **Undo** above it. For an `app_change` it says what changed, with **Undo** where that can be taken back. Without the permission to add events it reads "Event opened in your calendar app to save", because the calendar app does not tell Caboose whether you saved it. |
 | Always for this tool | Sets the tool to automatic, for any tool. |
 | Not now | Skips the call. The receipt reads "Skipped." with **Ask again**, which asks for the same call without re-running the model. |
 
@@ -403,5 +403,9 @@ The answer is followed by a **state card** drawn by the app from the same facts 
 A key, a password, a client id or a sign-in is never asked for in the chat. The card opens the screen that takes it and seals it on this phone. Caboose does not look for key-shaped text in a message; the model says to paste it on the screen instead.
 
 Some things the model never changes, also not in auto mode or with **Always for this tool**: typing or changing a key; signing in or out; removing a server, service, mailbox or run; turning auto mode on or setting a tool to always; allowing a system permission; or changing the instructions. The card opens the right screen for those. A scheduled run can read the app state, never change it.
+
+The receipt after an `app_change` says what changed, or why it still did not work. Where the change can be undone, such as the built-in search, a chosen model, a switched service or mailbox, a tool that asks again or a run turned on, the receipt has **Undo**; taking it back says so in place and later turns read that it was taken back. A read, a run started now and a download have no Undo.
+
+When a screen opened from a chat changes something, the next message carries one short line at its tail, such as "Changed in Settings since your last answer: web search is Kagi, it answers." It is used once and stored with that turn, so the earlier messages keep their bytes.
 
 The app state is read when the model asks, and reaches the model only as a tool result. It is not written into the system prompt or the tool list, so the prompt prefix stays the same between turns.

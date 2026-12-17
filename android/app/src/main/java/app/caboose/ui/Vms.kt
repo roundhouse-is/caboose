@@ -997,6 +997,25 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
     fun regenerate() { messages.value.lastOrNull { it.role == "assistant" }?.let { regenerateFrom(it) } }
 
+    /** Takes back an `app_change` from its receipt and updates the receipt in place. */
+    fun undoChange(m: Message?, step: ToolStep) {
+        val u = app.caboose.agent.SelfHelp.readUndo(step.undo) ?: return
+        val s = here()
+        viewModelScope.launch {
+            val said = app.caboose.agent.SelfHelpApp.undo(ctx, u)
+            if (said == null) { notice.tryEmit("That change cannot be taken back now."); return@launch }
+            val ended = step.copy(undo = "", result = said)
+            if (m != null) {
+                val list = m.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty().map { if (it.id == step.id) ended else it }
+                val updated = m.copy(toolJson = SavedSteps.encode(list))
+                withContext(Dispatchers.IO) { s.dao.update(updated) }
+                answerAnew(s.db, updated, step.id, "The user undid this change. $said")
+            }
+            s.turn.live.update { lt -> lt?.let { l -> l.copy(steps = l.steps.map { if (it.id == step.id) ended else it }) } }
+            notice.tryEmit(said)
+        }
+    }
+
     /** Asks again for a call the user skipped, then updates the receipt in place. */
     fun askAgain(m: Message, step: ToolStep) {
         oneStep(m.conversationId, step) { s, ended ->

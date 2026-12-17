@@ -297,8 +297,8 @@ struct Agent {
         guard let tool, level(tool) != .off else { end(.failed, "This tool is switched off or gone."); return "Error: that tool is not available." }
         guard var args = Arguments(c.arguments) else { end(.failed, "The model asked in a way that Caboose could not read."); return "Error: the arguments were not valid JSON." }
         var alarm: UUID?
-        var events: [String]?, context = context { alarm = $0 }
-        context.events = { events = $0 }; context.call = c.id
+        var events: [String]?, undo: String?, context = context { alarm = $0 }
+        context.events = { events = $0 }; context.call = c.id; context.setUndo = { undo = $0 }
         var selfGate: SelfHelp.Gate?
         if tool.name == SelfHelp.changeName {
             let g = SelfHelp.gate(args.text("action"), target: args.text("target"), value: args.text("value"), billedSearch: context.billedSearch, personText: context.userText)
@@ -335,7 +335,7 @@ struct Agent {
         do {
             let result = try await tool.run(args, context)
             try Task.checkCancellation()
-            step.seconds = Date.now.timeIntervalSince(start); step.alarm = alarm; step.events = events
+            step.seconds = Date.now.timeIntervalSince(start); step.alarm = alarm; step.events = events; step.undo = undo
             end(.done, result)
             if tool.name == "memory_save" { emit(.remembered(args.text("text"))) }
             return result

@@ -105,6 +105,35 @@ class SelfHelpTest {
         assertEquals(SelfHelp.changeSchema, defs.first { it.name == SelfHelp.CHANGE_NAME }.schema)
     }
 
+    @Test fun undoReceiptsMatchTheSharedCases() {
+        assertTrue(vectors.undo.isNotEmpty())
+        vectors.undo.forEach { u ->
+            assertEquals(u.name + " canUndo", u.canUndo, SelfHelp.canUndo(u.action, u.result))
+            assertEquals(u.name + " receipt", u.receipt, SelfHelp.receipt(u.result))
+        }
+        val round = SelfHelp.readUndo(SelfHelp.encodeUndo(SelfHelpUndo("use_builtin_search", old = "kagi")))
+        assertEquals(SelfHelpUndo("use_builtin_search", "", "kagi"), round)
+    }
+
+    @Test fun tailLineMatchesTheSharedCases() {
+        assertTrue(vectors.tail.isNotEmpty())
+        val byName = vectors.cases.associateBy { it.name }
+        vectors.tail.forEach { c ->
+            val before = mapOf(byName.getValue(c.before).state.part to byName.getValue(c.before).state)
+            val after = mapOf(byName.getValue(c.after).state.part to byName.getValue(c.after).state)
+            assertEquals(c.name, c.line, SelfHelp.changedTail(before, after))
+        }
+    }
+
+    @Test fun builtInToolNamesArePlainWords() {
+        Builtins.all.forEach { def ->
+            val words = ToolNames.plain(def.label)
+            assertTrue("${def.label} -> $words", words.isNotBlank())
+            assertFalse("${def.label} -> $words", words == def.label && (words.contains('.') || words.contains('_')))
+            assertFalse("${def.label} -> $words", words in setOf("app.change", "app_change", "app.status", "app_status"))
+        }
+    }
+
     @Test fun reportMatchesTheScreenState() {
         val row = ConnRules.searchRow(SearchKind.Kagi, hasKey = true, status = SearchStatusKind.Failed)
         assertEquals(ConnState.NotWorking, row.state)

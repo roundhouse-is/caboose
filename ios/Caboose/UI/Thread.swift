@@ -156,8 +156,10 @@ struct ReceiptView: View {
     let step: Step
     /// Takes back what the step added. Nil while the answer still runs.
     var undo: ((Step) async -> Bool)?
+    /// Takes back an `app_change` through its receipt.
+    var change: ((Step) async -> Bool)?
     var takeBacks = TakeBacks.shared
-    var body: some View { if step.tool == NearTool.name, step.state == .done { NearReceipt(step: step) } else { PlainReceipt(step: step, undo: undo, takeBacks: takeBacks) } }
+    var body: some View { if step.tool == NearTool.name, step.state == .done { NearReceipt(step: step) } else { PlainReceipt(step: step, undo: undo, change: change, takeBacks: takeBacks) } }
     /// Undo only once the calendar said that the events are there: one that did not answer may hold the delete as well.
     static func offers(_ answer: TakeBacks.Answer?) -> Bool { answer == .there }
     static let stalled = "The calendar did not answer in time, so Undo is not offered. Delete it in the Calendar app."
@@ -168,6 +170,7 @@ struct ReceiptView: View {
 private struct PlainReceipt: View {
     let step: Step
     let undo: ((Step) async -> Bool)?
+    let change: ((Step) async -> Bool)?
     let takeBacks: TakeBacks
     @State private var set = false
     @State private var stuck = false
@@ -175,19 +178,21 @@ private struct PlainReceipt: View {
     var body: some View {
         // In large text the words need the whole line.
         let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 10))
-        let edge = step.state == .done ? Ink.green : step.state == .failed ? Ink.red : Ink.line
+        let bad = step.state == .failed || step.tool == SelfHelp.changeName && step.result.hasPrefix("Still not working")
+        let edge = step.state == .done && !bad ? Ink.green : bad ? Ink.red : Ink.line
         l {
             HStack(spacing: 10) {
-                Lamp(color: step.state == .done ? Ink.green : step.state == .failed ? Ink.red : Ink.faint)
+                Lamp(color: step.state == .done && !bad ? Ink.green : bad ? Ink.red : Ink.faint)
                 Text(words).voice(.small).frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityLabel(stuck ? words : ReceiptView.spoken(words, answer))
             }
             .padding(.vertical, 10)
             if step.settings == true { OpenSettings().buttonStyle(WordButton()) }
             if set, let id = step.alarm { Button("Cancel") { Phone.cancel(id); set = Phone.stillSet(id) }.buttonStyle(WordButton()).accessibilityLabel("Cancel \(step.label.lowercased())") }
-            if ReceiptView.offers(answer), undo != nil { Button("Undo", action: takeBack).buttonStyle(WordButton()).accessibilityLabel("Undo, take out of the calendar") }
+            if step.tool == SelfHelp.changeName, step.undo != nil, let change { Button("Undo") { takeBackChange(change) }.buttonStyle(WordButton()).accessibilityLabel("Undo, take back this change") }
+            else if ReceiptView.offers(answer), undo != nil { Button("Undo", action: takeBack).buttonStyle(WordButton()).accessibilityLabel("Undo, take out of the calendar") }
         }
-        .padding(.horizontal, 14).padding(.bottom, type.isAccessibilitySize ? 10 : 0).frame(minHeight: 44).card(edge, fill: step.state == .done ? Ink.green.opacity(0.12) : .clear)
+        .padding(.horizontal, 14).padding(.bottom, type.isAccessibilitySize ? 10 : 0).frame(minHeight: 44).card(edge, fill: step.state == .done && !bad ? Ink.green.opacity(0.12) : .clear)
         .accessibilityElement(children: step.events == nil ? .combine : .contain)
         .onAppear(perform: look)
     }
@@ -201,8 +206,14 @@ private struct PlainReceipt: View {
             if await undo?(step) == true { takeBacks.taken(step.events ?? []); AccessibilityNotification.Announcement("Taken out of your calendar").post() } else { stuck = true }
         }
     }
+    private func takeBackChange(_ act: @escaping (Step) async -> Bool) {
+        Task { @MainActor in
+            if await act(step) { AccessibilityNotification.Announcement("Taken back").post() } else { AccessibilityNotification.Announcement("That change cannot be taken back now.").post() }
+        }
+    }
     private var words: String {
         if step.state == .skipped { return "Skipped. \(step.label)" }
+        if step.tool == SelfHelp.changeName { return SelfHelp.receipt(step.result) }
         // Why a script failed is for the model. The steps above the answer have it.
         if step.state == .failed { return "\(step.label): failed." + (step.tool == CodeRun.name ? "" : " \(step.result)") }
         let how = switch step.decision { case .always, nil: "always allowed"; case .auto: "auto mode"; default: "once" }
@@ -361,7 +372,7 @@ struct EntryView: View {
 
     /// What was taken back stands below the words, which were written before and still say that it is there.
     private func receipts(gone: Bool) -> some View {
-        ForEach(entry.steps.filter { $0.receipted && ($0.events?.isEmpty == true) == gone }) { ReceiptView(step: $0) { await chat.takeBack($0, entry) }.padding(.bottom, 4) }
+        ForEach(entry.steps.filter { $0.receipted && ($0.events?.isEmpty == true) == gone }) { s in ReceiptView(step: s, undo: { await chat.takeBack($0, entry) }, change: { await chat.takeBackChange($0, entry) }).padding(.bottom, 4) }
     }
     private var answer: some View {
         VStack(alignment: .leading, spacing: 8) {

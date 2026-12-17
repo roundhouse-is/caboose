@@ -67,6 +67,7 @@ struct StateCardView: View {
     }
 
     private func to(_ screen: String) {
+        chat.watchSettings(SelfHelp.parts(forScreen: screen))
         if screen.hasPrefix("run:") {
             if let n = Int(screen.dropFirst(4)) { router.path = [.timetable, .run(n)] }
             return

@@ -179,7 +179,7 @@ enum Debug {
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
         let ctx = app.store.context
         for c in (try? ctx.fetch(FetchDescriptor<Chat>())) ?? [] { ctx.delete(c) }
-        let chat = Chat(title: mode == "change" ? "Use built-in search" : "Web search", system: "")
+        let chat = Chat(title: mode == "change" || mode == "undo" ? "Use built-in search" : "Web search", system: "")
         ctx.insert(chat)
         func entry(_ i: Int, _ role: Turn.Role, _ kind: Entry.Kind = .text, _ text: String) {
             let e = Entry(order: i, role: role, kind: kind, text: text); ctx.insert(e); e.chat = chat
@@ -195,6 +195,11 @@ enum Debug {
             entry(2, .system, .selfHelp, SelfHelp.encodeState(wellState()))
         case "change":
             break
+        case "undo":
+            entry(0, .user, .text, "Yes, switch it back for now")
+            let said = Entry(order: 1, role: .assistant, kind: .text, text: "The built-in search answers now.")
+            said.steps = [Step(id: "seed-change-done", tool: SelfHelp.changeName, arguments: "{\"action\":\"use_builtin_search\"}", state: .done, result: "Built-in search in use. Kagi and its key stay saved.", seconds: 0.12, decision: .once, undo: SelfHelp.encodeUndo(SelfHelpUndo(action: "use_builtin_search", old: "kagi")))]
+            ctx.insert(said); said.chat = chat
         default: break
         }
         try? ctx.save()

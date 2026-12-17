@@ -291,91 +291,130 @@ extension AppModel {
         ]
     }
 
-    func selfHelpChange(_ a: Arguments, _ raw: JSON, personText: String) async -> String {
+    func selfHelpChange(_ a: Arguments, _ raw: JSON, personText: String) async -> SelfHelpResult {
+        func out(_ text: String, _ undo: SelfHelpUndo? = nil) -> SelfHelpResult { SelfHelpResult(text: text, undo: undo.map(SelfHelp.encodeUndo)) }
         let action = a.text("action"), target = a.text("target"), value = a.text("value")
-        if SelfHelp.forbidden.contains(action) { return "Error: " + SelfHelp.refusal(action) }
-        if !SelfHelp.fixActions.contains(action) { return "Error: There is no such fix: \(action.prefix(40))." }
+        if SelfHelp.forbidden.contains(action) { return out("Error: " + SelfHelp.refusal(action)) }
+        if !SelfHelp.fixActions.contains(action) { return out("Error: There is no such fix: \(action.prefix(40)).") }
         switch action {
         case "use_builtin_search":
             let was = settings.search
             settings.searchBy = ""; resetSearchStatus()
-            return was == .builtIn ? "The built-in search was already in use." : "Built-in search in use. \(was.label) and its key stay saved."
+            return was == .builtIn ? out("The built-in search was already in use.") : out("Built-in search in use. \(was.label) and its key stay saved.", SelfHelpUndo(action: "use_builtin_search", old: was.rawValue))
         case "check_search":
             let kind = settings.search
             if kind == .builtIn {
-                do { _ = try await search("railway turntable"); SelfHelpFaults.clear("search", "builtin"); return "Checked the built-in search: it answers." } catch { SelfHelpFaults.record("search", "builtin", "turned_away"); return "Still not working: the built-in search did not answer." }
+                do { _ = try await search("railway turntable"); SelfHelpFaults.clear("search", "builtin"); return out("Checked the built-in search: it answers.") } catch { SelfHelpFaults.record("search", "builtin", "turned_away"); return out("Still not working: the built-in search did not answer.") }
             }
             let login = searchLogin(kind)
-            if kind.needsKey && login.key.isEmpty { return "Error: \(kind.label) needs its key on the Web search screen." }
+            if kind.needsKey && login.key.isEmpty { return out("Error: \(kind.label) needs its key on the Web search screen.") }
             do {
                 let n = try await SearchProvider(kind, url: login.url, key: login.key).hits("railway turntable").count
                 recordSearch(.ok); SelfHelpFaults.clear("search", kind.rawValue)
-                return "Checked \(kind.label): it answers" + (n == 0 ? " with no results for the test." : ".")
+                return out("Checked \(kind.label): it answers" + (n == 0 ? " with no results for the test." : "."))
             } catch {
                 let f = error as? SearchFault
                 recordSearch(f?.refused == true ? .keyRefused : .failed)
                 SelfHelpFaults.record("search", kind.rawValue, f?.why ?? "it gave an error")
-                return "Still not working: \(kind.label) said: \(f?.why ?? "it gave an error")."
+                return out("Still not working: \(kind.label) said: \(f?.why ?? "it gave an error").")
             }
         case "check_server":
             let sv = settings.server(target) ?? settings.servers.first ?? settings.main
             await refresh(sv)
             let st = status(sv)
-            if st.light == .ok { SelfHelpFaults.clear("server", sv.id); return "Checked \(serverName(sv)): \(st.words)." }
+            if st.light == .ok { SelfHelpFaults.clear("server", sv.id); return out("Checked \(serverName(sv)): \(st.words).") }
             SelfHelpFaults.record("server", sv.id, st.words)
-            return "Still not working: \(st.words)."
+            return out("Still not working: \(st.words).")
         case "check_service":
-            guard let id = UUID(uuidString: target), let c = connections.all.first(where: { $0.id == id }) else { return "Error: There is no such service." }
-            do { try await connections.tools.list(c, refresh: true); SelfHelpFaults.clear("services", c.id.uuidString); return "Checked \(c.name): ready, \(connections.tools.lists[c.id]?.count ?? 0) tools." }
-            catch { return "Still not working: \(c.name) said: \(error.told("it did not answer"))" }
+            guard let id = UUID(uuidString: target), let c = connections.all.first(where: { $0.id == id }) else { return out("Error: There is no such service.") }
+            do { try await connections.tools.list(c, refresh: true); SelfHelpFaults.clear("services", c.id.uuidString); return out("Checked \(c.name): ready, \(connections.tools.lists[c.id]?.count ?? 0) tools.") }
+            catch { return out("Still not working: \(c.name) said: \(error.told("it did not answer"))") }
         case "check_mail":
-            guard let id = Int(target), let b = mail[id] else { return "Error: There is no such mailbox." }
+            guard let id = Int(target), let b = mail[id] else { return out("Error: There is no such mailbox.") }
             await mail.check(b)
-            if mail[id]?.state == .ready { SelfHelpFaults.clear("mail", "\(id)"); return "Checked mail: connected." }
+            if mail[id]?.state == .ready { SelfHelpFaults.clear("mail", "\(id)"); return out("Checked mail: connected.") }
             if case .failed(let k) = mail[id]?.state { SelfHelpFaults.record("mail", "\(id)", "\(k)") }
-            return "Still not working: \(mail[id].map { MailShown($0, mail).line } ?? "the mail connection failed")."
+            return out("Still not working: \(mail[id].map { MailShown($0, mail).line } ?? "the mail connection failed").")
         case "set_model":
             let parts = target.split(separator: ":", maxSplits: 1).map(String.init)
             let jobKey = parts.first ?? target, job = Job(rawValue: jobKey)
             let model = parts.count > 1 && !parts[1].isEmpty ? parts[1] : value
-            guard let job else { return "Error: There is no such job." }
+            guard let job else { return out("Error: There is no such job.") }
             let sv = settings.of(job), candidates = options(job, sv).map(\.id)
-            if !SelfHelp.modelAllowed(model, candidates: candidates, personText: personText) { return "Error: " + SelfHelp.refusal("use_model") }
+            if !SelfHelp.modelAllowed(model, candidates: candidates, personText: personText) { return out("Error: " + SelfHelp.refusal("use_model")) }
+            let old = settings.pick(job).model
             choose(job, model, on: sv)
-            return "\(job.title) now uses \(model)."
+            return out("\(job.title) now uses \(model).", SelfHelpUndo(action: "set_model", target: job.rawValue, old: old))
         case "switch_service":
             let parts = target.split(separator: ":", maxSplits: 1).map(String.init)
-            guard let id = UUID(uuidString: parts.first ?? ""), let c = connections.all.first(where: { $0.id == id }) else { return "Error: There is no such service." }
+            guard let id = UUID(uuidString: parts.first ?? ""), let c = connections.all.first(where: { $0.id == id }) else { return out("Error: There is no such service.") }
             let on = parts.count > 1 ? parts[1] != "off" : true
+            let old = c.on ? "on" : "off"
             connections.turn(c, on: on)
-            return "\(c.name) is \(on ? "on" : "off")."
+            return out("\(c.name) is \(on ? "on" : "off").", SelfHelpUndo(action: "switch_service", target: c.id.uuidString, old: old))
         case "switch_mail":
             let parts = target.split(separator: ":", maxSplits: 1).map(String.init)
-            guard let id = Int(parts.first ?? ""), mail[id] != nil else { return "Error: There is no such mailbox." }
+            guard let id = Int(parts.first ?? ""), let box = mail[id] else { return out("Error: There is no such mailbox.") }
             let on = parts.count > 1 ? parts[1] != "off" : true
+            let old = "\(box.read ? 1 : 0)\(box.send ? 1 : 0)"
             mail.change(id) { $0.read = on; if !on { $0.send = false } }
-            return "Mail is \(on ? "on" : "off")."
+            return out("Mail is \(on ? "on" : "off").", SelfHelpUndo(action: "switch_mail", target: "\(id)", old: old))
         case "allow_again":
             let names: [String]
             if let group = Self.sahHelpGroups().first(where: { $0.0 == target }) { names = group.1 } else { names = [target] }
             let tools = Tools.all.filter { names.contains($0.name) }
-            guard !tools.isEmpty else { return "Error: There is no such tool or group." }
-            if tools.contains(where: { settings.level($0) != .off }) { return "Error: Only a tool that is off can be set to ask again." }
+            guard !tools.isEmpty else { return out("Error: There is no such tool or group.") }
+            if tools.contains(where: { settings.level($0) != .off }) { return out("Error: Only a tool that is off can be set to ask again.") }
             for t in tools { settings.levels[t.name] = .ask }
-            return "\(target) asks again."
+            return out("\(target) asks again.", SelfHelpUndo(action: "allow_again", target: target))
         case "turn_run_on":
-            guard let number = Int(target), let a = timetable(number) else { return "Error: There is no such run." }
-            if a.on { return "It is already on." }
+            guard let number = Int(target), let a = timetable(number) else { return out("Error: There is no such run.") }
+            if a.on { return out("It is already on.") }
             Router.timetable?.turn(a, on: true)
-            return "\(a.name) is on."
+            return out("\(a.name) is on.", SelfHelpUndo(action: "turn_run_on", target: "\(a.number)"))
         case "run_now":
-            guard let number = Int(target), let a = timetable(number) else { return "Error: There is no such run." }
+            guard let number = Int(target), let a = timetable(number) else { return out("Error: There is no such run.") }
             Router.timetable?.start(a, .person)
-            return "Started \(a.name) now."
+            return out("Started \(a.name) now.")
         case "download_ear":
             ear.load(mobile: false)
-            return "The download of \(megabytes(ear.bytes)) for listening started."
-        default: return "Error: That fix is not allowed."
+            return out("The download of \(megabytes(ear.bytes)) for listening started.")
+        default: return out("Error: That fix is not allowed.")
+        }
+    }
+
+    /// Takes back one app_change. Returns what changed back in a sentence, or nil when it can no longer be done.
+    func selfHelpUndo(_ u: SelfHelpUndo) -> String? {
+        switch u.action {
+        case "use_builtin_search":
+            settings.searchBy = u.old; resetSearchStatus()
+            return "\((SearchKind(rawValue: u.old) ?? .builtIn).label) is in use again."
+        case "set_model":
+            guard let job = Job(rawValue: u.target) else { return nil }
+            choose(job, u.old, on: settings.of(job))
+            return "\(job.title) uses \(u.old.isEmpty ? "its usual model" : u.old) again."
+        case "switch_service":
+            guard let id = UUID(uuidString: u.target), let c = connections.all.first(where: { $0.id == id }) else { return nil }
+            let on = u.old == "on"
+            connections.turn(c, on: on)
+            return "\(c.name) is back \(on ? "on" : "off")."
+        case "switch_mail":
+            guard let id = Int(u.target), mail[id] != nil else { return nil }
+            let read = u.old.hasPrefix("1"), send = u.old.count > 1 && u.old.dropFirst().hasPrefix("1")
+            mail.change(id) { $0.read = read; $0.send = send }
+            return "Mail is back \(read ? "on" : "off")."
+        case "allow_again":
+            let names: [String]
+            if let group = Self.sahHelpGroups().first(where: { $0.0 == u.target }) { names = group.1 } else { names = [u.target] }
+            let tools = Tools.all.filter { names.contains($0.name) }
+            guard !tools.isEmpty else { return nil }
+            for t in tools { settings.levels[t.name] = .off }
+            return "\(u.target) is off again."
+        case "turn_run_on":
+            guard let number = Int(u.target), let a = timetable(number) else { return nil }
+            Router.timetable?.turn(a, on: false)
+            return "\(a.name) is off again."
+        default: return nil
         }
     }
 

@@ -19,6 +19,8 @@ nonisolated struct Step: Codable, Identifiable, Equatable {
     var settings: Bool?
     /// The calendar events this call added, so they can be taken back from its receipt. Empty once they were.
     var events: [String]?
+    /// How to take back an `app_change`, encoded as `SelfHelpUndo`. Nil when it cannot be undone or was taken back.
+    var undo: String?
 }
 
 /// What a tool can reach. A temporary chat gives no memory.
@@ -64,7 +66,9 @@ struct ToolContext {
     /// Reads one part of the app, puts its state card in the chat and returns the report.
     var appStatus: @MainActor (String) async -> String = { _ in "error: app status is not available here." }
     /// Runs one app_change after its gate.
-    var appChange: @MainActor (Arguments, JSON) async -> String = { _, _ in "error: app change is not available here." }
+    var appChange: @MainActor (Arguments, JSON) async -> SelfHelpResult = { _, _ in SelfHelpResult(text: "error: app change is not available here.") }
+    /// Carries the undo code of an `app_change` back to its step.
+    var setUndo: @MainActor (String?) -> Void = { _ in }
     /// Whether the chosen search service bills each search.
     var billedSearch = false
     /// The newest user message, for the model choice rule of app_change.
@@ -235,7 +239,11 @@ enum Tools {
         Tool(name: ReadOut.name, label: "Read out a page or file", icon: "speaker.wave.2", description: ReadOut.description, usual: .auto,
              parameters: [("source", ReadOut.source, true)], ask: { "Read out \($0.text("source"))" }) { a, c in try await c.audio(.read(a.text("source"))) },
         Tool(name: SelfHelp.statusName, label: "App status", icon: "stethoscope", description: SelfHelp.statusDescription, usual: .auto, levels: [.auto, .off], parameters: [], ask: { _ in "" }, schema: SelfHelp.statusSchema) { a, c in await c.appStatus(a.text("part")) },
-        Tool(name: SelfHelp.changeName, label: "App change", icon: "wrench.and.screwdriver", description: SelfHelp.changeDescription, usual: .ask, parameters: [], ask: { SelfHelp.actionLine($0) }, schema: SelfHelp.changeSchema) { a, c in await c.appChange(a, a.json) },
+        Tool(name: SelfHelp.changeName, label: "App change", icon: "wrench.and.screwdriver", description: SelfHelp.changeDescription, usual: .ask, parameters: [], ask: { SelfHelp.actionLine($0) }, schema: SelfHelp.changeSchema) { a, c in
+            let r = await c.appChange(a, a.json)
+            c.setUndo(r.undo)
+            return r.text
+        },
     ]
     private static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
     static func named(_ name: String) -> Tool? { byName[name] ?? MemTools.named(name) }

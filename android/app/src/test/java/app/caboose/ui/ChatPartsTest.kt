@@ -73,6 +73,14 @@ class ChatPartsTest {
         assertFalse(saysTool("Dentist, Thursday 15:00", "Add an event"))
     }
 
+    @Test fun `an approval card never shows a raw tool identifier`() {
+        assertNull(gateToolLine("Use the built-in search instead of Kagi?", "app.change"))
+        assertNull(gateToolLine("Use the built-in search instead of Kagi?", "app_change"))
+        assertNull(gateToolLine("Something else", "unknown.tool_name"))
+        assertEquals("Start a timer", gateToolLine("Timer", "timer.set"))
+        assertNull(gateToolLine("Start a 20 minute timer", "timer.set"))
+    }
+
     @Test fun `an answer offers what Android kept from it`() {
         fun step(result: String, decision: String = "") = app.caboose.agent.ToolStep("1", "calendar.read", status = "failed", result = result, decision = decision)
         val calendar = step(app.caboose.calendar.CalendarAccess.MISSING)

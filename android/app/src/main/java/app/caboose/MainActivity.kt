@@ -47,6 +47,8 @@ import app.caboose.ui.*
 import app.caboose.agent.ResearchSeed
 import app.caboose.connections.ConnSeed
 import app.caboose.agent.SelfHelpBuild
+import app.caboose.agent.SelfHelp
+import app.caboose.agent.SelfHelpTail
 import app.caboose.surfaces.Handoff
 import app.caboose.surfaces.IconMenu
 import app.caboose.surfaces.Links
@@ -260,6 +262,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     val convId by chat.convId.collectAsStateWithLifecycle()
+                    val watchSelfHelp = { parts: List<String>? -> convId?.takeIf { it.isNotBlank() }?.let { SelfHelpTail.watch(this@MainActivity, it, parts ?: SelfHelp.PARTS) } }
                     val actions by remember { ActionsStore.flow(this@MainActivity) }.collectAsStateWithLifecycle(ActionBoard(emptyList(), 0, 0))
                     // Over the chat where there is no room beside it. What is under it is not read out.
                     val over = page?.takeIf { !DocRules.beside(win) && (route == "chat" || route == "library") }
@@ -285,13 +288,13 @@ class MainActivity : ComponentActivity() {
                         }
                     } }
                     NavHost(nav, startDestination = "chat", modifier = Modifier.weight(1f)) {
-                        composable("chat") { ThreadWithPanel(win, chat, panel, page, canAsk, onModels = { goSettings("Models") }) { ChatScreen(chat, app, onSkills = { nav.navigate("skills") }, onSettings = { goSettings("") }, onModels = { goSettings("Models") }, onConnections = goConnections, onPage = { nav.navigate("server/$it") { launchSingleTop = true } }, onTalk = talk, onLibrary = if (win.nav != NavKind.Bar) null else ({ goDest(Dest.Library) }), actions = actions, onYourTurn = { goDest(Dest.Timetable) }, onSelfHelp = openSelfHelp) } }
+                        composable("chat") { ThreadWithPanel(win, chat, panel, page, canAsk, onModels = { watchSelfHelp(listOf("models")); goSettings("Models") }) { ChatScreen(chat, app, onSkills = { watchSelfHelp(listOf("tools")); nav.navigate("skills") }, onSettings = { watchSelfHelp(null); goSettings("") }, onModels = { watchSelfHelp(listOf("models")); goSettings("Models") }, onConnections = { t -> watchSelfHelp(when { t == "search" -> listOf("search"); t == "mem" -> listOf("memory"); t.startsWith("mail") -> listOf("mail"); else -> SelfHelp.PARTS }); goConnections(t) }, onPage = { id -> watchSelfHelp(listOf("server")); nav.navigate("server/$id") { launchSingleTop = true } }, onTalk = talk, onLibrary = if (win.nav != NavKind.Bar) null else ({ goDest(Dest.Library) }), actions = actions, onYourTurn = { watchSelfHelp(listOf("runs")); goDest(Dest.Timetable) }, onSelfHelp = { screen -> watchSelfHelp(SelfHelpTail.partsForScreen(screen)); openSelfHelp(screen) }) } }
                         composable("library", deepLinks = listOf(navDeepLink { uriPattern = "app://library" })) {
                             // Split: the list picks a chat and the thread shows beside it, so opening needs no navigation.
                             val shown = remember { mutableStateOf<LibraryOpen?>(null) }; val image = shown.value
                             var full by rememberSaveable { mutableStateOf(false) }
                             ListDetail(win, win.split, "Library", if (image == null) "Thread" else "File", detail = {
-                                image?.let { o -> LibraryPane(o.entry, o.act, onFull = { full = true }, onClose = o.close) } ?: ChatScreen(chat, app, onSkills = { nav.navigate("skills") }, onSettings = { goSettings("") }, onModels = { goSettings("Models") }, onConnections = goConnections, onPage = { nav.navigate("server/$it") { launchSingleTop = true } }, gear = false, onTalk = talk, onLibrary = null, actions = actions, onYourTurn = { goDest(Dest.Timetable) }, onSelfHelp = openSelfHelp)
+                                image?.let { o -> LibraryPane(o.entry, o.act, onFull = { full = true }, onClose = o.close) } ?: ChatScreen(chat, app, onSkills = { watchSelfHelp(listOf("tools")); nav.navigate("skills") }, onSettings = { watchSelfHelp(null); goSettings("") }, onModels = { watchSelfHelp(listOf("models")); goSettings("Models") }, onConnections = { t -> watchSelfHelp(when { t == "search" -> listOf("search"); t == "mem" -> listOf("memory"); t.startsWith("mail") -> listOf("mail"); else -> SelfHelp.PARTS }); goConnections(t) }, onPage = { id -> watchSelfHelp(listOf("server")); nav.navigate("server/$id") { launchSingleTop = true } }, gear = false, onTalk = talk, onLibrary = null, actions = actions, onYourTurn = { watchSelfHelp(listOf("runs")); goDest(Dest.Timetable) }, onSelfHelp = { screen -> watchSelfHelp(SelfHelpTail.partsForScreen(screen)); openSelfHelp(screen) })
                             }) {
                                 LibraryScreen(chat, history = !sidebar, beside = shown.takeIf { win.split },
                                     onDocument = { d -> chat.open(d.chat); chat.papers.open(d.chat, d.id) },

@@ -7,6 +7,7 @@ import app.caboose.data.Conversation
 import app.caboose.data.Message
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
+import app.caboose.data.SavedSteps
 import app.caboose.ui.ChatVm
 import app.caboose.ui.GateReq
 import app.caboose.ui.LiveTurn
@@ -19,21 +20,22 @@ object SelfHelpBuild {
     private const val FAULT = "seed-selfhelp-fault"
     private const val WELL = "seed-selfhelp-well"
     private const val CHANGE = "seed-selfhelp-change"
+    private const val UNDO = "seed-selfhelp-undo"
 
     fun read(ctx: Context, intent: Intent, chat: ChatVm) {
         val mode = intent.getStringExtra("seed_selfhelp")?.trim()?.lowercase() ?: return
-        if (mode !in setOf("fault", "well", "change")) return
+        if (mode !in setOf("fault", "well", "change", "undo")) return
         val theme = intent.getStringExtra("selfhelp_theme")?.trim()?.lowercase()
         var seeded = ""
         runBlocking(Dispatchers.IO) {
             val prefs = Prefs.get(ctx)
             prefs.update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, "", "Roundhouse", key = "k")), onboarded = true, theme = theme ?: it.theme) }
             val dao = AppDb.get(ctx).dao()
-            listOf(FAULT, WELL, CHANGE).forEach { id -> dao.deleteMessages(id); dao.deleteConversation(id) }
+            listOf(FAULT, WELL, CHANGE, UNDO).forEach { id -> dao.deleteMessages(id); dao.deleteConversation(id) }
             val now = System.currentTimeMillis()
-            val id = when (mode) { "fault" -> FAULT; "well" -> WELL; else -> CHANGE }
+            val id = when (mode) { "fault" -> FAULT; "well" -> WELL; "change" -> CHANGE; else -> UNDO }
             seeded = id
-            val title = when (mode) { "fault" -> "Web search"; "well" -> "Web search"; else -> "Use built-in search" }
+            val title = when (mode) { "fault", "well" -> "Web search"; else -> "Use built-in search" }
             dao.upsert(Conversation(id, title, now - 60_000L, now))
             when (mode) {
                 "fault" -> {
@@ -46,7 +48,12 @@ object SelfHelpBuild {
                     dao.insert(Message(conversationId = id, role = "assistant", content = "Kagi answers your web searches. The last search answered at 09:40.", createdAt = now - 40_000L))
                     dao.insert(Message(conversationId = id, role = "system", content = SelfHelp.encodeState(wellState()), createdAt = now - 30_000L, kind = SelfHelp.KIND))
                 }
-                else -> dao.insert(Message(conversationId = id, role = "user", content = "Yes, switch it back for now", createdAt = now - 50_000L))
+                "change" -> dao.insert(Message(conversationId = id, role = "user", content = "Yes, switch it back for now", createdAt = now - 50_000L))
+                else -> {
+                    dao.insert(Message(conversationId = id, role = "user", content = "Yes, switch it back for now", createdAt = now - 50_000L))
+                    val step = ToolStep(id = "seed-change-done", name = "app.change", args = "{\"action\":\"use_builtin_search\"}", status = "done", result = "Built-in search in use. Kagi and its key stay saved.", decision = "once", risk = "local", ms = 120, undo = SelfHelp.encodeUndo(SelfHelpUndo("use_builtin_search", old = "kagi")))
+                    dao.insert(Message(conversationId = id, role = "assistant", content = "The built-in search answers now.", createdAt = now - 40_000L, toolJson = SavedSteps.encode(listOf(step))))
+                }
             }
         }
         chat.open(seeded)

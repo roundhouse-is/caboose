@@ -224,7 +224,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         // The request's front half: system, replayed history, newest message with its tail. Rebuilt only after a compaction.
         suspend fun base(): List<JsonElement> = front(photos).request(lastUser) {
             val hint = if (skillRepo == null) "" else SkillText.hintLine(SkillText.hint(skillRepo.pool(), userTexts.lastOrNull().orEmpty(), skillSes.loaded.keys, skillBudget))
-            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, hint) + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + found.tail + wordsMore()).also(log::tail)
+            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, hint) + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + SelfHelpTail.consume(ctx, conversationId) + found.tail + wordsMore()).also(log::tail)
         }
         val msgs = base().toMutableList()
         var baseSize = msgs.size
@@ -324,8 +324,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     step = step.copy(status = "running", decision = decision); steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
                     result = try {
                         if (download) { steps[steps.lastIndex] = step.copy(result = PyOffer.NOTE); emit(AgentEvent.Steps(steps.toList())); Builtins.python(ctx).install() }
-                        val r = Research.waits(steps, def.name) ?: def.run(args, registry.env(if (elsewhere) usual.chatModel else useModel, { change -> steps[steps.lastIndex] = change(steps.last()); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing), carries = kit.names, call = step.id, voice = action == Action.Live, userText = userTexts.lastOrNull().orEmpty()) { emit(it) })
-                        step = steps.last().copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, WebText.plain(r)).take(400), keep = StepText.mail(def.label, WebText.plain(KeepRules.result(def.name, r))).take(400))
+                        val env = registry.env(if (elsewhere) usual.chatModel else useModel, { change -> steps[steps.lastIndex] = change(steps.last()); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing), carries = kit.names, call = step.id, voice = action == Action.Live, userText = userTexts.lastOrNull().orEmpty()) { emit(it) }
+                        val r = Research.waits(steps, def.name) ?: def.run(args, env)
+                        step = steps.last().copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, WebText.plain(r)).take(400), keep = StepText.mail(def.label, WebText.plain(KeepRules.result(def.name, r))).take(400), undo = env.undo)
                         if (def.name == "memory_save") emit(AgentEvent.Remembered(args["text"]?.jsonPrimitive?.contentOrNull.orEmpty()))
                         r
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e
@@ -614,8 +615,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         val t0 = System.currentTimeMillis()
         return try {
             if (download) Builtins.python(ctx).install()
-            val r = def.run(args, registry.env(chat = chat, tools = all, voice = voice) { emit(it) })
-            step.copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, r).take(400), keep = StepText.mail(def.label, KeepRules.result(def.name, r)).take(400), decision = decision, ms = System.currentTimeMillis() - t0) to r
+            val env = registry.env(chat = chat, tools = all, voice = voice) { emit(it) }
+            val r = def.run(args, env)
+            step.copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, r).take(400), keep = StepText.mail(def.label, KeepRules.result(def.name, r)).take(400), decision = decision, ms = System.currentTimeMillis() - t0, undo = env.undo) to r
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: Exception) { no(step.copy(status = "failed", result = e.told("It did not work."), decision = decision)) }
     }

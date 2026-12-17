@@ -92,13 +92,50 @@ nonisolated struct ForbiddenCase: Codable, Sendable {
     }
 }
 
+nonisolated struct SelfHelpUndo: Codable, Equatable, Sendable {
+    var action: String, target: String, old: String
+    init(action: String, target: String = "", old: String = "") { self.action = action; self.target = target; self.old = old }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        action = try c.decode(String.self, forKey: .action)
+        target = try c.decodeIfPresent(String.self, forKey: .target) ?? ""
+        old = try c.decodeIfPresent(String.self, forKey: .old) ?? ""
+    }
+}
+
+nonisolated struct UndoCase: Codable, Sendable {
+    var name: String, action: String, result: String, canUndo: Bool, receipt: String
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name); action = try c.decode(String.self, forKey: .action)
+        result = try c.decode(String.self, forKey: .result); canUndo = try c.decode(Bool.self, forKey: .canUndo)
+        receipt = try c.decode(String.self, forKey: .receipt)
+    }
+}
+
+nonisolated struct TailCase: Codable, Sendable {
+    var name: String, before: String, after: String, line: String?
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name); before = try c.decode(String.self, forKey: .before)
+        after = try c.decode(String.self, forKey: .after); line = try c.decodeIfPresent(String.self, forKey: .line)
+    }
+}
+
 nonisolated struct SelfHelpVectors: Codable, Sendable {
-    var cases: [SelfHelpCase], forbidden: [ForbiddenCase]
+    var cases: [SelfHelpCase], forbidden: [ForbiddenCase], undo: [UndoCase], tail: [TailCase]
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         cases = try c.decodeIfPresent([SelfHelpCase].self, forKey: .cases) ?? []
         forbidden = try c.decodeIfPresent([ForbiddenCase].self, forKey: .forbidden) ?? []
+        undo = try c.decodeIfPresent([UndoCase].self, forKey: .undo) ?? []
+        tail = try c.decodeIfPresent([TailCase].self, forKey: .tail) ?? []
     }
+}
+
+nonisolated struct SelfHelpResult: Sendable {
+    var text: String, undo: String?
+    init(text: String, undo: String? = nil) { self.text = text; self.undo = undo }
 }
 
 nonisolated enum SelfHelp {
@@ -151,6 +188,63 @@ nonisolated enum SelfHelp {
     static func encodeState(_ s: SelfHelpState) -> String { String(decoding: (try? JSONEncoder().encode(s)) ?? Data(), as: UTF8.self) }
     static func readState(_ raw: String) -> SelfHelpState? { raw.data(using: .utf8).flatMap { try? JSONDecoder().decode(SelfHelpState.self, from: $0) } }
     static func readCard(_ raw: String) -> SelfHelpCard? { raw.data(using: .utf8).flatMap { try? JSONDecoder().decode(SelfHelpCard.self, from: $0) } }
+    static func encodeUndo(_ u: SelfHelpUndo) -> String { String(decoding: (try? JSONEncoder().encode(u)) ?? Data(), as: UTF8.self) }
+    static func readUndo(_ raw: String) -> SelfHelpUndo? { raw.isEmpty ? nil : raw.data(using: .utf8).flatMap { try? JSONDecoder().decode(SelfHelpUndo.self, from: $0) } }
+
+    static func parts(forScreen screen: String) -> [String] {
+        if screen.hasPrefix("server:") { return ["server"] }
+        if screen == "models" { return ["models"] }
+        if screen == "search" { return ["search"] }
+        if screen.hasPrefix("services") { return ["services"] }
+        if screen.hasPrefix("mail:") { return ["mail"] }
+        if screen == "memory" { return ["memory"] }
+        if screen.hasPrefix("run:") || screen == "timetable" { return ["runs"] }
+        if screen == "phone" { return ["phone"] }
+        if screen == "tools" { return ["tools"] }
+        return Self.parts
+    }
+
+    static func receipt(_ result: String) -> String {
+        let t = result.trimmingCharacters(in: .whitespacesAndNewlines).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        if t.isEmpty { return "Setting changed." }
+        return t.last.map { ".!?".contains($0) } == true ? t : t + "."
+    }
+
+    static func canUndo(_ action: String, _ result: String) -> Bool {
+        if result.hasPrefix("Error:") || result.hasPrefix("Still not working") { return false }
+        switch action {
+        case "use_builtin_search": return result != "The built-in search was already in use."
+        case "set_model", "switch_service", "switch_mail", "allow_again": return true
+        case "turn_run_on": return result != "It is already on."
+        default: return false
+        }
+    }
+
+    static func changeSummary(_ part: String, _ s: SelfHelpState) -> String {
+        func clean(_ t: String) -> String { t.trimmingCharacters(in: .whitespacesAndNewlines).split(whereSeparator: \.isWhitespace).joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: ".")) }
+        switch part {
+        case "search":
+            let how = s.tone == "green" && s.why.hasPrefix("Last search") ? "it answers" : s.tone == "green" ? "it is ready" : s.status.lowercased()
+            return "web search is \(clean(s.subject)), \(how)"
+        case "server": return "the server is \(clean(s.subject)), " + (s.tone == "green" ? "it answers" : s.status.lowercased())
+        case "models": return "models are \(s.status.lowercased())"
+        case "services": return s.tone == "green" ? "services are ready" : "services: \(clean(s.subject)) is \(s.status.lowercased())"
+        case "mail": return s.tone == "green" ? "mail is working" : "mail: \(clean(s.subject)) is \(s.status.lowercased())"
+        case "memory": return "memory is \(clean(s.subject))"
+        case "runs": return "runs: \(clean(s.subject)) is \(s.status.lowercased())"
+        case "phone": return "phone permissions are \(s.status.lowercased())"
+        case "tools": return s.tone == "green" ? "tools are ready" : "tools: \(clean(s.why))"
+        default: return "\(s.title.lowercased()) is \(s.status.lowercased())"
+        }
+    }
+
+    static func changedTail(before: [String: SelfHelpState], after: [String: SelfHelpState]) -> String? {
+        let known = parts.filter { before[$0] != nil && after[$0] != nil && lines(before[$0]!) != lines(after[$0]!) }
+        let others = Set(before.keys).union(after.keys).subtracting(parts).sorted()
+        let changed = known + others
+        let words = changed.compactMap { p in after[p].map { changeSummary(p, $0) } }
+        return words.isEmpty ? nil : "Changed in Settings since your last answer: \(words.joined(separator: "; "))."
+    }
 
     struct Gate: Equatable, Sendable { var refused: String?, asks = false, evenInAuto = false }
 

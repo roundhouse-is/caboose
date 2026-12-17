@@ -182,7 +182,7 @@ fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             val head = (picked?.summary ?: g.summary).substringBefore('\n')
             Text(head, style = T.bold, color = C.text)
-            if (g.step.name != CalendarAdd.LABEL && !saysTool(head, ToolNames.plain(g.step.name))) Text(ToolNames.plain(g.step.name), style = T.small, color = C.text2)
+            if (g.step.name != CalendarAdd.LABEL) gateToolLine(head, g.step.name)?.let { Text(it, style = T.small, color = C.text2) }
             if (g.step.name == CalendarAdd.LABEL) EventLines(g.summary, g.picks)
             else g.summary.substringAfter('\n', "").lines().filter { it.isNotBlank() }.forEach { Text(it, style = T.small, color = C.text, modifier = Modifier.padding(top = 4.dp)) }
         }
@@ -192,9 +192,10 @@ fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -
 
 /** What a decided gate leaves behind: one line, green when it ran, grey when skipped. */
 @Composable
-fun Receipt(step: ToolStep, onAskAgain: (() -> Unit)? = null) {
+fun Receipt(step: ToolStep, onAskAgain: (() -> Unit)? = null, onUndo: (() -> Unit)? = null) {
     val skipped = step.decision == "skipped" || step.status == "denied"
-    val failed = step.status == "failed"
+    val change = step.name in setOf("app.change", "app_change", "App change")
+    val failed = step.status == "failed" || change && step.result.startsWith("Still not working")
     val edge = when { skipped -> C.edge; failed -> C.accent; else -> C.green }
     Row(Modifier.fillMaxWidth().clip(CardShape).border(2.dp, edge, CardShape).background(if (skipped || failed) Color.Transparent else C.greenBg).padding(horizontal = 14.dp, vertical = 4.dp)
         .semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -202,8 +203,15 @@ fun Receipt(step: ToolStep, onAskAgain: (() -> Unit)? = null) {
         if (skipped) {
             Text("Skipped.", style = T.body, color = C.text, modifier = Modifier.weight(1f))
             if (onAskAgain != null) TextAction("Ask again", onClick = onAskAgain)
-        } else if (failed) Text("${ToolNames.plain(step.name)}: failed. ${step.result}".take(120), style = T.body, color = C.text, modifier = Modifier.padding(vertical = 8.dp))
-        else Text(receiptText(step.name, step.decision, step.result), style = T.body, color = C.text, modifier = Modifier.padding(vertical = 8.dp))
+        } else {
+            val words = when {
+                change -> app.caboose.agent.SelfHelp.receipt(step.result)
+                failed -> "${ToolNames.plain(step.name)}: failed. ${step.result}".take(120)
+                else -> receiptText(step.name, step.decision, step.result)
+            }
+            Text(words, style = T.body, color = C.text, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+            if (onUndo != null) TextAction("Undo", C.accentText, "Undo, take back this change", onUndo)
+        }
     }
 }
 
@@ -349,7 +357,7 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
                     val added = AnswerTag.added(m.mediaPath)
                     if (added != null) AnotherAnswer(added, AnswerTag.server(m.mediaPath)?.let(onServer).orEmpty(), first)
                     StepsView(steps)
-                    steps.filter { it.decision.isNotBlank() }.forEach { st -> Receipt(st, if (st.decision == "skipped" && st.status == "denied" && KeepRules.whole(st)) ({ vm.askAgain(m, st) }) else null) }
+                    steps.filter { it.decision.isNotBlank() }.forEach { st -> Receipt(st, if (st.decision == "skipped" && st.status == "denied" && KeepRules.whole(st)) ({ vm.askAgain(m, st) }) else null, if (st.undo.isNotBlank()) ({ vm.undoChange(m, st) }) else null) }
                     if (skills) SkillChat(steps, onSkills)
                     if (m.content.isNotBlank()) AnswerText(m.content, vm::sharing, vm::askAbout)
                     PageButtons(steps, m.content)
@@ -879,7 +887,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                             AnswerMark()
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 StepsView(lt.steps, startOpen = true, live = true)
-                                lt.steps.filter { it.decision.isNotBlank() && it.status != "running" && it.status != "waiting" }.forEach { Receipt(it) }
+                                lt.steps.filter { it.decision.isNotBlank() && it.status != "running" && it.status != "waiting" }.forEach { step -> Receipt(step, onUndo = if (step.undo.isNotBlank()) ({ vm.undoChange(null, step) }) else null) }
                                 remember(lt.text) { CardText.soFar(lt.text) }.let { if (it.isNotBlank()) Markdown(it) }
                                 PageButtons(lt.steps, lt.text)
                                 lt.docs.forEach { d -> DocumentCard(d.name, DocWords.line(d), busy = d.busy) { vm.papers.open(d) } }

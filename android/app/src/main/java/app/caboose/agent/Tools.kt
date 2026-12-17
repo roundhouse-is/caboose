@@ -33,6 +33,8 @@ data class ToolStep(
     @kotlinx.serialization.Transient val keep: String? = null,
     /** The parts of a job that runs side by side, see [Delegate]. */
     val parts: List<Part> = emptyList(),
+    /** How to take back an `app_change`, encoded as [SelfHelpUndo]. Empty when it cannot be undone. */
+    val undo: String = "",
 )
 
 /** [model] is the chat's model; [step] changes the running tool step. */
@@ -62,6 +64,8 @@ class ToolEnv(
     /** The newest user message, so that a model may be picked only when the person named it. */
     val userText: String = "",
 ) {
+    /** Set by an `app_change` that can be undone, for the step that it became. */
+    var undo: String = ""
     /** Puts one short line on the running step. */
     val progress: suspend (String) -> Unit = { line -> step { it.copy(result = line) } }
     /** The same for a part of a job, which is shown less of a result and asks nobody anything. */

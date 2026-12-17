@@ -368,7 +368,8 @@ object SelfHelpApp {
         if (action in SelfHelp.FORBIDDEN) return "Error: " + SelfHelp.refusal(action)
         if (action !in SelfHelp.FIX_ACTIONS) return "Error: There is no such fix: ${action.take(40)}."
         val book = SelfHelpFaults.of(ctx)
-        suspend fun done(part: String, receipt: String): String {
+        suspend fun done(part: String, receipt: String, undo: SelfHelpUndo? = null): String {
+            if (undo != null) env.undo = SelfHelp.encodeUndo(undo)
             SelfHelpApp.card(ctx, part)?.let { env.show(AgentEvent.SelfHelp(it)) }
             return receipt
         }
@@ -377,7 +378,8 @@ object SelfHelpApp {
                 val was = s.searchKind
                 Prefs.get(ctx).update { it.copy(searchBy = "") }
                 SearchHub.reset()
-                done("search", if (was == SearchKind.BuiltIn) "The built-in search was already in use." else "Built-in search in use. ${was.label} and its key stay saved.")
+                done("search", if (was == SearchKind.BuiltIn) "The built-in search was already in use." else "Built-in search in use. ${was.label} and its key stay saved.",
+                    if (was == SearchKind.BuiltIn) null else SelfHelpUndo("use_builtin_search", old = was.id))
             }
             "check_search" -> {
                 val kind = s.searchKind
@@ -436,22 +438,25 @@ object SelfHelpApp {
                 val list = Catalog.lists.value[s.of(job).id]
                 val candidates = list?.forJob(job)?.map { it.id }.orEmpty()
                 if (!SelfHelp.modelAllowed(model, candidates, env.userText)) return "Error: " + SelfHelp.refusal("use_model")
+                val old = s.pick(job).model
                 Prefs.get(ctx).update { it.choose(job, model.trim()) }
-                done("models", "${job.title} now uses ${model.trim()}.")
+                done("models", "${job.title} now uses ${model.trim()}.", SelfHelpUndo("set_model", target = job.key, old = old))
             }
             "switch_service" -> {
                 val id = target.substringBefore(':'); val on = target.substringAfter(':', "on") != "off"
                 val sv = AppDb.get(ctx).dao().serversOnce().firstOrNull { it.id.toString() == id } ?: return "Error: There is no such service."
+                val old = (if (sv.enabled) "on" else "off") + ":" + sv.permission
                 AppDb.get(ctx).dao().update(sv.copy(enabled = on, permission = if (on && sv.permission == "off") "ask" else sv.permission))
                 ToolRegistry(ctx).forget(sv.id)
-                done("services", "${sv.name} is ${if (on) "on" else "off"}.")
+                done("services", "${sv.name} is ${if (on) "on" else "off"}.", SelfHelpUndo("switch_service", target = sv.id.toString(), old = old))
             }
             "switch_mail" -> {
                 val id = target.substringBefore(':'); val on = target.substringAfter(':', "on") != "off"
                 val core = MailHub.accounts(ctx).get(id) ?: return "Error: There is no such mailbox."
+                val old = if (core.state() == MailState.Disabled) "off" else "on"
                 core.setState(if (on) MailState.Added else MailState.Disabled, System.currentTimeMillis())
                 MailHub.sync(ctx)
-                done("mail", "Mail is ${if (on) "on" else "off"}.")
+                done("mail", "Mail is ${if (on) "on" else "off"}.", SelfHelpUndo("switch_mail", target = id, old = old))
             }
             "allow_again" -> {
                 val group = toolGroups().firstOrNull { it.name == target }
@@ -459,13 +464,13 @@ object SelfHelpApp {
                 if (names.isEmpty()) return "Error: There is no such tool or group."
                 if (names.any { ToolLevels.level(s, it) != "off" }) return "Error: Only a tool that is off can be set to ask again."
                 Prefs.get(ctx).update { st -> names.fold(st) { acc, n -> ToolLevels.set(acc, n, SelfHelp.allowAgainTarget("off")!!) } }
-                done("tools", "$target asks again.")
+                done("tools", "$target asks again.", SelfHelpUndo("allow_again", target = target))
             }
             "turn_run_on" -> {
                 val dao = AppDb.get(ctx).dao(); val a = dao.automationsOnce().firstOrNull { it.id.toString() == target || it.name == target } ?: return "Error: There is no such run."
                 if (a.enabled) return "It is already on."
                 dao.update(a.copy(enabled = true)); Scheduler.schedule(ctx, a.copy(enabled = true))
-                done("runs", "${a.name} is on.")
+                done("runs", "${a.name} is on.", SelfHelpUndo("turn_run_on", target = a.id.toString()))
             }
             "run_now" -> {
                 val dao = AppDb.get(ctx).dao(); val a = dao.automationsOnce().firstOrNull { it.id.toString() == target || it.name == target } ?: return "Error: There is no such run."
@@ -478,5 +483,53 @@ object SelfHelpApp {
             }
             else -> "Error: That fix is not allowed."
         }
+    }
+    // ---- undo ----
+
+    /** Takes back one app_change. Returns what changed back in a sentence, or null when it can no longer be done. */
+    suspend fun undo(ctx: Context, u: SelfHelpUndo): String? {
+        return try {
+        when (u.action) {
+            "use_builtin_search" -> {
+                Prefs.get(ctx).update { it.copy(searchBy = u.old) }
+                SearchHub.reset()
+                "${SearchKind.of(u.old).label} is in use again."
+            }
+            "set_model" -> {
+                val job = ModelJob.of(u.target) ?: return null
+                Prefs.get(ctx).update { it.choose(job, u.old, it.pick(job).server) }
+                "${job.title} uses ${u.old.ifBlank { "its usual model" }} again."
+            }
+            "switch_service" -> {
+                val sv = AppDb.get(ctx).dao().serversOnce().firstOrNull { it.id.toString() == u.target } ?: return null
+                val parts = u.old.split(':')
+                val on = parts.getOrNull(0) == "on"; val perm = parts.getOrNull(1) ?: sv.permission
+                AppDb.get(ctx).dao().update(sv.copy(enabled = on, permission = perm))
+                ToolRegistry(ctx).forget(sv.id)
+                "${sv.name} is back ${if (on) "on" else "off"}."
+            }
+            "switch_mail" -> {
+                val core = MailHub.accounts(ctx).get(u.target) ?: return null
+                val on = u.old == "on"
+                core.setState(if (on) MailState.Added else MailState.Disabled, System.currentTimeMillis())
+                MailHub.sync(ctx)
+                "Mail is back ${if (on) "on" else "off"}."
+            }
+            "allow_again" -> {
+                val group = toolGroups().firstOrNull { it.name == u.target }
+                val names = if (group != null) group.tools.filter { n -> Builtins.all.any { it.name == n } } else listOf(u.target).filter { n -> Builtins.all.any { it.name == n } }
+                if (names.isEmpty()) return null
+                Prefs.get(ctx).update { st -> names.fold(st) { acc, n -> ToolLevels.set(acc, n, "off") } }
+                "${u.target} is off again."
+            }
+            "turn_run_on" -> {
+                val dao = AppDb.get(ctx).dao(); val a = dao.automationsOnce().firstOrNull { it.id.toString() == u.target || it.name == u.target } ?: return null
+                val off = a.copy(enabled = false); dao.update(off); Scheduler.schedule(ctx, off)
+                "${a.name} is off again."
+            }
+            else -> null
+        }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (e: Exception) { null }
     }
 }

@@ -461,6 +461,21 @@
       }
     }
   ],
+  "undo": [
+    {"name": "built_in_search", "action": "use_builtin_search", "result": "Built-in search in use. Kagi and its key stay saved.", "canUndo": true, "receipt": "Built-in search in use. Kagi and its key stay saved."},
+    {"name": "built_in_already", "action": "use_builtin_search", "result": "The built-in search was already in use.", "canUndo": false, "receipt": "The built-in search was already in use."},
+    {"name": "check_search_failed", "action": "check_search", "result": "Still not working: Kagi said: it did not answer in time.", "canUndo": false, "receipt": "Still not working: Kagi said: it did not answer in time."},
+    {"name": "check_server", "action": "check_server", "result": "Checked Home server: connected, 12 models.", "canUndo": false, "receipt": "Checked Home server: connected, 12 models."},
+    {"name": "run_now", "action": "run_now", "result": "Started Morning mail now.", "canUndo": false, "receipt": "Started Morning mail now."},
+    {"name": "switch_service", "action": "switch_service", "result": "Readwise is off.", "canUndo": true, "receipt": "Readwise is off."},
+    {"name": "run_on", "action": "turn_run_on", "result": "Morning mail is on.", "canUndo": true, "receipt": "Morning mail is on."},
+    {"name": "already_on", "action": "turn_run_on", "result": "It is already on.", "canUndo": false, "receipt": "It is already on."}
+  ],
+  "tail": [
+    {"name": "search_setup_to_working", "before": "search_setup", "after": "search_all_well", "line": "Changed in Settings since your last answer: web search is Kagi, it answers."},
+    {"name": "search_no_change", "before": "search_all_well", "after": "search_all_well", "line": null},
+    {"name": "search_working_to_fault", "before": "search_all_well", "after": "search_fault_with_fix", "line": "Changed in Settings since your last answer: web search is Kagi, not working."}
+  ],
   "forbidden": [
     {"action": "set_key", "target": "kagi", "value": "sk-123"},
     {"action": "paste_key", "target": "server", "value": "rh_123"},

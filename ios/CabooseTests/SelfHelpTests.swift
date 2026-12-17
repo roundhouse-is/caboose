@@ -97,6 +97,27 @@ struct SelfHelpTests {
         }
     }
 
+    @Test func undoReceiptsMatchTheSharedCases() throws {
+        let v = try loadVectors()
+        #expect(!v.undo.isEmpty)
+        for u in v.undo {
+            #expect(SelfHelp.canUndo(u.action, u.result) == u.canUndo, "\(u.name) canUndo")
+            #expect(SelfHelp.receipt(u.result) == u.receipt, "\(u.name) receipt")
+        }
+        let round = SelfHelp.readUndo(SelfHelp.encodeUndo(SelfHelpUndo(action: "use_builtin_search", old: "kagi")))
+        #expect(round == SelfHelpUndo(action: "use_builtin_search", old: "kagi"))
+    }
+
+    @Test func tailLineMatchesTheSharedCases() throws {
+        let v = try loadVectors()
+        #expect(!v.tail.isEmpty)
+        let byName = Dictionary(uniqueKeysWithValues: v.cases.map { ($0.name, $0.state) })
+        for c in v.tail {
+            let b = try #require(byName[c.before]), a = try #require(byName[c.after])
+            #expect(SelfHelp.changedTail(before: [b.part: b], after: [a.part: a]) == c.line, "\(c.name)")
+        }
+    }
+
     @Test func reportMatchesTheScreenState() throws {
         let row = ConnRules.searchRow(kind: .kagi, hasKey: true, status: .failed)
         #expect(row.state == .notWorking)

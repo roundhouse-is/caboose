@@ -32,7 +32,7 @@ struct ChatScreen: View {
         Group { if chat.empty { start } else { thread } }
             .grounded()
             .safeAreaInset(edge: .top, spacing: 0) { notices }
-            .safeAreaInset(edge: .bottom, spacing: 0) { Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty ? nil : { follow(); withAnimation { toEnd() } }, onConnections: { settingsFocus = .connections; settings = true }) { live = LiveModel(chat) } }
+            .safeAreaInset(edge: .bottom, spacing: 0) { Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty ? nil : { follow(); withAnimation { toEnd() } }, onConnections: { chat.watchSettings(); settingsFocus = .connections; settings = true }) { live = LiveModel(chat) } }
             .navigationBarTitleDisplayMode(.inline).navigationTitle(chat.title)
             .toolbar {
                 ToolbarItem(placement: .principal) { Text(chat.empty ? "" : chat.title).voice(.smallStrong).lineLimit(1).accessibilityAddTraits(.isHeader).accessibilityHidden(chat.empty) }
@@ -56,6 +56,8 @@ struct ChatScreen: View {
             }
             .onAppear(perform: begin)
             .onDisappear { aloud.stop() }
+            .onChange(of: settings) { if settings { chat.watchSettings() } }
+            .onChange(of: choosing) { if choosing { chat.watchSettings(["models"]) } }
             .onChange(of: chat.busy) { if chat.busy { aloud.stop() } }
             // One thing plays at a time.
             .onChange(of: app.audio.player.playing) { if app.audio.player.playing { aloud.stop() } }
@@ -171,7 +173,7 @@ struct ChatScreen: View {
                 let board = router.actionsBoard()
                 if !typing, !chat.temporary, board.count > 0 {
                     Button {
-                        router.path = [.timetable]
+                        chat.watchSettings(["runs"]); router.path = [.timetable]
                     } label: {
                         HStack(spacing: 8) {
                             Lamp(color: board.overdueCount > 0 ? Ink.red : Ink.amber)
@@ -269,7 +271,7 @@ struct ChatScreen: View {
         VStack(alignment: .leading, spacing: 8) {
             if let by = chat.asking, chat.entries.last?.another != by || chat.entries.last?.place != chat.askingAt?.id { AnotherAnswer(model: chat.who(by, chat.askingAt)) }
             if !(chat.looked + chat.steps).isEmpty { TrackView(steps: chat.looked + chat.steps, live: true) }
-            ForEach(chat.steps.filter { $0.receipted && $0.state != .running && $0.state != .waiting }) { ReceiptView(step: $0) }
+            ForEach(chat.steps.filter { $0.receipted && $0.state != .running && $0.state != .waiting }) { s in ReceiptView(step: s, change: { await chat.takeBackChange($0) }) }
             if !chat.streaming.isEmpty { MarkdownView(text: chat.streaming) }
             ForEach(chat.cards, id: \.self) { CardView(kept: $0) }
             ForEach(chat.papers, id: \.key) { d in DocumentCard(name: d.name, line: d.line, busy: d.busy) { chat.reading = .init(doc: d.doc, key: d.key) } }

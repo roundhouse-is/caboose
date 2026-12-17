@@ -134,6 +134,29 @@ import SwiftData
         try? store.context.save()
         return true
     }
+
+    /// Takes back an `app_change` from its receipt and makes the next turn read what became of it.
+    func takeBackChange(_ s: Step, _ e: Entry? = nil) async -> Bool {
+        guard let code = s.undo, let u = SelfHelp.readUndo(code), let said = app.selfHelpUndo(u) else { return false }
+        func ended(_ list: [Step]) -> [Step] {
+            list.map { var n = $0; if n.id == s.id { n.undo = nil; n.result = said }; return n }
+        }
+        if let e {
+            e.steps = ended(e.steps)
+            for x in entries { if let was = x.kept, let now = was.answering(s.id, "The user undid this change. \(said)") { x.kept = now } }
+            try? store.context.save()
+        } else {
+            steps = ended(steps)
+        }
+        return true
+    }
+
+    /// Keeps the state of the parts now, before a screen opened from this chat changes them.
+    func watchSettings(_ parts: [String]? = nil) {
+        guard !temporary else { return }
+        SelfHelpTailStore.shared.watch(id.uuidString, parts ?? SelfHelp.parts, app: app)
+    }
+
     func attach(pages: Int, _ photo: @escaping (Int) -> UIImage) { hint = nil; files.add(pages: pages, sees: app.caps.vision, taken: chat?.files.map(\.name) ?? [], photo) }
     func ask(about words: String) {
         part = Quote.clip(words)
@@ -480,8 +503,9 @@ import SwiftData
                 let places = places(asked, budget, reads: reads && !app.plain(model, on: on))
                 let (folders, named) = await folderTail(question, model: model, on: on, tool: has(MailTools.folder), before: live.filter { $0.role == .user && $0 != asked }.map(\.tail)) { self.waitsFor = $0 }
                 slips += named
+                let changed = await SelfHelpTailStore.shared.take(self.id.uuidString, app: app)
                 try Task.checkCancellation()
-                asked?.tail = places + tail + (skill?.hint(question) ?? "") + written + folders + (searches ? Prompt.searchHint : "") + more
+                asked?.tail = places + tail + (skill?.hint(question) ?? "") + written + folders + (searches ? Prompt.searchHint : "") + more + changed
             }
             // Of one moment, because a summary can be written while the answer comes.
             var turns = another == nil ? live.compactMap(\.turn) : self.turns(to: at, budget), system = sent
@@ -513,7 +537,7 @@ import SwiftData
                         },
                         appChange: { [app] a, _ in
                             let r = await app.selfHelpChange(a, a.json, personText: question)
-                            if !r.hasPrefix("Error:") && !r.hasPrefix("Still not working") {
+                            if !r.text.hasPrefix("Error:") && !r.text.hasPrefix("Still not working") {
                                 let action = a.text("action")
                                 let part: String = switch action {
                                 case "check_server": "server"
