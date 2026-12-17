@@ -1,15 +1,18 @@
 package app.caboose.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -215,14 +218,15 @@ private fun ActionItemRow(
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
+            val whenShown = ActionRules.displayWhen(row, grouped = true)
             val meta = buildAnnotatedString {
-                if (row.whenText.isNotEmpty()) {
+                if (whenShown.isNotEmpty()) {
                     withStyle(
                         SpanStyle(
                             color = if (row.overdue && !struck) C.accentText else C.text2,
                             fontWeight = if (row.overdue && !struck) FontWeight.Bold else FontWeight.Normal,
                         ),
-                    ) { append(row.whenText) }
+                    ) { append(whenShown) }
                     if (row.fromText.isNotEmpty()) append(" · ")
                 }
                 if (row.fromText.isNotEmpty()) {
@@ -280,6 +284,38 @@ private fun ActionItemRow(
             rowWords(Modifier.weight(1f))
             OutlineButton(btnLabel, spoken = "$btnLabel: ${row.title}", onClick = onPrimary)
             moreMenu()
+        }
+    }
+}
+
+@Composable
+fun YourTurnNudge(count: Int, overdue: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val line = ActionRules.widgetLine(count, overdue)
+    if (line.isEmpty()) return
+    val spoken = ActionRules.nudgeSpoken(count, overdue)
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        modifier
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .focusRing(shape)
+            .clickable(role = Role.Button, onClickLabel = "Open Your turn", onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = spoken },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(
+            Modifier
+                .padding(vertical = 4.dp)
+                .heightIn(min = 40.dp)
+                .clip(shape)
+                .background(C.surface)
+                .border(2.dp, C.edge, shape)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(Modifier.clearAndSetSemantics {}) { Lamp(if (overdue > 0) C.accent else C.amber) }
+            Text(line, style = T.small.copy(fontWeight = FontWeight.SemiBold), color = C.text)
         }
     }
 }

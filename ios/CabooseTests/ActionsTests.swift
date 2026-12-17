@@ -274,4 +274,34 @@ import UserNotifications
         #expect(gatheredLocked?.content.title == MorningNotice.lockedTitle)
         #expect(gatheredLocked?.content.body == MorningNotice.lockedBody)
     }
+
+    @Test func displayWhenDropsRepeatedDayUnderHeader() {
+        func row(_ group: ActionGroup, _ whenText: String, kind: ActionKind = .folderStep) -> ActionRow {
+            ActionRow(
+                id: "r1",
+                kind: kind,
+                group: group,
+                title: "Item",
+                whenText: whenText,
+                fromText: "Folder Test",
+                overdue: group == .overdue,
+                button: "Done",
+                menu: [],
+                input: ActionInput(id: "r1", kind: kind, title: "Item", fromKind: "Folder", fromName: "Test", at: 1)
+            )
+        }
+
+        #expect(ActionRules.displayWhen(row(.today, "Today"), grouped: true) == "")
+        #expect(ActionRules.displayWhen(row(.today, "Today 09:00"), grouped: true) == "09:00")
+        #expect(ActionRules.displayWhen(row(.tomorrow, "Tomorrow"), grouped: true) == "")
+        #expect(ActionRules.displayWhen(row(.tomorrow, "Tomorrow 14:30"), grouped: true) == "14:30")
+        #expect(ActionRules.displayWhen(row(.later, "By Tue 22 Dec"), grouped: true) == "By Tue 22 Dec")
+        #expect(ActionRules.displayWhen(row(.overdue, "Was due Tue 15 Dec"), grouped: true) == "Was due Tue 15 Dec")
+        #expect(ActionRules.displayWhen(row(.ok, "Run at 07:30", kind: .run), grouped: true) == "Run at 07:30")
+        #expect(ActionRules.displayWhen(row(.noday, "You decide", kind: .folderDecide), grouped: true) == "You decide")
+
+        #expect(ActionRules.displayWhen(row(.today, "Today"), grouped: false) == "Today")
+        #expect(ActionRules.displayWhen(row(.today, "Today 09:00"), grouped: false) == "Today 09:00")
+        #expect(ActionRules.displayWhen(row(.tomorrow, "Tomorrow"), grouped: false) == "Tomorrow")
+    }
 }

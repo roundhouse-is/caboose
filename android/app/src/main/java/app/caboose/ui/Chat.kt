@@ -12,6 +12,8 @@ import app.caboose.net.CostMeter
 import app.caboose.mem.MemHub
 import app.caboose.mem.MemSpaces
 import app.caboose.browser.BrowserCard
+import app.caboose.actions.ActionBoard
+import app.caboose.actions.ActionRules
 import app.caboose.agent.ImageChange
 import app.caboose.agent.Router
 import app.caboose.agent.ToolNames
@@ -440,7 +442,7 @@ private val suggestions = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: () -> Unit = {}, onModels: () -> Unit = onSettings, onPage: (String) -> Unit = {}, gear: Boolean = true, onTalk: (() -> Unit)? = null, onLibrary: (() -> Unit)?) {
+fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: () -> Unit = {}, onModels: () -> Unit = onSettings, onPage: (String) -> Unit = {}, gear: Boolean = true, onTalk: (() -> Unit)? = null, onLibrary: (() -> Unit)?, actions: ActionBoard = ActionBoard(emptyList(), 0, 0), onYourTurn: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val messages by vm.messages.collectAsStateWithLifecycle()
     val live by vm.live.collectAsStateWithLifecycle()
@@ -695,6 +697,17 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                 Spacer(Modifier.height(20.dp))
                 // The card reads Nowledge Mem, which a temporary chat never does.
                 if (!temporary && start == null) WorkingMemoryCard(app.prefs, s) { glance = it }
+                if (start == null && onYourTurn != null && ActionRules.showChatNudge(
+                        emptyChat = true,
+                        temporary = temporary,
+                        count = actions.count,
+                        typing = typing || WindowInsets.isImeVisible,
+                        draft = input,
+                    )
+                ) {
+                    YourTurnNudge(actions.count, actions.overdueCount, onClick = onYourTurn)
+                    Spacer(Modifier.height(12.dp))
+                }
                 val saved by remember { AppDb.get(ctx).dao().memories() }.collectAsStateWithLifecycle(emptyList())
                 val knows = s.memOn || saved.isNotEmpty()
                 if (start == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

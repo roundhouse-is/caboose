@@ -239,6 +239,32 @@ object ActionRules {
         else -> "Your turn: $count"
     }
 
+    fun displayWhen(row: ActionRow, grouped: Boolean = true): String {
+        if (!grouped) return row.whenText
+        return when (row.group) {
+            ActionGroup.TODAY -> when {
+                row.whenText == "Today" -> ""
+                row.whenText.startsWith("Today ") -> row.whenText.removePrefix("Today ")
+                else -> row.whenText
+            }
+            ActionGroup.TOMORROW -> when {
+                row.whenText == "Tomorrow" -> ""
+                row.whenText.startsWith("Tomorrow ") -> row.whenText.removePrefix("Tomorrow ")
+                else -> row.whenText
+            }
+            else -> row.whenText
+        }
+    }
+
+    fun showChatNudge(emptyChat: Boolean, temporary: Boolean, count: Int, typing: Boolean, draft: String): Boolean =
+        emptyChat && !temporary && count > 0 && !typing && draft.isEmpty()
+
+    fun nudgeSpoken(count: Int, overdue: Int): String = when {
+        count <= 0 -> ""
+        overdue > 0 -> "Your turn: $count waiting, $overdue overdue"
+        else -> "Your turn: $count waiting"
+    }
+
     fun rowSpoken(row: ActionRow): String = buildString {
         if (row.overdue) append("Overdue since ").append(row.whenText.removePrefix("Was due ")).append(". ")
         else if (row.whenText.isNotEmpty()) append(row.whenText).append(". ")

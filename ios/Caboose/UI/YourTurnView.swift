@@ -43,7 +43,7 @@ struct YourTurnSection: View {
             .listRowSeparator(.hidden)
 
             ForEach(preview) { row in
-                rowView(row)
+                rowView(row, grouped: false)
                     .plainRow()
             }
 
@@ -66,7 +66,7 @@ struct YourTurnSection: View {
                     .listRowSeparator(.hidden)
 
                 ForEach(section.rows) { row in
-                    rowView(row)
+                    rowView(row, grouped: true)
                         .plainRow()
                 }
             }
@@ -83,7 +83,7 @@ struct YourTurnSection: View {
     }
 
     @ViewBuilder
-    private func rowView(_ row: ActionRow) -> some View {
+    private func rowView(_ row: ActionRow, grouped: Bool) -> some View {
         if row.kind == .approval, case .chatGate(let gateId, _, _) = row.input.target,
            let chat = router.activeChats.first(where: { $0.approval?.id == gateId }),
            let approval = chat.approval {
@@ -106,6 +106,7 @@ struct YourTurnSection: View {
         } else {
             YourTurnRowCard(
                 row: row,
+                grouped: grouped,
                 onOpen: { open(row) },
                 onPrimary: { primary(row) },
                 onDone: { runDone(row) },
@@ -168,6 +169,7 @@ struct YourTurnSection: View {
 
 private struct YourTurnRowCard: View {
     let row: ActionRow
+    let grouped: Bool
     let onOpen: () -> Void
     let onPrimary: () -> Void
     let onDone: () -> Void
@@ -182,13 +184,14 @@ private struct YourTurnRowCard: View {
     }
 
     var body: some View {
+        let whenShown = ActionRules.displayWhen(row, grouped: grouped)
         let info = VStack(alignment: .leading, spacing: 4) {
-            if !row.whenText.isEmpty {
+            if !whenShown.isEmpty {
                 HStack(spacing: 6) {
                     if row.overdue || row.group == .ok {
                         Lamp(color: row.overdue ? Ink.red : Ink.amber)
                     }
-                    Text(row.whenText)
+                    Text(whenShown)
                         .voice(row.overdue || row.group == .today || row.group == .ok ? .smallStrong : .small, accentColor)
                         .fixedSize(horizontal: false, vertical: true)
                 }

@@ -241,6 +241,22 @@ nonisolated enum ActionRules {
         TurnBadge.line(count: count, overdue: overdue)
     }
 
+    static func displayWhen(_ row: ActionRow, grouped: Bool = true) -> String {
+        guard grouped else { return row.whenText }
+        switch row.group {
+        case .today:
+            if row.whenText == "Today" { return "" }
+            if row.whenText.hasPrefix("Today ") { return String(row.whenText.dropFirst("Today ".count)) }
+            return row.whenText
+        case .tomorrow:
+            if row.whenText == "Tomorrow" { return "" }
+            if row.whenText.hasPrefix("Tomorrow ") { return String(row.whenText.dropFirst("Tomorrow ".count)) }
+            return row.whenText
+        case .ok, .overdue, .later, .noday:
+            return row.whenText
+        }
+    }
+
     static func rowSpoken(_ row: ActionRow) -> String {
         var parts: [String] = []
         if row.overdue {

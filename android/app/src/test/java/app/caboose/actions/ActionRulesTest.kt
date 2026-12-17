@@ -117,4 +117,45 @@ class ActionRulesTest {
             assertEquals("$k menu", obj.words("menu"), ActionRules.menuFor(kind))
         }
     }
+
+    @Test fun `displayWhen drops repeated Today and Tomorrow under headers`() {
+        fun row(group: ActionGroup, whenText: String, kind: ActionKind = ActionKind.FOLDER_STEP) = ActionRow(
+            id = "r1",
+            kind = kind,
+            group = group,
+            title = "Item",
+            whenText = whenText,
+            fromText = "Folder Test",
+            overdue = group == ActionGroup.OVERDUE,
+            button = "Done",
+            menu = emptyList(),
+            input = ActionInput("r1", kind, "Item", "Folder", "Test", 1L),
+        )
+
+        assertEquals("", ActionRules.displayWhen(row(ActionGroup.TODAY, "Today"), grouped = true))
+        assertEquals("09:00", ActionRules.displayWhen(row(ActionGroup.TODAY, "Today 09:00"), grouped = true))
+        assertEquals("", ActionRules.displayWhen(row(ActionGroup.TOMORROW, "Tomorrow"), grouped = true))
+        assertEquals("14:30", ActionRules.displayWhen(row(ActionGroup.TOMORROW, "Tomorrow 14:30"), grouped = true))
+        assertEquals("By Thu 31 Dec", ActionRules.displayWhen(row(ActionGroup.LATER, "By Thu 31 Dec"), grouped = true))
+        assertEquals("Was due Tue 15 Dec", ActionRules.displayWhen(row(ActionGroup.OVERDUE, "Was due Tue 15 Dec"), grouped = true))
+        assertEquals("Run at 07:30", ActionRules.displayWhen(row(ActionGroup.OK, "Run at 07:30", ActionKind.RUN), grouped = true))
+        assertEquals("You decide", ActionRules.displayWhen(row(ActionGroup.NO_DAY, "You decide", ActionKind.FOLDER_DECIDE), grouped = true))
+
+        assertEquals("Today", ActionRules.displayWhen(row(ActionGroup.TODAY, "Today"), grouped = false))
+        assertEquals("Today 09:00", ActionRules.displayWhen(row(ActionGroup.TODAY, "Today 09:00"), grouped = false))
+        assertEquals("Tomorrow", ActionRules.displayWhen(row(ActionGroup.TOMORROW, "Tomorrow"), grouped = false))
+    }
+
+    @Test fun `chat nudge visibility and spoken label follow rules`() {
+        assertTrue(ActionRules.showChatNudge(emptyChat = true, temporary = false, count = 3, typing = false, draft = ""))
+        assertFalse(ActionRules.showChatNudge(emptyChat = true, temporary = true, count = 3, typing = false, draft = ""))
+        assertFalse(ActionRules.showChatNudge(emptyChat = true, temporary = false, count = 0, typing = false, draft = ""))
+        assertFalse(ActionRules.showChatNudge(emptyChat = true, temporary = false, count = 3, typing = true, draft = ""))
+        assertFalse(ActionRules.showChatNudge(emptyChat = true, temporary = false, count = 3, typing = false, draft = "hi"))
+        assertFalse(ActionRules.showChatNudge(emptyChat = false, temporary = false, count = 3, typing = false, draft = ""))
+
+        assertEquals("", ActionRules.nudgeSpoken(0, 0))
+        assertEquals("Your turn: 3 waiting", ActionRules.nudgeSpoken(3, 0))
+        assertEquals("Your turn: 3 waiting, 1 overdue", ActionRules.nudgeSpoken(3, 1))
+    }
 }
