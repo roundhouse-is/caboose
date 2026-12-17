@@ -80,6 +80,7 @@ struct HomeView: View {
     @State private var chatModel = ""
     @State private var result: HomeServer.Found?
     @State private var busy = false
+    @State private var probing = false
     @State private var problem: String?
     @FocusState private var typing: Bool
     @Environment(\.scenePhase) private var phase
@@ -110,7 +111,8 @@ struct HomeView: View {
                 else { CheckCard(found: r.found, guessed: false) }
                 ForEach(r.others, id: \.self) { o in Button("Use \(Address.bare(o)) instead") { address = o; find() }.buttonStyle(WordButton(color: Ink.text)) }
             }
-            if asks, let list { ModelMenu(list: list, picked: $chatModel) }
+            if probing { NoteCard(color: Ink.amber, title: "Trying each model", line: "One short word to each, to see which one chats.") }
+            if asks, let list, !probing, (list.kinds || chatModel.isEmpty) { ModelMenu(list: list, picked: $chatModel) }
             if let problem { Text(problem).voice(.small, Ink.redText) }
         } foot: {
             Group {
@@ -130,15 +132,24 @@ struct HomeView: View {
     private func find() {
         guard !busy, !address.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         typing = false; busy = true; problem = nil; result = nil
+        let typedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
         Task {
-            defer { busy = false }
-            guard let r = await HomeServer.find(address, key: key.trimmingCharacters(in: .whitespacesAndNewlines)) else { problem = "This is not a valid address."; return }
+            guard let r = await HomeServer.find(address, key: typedKey) else { busy = false; problem = "This is not a valid address."; return }
             var known = false
             switch r.found { case .listed, .needsKey, .refused: known = true; default: break }
             if known { settled = r.url; address = r.url }
             result = r
             // The one that is loaded answers at once.
             if let all = list?.models(for: .chat) { let up = all.filter { $0.loaded == true }; chatModel = up.count == 1 ? up[0].id : "" }
+            if case .listed(let l) = r.found, ModelProbe.needed(list: l, asksChat: app.asksChat(at: r.url, r.found)) {
+                probing = true
+                let m = await ModelProbe.first(server: Server(url: r.url, key: typedKey, roundhouse: false, list: l), models: ModelProbe.candidates(l))
+                probing = false; busy = false
+                if let m { chatModel = m; if !goal.adds { keep() } } else { problem = "None of the models answered." }
+                return
+            }
+            busy = false
+            if !goal.adds, twin == nil, !asks { keep() }
         }
     }
     private func keep() {

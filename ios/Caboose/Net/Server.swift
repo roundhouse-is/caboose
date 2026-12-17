@@ -224,7 +224,7 @@ nonisolated struct Server: ChatBackend, Sendable {
 
     /// Sends one fixed line to a model whose name was typed. Nil when it answered, else why not.
     func test(_ model: String) async -> String? {
-        let ask = ChatRequest(model: model, messages: [.obj(("role", .string("user")), ("content", .string("Reply with OK")))], session: "test", maxOut: 16)
+        let ask = ChatRequest(model: model, messages: [.obj(("role", .string("user")), ("content", .string("OK")))], session: "test", maxOut: 16)
         var said = false
         do {
             for try await e in chat(ask) { switch e { case .text, .reasoning: said = true; default: break } }

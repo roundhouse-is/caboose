@@ -37,6 +37,7 @@ import app.caboose.agent.ListState
 import app.caboose.drive.DriveAuth
 import app.caboose.drive.DriveStore
 import app.caboose.net.Checked
+import app.caboose.net.Rh
 import app.caboose.net.HomeServer
 import app.caboose.net.ChatGptSignIn
 import app.caboose.net.ModelSignIn
@@ -250,14 +251,21 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
                 var others by remember { mutableStateOf(emptyList<String>()) }
                 val id = s.placeFor(f.at)
                 fun keep() { s.placeFor(f.at).let { app.saveServer(f, f.key.trim(), it); app.forms.close(HOME); connected(it) } }
-                fun find() { focus.clearFocus(); scope.launch { others = f.findHome(); if (others.isEmpty() && settled(f, s, s.placeFor(f.at))) keep() } }
+                fun find() { focus.clearFocus(); scope.launch {
+                    others = f.findHome()
+                    if (f.list?.let { ModelProbe.needed(s.named(ModelJob.Chat), s.server(s.placeFor(f.at))?.takeIf { it.url == f.at }, it) } == true) {
+                        val m = f.probe(s, s.placeFor(f.at))
+                        if (m != null) f.chat = m else f.test = "None of the models answered."
+                    }
+                    if (others.isEmpty() && settled(f, s, s.placeFor(f.at))) keep()
+                } }
                 SetupPage("My own computer", ::back, foot = {
                     Spacer(Modifier.height(8.dp))
                     if (f.list == null || f.found == Checked.Empty) PrimaryButton(if (f.busy) "Looking" else "Connect", Modifier.fillMaxWidth(), enabled = f.url.isNotBlank() && !f.busy) { find() }
                     else PrimaryButton("Continue", Modifier.fillMaxWidth(), enabled = !f.busy && chatReady(f, s, id)) { keep() }
                 }) {
                     HomeComputer(f, others) { f.url = it; find() }
-                    if (f.list?.let { ServerLogic.asksChat(s.named(ModelJob.Chat), s.server(id)?.takeIf { sv -> sv.url == f.at }, it) } == true) AskChatModel(f, f.key.trim())
+                    if (f.list?.let { ServerLogic.asksChat(s.named(ModelJob.Chat), s.server(id)?.takeIf { sv -> sv.url == f.at }, it) && it.state != ListState.Names } == true) AskChatModel(f, f.key.trim())
                 }
             }
             step == Service.OpenRouter.id -> SetupPage("Sign in with OpenRouter", ::back) { OpenRouterSignIn { connected(it) } }
@@ -271,7 +279,18 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
 }
 
 /** Nothing is left to ask or to say about the server, so the next page, which tells what works, can come at once. */
-private fun settled(f: ServerForm, s: Settings, id: String = s.main.id) = (f.found as? Checked.Listed)?.list?.state == ListState.Full && chatReady(f, s, id)
+private fun settled(f: ServerForm, s: Settings, id: String = s.main.id): Boolean {
+    val list = (f.found as? Checked.Listed)?.list ?: return false
+    return (list.state != ListState.Names || f.chat.isNotBlank()) && chatReady(f, s, id)
+}
+
+/** Tries each model of a names-only list with one word and keeps the first that answers. */
+internal suspend fun ServerForm.probe(s: Settings, id: String): String? {
+    val list = list ?: return null
+    val sv = ModelServer("", at, key = key.trim()).let { if (foundPaths.isEmpty()) it else it.copy(paths = foundPaths) }
+    busy = true
+    return try { ModelProbe.first(Rh(sv), list) } finally { busy = false }
+}
 
 /** The id under which setup keeps the server at [url]: its own when it is known already, else that of the server setup is about. */
 internal fun Settings.placeFor(url: String): String = servers.firstOrNull { it.isAt(url) }?.id ?: asked.id.ifEmpty { ModelServer.FIRST }
@@ -292,7 +311,15 @@ private fun ColumnScope.Connect(app: AppVm, sv: ModelServer, ask: Ask, onBack: (
     var help by rememberSaveable { mutableStateOf(false) }
     val id = s.placeFor(f.at)
     fun keep() { s.placeFor(f.at).let { app.saveServer(f, f.key.trim(), it); app.forms.close(form); onDone(it) } }
-    fun connect() { focus.clearFocus(); nothing = false; scope.launch { f.check(s, Address.clean(f.url)?.url?.let { s.placeFor(it) }); if (settled(f, s, s.placeFor(f.at))) keep() } }
+    fun connect() { focus.clearFocus(); nothing = false; scope.launch {
+        f.check(s, Address.clean(f.url)?.url?.let { s.placeFor(it) })
+        val pid = s.placeFor(f.at)
+        if (f.list?.let { ModelProbe.needed(s.named(ModelJob.Chat), s.server(pid)?.takeIf { it.url == f.at }, it) } == true) {
+            val m = f.probe(s, pid)
+            if (m != null) f.chat = m else f.test = "None of the models answered."
+        }
+        if (settled(f, s, pid)) keep()
+    } }
     SetupPage(when (ask) { Ask.Roundhouse -> "Connect Roundhouse"; Ask.Address -> "Type an address"; Ask.Key -> "Enter your key" }, onBack, foot = {
         Spacer(Modifier.height(8.dp))
         if (f.list == null || f.found == Checked.Empty) PrimaryButton(if (f.busy) "Checking" else "Connect", Modifier.fillMaxWidth(), enabled = f.url.isNotBlank() && !f.busy) { connect() }
@@ -311,7 +338,8 @@ private fun ColumnScope.Connect(app: AppVm, sv: ModelServer, ask: Ask, onBack: (
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Stencil(if (ask == Ask.Address) "Key, if it needs one" else "Your key", C.text2); Field(f.key, when (ask) { Ask.Roundhouse -> "rh_…"; Ask.Address -> "No key"; Ask.Key -> "Paste or type it" }, secret = true, mono = true, label = "Key") { f.key = it; f.edited() } }
         f.found?.let { CheckCard(if (it == Checked.NoAnswer && HomeServer.isPhone(f.url)) HomeWords.card(it, f.url) else ServerLogic.card(it, f.guessed)) }
         if (f.found == Checked.NoAnswer && f.guessed) OutlineButton("Use http instead", Modifier.fillMaxWidth()) { f.url = Address.http(f.at); connect() }
-        if (f.list?.let { ServerLogic.asksChat(s.named(ModelJob.Chat), s.server(id)?.takeIf { it.url == f.at }, it) } == true) AskChatModel(f, f.key.trim())
+        if (f.list?.let { ServerLogic.asksChat(s.named(ModelJob.Chat), s.server(id)?.takeIf { it.url == f.at }, it) && it.state != ListState.Names } == true) AskChatModel(f, f.key.trim())
+        if (f.test != null && f.list?.state == ListState.Names) CheckCard(ServerLogic.Card(LampTone.Red, "No model answered", f.test.orEmpty()))
         if (ask != Ask.Key) {
             Box(Modifier.offset(x = (-8).dp)) { TextAction(if (help) "Fewer details" else FirstRunChoices.CONNECT_HELP, C.text) { help = !help } }
             if (help) {

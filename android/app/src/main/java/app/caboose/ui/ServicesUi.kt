@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.Catalog
 import app.caboose.agent.Jobs
+import app.caboose.agent.ListState
 import app.caboose.data.Address
 import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
@@ -235,10 +236,18 @@ fun ColumnScope.PlanKey(app: AppVm, sv: Service, onDone: (String) -> Unit) {
     val page = ServicePages.keys(sv)
     val was = s.servers.firstOrNull { it.isAt(sv.api) }
     // A server that keeps its place needs no new model, and neither does one that has a word for "pick one for me".
-    fun asks() = !s.onboarded && f.list?.let { l -> ServerLogic.asksChat(sv.auto.ifEmpty { s.named(ModelJob.Chat) }, was, l) } == true
+    fun asks() = !s.onboarded && f.list?.let { l -> l.state != ListState.Names && ServerLogic.asksChat(sv.auto.ifEmpty { s.named(ModelJob.Chat) }, was, l) } == true
     fun check(key: String) {
         focus.clearFocus(); f.edited(); f.key = key.trim(); f.at = sv.api
-        scope.launch { f.busy = true; try { f.found = Rh(ModelServer("", sv.api, key = f.key)).look().also { if (it is Checked.Refused || it is Checked.NoPlan) f.key = "" } } finally { f.busy = false } }
+        scope.launch { f.busy = true
+            try {
+                f.found = Rh(ModelServer("", sv.api, key = f.key)).look().also { if (it is Checked.Refused || it is Checked.NoPlan) f.key = "" }
+                if (f.list?.let { ModelProbe.needed(sv.auto.ifEmpty { s.named(ModelJob.Chat) }, was, it) } == true) {
+                    val m = f.probe(s, UUID.randomUUID().toString().take(8))
+                    if (m != null) f.chat = m else f.test = "None of the models answered."
+                }
+            } finally { f.busy = false }
+        }
     }
     fun keep() {
         val list = f.list ?: return

@@ -60,3 +60,23 @@ nonisolated enum SettingsQuiet {
     private static let unset: Set<String> = ["Off", "Not picked", "Not installed", "Not backed up", "None", "Not chosen", "Not set", "No sites", "Not used"]
     static func state(_ raw: String) -> String { unset.contains(raw) ? "" : raw }
 }
+
+
+/// When a list gives names but not what each model does, one short message finds which one chats.
+nonisolated enum ModelProbe {
+    static let word = "OK"
+    static func needed(list: ModelList?, asksChat: Bool) -> Bool {
+        guard let list else { return false }
+        return !list.kinds && !list.models.isEmpty && asksChat
+    }
+    static func candidates(_ list: ModelList) -> [String] {
+        var seen = Set<String>(), out: [String] = []
+        for m in list.models { if seen.insert(m.id).inserted { out.append(m.id) } }
+        return out
+    }
+    /// Tries each model in order, with a one-word message, and keeps the first that answers. Nil when none does.
+    static func first(server: Server, models: [String]) async -> String? {
+        for m in models { if await server.test(m) == nil { return m } }
+        return nil
+    }
+}

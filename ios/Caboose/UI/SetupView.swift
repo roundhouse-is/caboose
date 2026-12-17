@@ -44,6 +44,7 @@ struct ConnectView: View {
     @State private var at = ""
     @State private var guessed = false
     @State private var busy = false
+    @State private var probing = false
     @State private var problem: String?
     @State private var nothing = false
     @State private var help = false
@@ -71,8 +72,9 @@ struct ConnectView: View {
                 SecureField("", text: $key, prompt: Text(roundhouse ? "rh_…" : "No key").foregroundStyle(Ink.faint)).submitLabel(.go).onSubmit(check).focused($field, equals: 1).entry(field == 1).accessibilityLabel("Key")
             }
             if let twin { KnownServer(server: twin) } else if let found { CheckCard(found: found, guessed: guessed, adds: goal.adds) }
+            if probing { NoteCard(color: Ink.amber, title: "Trying each model", line: "One short word to each, to see which one chats.") }
             if let found, [.noAnswer, .shut].contains(found), guessed { Button("Use http instead") { address = at.replacingOccurrences(of: "https://", with: "http://"); check() }.buttonStyle(OutlineButton()) }
-            if asksModel { model }
+            if asksModel, !probing, (list?.kinds != false || chatModel.isEmpty) { model }
             if let problem { Text(problem).voice(.small, Ink.redText) }
             Button(help ? "Fewer details" : FirstRunChoices.connectHelp) { help.toggle() }.buttonStyle(WordButton(color: Ink.text))
             if help {
@@ -129,10 +131,19 @@ struct ConnectView: View {
             // The saved key is never shown, so an empty field means the key stays.
             let was = goal.server(app), k = key.isEmpty && a.url == was?.url ? app.states[a.url].key : key.trimmingCharacters(in: .whitespacesAndNewlines)
             let r = await Server(url: a.url, key: k).look()
-            found = r; busy = false
-            checkedKey = k
+            found = r; checkedKey = k
+            if case .listed(let l) = r, ModelProbe.needed(list: l, asksChat: app.asksChat(at: a.url, r)) {
+                probing = true
+                let m = await ModelProbe.first(server: Server(url: a.url, key: k, roundhouse: false, list: l), models: ModelProbe.candidates(l))
+                probing = false; busy = false
+                if let m { chatModel = m; if autoConnect { keep() } } else { problem = "None of the models answered." }
+                return
+            }
+            busy = false
+            if autoConnect, twin == nil, !asksModel { keep() }
         }
     }
+    private var autoConnect: Bool { if case .add = goal { return false }; return true }
     @State private var checkedKey = ""
 
     private func keep() {

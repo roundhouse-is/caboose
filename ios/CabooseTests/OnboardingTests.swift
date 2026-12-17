@@ -57,6 +57,21 @@ import Testing
         #expect(SettingsQuiet.state("Connected") == "Connected")
         #expect(SettingsQuiet.state("Installed") == "Installed")
     }
+    @Test func theModelProbeTriesEachNameWithOneWord() async throws {
+        let s = try StandIn()
+        s.on("/v1/chat/completions") { req in
+            let model = JSON.parse(req.body)?["model"]?.text ?? ""
+            return model == "first" ? .json(400, #"{"error":{"message":"no chat"}}"#) : .words("OK")
+        }
+        let list = ModelList(models: [ServerModel(id: "first"), ServerModel(id: "second")], kinds: false, roundhouse: false, url: s.url)
+        #expect(ModelProbe.needed(list: list, asksChat: true))
+        #expect(!ModelProbe.needed(list: list, asksChat: false))
+        #expect(!ModelProbe.needed(list: ModelList(models: list.models, kinds: true, url: s.url), asksChat: true))
+        let found = await ModelProbe.first(server: Server(url: s.url, key: "k", roundhouse: false, list: list), models: ModelProbe.candidates(list))
+        #expect(found == "second" && s.chats.count == 2)
+        let contents = s.chats.compactMap { JSON.parse($0.body)?["messages"]?.items?.first?["content"]?.text }
+        #expect(contents == ["OK", "OK"])
+    }
     @Test func aSettingsValueFromBeforeTheLineHasItOff() throws {
         let old = Settings()
         #expect(!old.connectedLine)

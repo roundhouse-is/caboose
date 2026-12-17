@@ -442,7 +442,7 @@ fun ServerScreen(app: AppVm, id: String, onBack: () -> Unit, onOpen: (String) ->
 
     val typedKey = f.key.trim()
     val problem = ServerLogic.nameProblem(f.name, s, id)
-    val asks = chats && f.list?.let { l -> ServerLogic.asksChat(s.named(ModelJob.Chat), sv.takeIf { it.url == f.at }, l) } == true && !f.saved
+    val asks = chats && f.list?.let { l -> l.state != ListState.Names && ServerLogic.asksChat(s.named(ModelJob.Chat), sv.takeIf { it.url == f.at }, l) } == true && !f.saved
 
     fun keep() {
         if (f.list == null) return
@@ -457,6 +457,9 @@ fun ServerScreen(app: AppVm, id: String, onBack: () -> Unit, onOpen: (String) ->
         scope.launch {
             if (problem == null) app.prefs.update { w -> w.server(id)?.let { w.put(it.copy(name = f.name.trim())) } ?: w }
             f.check(s, id, sv.key)
+            if (chats && f.list?.let { ModelProbe.needed(s.named(ModelJob.Chat), sv.takeIf { it.url == f.at }, it) } == true) {
+                f.probe(s, id)?.let { f.chat = it } ?: run { f.test = "None of the models answered." }
+            }
             if (f.list != null && (!chats || chatReady(f, s, id))) keep()
         }
     }
@@ -476,6 +479,7 @@ fun ServerScreen(app: AppVm, id: String, onBack: () -> Unit, onOpen: (String) ->
         if (service != null && s.servers.size > 1 && problem == null && f.name.trim() != sv.name) PrimaryButton("Save name", Modifier.fillMaxWidth()) { focus.clearFocus(); app.prefs.update { w -> w.server(id)?.let { w.put(it.copy(name = f.name.trim())) } ?: w } }
         // Its address is fixed and its key comes from its own page.
         if (service == null) Login(f, if (sv.key.isNotEmpty()) "Key saved. Paste a new one to replace it." else if (sv.needsKey) "Enter its key" else "No key", onHttp = { f.url = Address.http(f.at); save() }, onOpen = { app.forms.close(id); onOpen(it) })
+        if (f.test != null && f.list?.state == ListState.Names) CheckCard(ServerLogic.Card(LampTone.Red, "No model answered", f.test.orEmpty()))
         if (asks) {
             AskChatModel(f, typedKey.ifEmpty { sv.key })
             PrimaryButton("Save", Modifier.fillMaxWidth(), enabled = !f.busy && chatReady(f, s, id)) { keep() }

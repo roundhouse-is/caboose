@@ -340,7 +340,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     suspend fun test(model: String): String? {
         var said = false
         return try {
-            send(model, JsonArray(listOf(buildJsonObject { put("role", "user"); put("content", "Reply with OK") })), null, "test", maxTokens = 16) { if (it is ChatEvent.Delta || it is ChatEvent.Reasoning) said = true }
+            send(model, JsonArray(listOf(buildJsonObject { put("role", "user"); put("content", "OK") })), null, "test", maxTokens = 16) { if (it is ChatEvent.Delta || it is ChatEvent.Reasoning) said = true }
             if (said) null else noReply
         } catch (e: CancellationException) { throw e
         } catch (e: Exception) { if (e is CutOff && !said) noReply else e.told("It did not answer.") }

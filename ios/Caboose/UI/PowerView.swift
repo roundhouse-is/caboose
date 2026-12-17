@@ -396,7 +396,7 @@ private struct PlanKeyView: View {
             default: CheckCard(found: found, guessed: false)
             }
         }
-        if asks, let list { ModelMenu(list: list, picked: $chat) }
+        if asks, let list, (list.kinds || chat.isEmpty) { ModelMenu(list: list, picked: $chat) }
     }
 
     private func check(_ raw: String) {
@@ -407,6 +407,10 @@ private struct PlanKeyView: View {
             let r = await Server(url: service.api, key: k).look()
             checked = k; found = r; busy = false
             if r == .refused || r == .noPlan { key = "" }
+            if case .listed(let l) = r, ModelProbe.needed(list: l, asksChat: app.asksChat(at: service.api, r)) {
+                if let m = await ModelProbe.first(server: Server(url: service.api, key: k, roundhouse: false, list: l), models: ModelProbe.candidates(l)) { chat = m }
+                else { note = "None of the models answered." }
+            }
         }
     }
     @State private var checked = ""
