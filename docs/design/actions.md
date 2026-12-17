@@ -1,8 +1,8 @@
 ---
 type: Design
 title: Your turn, in one place
-description: One list of what the person has to do or say yes to, from folders, letters, mail, reminders, chats and scheduled runs, with three options for where it lives, how Done and an OK stay in step on both apps, the order by day, the empty list, notices, the widget, a screen reader and the largest text (draft).
-status: draft
+description: One list of what the person has to do or say yes to, from folders, letters, mail, reminders, chats and scheduled runs, with three options for where it lives, how Done and an OK stay in step on both apps, the order by day, the empty list, notices, the widget, a screen reader and the largest text.
+status: stable
 tags: [design, ux, folder, reminders, approvals, timetable]
 ---
 
@@ -165,16 +165,11 @@ The list is always there on the Timetable, also when empty, so it does not jump 
 | Colours | Only the theme's own, as measured by `ContrastTest` and `InkTests`. Overdue is red text with 4.5 to 1 and the word, never the colour alone |
 | Light and dark | Solid grounds. The gate keeps its amber edge and its ground in both |
 
-## Open questions for the owner
-
-| Question | Recommended answer |
-|---|---|
-| Where it lives: A, B or C | **A**, the top of Timetable, and the top of Chats on iPhone |
-| Should the morning notice gather the reminders of one day into one? | **Yes**. Fewer notices, the same days. A reminder with its own time keeps it |
-| Should the widget show the count? | **Yes, the count only**, never the words of a step |
-
 ## Decided
 
+- Option A (17 December 2026): Timetable opens on the **Your turn** list (Waiting for your OK, Overdue, Today, Tomorrow, Later, No day), with the runs below it and a count on the Timetable tab. On iPhone, the same list stands at the top of Chats, plus one line in an empty new chat.
+- One morning notice (17 December 2026): gather the day's reminders into one morning notice ("3 things for you"), not one notice each. A reminder with its own time keeps it.
+- Count-only widget (17 December 2026): the home screen widget shows the count only, never what an item says.
 - An item is a pointer to its place. The list stores nothing and adds nothing to the prompt of a chat.
 - Order is by day. Nothing is ranked by a guess of what matters.
 - A bill to pay is a step with a day like any other, and is on the list.
