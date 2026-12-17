@@ -485,13 +485,17 @@ final class FolderUITests: ScreenTest {
         seen("The courier contacts you")
         // What is new is told from the second visit on.
         back(); tap("Laptop repair, Their turn"); seen("The courier contacts you")
+        let summaries = server.chats.count { $0.body.contains("You tell a person where") }
         mail.add(second.raw)
         for _ in 0..<6 where !button("Look for new mails now").isHittable { app.swipeDown(velocity: .fast) }
         tap("Look for new mails now")
+        let reread = XCTNSPredicateExpectation(predicate: NSPredicate { [server] _, _ in
+            server!.chats.count { $0.body.contains("You tell a person where") } > summaries
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [reread], timeout: patience), .completed, "the new mail is read")
+        top()
         let news = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'Since you last looked'")).firstMatch
-        if !news.waitForExistence(timeout: 8) {
-            for _ in 0..<4 where !news.exists { app.swipeUp(velocity: .slow); _ = news.waitForExistence(timeout: 3) }
-        }
+        for _ in 0..<10 where !news.exists { app.swipeUp(velocity: .slow); _ = news.waitForExistence(timeout: 2) }
         XCTAssert(news.waitForExistence(timeout: patience), "the new mail is news")
         // The new rows end below the turn.
         top(); find("Done: ").tap()
