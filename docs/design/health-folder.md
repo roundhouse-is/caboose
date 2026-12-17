@@ -1,7 +1,7 @@
 ---
 type: Design
 title: A folder for your health
-description: A discovery for a folder made for one person's medicines, repeat orders, practice, appointments, letters and results, with what Apple Health, Health Connect and the two stores allow, health data law, where medical device rules start, reading lab papers, reading a practice's website politely, the flows, what stays on the phone, lock, export and delete, options, a phased plan, risks and open questions.
+description: A discovery for a folder made for one person's medicines, repeat orders, practice, appointments, letters and results, with what Apple Health, Health Connect and the two stores allow, health data law, where medical device rules start, reading lab papers, reading a practice's website politely, how a repeat is ordered by country, what Germany's E-Rezept allows an app, the flows, what stays on the phone, lock, export and delete, options, a phased plan, risks and open questions.
 status: draft
 tags: [design, folder, health, privacy, reminders, regulation]
 ---
@@ -18,11 +18,12 @@ Mock: `design/mocks/health-folder.html`, light and dark, at the normal and the l
 
 | | What | Why first |
 |---|---|---|
-| Phase 1 | Start by a tap. Papers, letters and mail in. Medicines with the day to order, in Your turn. Doctors and the practice. Lock, share as PDF, delete | Solves the owner's real miss, the late repeat order, with what is built: folders, reminders, Your turn, reading a paper. Nothing in it reads or judges a value |
+| Phase 1 | Start by a tap. Papers, letters and mail in. Medicines with the day to order, in Your turn, and the order as a draft the person sends the practice's way. In Germany, then a step to redeem the E-Rezept in the app the person uses. Doctors and the practice. Lock, share as PDF, delete | Solves the owner's real miss, the late repeat order, with what is built: folders, reminders, Your turn, reading a paper. Nothing in it reads or judges a value |
 | Phase 2 | The practice's notices from its own website, once a day. Appointments and check-ups due | One more source, with its own checks. It changes only when a reminder comes, and only earlier |
 | Phase 3 | Results read from papers, each value confirmed by the person, and a view over time with each lab's own range | The hard part: misread numbers and the line to a medical device. Only after phases 1 and 2 show the reading is trusted |
 | Phase 4 | Health Connect and Apple Health, read only: medicines, results and clinical records where offered | Store declarations and, on Android, a store policy for medical records that Google says is still being written [4] |
 | Not planned | Telling what a value means, flags of its own, which specialist fits a complaint | That is where software becomes a medical device [9][10][12] |
+| Not planned | Reading or sending an E-Rezept inside Caboose | German law opens it only to the gematik app, insurers, pharmacies and approved platforms [29] |
 
 ## Who it is for
 
@@ -191,10 +192,96 @@ A medicine is an entry with its name, strength, dose a day, the size of the last
 | Order by | Runs out, minus the days the practice needs, counted in working days, minus the days the practice is closed in between |
 | Reminders | One three working days before **Order by**, and one on the day at 09:00. On a locked screen: "Reminder from Caboose" |
 | In Your turn | A `folder_step` "Order Ramipril", by the order day, with **Done** and **Later**, as any step |
-| **Order now** | Opens where the person orders: the practice's order page, or the NHS App or another health app when it is on the phone. Caboose sends nothing. A mail to the practice is a draft that asks first, as [ADR 0003](../adr/0003-approvals-are-the-users-to-set.md) says |
-| **I ordered** | The step becomes "Collect Ramipril", due when the practice said it is ready. **Collected** starts the next pack from that day |
+| **Order now** | Shows the order, drafted, and opens the way the practice takes it: its app or web form, a phone call with the words ready, or a mail only where the practice takes mail. The person sends it. See [Ordering a repeat, by country](#ordering-a-repeat-by-country) |
+| **I ordered** | The step becomes "Collect Ramipril", due when the practice said it is ready. In Germany it is "Redeem Ramipril", see [E-Rezept in Germany](#e-rezept-in-germany). **Collected** starts the next pack from that day |
 | A dose that varies | "1 or 2 a day" counts with the larger dose, so the order comes early |
 | As needed | No order day; only a row |
+
+### Ordering a repeat, by country
+
+**Caboose drafts the order; the person sends it, the way their practice takes it.** No country has one way to send it, and in Germany mail is rarely the way. So the order is a draft with the words a practice needs, and **Order now** opens the practice's own way with the draft beside it.
+
+How practices take a repeat order, from public sources read on 17 December 2026:
+
+| Country | The ways | What comes back | Source |
+|---|---|---|---|
+| United Kingdom | The NHS App or NHS website; the online service the practice uses; a registered online pharmacy; the pharmacy alone only when the GP set up repeat dispensing. The NHS page says "Ask your GP surgery how to let them know" and names neither phone nor mail | The GP approves, the prescription goes to the chosen pharmacy, usually ready in 3 to 5 days. Some medicines the GP does not allow to be ordered in the app | [25][26] |
+| Germany | A *Folgerezept* without a visit when the card was read at the practice in the same quarter. Asked by phone, often in set hours or on an answering machine, by the practice's web form, or by mail where the practice says so. Whether Doctolib's patient requests carry prescription orders was not confirmed | An E-Rezept on the server of gematik, redeemed with the card at any pharmacy, in an app or with a printout, see [E-Rezept in Germany](#e-rezept-in-germany). For a long-term medicine the doctor may issue up to 4 at once, valid for a year, each from its own date | [28][43][44] |
+| Netherlands | A recorded prescription line by phone, often open day and night; the practice's portal or app, such as Uw Zorg online or MedGemak; the label of the empty box left in a tray at the practice | Ready at the pharmacy the practice works with | [45], from search results only |
+| Elsewhere | Not researched. The same ways are assumed: an app, a web form, a phone call, mail, a paper | | |
+
+What Caboose does for each way:
+
+| Way | **Order now** does | Caboose never |
+|---|---|---|
+| An app (NHS App, the practice's app) | Opens the app, with the list below it: each medicine with its strength and pack, ready to copy | Signs in to the app or taps in it |
+| A web form | Opens the form in the browser, with the same list and the person's name and date of birth ready to copy | Fills in or sends the form. Filling it, with the person watching and sending it themselves, waits for [browser automation](browser-and-automation.md) and its rules |
+| A phone call | **Call the practice** opens the phone app with the number. The screen shows the words to say, large, in the practice's language: "Hello, this is Sam Example, born 4 March 1970. I would like a repeat prescription for Ramipril 5 mg, 28 tablets." In Germany it adds "My card was read this quarter" when the person said so | Calls by itself |
+| Mail | Only when the practice's page or one of its letters names a mail address for orders: a draft in Caboose's mail, to that address, which asks before it is sent ([ADR 0003](../adr/0003-approvals-are-the-users-to-set.md)) | Guesses an address, or sends without the person's OK |
+| In person, a paper slip | The reminder only, with the practice's hours | |
+
+**How the way is known.** At the start, when the person confirms the practice's page, Caboose looks on it for how orders are taken and shows the sentence: "Repeat prescriptions: use our online form or call between 10 and 12." The person taps **That is how I order** or picks another way. With nothing found, the default is a phone call to the practice's number, which every practice has. The way can be changed on the medicine's card at any time.
+
+**Germany, the first order of a quarter.** A repeat without a visit needs the card read in that quarter [28]. On the first order day of a quarter the reminder says "If you have not been to the practice this quarter, they may ask you to bring your card." It is a line, not a rule Caboose enforces: practices differ.
+
+### E-Rezept in Germany
+
+The owner asked, on 17 December 2026, whether the German digital prescription could be a native feature that works with the E-Rezept apps, as Caboose works with bank apps. The short answer: the law lets only a few kinds of app touch an E-Rezept, Caboose is none of them, and the way that fits is the one [Pay a bill](pay-a-bill.md) took: hand over to the app that may act, and never sign in.
+
+#### How a patient gets and redeems one today
+
+| Step | How | Source |
+|---|---|---|
+| The practice issues it | Signed and stored on the E-Rezept server of gematik. Deleted 100 days after it is dispensed | [29] |
+| The person gets the access | On paper, a printout with the codes, or electronically, as the person chooses | [29] |
+| Redeem with the card | The card in the pharmacy's reader. No PIN. The pharmacy fetches the open prescriptions | [28] |
+| Redeem in the gematik app | Sign in with an NFC card, its PIN and the 6 digit number on the card, or with the insurer's app and its GesundheitsID. Send to a chosen pharmacy for pickup or delivery, or show the code. Without a sign-in, the app can only scan and keep printouts | [27][28][46] |
+| Redeem in an insurer's app | Allowed since the Digital Act of March 2024, with a GesundheitsID: for example the AOK app shows prescriptions of the last 100 days and reserves at a pharmacy | [29][37] |
+| Redeem in a pharmacy app (CardLink) | Hold the card to the phone, an SMS code and the card number, no PIN. Approved by gematik for DocMorris, Redcare (shop apotheke), gesund.de, the Gedisa app of local pharmacies and others. A bridge until a new proof, PoPP: approvals run to 31 January 2027, Redcare expects March 2028 | [33][34][35][36] |
+| Redeem with the printout | The pharmacy scans the code, or a mail-order pharmacy gets the paper by post | [27][28] |
+| Several at once | Up to 4 for a long-term medicine, a year, each locked until its date | [28] |
+
+#### Who may call the E-Rezept server
+
+| Who | Rule | Source |
+|---|---|---|
+| The gematik app | gematik must provide the components that give the insured access, after a security assessment confirmed by the BSI | [29] § 360 (10) |
+| Insurers' apps | May offer the same components, with the same BSI confirmation | [29] § 360 (10) |
+| A pharmacy's own app | May take access data straight from the insured, for that pharmacy and its branches only | [29] § 360 (16) 3 |
+| Platforms that pass access data to pharmacies | BSI state of the art, the gematik directory of pharmacies and its standard interfaces, an authentication part, an application to gematik, and no pharmacy favoured. This is the lane CardLink apps use | [29] § 360 (16) 4, [33] |
+| Anyone else | "The provision and operation" of systems outside the telematics network that pass on e-prescriptions or their access data "is prohibited" | [29] § 360 (16) |
+| Data for value-added uses | With the person's consent, gematik passes listed fields to recipients connected to and authenticated in the telematics network: makers of prescribed health apps (DiGA), insurers, pharmacies, doctors, hospitals. Never the access codes for prescription-only medicines. No advertising | [30][31] |
+| Third parties and money | Third parties may not collect, broker or forward prescriptions or their access data for an advantage | [32] |
+
+The interface documentation is public: FHIR profiles and the insured person's use cases on GitHub, as of 1 October 2025 [38]. The gematik app is open source under the EUPL 1.2, for Android and iPhone, last changed 30 November 2026 [39]. Open code is not access: whether a rebuilt app may sign in to the live server was not found, and § 360 (10) ties access to the component with the BSI confirmation, so the answer is very likely no. **Unknown.**
+
+The gematik app opens from two links on both systems, checked in its Android manifest and the site's Apple file [39][40]: `https://erezept.gematik.de/open` opens the app, and `https://erezept.gematik.de/prescription#[...]` takes a task id and an access code, the way a prescription is shared from one app user to another.
+
+#### The ePA and the medication list
+
+| Point | Fact | Source |
+|---|---|---|
+| Who opens it | The insured through the user interface their insurer must provide, or a representative they name, or the insurer's ombudsman. No third-party app is named | [41] |
+| The medication list | Filled from E-Rezept data. Insurers cannot read it. Shown in the insurer's ePA app. The medication plan was due in the ePA by 31 March 2026 | [41][42] |
+| For Caboose | No way for an app of the person's choice to read the list was found. **Unknown** whether insurer apps export it as a PDF the person could add to the folder; if they do, that PDF is a paper like any other | |
+
+#### Options
+
+| | A. Remind, and open the right app (recommended) | B. Hand over the prescription code | C. A native E-Rezept app |
+|---|---|---|---|
+| What it is | The order reminder, the call or form, then a step "Redeem Ramipril" with **Open the E-Rezept app** (the gematik app by its link, or the pharmacy or insurer app the person picked once, as the bank app in [Pay a bill](pay-a-bill.md)), or "Take your card to the pharmacy" | A: plus reading the codes on a printout and handing them to the gematik app by its prescription link, or sharing the printout's picture with a pharmacy app | Caboose shows the person's prescriptions and sends them to a pharmacy itself, through CardLink now or PoPP later |
+| Certification | None. Caboose never touches an E-Rezept | Unclear. Holding and passing access data from an app outside the network may fall under the ban in § 360 (16); passing it to the person's own app on the same phone may not. A lawyer would have to say | An application to gematik, BSI state of the art and its assessment, the gematik directory, no pharmacy favoured. Approvals so far went to pharmacies and their service companies |
+| Cost | Small: a link, a picked app, a step | Small to build, a legal reading, and a code that redeems medicine kept on the phone | High and ongoing: a service with a connection to the telematics network, which is a server of ours, against the rule of no server component; audits; following PoPP. A pharmacy partner at least |
+| What the person gets | Never late, and one tap into the app that may redeem. Cards and printouts keep working | Saves scanning the printout with the gematik app, which the gematik app already does with its camera | Everything in one app, if it were allowed. Today it is not open to an app like Caboose |
+
+**Recommendation: A.** It solves the miss, the late order, and the step after it, with no certification and nothing of the prescription in Caboose. It is the bank pattern: the institution's app does the act. B saves one scan and buys a legal question; it waits for a lawyer's reading and is not planned. C is not open to a general app without a server and a pharmacy behind it; it is looked at again if the rules open a lane for an app the insured chooses, or if the PoPP module for apps is open to anyone.
+
+Two rules follow from A:
+
+| Rule | Why |
+|---|---|
+| A printout photographed into the folder has its codes covered on the phone before the page goes to the server, and the codes are not kept | The code redeems the medicine. Caboose has no use for it, and the server should not see it |
+| **Open the E-Rezept app** shows only when the gematik app or a picked app is on the phone; otherwise the step says "Take your card to the pharmacy" | Only offer what is there |
 
 ### Practice notices
 
@@ -293,19 +380,32 @@ A health folder never joins a chat's tail by a sender or a number it holds; only
 | A practice site changes or blocks | Amber freshness, last notices kept, robots rules kept, one page only |
 | Legal duty of the publisher | No server, no analytics, delete that deletes, a privacy page in plain words, and a lawyer's reading before store release |
 
+## Decisions
+
+The owner accepted these on 17 December 2026.
+
+| Decision | What it means |
+|---|---|
+| The order is a draft the person sends | Caboose writes the order and opens the practice's way: its app or web form, a phone call with the words ready, or mail only where the practice takes mail. Nothing is sent by Caboose. See [Ordering a repeat, by country](#ordering-a-repeat-by-country) |
+| The lab's H or L as printed, in words | "The lab marked it H". No flag and no colour of Caboose's own |
+| Units from a short fixed table, with the original shown | Only analytes with a published formula. The original value stays beside the converted one, and the point is marked |
+| Specialists only from a referral a letter names | A search the person starts, after phase 4. Never from a complaint or a symptom |
+| One folder per person | "Your health", or a folder with a parent's name; reminders say whose |
+| No separate encrypted store in phase 1 | The lock on opening, the system's encryption and locked backups. Looked at again with phase 3, when values are kept |
+
 ## Open questions
 
 | Question | Recommended answer |
 |---|---|
 | Start with the repeat order alone, as phase 1, without results? | Yes. It is the owner's real miss, uses what is built, and has no device question |
-| Allow unit conversion at all? | Yes, for a short table with a published formula, always with the original value beside it. Without it, a lab change breaks the line |
-| Should the lab's own H or L flag show? | Yes, as printed and in words, never as a colour of Caboose's own |
-| Suggest specialists? | Only a search the person starts from a referral a letter names, after phase 4. Never from symptoms |
-| One health folder or one per person? | One per person, named "Your health" or with the person's name. A folder for a parent is the same kind with their name; reminders say whose |
-| A separate locked store with a key that needs the lock? | Not in phase 1: the lock on opening, the system's encryption and locked backups are enough to start. Revisit with phase 3, when values are kept |
 | Health Connect and Apple Health in phase 4, or sooner? | Phase 4. Apple Health medicines could come earlier on iPhone, but both apps move together and Google's policy is not out |
-| Should Caboose ever send the order to the practice by mail? | Only as a draft the person sends, and only to an address from the practice's own page or letters |
 | May the practice page be read in the background on iPhone? | Only when the app is opened or the timetable's task runs. Reminders are planned ahead, so a closure seen late still moves the next ones |
+| E-Rezept: which option? | A: remind, then open the gematik app or the pharmacy or insurer app the person picked once. No certification, nothing of the prescription in Caboose |
+| Hand the printout's codes to the gematik app (B)? | Not planned. It saves one scan, and § 360 (16) may forbid it. Only after a lawyer's reading, if ever |
+| A native E-Rezept app (C)? | No. The law opens it to the gematik app, insurers, pharmacies and approved platforms, and it needs a server in the telematics network. Looked at again if a lane opens for an app the insured chooses |
+| Read the codes on a printout at all? | No. They are covered on the phone before the page goes to the server, and never kept |
+| Fill a practice's web form for the person? | Not in phase 1. Later only with the rules of browser automation, the person watching and sending it |
+| Should Caboose place the call to the practice? | No. **Call the practice** opens the phone app with the number; the person calls, with the words on screen |
 
 ## Sources
 
@@ -337,3 +437,23 @@ A health folder never joins a chat's tail by a sender or a number it holds; only
 | 24 | [RFC 9110, HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110), conditional requests, section 13 | June 2022 |
 | 25 | [NHS, Order a repeat prescription](https://www.nhs.uk/nhs-services/prescriptions-and-pharmacies/order-a-repeat-prescription/) | reviewed 17 October 2023 |
 | 26 | [NHS App, Ordering a prescription](https://www.nhs.uk/nhs-app/nhs-app-help-and-support/prescriptions-in-the-nhs-app/ordering-a-prescription/) | reviewed 24 September 2024 |
+| 27 | [gematik, E-Rezept questions and answers](https://www.das-e-rezept-fuer-deutschland.de/en/faq), parts date from the 2021 start | undated, read 17 Dec 2026 |
+| 28 | [Verbraucherzentrale, E-Rezept questions and answers](https://www.verbraucherzentrale.de/wissen/gesundheit-pflege/aerzte-und-kliniken/elektronische-rezepte-wichtige-fragen-und-antworten-zu-erezepten-64285) | 6 September 2024 |
+| 29 | [§ 360 SGB V](https://www.gesetze-im-internet.de/sgb_5/__360.html), paragraphs 9, 10, 11 and 16 | as in force, read 17 Dec 2026 |
+| 30 | [§ 361a SGB V](https://www.gesetze-im-internet.de/sgb_5/__361a.html) | as in force, read 17 Dec 2026 |
+| 31 | [E-Rezept-Fachdienst-Schnittstellen-Verordnung (ERFSV)](https://www.gesetze-im-internet.de/erfsv/BJNR1B10A0024.html) | 20 December 2024 |
+| 32 | [§ 11 Apothekengesetz](https://www.gesetze-im-internet.de/apog/__11.html), paragraph 1a | as in force, read 17 Dec 2026 |
+| 33 | [Apotheke Adhoc, CardLink in overview](https://www.apotheke-adhoc.de/nachrichten/detail/e-rezept/card-link-das-neue-verfahren-im-ueberblick/) | 9 April 2024 |
+| 34 | [Pharmazeutische Zeitung, CardLink nears its end](https://www.pharmazeutische-zeitung.de/card-link-naehert-sich-dem-ende-162242/) | 27 January 2026 |
+| 35 | [Pharmazeutische Zeitung, Redcare sees PoPP on course](https://www.pharmazeutische-zeitung.de/redcare-sieht-popp-auf-kurs-168138/), Redcare's own account | 8 September 2026 |
+| 36 | [Apotheke Adhoc, after CardLink](https://www.apotheke-adhoc.de/nachrichten/detail/e-rezept/nach-cardlink-so-gehts-2026-weiter/) | 16 June 2025 |
+| 37 | [Apotheke Adhoc, E-Rezepte in the AOK app](https://www.apotheke-adhoc.de/nachrichten/detail/e-rezept/nach-tk-nun-auch-e-rezepte-via-aok-app/) | 9 July 2024 |
+| 38 | [gematik, api-erp](https://github.com/gematik/api-erp), E-Rezept API documentation | state of 1 October 2025 |
+| 39 | [gematik, E-Rezept-App-Android](https://github.com/gematik/E-Rezept-App-Android), licence, `AndroidManifest.xml` of the features module and `SharePrescriptionUrls.kt` read | last push 30 November 2026 |
+| 40 | `https://erezept.gematik.de/.well-known/apple-app-site-association`, the paths `/open` and `/prescription` | read 17 Dec 2026 |
+| 41 | [§ 342 SGB V](https://www.gesetze-im-internet.de/sgb_5/__342.html) | as in force, read 17 Dec 2026 |
+| 42 | [KBV, the ePA](https://www.kbv.de/praxis/digitalisierung/anwendungen/elektronische-patientenakte) and [Pharmazeutische Zeitung on the ePA at the pharmacy](https://www.pharmazeutische-zeitung.de/arzneimittelabgabe-ohne-blick-in-die-epa-162218/), from search results | undated, read 17 Dec 2026 |
+| 43 | [Ärzte Zeitung, a prescription line](https://www.aerztezeitung.de/Panorama/Rezept-Hotline-schafft-Freiraeume-344370.html), from search results: known patients order by phone in set hours, or by mail or the practice's website | undated |
+| 44 | [ZWP, Doctolib patient requests for all practices](https://www.zwp-online.info/zwpnews/dental-news/branchenmeldungen/patienten-wuschen-sich-mehr-flexibilitat-bei-der-kommunikation-mit-arzten), from search results; prescription requests not named | 21 February 2024 |
+| 45 | Dutch practice pages on praktijkinfo.nl, from search results; the pages refused automated reading | read 17 Dec 2026 |
+| 46 | [gematik, signing in to the E-Rezept app](https://www.das-e-rezept-fuer-deutschland.de/media/erezept/Medien/Dokumente/gematik_E-RezeptApp_Anmeldung.pdf), from search results | undated |
