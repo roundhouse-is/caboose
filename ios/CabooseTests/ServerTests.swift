@@ -123,7 +123,7 @@ struct LookTests {
         let (_, c) = try saved(s)
         c.submit("Remind me to water the plants")
         try await until { c.approval != nil }
-        #expect(c.approval?.summary == "Remind you: Water the plants")
+        #expect(c.approval?.summary == "Remind you: Water the plants\nCaboose shows a notice then.")
         c.resolve(.no); await c.wait()
         let e = try #require(c.entries.last)
         #expect(e.text == "Fine, I left it." && e.steps.first?.state == .skipped && e.steps.first?.decision == .skipped)
