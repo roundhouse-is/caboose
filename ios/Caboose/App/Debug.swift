@@ -147,6 +147,153 @@ enum Debug {
 
     /// Asks this in a new chat, as the Shortcut does, so that a screen can be seen without a test runner.
     static func ask() { if let q = env["CABOOSE_ASK"], !q.isBlank { try? Wish.grant(.ask(q)) } }
+    static var researchSeed: String? { env["CABOOSE_RESEARCH_SEED"].flatMap { $0.isEmpty ? nil : $0 } }
+
+    static func seedResearch(app: AppModel, router: Router) {
+        guard let kind = researchSeed else { return }
+        if !app.ready {
+            app.settings.servers = [ModelServer(id: ModelServer.first, url: "http://127.0.0.1:1/", name: "Stand-in")]
+            app.settings.out = false
+        }
+        let ctx = app.store.context
+        let q = "Which free euro checking account in Germany offers instant SEPA, physical card fees included, and mobile-first support?"
+        let chat = Chat(title: "Checking account comparison", system: "")
+        ctx.insert(chat)
+        let userEntry = Entry(order: 0, role: .user, text: q)
+        ctx.insert(userEntry)
+        userEntry.chat = chat
+
+        let lines = [
+            ResearchLineState(
+                id: "L1",
+                question: "Monthly account fees and free SEPA instant rules",
+                avenues: [
+                    PlanAvenue(kind: SourceKind.official.key, query: "price sheets and tariff PDFs", label: "official fee pages"),
+                    PlanAvenue(kind: SourceKind.independent.key, query: "BaFin or consumer guidance on instant SEPA", label: "consumer tests"),
+                ]
+            ),
+            ResearchLineState(
+                id: "L2",
+                question: "Physical debit card issue and ATM withdrawal limits",
+                avenues: [
+                    PlanAvenue(kind: SourceKind.official.key, query: "debit card pricing schedules", label: "bank schedules"),
+                    PlanAvenue(kind: SourceKind.press.key, query: "cash withdrawal fee exceptions", label: "card terms"),
+                ]
+            ),
+            ResearchLineState(
+                id: "L3",
+                question: "App-only support channels and outage reports",
+                avenues: [
+                    PlanAvenue(kind: SourceKind.official.key, query: "documented support hours and phone fallback", label: "support pages"),
+                    PlanAvenue(kind: SourceKind.press.key, query: "recent service incident summaries", label: "incident history"),
+                ]
+            ),
+        ]
+
+        if kind == "plan" {
+            var run = ResearchRun(question: q)
+            run.status = .plan
+            run.subs = lines.map(\.question)
+            run.lines = lines
+            run.depth = ResearchDepth.normal.key
+            run.expected = ResearchRun.estimate(.normal).shown
+            run.paidBy = "Tavily"
+            run.perspectives = ["Consumer test criticism", "Fee edge cases"]
+            run.forYou = "Focuses on accounts with zero conditional salary mandate and transparent card pricing."
+            let card = Entry(order: 1, role: .system, kind: .research, text: run.text)
+            ctx.insert(card); card.chat = chat
+            try? ctx.save()
+            router.open(chat)
+            return
+        }
+
+        if kind == "running" {
+            var run = ResearchRun(question: q)
+            run.status = .working
+            run.stage = "Reading pages"
+            run.started = Date.now.addingTimeInterval(-125)
+            run.found = 9
+            run.depth = ResearchDepth.normal.key
+            run.depthChosen = true
+            run.lines = [
+                { var l = lines[0]; l.status = ResearchLineState.done; l.detail = "Checked 6 pages"; l.claims = 5; l.sources = 3; l.views = 2; return l }(),
+                { var l = lines[1]; l.status = ResearchLineState.working; l.detail = "Reading bank schedules · GiroDirect card terms"; l.claims = 2; l.sources = 2; l.views = 1; return l }(),
+                { var l = lines[2]; l.status = ResearchLineState.working; l.detail = "Searching support pages · phone fallback hours"; l.claims = 1; l.sources = 1; l.views = 1; return l }(),
+            ]
+            run.subs = run.lines.map(\.question)
+            let card = Entry(order: 1, role: .system, kind: .research, text: run.text)
+            ctx.insert(card); card.chat = chat
+            try? ctx.save()
+            router.open(chat)
+            return
+        }
+
+        let sources = [
+            SourceRecord(n: 1, url: "https://nordbank.example/prices", title: "Nordbank Schedule of Prices", host: "nordbank.example", kind: .official, date: "12 Dec 2026", status: SourceRecord.used),
+            SourceRecord(n: 2, url: "https://finanzplus.example/tariff", title: "FinanzPlus Retail Tariff", host: "finanzplus.example", kind: .official, date: "04 Dec 2026", status: SourceRecord.used),
+            SourceRecord(n: 3, url: "https://girodirect.example/cards", title: "GiroDirect Card Overview", host: "girodirect.example", kind: .official, date: "09 Dec 2026", status: SourceRecord.used),
+            SourceRecord(n: 4, url: "https://verbrauchertest.example/sepa-2026", title: "Euro Consumer Banking Review", host: "verbrauchertest.example", kind: .independent, date: "15 Dec 2026", status: SourceRecord.used),
+        ]
+        let c1 = GroundedClaim(id: "C1", lineId: "L1", sourceN: 1, host: sources[0].host, sourceKind: sources[0].kind, sourceDate: sources[0].date, text: "Nordbank charges 0 EUR per month with no minimum deposit.", quote: "0 EUR per month", kind: .fact)
+        let c2 = GroundedClaim(id: "C2", lineId: "L1", sourceN: 2, host: sources[1].host, sourceKind: sources[1].kind, sourceDate: sources[1].date, text: "FinanzPlus waives its 4.90 EUR monthly fee only above 700 EUR incoming transfers.", quote: "4.90 EUR", kind: .fact)
+        let c3 = GroundedClaim(id: "C3", lineId: "L1", sourceN: 4, host: sources[3].host, sourceKind: sources[3].kind, sourceDate: sources[3].date, text: "All three accounts support outgoing SEPA Instant transfers at 0 EUR.", quote: "0 EUR across", kind: .fact)
+        let c4 = GroundedClaim(id: "C4", lineId: "L2", sourceN: 1, host: sources[0].host, sourceKind: sources[0].kind, sourceDate: sources[0].date, text: "Nordbank includes a physical Visa debit card for a one-time 4.90 EUR dispatch fee.", quote: "4.90 EUR", kind: .fact)
+        let c5 = GroundedClaim(id: "C5", lineId: "L2", sourceN: 3, host: sources[2].host, sourceKind: sources[2].kind, sourceDate: sources[2].date, text: "GiroDirect charges 1.90 EUR per month for a physical Mastercard.", quote: "1.90 EUR", kind: .fact)
+        let c6 = GroundedClaim(id: "C6", lineId: "L3", sourceN: 1, host: sources[0].host, sourceKind: sources[0].kind, sourceDate: sources[0].date, text: "Nordbank offers in-app chat 07:00 to 22:00 CET plus an emergency blocking hotline.", quote: "07:00-22:00 CET", kind: .fact)
+        let c7 = GroundedClaim(id: "C7", lineId: "L3", sourceN: 4, host: sources[3].host, sourceKind: sources[3].kind, sourceDate: sources[3].date, text: "Verbrauchertest noted longer weekend chat waits at Nordbank despite daily coverage.", quote: "weekend response times", kind: .fact)
+        let claims = [c1, c2, c3, c4, c5, c6, c7]
+        let table = ReportTable(
+            title: "Monthly base fee comparison",
+            cols: ["Bank", "Base fee (EUR)", "Card cost", "In-app chat"],
+            rows: [
+                ["Nordbank", "0", "4.90 once", "07:00-22:00 CET"],
+                ["FinanzPlus", "4.90", "0", "Mon-Fri 08:00-20:00"],
+                ["GiroDirect", "0", "1.90/mo", "not found"],
+            ]
+        )
+        let reportText = ResearchReport.assemble(ReportAssembly(
+            question: q,
+            proposedTitle: "Free euro checking accounts with instant SEPA in Germany",
+            depth: .normal,
+            pagesRead: 14,
+            minutes: 4,
+            date: Date.now,
+            light: LightResult(isLight: false, reasons: []),
+            confidence: "clear",
+            verdict: "Nordbank has 0 EUR monthly fees with 0 EUR outgoing SEPA Instant and a one-time 4.90 EUR debit card fee [1][3][4]. FinanzPlus stays free only above 700 EUR monthly inflows [2], while GiroDirect charges 1.90 EUR per month for a physical card [3].",
+            sections: [
+                ReportSection(heading: "Monthly account fees and free SEPA instant rules", answer: "Nordbank keeps a 0 EUR base fee without an income rule [1]. FinanzPlus charges 4.90 EUR below 700 EUR monthly inflows [2]. All three process outgoing SEPA Instant transfers at 0 EUR [4]."),
+                ReportSection(heading: "Physical debit card issue and ATM withdrawal limits", answer: "Nordbank sends a physical Visa debit card for a single 4.90 EUR fee [1]. GiroDirect charges 1.90 EUR every month for its physical card [3]."),
+                ReportSection(heading: "App-only support channels and outage reports", answer: "Nordbank staffs in-app chat daily from 07:00 to 22:00 CET alongside a 24/7 card-blocking line [1], though independent testing noted weekend waits [4]."),
+            ],
+            table: table,
+            claims: claims,
+            disagreements: [Disagreement(point: "Support hours", sideA: c6, sideB: c7)],
+            unknowns: [ReportUnknown(label: "GiroDirect live-chat response hours", why: "No published schedule was found on the support pages read.")],
+            sources: sources,
+            extractedCount: 8,
+            unfoundedCount: 1,
+            notConfirmedCount: 0,
+            modelName: "Test research model"
+        ))
+        let doc = Document(name: ResearchReport.titleOf(reportText) ?? "Report", about: DocCall.about(of: Citations.bare(reportText)), kind: .markdown)
+        ctx.insert(doc); doc.chat = chat; doc.add(reportText, whole: true)
+        var run = ResearchRun(question: q)
+        run.status = .done; run.started = Date.now.addingTimeInterval(-240); run.ended = Date.now
+        run.found = 14; run.depth = ResearchDepth.normal.key; run.depthChosen = true
+        run.checkedClaims = claims.count; run.disagreements = 1
+        run.docId = doc.id.uuidString; run.sources = sources.map(\.url)
+        run.lines = lines.enumerated().map { idx, l in var x = l; x.status = ResearchLineState.done; x.detail = "Checked \(5 - idx) pages"; x.claims = 2; x.sources = 2; return x }
+        run.subs = run.lines.map(\.question)
+        let card = Entry(order: 1, role: .system, kind: .research, text: run.text)
+        let lead = Entry(order: 2, role: .assistant, text: Citations.lead(reportText))
+        let docEntry = Entry(order: 3, role: .system, kind: .document, text: DocCard(doc: doc.id, name: doc.name, about: doc.about).kept)
+        for e in [card, lead, docEntry] { ctx.insert(e); e.chat = chat }
+        try? ctx.save()
+        let cm = router.model(chat)
+        cm.reading = .init(doc: doc.id)
+        router.open(cm)
+    }
 
     /// Uses a search service whose key must not be typed by a test.
     static func search(_ app: AppModel) {

@@ -1,46 +1,113 @@
 import Foundation
+import os
 import SwiftData
 import UIKit
 
 /// How one piece of research stands. It is the text of its card, in the form of the Android app, so a backup can go either way.
-nonisolated struct ResearchRun: Equatable {
-    enum Status: String { case prep, clarify, plan, queued, working, writing, done, stopped, failed }
-    var question: String, status = Status.prep, stage = ""
+nonisolated struct ResearchRun: Equatable, Sendable {
+    enum Status: String, Sendable { case prep, clarify, plan, queued, working, writing, done, stopped, failed }
+    static let stale: TimeInterval = 45 * 60, prepStale: TimeInterval = 2 * 60
+
+    var question: String
+    var status = Status.prep
+    var stage = ""
     /// `started` is moved at each start so that only the time at work lies between the two.
-    var started: Date?, ended: Date?
-    var found = 0, gaps = false, reason = ""
+    var started: Date?
+    var ended: Date?
+    var found = 0
+    var gaps = false
+    var reason = ""
     /// What was asked back and what the person said to it.
-    var questions: [String] = [], answers = ""
-    var subs: [String] = [], sources: [String] = [], expected = ""
+    var questions: [String] = []
+    var answers = ""
+    var subs: [String] = []
+    var sources: [String] = []
+    var expected = ""
     /// The search service that bills the person, when there is one.
     var paidBy = ""
-    /// Sources read so far, of how many. Android keeps no such numbers and skips them.
-    var read = 0, total = 0
+    /// Sources read so far, of how many.
+    var read = 0
+    var total = 0
+    var depth: String = ResearchDepth.normal.key
+    var depthChosen = false
+    var lines: [ResearchLineState] = []
+    var perspectives: [String] = []
+    var forYou = ""
+    var planFallback = false
+    var checkedClaims = 0
+    var disagreements = 0
+    var light = false
+    var lightReasons: [String] = []
+    var deepModel = false
+    var docId = ""
+    var priceNote = ""
 
     init(question: String) { self.question = question }
+
     init?(_ text: String) {
         guard let j = JSON.parse(text), let q = j["question"]?.text else { return nil }
         func words(_ k: String) -> [String] { (j[k]?.items ?? []).compactMap(\.text) }
         func date(_ k: String) -> Date? { j[k]?.double.flatMap { $0 > 0 ? Date(timeIntervalSince1970: $0 / 1_000) : nil } }
         func number(_ k: String) -> Int { Int(j[k]?.double ?? 0) }
-        question = q; status = Status(rawValue: j["status"]?.text ?? "") ?? .plan; stage = j["stage"]?.text ?? ""
-        started = date("startedAt"); ended = date("endedAt"); found = number("found"); gaps = j["gaps"]?.flag ?? false; reason = j["reason"]?.text ?? ""
-        questions = words("questions"); answers = j["answers"]?.text ?? ""; subs = words("subs"); sources = words("sources"); expected = j["expected"]?.text ?? ""; paidBy = j["paidBy"]?.text ?? ""
-        read = number("read"); total = number("total")
+        question = q
+        status = Status(rawValue: j["status"]?.text ?? "") ?? .plan
+        stage = j["stage"]?.text ?? ""
+        started = date("startedAt")
+        ended = date("endedAt")
+        found = number("found")
+        gaps = j["gaps"]?.flag ?? false
+        reason = j["reason"]?.text ?? ""
+        questions = words("questions")
+        answers = j["answers"]?.text ?? ""
+        subs = words("subs")
+        sources = words("sources")
+        expected = j["expected"]?.text ?? ""
+        paidBy = j["paidBy"]?.text ?? ""
+        read = number("read")
+        total = number("total")
+        depth = j["depth"]?.text ?? ResearchDepth.normal.key
+        depthChosen = j["depthChosen"]?.flag ?? false
+        if let arr = j["lines"]?.encoded, let decoded = try? JSONDecoder().decode([ResearchLineState].self, from: Data(arr.utf8)) {
+            lines = decoded
+        }
+        perspectives = words("perspectives")
+        forYou = j["forYou"]?.text ?? ""
+        planFallback = j["planFallback"]?.flag ?? false
+        checkedClaims = number("checkedClaims")
+        disagreements = number("disagreements")
+        light = j["light"]?.flag ?? false
+        lightReasons = words("lightReasons")
+        deepModel = j["deepModel"]?.flag ?? false
+        docId = j["docId"]?.text ?? ""
+        priceNote = j["priceNote"]?.text ?? ""
     }
+
     var text: String {
         func list(_ l: [String]) -> JSON { .array(l.map { .string($0) }) }
         func time(_ d: Date?) -> JSON { .int(d.map(\.milliseconds) ?? 0) }
+        let linesJson: JSON = (try? JSONEncoder().encode(lines)).flatMap { JSON.parse(String(decoding: $0, as: UTF8.self)) } ?? .array([])
         return JSON.obj(
-            ("question", .string(question)), ("status", .string(status.rawValue)), ("stage", .string(stage)), ("startedAt", time(started)), ("endedAt", time(ended)), ("found", .int(found)), ("gaps", .bool(gaps)), ("reason", .string(reason)),
-            ("questions", list(questions)), ("answers", .string(answers)), ("subs", list(subs)), ("sources", list(sources)), ("expected", .string(expected)), ("paidBy", .string(paidBy)), ("read", .int(read)), ("total", .int(total))).encoded
+            ("question", .string(question)), ("status", .string(status.rawValue)), ("stage", .string(stage)),
+            ("startedAt", time(started)), ("endedAt", time(ended)), ("found", .int(found)),
+            ("gaps", .bool(gaps)), ("reason", .string(reason)),
+            ("questions", list(questions)), ("answers", .string(answers)), ("subs", list(subs)),
+            ("sources", list(sources)), ("expected", .string(expected)), ("paidBy", .string(paidBy)),
+            ("read", .int(read)), ("total", .int(total)),
+            ("depth", .string(depth)), ("depthChosen", .bool(depthChosen)), ("lines", linesJson),
+            ("perspectives", list(perspectives)), ("forYou", .string(forYou)), ("planFallback", .bool(planFallback)),
+            ("checkedClaims", .int(checkedClaims)), ("disagreements", .int(disagreements)),
+            ("light", .bool(light)), ("lightReasons", list(lightReasons)), ("deepModel", .bool(deepModel)),
+            ("docId", .string(docId)), ("priceNote", .string(priceNote))
+        ).encoded
     }
 
     /// Started by the person and not finished.
     var active: Bool { [.queued, .working, .writing].contains(status) }
     var open: Bool { active || [.prep, .clarify, .plan].contains(status) }
+    var parsedDepth: ResearchDepth { ResearchDepth.of(depth) }
     /// The question as the plan and the searches see it.
     var asked: String { ResearchPlan.refined(question, answers) }
+
     var word: String {
         switch status {
         case .prep: stage.isEmpty ? "Planning" : "Waiting"
@@ -49,24 +116,40 @@ nonisolated struct ResearchRun: Equatable {
         case .queued: "Waiting"
         case .working: "Working"
         case .writing: "Writing"
-        case .done: gaps ? "Done, gaps" : "Done"
+        case .done: (gaps || light) ? "Done, gaps" : "Done"
         case .stopped: "Stopped"
         case .failed: "Failed"
         }
     }
+
     func time(_ now: Date = .now) -> String {
         let s = max(0, Int((ended ?? now).timeIntervalSince(started ?? ended ?? now)))
         return "\(s / 60):\(s % 60 < 10 ? "0" : "")\(s % 60)"
     }
+
     static func sources(_ n: Int) -> String { n == 1 ? "1 source" : "\(n) sources" }
 
-    /// As it goes into a backup and comes out of one. What was done for it stays on this phone, so it cannot go on elsewhere.
+    static func estimate(_ depth: ResearchDepth, historyMinutes: [Int] = [], price: Price? = nil) -> (shown: String, priceNote: String) {
+        let mins = ResearchDepth.medianMinutes(historyMinutes, fallback: depth.shownMinutes)
+        let shown = "About \(mins) min, up to \(depth.maxPages) pages."
+        let priceNote: String
+        if let price, price.input > 0 {
+            let est = Double(depth.maxTokens) * price.input / 1_000_000.0
+            priceNote = String(format: "About $%.2f on this model.", max(0.01, est))
+        } else {
+            priceNote = ""
+        }
+        return (shown, priceNote)
+    }
+
+    /// As it goes into a backup and comes out of one.
     var halted: ResearchRun {
         guard active || status == .prep else { return self }
         var r = self
         r.status = .stopped; r.stage = ""; r.read = 0; r.total = 0
         return r
     }
+
     static let away = "Waiting for the server", next = "Waiting for the other research"
     var paused: String { "iOS paused this\(total > 0 ? " after \(read) of \(Self.sources(total))" : ""). It goes on while Caboose is open." }
 }
@@ -82,10 +165,9 @@ extension Entry {
     }
 }
 
-/// Plans and runs the research of all chats. One is at work at a time. A run that iOS or a lost server ended goes on from its notes the next
-/// time Caboose is on the screen, see docs/architecture/research-and-subagents.md.
+/// Plans and runs the research of all chats. One is at work at a time.
 @Observable final class ResearchDesk {
-    private let app: AppModel
+    let app: AppModel
     private var store: Store { app.store }
     @ObservationIgnored var budget = ResearchBudget()
     /// A chat that was deleted and can still be brought back.
@@ -93,7 +175,7 @@ extension Entry {
     /// The open chats, which get the report too.
     @ObservationIgnored private let open = NSHashTable<ChatModel>.weakObjects()
     @ObservationIgnored private var plans: [UUID: Task<Void, Never>] = [:]
-    private struct Job { let id: UUID, engine: Research, task: Task<Void, Never> }
+    private struct Job { let id: UUID, started: Date, task: Task<Void, Never> }
     private var job: Job?
     static let busy = "This chat has research that is not finished. Finish or cancel it first."
 
@@ -125,6 +207,7 @@ extension Entry {
 
     /// A card for `question`, which is planned and not searched yet.
     func card(_ question: String) -> Entry { Entry(order: 0, role: .system, kind: .research, text: ResearchRun(question: question).text) }
+
     func plan(_ e: Entry) {
         set(e) { $0.status = .prep; $0.stage = ""; $0.started = nil; $0.ended = nil; $0.reason = "" }
         guard there(e), plans[e.id] == nil else { return }
@@ -137,28 +220,93 @@ extension Entry {
             if !Task.isCancelled, !app.away.open(), let r = e.research, [.clarify, .plan].contains(r.status), let chat = e.chat { _ = await app.away.tell(.asks, chat.id) }
         }
     }
+
     private func draft(_ e: Entry) async {
         guard let run = e.research else { return }
-        let model = app.list?.helper ?? app.model(.chat), q = run.asked, server = app.server
+        let resolved = app.researchModel()
+        let model = resolved.model.isEmpty ? (app.list?.helper ?? app.model(.chat)) : resolved.model
+        let q = run.asked, server = app.client(resolved.server)
         func ask(_ system: String, _ text: String) async -> String { await server.ask(model, system, text, session: "research-prep", seconds: 60) ?? "" }
-        // Nobody has to answer anything for a plan that starts by itself.
         if run.answers.isEmpty, run.questions.isEmpty, !itself {
-            let said = await app.decide([ResearchPlan.vague], .obj(("question", .string(String(q.prefix(500))))), seconds: 5), back = await ResearchPlan.asks(said) { await ask(ResearchPlan.clarify, ResearchPlan.dated(q)) }
+            let said = await app.decide([ResearchPlan.vague], .obj(("question", .string(String(q.prefix(500))))), seconds: 5)
+            let back = await ResearchPlan.asks(said) { await ask(ResearchPlan.clarify, ResearchPlan.dated(q)) }
             if Task.isCancelled { return }
             if !back.isEmpty { return set(e) { $0.questions = back; $0.status = .clarify } }
         }
-        let raw = await ask(ResearchPlan.draft, ResearchPlan.dated(q))
+        let raw = await ask(ResearchPrep.deepPlanSystem, ResearchPlan.dated(q))
         if Task.isCancelled { return }
         if raw.isEmpty, await away() { return set(e) { $0.stage = ResearchRun.away } }
         if Task.isCancelled { return }
-        let p = ResearchPlan.read(raw, q.components(separatedBy: "\n")[0])
-        set(e) { $0.subs = p.queries; $0.sources = p.sources; $0.expected = p.expected; $0.status = .plan; $0.stage = ""; $0.paidBy = paid }
+        let d = ResearchPrep.parseDeepDraft(raw, q.components(separatedBy: "\n")[0])
+        let chosenDepth = run.depthChosen ? run.parsedDepth : ResearchDepth.defaultFor(d.lines.count)
+        let hist = app.settings.researchMinutes[ResearchDepth.historyKey(chosenDepth, server: resolved.server, model: model), default: []]
+        let listedPrice = app.states[resolved.server.url].list?.models.first { $0.id == model }?.price
+        let est = ResearchRun.estimate(chosenDepth, historyMinutes: hist, price: listedPrice)
+        set(e) { r in
+            r.subs = d.lines.map(\.question)
+            r.sources = d.sources
+            r.lines = d.lines.enumerated().map { idx, l in ResearchLineState(id: "L\(idx + 1)", question: l.question, avenues: l.avenues) }
+            r.perspectives = d.perspectives
+            r.planFallback = d.usedFallback
+            r.depth = chosenDepth.key
+            r.expected = est.shown
+            r.priceNote = est.priceNote
+            r.deepModel = resolved.searches
+            r.status = .plan
+            r.stage = ""
+            r.paidBy = paid
+        }
         if itself { start(e) }
     }
+
+    func setDepth(_ e: Entry, _ depth: ResearchDepth) {
+        let resolved = app.researchModel()
+        let model = resolved.model.isEmpty ? app.model(.chat) : resolved.model
+        let hist = app.settings.researchMinutes[ResearchDepth.historyKey(depth, server: resolved.server, model: model), default: []]
+        let listedPrice = app.states[resolved.server.url].list?.models.first { $0.id == model }?.price
+        let est = ResearchRun.estimate(depth, historyMinutes: hist, price: listedPrice)
+        set(e) { r in
+            r.depth = depth.key
+            r.depthChosen = true
+            r.expected = est.shown
+            r.priceNote = est.priceNote
+        }
+    }
+
+    func stopLine(_ key: String) {
+        Task { await ResearchLines.shared.stop(key) }
+    }
+
+    func runDeeper(question: String, fromDepth: ResearchDepth, in chat: Chat) {
+        let nextDepth: ResearchDepth = fromDepth == .quick ? .normal : .deep
+        let e = card(question)
+        var r = e.research ?? ResearchRun(question: question)
+        r.depth = nextDepth.key
+        r.depthChosen = true
+        e.text = r.text
+        e.order = (chat.ordered.last?.order ?? -1) + 1
+        store.context.insert(e)
+        e.chat = chat
+        for c in open.allObjects where c.chat == chat { c.got(e) }
+        chat.changed = .now
+        try? store.context.save()
+        plan(e)
+    }
+
     private func away() async -> Bool { await app.refresh(quiet: true); return app.link == .down }
     /// What the person said to the questions. Nothing: the plan is made from the question alone.
     func answer(_ e: Entry, _ words: String) { set(e) { $0.answers = ResearchPlan.line(words) }; plan(e) }
-    func edit(_ e: Entry, _ subs: [String]) { let s = ResearchPlan.edited(subs); if !s.isEmpty { set(e) { $0.subs = s } } }
+    func edit(_ e: Entry, _ subs: [String]) {
+        let cleaned = ResearchPlan.edited(subs)
+        guard !cleaned.isEmpty else { return }
+        set(e) { r in
+            r.subs = cleaned
+            r.lines = cleaned.enumerated().map { idx, q in
+                let old = r.lines.first { $0.question == q }
+                return ResearchLineState(id: "L\(idx + 1)", question: q, avenues: old?.avenues ?? ResearchPrep.defaultAvenues(q))
+            }
+        }
+    }
 
     // MARK: The run
 
@@ -169,6 +317,7 @@ extension Entry {
         if job == nil { work(e, asked: true) }
     }
     func again(_ e: Entry) { if e.research?.subs.isEmpty == false { start(e) } else { plan(e) } }
+
     /// Before it has started nothing is lost, so the card goes. Later it stays and says so.
     func cancel(_ e: Entry) {
         plans[e.id]?.cancel(); plans[e.id] = nil
@@ -179,12 +328,13 @@ extension Entry {
             return
         }
         e.notes = nil
-        set(e) { r in r.status = .stopped; r.stage = ""; r.ended = .now; if let j = self.job, j.id == e.id { r.started = .now - j.engine.seconds } else { r.started = r.ended } }
+        let jStarted = job?.id == e.id ? job?.started : nil
+        set(e) { r in r.status = .stopped; r.stage = ""; r.ended = .now; r.started = jStarted ?? r.ended }
         if job?.id == e.id { job?.task.cancel() } else { next() }
     }
-    /// For entries that are about to be deleted.
+
     func drop(_ old: [Entry]) { for e in old { plans[e.id]?.cancel(); plans[e.id] = nil; if job?.id == e.id { job?.task.cancel() } } }
-    /// Goes on with what was started, and plans what was not planned yet. It needs nobody, because the person has said yes to it.
+
     func wake() {
         guard app.ready, app.away.open(), UIApplication.shared.isProtectedDataAvailable else { return }
         for e in all {
@@ -193,76 +343,138 @@ extension Entry {
         }
         next()
     }
+
     private func next() {
         guard job == nil, app.link != .down, app.away.open(), let e = all.first(where: { $0.research?.status == .queued }) else { return }
         work(e, asked: false)
     }
-    /// `asked`: the person has just started it, so iOS is asked for more time than the half minute.
+
     private func work(_ e: Entry, asked: Bool) {
         guard let run = e.research else { return }
-        let notes = e.notes ?? ResearchNotes(run.subs), chat = app.model(.chat), helper = app.list?.helper ?? chat, server = app.server, session = e.id.uuidString.lowercased(), searching = app.searching(), budget = budget, most = app.budget(of: chat).maxOut
-        let engine = Research(run.asked, notes, .init(
-            ask: { writes, system, text, heard in
-                try await server.once(writes ? chat : helper, system, text, session: "\(session).research", maxOut: writes ? most : 1_024, intent: writes ? "interactive" : "background", heard: heard)
-            },
-            find: { try await searching.found($0) }, page: app.page, language: app.settings.spoken, told: { searching.note }, away: { [unowned self] in await self.away() }), budget: budget) { [weak self] n in self?.keep(e, n) }
-        show(e, notes, engine)
+        let depth = run.parsedDepth
+        let resolved = app.researchModel()
+        let model = resolved.model.isEmpty ? app.model(.chat) : resolved.model
+        let server = app.client(resolved.server)
+        let searching = app.searching()
+        let searchNote = searching.note
+        let entryId = e.id
+        let runStarted = Date()
+        let plannedLines: [ResearchPlanLine] = if !run.lines.isEmpty {
+            run.lines.map { ResearchPlanLine(question: $0.question, avenues: $0.avenues) }
+        } else {
+            run.subs.map { ResearchPlanLine(question: $0, avenues: ResearchPrep.defaultAvenues($0)) }
+        }
+        set(e) { r in r.status = .working; r.stage = "Searching"; r.started = runStarted; r.ended = nil }
+
         let task = Task {
-            var pausing = false
+            let pausing = OSAllocatedUnfairLock(initialState: false)
             let stay = Stay(app.away, asked ? .research : nil, now: {
-                let n = engine.notes, u = n.units(budget), part = n.gathered && n.report == nil ? Double(engine.written) / Double(engine.written + 2_000) : 0
-                return .init(line: n.stage, share: (Double(u.done) + part) / Double(u.all))
-            }, over: { pausing = true; self.job?.task.cancel() })
+                guard let r = e.research, !r.lines.isEmpty else { return .init(line: e.research?.stage ?? "Researching", share: 0) }
+                let done = r.lines.filter(\.ended).count
+                return .init(line: r.stage, share: Double(done) / Double(max(1, r.lines.count)))
+            }, over: {
+                pausing.withLock { $0 = true }
+                self.job?.task.cancel()
+            })
             let meter = CostMeter()
             var done = false
             do {
-                try await CostMeter.$current.withValue(meter) {
-                    try? await app.startModel(chat) { _ in }
-                    try await engine.run()
+                let report = try await CostMeter.$current.withValue(meter) {
+                    try? await app.startModel(model) { _ in }
+                    return await DeepResearch.execute(
+                        server: server,
+                        question: run.asked,
+                        model: model,
+                        language: app.settings.spoken,
+                        depth: depth,
+                        deepModel: resolved.searches,
+                        plannedLines: plannedLines.isEmpty ? nil : plannedLines,
+                        planFallbackInit: run.planFallback,
+                        decideModel: app.states[resolved.server.url].list?.decider,
+                        search: { q in try await searching.found(q) },
+                        fetch: app.page,
+                        told: { searchNote.map { [$0] } ?? [] },
+                        away: { [weak self] in await self?.away() ?? false },
+                        progress: { [weak self] dp in
+                            Task { @MainActor [weak self] in
+                                guard let self, self.job?.id == entryId,
+                                      let target = self.all.first(where: { $0.id == entryId }),
+                                      target.research?.active == true else { return }
+                                self.set(target) { r in
+                                    r.status = dp.stage.hasPrefix("Writing") ? .writing : .working
+                                    r.stage = dp.stage
+                                    r.lines = dp.lines
+                                    r.checkedClaims = dp.checkedClaims
+                                    r.disagreements = dp.disagreements
+                                    r.read = dp.lines.filter(\.ended).count
+                                    r.total = max(r.total, dp.lines.count)
+                                    r.found = max(r.found, dp.lines.reduce(0) { $0 + $1.sources })
+                                }
+                            }
+                        }
+                    )
                 }
                 spent(e, meter)
-                done = try await finish(e, engine)
+                if report.serverAway && !Task.isCancelled {
+                    set(e) { $0.status = .queued; $0.stage = ResearchRun.away }
+                } else if Task.isCancelled {
+                    if pausing.withLock({ $0 }) {
+                        set(e) { $0.status = .queued; $0.stage = $0.paused }
+                        if there(e), let c = e.chat { _ = await app.away.tell(.paused, c.id) }
+                    }
+                } else {
+                    done = try await finish(e, report: report, depth: depth, server: resolved.server, model: model, started: runStarted)
+                }
             } catch {
-                // Who cancelled it has written down how it stands, except iOS.
-                if error is Research.Away { set(e) { $0.status = .queued; $0.stage = ResearchRun.away } } else if pausing {
+                if pausing.withLock({ $0 }) {
                     set(e) { $0.status = .queued; $0.stage = $0.paused }
                     if there(e), let c = e.chat { _ = await app.away.tell(.paused, c.id) }
+                } else if !Task.isCancelled {
+                    set(e) { $0.status = .queued; $0.stage = $0.paused }
                 }
             }
             job = nil
             stay.end(done: done)
             next()
         }
-        job = Job(id: e.id, engine: engine, task: task)
-    }
-    private func spent(_ e: Entry, _ m: CostMeter) { if there(e), let t = m.total { e.cost = (e.cost ?? 0) + t } }
-    private func keep(_ e: Entry, _ n: ResearchNotes) {
-        guard there(e), e.research?.active == true, let engine = job?.id == e.id ? job?.engine : nil else { return }
-        e.notes = n
-        show(e, n, engine)
-    }
-    private func show(_ e: Entry, _ n: ResearchNotes, _ engine: Research) {
-        set(e) { $0.status = n.gathered ? .writing : .working; $0.stage = n.stage; $0.read = n.read; $0.total = n.sources?.count ?? 0; $0.started = .now - engine.seconds; $0.ended = nil }
+        job = Job(id: e.id, started: runStarted, task: task)
     }
 
-    /// Puts the report into the chat as an ordinary answer. It waits for one that is being written, because the order of a chat never changes.
-    private func finish(_ e: Entry, _ engine: Research) async throws -> Bool {
-        let n = engine.notes, seconds = engine.seconds
+    private func spent(_ e: Entry, _ m: CostMeter) { if there(e), let t = m.total { e.cost = (e.cost ?? 0) + t } }
+
+    private func finish(_ e: Entry, report: DeepResearch.Report, depth: ResearchDepth, server: ModelServer, model: String, started: Date) async throws -> Bool {
         while let c = open.allObjects.first(where: { $0.busy && $0.chat != nil && $0.chat == e.chat }) { await c.wait(); await Task.yield() }
         try Task.checkCancellation()
-        guard there(e), let chat = e.chat, let report = n.report else { return false }
-        let found = Citations.numbered((n.sources ?? []).filter { $0.note != nil }.map { ($0.page.url, $0.page.title, "") }).count
-        e.notes = nil
-        set(e) { r in
-            r.ended = .now; r.started = .now - seconds; r.stage = ""; r.found = found; r.read = 0; r.total = 0
-            r.status = found == 0 ? .failed : .done; r.gaps = found > 0 && !n.remarks.isEmpty
-            if found == 0 { r.reason = n.refused ?? Research.nothing }
+        guard there(e), let chat = e.chat else { return false }
+        let seconds = Date().timeIntervalSince(started)
+        let mins = max(1, Int(seconds / 60))
+        if report.checkedClaims > 0 {
+            app.settings.recordResearchMinutes(depth, server, model, mins)
         }
-        guard found > 0 else { if !app.away.open() { _ = await app.away.tell(.noReport, chat.id) }; return false }
-        let d = Document(name: DocCall.title(of: report) ?? "Report", about: DocCall.about(of: Citations.bare(report)), kind: .markdown), said = Entry(order: 0, role: .assistant, text: Citations.lead(report))
+        e.notes = nil
+        let found = report.sources.count
+        let failed = found == 0 && !report.light.isLight && report.checkedClaims == 0
+        set(e) { r in
+            r.ended = .now; r.started = started; r.stage = ""; r.found = found
+            r.lines = report.lines
+            r.checkedClaims = report.checkedClaims
+            r.disagreements = report.disagreements
+            r.light = report.light.isLight
+            r.lightReasons = report.light.reasons
+            r.deepModel = report.deepModel
+            r.sources = report.sources.map(\.url)
+            r.status = failed ? .failed : .done
+            r.gaps = !failed && (report.partial || report.light.isLight)
+            if failed { r.reason = report.refused.isEmpty ? Research.nothing : report.refused }
+        }
+        guard !failed else { if !app.away.open() { _ = await app.away.tell(.noReport, chat.id) }; return false }
+        let docTitle = ResearchReport.titleOf(report.text) ?? DocCall.title(of: report.text) ?? "Report"
+        let d = Document(name: docTitle, about: DocCall.about(of: Citations.bare(report.text)), kind: .markdown)
         store.context.insert(d)
         d.chat = chat
-        d.add(String(report.prefix(DocWrite.most)), whole: true)
+        d.add(String(report.text.prefix(DocWrite.most)), whole: true)
+        set(e) { $0.docId = d.id.uuidString }
+        let said = Entry(order: 0, role: .assistant, text: Citations.lead(report.text))
         said.cost = e.cost; e.cost = nil
         for new in [said, Entry(order: 0, role: .system, kind: .document, text: DocCard(doc: d.id, name: d.name, about: d.about).kept)] {
             new.order = (chat.ordered.last?.order ?? -1) + 1
@@ -272,7 +484,7 @@ extension Entry {
         }
         chat.changed = .now
         try? store.context.save()
-        if !app.away.open() { _ = await app.away.tell(.report(found, max(1, Int(seconds / 60))), chat.id) }
+        if !app.away.open() { _ = await app.away.tell(.report(found, mins), chat.id) }
         return true
     }
 }

@@ -140,6 +140,9 @@ struct DocumentSheet: View {
                     VStack(alignment: .leading, spacing: 12) {
                         if !p.text.hasPrefix("# ") { title(p.name) }
                         MarkdownView(text: p.text, page: page(of: p.busy || earlier != nil ? nil : p.doc))
+                        if p.text.hasPrefix("# "), let run = chat.chat?.entries.last(where: { $0.kind == .research })?.research, run.light {
+                            ReportLightActions(run: run, chat: chat) { leave() }
+                        }
                     }
                     .padding(16)
                 }
@@ -163,7 +166,41 @@ struct DocumentSheet: View {
         MarkdownView.Page(tick: d.map { d in { d.tick($0) } }, store: chat.store, load: d.map { d in { await chat.store.load($0, into: d) } })
     }
     private func leave() { toChat?(); dismiss() }
-    private func title(_ t: String) -> some View { Text(t).voice(.title).accessibilityAddTraits(.isHeader) }
+    private func title(_ t: String) -> some View { Text(t).voice(.title).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading).accessibilityAddTraits(.isHeader) }
+}
+
+private struct ReportLightActions: View {
+    let run: ResearchRun
+    let chat: ChatModel
+    let close: () -> Void
+    @Environment(AppModel.self) private var app
+    @State private var pickModel = false
+
+    var body: some View {
+        Wrap(gap: 12) {
+            if let c = chat.chat, run.parsedDepth != .deep {
+                Button("Run deeper") {
+                    close()
+                    app.research.runDeeper(question: run.question, fromDepth: run.parsedDepth, in: c)
+                }
+                .buttonStyle(WordButton(color: Ink.redText))
+            }
+            if app.showsResearchModel {
+                Button("Choose a research model") { pickModel = true }
+                    .buttonStyle(WordButton(color: Ink.text))
+            }
+        }
+        .sheet(isPresented: $pickModel) {
+            NavigationStack {
+                ModelPicker(job: .research)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Close", systemImage: "xmark") { pickModel = false }.tint(Ink.text)
+                        }
+                    }
+            }
+        }
+    }
 }
 
 /// A web page on the locked page. While it is written, and where it cannot be shown, its words stand here.

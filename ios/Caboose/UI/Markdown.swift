@@ -226,6 +226,7 @@ struct MarkdownView: View {
     @State private var gone = false
     @State private var asks = false
     @Environment(Router.self) private var router: Router?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         Group { if page == nil { VStack(alignment: .leading, spacing: 10) { rows } } else { LazyVStack(alignment: .leading, spacing: 10) { rows } } }
@@ -246,13 +247,36 @@ struct MarkdownView: View {
             defer { if case .item(_, let t, _) = b, Markdown.box(t) != nil { boxes += 1 } }
             return (b, boxes)
         }
-        return ForEach(all.indices, id: \.self) { i in row(all[i].0, box: all[i].1).part(i) { [text] in Parts.of(Markdown.blocks(text)) } }
+        return ForEach(all.indices, id: \.self) { i in
+            if case .heading(2, let h) = all[i].0, h.caseInsensitiveCompare("How this was checked") == .orderedSame {
+                let nextBody: String? = (i + 1 < all.count) ? {
+                    if case .paragraph(let p) = all[i + 1].0 { return p }
+                    return nil
+                }() : nil
+                if let nextBody {
+                    DisclosureGroup("How this was checked") {
+                        line(nextBody).padding(.top, 4)
+                    }
+                    .voice(.smallStrong, Ink.soft)
+                    .padding(.top, 4)
+                }
+            } else if i > 0, case .heading(2, let h) = all[i - 1].0, h.caseInsensitiveCompare("How this was checked") == .orderedSame, case .paragraph = all[i].0 {
+                EmptyView()
+            } else {
+                row(all[i].0, box: all[i].1).part(i) { [text] in Parts.of(Markdown.blocks(text)) }
+            }
+        }
     }
     @ViewBuilder private func row(_ b: Block, box n: Int) -> some View {
         switch b {
         case .paragraph(let t): line(t)
         case .picture(let alt, let src): if let page { DocumentPicture(alt: alt, src: src, store: page.store, load: page.load) } else { line(Markdown.said(alt, src)) }
-        case .heading(let n, let t): line(t, size * (n == 1 ? page == nil ? 1.25 : 1.45 : 1.1), strong: true).accessibilityAddTraits(.isHeader).padding(.top, 4)
+        case .heading(let n, let t):
+            line(t, size * (n == 1 ? page == nil ? 1.25 : 1.45 : 1.1), strong: true)
+                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.leading)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, 4)
         case .item(let mark, let t, let depth):
             Group {
                 if let (on, words) = Markdown.box(t) {
@@ -273,7 +297,22 @@ struct MarkdownView: View {
                 }
             }
             .padding(.leading, indent * 0.8 * CGFloat(depth))
-        case .quote(let t): line(t).foregroundStyle(Ink.soft).padding(.leading, 14).overlay(alignment: .leading) { Rectangle().fill(Ink.line).frame(width: 3) }
+        case .quote(let t):
+            let isClear = t.hasPrefix("**Clear answer**")
+            let isWarn = t.hasPrefix("**Partly answered**") || t.hasPrefix("**Open question**") || t.hasPrefix("**Light report:")
+            if isClear || isWarn {
+                let bar = isClear ? Ink.green : Ink.amber
+                let fill = isClear ? Ink.greenFill : Ink.amberFill
+                line(t)
+                    .padding(.vertical, 10)
+                    .padding(.leading, 14)
+                    .padding(.trailing, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(fill, in: .rect(cornerRadius: 8))
+                    .overlay(alignment: .leading) { Rectangle().fill(bar).frame(width: 3).padding(.vertical, 2) }
+            } else {
+                line(t).foregroundStyle(Ink.soft).padding(.leading, 14).overlay(alignment: .leading) { Rectangle().fill(Ink.line).frame(width: 3) }
+            }
         case .rule: Rule().padding(.vertical, 4)
         case .code(let t, let lang):
             if page != nil, let c = Cards.chart(lang, t) { ChartView(chart: c) } else {
@@ -281,14 +320,38 @@ struct MarkdownView: View {
                 .frame(maxWidth: .infinity, alignment: .leading).background(Ink.raised, in: .rect(cornerRadius: 8))
             }
         case .table(let cols, let rows, let end):
-            Sideways {
-                TableLayout(columns: cols.count, widest: size * 8.5, right: end) {
-                    ForEach(cols.indices, id: \.self) { line(cols[$0], size * 0.9, strong: true) }
-                    ForEach(rows.indices, id: \.self) { r in ForEach(cols.indices, id: \.self) { line(rows[r][$0], size * 0.9) } }
-                    ForEach(rows.indices, id: \.self) { Rule(heavy: $0 == 0) }
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(rows.indices, id: \.self) { r in
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(cols.indices, id: \.self) { c in
+                                let val = c < rows[r].count ? rows[r][c] : ""
+                                if c == 0 {
+                                    line(val, size, strong: true)
+                                } else {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(cols[c]).voice(.label, Ink.faint)
+                                        line(val, size * 0.92)
+                                    }
+                                }
+                            }
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .card(Ink.line, fill: Ink.surface)
+                    }
                 }
+                .padding(.bottom, 6)
+            } else {
+                Sideways {
+                    TableLayout(columns: cols.count, widest: size * 8.5, right: end) {
+                        ForEach(cols.indices, id: \.self) { line(cols[$0], size * 0.9, strong: true) }
+                        ForEach(rows.indices, id: \.self) { r in ForEach(cols.indices, id: \.self) { line(rows[r][$0], size * 0.9) } }
+                        ForEach(rows.indices, id: \.self) { Rule(heavy: $0 == 0) }
+                    }
+                }
+                .padding(.bottom, 6)
             }
-            .padding(.bottom, 6)
             if charts, let c = CardNet.chart(cols, rows) { AsChart(chart: c) }
         }
     }

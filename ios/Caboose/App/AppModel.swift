@@ -41,6 +41,16 @@ nonisolated struct Settings: Codable, Equatable {
     var spares: [String: String] = [:]
     /// Nowledge Mem, see `Mem.swift`.
     var mem = MemSettings()
+    /// Minutes taken by the last 5 completed research runs per depth/server/model key.
+    var researchMinutes: [String: [Int]] = [:]
+
+    mutating func recordResearchMinutes(_ depth: ResearchDepth, _ sv: ModelServer, _ model: String, _ mins: Int) {
+        let k = ResearchDepth.historyKey(depth, server: sv, model: model)
+        var next = researchMinutes[k, default: []]
+        next.append(max(1, mins))
+        if next.count > 5 { next.removeFirst(next.count - 5) }
+        researchMinutes[k] = next
+    }
 
     init() {}
     /// A field that an older version did not write has its usual value. Without this one new field would lose the whole setup.
@@ -56,6 +66,7 @@ nonisolated struct Settings: Codable, Equatable {
         liveWays = read(.liveWays, usual.liveWays)
         phoneHears = read(.phoneHears, usual.phoneHears); phoneHearsTold = read(.phoneHearsTold, usual.phoneHearsTold)
         speed = read(.speed, usual.speed); spares = read(.spares, usual.spares); bankTold = read(.bankTold, usual.bankTold); mem = read(.mem, usual.mem)
+        researchMinutes = read(.researchMinutes, usual.researchMinutes)
         if servers.isEmpty { try adopt(decoder) }
     }
     private enum Old: CodingKey { case url, models, lastURL }
@@ -289,6 +300,10 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         default: return false
         }
     }
+    var showsResearchModel: Bool {
+        !model(.research).isEmpty || settings.servers.flatMap { s in options(.research, s).map { "\(s.id):\($0.id)" } }.count > 1
+    }
+
     /// Server and model for research: the Research job when chosen and listed, else the chat model.
     func researchModel() -> (server: ModelServer, model: String, searches: Bool) {
         let chosen = settings.pick(.research).model

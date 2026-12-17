@@ -119,7 +119,7 @@ struct SettingsView: View {
     }
     private func shown(_ job: Job) -> Bool {
         if job == .research {
-            return !app.model(.research).isEmpty || app.settings.servers.flatMap { s in app.options(.research, s).map { "\(s.id):\($0.id)" } }.count > 1
+            return app.showsResearchModel
         }
         // Where there are several, a job that only one of them can do has to be found to be given away.
         if app.settings.servers.count > 1, job != .second { return job == .chat || app.settings.servers.contains { app.can(job, $0) } }

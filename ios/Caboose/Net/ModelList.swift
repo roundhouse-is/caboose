@@ -249,6 +249,7 @@ nonisolated private struct ModelRow {
         guard let id = ["id", "key", "slug", "model"].lazy.compactMap({ o[$0]?.text }).first else { return nil }
         let wires = wires
         let said = o["modality"]?.text ?? (decision ? Self.decide : kind ?? Self.named(id) ?? Self.chat)
+        let searchesFlag = own?["caps"]?["research"]?.flag == true || own?["caps"]?["web_search"]?.flag == true || flag("web_search") == true || (o["owned_by"]?.text == "roundhouse-alias" && id == "research")
         return ServerModel(
             id: id,
             // A decision model that states no kind is not a chat model. One that is also listed as text stays one. A chat model in a format
@@ -256,7 +257,7 @@ nonisolated private struct ModelRow {
             kind: said == Self.chat && !Wire.spoken(wires) ? Self.other : said,
             alias: o["owned_by"]?.text == "roundhouse-alias", window: window, tools: tools, vision: vision, strict: strict, decision: decision, loaded: loaded, seed: params?.contains("seed") == true, voices: o.texts("supported_voices"), remote: o["remote_host"] == nil ? nil : true,
             named: (o["name"]?.text ?? o["display_name"]?.text).flatMap { $0.isBlank || $0 == id ? nil : $0 }, wires: wires, price: price,
-            searches: own?["caps"]?["research"]?.flag == true || own?["caps"]?["web_search"]?.flag == true || flag("web_search") == true || (o["owned_by"]?.text == "roundhouse-alias" && id == "research"))
+            searches: searchesFlag ? true : nil)
     }
 
     private static let chat = Job.chat.kind, decide = "decision"

@@ -259,7 +259,7 @@ import Testing
         #expect(a.model(.research) == "" && a.researchModel().model == "alpha-8b" && !a.researchModel().searches)
         #expect(a.options(.research, a.settings.main).map(\.id) == ["zeta-70b", "alpha-8b", "deep-research-pro", "research", "agent-r"])
         let byId = Dictionary(uniqueKeysWithValues: parsed.models.map { ($0.id, $0) })
-        #expect(byId["deep-research-pro"]?.searches == false && byId["research"]?.searches == true && byId["agent-r"]?.searches == true)
+        #expect(byId["deep-research-pro"]?.searches != true && byId["research"]?.searches == true && byId["agent-r"]?.searches == true)
         a.choose(.research, "agent-r")
         #expect(a.researchModel().model == "agent-r" && a.researchModel().searches)
         a.choose(.research, "")

@@ -6,6 +6,7 @@ nonisolated struct ResearchBudget {
     /// At work, so a pause does not count. The second is kept back for the report.
     var seconds = 300.0, writing = 90.0
     var tokens = 120_000, pageChars = 6_000, noteChars = 1_400
+    var avenuesPerLine = 3
     var words: String { "Up to \(Int(seconds) / 60) min, from up to \(sources) sources." }
 }
 
