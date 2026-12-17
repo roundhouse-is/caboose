@@ -16,10 +16,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -106,10 +109,20 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
     var smtpHost by remember { mutableStateOf("") }
     var smtpPort by remember { mutableStateOf("465") }
     var user by remember { mutableStateOf("") }
+    var lookupState by remember { mutableStateOf<Pair<String, LookupResult>?>(null) }
+    var busyLookup by remember { mutableStateOf(false) }
     // Once saved, leaving shows the new account instead of nothing.
     val leave = { onClose((step as? Step.Perms)?.account ?: account) }
     BackHandler(onBack = leave)
-    val route = MailLogic.route(address)
+    val directRoute = MailLogic.route(address)
+    val resolvedLookup = lookupState?.takeIf { it.first.equals(address.trim(), ignoreCase = true) }?.second
+    val route: AddressRoute = when {
+        directRoute != AddressRoute.Other -> directRoute
+        resolvedLookup is LookupResult.Microsoft -> AddressRoute.Microsoft
+        resolvedLookup is LookupResult.Known -> AddressRoute.Known(resolvedLookup.provider)
+        resolvedLookup is LookupResult.Unsupported -> AddressRoute.Unsupported(resolvedLookup.service)
+        else -> AddressRoute.Other
+    }
     val there = if (route == AddressRoute.Invalid) null else accounts.find(address)?.takeIf { it.id != account }
 
     fun connect(a: MailAccount) {
@@ -127,6 +140,36 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
         }
     }
 
+    fun lookupAndContinue() {
+        val trimmed = address.trim()
+        if (!Providers.valid(trimmed) || busyLookup) return
+        busyLookup = true
+        step = Step.Working
+        scope.launch {
+            val found = MailLookup.find(trimmed)
+            busyLookup = false
+            when (found) {
+                is LookupResult.Microsoft, is LookupResult.Unsupported -> {
+                    lookupState = trimmed to found
+                    step = Step.Address
+                }
+                is LookupResult.Known -> {
+                    lookupState = trimmed to found
+                    step = if (found.fromRecords) Step.Address else Step.Password(found.provider)
+                }
+                is LookupResult.Other -> {
+                    val p = found.provider
+                    user = trimmed
+                    imapHost = p.imap
+                    imapPort = p.imapPort.toString()
+                    smtpHost = p.smtp
+                    smtpPort = p.smtpPort.toString()
+                    step = Step.Other
+                }
+            }
+        }
+    }
+
     // Google's accounts on the phone, in Android's own list. Caboose learns the one that is picked and no other, so this needs no permission.
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         r.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)?.trim()?.takeIf(Providers::valid)?.let { a ->
@@ -136,18 +179,31 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(C.bg)) {
-        ScreenBar(if (again == null) "Add mail" else "Sign in to mail", leading = { IconBtn(Ic.Back, "Back", onClick = leave) })
+        ScreenBar(if (again == null) "Add an account" else "Sign in to mail", leading = { IconBtn(Ic.Back, "Back", onClick = leave) })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (val st = step) {
                 Step.Address -> {
-                    Text("Caboose can read and search this mailbox when you ask, and the text goes to your server. It asks before it sends.", style = T.body, color = C.text)
-                    if (old != null) Text(address, style = T.mono, color = C.text) else Field(address, "you@example.com", mono = true, label = "Mail address") { address = it.trim() }
+                    val big = bigText()
+                    if (!big) Text("Caboose can read and search this account when you ask, and the text goes to your server. It asks before it sends.", style = T.body, color = C.text)
+                    if (old != null) Text(address, style = T.mono, color = C.text) else Field(address, "you@example.com", mono = true, label = "Your address") { address = it.trim() }
                     if (old == null && address.isBlank() && GoogleAccounts.offered(ctx)) OutlineButton("Choose a Google account", Modifier.fillMaxWidth()) { runCatching { pick.launch(GoogleAccounts.picker()) } }
                     if (there != null) {
                         Text("${there.address} is already added.", style = T.body, color = C.text)
                         PrimaryButton("Open it", Modifier.fillMaxWidth()) { onClose(there.id) }
                     } else when (val r = route) {
                         is AddressRoute.Known -> {
+                            val note = when {
+                                resolvedLookup != null -> "Found from the mail records of ${Providers.domain(address)}."
+                                r.provider == Providers.gmail -> "App password made only for Caboose."
+                                else -> "One app password, made on ${r.provider.name}'s own page."
+                            }
+                            ServiceMatchCard(
+                                title = r.provider.name,
+                                mailYes = true,
+                                mailLine = if (big) "Mail" else "Mail: read, search, send with your OK",
+                                note = if (big) "" else note,
+                                spoken = "${r.provider.name}. Mail: read, search, send with your OK.",
+                            )
                             // An account that came in through Google can go on that way. For a new one it takes a client of one's own, offered further in.
                             if (old?.oauth == OAuthProvider.Google.id) {
                                 PrimaryButton("Sign in with Google", Modifier.fillMaxWidth()) { MailSignIn.reset(); step = Step.OAuth(OAuthProvider.Google) }
@@ -155,14 +211,35 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                             }
                             else PrimaryButton("Continue with ${r.provider.name}", Modifier.fillMaxWidth()) { step = Step.Password(r.provider) }
                         }
-                        AddressRoute.Microsoft -> PrimaryButton("Sign in with Microsoft", Modifier.fillMaxWidth()) { MailSignIn.reset(); step = Step.OAuth(OAuthProvider.Microsoft) }
+                        AddressRoute.Microsoft -> {
+                            val title = if (Providers.microsoft(address)) "Outlook" else "Microsoft 365"
+                            val note = if (resolvedLookup != null) "Found from the mail records of ${Providers.domain(address)}. One sign-in with Microsoft." else "One sign-in with Microsoft."
+                            ServiceMatchCard(
+                                title = title,
+                                mailYes = true,
+                                mailLine = if (big) "Mail" else "Mail: read, search, send with your OK",
+                                note = if (big) "" else note,
+                                spoken = "$title. Mail: read, search, send with your OK.",
+                            )
+                            PrimaryButton("Sign in with Microsoft", Modifier.fillMaxWidth()) { MailSignIn.reset(); step = Step.OAuth(OAuthProvider.Microsoft) }
+                        }
+                        is AddressRoute.Unsupported -> {
+                            ServiceMatchCard(
+                                title = r.service.name,
+                                mailYes = false,
+                                mailLine = "Mail: ${r.service.reason}",
+                                note = "",
+                                spoken = "${r.service.name}. Mail cannot be reached from a phone. ${r.service.reason}",
+                            )
+                        }
                         AddressRoute.Other -> {
+                            PrimaryButton("Continue", Modifier.fillMaxWidth()) { lookupAndContinue() }
                             OutlineButton("Sign in with Microsoft (work or school)", Modifier.fillMaxWidth()) { MailSignIn.reset(); step = Step.OAuth(OAuthProvider.Microsoft) }
                             OutlineButton("Google (work or school)", Modifier.fillMaxWidth()) { if (old?.oauth == OAuthProvider.Google.id) { MailSignIn.reset(); step = Step.OAuth(OAuthProvider.Google) } else step = Step.Password(Providers.gmail) }
                         }
                         else -> {}
                     }
-                    if (route != AddressRoute.Invalid && there == null) OutlineButton("Other mail server", Modifier.fillMaxWidth()) {
+                    if (route != AddressRoute.Invalid && route !is AddressRoute.Unsupported && there == null) OutlineButton("Other mail server", Modifier.fillMaxWidth()) {
                         val known = old?.takeIf { it.kind == AccountKind.imap_password }
                         user = known?.username ?: address
                         imapHost = known?.imapHost ?: ("imap." + address.substringAfter('@')); smtpHost = known?.smtpHost ?: ("smtp." + address.substringAfter('@'))
@@ -174,13 +251,16 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                 is Step.Password -> {
                     Display(st.provider.name, 24)
                     if (st.provider == Providers.gmail) GmailStep(address, went, { went = it }, onBack = { step = Step.Address }, onOwnClient = { MailSignIn.reset(); step = Step.OAuth(OAuthProvider.Google) }) { connect(Providers.account(address, it, st.provider)) }
-                    else { Text("${st.provider.name} needs an app password for this address. Make one in your account settings.", style = T.small, color = C.text2)
-                    Field(secret, "App password", secret = true, mono = true) { secret = it }
-                    TextAction("Paste") { clip.getText()?.text?.let { secret = it.trim() } }
-                    ButtonPair {
-                        OutlineButton("Back") { step = Step.Address }
-                        PrimaryButton("Connect", enabled = secret.isNotBlank()) { connect(Providers.account(address, secret, st.provider)) }
-                    } }
+                    else {
+                        Text(st.provider.how.ifBlank { "${st.provider.name} needs an app password for this address. Make one in your account settings." }, style = T.small, color = C.text2)
+                        if (st.provider.page.isNotBlank()) OutlineButton("Open ${st.provider.name}", Modifier.fillMaxWidth()) { browse(ctx, st.provider.page) }
+                        Field(secret, "App password", secret = true, mono = true) { secret = it }
+                        TextAction("Paste") { clip.getText()?.text?.let { secret = it.trim() } }
+                        ButtonPair {
+                            OutlineButton("Back") { step = Step.Address }
+                            PrimaryButton("Connect", enabled = secret.isNotBlank()) { connect(Providers.account(address, secret, st.provider)) }
+                        }
+                    }
                 }
                 Step.Other -> {
                     Display("Mail server", 24)
@@ -198,7 +278,7 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                         }
                     }
                 }
-                Step.Working -> TaskLine("Checking the account")
+                Step.Working -> TaskLine(if (busyLookup) "Looking for the mail servers" else "Checking the account")
                 is Step.Fault -> {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Lamp(C.accent, 10.dp); Text("FAULT", style = T.label, color = C.accentText) }
                     Text(st.line, style = T.body, color = C.text, modifier = Told)
@@ -347,4 +427,26 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
         title = { Text("Remove ${if (several) core.address.ifBlank { "this mail account" } else "this mail account"}, its rules and reminders from this phone? Nothing in the mailbox is touched.", style = T.bold, color = C.text) },
         confirmButton = { TextAction("Remove", C.accentText) { confirm = false; MailHub.remove(ctx, core.id); onBack() } },
         dismissButton = { TextAction("Cancel", C.text2) { confirm = false } })
+}
+
+@Composable
+private fun ServiceMatchCard(title: String, mailYes: Boolean, mailLine: String, note: String, spoken: String) {
+    Panel {
+        Column(
+            Modifier.padding(14.dp).semantics(mergeDescendants = true) { contentDescription = spoken },
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(title, style = T.bold, color = C.text)
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Image(
+                    rememberVectorPainter(if (mailYes) Ic.Check else Ic.Close),
+                    null,
+                    colorFilter = ColorFilter.tint(if (mailYes) C.green else C.text3),
+                    modifier = Modifier.padding(top = 2.dp).size(18.dp),
+                )
+                Text(mailLine, style = T.small, color = C.text)
+            }
+            if (note.isNotBlank()) Text(note, style = T.small, color = C.text2)
+        }
+    }
 }

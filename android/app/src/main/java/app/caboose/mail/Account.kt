@@ -36,26 +36,78 @@ data class MailAccount(
     val label get() = provider
 }
 
-data class Provider(val name: String, val imap: String, val smtp: String, val smtpPort: Int, val starttls: Boolean, val domains: Set<String>, val note: String = "")
+data class Provider(
+    val name: String,
+    val imap: String,
+    val smtp: String,
+    val smtpPort: Int,
+    val starttls: Boolean,
+    val domains: Set<String>,
+    val note: String = "",
+    val imapPort: Int = 993,
+    val takes: Set<String> = emptySet(),
+    val page: String = "",
+    val how: String = "",
+)
+
+data class UnsupportedService(val name: String, val domains: Set<String>, val takes: Set<String>, val reason: String)
 
 object Providers {
+    // Apple Account app-specific password and iCloud servers: https://support.apple.com/en-us/102525
+    // Kagi Mail IMAP (993 TLS) and SMTP (465 implicit TLS) on mail.kagimail.com with app password:
+    // https://help.kagi.com/kagi/mail/
     val table = listOf(
-        Provider("Gmail", "imap.gmail.com", "smtp.gmail.com", 465, false, setOf("gmail.com", "googlemail.com")),
-        Provider("iCloud", "imap.mail.me.com", "smtp.mail.me.com", 587, true, setOf("icloud.com", "me.com", "mac.com")),
-        Provider("Fastmail", "imap.fastmail.com", "smtp.fastmail.com", 465, false, setOf("fastmail.com", "fastmail.fm")),
-        Provider("Yahoo", "imap.mail.yahoo.com", "smtp.mail.yahoo.com", 465, false, setOf("yahoo.com", "ymail.com", "rocketmail.com")),
+        Provider("Gmail", "imap.gmail.com", "smtp.gmail.com", 465, false, setOf("gmail.com", "googlemail.com"), takes = setOf("google.com", "googlemail.com")),
+        Provider(
+            "iCloud", "imap.mail.me.com", "smtp.mail.me.com", 587, true, setOf("icloud.com", "me.com", "mac.com"),
+            takes = setOf("icloud.com"),
+            page = "https://account.apple.com",
+            how = "Sign in, tap Sign-In and Security, then App-Specific Passwords. Make one with the name Caboose and copy it.",
+        ),
+        Provider(
+            "Fastmail", "imap.fastmail.com", "smtp.fastmail.com", 465, false, setOf("fastmail.com", "fastmail.fm"),
+            takes = setOf("messagingengine.com"),
+            page = "https://app.fastmail.com/settings/security",
+            how = "Open the app passwords under Privacy and Security. Make one for mail with the name Caboose and copy it.",
+        ),
+        Provider(
+            "Yahoo", "imap.mail.yahoo.com", "smtp.mail.yahoo.com", 465, false, setOf("yahoo.com", "ymail.com", "rocketmail.com"),
+            takes = setOf("yahoodns.net"),
+            page = "https://login.yahoo.com/account/security",
+            how = "Sign in and tap App password. Make one with the name Caboose and copy it.",
+        ),
+        Provider(
+            "Kagi Mail", "mail.kagimail.com", "mail.kagimail.com", 465, false, setOf("kagimail.com"),
+            takes = setOf("kagimail.com"),
+            page = "https://kagimail.com",
+            how = "Sign in, open Settings, then External Clients. Make an app-specific password with the name Caboose and copy it.",
+        ),
     )
 
     val gmail = table.first()
     val icloud = table.single { it.name == "iCloud" }
+    val kagi = table.single { it.name == "Kagi Mail" }
     val outlook = Provider("Outlook", "outlook.office365.com", "smtp.office365.com", 587, true, emptySet())
 
     /** Outlook.com and Microsoft 365 take only OAuth for IMAP, so these addresses are offered Microsoft sign-in. */
     val microsoftDomains = setOf("outlook.com", "hotmail.com", "live.com", "msn.com", "outlook.de", "office365.com")
 
-    fun match(address: String): Provider? = table.firstOrNull { address.substringAfterLast('@', "").lowercase() in it.domains }
+    val unsupported = listOf(
+        // Proton Mail exposes IMAP/SMTP only via Proton Bridge on desktop: https://proton.me/support/operating-systems-supported-bridge
+        UnsupportedService("Proton", setOf("proton.me", "protonmail.com", "protonmail.ch", "pm.me"), setOf("protonmail.ch", "proton.me"), "Proton lets other apps in only through Proton Bridge on a computer."),
+        // Tuta has no IMAP or bridge for third-party mail clients: https://tuta.com/blog/desktop-clients-tutanota
+        UnsupportedService("Tuta", setOf("tuta.com", "tuta.io", "tutanota.com", "tutanota.de", "tutamail.com", "keemail.me"), setOf("tutanota.de", "tuta.com"), "Tuta lets no other app in."),
+        // HEY has no IMAP/SMTP access for third-party clients: https://www.hey.com/faqs/
+        UnsupportedService("HEY", setOf("hey.com"), setOf("hey.com"), "HEY lets no other app in."),
+    )
 
-    fun microsoft(address: String) = address.substringAfterLast('@', "").lowercase() in microsoftDomains
+    fun domain(address: String): String = address.trim().substringAfterLast('@', "").lowercase()
+
+    fun match(address: String): Provider? = domain(address).let { d -> table.firstOrNull { d in it.domains } }
+
+    fun matchUnsupported(address: String): UnsupportedService? = domain(address).let { d -> unsupported.firstOrNull { d in it.domains } }
+
+    fun microsoft(address: String) = domain(address) in microsoftDomains
 
     fun valid(address: String) = MailBuilder.validAddress(address)
 
@@ -77,7 +129,7 @@ object Providers {
     }
 
     fun account(address: String, secret: String, p: Provider) = MailAccount(
-        address = address.trim(), imapHost = p.imap, smtpHost = p.smtp, smtpPort = p.smtpPort, smtpStarttls = p.starttls, secret = secret.filter { !it.isWhitespace() }.ifBlank { secret }, provider = p.name,
+        address = address.trim(), imapHost = p.imap, imapPort = p.imapPort, smtpHost = p.smtp, smtpPort = p.smtpPort, smtpStarttls = p.starttls, secret = secret.filter { !it.isWhitespace() }.ifBlank { secret }, provider = p.name,
     )
 }
 

@@ -1,0 +1,402 @@
+{
+  "addresses": [
+    {
+      "address": "sam@gmail.com",
+      "route": "known",
+      "provider": "Gmail",
+      "imap": "imap.gmail.com",
+      "imap_port": 993,
+      "smtp": "smtp.gmail.com",
+      "smtp_port": 465,
+      "starttls": false
+    },
+    {
+      "address": "SAM@GoogleMail.com",
+      "route": "known",
+      "provider": "Gmail",
+      "imap": "imap.gmail.com",
+      "imap_port": 993,
+      "smtp": "smtp.gmail.com",
+      "smtp_port": 465,
+      "starttls": false
+    },
+    {
+      "address": "sam@icloud.com",
+      "route": "known",
+      "provider": "iCloud",
+      "imap": "imap.mail.me.com",
+      "imap_port": 993,
+      "smtp": "smtp.mail.me.com",
+      "smtp_port": 587,
+      "starttls": true
+    },
+    {
+      "address": "sam@me.com",
+      "route": "known",
+      "provider": "iCloud",
+      "imap": "imap.mail.me.com",
+      "imap_port": 993,
+      "smtp": "smtp.mail.me.com",
+      "smtp_port": 587,
+      "starttls": true
+    },
+    {
+      "address": "sam@mac.com",
+      "route": "known",
+      "provider": "iCloud",
+      "imap": "imap.mail.me.com",
+      "imap_port": 993,
+      "smtp": "smtp.mail.me.com",
+      "smtp_port": 587,
+      "starttls": true
+    },
+    {
+      "address": "sam@fastmail.com",
+      "route": "known",
+      "provider": "Fastmail",
+      "imap": "imap.fastmail.com",
+      "imap_port": 993,
+      "smtp": "smtp.fastmail.com",
+      "smtp_port": 465,
+      "starttls": false
+    },
+    {
+      "address": "sam@fastmail.fm",
+      "route": "known",
+      "provider": "Fastmail",
+      "imap": "imap.fastmail.com",
+      "imap_port": 993,
+      "smtp": "smtp.fastmail.com",
+      "smtp_port": 465,
+      "starttls": false
+    },
+    {
+      "address": "sam@yahoo.com",
+      "route": "known",
+      "provider": "Yahoo",
+      "imap": "imap.mail.yahoo.com",
+      "imap_port": 993,
+      "smtp": "smtp.mail.yahoo.com",
+      "smtp_port": 465,
+      "starttls": false
+    },
+    {
+      "address": "sam@kagimail.com",
+      "route": "known",
+      "provider": "Kagi Mail",
+      "imap": "mail.kagimail.com",
+      "imap_port": 993,
+      "smtp": "mail.kagimail.com",
+      "smtp_port": 465,
+      "starttls": false
+    },
+    {
+      "address": "SAM@KagiMail.COM",
+      "route": "known",
+      "provider": "Kagi Mail",
+      "imap": "mail.kagimail.com",
+      "imap_port": 993,
+      "smtp": "mail.kagimail.com",
+      "smtp_port": 465,
+      "starttls": false
+    },
+    {
+      "address": "sam@outlook.com",
+      "route": "microsoft"
+    },
+    {
+      "address": "sam@hotmail.com",
+      "route": "microsoft"
+    },
+    {
+      "address": "sam@live.com",
+      "route": "microsoft"
+    },
+    {
+      "address": "sam@msn.com",
+      "route": "microsoft"
+    },
+    {
+      "address": "sam@outlook.de",
+      "route": "microsoft"
+    },
+    {
+      "address": "sam@office365.com",
+      "route": "microsoft"
+    },
+    {
+      "address": "sam@proton.me",
+      "route": "unsupported",
+      "provider": "Proton",
+      "reason_contains": "Proton Bridge"
+    },
+    {
+      "address": "sam@protonmail.com",
+      "route": "unsupported",
+      "provider": "Proton",
+      "reason_contains": "Proton Bridge"
+    },
+    {
+      "address": "sam@protonmail.ch",
+      "route": "unsupported",
+      "provider": "Proton",
+      "reason_contains": "Proton Bridge"
+    },
+    {
+      "address": "sam@pm.me",
+      "route": "unsupported",
+      "provider": "Proton",
+      "reason_contains": "Proton Bridge"
+    },
+    {
+      "address": "sam@tuta.com",
+      "route": "unsupported",
+      "provider": "Tuta",
+      "reason_contains": "no other app"
+    },
+    {
+      "address": "sam@tuta.io",
+      "route": "unsupported",
+      "provider": "Tuta",
+      "reason_contains": "no other app"
+    },
+    {
+      "address": "sam@tutanota.com",
+      "route": "unsupported",
+      "provider": "Tuta",
+      "reason_contains": "no other app"
+    },
+    {
+      "address": "sam@tutanota.de",
+      "route": "unsupported",
+      "provider": "Tuta",
+      "reason_contains": "no other app"
+    },
+    {
+      "address": "sam@tutamail.com",
+      "route": "unsupported",
+      "provider": "Tuta",
+      "reason_contains": "no other app"
+    },
+    {
+      "address": "sam@keemail.me",
+      "route": "unsupported",
+      "provider": "Tuta",
+      "reason_contains": "no other app"
+    },
+    {
+      "address": "sam@hey.com",
+      "route": "unsupported",
+      "provider": "HEY",
+      "reason_contains": "no other app"
+    },
+    {
+      "address": "dana@work.example",
+      "route": "lookup"
+    },
+    {
+      "address": "not-an-address",
+      "route": "invalid"
+    },
+    {
+      "address": "@example.com",
+      "route": "invalid"
+    },
+    {
+      "address": "",
+      "route": "invalid"
+    }
+  ],
+  "lookups": [
+    {
+      "domain": "work.example",
+      "mx": ["work-example.mail.protection.outlook.com"],
+      "srv_imap": [],
+      "srv_submissions": [],
+      "srv_submission": [],
+      "route": "microsoft"
+    },
+    {
+      "domain": "work.example",
+      "mx": ["aspmx.l.google.com"],
+      "srv_imap": [],
+      "srv_submissions": [],
+      "srv_submission": [],
+      "route": "known",
+      "provider": "Gmail",
+      "imap": "imap.gmail.com",
+      "imap_port": 993,
+      "smtp": "smtp.gmail.com",
+      "smtp_port": 465,
+      "starttls": false
+    },
+    {
+      "domain": "work.example",
+      "mx": ["mx01.mail.icloud.com"],
+      "srv_imap": [],
+      "srv_submissions": [],
+      "srv_submission": [],
+      "route": "known",
+      "provider": "iCloud",
+      "imap": "imap.mail.me.com",
+      "imap_port": 993,
+      "smtp": "smtp.mail.me.com",
+      "smtp_port": 587,
+      "starttls": true
+    },
+    {
+      "domain": "work.example",
+      "mx": ["in1-smtp.messagingengine.com"],
+      "srv_imap": [],
+      "srv_submissions": [],
+      "srv_submission": [],
+      "route": "known",
+      "provider": "Fastmail",
+      "imap": "imap.fastmail.com",
+      "imap_port": 993,
+      "smtp": "smtp.fastmail.com",
+      "smtp_port": 465,
+      "starttls": false
+    },
+    {
+      "domain": "work.example",
+      "mx": ["mail.kagimail.com"],
+      "srv_imap": [],
+      "srv_submissions": [],
+      "srv_submission": [],
+      "route": "known",
+      "provider": "Kagi Mail",
+      "imap": "mail.kagimail.com",
+      "imap_port": 993,
+      "smtp": "mail.kagimail.com",
+      "smtp_port": 465,
+      "starttls": false
+    },
+    {
+      "domain": "work.example",
+      "mx": ["mail.protonmail.ch"],
+      "srv_imap": [],
+      "srv_submissions": [],
+      "srv_submission": [],
+      "route": "unsupported",
+      "provider": "Proton",
+      "reason_contains": "Proton Bridge"
+    },
+    {
+      "domain": "work.example",
+      "mx": ["mail.tutanota.de"],
+      "srv_imap": [],
+      "srv_submissions": [],
+      "srv_submission": [],
+      "route": "unsupported",
+      "provider": "Tuta",
+      "reason_contains": "no other app"
+    },
+    {
+      "domain": "work.example",
+      "mx": ["home-mx.app.hey.com"],
+      "srv_imap": [],
+      "srv_submissions": [],
+      "srv_submission": [],
+      "route": "unsupported",
+      "provider": "HEY",
+      "reason_contains": "no other app"
+    },
+    {
+      "domain": "host.example",
+      "mx": ["mx.host.example"],
+      "srv_imap": [{ "host": "mail.host.example", "port": 1993 }],
+      "srv_submissions": [],
+      "srv_submission": [{ "host": "out.host.example", "port": 587 }],
+      "route": "other",
+      "provider": "Other",
+      "imap": "mail.host.example",
+      "imap_port": 1993,
+      "smtp": "out.host.example",
+      "smtp_port": 587,
+      "starttls": true
+    },
+    {
+      "domain": "host.example",
+      "mx": ["mx.host.example"],
+      "srv_imap": [{ "host": "mail.host.example", "port": 993 }],
+      "srv_submissions": [{ "host": "smtps.host.example", "port": 465 }],
+      "srv_submission": [{ "host": "sub.host.example", "port": 587 }],
+      "route": "other",
+      "provider": "Other",
+      "imap": "mail.host.example",
+      "imap_port": 993,
+      "smtp": "smtps.host.example",
+      "smtp_port": 465,
+      "starttls": false
+    },
+    {
+      "domain": "cfg.example",
+      "mx": ["mx.cfg.example"],
+      "srv_imap": [],
+      "srv_submissions": [],
+      "srv_submission": [],
+      "autoconfig_xml": "<clientConfig version=\"1.1\"><emailProvider id=\"cfg.example\"><incomingServer type=\"imap\"><hostname>box.cfg.example</hostname><port>993</port><socketType>SSL</socketType></incomingServer><outgoingServer type=\"smtp\"><hostname>send.cfg.example</hostname><port>587</port><socketType>STARTTLS</socketType></outgoingServer></emailProvider></clientConfig>",
+      "route": "other",
+      "provider": "Other",
+      "imap": "box.cfg.example",
+      "imap_port": 993,
+      "smtp": "send.cfg.example",
+      "smtp_port": 587,
+      "starttls": true
+    },
+    {
+      "domain": "cfg-ssl.example",
+      "mx": ["mx.cfg-ssl.example"],
+      "srv_imap": [],
+      "srv_submissions": [],
+      "srv_submission": [],
+      "autoconfig_xml": "<clientConfig version=\"1.1\"><emailProvider id=\"cfg-ssl.example\"><incomingServer type=\"imap\"><hostname>in.cfg-ssl.example</hostname><port>993</port><socketType>SSL</socketType></incomingServer><outgoingServer type=\"smtp\"><hostname>out.cfg-ssl.example</hostname><port>465</port><socketType>SSL</socketType></outgoingServer></emailProvider></clientConfig>",
+      "route": "other",
+      "provider": "Other",
+      "imap": "in.cfg-ssl.example",
+      "imap_port": 993,
+      "smtp": "out.cfg-ssl.example",
+      "smtp_port": 465,
+      "starttls": false
+    },
+    {
+      "domain": "plain.example",
+      "mx": ["mx.plain.example"],
+      "srv_imap": [],
+      "srv_submissions": [],
+      "srv_submission": [],
+      "autoconfig_xml": "<clientConfig version=\"1.1\"><emailProvider id=\"plain.example\"><incomingServer type=\"imap\"><hostname>in.plain.example</hostname><port>143</port><socketType>plain</socketType></incomingServer><outgoingServer type=\"smtp\"><hostname>out.plain.example</hostname><port>25</port><socketType>plain</socketType></outgoingServer></emailProvider></clientConfig>",
+      "route": "other",
+      "provider": "Other",
+      "imap": "imap.plain.example",
+      "imap_port": 993,
+      "smtp": "smtp.plain.example",
+      "smtp_port": 465,
+      "starttls": false
+    },
+    {
+      "domain": "ms-cfg.example",
+      "mx": ["mx.ms-cfg.example"],
+      "srv_imap": [],
+      "srv_submissions": [],
+      "srv_submission": [],
+      "autoconfig_xml": "<clientConfig version=\"1.1\"><emailProvider id=\"ms-cfg.example\"><incomingServer type=\"imap\"><hostname>outlook.office365.com</hostname><port>993</port><socketType>SSL</socketType></incomingServer><outgoingServer type=\"smtp\"><hostname>smtp.office365.com</hostname><port>587</port><socketType>STARTTLS</socketType></outgoingServer></emailProvider></clientConfig>",
+      "route": "microsoft"
+    },
+    {
+      "domain": "plain.example",
+      "mx": ["mx.other.example"],
+      "srv_imap": [],
+      "srv_submissions": [],
+      "srv_submission": [],
+      "route": "other",
+      "provider": "Other",
+      "imap": "imap.plain.example",
+      "imap_port": 993,
+      "smtp": "smtp.plain.example",
+      "smtp_port": 465,
+      "starttls": false
+    }
+  ]
+}

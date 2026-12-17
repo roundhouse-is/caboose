@@ -4,6 +4,7 @@ import app.caboose.mail.Fault
 import app.caboose.mail.MailState
 import app.caboose.mail.Provider
 import app.caboose.mail.Providers
+import app.caboose.mail.UnsupportedService
 
 /** What the connect screen offers for an address. Nothing is offered that cannot work in this build. */
 sealed interface AddressRoute {
@@ -11,6 +12,8 @@ sealed interface AddressRoute {
     data class Known(val provider: Provider) : AddressRoute
     /** Outlook.com and Microsoft 365 take only OAuth, so they are offered Microsoft sign-in. */
     data object Microsoft : AddressRoute
+    /** Services that cannot be reached from a phone app (Proton, Tuta, HEY). */
+    data class Unsupported(val service: UnsupportedService) : AddressRoute
     data object Other : AddressRoute
 }
 
@@ -29,7 +32,9 @@ object MailLogic {
     fun route(address: String): AddressRoute = when {
         !Providers.valid(address.trim()) -> AddressRoute.Invalid
         Providers.microsoft(address.trim()) -> AddressRoute.Microsoft
-        else -> Providers.match(address.trim())?.let { AddressRoute.Known(it) } ?: AddressRoute.Other
+        else -> Providers.matchUnsupported(address.trim())?.let { AddressRoute.Unsupported(it) }
+            ?: Providers.match(address.trim())?.let { AddressRoute.Known(it) }
+            ?: AddressRoute.Other
     }
 
     /** How a mailbox is called in the list: "Mail" while there is one, its address once there are several. */
