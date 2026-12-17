@@ -6,6 +6,7 @@ struct SettingsView: View {
     var focus: ConnectionsFocus? = nil
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
     @State private var signOut = false
     @State private var power: PowerSheet?
     @State private var pushSearch = false
@@ -46,11 +47,23 @@ struct SettingsView: View {
                     } header: { head("Instructions") } footer: { foot("Used in chats you start from now on.") }
 
                     Section {
-                        Toggle(isOn: $app.settings.suggestionsOn) {
-                            Text("Suggestions").voice(.body)
+                        if type.isAccessibilitySize {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Suggestions").voice(.body)
+                                Toggle("Suggestions", isOn: $app.settings.suggestionsOn)
+                                    .labelsHidden()
+                                    .tint(Ink.green)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityElement(children: .combine)
+                            .id("suggestions")
+                        } else {
+                            Toggle(isOn: $app.settings.suggestionsOn) {
+                                Text("Suggestions").voice(.body)
+                            }
+                            .tint(Ink.green)
+                            .id("suggestions")
                         }
-                        .tint(Ink.green)
-                        .id("suggestions")
                     } header: { head("Suggestions") } footer: { foot("Show one quiet card under an answer when a missing ability would have helped. Off turns every suggestion card off.") }
 
                     Section {
@@ -182,6 +195,7 @@ extension View {
 private struct LanguagePicker: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
     private let codes = PersonLanguage.choices()
     var body: some View {
         List {
@@ -200,6 +214,7 @@ struct ModelPicker: View {
     let job: Job
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
     @State private var words = ""
     /// The server whose models are shown, when a person has to pick one there before the job moves.
     @State private var looks: String?
