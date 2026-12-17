@@ -155,14 +155,20 @@ struct ReceiptView: View {
     let step: Step
     /// Takes back what the step added. Nil while the answer still runs.
     var undo: ((Step) async -> Bool)?
-    var body: some View { if step.tool == NearTool.name, step.state == .done { NearReceipt(step: step) } else { PlainReceipt(step: step, undo: undo) } }
+    var takeBacks = TakeBacks.shared
+    var body: some View { if step.tool == NearTool.name, step.state == .done { NearReceipt(step: step) } else { PlainReceipt(step: step, undo: undo, takeBacks: takeBacks) } }
+    /// Undo only once the calendar said that the events are there: one that did not answer may hold the delete as well.
+    static func offers(_ answer: TakeBacks.Answer?) -> Bool { answer == .there }
+    static let stalled = "The calendar did not answer in time, so Undo is not offered. Delete it in the Calendar app."
+    /// What a screen reader says of a receipt: without Undo, why.
+    static func spoken(_ words: String, _ answer: TakeBacks.Answer?) -> String { answer == .stalled ? "\(words). \(stalled)" : words }
 }
 
 private struct PlainReceipt: View {
     let step: Step
     let undo: ((Step) async -> Bool)?
+    let takeBacks: TakeBacks
     @State private var set = false
-    @State private var there = false
     @State private var stuck = false
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
@@ -173,20 +179,25 @@ private struct PlainReceipt: View {
             HStack(spacing: 10) {
                 Lamp(color: step.state == .done ? Ink.green : step.state == .failed ? Ink.red : Ink.faint)
                 Text(words).voice(.small).frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityLabel(stuck ? words : ReceiptView.spoken(words, answer))
             }
             .padding(.vertical, 10)
             if step.settings == true { OpenSettings().buttonStyle(WordButton()) }
             if set, let id = step.alarm { Button("Cancel") { Phone.cancel(id); set = Phone.stillSet(id) }.buttonStyle(WordButton()).accessibilityLabel("Cancel \(step.label.lowercased())") }
-            if there, undo != nil { Button("Undo", action: takeBack).buttonStyle(WordButton()).accessibilityLabel("Undo, take out of the calendar") }
+            if ReceiptView.offers(answer), undo != nil { Button("Undo", action: takeBack).buttonStyle(WordButton()).accessibilityLabel("Undo, take out of the calendar") }
         }
         .padding(.horizontal, 14).padding(.bottom, type.isAccessibilitySize ? 10 : 0).frame(minHeight: 44).card(edge, fill: step.state == .done ? Ink.green.opacity(0.12) : .clear)
         .accessibilityElement(children: step.events == nil ? .combine : .contain)
         .onAppear(perform: look)
     }
-    private func look() { set = step.alarm.map(Phone.stillSet) ?? false; there = step.events.map(Phone.canTakeBack) ?? false }
+    private var answer: TakeBacks.Answer? { step.events.flatMap { takeBacks.answers[$0] } }
+    private func look() {
+        set = step.alarm.map(Phone.stillSet) ?? false
+        if let ids = step.events, !ids.isEmpty { takeBacks.ask(ids) }
+    }
     private func takeBack() {
         Task { @MainActor in
-            if await undo?(step) == true { there = false; AccessibilityNotification.Announcement("Taken out of your calendar").post() } else { stuck = true }
+            if await undo?(step) == true { takeBacks.taken(step.events ?? []); AccessibilityNotification.Announcement("Taken out of your calendar").post() } else { stuck = true }
         }
     }
     private var words: String {

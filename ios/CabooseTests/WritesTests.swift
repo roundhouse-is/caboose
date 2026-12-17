@@ -1,5 +1,6 @@
 import EventKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import Caboose
 
@@ -109,6 +110,61 @@ import Testing
                 c.resume(returning: mine.count)
             }
         }
+    }
+
+    // MARK: Undo
+
+    /// A receipt is drawn while the calendar does not answer, and offers Undo only once it said that the events are there. The stand-in holds
+    /// its thread, as a calendar that stalls does.
+    @Test func aReceiptDrawsAtOnceAndOffersUndoOnlyOnceTheCalendarAnswered() async throws {
+        let held = DispatchSemaphore(value: 0), looks = Count(), ids = ["e1"]
+        defer { held.signal() }
+        let queue = DispatchQueue(label: "a calendar")
+        let takeBacks = TakeBacks { _ in (try? await Patience.on(queue) { looks.add(); changed(); held.wait(); return true }) ?? false }
+        let start = ContinuousClock.now, window = try shown(ReceiptView(step: Self.added(ids), undo: { _ in true }, takeBacks: takeBacks))
+        defer { window.isHidden = true }
+        try await until { looks.n == 1 }
+        #expect(ContinuousClock.now - start < .seconds(2), "the receipt is drawn while the calendar is asked")
+        #expect(takeBacks.answers[ids] == nil && !ReceiptView.offers(takeBacks.answers[ids]))
+        held.signal()
+        try await until { takeBacks.answers[ids] != nil }
+        #expect(ReceiptView.offers(takeBacks.answers[ids]))
+        takeBacks.ask(ids)
+        #expect(looks.n == 1, "a receipt asks once")
+    }
+
+    /// A look that stalls is left behind: the receipt stays without Undo and tells a screen reader why.
+    @Test func aReceiptWhoseCalendarStallsHasNoUndoAndSaysWhy() async throws {
+        let stuck = Stuck(), ids = ["e2"], start = ContinuousClock.now
+        defer { stuck.free() }
+        let takeBacks = TakeBacks(within: .milliseconds(300)) { _ in await stuck.here(); return true }
+        let window = try shown(ReceiptView(step: Self.added(ids), undo: { _ in true }, takeBacks: takeBacks))
+        defer { window.isHidden = true }
+        try await until { takeBacks.answers[ids] != nil }
+        #expect(takeBacks.answers[ids] == .stalled && !ReceiptView.offers(takeBacks.answers[ids]) && ContinuousClock.now - start < .seconds(5))
+        #expect(ReceiptView.spoken("Event added to your calendar, once", takeBacks.answers[ids]) == "Event added to your calendar, once. \(ReceiptView.stalled)")
+        #expect(ReceiptView.spoken("Event added to your calendar, once", nil) == "Event added to your calendar, once")
+    }
+
+    /// The real calendar with its queue held.
+    @Test(.enabled(if: CalendarRead.allowed)) func aCalendarThatStallsLeavesTheReceiptWithoutUndoInTime() async throws {
+        let held = DispatchSemaphore(value: 0), ids = ["not-\(UUID().uuidString)"], start = ContinuousClock.now
+        CalendarRead.queue.async { held.wait() }
+        defer { held.signal() }
+        let takeBacks = TakeBacks(within: .milliseconds(300))
+        takeBacks.ask(ids)
+        try await until { takeBacks.answers[ids] != nil }
+        #expect(takeBacks.answers[ids] == .stalled && ContinuousClock.now - start < .seconds(5))
+    }
+
+    private static func added(_ ids: [String]) -> Step { Step(id: UUID().uuidString, tool: "calendar_add", arguments: "{}", state: .done, decision: .once, events: ids) }
+    /// In a window of its own, so that it appears.
+    private func shown(_ v: some View) throws -> UIWindow {
+        let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.rootViewController = UIHostingController(rootView: v)
+        window.isHidden = false
+        window.layoutIfNeeded()
+        return window
     }
 
     // MARK: Sound

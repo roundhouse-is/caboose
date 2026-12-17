@@ -68,8 +68,12 @@ enum Phone {
         return Dictionary(new.map { ($0.0, Made($0.1)) }, uniquingKeysWith: { a, _ in a })
     }
     private static func find(_ id: String) -> EKEvent? { (CalendarRead.allowed ? events.event(withIdentifier: id) : nil) ?? added[id] }
-    /// Whether any of them is known to be there.
-    static func canTakeBack(_ ids: [String]) -> Bool { ids.contains { find($0) != nil } }
+    /// Whether any of them is known to be there. The look by identifier runs on the calendar's queue, without a bound: `TakeBacks` bounds it.
+    static func canTakeBack(_ ids: [String]) async -> Bool {
+        if ids.contains(where: { added[$0] != nil }) { return true }
+        guard CalendarRead.allowed else { return false }
+        return (try? await Patience.on(CalendarRead.queue) { ids.contains { events.event(withIdentifier: $0) != nil } }) ?? false
+    }
     /// Takes them out of the calendar again. iOS is asked for full access only when it does not let go of them without. False also when the
     /// calendar did not answer in time: then the person looks in Calendar.
     static func takeBack(_ ids: [String]) async -> Bool {
@@ -156,4 +160,29 @@ enum Phone {
     }
     nonisolated static func stillSet(_ id: UUID) -> Bool { (try? AlarmManager.shared.alarms.contains { $0.id == id }) ?? false }
     static func cancel(_ id: UUID) { try? AlarmManager.shared.cancel(id: id) }
+}
+
+/// Whether a receipt offers **Undo**, asked of the calendar once for each receipt and never while it is drawn. The calendar of iOS can stall,
+/// and a receipt drawn on the main thread would hold the chat with it. Until it answers there is no **Undo**, which could only fail.
+@Observable final class TakeBacks {
+    enum Answer { case there, gone, stalled }
+    static let shared = TakeBacks()
+    /// By the events of a receipt. None while the calendar is asked.
+    private(set) var answers: [[String]: Answer] = [:]
+    @ObservationIgnored private var asked: Set<[String]> = []
+    @ObservationIgnored private let within: Duration
+    @ObservationIgnored private let look: @Sendable ([String]) async -> Bool
+    init(within: Duration = .seconds(10), look: @escaping @Sendable ([String]) async -> Bool = { await Phone.canTakeBack($0) }) {
+        self.within = within; self.look = look
+    }
+    /// Asks once. A look that stalls is left behind.
+    func ask(_ ids: [String]) {
+        guard asked.insert(ids).inserted else { return }
+        let look = look, within = within
+        Task {
+            let there = await first(within: within) { await look(ids) }
+            answers[ids] = there.map { $0 ? .there : .gone } ?? .stalled
+        }
+    }
+    func taken(_ ids: [String]) { answers[ids] = .gone }
 }

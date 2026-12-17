@@ -73,6 +73,7 @@ Each id is deleted only while title and start are as they were written. The even
 |---|---|---|
 | The look before the card | 10 s for each event. After a look that gives nothing, the others are not tried | The card says "Clashes are not shown" |
 | Adding events, a reminder, setting an alarm or a timer | 20 s | "I could not confirm it was saved." It is told neither as added nor as failed |
+| Whether a receipt offers **Undo** | 10 s, asked once for each receipt by `TakeBacks` and never while it is drawn. Until the answer there is no **Undo** | The receipt stays without **Undo**, and VoiceOver says that the calendar did not answer in time |
 | **Undo** | 20 s | "Not taken back. Delete it in the Calendar app." |
 
 A write that was not confirmed may still land. `Unsure` (in `Core/Patience.swift`) keeps it, by title and time, until a new try has looked at it:
