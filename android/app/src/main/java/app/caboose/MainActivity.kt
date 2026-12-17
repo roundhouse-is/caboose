@@ -45,6 +45,7 @@ import app.caboose.net.Service as ModelService
 import app.caboose.net.ServiceBuild
 import app.caboose.ui.*
 import app.caboose.agent.ResearchSeed
+import app.caboose.agent.SearchBuild
 import app.caboose.connections.ConnSeed
 import app.caboose.agent.SelfHelpBuild
 import app.caboose.agent.SelfHelp
@@ -143,6 +144,8 @@ class MainActivity : ComponentActivity() {
         var connScreen: String? = null
         var selfHelpSeed: String? = null
         var messagesChat: String? = null
+        var searchSeed: String? = null
+        var searchTheme: String? = null
         if (BuildConfig.DEBUG) intent?.let { i ->
             app.caboose.drive.DriveBuild.read(this, i)
             ServiceBuild.read(this, i)
@@ -156,6 +159,9 @@ class MainActivity : ComponentActivity() {
             connSeed = i.getStringExtra("seed_connections")?.takeIf { it.isNotBlank() }
             connScreen = i.getStringExtra("seed_screen")?.takeIf { it.isNotBlank() }
             selfHelpSeed = i.getStringExtra("seed_selfhelp")?.takeIf { it.isNotBlank() }
+            searchSeed = i.getStringExtra("seed_search")?.takeIf { it.isNotBlank() }
+            searchTheme = i.getStringExtra("seed_search_theme")?.takeIf { it.isNotBlank() }
+            if (searchSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             if (connSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             i.getStringExtra("seed_messages")?.takeIf { it.isNotBlank() }?.let { mode ->
                 messagesChat = app.caboose.messages.MessagesBuild.seed(this, mode, i.getStringExtra("messages_theme"))
@@ -180,6 +186,7 @@ class MainActivity : ComponentActivity() {
             CabooseTheme(settings.theme) {
                 val chat: ChatVm = viewModel()
                 val live: LiveVm = viewModel()
+                val searchDetailState = remember { mutableStateOf("") }
                 val nav = rememberNavController()
                 val back by nav.currentBackStackEntryAsState()
                 val route = back?.destination?.route ?: "chat"
@@ -284,6 +291,15 @@ class MainActivity : ComponentActivity() {
                         goChat()
                     } }
                     messagesChat?.let { id -> LaunchedEffect(id) { chat.open(id); goChat() } }
+                    searchSeed?.let { mode -> LaunchedEffect(mode, searchTheme) {
+                        SearchBuild.apply(this@MainActivity, mode, searchTheme, chat)
+                        if (mode == "source") goChat()
+                        else {
+                            searchDetailState.value = if (mode == "service") "brave" else ""
+                            Links.wanted.value = Place.Connections("search")
+                            goDest(Dest.Tools)
+                        }
+                    } }
                     connSeed?.let { seedKind -> LaunchedEffect(seedKind, connScreen) {
                         ConnSeed.apply(this@MainActivity, seedKind, chat)
                         when (connScreen) {
@@ -319,7 +335,7 @@ class MainActivity : ComponentActivity() {
                                 onGoOnRun = { _, conv -> if (conv != null) { chat.goOnRun(conv); goChat() } },
                             )
                         }
-                        composable("tools") { ToolsScreen(app, win, goSettings, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }, onSkills = { nav.navigate("skills") }) }
+                        composable("tools") { ToolsScreen(app, win, goSettings, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }, onSkills = { nav.navigate("skills") }, searchDetail = searchDetailState.value) }
                         composable("folder/{id}?at={at}") { e -> val id = e.arguments?.getString("id")?.toLongOrNull() ?: 0; Constrained(win) { key(id) { FolderPage(id, e.arguments?.getString("at").orEmpty(), onAsk = { chat.askFolder(it); goChat() }) { nav.popBackStack() } } } }
                         composable("skills") { Constrained(win) { SkillsScreen { nav.popBackStack() } } }
                         composable("settings") { SettingsPanes(win, app, start = settingsAt, onBack = { nav.popBackStack() }, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }, onConnections = { goConnections("") }); LaunchedEffect(Unit) { settingsAt = "" } }

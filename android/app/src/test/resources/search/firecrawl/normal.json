@@ -1,0 +1,5 @@
+{
+  "status": 200,
+  "headers": {},
+  "body": "{\"success\": true, \"data\": {\"web\": [{\"title\": \"Sunday service changes\", \"url\": \"https://news.example/sunday\", \"description\": \"Winter schedule starts on 1 December.\", \"published_date\": \"2026-11-28\"}, {\"title\": \"No date page\", \"url\": \"https://visit.example/nodate\", \"description\": \"A page with no date.\"}]}}"
+}

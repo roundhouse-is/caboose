@@ -21,6 +21,12 @@ nonisolated struct Step: Codable, Identifiable, Equatable {
     var events: [String]?
     /// How to take back an `app_change`, encoded as `SelfHelpUndo`. Nil when it cannot be undone or was taken back.
     var undo: String?
+    /// The sources of a web search, for the line under the answer.
+    var sources: [SearchSource]?
+    /// The source line when it is not just the service and count, such as a fallback or only Wikipedia.
+    var searchNote: String?
+    /// Words for the fault card when no service answered.
+    var searchProblem: SearchProblem?
 }
 
 /// What a tool can reach. A temporary chat gives no memory.
@@ -31,6 +37,10 @@ struct ToolContext {
     var alarm: @MainActor (UUID) -> Void
     var events: @MainActor ([String]) -> Void = { _ in }
     var search: @MainActor (String) async throws -> String
+    /// What the last search answered with, and the fault card when nothing did.
+    var searchNotice: @MainActor () -> (SearchTrace?, SearchProblem?) = { (nil, nil) }
+    /// Agent attaches the trace to the step that ran the search.
+    var onSearch: @MainActor (SearchTrace?, SearchProblem?) -> Void = { _, _ in }
     /// Characters of one read of a page.
     var room = 3_000
     /// Looks in the saved chats for words, from a first to a last day.
@@ -134,7 +144,12 @@ enum Tools {
     /// The order is part of the prompt. A new tool goes at the end.
     static let all: [Tool] = [
         Tool(name: "web_search", label: "Search the web", icon: "magnifyingglass", description: "Search the web. Returns titles, links and snippets.", usual: .auto,
-             parameters: [("query", "What to search for", true)], ask: { "Search for \"\($0.text("query"))\"" }) { a, c in try await c.search(a.text("query")) },
+             parameters: [("query", "What to search for", true)], ask: { "Search for \"\($0.text("query"))\"" }) { a, c in
+            let out = try await c.search(a.text("query"))
+            let (trace, problem) = c.searchNotice()
+            c.onSearch(trace, problem)
+            return out
+        },
         Tool(name: WebPages.name, label: "Read a web page", icon: "doc.text", description: "Open and read a web page as text, without asking. A long page comes in parts: use search to find a place in it.", usual: .auto,
              parameters: [("url", "Full https address", true), ("search", "Words to find on a long page, in its language", false), ("parts", "Parts to read, like 5 or 3-9", false)],
              ask: { a in "Read \(a.text("url"))" + (a.text("search").isEmpty ? "" : "\nLook for \"\(a.text("search"))\"") }) { a, c in try await WebPages.read(a.text("url"), search: a.text("search"), parts: a.text("parts"), room: c.room) },

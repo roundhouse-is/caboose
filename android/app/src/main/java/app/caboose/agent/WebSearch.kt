@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit
  * The search engine asked for a check that only a person can do, or refused, or gave no answer at all, which is how it goes on after many
  * searches. That is not the same as finding nothing. [silence] is the fault of the connection in the last case.
  */
-class SearchRefused(val silence: java.io.IOException? = null) : java.io.IOException(SAYS, silence), app.caboose.net.Told {
+class SearchRefused(val silence: java.io.IOException? = null, val problem: SearchProblem? = null) : java.io.IOException(SAYS, silence), app.caboose.net.Told {
     companion object { const val SAYS = "The web search does not answer right now." }
 }
 
@@ -80,7 +80,7 @@ object WebSearch {
         }
     }
 
-    private suspend fun web(q: String): List<Builtins.Hit> {
+    internal suspend fun web(q: String): List<Builtins.Hit> {
         val rq = Request.Builder().url("https://html.duckduckgo.com/html/").header("User-Agent", AGENT).post(FormBody.Builder().add("q", q).build()).build()
         return http.newCall(rq).whole { r ->
             if (r.code in 500..599) throw SearchRefused()
@@ -105,7 +105,7 @@ object WebSearch {
     }
 
     /** In the person's language, since a question finds little in another one. */
-    private suspend fun wikipedia(q: String, language: String): List<Builtins.Hit> {
+    internal suspend fun wikipedia(q: String, language: String): List<Builtins.Hit> {
         val url = "https://$language.wikipedia.org/w/api.php?action=query&list=search&format=json&formatversion=2".toHttpUrl().newBuilder()
             .addQueryParameter("srsearch", q.take(300)).addQueryParameter("srlimit", "$MAX").build()
         // The address rules of Wikipedia ask an app to name itself.
@@ -121,14 +121,14 @@ object WebSearch {
             val o = e.jsonObject
             val title = o["title"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
             val page = "https://$language.wikipedia.org/wiki".toHttpUrl().newBuilder().addPathSegment(title.replace(' ', '_')).build().toString()
-            Builtins.Hit(title, page, Builtins.stripHtml(o["snippet"]?.jsonPrimitive?.contentOrNull.orEmpty()))
+            Builtins.Hit(title, page, Builtins.stripHtml(o["snippet"]?.jsonPrimitive?.contentOrNull.orEmpty()), date = SearchNormal.day(o["timestamp"]?.jsonPrimitive?.contentOrNull.orEmpty()))
         }
     }
 
     /** The results as the model reads them. */
     fun text(h: List<Builtins.Hit>): String {
         if (h.isEmpty()) return "No results."
-        val list = h.mapIndexed { i, x -> "${i + 1}. ${x.title}\n   ${x.url}\n   ${x.snippet}" }.joinToString("\n")
+        val list = h.mapIndexed { i, x -> "${i + 1}. ${x.title}\n   ${x.url}\n   ${x.snippet}" + (if (x.date.isNotEmpty()) "\n   Date: ${x.date}" else "") }.joinToString("\n")
         return if (h.any { it.wikipediaOnly }) "$WIKIPEDIA_ONLY If these results answer the question, answer from them. If not: $STILL_READS\n$list" else list
     }
 }

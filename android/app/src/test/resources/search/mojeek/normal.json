@@ -1,0 +1,5 @@
+{
+  "status": 200,
+  "headers": {},
+  "body": "{\"results\": [{\"title\": \"Timetable\", \"url\": \"https://ferry.example/times\", \"desc\": \"Sunday ferries.\", \"date\": \"2026-12-02\"}]}"
+}

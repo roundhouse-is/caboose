@@ -739,7 +739,7 @@ object Research {
     ): Report {
         val prefs = Prefs.get(ctx)
         val s = prefs.value
-        val by = Searching.of(s)
+        val by = Searching.of(s, { rests, last -> prefs.update { it.copy(searchRests = rests, searchLast = last) } })
         val t0 = System.currentTimeMillis()
         val used = Jobs.research(s)
         val r = execute(
@@ -788,7 +788,7 @@ object Research {
             env.show(AgentEvent.Plan(question))
             return PLANNED
         }
-        val by = Searching.of(env.prefs.value)
+        val by = Searching.of(env.prefs.value, { rests, last -> env.prefs.update { it.copy(searchRests = rests, searchLast = last) } })
         val r = execute(
             s = env.prefs.value,
             question = question,

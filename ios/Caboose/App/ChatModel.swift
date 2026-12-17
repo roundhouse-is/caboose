@@ -521,7 +521,7 @@ import SwiftData
             let searching = app.searching(), earlier = entries[..<at].last { $0.role == .assistant && !$0.text.isEmpty }?.text
             var agent = Agent(
                 backend: app.chatBackend(of: model, on: on), model: model, session: another == nil ? id : "\(id).think", budget: budget, tools: tools, extra: carried, once: another != nil, strict: caps.strict, inWords: !caps.native, words: words, question: question, decide: { [app] in await app.decide($0, $1, seconds: $2) }, documents: documents,
-                context: { [unowned self] alarm in ToolContext(memories: temporary ? nil : app.memories, draw: { try await self.draw(for: $0, $1) }, alarm: alarm, search: { try await searching.text($0) }, room: budget.pageChars,
+                context: { [unowned self] alarm in ToolContext(memories: temporary ? nil : app.memories, draw: { try await self.draw(for: $0, $1) }, alarm: alarm, search: { try await searching.text($0) }, searchNotice: { (searching.lastTrace, searching.lastProblem ?? self.app.searchProblem) }, room: budget.pageChars,
                         chats: { [app, store] words, from, to in
                             // A model often gives a single word. What the user asked says more about what it should be.
                             let like = words.isBlank ? nil : await app.asked(question.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500) + "\n" + words)

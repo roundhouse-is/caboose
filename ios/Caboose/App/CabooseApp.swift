@@ -318,6 +318,9 @@ struct CabooseApp: App {
         if Debug.messagesSeed != nil {
             Debug.seedMessages(app, router: router)
         }
+        if Debug.searchSeed != nil {
+            Debug.seedSearch(app, router: router)
+        }
         #endif
         _router = State(initialValue: router)
         Self.wakes()
@@ -357,7 +360,7 @@ struct RootView: View {
                 }
                 .onAppear {
                     #if DEBUG
-                    let seededScreen = Debug.seedScreen != nil || Debug.mailAddSeed != nil || Debug.selfHelpSeed != nil || Debug.messagesSeed != nil
+                    let seededScreen = Debug.seedScreen != nil || Debug.mailAddSeed != nil || Debug.selfHelpSeed != nil || Debug.messagesSeed != nil || Debug.searchSeed != nil
                     #else
                     let seededScreen = false
                     #endif
@@ -368,7 +371,7 @@ struct RootView: View {
         }
         .task {
             #if DEBUG
-            if Debug.researchSeed == nil && Debug.connSeed == nil && Debug.mailAddSeed == nil && Debug.selfHelpSeed == nil && Debug.messagesSeed == nil {
+            if Debug.researchSeed == nil && Debug.connSeed == nil && Debug.mailAddSeed == nil && Debug.selfHelpSeed == nil && Debug.messagesSeed == nil && Debug.searchSeed == nil {
                 if !app.ready { await Debug.connect(app); Debug.search(app) }
                 Debug.seed(app, router: router)
                 if Debug.seedScreen == nil { await app.refresh() }

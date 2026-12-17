@@ -384,9 +384,9 @@ object SelfHelpApp {
             "check_search" -> {
                 val kind = s.searchKind
                 if (kind == SearchKind.BuiltIn) {
-                    WebSearch.hits("railway turntable")
+                    Searching.of(s).hits("railway turntable")
                     book.clear("search", "builtin")
-                    done("search", "Checked the built-in search: it answers.")
+                    done("search", "Checked the free search chain: it answers.")
                 } else {
                     val login = s.searchLogin(kind)
                     if (kind.needsKey && login.key.isEmpty()) return "Error: ${kind.label} needs its key on the Web search screen."

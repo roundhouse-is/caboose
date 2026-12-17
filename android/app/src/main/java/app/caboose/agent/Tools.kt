@@ -35,6 +35,12 @@ data class ToolStep(
     val parts: List<Part> = emptyList(),
     /** How to take back an `app_change`, encoded as [SelfHelpUndo]. Empty when it cannot be undone. */
     val undo: String = "",
+    /** The sources of a web search, for the line under the answer. */
+    val sources: List<app.caboose.agent.SearchSource> = emptyList(),
+    /** The source line when it is not just the service and count, such as a fallback or only Wikipedia. */
+    val searchNote: String = "",
+    /** Words for the fault card when no service answered. */
+    val searchProblem: app.caboose.agent.SearchProblem? = null,
 )
 
 /** [model] is the chat's model; [step] changes the running tool step. */
@@ -110,21 +116,24 @@ object Builtins {
         .replace("&lt;", "<").replace("&gt;", ">")
         .replace(Regex("\\s+"), " ").trim()
 
-    data class Hit(val title: String, val url: String, val snippet: String, val wikipediaOnly: Boolean = false)
+    data class Hit(val title: String, val url: String, val snippet: String, val wikipediaOnly: Boolean = false, val date: String = "", val service: String = "")
 
     internal suspend fun search(q: String, by: Searching, env: ToolEnv? = null): String {
         val hits = try { by.hits(q) } catch (e: SearchRefused) {
-            if (env != null) SelfHelpFaults.record(env.ctx, "search", "builtin", "turned_away")
-            return (by.notes() + "${e.message} ${WebSearch.STILL_READS}").joinToString("\n")
+            if (env != null) {
+                env.step { it.copy(searchNote = e.problem?.words ?: e.message.orEmpty(), searchProblem = e.problem) }
+                SelfHelpFaults.record(env.ctx, "search", env.prefs.value.searchBy.ifEmpty { "builtin" }, e.problem?.why ?: "turned_away")
+            }
+            return "${e.message} ${WebSearch.STILL_READS}"
         }
         if (env != null) {
             val kind = env.prefs.value.searchKind
+            by.trace?.let { t -> env.step { it.copy(sources = t.sources, searchNote = t.note, searchProblem = null) } }
             if (by.failure != null) SelfHelpFaults.record(env.ctx, "search", kind.id.ifEmpty { "builtin" }, by.failure.orEmpty())
-            else { SelfHelpFaults.clear(env.ctx, "search", kind.id.ifEmpty { "builtin" }); if (kind.id.isEmpty() && hits.none { it.wikipediaOnly }) SelfHelpFaults.clear(env.ctx, "search", "builtin") }
-            if (kind.id.isEmpty() && hits.any { it.wikipediaOnly }) SelfHelpFaults.record(env.ctx, "search", "builtin", "turned_away")
+            else { SelfHelpFaults.clear(env.ctx, "search", kind.id.ifEmpty { "builtin" }); if (hits.none { it.wikipediaOnly }) SelfHelpFaults.clear(env.ctx, "search", "builtin") }
+            if (hits.any { it.wikipediaOnly }) SelfHelpFaults.record(env.ctx, "search", "builtin", "turned_away")
         }
-        val found = WebSearch.text(hits)
-        return (by.notes() + found).joinToString("\n")
+        return WebSearch.text(hits)
     }
 
     private var pyRuntime: PyRuntime? = null
@@ -179,7 +188,10 @@ object Builtins {
 
     val all: List<ToolDef> = listOf(
         ToolDef("web_search", "web.search", "Search the web. Returns titles, links and snippets.",
-            obj("query" to "What to search for"), "read", "auto", "Built in") { a, env -> search(a.str("query"), Searching.of(env.prefs.value), env) },
+            obj("query" to "What to search for"), "read", "auto", "Built in") { a, env ->
+                val by = Searching.of(env.prefs.value, { rests, last -> env.prefs.update { it.copy(searchRests = rests, searchLast = last) } })
+                search(a.str("query"), by, env)
+            },
         ToolDef(WebPages.NAME, "web.fetch", "Open and read a web page as text, without asking. A long page comes in parts: use search to find a place in it.",
             obj("url" to "Full https address", "search" to "Words to find on a long page, in its language", "parts" to "Parts to read, like 5 or 3-9", required = listOf("url")),
             "read", "auto", "Built in") { a, env -> WebPages.read(a, WebPages.room(env)) },

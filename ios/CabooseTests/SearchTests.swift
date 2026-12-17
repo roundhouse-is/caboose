@@ -16,7 +16,7 @@ import Testing
 
     @Test func kagi() async throws {
         let r = try await ask(.kagi, #"{"meta":{},"data":{"search":[{"url":"https://a.example/1","title":"A","snippet":"<strong>Heat</strong> pumps, today&#39;s"},{"url":"","title":"No address"}],"news":[{"url":"https://n.example"}]}}"#)
-        #expect(r.hits == [WebHit(title: "A", url: "https://a.example/1", snippet: "Heat pumps, today's")])
+        #expect(r.hits == [WebHit(title: "A", url: "https://a.example/1", snippet: "Heat pumps, today's", date: "", service: "Kagi")])
         #expect(r.request.method == "POST" && r.request.path == "/base/search" && r.request.headers["authorization"] == "Bearer k-1" && r.request.body == #"{"query":"heat pump","limit":6}"#)
     }
     @Test func tavily() async throws {
@@ -34,12 +34,12 @@ import Testing
     }
     @Test func nothingFoundIsNotAFaultButAnotherFormatIs() async throws {
         #expect(try await ask(.tavily, #"{"results":[]}"#).hits.isEmpty)
-        #expect(await why(.kagi, 200, #"{"results":[]}"#) == "its answer could not be read")
+        #expect(await why(.kagi, 200, #"{"results":[]}"#) == "its answer had no results list")
         #expect(await why(.searxng, 200, "<html>") == "its answer could not be read")
     }
     @Test func faultsAreInPlainWordsAndNeverHoldTheKey() async throws {
         #expect(await why(.kagi, 401, "k-1 is bad") == "it did not accept the key")
-        #expect(await why(.searxng, 403).contains("json"))
+        #expect(await why(.searxng, 403, key: "").contains("json"))
         #expect(await why(.tavily, 432) == "there is no credit left")
         #expect(await why(.staan, 429) == "there were too many searches at once")
         #expect(await why(.kagi, key: "") == "it needs a key")
@@ -60,9 +60,11 @@ import Testing
     }
     @Test func aServiceThatFailsIsAskedOnceAndTold() async throws {
         var calls = 0
-        let s = WebSearches("Kagi", chosen: { _ in calls += 1; throw SearchFault(why: "it did not accept the key") }, usual: { "usual \($0)" })
-        for _ in 0..<3 { #expect(try await s.text("q") == "Kagi could not be used: it did not accept the key. The built-in search answered instead.\nusual q") }
+        let trace = { SearchTrace(sources: [SearchSource(title: "A", url: "https://a.example", service: "Parallel")], services: ["Parallel"]) }
+        let s = WebSearches("Kagi", chosen: { _ in calls += 1; throw SearchFault(why: "it did not accept the key", refused: true, kind: .keyRefused) }, usual: { "usual \($0)" }, readTrace: trace)
+        for _ in 0..<3 { #expect(try await s.text("q") == "usual q") }
         #expect(calls == 1)
+        #expect(s.lastTrace?.note == "Kagi did not accept the key, so Parallel answered.")
         let fine = WebSearches("Kagi", chosen: { _ in [] }, usual: { _ in "not asked" })
         #expect(try await fine.text("q") == "No results.")
     }

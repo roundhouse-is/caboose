@@ -380,6 +380,7 @@ struct EntryView: View {
             if !entry.steps.isEmpty { TrackView(steps: entry.steps, track: chat.tracks ? { chat.keepTrack(of: $0) } : nil, folders: chat.temporary ? [] : chat.app.store.folders, add: { chat.add($0, to: $1) }) }
             receipts(gone: false)
             if !entry.text.isEmpty { MarkdownView(text: entry.text, charts: true) }
+            SearchSourceLine(steps: entry.steps)
             receipts(gone: true)
             ChatLinks(ways: PastChats.unlinked(entry.text, entry.steps))
             ForEach(entry.steps) { s in if let d = SkillTool.draft(s) { SkillDraft(text: d.text, why: d.why, app: chat.app) } }

@@ -168,6 +168,62 @@ enum Debug {
 
     static var selfHelpSeed: String? { env["CABOOSE_SEED_SELFHELP"].flatMap { $0.isEmpty ? nil : $0 } }
     static var messagesSeed: String? { env["CABOOSE_SEED_MESSAGES"].flatMap { $0.isEmpty ? nil : $0 } }
+    static var searchSeed: String? { env["CABOOSE_SEARCH_SEED"].flatMap { $0.isEmpty ? nil : $0 } }
+
+    /// Seeds invented web search states for screenshots (`CABOOSE_SEARCH_SEED=free|key|service|source|none`).
+    @MainActor
+    static func seedSearch(_ app: AppModel, router: Router) {
+        guard let mode = searchSeed else { return }
+        let url = "http://127.0.0.1:1/"
+        app.settings.servers = [ModelServer(id: ModelServer.first, url: url, name: "Roundhouse")]
+        app.settings.out = false; app.greeting = false
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        for k in SearchKind.allCases where k != .builtIn { app.removeSearch(k) }
+        app.settings.searchOff = []; app.settings.searchFreeFallback = true; app.settings.searchRests = [:]; app.settings.searchLast = [:]
+        app.searchProblem = nil; app.lastSearchTrace = nil; app.searchStartDetail = nil
+        let now = Date.now, until = Date(timeIntervalSince1970: (floor(now.timeIntervalSince1970 / 60) + 20) * 60)
+        let clock: (Date) -> String = { let f = DateFormatter(); f.dateFormat = "HH:mm"; return f.string(from: $0) }
+        switch mode {
+        case "key":
+            try? app.useSearch(SearchProvider(.brave, url: "", key: "invented-brave-key"))
+            app.settings.searchRests = [SearchKind.tavily.id: SearchRest(until: until, reason: "too_many")]
+            app.settings.searchLast = [SearchKind.brave.id: now.addingTimeInterval(-120), SearchKind.parallel.id: now.addingTimeInterval(-120)]
+            app.recordSearch(.ok)
+            router.settingsFocus = .search; router.showSettings = true
+        case "free":
+            app.settings.searchRests = [SearchKind.tavily.id: SearchRest(until: until, reason: "too_many")]
+            app.settings.searchLast = [SearchKind.parallel.id: now.addingTimeInterval(-120)]
+            app.recordSearch(.ok)
+            router.settingsFocus = .search; router.showSettings = true
+        case "service":
+            app.searchStartDetail = SearchKind(rawValue: env["CABOOSE_SEARCH_DETAIL"] ?? "brave") ?? .brave
+            router.settingsFocus = .search; router.showSettings = true
+        case "none":
+            for k in SearchTable.freeOrder { app.settings.searchRests[k.id] = SearchRest(until: until, reason: "too_many") }
+            app.searchProblem = SearchProblem(title: "No web search answers right now", words: "No web search answers right now. Parallel, Tavily, Firecrawl, Exa and DuckDuckGo took too many searches and rest until \(clock(until)). Wikipedia had nothing on it. Pages can still be opened by their address.", action: "Try again now", why: "all_resting")
+            app.recordSearch(.failed)
+            router.settingsFocus = .search; router.showSettings = true
+        case "source":
+            app.settings.searchLast = [SearchKind.parallel.id: now.addingTimeInterval(-120)]
+            app.recordSearch(.ok)
+            let ctx = app.store.context
+            let chat = Chat(title: "Ferry to Example Island", system: "")
+            ctx.insert(chat)
+            let q = Entry(order: 0, role: .user, text: "When does the ferry leave on Sunday?")
+            ctx.insert(q); q.chat = chat
+            let a = Entry(order: 1, role: .assistant, text: "On Sundays the ferry leaves at 9:15 and 16:40 from the north pier. Tickets are sold on board.")
+            a.steps = [Step(id: "seed-search-step", tool: "web_search", arguments: #"{"query":"ferry Sunday timetable"}"#, state: .done, result: "1. Winter timetable", seconds: 0.42,
+                            sources: [
+                                SearchSource(title: "Winter timetable", url: "https://ferry.example.com/times", date: "2026-12-02", service: "Parallel"),
+                                SearchSource(title: "Getting to the island", url: "https://visit.example.org/travel", date: "", service: "Parallel"),
+                                SearchSource(title: "Sunday service changes", url: "https://news.example.net/sunday", date: "2026-11-28", service: "Parallel"),
+                            ])]
+            ctx.insert(a); a.chat = chat
+            try? ctx.save()
+            router.open(router.model(chat))
+        default: break
+        }
+    }
 
     /// Seeds a chat with a requested draft card (`CABOOSE_SEED_MESSAGES=draft`) for screenshots.
     @MainActor

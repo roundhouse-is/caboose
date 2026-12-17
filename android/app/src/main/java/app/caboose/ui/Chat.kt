@@ -17,6 +17,7 @@ import app.caboose.actions.ActionRules
 import app.caboose.agent.ImageChange
 import app.caboose.agent.Router
 import app.caboose.agent.SearchKind
+import app.caboose.agent.SearchHub
 import app.caboose.agent.ToolNames
 import app.caboose.connections.ConnOffers
 import app.caboose.connections.OfferKind
@@ -364,6 +365,14 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
                     steps.filter { it.decision.isNotBlank() }.forEach { st -> Receipt(st, if (st.decision == "skipped" && st.status == "denied" && KeepRules.whole(st)) ({ vm.askAgain(m, st) }) else null, if (st.undo.isNotBlank()) ({ vm.undoChange(m, st) }) else null) }
                     if (skills) SkillChat(steps, onSkills)
                     if (m.content.isNotBlank()) AnswerText(m.content, vm::sharing, vm::askAbout)
+                    SearchSourceLine(
+                        steps,
+                        onRetryNow = {
+                            app.prefs.update { it.copy(searchRests = emptyMap(), searchLast = emptyMap()) }
+                            SearchHub.fault(null)
+                        },
+                        onSettings = { onConnections("search") },
+                    )
                     PageButtons(steps, m.content)
                     if (last) AllowButton(steps) { vm.regenerate() }
                     remember(m.content, steps) { PastChats.unlinked(m.content, steps) }.takeIf { it.isNotEmpty() }?.let { l -> Column { l.forEach { (title, to) -> ChatLink(title, to) } } }

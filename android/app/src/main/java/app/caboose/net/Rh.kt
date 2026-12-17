@@ -94,7 +94,7 @@ data class ToolCall(val id: String, val name: String, val args: String)
 
 object Http {
     /** A name of its own. A library's name can get a request refused by a service that tells its clients apart. */
-    val agent = "Caboose/${app.caboose.BuildConfig.VERSION_NAME} (Android)"
+    val agent = "Caboose/${app.caboose.BuildConfig.VERSION_NAME} (Android app; https://caboose.roundhouse.is/)"
     val client: OkHttpClient = OkHttpClient.Builder()
         .addInterceptor { c -> c.proceed(if (c.request().header("User-Agent") == null) c.request().newBuilder().header("User-Agent", agent).build() else c.request()) }
         .connectTimeout(15, TimeUnit.SECONDS)

@@ -131,6 +131,7 @@ final class MCPClient {
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")
             r.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
             r.setValue(Self.version, forHTTPHeaderField: "MCP-Protocol-Version")
+            r.setValue(Web.appAgent, forHTTPHeaderField: "User-Agent")
             if let key { r.setValue(key.value, forHTTPHeaderField: key.header) }
             if let session { r.setValue(session, forHTTPHeaderField: "Mcp-Session-Id") }
             let had = session != nil

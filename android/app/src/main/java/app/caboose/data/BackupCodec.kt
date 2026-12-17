@@ -52,6 +52,8 @@ data class BackupDoc(
     /** The search service and the addresses, without keys. Null in a file from before there was a choice. */
     val searchBy: String? = null,
     val searchUrls: Map<String, String> = emptyMap(),
+    /** Free services the person chose not to use. */
+    val searchOff: Set<String> = emptySet(),
     /** Null in a file from before there was a choice. */
     val ttsSpeed: Float? = null,
     /** Null in a file from before the phone could speak. */

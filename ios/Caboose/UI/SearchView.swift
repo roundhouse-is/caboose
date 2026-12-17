@@ -1,86 +1,254 @@
 import SwiftUI
 
-/// Who answers web searches. The built-in search takes effect at once, a service once one search through it has worked.
+private func searchClock(_ d: Date) -> String {
+    let f = DateFormatter(); f.dateFormat = "HH:mm"; return f.string(from: d)
+}
+private func searchAgo(_ d: Date, _ now: Date = .now) -> String {
+    let s = max(0, Int(now.timeIntervalSince(d)))
+    if s < 60 { return "just now" }
+    if s < 3600 { return "\(s / 60) min ago" }
+    if s < 86_400 { return "\(s / 3600) h ago" }
+    return "\(s / 86_400) d ago"
+}
+private func searchRestLine(_ r: SearchRest) -> String {
+    let tail = "until \(searchClock(r.until))."
+    switch r.reason {
+    case "too_many": return "Too many searches. Rests \(tail)"
+    case "no_more": return "Took no more searches. Rests \(tail)"
+    case "turned_away": return "Turned the phone away. Rests \(tail)"
+    default: return "Had a fault. Rests \(tail)"
+    }
+}
+private func costLine(_ k: SearchKind) -> String {
+    switch k {
+    case .brave: return "$5 of searches a month, then billed by Brave"
+    case .kagi: return "About 1.2 cents a search, billed by Kagi"
+    case .mojeek: return "About 0.2 pence a search. Keeps no searches for training."
+    case .searxng: return "Free. One you run."
+    case .staan: return "Billed per search by Staan"
+    default: return "With your key"
+    }
+}
+private func costTitle(_ k: SearchKind) -> String {
+    switch k {
+    case .brave: "$5 for 1,000 searches"; case .kagi: "$12 for 1,000 searches"; case .mojeek: "£2 for 1,000 searches"
+    case .tavily: "$8 for 1,000 searches"; case .firecrawl: "$7.60 for 1,000 searches"; case .exa: "$4 to $7 for 1,000 searches"
+    case .parallel: "$1 for 1,000 searches"; case .staan: "Billed each search"; case .searxng: "Free"; default: ""
+    }
+}
+private func costText(_ k: SearchKind) -> String {
+    switch k {
+    case .brave: "Brave gives $5 of searches a month, about 1,000, then bills the card on your Brave account. A research report makes 10 to 30."
+    case .kagi: "Kagi bills each search to your Kagi account."
+    case .mojeek: "Mojeek bills each search to your Mojeek account. It never uses searches for training."
+    case .tavily: "Tavily bills searches after its free keyless offer. A research report makes 10 to 30."
+    case .firecrawl: "Firecrawl bills searches after its free keyless daily cap. A research report makes 10 to 30."
+    case .exa: "Exa bills searches after its free keyless offer; a free key has $10 a month."
+    case .parallel: "Parallel bills searches after its free keyless offer."
+    case .staan: "Staan bills each search to your account."
+    case .searxng: "Free. Your own instance, with json under search.formats."
+    default: ""
+    }
+}
+private func leaves(_ k: SearchKind) -> String {
+    let keeps = k.keeps.isEmpty ? "The service keeps the words as its own terms say." : k.keeps
+    return "The words searched for go from this phone to \(k.label), never through your server. \(keeps) The query is cut at 400 characters, and the app sends its name and version and your key if you gave one."
+}
+
+struct SearchToneCard: View {
+    let tone: String, title: String, words: String
+    var children: AnyView? = nil
+    private var lamp: Color { tone == "green" ? Ink.green : tone == "amber" ? Ink.amber : tone == "red" ? Ink.red : Ink.faint }
+    private var fill: Color { tone == "green" ? Ink.greenFill : tone == "amber" ? Ink.amberFill : tone == "red" ? Ink.red.opacity(0.12) : Ink.surface }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) { Lamp(color: lamp, size: 10); Text(title).voice(.strong).fixedSize(horizontal: false, vertical: true) }
+            if !words.isEmpty { Text(words).voice(.small).fixedSize(horizontal: false, vertical: true) }
+            if let children { children }
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading).card(tone == "none" ? Ink.line : lamp, fill: fill)
+    }
+}
+
+private struct SearchRowView: View {
+    let lamp: Color?
+    let name: String, line: String
+    var body: some View {
+        HStack(spacing: 12) {
+            if let lamp { if lamp == Ink.faint { Circle().strokeBorder(Ink.edge, lineWidth: 2).frame(width: 10, height: 10) } else { Lamp(color: lamp, size: 10) } }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).voice(.body, Ink.text)
+                if !line.isEmpty { Text(line).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true)
+        }
+        .padding(.vertical, 8).frame(minHeight: 56).contentShape(.rect)
+        .accessibilityElement(children: .combine).accessibilityLabel("\(name). \(line)")
+    }
+}
+
+/// Who answers web searches. The free chain takes effect at once; a service with a key goes first once one search through it has worked.
 struct SearchView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.openURL) private var open
     @Environment(\.dynamicTypeSize) private var type
-    @State private var kind = SearchKind.builtIn
+    @State private var detail: SearchKind?
+    @State private var addKeyFor: SearchKind?
     @State private var key = ""
     @State private var url = ""
     @State private var busy = false
     @State private var said: (ok: Bool, words: String)?
     @FocusState private var typing: Bool
 
-    private var saved: (url: String, key: String) { app.searchLogin(kind) }
-    private var inUse: Bool { app.settings.search == kind }
-
     var body: some View {
-        Form {
-            Group {
-                Section {
-                    ForEach(SearchKind.allCases) { k in
-                        Button { pick(k) } label: {
-                            HStack(spacing: 12) {
-                                Text(k.label).voice(.body).frame(maxWidth: .infinity, alignment: .leading)
-                                if app.settings.search == k { Text("In use").voice(.small, Ink.faint) }
-                                Image(systemName: "checkmark").font(.body.bold()).foregroundStyle(Ink.redText).opacity(k == kind ? 1 : 0)
-                            }
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain).accessibilityAddTraits(k == kind ? .isSelected : [])
-                    }
-                } footer: { foot(kind.about) }
-
-                if kind != .builtIn {
-                    Section {
-                        SecureField(kind.needsKey ? "Key" : "Key, if it needs one", text: $key, prompt: prompt(saved.key.isEmpty ? (kind.needsKey ? "Key" : "Key, if it needs one") : "Key saved. Paste a new one to replace.", saved.key.isEmpty ? "Key" : "Key saved", type))
-                            .voice(.body).focused($typing).accessibilityLabel("Key")
-                        TextField("Address", text: $url, prompt: prompt(kind.base.isEmpty ? "https://search.example.org" : kind.base, "Address", type))
-                            .voice(.mono).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().focused($typing).accessibilityLabel("Address")
-                        Button(busy ? "Checking" : "Save and check", action: check).voice(.strong, ready ? Ink.redText : Ink.faint).disabled(!ready)
-                        HStack(spacing: 10) { Lamp(color: lamp, pulse: busy); Text(line).voice(.small, Ink.soft) }.accessibilityElement(children: .combine)
-                    } header: { head(kind.label) } footer: {
-                        foot("\(kind.base.isEmpty ? "" : "The address is the usual one when it is empty. ")The check is one search.\(kind.billed ? " \(kind.label) bills it." : "") If \(kind.label) fails later, the built-in search answers and says so. The key stays in the Keychain of this iPhone.")
-                    }
-                    if !saved.key.isEmpty || !saved.url.isEmpty {
-                        Section { Button("Remove \(kind.label)", role: .destructive) { app.removeSearch(kind); pick(.builtIn) }.voice(.body, Ink.redText) }
-                    }
-                }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                if let d = detail {
+                    detailView(d)
+                } else { list }
             }
-            .listRowBackground(Ink.surface)
+            .padding(.horizontal, 16).padding(.vertical, 12)
         }
         .settingsPage("Web search")
-        .onAppear { if key.isEmpty, said == nil { show(app.settings.search) } }
-        .onChange(of: key) { if !key.isEmpty { said = nil } }
-        .onChange(of: url) { if url != saved.url { said = nil } }
+        .onAppear { if detail == nil, let start = app.searchStartDetail { detail = start; app.searchStartDetail = nil } }
     }
 
-    private var ready: Bool { !busy && kind.ready(url: url, hasKey: !key.trimmingCharacters(in: .whitespaces).isEmpty || !saved.key.isEmpty) }
-    private var lamp: Color { busy ? Ink.amber : said.map { $0.ok ? Ink.green : Ink.red } ?? (inUse ? Ink.green : Ink.faint) }
-    private var line: String { busy ? "Checking" : said?.words ?? (inUse ? "In use" : "Not in use") }
-
-    private func show(_ k: SearchKind) { kind = k; url = app.searchLogin(k).url; key = ""; said = nil }
-    private func pick(_ k: SearchKind) {
-        guard !busy else { return }
-        show(k)
-        if k == .builtIn { app.settings.searchBy = "" }
+    private var list: some View {
+        let own = app.settings.search
+        let now = Date.now
+        return Group {
+            Text("Who answers when Caboose searches the web, in this order.").voice(.small, Ink.soft)
+            if let p = app.searchProblem {
+                SearchToneCard(tone: p.action == "Paste key" ? "red" : "amber", title: p.title, words: p.words, children: AnyView(
+                    HStack(spacing: 12) {
+                        if p.action == "Try again now" { Button("Try again now") { app.clearSearchRests() }.buttonStyle(WordButton()) }
+                        else if p.action == "Paste key" { Button("Paste key") { let k = SearchKind(rawValue: p.service) ?? .brave; detail = k; addKeyFor = k }.buttonStyle(WordButton()) }
+                    }
+                ))
+            }
+            if own != .builtIn {
+                Stencil("Your own", Ink.soft).padding(.top, 8)
+                let last = app.settings.searchLast[own.id]
+                let line: String = app.searchLogin(own).key.isEmpty && own.needsKey ? "\(own.label) needs a key." : app.searchStatus == .keyRefused ? "Did not accept the key." : last.map { "Answered last, \(searchAgo($0, now))" } ?? "In use, first"
+                Button { openDetail(own) } label: {
+                    SearchRowView(lamp: app.searchStatus == .keyRefused || (own.needsKey && app.searchLogin(own).key.isEmpty) ? Ink.red : Ink.green, name: own.label, line: line)
+                }.buttonStyle(.plain)
+                Rule()
+            }
+            Stencil("Free, nothing to set up", Ink.soft).padding(.top, 8)
+            ForEach(SearchTable.freeOrder.filter { own == .builtIn || own != $0 }) { k in
+                let off = app.settings.searchOff.contains(k.id)
+                let rest = app.settings.searchRests[k.id].flatMap { $0.until > now ? $0 : nil }
+                let last = app.settings.searchLast[k.id]
+                let line: String = off ? "Do not use" : rest.map(searchRestLine) ?? (own != .builtIn ? "Used when \(own.label) fails" : last.map { "Answered last, \(searchAgo($0, now))" } ?? "Ready")
+                let lamp: Color? = off ? Ink.faint : rest != nil ? Ink.amber : own != .builtIn ? Ink.faint : last != nil ? Ink.green : Ink.faint
+                Button { openDetail(k) } label: { SearchRowView(lamp: lamp, name: k.label, line: line) }.buttonStyle(.plain)
+                Rule()
+            }
+            if own != .wikipedia {
+                let k = SearchKind.wikipedia
+                let rest = app.settings.searchRests[k.id].flatMap { $0.until > now ? $0 : nil }
+                let last = app.settings.searchLast[k.id]
+                let line: String = rest.map(searchRestLine) ?? last.map { "Answered last, \(searchAgo($0, now))" } ?? "Encyclopedia pages only, tried last"
+                Button { openDetail(k) } label: { SearchRowView(lamp: rest != nil ? Ink.amber : last != nil ? Ink.green : Ink.faint, name: k.label, line: line) }.buttonStyle(.plain)
+                Rule()
+            }
+            Stencil("With your own account", Ink.soft).padding(.top, 8)
+            ForEach(SearchKind.ownChoices.filter { $0 != own }) { k in
+                let has = !app.searchLogin(k).key.isEmpty
+                Button { openDetail(k) } label: { SearchRowView(lamp: nil, name: k.label, line: has ? "Key saved. Not in use." : costLine(k)) }.buttonStyle(.plain)
+                Rule()
+            }
+            Text("The words searched for go from this phone to the service that answers, never through your server.").voice(.small, Ink.faint).padding(.top, 8)
+        }
     }
-    private func check() {
-        let k = kind, provider = SearchProvider(k, url: url, key: key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? saved.key : key)
+
+    private func openDetail(_ k: SearchKind) { detail = k; addKeyFor = nil; key = ""; url = app.searchLogin(k).url; said = nil }
+
+    private func detailView(_ k: SearchKind) -> some View {
+        let own = app.settings.search == k
+        let now = Date.now
+        return Group {
+            Button("Back to Web search") { detail = nil; addKeyFor = nil }.buttonStyle(WordButton(color: Ink.soft))
+            Text(k.label).voice(.title).padding(.top, 4).accessibilityAddTraits(.isHeader)
+            if addKeyFor == k {
+                keyEntry(k)
+            } else if own {
+                SearchToneCard(tone: "green", title: "In use, first", words: "Every web search in chats, Live, runs and research goes to \(k.label) first.")
+                Toggle(isOn: Binding(get: { app.settings.searchFreeFallback }, set: { app.settings.searchFreeFallback = $0 })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("When \(k.label) fails, use the free ones").voice(.body)
+                        Text("Parallel, Tavily, Firecrawl, Exa, Wikipedia. Off: the search stops and says why.").voice(.small, Ink.soft)
+                    }
+                }.tint(Ink.green)
+                Text("Never another paid service. The key stays in the Keychain of this iPhone and is never in a backup.").voice(.small, Ink.faint)
+                Button("Remove \(k.label)") { app.removeSearch(k); detail = nil; addKeyFor = nil }.buttonStyle(OutlineButton()).padding(.top, 8)
+            } else {
+                if k.free {
+                    let rest = app.settings.searchRests[k.id].flatMap { $0.until > now ? $0 : nil }
+                    let last = app.settings.searchLast[k.id]
+                    if let rest { SearchToneCard(tone: "amber", title: searchRestLine(rest).components(separatedBy: ".").first ?? "Rests", words: searchRestLine(rest)) }
+                    else if let last { SearchToneCard(tone: "green", title: "Answered last, \(searchAgo(last, now))", words: "The free service answers when its turn comes.") }
+                    else { SearchToneCard(tone: "none", title: "Ready", words: "Answers when its turn comes in the free chain.") }
+                } else if let rest = app.settings.searchRests[k.id], rest.until > now {
+                    SearchToneCard(tone: "amber", title: searchRestLine(rest).components(separatedBy: ".").first ?? "Rests", words: searchRestLine(rest))
+                }
+                if !k.free || k.canTakeKey {
+                    SearchToneCard(tone: "none", title: "What it costs", words: costTitle(k) + ". " + costText(k))
+                }
+                SearchToneCard(tone: "none", title: "What leaves the phone", words: leaves(k))
+                if !k.keyPage.isEmpty, let u = URL(string: k.keyPage) {
+                    Button("Open \(k.label)'s key page") { open(u) }.buttonStyle(OutlineButton()).padding(.top, 6)
+                }
+                if k.keyed {
+                    if !app.searchLogin(k).key.isEmpty {
+                        Button("Use \(k.label) first") { app.settings.searchBy = k.id; app.resetSearchStatus() }.buttonStyle(OutlineButton())
+                        Button("Remove \(k.label)") { app.removeSearch(k) }.buttonStyle(OutlineButton())
+                    } else {
+                        Button(k.free ? "Add your \(k.label) key for more searches" : "Paste key") { addKeyFor = k; key = ""; said = nil }.buttonStyle(MainButton()).padding(.top, 6)
+                    }
+                    if !k.free { Text("Caboose checks the key with one search, which \(k.label) counts. The key stays in the Keychain of this iPhone.").voice(.small, Ink.faint) }
+                }
+                if k.free && !own {
+                    let off = app.settings.searchOff.contains(k.id)
+                    Button(off ? "Use \(k.label) again" : "Do not use \(k.label)") {
+                        if off { app.settings.searchOff.remove(k.id) } else { app.settings.searchOff.insert(k.id) }
+                    }.buttonStyle(WordButton(color: Ink.text))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func keyEntry(_ k: SearchKind) -> some View {
+        let saved = app.searchLogin(k)
+        Stencil("Key", Ink.soft)
+        SecureField(k.needsKey ? "Key" : "Key, if it needs one", text: $key, prompt: prompt(saved.key.isEmpty ? "Key" : "Key saved. Paste a new one to replace.", "Key", type)).voice(.body).focused($typing).accessibilityLabel("Key")
+        if k == .searxng {
+            Stencil("Address", Ink.soft)
+            TextField("Address", text: $url, prompt: prompt("https://search.example.org", "Address", type)).voice(.mono).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityLabel("Address")
+        }
+        Button(busy ? "Checking" : "Save and check", action: { check(k) }).buttonStyle(MainButton())
+            .disabled(busy || (key.trimmingCharacters(in: .whitespaces).isEmpty && saved.key.isEmpty) || (k == .searxng && url.trimmingCharacters(in: .whitespaces).isEmpty))
+        if let said { HStack(spacing: 8) { Lamp(color: said.ok ? Ink.green : Ink.red, size: 10); Text(said.words).voice(.small, Ink.soft) } }
+        Button("Cancel") { addKeyFor = nil; said = nil }.buttonStyle(WordButton(color: Ink.soft))
+    }
+
+    private func check(_ k: SearchKind) {
+        let saved = app.searchLogin(k)
+        let login = SearchLoginValue(url: url.trimmingCharacters(in: .whitespacesAndNewlines), key: key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? saved.key : key.trimmingCharacters(in: .whitespacesAndNewlines))
+        let provider = SearchProvider(k, url: login.url, key: login.key)
         typing = false; busy = true
         Task {
             do {
                 let n = try await provider.hits("railway turntable").count
-                // Kept only when it works, so a typing mistake never replaces a search that does.
                 try app.useSearch(provider)
-                key = ""; url = provider.url
                 said = (true, n == 0 ? "It answers, with no results for the test" : "In use, it answers")
+                key = ""; detail = nil; addKeyFor = nil
             } catch {
                 let why = error.told("it gave an error")
-                said = (false, why.prefix(1).uppercased() + why.dropFirst() + (inUse ? ". Nothing was changed." : ". Not in use."))
+                said = (false, why.prefix(1).uppercased() + why.dropFirst() + ". Not in use.")
             }
             busy = false
-            AccessibilityNotification.Announcement(line).post()
         }
     }
 }

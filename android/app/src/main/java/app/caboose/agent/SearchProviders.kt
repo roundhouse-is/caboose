@@ -2,8 +2,10 @@ package app.caboose.agent
 
 import app.caboose.connections.SearchStatusKind
 import app.caboose.data.SearchLogin
+import app.caboose.data.SearchRest
 import app.caboose.data.Settings
 import app.caboose.net.Http
+import app.caboose.net.McpClient
 import app.caboose.net.RhException
 import app.caboose.net.whole
 import kotlinx.coroutines.CancellationException
@@ -11,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -19,22 +22,69 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.UnknownHostException
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /** Who answers a web search. [base] is the usual address, blank when only the user knows it. [billed]: each search costs the user money. */
-enum class SearchKind(val id: String, val label: String, val base: String = "", val needsKey: Boolean = true, val billed: Boolean = true) {
+enum class SearchKind(
+    val id: String,
+    val label: String,
+    val base: String = "",
+    val needsKey: Boolean = true,
+    val billed: Boolean = true,
+    /** The free keyless chain services, in the shared order table. */
+    val free: Boolean = false,
+    /** Free with no account, and can take the person's key for more searches. */
+    val keyPage: String = "",
+    val keeps: String = "",
+) {
     BuiltIn("", "Built in", needsKey = false, billed = false),
-    Kagi("kagi", "Kagi", "https://kagi.com/api/v1"),
-    Tavily("tavily", "Tavily", "https://api.tavily.com"),
-    Staan("staan", "Staan", "https://api.staan.ai/v2"),
-    Searxng("searxng", "SearXNG", needsKey = false, billed = false);
+    Parallel("parallel", "Parallel", "https://search.parallel.ai/mcp", needsKey = false, billed = false, free = true, keyPage = "https://docs.parallel.ai/integrations/mcp/search-mcp", keeps = "Parallel may keep the words searched for and train on them."),
+    Tavily("tavily", "Tavily", "https://api.tavily.com", needsKey = false, billed = true, free = true, keyPage = "https://app.tavily.com/home", keeps = "Tavily may keep the words searched for and train on them."),
+    Firecrawl("firecrawl", "Firecrawl", "https://api.firecrawl.dev", needsKey = false, billed = true, free = true, keyPage = "https://www.firecrawl.dev/app/api-keys", keeps = "Firecrawl keeps the words until deletion is asked."),
+    Exa("exa", "Exa", "https://mcp.exa.ai/mcp", needsKey = false, billed = true, free = true, keyPage = "https://dashboard.exa.ai/api-keys", keeps = "Exa may keep the words searched for and train on them."),
+    DuckDuckGo("duckduckgo", "DuckDuckGo", needsKey = false, billed = false, free = true, keeps = "Only until the free services pass the owner's real check."),
+    Wikipedia("wikipedia", "Wikipedia", needsKey = false, billed = false, keeps = "Wikimedia does not keep searches as a search company."),
+    Brave("brave", "Brave", "https://api.search.brave.com", keyPage = "https://api-dashboard.search.brave.com/app/keys", keeps = "Brave keeps searches for up to 90 days."),
+    Mojeek("mojeek", "Mojeek", "https://api.mojeek.com", keyPage = "https://www.mojeek.com/services/search/web-search-api/", keeps = "Mojeek never uses searches for training, up to 90 days for faults."),
+    Kagi("kagi", "Kagi", "https://kagi.com/api/v1", keeps = "Kagi bills each search to your account."),
+    Staan("staan", "Staan", "https://api.staan.ai/v2", keeps = "Staan bills each search to your account."),
+    Searxng("searxng", "SearXNG", needsKey = false, billed = false, keeps = "Your own instance keeps what its settings say.");
 
-    companion object { fun of(id: String) = entries.firstOrNull { it.id == id } ?: BuiltIn }
+    /** A free service with the person's own key counts as the person's own. */
+    val isFree: Boolean get() = free
+    val canTakeKey: Boolean get() = keyPage.isNotEmpty()
+    /** When the service refuses the person's key. */
+    val keyed: Boolean get() = needsKey || canTakeKey
+
+    companion object {
+        fun of(id: String) = entries.firstOrNull { it.id == id } ?: BuiltIn
+        /** The services that may be the person's own, in the order shown under "With your own account". */
+        val ownChoices: List<SearchKind> = listOf(Brave, Kagi, Mojeek, Searxng, Staan)
+    }
 }
 
 /** Why a service gave no results, in words that finish the sentence "Kagi could not be used: ...". Never holds the key or the query. */
-class SearchFault(val why: String, val refused: Boolean = false) : IOException(why)
+class SearchFault(
+    val why: String,
+    val refused: Boolean = false,
+    val kind: SearchFaultKind = SearchFaultKind.Fault,
+    val retryAfter: Int? = null,
+    val offline: Boolean = false,
+) : IOException(why)
+
+enum class SearchFaultKind { RateLimited, Quota, Fault, TurnedAway, KeyRefused, Offline, Other }
 
 data class SearchStatus(
     val state: SearchStatusKind = SearchStatusKind.Ok,
@@ -42,10 +92,28 @@ data class SearchStatus(
     val checkedAt: Long = 0L,
 )
 
-/** Live status of the active non-built-in search service, updated when a search runs or is checked. */
+/** What the fault card says when no search service answered. */
+@Serializable
+data class SearchProblem(
+    val title: String,
+    val words: String,
+    val action: String = "Try again now",
+    val why: String = "",
+    val service: String = "",
+)
+
+/** Kept with a hit for the line under an answer and its opened sources. */
+@Serializable
+data class SearchSource(val title: String, val url: String, val date: String = "", val service: String = "")
+
+data class SearchTrace(val sources: List<SearchSource>, val note: String = "", val services: List<String> = emptyList())
+
+/** Live status of the search chain, updated when a search runs or is checked. */
 object SearchHub {
     private val _status = MutableStateFlow(SearchStatus())
     val status: StateFlow<SearchStatus> = _status
+    private val _problem = MutableStateFlow<SearchProblem?>(null)
+    val problem: StateFlow<SearchProblem?> = _problem
 
     fun checking() {
         val cur = _status.value
@@ -60,52 +128,241 @@ object SearchHub {
         _status.value = SearchStatus(state, last, at)
     }
 
-    fun reset() { _status.value = SearchStatus() }
+    fun fault(p: SearchProblem?) { _problem.value = p }
+    fun reset() { _status.value = SearchStatus(); _problem.value = null }
+}
+
+
+/** The words of the source line under an answer and of its button for a screen reader. */
+object SearchLine {
+    fun services(sources: List<SearchSource>): List<String> = sources.map { it.service }.filter { it.isNotBlank() }.distinct()
+    fun joined(names: List<String>): String = when (names.size) {
+        0 -> ""
+        1 -> names[0]
+        2 -> "${names[0]} and ${names[1]}"
+        else -> names.dropLast(1).joinToString(", ") + " and " + names.last()
+    }
+    fun text(sources: List<SearchSource>, note: String = ""): String {
+        if (note.isNotBlank()) return note
+        val names = services(sources)
+        if (names.isEmpty()) return "Searched the web"
+        val n = sources.size
+        return "Searched with ${joined(names)} · $n ${if (n == 1) "result" else "results"}"
+    }
+    fun spoken(sources: List<SearchSource>, note: String = ""): String {
+        if (note.isNotBlank()) return note
+        val names = services(sources)
+        if (names.isEmpty()) return "Searched the web"
+        val n = sources.size
+        return "Searched with ${joined(names)}, $n ${if (n == 1) "result" else "results"}, opens the sources"
+    }
+}
+
+/** The shared order of the free services. The owner's real check sets it; until then the order of the mock stands. */
+object SearchTable {
+    /** Empty until the owner's real check has set the order. */
+    const val CHECK_DATE = ""
+    val freeOrder: List<SearchKind> = listOf(SearchKind.Parallel, SearchKind.Tavily, SearchKind.Firecrawl, SearchKind.Exa, SearchKind.DuckDuckGo)
+    val order: List<SearchKind> = freeOrder + SearchKind.Wikipedia
+    val questions: List<String> = listOf(
+        "weather in Vienna tomorrow", "Wetter in Wien morgen",
+        "opening hours of the city library today", "Öffnungszeiten der Stadtbibliothek heute",
+        "who won the football match last night", "wer hat gestern das Fußballspiel gewonnen",
+        "price of a new bicycle helmet", "Preis für einen neuen Fahrradhelm",
+        "how to remove a red wine stain", "wie entfernt man einen Rotweinfleck",
+        "who is the mayor of Linz", "wer ist der Bürgermeister von Linz",
+        "law on returning online orders", "Gesetz zur Rückgabe von Online-Bestellungen",
+        "best rated electric kettle", "am besten bewerteter Wasserkocher",
+        "train connection Berlin to Hamburg", "Zugverbindung Berlin nach Hamburg",
+        "what time does the pharmacy close", "wann schließt die Apotheke",
+    )
+}
+
+internal object SearchNormal {
+    private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+    /** Kept as a day (yyyy-MM-dd), left empty when there is none or it cannot be read. Never guessed. */
+    fun day(raw: String): String {
+        val s = raw.trim()
+        if (s.isEmpty()) return ""
+        if (Regex("""^\d{4}-\d{2}-\d{2}""").containsMatchIn(s)) return s.take(10)
+        if (Regex("""^\d{4}/\d{2}/\d{2}""").containsMatchIn(s)) return s.take(10).replace('/', '-')
+        val iso = runCatching { OffsetDateTime.parse(s).toLocalDate().toString() }.getOrNull()
+            ?: runCatching { LocalDateTime.parse(s).toLocalDate().toString() }.getOrNull()
+        if (iso != null) return iso
+        val rfc = runCatching { ZonedDateTime.parse(s, DateTimeFormatter.RFC_1123_DATE_TIME).toLocalDate().toString() }.getOrNull()
+        if (rfc != null) return rfc
+        val epoch = s.toLongOrNull()?.takeIf { it in 100_000_000L..4_000_000_000L }
+        if (epoch != null) return java.time.Instant.ofEpochSecond(epoch).atZone(ZoneOffset.UTC).toLocalDate().toString()
+        // 2 Dec 2026, 2 December 2026, Dec 2, 2026
+        val m = Regex("""^(?:[A-Za-z]{3},?\s+)?(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})$""").matchEntire(s)
+        if (m != null) return dayParts(m.groupValues[3], m.groupValues[2], m.groupValues[1])
+        val m2 = Regex("""^([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})$""").matchEntire(s)
+        if (m2 != null) return dayParts(m2.groupValues[3], m2.groupValues[1], m2.groupValues[2])
+        return ""
+    }
+
+    private fun dayParts(year: String, month: String, d: String): String {
+        val idx = MONTHS.indexOf(month.take(3).lowercase(Locale.ROOT))
+        if (idx < 0) return ""
+        return runCatching { LocalDate.of(year.toInt(), idx + 1, d.toInt()).toString() }.getOrDefault("")
+    }
+
+    fun hits(service: String, rows: List<Row>): List<Builtins.Hit> {
+        val seen = LinkedHashSet<String>()
+        return rows.mapNotNull { r ->
+            val u = r.url.trim()
+            if (!u.startsWith("http://") && !u.startsWith("https://")) return@mapNotNull null
+            if (!seen.add(u)) return@mapNotNull null
+            Builtins.Hit(
+                title = Builtins.stripHtml(r.title).take(300),
+                url = u,
+                snippet = Builtins.stripHtml(r.snippet).take(600),
+                date = day(r.date),
+                service = service,
+            )
+        }.take(6)
+    }
+
+    data class Row(val title: String, val url: String, val snippet: String, val date: String = "")
 }
 
 /** One way to ask each service. Formats, read in December 2026: help.kagi.com/kagi/api, docs.tavily.com, docs.staan.ai, docs.searxng.org. */
-class SearchProvider(val kind: SearchKind, login: SearchLogin, private val http: OkHttpClient = client) {
-    private val base: HttpUrl? = login.url.ifBlank { kind.base }.trim().trimEnd('/').toHttpUrlOrNull()
+class SearchProvider(val kind: SearchKind, val login: SearchLogin, private val http: OkHttpClient = client) {
+    private val baseText = login.url.ifBlank { kind.base }.trim().trimEnd('/')
+    private val base: HttpUrl? = baseText.toHttpUrlOrNull()
     private val key = login.key.trim()
 
-    suspend fun hits(query: String): List<Builtins.Hit> {
+    suspend fun hits(query: String, language: String = ""): List<Builtins.Hit> {
         val q = query.trim().take(MAX_QUERY)
-        val base = base ?: throw SearchFault("its address is not valid")
-        if (kind.needsKey && key.isEmpty()) throw SearchFault("it needs a key")
-        if (key.any { it.code !in 33..126 }) throw SearchFault("the key has characters that cannot be sent")
+        if (kind.needsKey && key.isEmpty()) throw SearchFault("it needs a key", kind = SearchFaultKind.Other)
+        if (key.any { it.code !in 33..126 }) throw SearchFault("the key has characters that cannot be sent", kind = SearchFaultKind.Other)
+        if (kind == SearchKind.DuckDuckGo) return duck(q)
+        if (kind == SearchKind.Wikipedia) return wiki(q, language)
+        if (kind == SearchKind.Parallel || kind == SearchKind.Exa) return mcp(q)
+        val b = base ?: throw SearchFault("its address is not valid", kind = SearchFaultKind.Other)
+        if (kind == SearchKind.Searxng && login.url.isBlank()) throw SearchFault("it needs an address", kind = SearchFaultKind.Other)
         val rq = when (kind) {
-            SearchKind.Kagi -> post(base, buildJsonObject { put("query", q); put("limit", MAX) })
-            SearchKind.Tavily -> post(base, buildJsonObject { put("query", q); put("max_results", MAX); put("search_depth", "basic"); put("topic", "general") })
-            SearchKind.Staan -> get(base, "search/web", "q" to q, "market" to market(Locale.getDefault().language), "offset" to "0")
-            SearchKind.Searxng -> get(base, "search", "q" to q, "format" to "json", "categories" to "general")
-            SearchKind.BuiltIn -> throw SearchFault("it has no service")
+            SearchKind.Kagi -> post(b, buildJsonObject { put("query", q); put("limit", MAX) })
+            SearchKind.Tavily -> post(b, buildJsonObject { put("query", q); put("max_results", MAX); put("search_depth", "basic"); put("topic", "general") })
+            SearchKind.Firecrawl -> post(b, buildJsonObject { put("query", q); put("limit", MAX) }, path = "/v2/search")
+            SearchKind.Staan -> get(b, "search/web", "q" to q, "market" to market(Locale.getDefault().language), "offset" to "0")
+            SearchKind.Searxng -> get(b, "search", "q" to q, "format" to "json", "categories" to "general")
+            SearchKind.Brave -> get(b, "res/v1/web/search", "q" to q, "count" to "$MAX")
+            SearchKind.Mojeek -> get(b, "search", "q" to q, "fmt" to "json")
+            else -> throw SearchFault("it has no service", kind = SearchFaultKind.Other)
         }
-        return try { http.newCall(rq).whole { r ->
-            if (!r.isSuccessful) throw SearchFault(reason(kind, r.code), refused = (r.code == 401 || r.code == 403) && kind.needsKey)
-            parse(kind, withContext(Dispatchers.IO) { r.body.string() })
-        } } catch (e: SearchFault) { throw e
-        } catch (e: java.io.InterruptedIOException) { throw SearchFault("it did not answer in time")
-        } catch (e: IOException) { throw SearchFault("it could not be reached") }
+        return try {
+            http.newCall(rq).whole { r ->
+                val body = withContext(Dispatchers.IO) { r.body.string() }
+                val hasKey = key.isNotEmpty()
+                statusFault(kind, r.code, r.headers, body, hasKey)?.let { throw it }
+                if (kind == SearchKind.Tavily && !hasKey && keylessLimit(body)) throw SearchFault("it reached its keyless limit", kind = SearchFaultKind.RateLimited)
+                parse(kind, body)
+            }
+        } catch (e: SearchFault) { throw e
+        } catch (e: CancellationException) { throw e
+        } catch (e: InterruptedIOException) { throw SearchFault("it did not answer in time", kind = SearchFaultKind.Fault)
+        } catch (e: IOException) { throw if (offline(e)) SearchFault("it could not be reached", kind = SearchFaultKind.Offline, offline = true) else SearchFault("it could not be reached", kind = SearchFaultKind.Fault) }
     }
 
-    private fun Request.Builder.signed() = apply { header("Accept", "application/json"); if (key.isNotEmpty()) header("Authorization", "Bearer $key") }
-    private fun post(base: HttpUrl, body: JsonObject) = Request.Builder().url(base.newBuilder().addPathSegment("search").build()).signed()
+    private suspend fun duck(q: String): List<Builtins.Hit> = try {
+        WebSearch.web(q).map { it.copy(service = SearchKind.DuckDuckGo.label) }
+    } catch (e: SearchRefused) { throw SearchFault("it turned the phone away", kind = SearchFaultKind.TurnedAway)
+    } catch (e: CancellationException) { throw e
+    } catch (e: InterruptedIOException) { throw SearchFault("it did not answer in time", kind = SearchFaultKind.Fault)
+    } catch (e: IOException) { throw if (offline(e)) SearchFault("it could not be reached", kind = SearchFaultKind.Offline, offline = true) else SearchFault("it could not be reached", kind = SearchFaultKind.Fault) }
+
+    private suspend fun wiki(q: String, language: String): List<Builtins.Hit> = try {
+        WebSearch.wikipedia(q.take(300), WebSearch.wikiLanguage(language)).map { it.copy(service = SearchKind.Wikipedia.label) }
+    } catch (e: CancellationException) { throw e
+    } catch (e: InterruptedIOException) { throw SearchFault("it did not answer in time", kind = SearchFaultKind.Fault)
+    } catch (e: RhException) {
+        val code = e.code
+        throw when {
+            code == 429 -> SearchFault("there were too many searches at once", kind = SearchFaultKind.RateLimited)
+            code >= 500 || code == 0 -> SearchFault("it has a fault of its own", kind = SearchFaultKind.Fault)
+            else -> SearchFault("it refused the search ($code)", kind = SearchFaultKind.Fault)
+        }
+    } catch (e: IOException) { throw if (offline(e)) SearchFault("it could not be reached", kind = SearchFaultKind.Offline, offline = true) else SearchFault("it could not be reached", kind = SearchFaultKind.Fault) }
+
+    private suspend fun mcp(q: String): List<Builtins.Hit> {
+        val url = baseText.ifBlank { kind.base }
+        if (!url.startsWith("http://") && !url.startsWith("https://")) throw SearchFault("its address is not valid", kind = SearchFaultKind.Other)
+        val hasKey = key.isNotEmpty()
+        return try {
+            val client = McpClient(url, key, http = http)
+            val choice = mcpChoice(SearchKind.of(kind.id), client)
+            val args = buildJsonObject {
+                if (choice.array) put(choice.field, buildJsonArray { add(q) }) else put(choice.field, q)
+                if (kind == SearchKind.Exa) {
+                    if (choice.props.contains("numResults")) put("numResults", MAX)
+                    if (choice.props.contains("num_results")) put("num_results", MAX)
+                }
+            }
+            val text = client.call(choice.tool, args)
+            parseMcp(kind, text)
+        } catch (e: SearchFault) { throw e
+        } catch (e: CancellationException) { throw e
+        } catch (e: InterruptedIOException) { throw SearchFault("it did not answer in time", kind = SearchFaultKind.Fault)
+        } catch (e: RhException) {
+            throw statusFault(kind, e.code, null, e.message.orEmpty(), hasKey) ?: SearchFault("its answer could not be read", kind = SearchFaultKind.Fault)
+        } catch (e: IOException) {
+            if (offline(e)) throw SearchFault("it could not be reached", kind = SearchFaultKind.Offline, offline = true)
+            throw SearchFault("it could not be reached", kind = SearchFaultKind.Fault)
+        }
+    }
+
+    private data class McpPick(val day: String, val tool: String, val field: String, val array: Boolean, val props: Set<String>)
+
+    private suspend fun mcpChoice(kind: SearchKind, client: McpClient): McpPick {
+        val today = LocalDate.now().toString()
+        mcpCache[kind.id]?.takeIf { it.day == today }?.let { return it }
+        val tools = client.tools()
+        val tool = when (kind) {
+            SearchKind.Exa -> tools.firstOrNull { it.name == "web_search_exa" } ?: tools.firstOrNull { it.name.contains("search") }
+            else -> tools.firstOrNull { it.name == "web_search" } ?: tools.firstOrNull { it.name.contains("search") }
+        } ?: throw SearchFault("its answer could not be read", kind = SearchFaultKind.Fault)
+        val props = tool.schema["properties"]?.jsonObject ?: buildJsonObject { }
+        val names = props.keys
+        val field = listOf("query", "objective", "q", "search_queries").firstOrNull { it in names }
+            ?: (tool.schema["required"]?.jsonArray?.firstOrNull()?.jsonPrimitive?.contentOrNull?.takeIf { it in names })
+            ?: names.firstOrNull { (props[it] as? JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull == "string" }
+            ?: "query"
+        val array = (props[field] as? JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull == "array"
+        return McpPick(today, tool.name, field, array, names).also { mcpCache[kind.id] = it }
+    }
+
+    private fun Request.Builder.signed(): Request.Builder {
+        header("User-Agent", WebSearch.AGENT)
+        header("Accept", "application/json")
+        if (key.isNotEmpty()) header("Authorization", "Bearer $key")
+        if (kind == SearchKind.Tavily) { if (key.isEmpty()) header("X-Tavily-Access-Mode", "keyless") else removeHeader("X-Tavily-Access-Mode") }
+        if (kind == SearchKind.Brave && key.isNotEmpty()) { header("X-Subscription-Token", key); removeHeader("Authorization") }
+        return this
+    }
+    private fun post(base: HttpUrl, body: JsonObject, path: String = "/search") = Request.Builder().url(base.newBuilder().addPathSegments(path.trim('/')).build()).signed()
         .post(body.toString().toRequestBody("application/json".toMediaType())).build()
     private fun get(base: HttpUrl, path: String, vararg query: Pair<String, String>) = Request.Builder()
-        .url(base.newBuilder().addPathSegments(path).apply { query.forEach { (k, v) -> addQueryParameter(k, v) } }.build()).signed().build()
+        .url(base.newBuilder().addPathSegments(path.trim('/')).apply { query.forEach { (k, v) -> addQueryParameter(k, v) } }.build()).signed().build()
 
     companion object {
         private const val MAX = 6
         /** The shortest limit of the four. */
         private const val MAX_QUERY = 400
         private val client by lazy { Http.client.newBuilder().callTimeout(20, TimeUnit.SECONDS).build() }
+        private val mcpCache = ConcurrentHashMap<String, McpPick>()
+
+        internal fun resetCache() { mcpCache.clear() }
 
         /** Staan searches one market at a time, and its own choice is the French one. */
         internal fun market(language: String) = when (language) { "de" -> "de-de"; "fr" -> "fr-fr"; else -> "en-gb" }
 
+        internal fun offline(e: IOException): Boolean = e is UnknownHostException || e is ConnectException || e is NoRouteToHostException
+
         internal fun reason(kind: SearchKind, code: Int): String = when {
             code == 403 && kind == SearchKind.Searxng -> "it does not give JSON answers. Add json to search.formats in its settings.yml"
-            code == 401 || code == 403 -> if (kind.needsKey) "it did not accept the key" else "it wants a key, or another one"
+            code == 401 || code == 403 -> if (kind.needsKey || kind.canTakeKey) "it did not accept the key" else "it wants a key, or another one"
             code == 402 || code == 432 || code == 433 -> "there is no credit left"
             code == 404 -> "nothing is at this address"
             code == 429 -> "there were too many searches at once"
@@ -113,42 +370,302 @@ class SearchProvider(val kind: SearchKind, login: SearchLogin, private val http:
             else -> "it refused the search ($code)"
         }
 
-        /** An answer without its list is a changed format or another kind of server, which must not read as "nothing found". */
-        internal fun parse(kind: SearchKind, json: String): List<Builtins.Hit> {
-            val o = runCatching { Json.parseToJsonElement(json) as? JsonObject }.getOrNull() ?: throw SearchFault("its answer could not be read")
-            val (path, words) = when (kind) {
-                SearchKind.Kagi -> listOf("data", "search") to "snippet"
-                SearchKind.Staan -> listOf("web", "results") to "snippet"
-                else -> listOf("results") to "content"
+        internal fun retryAfterSeconds(value: String?): Int? {
+            val s = value?.trim().orEmpty()
+            if (s.isEmpty()) return null
+            s.toIntOrNull()?.let { return it.coerceAtLeast(1).coerceAtMost(3600) }
+            return runCatching {
+                val at = ZonedDateTime.parse(s, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()
+                ((at - System.currentTimeMillis()) / 1000).toInt().coerceAtLeast(1).coerceAtMost(3600)
+            }.getOrNull()
+        }
+
+        private val QUOTA_WORDS = listOf("quota", "plan limit", "no credit", "insufficient credit", "billing", "payment required", "usage limit", "credit left", "credits left")
+        private val LIMIT_WORDS = listOf("too many", "rate limit", "limit reached", "free limit", "keyless limit", "limit exceeded")
+
+        internal fun statusFault(kind: SearchKind, code: Int, headers: okhttp3.Headers?, body: String, hasKey: Boolean): SearchFault? {
+            if (code in 200..299) return null
+            val lower = body.lowercase(Locale.ROOT)
+            val retry = retryAfterSeconds(headers?.get("Retry-After"))
+            if (code == 429) return SearchFault("there were too many searches at once", kind = SearchFaultKind.RateLimited, retryAfter = retry)
+            if (code == 401 || code == 403) {
+                if (hasKey) return SearchFault("it did not accept the key", refused = true, kind = SearchFaultKind.KeyRefused)
+                if (code == 403 && kind == SearchKind.Searxng) return SearchFault(reason(kind, code), kind = SearchFaultKind.Fault)
+                return SearchFault("it turned the phone away", kind = SearchFaultKind.TurnedAway)
             }
-            val list = path.fold<String, JsonElement?>(o) { n, k -> (n as? JsonObject)?.get(k) } as? JsonArray ?: throw SearchFault("its answer had no results list")
-            fun text(e: JsonObject, k: String) = (e[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
-            return list.mapNotNull { it as? JsonObject }.map { Builtins.Hit(Builtins.stripHtml(text(it, "title")), text(it, "url").trim(), Builtins.stripHtml(text(it, words)).take(600)) }
-                .filter { it.url.startsWith("http://") || it.url.startsWith("https://") }.distinctBy { it.url }.take(MAX)
+            if (code == 402 || code == 432 || code == 433) return SearchFault("there is no credit left", kind = SearchFaultKind.Quota)
+            if (kind == SearchKind.Tavily && !hasKey && (QUOTA_WORDS + LIMIT_WORDS).any { it in lower }) return SearchFault("it reached its keyless limit", kind = SearchFaultKind.RateLimited)
+            if (QUOTA_WORDS.any { it in lower }) return SearchFault("there is no credit left", kind = SearchFaultKind.Quota)
+            if (LIMIT_WORDS.any { it in lower }) return SearchFault("there were too many searches at once", kind = SearchFaultKind.RateLimited, retryAfter = retry)
+            if (code >= 500) return SearchFault("it has a fault of its own ($code)", kind = SearchFaultKind.Fault)
+            if (code == 404) return SearchFault("nothing is at this address", kind = SearchFaultKind.Fault)
+            return SearchFault("it refused the search ($code)", kind = SearchFaultKind.Fault)
+        }
+
+        private fun keylessLimit(body: String): Boolean {
+            val lower = body.lowercase(Locale.ROOT)
+            if ("\"results\"" in lower) return false
+            return (LIMIT_WORDS + listOf("api key", "upgrade", "sign up", "add a key", "limit")).any { it in lower }
+        }
+
+        internal fun parse(kind: SearchKind, json: String): List<Builtins.Hit> {
+            val root = runCatching { Json.parseToJsonElement(json) as? JsonObject }.getOrNull() ?: throw SearchFault("its answer could not be read")
+            fun text(e: JsonObject, vararg keys: String): String = keys.firstNotNullOfOrNull { k -> (e[k] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } }.orEmpty()
+            fun arr(path: List<String>): JsonArray? = path.fold<String, JsonElement?>(root) { n, k -> (n as? JsonObject)?.get(k) } as? JsonArray
+            val list: JsonArray = when (kind) {
+                SearchKind.Kagi -> arr(listOf("data", "search")) ?: throw SearchFault("its answer had no results list")
+                SearchKind.Staan -> arr(listOf("web", "results")) ?: throw SearchFault("its answer had no results list")
+                SearchKind.Firecrawl -> arr(listOf("data", "web")) ?: arr(listOf("data")) ?: arr(listOf("results")) ?: throw SearchFault("its answer could not be read")
+                SearchKind.Brave -> arr(listOf("web", "results")) ?: throw SearchFault("its answer could not be read")
+                else -> arr(listOf("results")) ?: arr(listOf("data")) ?: throw SearchFault("its answer had no results list")
+            }
+            val rows = list.mapNotNull { it as? JsonObject }.map { e ->
+                val snipField = when (kind) {
+                    SearchKind.Kagi, SearchKind.Staan -> "snippet"
+                    SearchKind.Firecrawl -> "description"
+                    SearchKind.Brave -> "description"
+                    SearchKind.Mojeek -> "desc"
+                    SearchKind.Tavily -> "content"
+                    else -> "content"
+                }
+                val snip = if (snipField == "content" && kind != SearchKind.Tavily) text(e, "content", "snippet", "description", "desc") else text(e, snipField, "content", "snippet", "description", "desc")
+                val date = text(e, "published_date", "publishedDate", "publish_date", "page_age", "age", "date")
+                SearchNormal.Row(text(e, "title"), text(e, "url"), snip, date)
+            }
+            return SearchNormal.hits(kind.label, rows)
+        }
+
+        /** Reads the JSON text that an MCP search tool returns. */
+        internal fun parseMcp(kind: SearchKind, text: String): List<Builtins.Hit> {
+            var raw = text.trim()
+            // Some MCP servers send a JSON-RPC envelope or a content list as text.
+            repeat(3) {
+                val o = runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return@repeat
+                val c = o["content"] as? JsonArray
+                if (c != null) {
+                    val pieces = c.mapNotNull { (it as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull }
+                    if (pieces.isNotEmpty()) { raw = pieces.joinToString("\n"); return@repeat }
+                }
+                val r = o["result"] as? JsonObject
+                if (r != null) { raw = r.toString(); return@repeat }
+            }
+            val root = runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: throw SearchFault("its answer could not be read")
+            fun text(e: JsonObject, vararg keys: String): String = keys.firstNotNullOfOrNull { k ->
+                val v = e[k] ?: return@firstNotNullOfOrNull null
+                when (v) {
+                    is JsonPrimitive -> v.contentOrNull
+                    is JsonArray -> v.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.joinToString(" ")
+                    else -> null
+                }?.takeIf { it.isNotBlank() }
+            }.orEmpty()
+            fun listOf(root: JsonObject): JsonArray? {
+                for (k in listOf("results", "web_results", "search_results", "items", "data")) {
+                    when (val v = root[k]) {
+                        is JsonArray -> return v
+                        is JsonObject -> { (v["results"] ?: v["web"])?.let { if (it is JsonArray) return it } }
+                        else -> {}
+                    }
+                }
+                return null
+            }
+            val list = listOf(root) ?: throw SearchFault("its answer could not be read")
+            val rows = list.mapNotNull { it as? JsonObject }.map { e ->
+                SearchNormal.Row(
+                    title = text(e, "title", "name"),
+                    url = text(e, "url", "link"),
+                    snippet = text(e, if (kind == SearchKind.Parallel) "excerpts" else "text", "highlights", "snippet", "excerpt", "description"),
+                    date = text(e, "published_date", "publishedDate", "publish_date", "date", "age"),
+                )
+            }
+            return SearchNormal.hits(kind.label, rows)
         }
     }
 }
 
-/** The searches of one answer or report: through the service the user chose, and through the built-in search once that one fails. */
-class Searching(private val label: String, private val chosen: (suspend (String) -> List<Builtins.Hit>)?, private val usual: suspend (String) -> List<Builtins.Hit> = WebSearch::hits) {
+/** The searches of one answer or report: own service first, then the free chain, rests, and never another paid one. */
+class Searching(
+    private val s: Settings,
+    private val save: (Map<String, SearchRest>, Map<String, Long>) -> Unit = { _, _ -> },
+    private val now: () -> Long = System::currentTimeMillis,
+    private val call: (suspend (SearchKind, SearchLogin, String, String) -> List<Builtins.Hit>)? = null,
+) {
     @Volatile var failure: String? = null
+    @Volatile var trace: SearchTrace? = null
+    @Volatile private var ownFault: SearchProblem? = null
+    private var rests: MutableMap<String, SearchRest> = s.searchRests.filterValues { it.until > now() }.toMutableMap()
+    private var last: MutableMap<String, Long> = s.searchLast.toMutableMap()
+    private var answeredBy: String = ""
+
+    private suspend fun ask(k: SearchKind, q: String, language: String): List<Builtins.Hit> {
+        val login = s.searchLogin(k)
+        return call?.invoke(k, login, q, language) ?: SearchProvider(k, login).hits(q, language)
+    }
 
     suspend fun hits(q: String): List<Builtins.Hit> {
-        if (chosen == null || failure != null) return usual(q)
-        return try {
-            chosen.invoke(q).also { SearchHub.record(SearchStatusKind.Ok) }
-        } catch (e: CancellationException) { throw e
-        } catch (e: Exception) {
-            val sf = e as? SearchFault
-            SearchHub.record(if (sf?.refused == true) SearchStatusKind.KeyRefused else SearchStatusKind.Failed)
-            failure = sf?.why ?: "it gave an error"
-            usual(q)
+        trace = null; answeredBy = ""
+        val own = s.searchKind
+        val lang = s.language
+        val query = q.trim().take(400)
+        var ownFail: SearchFault? = null
+        if (own != SearchKind.BuiltIn) {
+            try {
+                val h = ask(own, query, lang)
+                last[own.id] = now(); rests.remove(own.id)
+                save(rests.toMap(), last.toMap())
+                SearchHub.record(SearchStatusKind.Ok)
+                trace = SearchTrace(h.map { SearchSource(it.title, it.url, it.date, it.service) }, services = listOf(own.label))
+                answeredBy = own.label
+                return h
+            } catch (e: CancellationException) { throw e
+            } catch (e: Exception) {
+                val f = faultOf(e)
+                failure = f.why
+                ownFail = f
+                if (f.kind == SearchFaultKind.KeyRefused) SearchHub.record(SearchStatusKind.KeyRefused)
+                else if (f.offline) {
+                    val p = SearchProblem("No connection", "This phone cannot reach the web. Nothing was searched.", action = "", why = "offline")
+                    SearchHub.record(SearchStatusKind.Failed); SearchHub.fault(p)
+                    throw SearchRefused(problem = p)
+                } else SearchHub.record(SearchStatusKind.Failed)
+                if (!s.searchFreeFallback) {
+                    val p = SearchProblem("${own.label} could not be used", "${own.label} could not be used: ${plain(f.why)}. Nothing else was asked, as you set.", action = "Try again", why = f.why, service = own.id)
+                    SearchHub.fault(p); throw SearchRefused(problem = p)
+                }
+            }
+        }
+        var wikiEmpty = false
+        var lastFreeRest: SearchRest? = null
+        val order = SearchTable.order
+        for (k in order) {
+            if (k.isFree && k.id in s.searchOff) continue
+            val r = rests[k.id]
+            if (r != null && r.until > now()) { lastFreeRest = r; continue }
+            try {
+                val h = ask(k, query, lang)
+                if (k == SearchKind.Wikipedia) {
+                    if (h.isEmpty()) { wikiEmpty = true; continue }
+                    val marked = h.map { it.copy(wikipediaOnly = true, service = SearchKind.Wikipedia.label) }
+                    last[k.id] = now(); rests.remove(k.id)
+                    save(rests.toMap(), last.toMap())
+                    SearchHub.record(SearchStatusKind.Ok); SearchHub.fault(null)
+                    val note = when {
+                        ownFail != null -> ownNote(own, ownFail, k, language = true)
+                        else -> "Only Wikipedia answered. The web searches are resting."
+                    }
+                    trace = SearchTrace(marked.map { SearchSource(it.title, it.url, it.date, it.service) }, note = note, services = listOf(k.label))
+                    answeredBy = k.label
+                    // The model still needs the Wikipedia-only mark in its text, which WebSearch.text adds from hits.
+                    return marked
+                }
+                last[k.id] = now(); rests.remove(k.id)
+                save(rests.toMap(), last.toMap())
+                SearchHub.record(SearchStatusKind.Ok); SearchHub.fault(null)
+                val note = if (ownFail != null) ownNote(own, ownFail, k) else ""
+                trace = SearchTrace(h.map { SearchSource(it.title, it.url, it.date, it.service) }, note = note, services = listOf(k.label))
+                answeredBy = k.label
+                return h
+            } catch (e: CancellationException) { throw e
+            } catch (e: Exception) {
+                val f = faultOf(e)
+                if (f.offline) {
+                    val p = SearchProblem("No connection", "This phone cannot reach the web. Nothing was searched.", action = "", why = "offline")
+                    SearchHub.record(SearchStatusKind.Failed); SearchHub.fault(p)
+                    throw SearchRefused(problem = p)
+                }
+                val rest = restOf(f)
+                rests[k.id] = rest; lastFreeRest = rest
+            }
+        }
+        save(rests.toMap(), last.toMap())
+        val home = java.util.TimeZone.getDefault()
+        fun clock(ms: Long) = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()))
+        val restingFree = SearchTable.freeOrder.filter { it.id in rests || it.id in s.searchOff }
+        val felt = restingFree.filter { it.id !in s.searchOff }
+        val names = felt.map { it.label }
+        val reasons = felt.mapNotNull { rests[it.id]?.reason }.toSet()
+        val why = when {
+            reasons == setOf("too_many") && felt.isNotEmpty() -> "${joinNames(names)} took too many searches"
+            reasons == setOf("no_more") && felt.isNotEmpty() -> "${joinNames(names)} took no more searches"
+            reasons == setOf("turned_away") && felt.isNotEmpty() -> "${joinNames(names)} turned the phone away"
+            reasons.size == 1 && reasons.first() == "fault" -> "${joinNames(names)} had a fault"
+            else -> "${joinNames(names.ifEmpty { listOf("The web services") })} did not answer"
+        }
+        val until = felt.mapNotNull { rests[it.id]?.until }.minOrNull() ?: lastFreeRest?.until
+        val restText = if (until != null) " and rest until ${clock(until)}" else ""
+        val wikiRest = rests[SearchKind.Wikipedia.id]?.until
+        val tail = when {
+            wikiEmpty -> " Wikipedia had nothing on it. Pages can still be opened by their address."
+            wikiRest != null -> " Wikipedia rests until ${clock(wikiRest)}."
+            else -> " Wikipedia had nothing on it. Pages can still be opened by their address."
+        }
+        val words = "No web search answers right now. $why$restText.$tail"
+        val p = SearchProblem("No web search answers right now", words, action = "Try again now", why = "all_resting")
+        SearchHub.record(SearchStatusKind.Failed); SearchHub.fault(p)
+        throw SearchRefused(problem = p)
+    }
+
+    private fun joinNames(names: List<String>) = when (names.size) {
+        0 -> "The web services"
+        1 -> names[0]
+        2 -> "${names[0]} and ${names[1]}"
+        else -> names.dropLast(1).joinToString(", ") + " and " + names.last()
+    }
+
+    private fun ownNote(own: SearchKind, f: SearchFault, by: SearchKind, language: Boolean = false): String {
+        val reason = when {
+            f.kind == SearchFaultKind.Quota || f.why.contains("credit", true) -> "had no credit left"
+            f.kind == SearchFaultKind.RateLimited || f.why.contains("too many", true) -> "had too many searches"
+            f.kind == SearchFaultKind.KeyRefused || f.refused -> "did not accept the key"
+            f.kind == SearchFaultKind.TurnedAway || f.why.contains("turned", true) -> "turned the phone away"
+            f.why.contains("in time", true) -> "did not answer in time"
+            else -> "could not be used"
+        }
+        if (language) return "Only Wikipedia answered. The web searches are resting."
+        return "${own.label} $reason, so ${by.label} answered."
+    }
+
+    private fun faultOf(e: Exception): SearchFault = when (e) {
+        is SearchFault -> e
+        is InterruptedIOException -> SearchFault("it did not answer in time", kind = SearchFaultKind.Fault)
+        is IOException -> if (SearchProvider.offline(e)) SearchFault("it could not be reached", kind = SearchFaultKind.Offline, offline = true) else SearchFault("it could not be reached", kind = SearchFaultKind.Fault)
+        else -> SearchFault(e.message ?: "it gave an error", kind = SearchFaultKind.Fault)
+    }
+
+    private fun plain(why: String): String = why.let { w ->
+        when {
+            w.contains("in time", true) -> "it did not answer in time"
+            w.contains("accept the key", true) -> "it did not accept the key"
+            w.contains("credit", true) -> "there is no credit left"
+            else -> w
         }
     }
 
-    fun notes(): List<String> = listOfNotNull(failure?.let { "$label could not be used: $it. The built-in search answered instead." })
+    private fun restOf(f: SearchFault): SearchRest {
+        val t = now()
+        return when (f.kind) {
+            SearchFaultKind.RateLimited -> SearchRest(t + ((f.retryAfter ?: 60).coerceAtLeast(1) * 1000L), "too_many")
+            SearchFaultKind.Quota -> SearchRest(t + 15 * 60_000L, "no_more")
+            SearchFaultKind.TurnedAway -> SearchRest(t + 15 * 60_000L, "turned_away")
+            SearchFaultKind.Offline -> SearchRest(t, "fault")
+            else -> SearchRest(t + 15 * 60_000L, "fault")
+        }
+    }
+
+    /** What the source line and settings say about the service that answered. */
+    fun sourceNote(): String = trace?.note.orEmpty()
+
+    /** Kept for research: the fallback note, if any. The tool itself does not put service names in the model's words. */
+    fun notes(): List<String> = listOfNotNull(failure?.takeIf { trace != null }?.let { w ->
+        val own = s.searchKind
+        val by = answeredBy.ifEmpty { "the free search" }
+        "${own.label} could not be used: $w. $by answered instead."
+    })
+
+    fun tryAgainNow() {
+        rests.clear(); last.clear(); save(emptyMap(), emptyMap()); SearchHub.fault(null)
+    }
 
     companion object {
-        fun of(s: Settings): Searching = s.searchKind.let { k -> Searching(k.label, if (k == SearchKind.BuiltIn) null else SearchProvider(k, s.searchLogin(k))::hits, { WebSearch.hits(it, s.language) }) }
+        fun of(s: Settings, save: (Map<String, SearchRest>, Map<String, Long>) -> Unit = { _, _ -> }, now: () -> Long = System::currentTimeMillis): Searching = Searching(s, save, now)
     }
 }

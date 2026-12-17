@@ -1,0 +1,5 @@
+{
+  "status": 200,
+  "headers": {},
+  "body": "{\"web\": {\"results\": [{\"title\": \"Ferry times\", \"url\": \"https://ferry.example/times\", \"description\": \"Sundays at 9:15 and 16:40.\", \"age\": \"2026-12-02\"}, {\"title\": \"No date\", \"url\": \"https://visit.example/x\", \"description\": \"No date here.\", \"age\": \"2 days ago\"}]}}"
+}

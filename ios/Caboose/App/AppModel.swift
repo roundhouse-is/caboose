@@ -26,6 +26,14 @@ nonisolated struct Settings: Codable, Equatable {
     /// The search service in use, by `SearchKind`, and the address of each one that has another than the usual.
     var searchBy = ""
     var searchURLs: [String: String] = [:]
+    /// Free services the person chose not to use.
+    var searchOff: Set<String> = []
+    /// When the person's own service fails, the free ones answer.
+    var searchFreeFallback = true
+    /// Services that rest after a refusal or fault, kept across restarts.
+    var searchRests: [String: SearchRest] = [:]
+    /// When each service last answered.
+    var searchLast: [String: Date] = [:]
     /// The iPhone reads aloud although the server has a voice too. When only one of them can, nobody is asked.
     var phoneSpeaks = false
     /// How fast an answer is read, see `SpeechSpeed`.
@@ -70,6 +78,8 @@ nonisolated struct Settings: Codable, Equatable {
         autoMode = read(.autoMode, usual.autoMode); levels = read(.levels, usual.levels); look = read(.look, usual.look); calendarsOff = read(.calendarsOff, usual.calendarsOff)
         readAnswers = read(.readAnswers, usual.readAnswers)
         searchBy = read(.searchBy, usual.searchBy); searchURLs = read(.searchURLs, usual.searchURLs)
+        searchOff = read(.searchOff, usual.searchOff); searchFreeFallback = read(.searchFreeFallback, usual.searchFreeFallback)
+        searchRests = read(.searchRests, usual.searchRests); searchLast = read(.searchLast, usual.searchLast)
         phoneSpeaks = read(.phoneSpeaks, usual.phoneSpeaks); phoneVoices = read(.phoneVoices, usual.phoneVoices); phoneSpeaksTold = read(.phoneSpeaksTold, usual.phoneSpeaksTold)
         liveWays = read(.liveWays, usual.liveWays)
         phoneHears = read(.phoneHears, usual.phoneHears); phoneHearsTold = read(.phoneHearsTold, usual.phoneHearsTold)
@@ -124,6 +134,11 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     private(set) var searchStatus: SearchStatusKind = .ok
     private(set) var searchLastStatus: SearchStatusKind = .ok
     private(set) var searchCheckedAt: Date?
+    /// The line under an answer and the fault card share these with the search tool.
+    var lastSearchTrace: SearchTrace?
+    var searchProblem: SearchProblem?
+    /// Debug-only start for a screenshot seed: opens this service page.
+    var searchStartDetail: SearchKind?
     /// The built-in search. A test puts its own here, so it does not reach the web.
     @ObservationIgnored var search: @MainActor (String) async throws -> String = { try await Web.search($0) }
     /// The same search and the pages for research.
@@ -155,8 +170,33 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         connections.signIns.note = { id, e in
             if let e { SelfHelpFaults.record("services", id.uuidString, e.told("it did not answer as expected")) } else { SelfHelpFaults.clear("services", id.uuidString) }
         }
-        search = { [weak self] q in try await Web.search(q, language: self?.settings.language ?? "") }
-        find = { [weak self] q in try await Web.find(q, language: self?.settings.language ?? "") }
+        search = { [weak self] q in
+            guard let self else { return "" }
+            let out = await self.runSearch(q)
+            if let p = out.problem { self.searchProblem = p; self.recordSearch(.failed); return "The web search does not answer right now. \(Web.stillReads)" }
+            self.searchProblem = nil
+            self.recordSearch(.ok)
+            let f = WebFound(hits: out.hits, wikipedia: out.wikipedia)
+            return (f.wikipedia ? "\(Web.refusedNote), so only Wikipedia was searched. If these results answer the question, answer from them. If not: \(Web.stillReads)\n" : "") + Web.list(f.hits)
+        }
+        find = { [weak self] q in
+            guard let self else { throw SearchRefused() }
+            let out = await self.runSearch(q)
+            if let p = out.problem { self.searchProblem = p; throw SearchRefused(problem: p) }
+            self.searchProblem = nil
+            return WebFound(hits: out.hits, wikipedia: out.wikipedia)
+        }
+    }
+
+    private func runSearch(_ q: String) async -> SearchOutcome {
+        let engine = SearchEngine(settings: settings, login: { k in
+            let l = self.searchLogin(k)
+            return SearchLoginValue(url: l.url, key: l.key)
+        })
+        let out = await engine.run(q)
+        settings.searchRests = out.rests; settings.searchLast = out.last
+        lastSearchTrace = out.trace
+        return out
     }
     private func save(_ value: some Encodable, _ name: String) { defaults.set(try? JSONEncoder().encode(value), forKey: name) }
     /// For a part of the app that keeps a value of its own.
@@ -409,14 +449,19 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         searchCheckedAt = .now
     }
     func resetSearchStatus() {
-        searchStatus = .ok; searchLastStatus = .ok; searchCheckedAt = nil
+        searchStatus = .ok; searchLastStatus = .ok; searchCheckedAt = nil; searchProblem = nil
+    }
+    /// Try again now clears every rest.
+    func clearSearchRests() {
+        settings.searchRests = [:]; settings.searchLast = [:]; searchProblem = nil; resetSearchStatus()
     }
     /// The searches of one answer.
     func searching() -> WebSearches {
         let k = settings.search, login = searchLogin(k)
-        guard k != .builtIn else { return WebSearches(k.label, chosen: nil, usual: search, find: find) }
+        let trace = { [weak self] in self?.lastSearchTrace }
+        guard k != .builtIn else { return WebSearches(k.label, chosen: nil, usual: search, find: find, readTrace: trace) }
         let service = SearchProvider(k, url: login.url, key: login.key)
-        return WebSearches(k.label, chosen: { try await service.hits($0) }, usual: search, find: find) { [weak self] s in
+        return WebSearches(k.label, chosen: { try await service.hits($0, language: self.settings.language) }, usual: search, find: find, readTrace: trace, allowFree: { [weak self] in self?.settings.searchFreeFallback ?? true }) { [weak self] s in
             Task { @MainActor in self?.recordSearch(s) }
         }
     }

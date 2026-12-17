@@ -1,0 +1,145 @@
+{
+  "normal": {
+    "parallel": [
+      {
+        "title": "Ferry timetable",
+        "url": "https://ferry.example/times",
+        "snippet": "Sundays at 9:15 and 16:40. Tickets on board.",
+        "date": "2026-12-02",
+        "service": "Parallel"
+      },
+      {
+        "title": "Getting to the island",
+        "url": "https://visit.example/island",
+        "snippet": "By ferry or bridge.",
+        "date": "",
+        "service": "Parallel"
+      }
+    ],
+    "tavily": [
+      {
+        "title": "Winter timetable",
+        "url": "https://ferry.example/winter",
+        "snippet": "Ships leave on Sundays at 9:15 and 16:40.",
+        "date": "2026-12-02",
+        "service": "Tavily"
+      }
+    ],
+    "firecrawl": [
+      {
+        "title": "Sunday service changes",
+        "url": "https://news.example/sunday",
+        "snippet": "Winter schedule starts on 1 December.",
+        "date": "2026-11-28",
+        "service": "Firecrawl"
+      },
+      {
+        "title": "No date page",
+        "url": "https://visit.example/nodate",
+        "snippet": "A page with no date.",
+        "date": "",
+        "service": "Firecrawl"
+      }
+    ],
+    "exa": [
+      {
+        "title": "Island travel",
+        "url": "https://visit.example/travel",
+        "snippet": "Take the ferry from the north pier.",
+        "date": "2026-12-02",
+        "service": "Exa"
+      },
+      {
+        "title": "Highlights page",
+        "url": "https://news.example/highlights",
+        "snippet": "First highlight. Second highlight.",
+        "date": "2026-12-02",
+        "service": "Exa"
+      },
+      {
+        "title": "Relative date page",
+        "url": "https://news.example/relative",
+        "snippet": "Recent news.",
+        "date": "",
+        "service": "Exa"
+      }
+    ],
+    "duckduckgo": [
+      {
+        "title": "A title",
+        "url": "https://a.example/x",
+        "snippet": "Some text",
+        "date": "",
+        "service": "DuckDuckGo"
+      }
+    ],
+    "wikipedia": [
+      {
+        "title": "Wien",
+        "url": "https://de.wikipedia.org/wiki/Wien",
+        "snippet": "A city on the Danube.",
+        "date": "2026-12-02",
+        "service": "Wikipedia"
+      }
+    ],
+    "brave": [
+      {
+        "title": "Ferry times",
+        "url": "https://ferry.example/times",
+        "snippet": "Sundays at 9:15 and 16:40.",
+        "date": "2026-12-02",
+        "service": "Brave"
+      },
+      {
+        "title": "No date",
+        "url": "https://visit.example/x",
+        "snippet": "No date here.",
+        "date": "",
+        "service": "Brave"
+      }
+    ],
+    "mojeek": [
+      {
+        "title": "Timetable",
+        "url": "https://ferry.example/times",
+        "snippet": "Sunday ferries.",
+        "date": "2026-12-02",
+        "service": "Mojeek"
+      }
+    ]
+  },
+  "dates": [
+    {
+      "in": "2026-12-02T10:00:00Z",
+      "want": "2026-12-02"
+    },
+    {
+      "in": "2026-12-02",
+      "want": "2026-12-02"
+    },
+    {
+      "in": "2026/12/02",
+      "want": "2026-12-02"
+    },
+    {
+      "in": "2 Dec 2026",
+      "want": "2026-12-02"
+    },
+    {
+      "in": "Dec 2, 2026",
+      "want": "2026-12-02"
+    },
+    {
+      "in": "Wed, 02 Dec 2026 10:00:00 GMT",
+      "want": "2026-12-02"
+    },
+    {
+      "in": "2 days ago",
+      "want": ""
+    },
+    {
+      "in": "",
+      "want": ""
+    }
+  ]
+}

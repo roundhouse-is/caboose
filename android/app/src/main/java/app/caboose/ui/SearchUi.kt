@@ -1,26 +1,49 @@
 package app.caboose.ui
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import app.caboose.agent.SearchFault
-import app.caboose.agent.SearchHub
-import app.caboose.agent.SearchKind
-import app.caboose.agent.SearchProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.agent.*
 import app.caboose.connections.SearchStatusKind
 import app.caboose.data.Prefs
 import app.caboose.data.SearchLogin
+import app.caboose.data.SearchRest
 import app.caboose.data.Settings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-internal fun searchState(s: Settings): String = s.searchKind.let { if (it.needsKey && s.searchLogin(it).key.isEmpty()) "${it.label}, no key" else it.label }
+internal fun searchState(s: Settings): String = s.searchKind.let { k ->
+    if (k == SearchKind.BuiltIn) "Free, nothing to set up"
+    else if (k.needsKey && s.searchLogin(k).key.isEmpty()) "${k.label}, no key"
+    else k.label
+}
 
 /** What is said under the choice, before anything is typed. */
 internal fun searchAbout(k: SearchKind): String = when (k) {
-    SearchKind.BuiltIn -> "Needs no account. It is sometimes turned away, and then only Wikipedia is searched."
+    SearchKind.BuiltIn -> "The free services answer, in a fixed order. Nothing to set up."
     SearchKind.Searxng -> "A SearXNG you run or may use. Its settings must allow the json format."
     else -> "Caboose uses ${k.label} for every web search, in chats, runs and research. ${k.label} bills each one to your account."
 }
@@ -29,57 +52,357 @@ internal fun searchAbout(k: SearchKind): String = when (k) {
 internal fun searchReady(k: SearchKind, url: String, hasKey: Boolean): Boolean =
     (if (url.isBlank()) k.base.isNotEmpty() else ConnectionsLogic.validUrl(url)) && (hasKey || !k.needsKey)
 
-/** Picking the built-in search takes effect at once. A service does so once its login is saved. */
+private fun clockText(ms: Long): String = DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
+
+private fun ago(ms: Long, now: Long): String {
+    val s = ((now - ms) / 1000).coerceAtLeast(0)
+    return when {
+        s < 60 -> "just now"
+        s < 3600 -> "${s / 60} min ago"
+        s < 86400 -> "${s / 3600} h ago"
+        else -> "${s / 86400} d ago"
+    }
+}
+
+internal fun restLine(rest: SearchRest, now: Long = System.currentTimeMillis()): String {
+    if (rest.until <= now) return ""
+    val tail = "until ${clockText(rest.until)}."
+    return when (rest.reason) {
+        "too_many" -> "Too many searches. Rests $tail"
+        "no_more" -> "Took no more searches. Rests $tail"
+        "turned_away" -> "Turned the phone away. Rests $tail"
+        else -> "Had a fault. Rests $tail"
+    }
+}
+
+private fun joinLabels(names: List<String>): String = when (names.size) {
+    0 -> ""
+    1 -> names[0]
+    2 -> "${names[0]} and ${names[1]}"
+    else -> names.dropLast(1).joinToString(", ") + " and " + names.last()
+}
+
+private fun hostOf(url: String): String = Uri.parse(url).host?.removePrefix("www.").orEmpty().ifBlank { url.take(40) }
+
+/** The source line under an answer, and the sources it opens. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SearchSettings(prefs: Prefs, s: Settings) {
-    val scope = rememberCoroutineScope()
-    var kind by remember(s.searchBy) { mutableStateOf(s.searchKind) }
-    val saved = s.searchLogin(kind)
-    Text("Who answers when Caboose searches the web.", style = T.small, color = C.text2)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SearchKind.entries.forEach { k -> Chip(k.label, k == kind) { kind = k; if (k == SearchKind.BuiltIn) { prefs.update { it.copy(searchBy = "") }; SearchHub.reset() } } }
-    }
-    Text(searchAbout(kind), style = T.small, color = C.text2)
-    if (kind != SearchKind.BuiltIn) key(kind) {
-        var url by remember { mutableStateOf(saved.url) }
-        var typed by remember { mutableStateOf("") }
-        var busy by remember { mutableStateOf(false) }
-        var said by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
-        Stencil(if (kind.needsKey) "Key" else "Key, if it needs one")
-        Field(typed, if (saved.key.isNotEmpty()) "Key saved. Paste a new one to replace." else "Key", secret = true, mono = true, label = "Key") { typed = it; said = null }
-        Stencil(if (kind.base.isEmpty()) "Address" else "Address (optional)")
-        Field(url, kind.base.ifEmpty { "https://search.example.org" }, mono = true, label = "Address") { url = it; said = null }
-        val inUse = s.searchKind == kind
-        val (lamp, line) = when {
-            busy -> C.amber to "Checking"
-            said != null -> (if (said!!.first) C.green else C.accent) to said!!.second
-            inUse -> C.green to "In use"
-            else -> C.text3 to "Not in use"
-        }
-        ButtonWithStatus("Save and check", line, lamp, enabled = !busy && searchReady(kind, url, typed.isNotBlank() || saved.key.isNotEmpty()), pulse = busy) {
-            val login = SearchLogin(url.trim().trimEnd('/'), typed.trim().ifEmpty { saved.key }); val k = kind
-            busy = true
-            SearchHub.checking()
-            scope.launch {
-                said = try {
-                    val n = SearchProvider(k, login).hits("railway turntable").size
-                    SearchHub.record(SearchStatusKind.Ok)
-                    true to if (n == 0) "It answers, with no results for the test" else "In use, it answers"
-                } catch (e: CancellationException) { throw e
-                } catch (e: Exception) {
-                    val sf = e as? SearchFault
-                    SearchHub.record(if (sf?.refused == true) SearchStatusKind.KeyRefused else SearchStatusKind.Failed)
-                    false to (sf?.why ?: "it gave an error").replaceFirstChar { it.uppercase() } + ". Not in use."
+internal fun SearchSourceLine(steps: List<ToolStep>, onRetryNow: (() -> Unit)? = null, onSettings: (() -> Unit)? = null) {
+    val searches = remember(steps) { steps.filter { it.name == "web_search" || it.name == "web.search" } }
+    if (searches.isEmpty()) return
+    val sources = remember(searches) { searches.flatMap { it.sources } }
+    val note = searches.firstOrNull { it.searchNote.isNotBlank() }?.searchNote.orEmpty()
+    val problem = searches.firstNotNullOfOrNull { it.searchProblem }
+    if (problem != null && sources.isEmpty()) {
+        val edge = if (problem.action == "Paste key" || problem.action == "Open Brave") C.accent else C.amber
+        Column(Modifier.fillMaxWidth().clip(CardShape).background(C.amberBg).border(2.dp, edge, CardShape).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(edge); Stencil(problem.title, C.text) }
+            Text(problem.words, style = T.small, color = C.text)
+            if (problem.action.isNotBlank()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when (problem.action) {
+                        "Paste key", "Open Brave" -> onSettings?.let { TextAction(problem.action, C.accentText) { it() } }
+                        else -> onRetryNow?.let { TextAction(problem.action, C.accentText) { it() } }
+                    }
                 }
-                // Saved only when it works, so a typing mistake never replaces a search that does.
-                if (said!!.first) { prefs.update { it.copy(searchBy = k.id, searchLogins = it.searchLogins + (k.id to login)) }; typed = "" }
-                busy = false
             }
         }
-        Text("The check is one search." + (if (kind.billed) " ${kind.label} bills it." else "") + " If ${kind.label} fails later, the built-in search answers and says so. The key stays locked on this phone and never in a backup.", style = T.small, color = C.text3)
-        if (saved.key.isNotEmpty() || saved.url.isNotEmpty()) TextAction("Remove ${kind.label}", C.accentText) {
-            val k = kind; prefs.update { it.copy(searchBy = if (it.searchBy == k.id) "" else it.searchBy, searchLogins = it.searchLogins - k.id) }; kind = SearchKind.BuiltIn; SearchHub.reset()
+        return
+    }
+    if (sources.isEmpty() && note.isBlank()) return
+    var open by remember { mutableStateOf(false) }
+    // Several searches of one answer are summed up in one line.
+    val line = SearchLine.text(sources, note)
+    val spoken = SearchLine.spoken(sources, note)
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = { open = !open })
+            .semantics { contentDescription = spoken }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(line, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text2, modifier = Modifier.weight(1f))
+            Text(if (open) "hide sources" else "show sources", style = T.small, color = C.text3)
+        }
+        if (open) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                sources.forEach { src ->
+                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        Text(src.title.ifBlank { hostOf(src.url) }, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.accentText)
+                        Text("${hostOf(src.url)} · ${src.date.ifBlank { "no date" }}", style = T.small, color = C.text3)
+                    }
+                }
+                if (sources.any { it.service == SearchKind.Brave.label }) Text("Powered by Brave", style = T.small, color = C.text3)
+            }
         }
     }
+}
+
+private fun openWeb(ctx: Context, url: String) {
+    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+}
+
+@Composable
+private fun ToneCard(tone: String, title: String, body: String, modifier: Modifier = Modifier) {
+    val lamp = when (tone) { "green" -> C.green; "amber" -> C.amber; "red" -> C.accent; else -> C.text3 }
+    val fill = when (tone) { "green" -> C.greenBg; "amber" -> C.amberBg; "red" -> C.redBg; else -> C.surface }
+    val edge = when (tone) { "green" -> C.green; "amber" -> C.amber; "red" -> C.accent; else -> C.line }
+    Column(modifier.fillMaxWidth().clip(CardShape).background(fill).border(2.dp, edge, CardShape).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(lamp); Text(title, style = T.bold, color = C.text) }
+        if (body.isNotBlank()) Text(body, style = T.small, color = C.text)
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) = Stencil(text, C.text3, Modifier.padding(top = 8.dp))
+
+/** Picking the free chain takes effect at once. A service with a key does so once its login is saved. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SearchSettings(prefs: Prefs, s: Settings, initialDetail: SearchKind? = null) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val status by SearchHub.status.collectAsStateWithLifecycle()
+    val problem by SearchHub.problem.collectAsStateWithLifecycle()
+    val now = remember(s.searchRests, s.searchLast) { System.currentTimeMillis() }
+    var detail by remember { mutableStateOf<SearchKind?>(initialDetail) }
+    var addKeyFor by remember { mutableStateOf<SearchKind?>(null) }
+
+    fun tryAgain() { prefs.update { it.copy(searchRests = emptyMap(), searchLast = emptyMap()) }; SearchHub.fault(null); SearchHub.record(SearchStatusKind.Ok) }
+    fun openDetail(k: SearchKind) { detail = k; addKeyFor = null }
+
+    val own = s.searchKind
+    if (detail != null) {
+        val k = detail!!
+        TextAction("Back to Web search", C.text2) { detail = null; addKeyFor = null }
+        if (addKeyFor == k) KeyEntry(k, s, prefs, onBack = { addKeyFor = null }, onSaved = { detail = null; addKeyFor = null })
+        else ServicePage(k, s, prefs, scope, onAddKey = { addKeyFor = k }, onRemove = { detail = null; addKeyFor = null })
+        return
+    }
+
+    Text("Who answers when Caboose searches the web, in this order.", style = T.small, color = C.text2)
+    problem?.let { p ->
+        Column(Modifier.fillMaxWidth().clip(CardShape).background(C.amberBg).border(2.dp, C.amber, CardShape).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.amber); Text(p.title, style = T.bold, color = C.text) }
+            Text(p.words, style = T.small, color = C.text)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                when (p.action) {
+                    "Paste key" -> TextAction("Paste key", C.accentText) { p.service.let { id -> openDetail(SearchKind.of(id)); addKeyFor = SearchKind.of(id) } }
+                    "Try again now" -> TextAction("Try again now", C.accentText) { tryAgain() }
+                    else -> {}
+                }
+            }
+        }
+    }
+
+    if (own != SearchKind.BuiltIn) {
+        SectionTitle("Your own")
+        val login = s.searchLogin(own)
+        val last = s.searchLast[own.id]
+        val line = when {
+            own.needsKey && login.key.isEmpty() -> "${own.label} needs a key."
+            status.state == SearchStatusKind.KeyRefused -> "Did not accept the key."
+            else -> if (last != null) "Answered last, ${ago(last, now)}" else "In use, first"
+        }
+        val lamp = when {
+            own.needsKey && login.key.isEmpty() -> C.accent
+            status.state == SearchStatusKind.KeyRefused -> C.accent
+            else -> C.green
+        }
+        SearchRow(lamp, own.label, line) { openDetail(own) }
+    }
+
+    SectionTitle("Free, nothing to set up")
+    SearchTable.freeOrder.filter { own == SearchKind.BuiltIn || own != it }.forEach { k ->
+        val off = k.id in s.searchOff
+        val rest = s.searchRests[k.id]?.takeIf { it.until > now }
+        val last = s.searchLast[k.id]
+        val line = when {
+            off -> "Do not use"
+            rest != null -> restLine(rest, now)
+            own != SearchKind.BuiltIn -> "Used when ${own.label} fails"
+            last != null -> "Answered last, ${ago(last, now)}"
+            else -> "Ready"
+        }
+        val lamp = when {
+            off -> C.text3
+            rest != null -> C.amber
+            own != SearchKind.BuiltIn -> C.text3
+            last != null -> C.green
+            else -> C.line
+        }
+        SearchRow(lamp, k.label, line) { openDetail(k) }
+    }
+    // Wikipedia is always last.
+    if (own != SearchKind.Wikipedia) {
+        val k = SearchKind.Wikipedia
+        val rest = s.searchRests[k.id]?.takeIf { it.until > now }
+        val last = s.searchLast[k.id]
+        val line = when {
+            rest != null -> restLine(rest, now)
+            last != null -> "Answered last, ${ago(last, now)}"
+            else -> "Encyclopedia pages only, tried last"
+        }
+        SearchRow(if (rest != null) C.amber else if (last != null) C.green else C.line, k.label, line) { openDetail(k) }
+    }
+
+    SectionTitle("With your own account")
+    SearchKind.ownChoices.filter { it != own }.forEach { k ->
+        val has = s.searchLogin(k).key.isNotEmpty()
+        SearchRow(null, k.label, when {
+            has -> "Key saved. Not in use."
+            else -> costLine(k)
+        }) { openDetail(k) }
+    }
+
+    Text("The words searched for go from this phone to the service that answers, never through your server.", style = T.small, color = C.text3, modifier = Modifier.padding(top = 8.dp))
+}
+
+private fun costLine(k: SearchKind): String = when (k) {
+    SearchKind.Brave -> "$5 of searches a month, then billed by Brave"
+    SearchKind.Kagi -> "About 1.2 cents a search, billed by Kagi"
+    SearchKind.Mojeek -> "About 0.2 pence a search. Keeps no searches for training."
+    SearchKind.Searxng -> "Free. One you run."
+    SearchKind.Staan -> "Billed per search by Staan"
+    else -> "With your key"
+}
+
+private fun costTitle(k: SearchKind): String = when (k) {
+    SearchKind.Brave -> "$5 for 1,000 searches"
+    SearchKind.Kagi -> "$12 for 1,000 searches"
+    SearchKind.Mojeek -> "£2 for 1,000 searches"
+    SearchKind.Tavily -> "$8 for 1,000 searches"
+    SearchKind.Firecrawl -> "$7.60 for 1,000 searches"
+    SearchKind.Exa -> "$4 to $7 for 1,000 searches"
+    SearchKind.Parallel -> "$1 for 1,000 searches"
+    SearchKind.Staan -> "Billed each search"
+    SearchKind.Searxng -> "Free"
+    else -> ""
+}
+
+private fun costText(k: SearchKind): String = when (k) {
+    SearchKind.Brave -> "Brave gives $5 of searches a month, about 1,000, then bills the card on your Brave account. A research report makes 10 to 30."
+    SearchKind.Kagi -> "Kagi bills each search to your Kagi account."
+    SearchKind.Mojeek -> "Mojeek bills each search to your Mojeek account. It never uses searches for training."
+    SearchKind.Tavily -> "Tavily bills searches after its free keyless offer. A research report makes 10 to 30."
+    SearchKind.Firecrawl -> "Firecrawl bills searches after its free keyless daily cap. A research report makes 10 to 30."
+    SearchKind.Exa -> "Exa bills searches after its free keyless offer; a free key has $10 a month."
+    SearchKind.Parallel -> "Parallel bills searches after its free keyless offer."
+    SearchKind.Staan -> "Staan bills each search to your account."
+    SearchKind.Searxng -> "Free. Your own instance, with json under search.formats."
+    else -> ""
+}
+
+private fun leaves(k: SearchKind): String {
+    val keeps = k.keeps.ifBlank { "The service keeps the words as its own terms say." }
+    return "The words searched for go from this phone to ${k.label}, never through your server. $keeps The query is cut at 400 characters, and the app sends its name and version and your key if you gave one."
+}
+
+@Composable
+private fun SearchRow(lamp: Color?, name: String, line: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick)
+        .semantics(mergeDescendants = true) { contentDescription = "$name. $line" }.padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (lamp != null) if (lamp == C.line) Box(Modifier.size(10.dp).border(2.dp, C.edge, androidx.compose.foundation.shape.CircleShape)) else Lamp(lamp, 10.dp)
+        else Box(Modifier.size(10.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(name, style = T.body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text)
+            if (line.isNotBlank()) Text(line, style = T.small, color = C.text2)
+        }
+        Text(">", style = T.small, color = C.text3)
+    }
+    Rule()
+}
+
+@Composable
+private fun ServicePage(k: SearchKind, s: Settings, prefs: Prefs, scope: kotlinx.coroutines.CoroutineScope, onAddKey: () -> Unit, onRemove: () -> Unit) {
+    val ctx = LocalContext.current
+    val now = remember(s.searchRests, s.searchLast) { System.currentTimeMillis() }
+    val own = s.searchKind == k
+    val rest = s.searchRests[k.id]?.takeIf { it.until > now }
+    val last = s.searchLast[k.id]
+    Text(k.label, style = T.bold.copy(fontSize = 22.sp), color = C.text)
+    if (own) {
+        ToneCard("green", "In use, first", "Every web search in chats, Live, runs and research goes to ${k.label} first.")
+        SwitchRow("When ${k.label} fails, use the free ones", s.searchFreeFallback, "Parallel, Tavily, Firecrawl, Exa, Wikipedia. Off: the search stops and says why.") { on ->
+            prefs.update { it.copy(searchFreeFallback = on) }
+        }
+        Text("Never another paid service. The key stays sealed on this phone and is never in a backup.", style = T.small, color = C.text3)
+        OutlineButton("Remove ${k.label}", Modifier.fillMaxWidth()) {
+            prefs.update { it.copy(searchBy = if (it.searchBy == k.id) "" else it.searchBy, searchLogins = it.searchLogins - k.id) }
+            SearchHub.reset(); onRemove()
+        }
+        return
+    }
+    if (k.isFree) {
+        when {
+            rest != null -> ToneCard("amber", restLine(rest, now).substringBefore("."), restLine(rest, now))
+            last != null -> ToneCard("green", "Answered last, ${ago(last, now)}", "The free service answers when its turn comes.")
+            else -> ToneCard("", "Ready", "Answers when its turn comes in the free chain.")
+        }
+    } else if (rest != null) {
+        ToneCard("amber", restLine(rest, now).substringBefore("."), restLine(rest, now))
+    }
+    if (!k.isFree || k.canTakeKey) {
+        ToneCard("", "What it costs", costTitle(k) + ". " + costText(k))
+    }
+    ToneCard("", "What leaves the phone", leaves(k))
+    if (k.keyPage.isNotEmpty()) {
+        OutlineButton("Open ${k.label}'s key page", Modifier.fillMaxWidth()) { openWeb(ctx, k.keyPage) }
+    }
+    if (k.keyed && !k.isFree || k.canTakeKey) {
+        val login = s.searchLogin(k)
+        if (login.key.isNotEmpty() && !own) {
+            OutlineButton("Use ${k.label} first", Modifier.fillMaxWidth()) {
+                prefs.update { it.copy(searchBy = k.id) }; SearchHub.reset()
+            }
+            OutlineButton("Remove ${k.label}", Modifier.fillMaxWidth()) {
+                prefs.update { it.copy(searchBy = if (it.searchBy == k.id) "" else it.searchBy, searchLogins = it.searchLogins - k.id) }
+                SearchHub.reset()
+            }
+        } else {
+            PrimaryButton(if (k.isFree) "Add your ${k.label} key for more searches" else "Paste key", Modifier.fillMaxWidth(), onClick = onAddKey)
+        }
+        if (!k.isFree) Text("Caboose checks the key with one search, which ${k.label} counts. The key stays sealed on this phone and is never in a backup.", style = T.small, color = C.text3)
+    }
+    if (k.isFree && k != SearchKind.Wikipedia && !own) {
+        val off = k.id in s.searchOff
+        TextAction(if (off) "Use ${k.label} again" else "Do not use ${k.label}") {
+            prefs.update { it.copy(searchOff = if (off) it.searchOff - k.id else it.searchOff + k.id) }
+        }
+    }
+}
+
+@Composable
+private fun KeyEntry(k: SearchKind, s: Settings, prefs: Prefs, onBack: () -> Unit, onSaved: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val saved = s.searchLogin(k)
+    var typed by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf(saved.url) }
+    var busy by remember { mutableStateOf(false) }
+    var said by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    Text("${k.label} key", style = T.bold.copy(fontSize = 20.sp), color = C.text)
+    if (k == SearchKind.Searxng) {
+        Stencil("Address")
+        Field(url, "https://search.example.org", mono = true, label = "Address") { url = it; said = null }
+    }
+    Stencil("Key")
+    Field(typed, if (saved.key.isNotEmpty()) "Key saved. Paste a new one to replace." else "Key", secret = true, mono = true, label = "Key") { typed = it; said = null }
+    val login = SearchLogin(url.trim().trimEnd('/'), typed.trim().ifEmpty { saved.key })
+    ButtonWithStatus(if (busy) "Checking" else "Save and check", said?.second ?: "", when { busy -> C.amber; said?.first == true -> C.green; said != null -> C.accent; else -> C.text3 }, enabled = !busy && (login.key.isNotBlank() || !k.needsKey) && (k != SearchKind.Searxng || login.url.isNotBlank()), pulse = busy) {
+        busy = true; SearchHub.checking()
+        scope.launch {
+            said = try {
+                val n = SearchProvider(k, login).hits("railway turntable").size
+                prefs.update { it.copy(searchBy = k.id, searchLogins = it.searchLogins + (k.id to login)) }
+                SearchHub.record(SearchStatusKind.Ok)
+                true to if (n == 0) "It answers, with no results for the test" else "In use, it answers"
+            } catch (e: CancellationException) { throw e
+            } catch (e: Exception) {
+                val sf = e as? SearchFault
+                SearchHub.record(if (sf?.refused == true) SearchStatusKind.KeyRefused else SearchStatusKind.Failed)
+                false to (sf?.why ?: e.message ?: "it gave an error").replaceFirstChar { it.uppercase() } + ". Not in use."
+            }
+            if (said?.first == true) onSaved()
+            busy = false
+        }
+    }
+    if (said?.first != true) Text("Saved only when one search works. ${if (k == SearchKind.Searxng) "It needs json under search.formats." else "${k.label} bills that search."} The key stays sealed on this phone and is never in a backup.", style = T.small, color = C.text3)
+    TextAction("Cancel", C.text2, onClick = onBack)
 }

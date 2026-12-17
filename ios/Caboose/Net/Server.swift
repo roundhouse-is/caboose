@@ -91,7 +91,7 @@ nonisolated struct Server: ChatBackend, Sendable {
     private var listPath: String { service?.list ?? Self.under("/v1/models", bare) }
 
     /// A name of its own. A library's name can get a request refused by a service that tells its clients apart.
-    static let agent = "Caboose/\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0") (iPhone)"
+    static let agent = "Caboose/\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0") (iPhone app; https://caboose.roundhouse.is/)"
     /// The session of what belongs to no chat: a look, a key check.
     static let noChat = "caboose"
 

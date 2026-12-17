@@ -142,9 +142,13 @@ targets:
       # The contract vectors of both apps.
       - path: ../android/app/src/test/resources
         buildPhase: resources
-        excludes: [servers]
+        excludes: [servers, search]
       # As a folder, because the names repeat from one server to the next.
       - path: ../android/app/src/test/resources/servers
+        type: folder
+        buildPhase: resources
+      # Stored answers per search service, the same files for both apps.
+      - path: ../android/app/src/test/resources/search
         type: folder
         buildPhase: resources
     dependencies:

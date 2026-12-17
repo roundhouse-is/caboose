@@ -42,7 +42,7 @@ nonisolated struct BackupDoc: Codable, Sendable {
     var chatModel: String, imageModel: String, sttModel: String, ttsModel: String, ttsVoice: String, ttsSpeed: Double?
     var theme: String, instructions: String
     var toolOn: [String: Bool], toolPerm: [String: String]
-    var modelServers: [ModelServer]?, jobs: [String: Pick]?, searchBy: String?, searchUrls: [String: String]?, phoneSpeaks: Bool?
+    var modelServers: [ModelServer]?, jobs: [String: Pick]?, searchBy: String?, searchUrls: [String: String]?, searchOff: Set<String>?, phoneSpeaks: Bool?
     /// The language the person is written to in, as a code. Empty for the phone's own, nil in a file from before there was one.
     var language: String?
     var documents: [Paper]?, documentVersions: [Version]?

@@ -5,6 +5,10 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
+/** A rest after a refusal or fault, kept on the phone with its end time. [reason]: too_many | no_more | fault | turned_away. */
+@Serializable
+data class SearchRest(val until: Long, val reason: String = "fault")
+
 /** Address and key of one search service. A blank address is the usual one. */
 @Serializable
 data class SearchLogin(val url: String = "", val key: String = "") {

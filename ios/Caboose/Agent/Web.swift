@@ -1,12 +1,15 @@
 import Foundation
 
-nonisolated struct WebHit: Equatable, Sendable { var title: String, url: String, snippet: String }
+nonisolated struct WebHit: Equatable, Sendable { var title: String, url: String, snippet: String, date: String = "", service: String = "" }
 
 /// What one search gave. `wikipedia`: the engine turned the phone away, so only Wikipedia was searched.
 nonisolated struct WebFound: Equatable, Sendable { var hits: [WebHit], wikipedia = false }
 
 /// The engine turned the phone away, and Wikipedia had nothing either. That is not the same as finding nothing.
-nonisolated struct SearchRefused: Told { var errorDescription: String? { "The web search does not answer right now." } }
+nonisolated struct SearchRefused: Told {
+    var problem: SearchProblem? = nil
+    var errorDescription: String? { "The web search does not answer right now." }
+}
 
 nonisolated struct ToolFault: Told {
     let errorDescription: String?
@@ -39,7 +42,7 @@ nonisolated enum Web {
     /// For the model: without it, it sends the user to a site that it could have read itself.
     static let stillReads = "Pages can still be read. Do not answer yet and do not ask which site: call web_fetch now on a fitting site you know, such as the front page of a news site, then answer from it and say where it is from."
 
-    private static let session: URLSession = {
+    static let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 20
         return URLSession(configuration: c)
@@ -61,15 +64,9 @@ nonisolated enum Web {
         guard !q.isEmpty else { throw ToolFault("There was nothing to search for.") }
         if rest.away { throw SearchRefused() }
         rest.begin()
-        var r = URLRequest(url: URL(string: "https://html.duckduckgo.com/html/")!)
-        r.httpMethod = "POST"
-        r.setValue(appAgent, forHTTPHeaderField: "User-Agent")
-        r.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        r.httpBody = Data("q=\(escape(q))".utf8)
-        let (data, resp) = try await fetch(r)
-        let html = String(decoding: data, as: UTF8.self)
-        if resp.statusCode >= 500 { throw ToolFault("The search does not answer now (\(resp.statusCode)). Try again later.") }
-        if !refused(resp.statusCode, html) { return WebFound(hits: results(html)) }
+        let (code, html) = try await duckPage(q)
+        if code >= 500 { throw ToolFault("The search does not answer now (\(code)). Try again later.") }
+        if !refused(code, html) { return WebFound(hits: results(html)) }
         rest.refused()
         let wiki: [WebHit]
         do { wiki = try await wikipedia(q, language: wikiLanguage(language)) } catch {
@@ -79,6 +76,17 @@ nonisolated enum Web {
         rest.sure()
         guard !wiki.isEmpty else { throw SearchRefused() }
         return WebFound(hits: wiki, wikipedia: true)
+    }
+
+    /// One DuckDuckGo HTML search, asked as Caboose. A refusal is the status code the caller reads with `refused`.
+    @concurrent static func duckPage(_ q: String) async throws -> (code: Int, html: String) {
+        var r = URLRequest(url: URL(string: "https://html.duckduckgo.com/html/")!)
+        r.httpMethod = "POST"
+        r.setValue(appAgent, forHTTPHeaderField: "User-Agent")
+        r.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        r.httpBody = Data("q=\(escape(q))".utf8)
+        let (data, resp) = try await fetch(r)
+        return (resp.statusCode, String(decoding: data, as: UTF8.self))
     }
 
     /// The code of the person's language: the setting, else the iPhone's first language, else English.
@@ -103,7 +111,7 @@ nonisolated enum Web {
         }
     }
 
-    private static func wikipedia(_ q: String, language: String) async throws -> [WebHit] {
+    static func wikipedia(_ q: String, language: String) async throws -> [WebHit] {
         var r = URLRequest(url: URL(string: "https://\(language).wikipedia.org/w/api.php?action=query&list=search&format=json&formatversion=2&srlimit=6&srsearch=\(escape(String(q.prefix(300))))")!)
         // The address rules of Wikipedia ask an app to name itself.
         r.setValue(appAgent, forHTTPHeaderField: "User-Agent")
@@ -115,7 +123,7 @@ nonisolated enum Web {
         return ((o?["query"] as? [String: Any])?["search"] as? [[String: Any]] ?? []).compactMap { row in
             guard let title = row["title"] as? String else { return nil }
             let page = title.replacingOccurrences(of: " ", with: "_").addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
-            return WebHit(title: title, url: "https://\(language).wikipedia.org/wiki/\(page)", snippet: plain(row["snippet"] as? String ?? ""))
+            return WebHit(title: title, url: "https://\(language).wikipedia.org/wiki/\(page)", snippet: plain(row["snippet"] as? String ?? ""), date: SearchNormal.day(row["timestamp"] as? String ?? ""))
         }
     }
 

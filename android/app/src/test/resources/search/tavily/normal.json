@@ -1,0 +1,5 @@
+{
+  "status": 200,
+  "headers": {},
+  "body": "{\"results\": [{\"title\": \"Winter timetable\", \"url\": \"https://ferry.example/winter\", \"content\": \"Ships leave on Sundays at 9:15 and 16:40.\", \"published_date\": \"2026-12-02T08:00:00Z\"}, {\"title\": \"Winter timetable duplicate\", \"url\": \"https://ferry.example/winter\", \"content\": \"dup\"}, {\"title\": \"Bad address\", \"url\": \"ftp://ferry.example/file\", \"content\": \"not http\"}]}"
+}

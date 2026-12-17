@@ -1,0 +1,5 @@
+{
+  "status": 200,
+  "headers": {},
+  "body": "{\"query\": {\"search\": [{\"title\": \"Wien\", \"snippet\": \"A <span class=\\\"searchmatch\\\">city</span> on the Danube.\", \"timestamp\": \"2026-12-02T10:00:00Z\"}]}}"
+}

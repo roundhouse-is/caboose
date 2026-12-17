@@ -293,6 +293,7 @@ struct BackupRestore {
             s.levels[t.name] = level == .auto && t.usual == .ask && doc.app != BackupDoc.iPhone ? .ask : level
         }
         s.searchURLs.merge((doc.searchUrls ?? [:]).filter { !$0.value.isEmpty }) { $1 }
+        s.searchOff = doc.searchOff ?? []; s.searchRests = [:]; s.searchLast = [:]
         let wanted = doc.searchBy.flatMap(SearchKind.init) ?? s.search, ready = wanted == .builtIn || wanted.ready(url: s.searchURLs[wanted.rawValue] ?? "", hasKey: !app.searchLogin(wanted).key.isEmpty)
         if ready { s.searchBy = wanted.rawValue }
         s.suggestionsOn = doc.suggestionsOn ?? s.suggestionsOn

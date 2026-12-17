@@ -1,0 +1,5 @@
+{
+  "status": 200,
+  "headers": {},
+  "body": "{\"detail\":\"You have reached the free keyless limit. Add an API key or upgrade.\"}"
+}

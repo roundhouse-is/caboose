@@ -36,6 +36,7 @@ class McpClient(
             }
                 .header("Accept", "application/json, text/event-stream")
                 .header("MCP-Protocol-Version", "2025-03-26")
+                .header("User-Agent", app.caboose.agent.WebSearch.AGENT)
                 .apply { if (key != null) header(key.header, key.value); session?.let { header("Mcp-Session-Id", it) } }
                 .post(body.toString().toRequestBody("application/json".toMediaType())).build()
             // OkHttp drops Authorization when a redirect leaves the host, but not a custom header, so a custom key follows no redirect.

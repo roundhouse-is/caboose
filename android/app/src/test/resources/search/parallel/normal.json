@@ -1,0 +1,5 @@
+{
+  "status": 200,
+  "headers": {},
+  "body": "{\"results\": [{\"title\": \"<b>Ferry timetable</b>\", \"url\": \"https://ferry.example/times\", \"excerpts\": [\"Sundays at 9:15 and 16:40.\", \"Tickets on board.\"], \"published_date\": \"2026-12-02\"}, {\"title\": \"Getting to the island\", \"url\": \"https://visit.example/island\", \"excerpts\": [\"By ferry or bridge.\"]}]}"
+}

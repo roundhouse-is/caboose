@@ -1,0 +1,5 @@
+{
+  "status": 200,
+  "headers": {},
+  "body": "{\"results\": [{\"title\": \"Island travel\", \"url\": \"https://visit.example/travel\", \"text\": \"Take the ferry from the north pier.\", \"publishedDate\": \"2026-12-02\"}, {\"title\": \"Highlights page\", \"url\": \"https://news.example/highlights\", \"highlights\": [\"First highlight.\", \"Second highlight.\"], \"publishedDate\": \"Dec 2, 2026\"}, {\"title\": \"Relative date page\", \"url\": \"https://news.example/relative\", \"text\": \"Recent news.\", \"publishedDate\": \"2 days ago\"}]}"
+}

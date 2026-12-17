@@ -151,6 +151,14 @@ data class Settings(
     val searchBy: String = "",
     /** By that id, so that going back to a service finds its key again. */
     val searchLogins: Map<String, SearchLogin> = emptyMap(),
+    /** Free services the person chose not to use. */
+    val searchOff: Set<String> = emptySet(),
+    /** When the person's own service fails, the free ones answer. */
+    val searchFreeFallback: Boolean = true,
+    /** Services that rest after a refusal or fault, by id, kept across restarts. */
+    val searchRests: Map<String, SearchRest> = emptyMap(),
+    /** When each service last answered, by id. */
+    val searchLast: Map<String, Long> = emptyMap(),
     /** The bank app that scanned bills open in. Not in a backup: another phone has other apps. */
     val bank: app.caboose.bills.BankPick = app.caboose.bills.BankPick(),
     /** Last five run minutes per depth, server and model, for time estimates. Not in a backup. */
@@ -305,6 +313,10 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         memHideDay = sp.getString("memHideDay", "") ?: "",
         searchBy = sp.getString("searchBy", "") ?: "",
         searchLogins = SearchLogin.read(open("searchLogins")),
+        searchOff = sp.getString("searchOff", "").orEmpty().split(",").filter { it.isNotBlank() }.toSet(),
+        searchFreeFallback = sp.getBoolean("searchFreeFallback", true),
+        searchRests = runCatching { Json.decodeFromString<Map<String, SearchRest>>(sp.getString("searchRests", "").orEmpty()) }.getOrDefault(emptyMap()),
+        searchLast = runCatching { Json.decodeFromString<Map<String, Long>>(sp.getString("searchLast", "").orEmpty()) }.getOrDefault(emptyMap()),
         bank = sp.getString("bank", null)?.let { runCatching { Json.decodeFromString<app.caboose.bills.BankPick>(it) }.getOrNull() } ?: app.caboose.bills.BankPick(),
         researchMinutes = runCatching { Json.decodeFromString<Map<String, List<Int>>>(sp.getString("researchMinutes", "").orEmpty()) }.getOrDefault(emptyMap()),
         suggestionsOn = sp.getBoolean("suggestionsOn", true),
@@ -340,6 +352,8 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putString("memHideDay", n.memHideDay)
             .putString("memSpace", n.memSpace).putString("memSpaceName", n.memSpaceName).putString("memSpaceGone", n.memSpaceGone)
             .putString("searchBy", n.searchBy).putString("searchLogins", box.seal(SearchLogin.write(n.searchLogins)))
+            .putString("searchOff", n.searchOff.joinToString(",")).putBoolean("searchFreeFallback", n.searchFreeFallback)
+            .putString("searchRests", Json.encodeToString(n.searchRests)).putString("searchLast", Json.encodeToString(n.searchLast))
             .apply()
         follow(n)
         _s.value = n.copy(memUrl = n.memUrl.trim().trimEnd('/'), memKey = n.memKey.trim())

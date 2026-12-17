@@ -41,7 +41,7 @@ class SearchProvidersTest {
 
     @Test fun kagi() {
         val h = ask(SearchKind.Kagi, """{"meta":{},"data":{"search":[{"url":"https://a.example/1","title":"A","snippet":"<strong>Heat</strong> pumps, today&#39;s"},{"url":"","title":"No address"}],"news":[{"url":"https://n.example"}]}}""")
-        assertEquals(listOf(Builtins.Hit("A", "https://a.example/1", "Heat pumps, today's")), h)
+        assertEquals(listOf(Builtins.Hit("A", "https://a.example/1", "Heat pumps, today's", service = "Kagi")), h)
         val r = seen.single(); assertEquals("/base/search", r.path); assertEquals("POST", r.method); assertEquals("Bearer k-1", r.getHeader("Authorization"))
         assertEquals("heat pump", Json.parseToJsonElement(r.body.readUtf8()).jsonObject["query"]!!.jsonPrimitive.content)
     }
@@ -65,7 +65,7 @@ class SearchProvidersTest {
     }
     @Test fun faultsAreInPlainWordsAndNeverHoldTheKey() {
         assertEquals("it did not accept the key", why(SearchKind.Kagi, MockResponse().setResponseCode(401).setBody("k-1 is bad")))
-        assertTrue(why(SearchKind.Searxng, MockResponse().setResponseCode(403)).contains("json"))
+        assertTrue(why(SearchKind.Searxng, MockResponse().setResponseCode(403), key = "").contains("json"))
         assertEquals("there is no credit left", why(SearchKind.Tavily, MockResponse().setResponseCode(432)))
         assertEquals("there were too many searches at once", why(SearchKind.Staan, MockResponse().setResponseCode(429)))
         assertEquals("it needs a key", why(SearchKind.Kagi, MockResponse(), key = ""))
@@ -74,19 +74,20 @@ class SearchProvidersTest {
         assertFalse(SearchLogin("https://a", "secret").toString().contains("secret"))
     }
     @Test fun aServiceThatFailsIsAskedOnceAndTold() = runBlocking {
-        var calls = 0; val usual = Builtins.Hit("Usual", "https://u.example", "")
-        val s = Searching("Kagi", { calls++; throw SearchFault("it did not accept the key") }, { listOf(usual) })
-        repeat(3) { assertEquals(usual, s.hits("q").single()) }
-        assertEquals(1, calls); assertEquals(listOf("Kagi could not be used: it did not accept the key. The built-in search answered instead."), s.notes())
-        assertTrue(Builtins.search("q", s).startsWith("Kagi could not be used"))
-        val fine = Searching("Kagi", { listOf(usual) }, { error("not asked") }); fine.hits("q"); assertTrue(fine.notes().isEmpty())
-        try { Searching("Kagi", { throw CancellationException() }, { error("a stop is not a fault") }).hits("q"); fail() } catch (e: CancellationException) { }
+        var calls = 0; val usual = Builtins.Hit("Usual", "https://u.example", "", service = "Parallel")
+        val s = Settings(searchBy = "kagi", searchLogins = mapOf("kagi" to SearchLogin(key = "k")))
+        val by = Searching(s, call = { k, _, _, _ -> if (k == SearchKind.Kagi) { calls++; throw SearchFault("it did not accept the key", refused = true, kind = SearchFaultKind.KeyRefused) } else { assertEquals(SearchKind.Parallel, k); listOf(usual) } })
+        assertEquals(usual, by.hits("q").single())
+        assertEquals(1, calls); assertEquals("Kagi did not accept the key, so Parallel answered.", by.trace!!.note)
+        assertTrue(by.notes().isNotEmpty())
+        val fine = Searching(Settings(), call = { _, _, _, _ -> throw CancellationException() })
+        try { fine.hits("q"); fail() } catch (e: CancellationException) { }
     }
     @Test fun theChoiceIsKeptWithAKeyPerService() {
         val m = mapOf("kagi" to SearchLogin(key = "a"), "searxng" to SearchLogin("https://s.example"))
         assertEquals(m, SearchLogin.read(SearchLogin.write(m))); assertTrue(SearchLogin.read("broken").isEmpty())
         val s = Settings(searchBy = "kagi", searchLogins = m)
-        assertEquals("Kagi", searchState(s)); assertEquals("Built in", searchState(s.copy(searchBy = "gone"))); assertEquals("Tavily, no key", searchState(s.copy(searchBy = "tavily")))
+        assertEquals("Kagi", searchState(s)); assertEquals("Free, nothing to set up", searchState(s.copy(searchBy = "gone"))); assertEquals("Tavily", searchState(s.copy(searchBy = "tavily")))
         assertEquals("the key stays when the address is the same", "a", SearchLogin.restored(mapOf("kagi" to ""), m)["kagi"]!!.key)
         assertEquals("a key never goes to another address", "", SearchLogin.restored(mapOf("kagi" to "https://else.example"), m)["kagi"]!!.key)
     }

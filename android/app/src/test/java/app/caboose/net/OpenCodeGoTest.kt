@@ -78,7 +78,7 @@ class OpenCodeGoTest {
         assertEquals(listOf("chat-41", "chat-41", "chat-42"), sent.map { it.getHeader("x-opencode-session") })
         sent.forEach { r ->
             assertEquals("/opencode-go/openai/v1/chat/completions", r.path)
-            assertTrue(r.getHeader("User-Agent")!!, Regex("^Caboose/[^ ]+ \\(Android\\)$").matches(r.getHeader("User-Agent")!!))
+            assertTrue(r.getHeader("User-Agent")!!, Regex("^Caboose/[^ ]+ \\(Android app; https://caboose\\.roundhouse\\.is/\\)$").matches(r.getHeader("User-Agent")!!))
         }
         assertFalse("the session stays out of the prompt", sent[0].body.readUtf8().contains("chat-41"))
     }

@@ -57,7 +57,7 @@ struct OpenCodeGoTests {
         }
         let sent = s.requests
         #expect(sent.map { $0.headers["x-opencode-session"] } == ["chat-41", "chat-41", "chat-42"])
-        #expect(sent.allSatisfy { $0.path == "/opencode-go/openai/v1/chat/completions" && ($0.headers["user-agent"] ?? "").contains(/^Caboose\/[^ ]+ \(iPhone\)$/) })
+        #expect(sent.allSatisfy { $0.path == "/opencode-go/openai/v1/chat/completions" && ($0.headers["user-agent"] ?? "").contains(/^Caboose\/[^ ]+ \(iPhone app; https:\/\/caboose\.roundhouse\.is\/\)$/) })
         #expect(!sent[0].body.contains("chat-41"), "the session stays out of the prompt")
     }
 

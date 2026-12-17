@@ -1,0 +1,40 @@
+{
+  "checkDate": "",
+  "freeOrder": [
+    "parallel",
+    "tavily",
+    "firecrawl",
+    "exa",
+    "duckduckgo"
+  ],
+  "order": [
+    "parallel",
+    "tavily",
+    "firecrawl",
+    "exa",
+    "duckduckgo",
+    "wikipedia"
+  ],
+  "questions": [
+    "weather in Vienna tomorrow",
+    "Wetter in Wien morgen",
+    "opening hours of the city library today",
+    "Öffnungszeiten der Stadtbibliothek heute",
+    "who won the football match last night",
+    "wer hat gestern das Fußballspiel gewonnen",
+    "price of a new bicycle helmet",
+    "Preis für einen neuen Fahrradhelm",
+    "how to remove a red wine stain",
+    "wie entfernt man einen Rotweinfleck",
+    "who is the mayor of Linz",
+    "wer ist der Bürgermeister von Linz",
+    "law on returning online orders",
+    "Gesetz zur Rückgabe von Online-Bestellungen",
+    "best rated electric kettle",
+    "am besten bewerteter Wasserkocher",
+    "train connection Berlin to Hamburg",
+    "Zugverbindung Berlin nach Hamburg",
+    "what time does the pharmacy close",
+    "wann schließt die Apotheke"
+  ]
+}
