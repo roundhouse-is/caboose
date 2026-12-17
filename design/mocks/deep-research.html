@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: deeper, grounded research (mock)</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+@font-face{font-family:"Archivo";src:url("../../site/assets/fonts/archivo-body.woff2") format("woff2");font-weight:400 900}
+@font-face{font-family:"Archivo Display";src:url("../../site/assets/fonts/archivo-display.woff2") format("woff2");font-weight:900}
+@font-face{font-family:"JetBrains Mono";src:url("../../site/assets/fonts/jetbrains-mono.woff2") format("woff2")}
+:root{--font-display:"Archivo Display","Archivo","Arial Narrow",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface-2);color:var(--text);font:16px/1.45 var(--font-body)}
+h1,h2,h3,p{margin:0}
+button{font:inherit;color:inherit}
+.wrap{max-width:1960px;margin:0 auto;padding:24px 16px 48px}
+.intro{max-width:76ch;margin-bottom:16px;color:var(--text-2)}
+.toggle{min-height:48px;padding:0 16px;border:2px solid var(--text);border-radius:var(--r-pill);background:none;font-weight:800;font-size:15px;margin:0 8px 24px 0;cursor:pointer}
+:focus-visible{outline:3px solid var(--lamp-amber);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(5,360px);gap:36px 24px;justify-content:center;align-items:start}
+section{width:360px}
+.cap{margin-bottom:10px;min-height:96px;font-size:14px;color:var(--text-2)}
+.cap b{display:block;font-size:16px;color:var(--text);margin-bottom:2px}
+.phone{width:100%;min-height:760px;border:2px solid var(--line);border-radius:34px;background:var(--bg);overflow:hidden;display:flex;flex-direction:column}
+.head{display:flex;align-items:center;gap:8px;padding:18px 18px 12px;border-bottom:2px solid var(--text);font-size:17px;font-weight:800}
+.body{flex:1;padding:16px;display:flex;flex-direction:column;gap:14px}
+.me{align-self:flex-end;max-width:88%;background:var(--surface-2);border-radius:var(--r-card);padding:10px 14px}
+.small{font-size:14px;color:var(--text-2)}
+.st{font:800 12px/1.3 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2)}
+.lamp{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none;background:var(--lamp-green)}
+.lamp.a{background:var(--lamp-amber)}.lamp.r{background:var(--accent-text)}.lamp.g{background:var(--text-3)}
+/* cards */
+.card{border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface);overflow:hidden}
+.ch{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:8px 14px;border-bottom:2px solid var(--line)}
+.cb{padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.q{font-weight:700;line-height:1.3}
+.for{font-size:14px;color:var(--text-2)}
+.lines{list-style:none;margin:0;padding:0;counter-reset:l}
+.lines li{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.lines li::before{counter-increment:l;content:counter(l);font:700 13px/1.6 var(--font-mono);color:var(--text-2);min-width:14px}
+.lines b{display:block;font-weight:700;line-height:1.3}
+.lines .d{font-size:14px;color:var(--text-2);line-height:1.35}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);border:2px solid var(--edge);border-radius:var(--r-pill);overflow:hidden}
+.seg button{min-height:48px;border:0;background:none;font-weight:800;font-size:15px;cursor:pointer}
+.seg button+button{border-left:2px solid var(--edge)}
+.seg button[aria-pressed=true]{background:var(--inverse-bg);color:var(--inverse-text)}
+.est{font-size:15px}
+.est .m{font-family:var(--font-mono);font-size:13px;color:var(--text-2)}
+.btns{display:grid;grid-template-columns:1fr 1.6fr;gap:8px}
+.btn{min-height:48px;padding:8px 12px;border:2px solid var(--text);border-radius:var(--r-pill);font-weight:800;font-size:15px;line-height:1.2;background:none}
+.btn.p{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+/* running lines */
+.pt{display:flex;align-items:flex-start;gap:12px;min-height:64px;padding:10px 4px 10px 14px}
+.pt+.pt{border-top:1px solid var(--line)}
+.pt .m{flex:1;min-width:0}
+.pt b{display:block;line-height:1.3}
+.pt .d{font-size:14px;line-height:1.35;color:var(--text-2);overflow-wrap:anywhere}
+.mk{width:22px;height:22px;flex:none;margin-top:1px}
+.mk svg{display:block;width:22px;height:22px;fill:none;stroke-width:2.6;stroke-linecap:square}
+.wait svg{stroke:var(--text-3)}.run svg{stroke:var(--lamp-amber)}.done svg{stroke:var(--lamp-green)}.spent svg{stroke:var(--text-2)}
+.run .dot{fill:var(--lamp-amber);stroke:none}
+.stop1{width:48px;height:48px;margin:-3px 0;border:0;background:none;display:grid;place-items:center;flex:none}
+.stop1 i{width:30px;height:30px;border:2px solid var(--edge);border-radius:50%;display:grid;place-items:center}
+.stop1 i::after{content:"";width:9px;height:9px;background:var(--text)}
+.stop1 span{display:none}
+.tally{display:flex;gap:14px;flex-wrap:wrap;padding:10px 14px;border-bottom:2px solid var(--line);font-size:14px}
+.tally span{display:flex;align-items:center;gap:6px}
+.comp{border:2px solid var(--edge);border-radius:26px;min-height:52px;display:flex;align-items:center;padding:0 2px 0 18px;color:var(--text-2)}
+.comp span{flex:1}
+.sp{flex:1}
+/* report */
+.doc{padding:18px 16px 24px;display:flex;flex-direction:column;gap:14px}
+.doc h1{font:900 30px/1.05 var(--font-display);text-transform:uppercase;overflow-wrap:anywhere}
+.meta{font:400 13px/1.4 var(--font-mono);color:var(--text-2)}
+.verdict{border-left:6px solid var(--lamp-green);background:var(--green-bg);padding:12px 14px;border-radius:0 var(--r-card) var(--r-card) 0}
+.verdict.part{border-color:var(--lamp-amber);background:var(--amber-bg)}
+.verdict .st{color:var(--text);margin-bottom:4px}
+.doc h2{font-size:19px;line-height:1.25;font-weight:800;margin-top:6px}
+.c{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:22px;padding:0 5px;margin:0 1px;border-radius:var(--r-rail);background:var(--surface-2);font:600 12px/1 var(--font-mono);color:var(--text);vertical-align:2px;border:1px solid var(--line)}
+.say{color:var(--text-2);font-style:normal}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:800;font-size:13px;color:var(--text-2)}
+td.n{font-family:var(--font-mono);font-size:13px;white-space:nowrap}
+td.nf{color:var(--text-2);font-style:italic}
+.tcard{display:none}
+.chart{display:flex;flex-direction:column;gap:10px}
+.bar .nm{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.bar .nm b{font-family:var(--font-mono);font-size:13px}
+.bar .tr{height:14px;background:var(--surface-2);border-radius:var(--r-rail);margin-top:4px}
+.bar .tr i{display:block;height:100%;background:var(--accent-fill);border-radius:var(--r-rail)}
+.bar .tr i.z{width:3px!important;background:var(--text)}
+.chips{display:flex;gap:8px}
+.chips button{min-height:40px;padding:0 14px;border:2px solid var(--edge);border-radius:var(--r-pill);background:none;font-weight:700;font-size:14px}
+.chips button[aria-pressed=true]{border-color:var(--text)}
+.box{border:2px solid var(--line);border-radius:var(--r-card);padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.box.amb{border-color:var(--lamp-amber)}
+.src{list-style:none;margin:0;padding:0}
+.src li{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.src .n{font:600 13px/1.5 var(--font-mono);color:var(--text-2);min-width:18px}
+.src .lamp{margin-top:5px}
+.src b{display:block;font-weight:700;line-height:1.3;font-size:15px}
+.src .k{color:var(--text-2)}
+.fold{display:flex;align-items:center;justify-content:space-between;min-height:48px;border-top:2px solid var(--line);font-weight:700}
+.fold::after{content:"";width:9px;height:9px;border:solid var(--text-2);border-width:0 2px 2px 0;transform:rotate(45deg);margin-right:6px}
+.light{background:var(--amber-bg);border:2px solid var(--lamp-amber);border-radius:var(--r-card);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.light .btn{border-color:var(--text);min-height:48px}
+/* largest text: about twice the letter size */
+.big .phone{min-height:0}
+.big .head{font-size:30px;line-height:1.15}
+.big .body{font-size:31px;line-height:1.3;padding:14px 12px}
+.big .me{font-size:31px;max-width:100%}
+.big .small,.big .for,.big .lines .d,.big .pt .d,.big .est,.big .src li,.big table,.big .chips button,.big .tally{font-size:27px}
+.big .st{font-size:22px}
+.big .ch{flex-direction:column;align-items:flex-start;gap:6px;padding:10px 12px}
+.big .lines b,.big .q{font-size:31px}
+.big .lines li::before{font-size:24px;min-width:24px}
+.big .seg{grid-template-columns:1fr;border-radius:20px}
+.big .seg button{min-height:64px;font-size:30px}
+.big .seg button+button{border-left:0;border-top:2px solid var(--edge)}
+.big .est .m{font-size:22px}
+.big .btns{grid-template-columns:1fr}
+.big .btn{font-size:30px;min-height:64px}
+.big .pt{flex-wrap:wrap;gap:8px 10px;padding:12px}
+.big .pt .m{flex:1 1 220px}
+.big .mk,.big .mk svg{width:32px;height:32px}
+.big .stop1{width:100%;height:auto;min-height:60px;margin:0;border:2px solid var(--text);border-radius:999px;font-weight:800;font-size:27px;display:flex;align-items:center;justify-content:center;gap:12px}
+.big .stop1 i{border:0;width:16px;height:16px}.big .stop1 i::after{width:16px;height:16px}
+.big .stop1 span{display:inline}
+.big .comp{font-size:30px;min-height:64px}
+.big .doc{padding:16px 12px 24px;font-size:31px;line-height:1.3}
+.big .doc h1{font-size:46px}
+.big .meta{font-size:22px}
+.big .doc h2{font-size:34px}
+.big .c{font-size:20px;height:36px;min-width:40px}
+.big .tbl{display:none}
+.big .tcard{display:flex;flex-direction:column;gap:10px}
+.big .tcard .box b{font-size:31px}
+.big .tcard dl{margin:0;display:grid;gap:2px}
+.big .tcard dt{font-size:22px;color:var(--text-2);font-weight:800;letter-spacing:.06em;text-transform:uppercase;margin-top:6px}
+.big .tcard dd{margin:0;font-size:29px}
+.big .bar .nm{display:block;font-size:29px}.big .bar .nm b{display:block;font-size:26px}
+.big .bar .tr{height:22px}
+.big .chips{flex-wrap:wrap}.big .chips button{min-height:56px}
+.big .src b{font-size:29px}
+.big .src .n{font-size:24px;min-width:30px}.big .lamp{width:16px;height:16px}.big .src .lamp{margin-top:12px}
+.big .fold{font-size:29px;min-height:64px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="st" style="margin-bottom:8px">Caboose design mock, draft</p>
+  <h1 class="display" style="font-size:44px;margin-bottom:12px">Deeper, grounded research</h1>
+  <p class="intro">Static, no network. Spec: docs/design/deep-research.md. Banks, sites, fees and dates are invented. Nothing here is built. Add <span class="mono">?theme=light</span> and <span class="mono">&amp;text=large</span> to the address for the other looks.</p>
+  <button class="toggle" type="button" id="th">Switch light and dark</button><button class="toggle" type="button" id="tx">Switch largest text</button>
+  <div class="grid">
+
+  <section>
+    <div class="cap"><b>1. Plan and depth</b>Lines replace queries. The app picked Normal. Each depth says what it means in minutes and pages. Start is in view at once; Change opens the lines.</div>
+    <div class="phone"><div class="head">Main bank account</div><div class="body">
+      <p class="me">Which bank gives me a free account with a card I can use abroad, as my main account?</p>
+      <div class="card" role="region" aria-label="Research plan">
+        <div class="ch"><span class="st">Research</span><span class="st">Plan ready</span></div>
+        <div class="cb">
+          <p class="for">For you: lives in Germany, travels about 6 times a year.</p>
+          <ol class="lines">
+            <li><div><b>What each account costs</b><span class="d">Bank pages, price lists</span></div></li>
+            <li><div><b>Fees for the card abroad</b><span class="d">Price lists, comparison sites</span></div></li>
+            <li><div><b>Conditions for free</b><span class="d">Terms, people's experience</span></div></li>
+            <li><div><b>What customers report</b><span class="d">Forums, consumer tests</span></div></li>
+            <li><div><b>Problems and catches</b><span class="d">Complaints, regulator</span></div></li>
+          </ol>
+          <p class="st" id="dl">How deep</p>
+          <div class="seg" role="group" aria-labelledby="dl"><button type="button" aria-pressed="false">Quick</button><button type="button" aria-pressed="true">Normal</button><button type="button" aria-pressed="false">Deep</button></div>
+          <p class="est">About 8 min, up to 24 pages.<br><span class="m">About 0.40 € on this server</span></p>
+          <div class="btns"><button class="btn" type="button">Change</button><button class="btn p" type="button">Start research</button></div>
+        </div>
+      </div>
+      <div class="sp"></div><div class="comp"><span>Message Caboose</span></div>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>2. Running, lines side by side</b>Three at a time. An empty page moves a line on, and says so. The count is of checked claims, not of steps. Each line has its own stop.</div>
+    <div class="phone"><div class="head">Main bank account</div><div class="body">
+      <div class="card" role="status" aria-live="polite">
+        <div class="ch"><span style="font-weight:800">5 lines</span><span class="small">2 done, 3 min</span></div>
+        <div class="tally"><span><i class="lamp"></i>11 claims checked</span><span><i class="lamp a"></i>1 disagreement</span></div>
+        <div class="pt done"><span class="mk"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M4 11.5l5 5L18.5 6"/></svg></span><div class="m"><b>What each account costs</b><div class="d">5 claims checked, 3 sources</div></div></div>
+        <div class="pt run"><span class="mk"><svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9"/><circle class="dot" cx="11" cy="11" r="4.5"/></svg></span><div class="m"><b>Fees for the card abroad</b><div class="d">Nothing on fees at kestrelbank.example. Trying a comparison site</div></div><button class="stop1" type="button" aria-label="Stop Fees for the card abroad"><i></i><span>Stop this line</span></button></div>
+        <div class="pt run"><span class="mk"><svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9"/><circle class="dot" cx="11" cy="11" r="4.5"/></svg></span><div class="m"><b>Conditions for free</b><div class="d">Reading a price list, PDF, 14 pages</div></div><button class="stop1" type="button" aria-label="Stop Conditions for free"><i></i><span>Stop this line</span></button></div>
+        <div class="pt done"><span class="mk"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M4 11.5l5 5L18.5 6"/></svg></span><div class="m"><b>What customers report</b><div class="d">4 views, 2 forums</div></div></div>
+        <div class="pt run"><span class="mk"><svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9"/><circle class="dot" cx="11" cy="11" r="4.5"/></svg></span><div class="m"><b>Problems and catches</b><div class="d">Searching: complaints</div></div><button class="stop1" type="button" aria-label="Stop Problems and catches"><i></i><span>Stop this line</span></button></div>
+        <div class="pt wait"><span class="mk"><svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="8" stroke-dasharray="2.2 5.1"/></svg></span><div class="m"><b>Check and write</b><div class="d">After the lines</div></div></div>
+      </div>
+      <p class="small">You can leave the app. Caboose tells you when the report is ready.</p>
+      <div class="sp"></div><div class="comp"><span>Message Caboose</span></div>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>3. Report: verdict and table</b>The title wraps and is never cut. The verdict comes first and says how sure. A cell nobody could confirm reads "not found".</div>
+    <div class="phone"><div class="doc">
+      <h1>Free main accounts with a card for abroad</h1>
+      <p class="meta">RESEARCH · 17 Dec 2026 · Normal<br>21 pages, 8 min</p>
+      <div class="verdict"><p class="st">Clear answer</p><p>Nordbank is free, and its card costs nothing in the euro area, if 700 € come in each month <span class="c">1</span><span class="c">4</span>. Kestrel Bank is free without a condition, but takes 2 € per cash withdrawal abroad <span class="c">2</span>.</p></div>
+      <h2>What each account costs</h2>
+      <div class="tbl"><table>
+        <thead><tr><th>Bank</th><th>Account</th><th>Card abroad</th><th>Free if</th></tr></thead>
+        <tbody>
+          <tr><td>Nordbank</td><td class="n">0 €</td><td class="n">0 €</td><td>700 € a month in <span class="c">4</span></td></tr>
+          <tr><td>Kestrel</td><td class="n">0 €</td><td class="n">2 € each</td><td>Always <span class="c">2</span></td></tr>
+          <tr><td>Bluefin Direct</td><td class="n">4.90 €</td><td class="n">1.5 %</td><td class="nf">not found</td></tr>
+        </tbody></table></div>
+      <div class="tcard">
+        <div class="box"><b>Nordbank</b><dl><dt>Account</dt><dd>0 € a month</dd><dt>Card abroad</dt><dd>0 €</dd><dt>Free if</dt><dd>700 € a month come in <span class="c">4</span></dd></dl></div>
+        <div class="box"><b>Kestrel</b><dl><dt>Account</dt><dd>0 € a month</dd><dt>Card abroad</dt><dd>2 € each time</dd><dt>Free if</dt><dd>Always <span class="c">2</span></dd></dl></div>
+        <div class="box"><b>Bluefin Direct</b><dl><dt>Account</dt><dd>4.90 € a month</dd><dt>Card abroad</dt><dd>1.5 %</dd><dt>Free if</dt><dd class="say"><i>not found</i></dd></dl></div>
+      </div>
+      <p class="small">Prices as the banks' price lists state them, dated November and December 2026.</p>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>4. Report: chart, disagreement, unknowns, sources</b>A chart only because three numbers share one unit. It was worked out with code from the table. Every source has its kind and its date.</div>
+    <div class="phone"><div class="doc">
+      <h2 style="margin-top:0">Card fees for a year abroad</h2>
+      <div class="chart" role="img" aria-label="Card fees for 12 cash withdrawals abroad in a year. Nordbank 0 euros, Kestrel 24 euros, Bluefin Direct 36 euros.">
+        <div class="bar"><div class="nm">Nordbank<b>0 €</b></div><div class="tr"><i class="z"></i></div></div>
+        <div class="bar"><div class="nm">Kestrel<b>24 €</b></div><div class="tr"><i style="width:67%"></i></div></div>
+        <div class="bar"><div class="nm">Bluefin Direct<b>36 €</b></div><div class="tr"><i style="width:100%"></i></div></div>
+      </div>
+      <p class="small">6 trips, 2 withdrawals of 200 € each. Worked out with code from the table. Bars start at 0.</p>
+      <div class="chips"><button type="button" aria-pressed="true">Chart</button><button type="button" aria-pressed="false">Table</button></div>
+      <h2>Where sources disagree</h2>
+      <div class="box amb"><p>Nordbank's own page says the card is free everywhere <span class="c">1</span>. A consumer test found a 1 % fee in two countries outside the euro <span class="c">6</span>.</p></div>
+      <h2>What stayed unknown</h2>
+      <div class="box"><p>When Bluefin Direct is free. Only the bank's ads say so, its price list does not.</p></div>
+      <h2>Sources</h2>
+      <ol class="src">
+        <li><span class="n">1</span><i class="lamp"></i><div><b>Girokonto: Preise und Leistungen</b><span class="k">nordbank.example · official · 3 Nov 2026</span></div></li>
+        <li><span class="n">2</span><i class="lamp"></i><div><b>Price list, current account</b><span class="k">kestrelbank.example · official · 1 Dec 2026</span></div></li>
+        <li><span class="n">6</span><i class="lamp"></i><div><b>Bank cards abroad, tested</b><span class="k">geldtest.example · independent · 12 Oct 2026</span></div></li>
+        <li><span class="n">9</span><i class="lamp g"></i><div><b>Thread: Nordbank card in Norway</b><span class="k">forum.example · people · read 17 Dec 2026</span></div></li>
+      </ol>
+      <div class="fold">How this was checked</div>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>5. A light report</b>With a model that found little, the checks still hold and the report says so first. Run deeper opens the plan at Deep. The app never changes the model by itself.</div>
+    <div class="phone"><div class="doc">
+      <h1>Free main accounts with a card for abroad</h1>
+      <p class="meta">RESEARCH · 17 Dec 2026 · Quick<br>6 pages, 2 min</p>
+      <div class="light" role="note"><p class="st" style="color:var(--text)">Light report</p><p>Only 1 source answered the main question, and 3 of 8 quotes were not on their pages, so they were left out.</p><button class="btn" type="button">Run deeper</button><button class="btn" type="button">Choose a research model</button></div>
+      <div class="verdict part"><p class="st">Partly answered</p><p>Kestrel Bank is free without a condition <span class="c">1</span>. What the card costs abroad was not found.</p></div>
+      <div class="fold">How this was checked</div>
+      <p class="small">8 claims found, 4 checked, 3 left out because their quote was not on the page, 1 not confirmed.</p>
+    </div></div>
+  </section>
+
+  </div>
+</div>
+<script>
+const p=new URLSearchParams(location.search),h=document.documentElement;
+if(p.get('theme')==='light')h.dataset.theme='light';
+if(p.get('text')==='large')document.body.classList.add('big');
+document.getElementById('th').onclick=()=>h.dataset.theme=h.dataset.theme==='dark'?'light':'dark';
+document.getElementById('tx').onclick=()=>document.body.classList.toggle('big');
+document.querySelectorAll('.seg,.chips').forEach(g=>g.querySelectorAll('button').forEach(b=>b.onclick=()=>g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))));
+</script>
+</body>
+</html>

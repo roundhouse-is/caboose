@@ -8,7 +8,7 @@ tags: [design, ux, research, agents]
 
 # Research and sub-agents
 
-Two features share one idea: work that would fill the chat with search results runs somewhere else, and only a short result comes back. The mock is at `design/mocks/research.html`. Look and tokens follow [Design foundations](foundations.md). What runs today is in [Research](../usage/rich-chat.md#research); each section below says what of it is not built. Context rules follow the context engine page.
+Two features share one idea: work that would fill the chat with search results runs somewhere else, and only a short result comes back. The mock is at `design/mocks/research.html`. Look and tokens follow [Design foundations](foundations.md). What runs today is in [Research](../usage/rich-chat.md#research); each section below says what of it is not built. Context rules follow the context engine page. How a run goes deeper, checks its claims and writes a richer report is in [Deeper, grounded research](deep-research.md), which replaces the progress track of section 4 and the depth levels of section 3 once built.
 
 ## 1. Behaviour being designed
 
