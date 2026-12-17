@@ -24,12 +24,17 @@ final class OnboardingShotsUITests: ScreenTest {
         tap("Other ways")
         seen("Type an address")
         shot(p + "3-other-ways")
-        other("Type an address", until: app.textFields["Server address"])
+        let addressButton = button("Type an address")
+        for _ in 0..<5 {
+            if addressButton.waitForExistence(timeout: 2), addressButton.isHittable, addressButton.frame.minY > 70, addressButton.frame.maxY < app.frame.height - 90 { break }
+            app.swipeUp()
+        }
+        tapFirst(addressButton, until: app.textFields["Server address"])
         shot(p + "4-connect")
         write(server.url, into: app.textFields["Server address"])
-        app.keyboards.buttons["return"].tap()
-        shot(p + "5-connect-filled")
+        if app.keyboards.firstMatch.exists { app.swipeDown() }
         sleep(1)
+        shot(p + "5-connect-filled")
         app.buttons["Connect"].firstMatch.tap()
         seen("What are we working on?")
         shot(p + "6-chat")
