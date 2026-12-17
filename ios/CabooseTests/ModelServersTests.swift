@@ -240,4 +240,29 @@ import Testing
         #expect(a.settings.servers.map(\.url) == ["http://new.example", s2.url] && a.model(.images) == "image" && a.key == "key-new" && Keychain.read(s1.url) == nil)
         Keychain.remove("http://new.example"); Keychain.remove(s2.url)
     }
+
+    @Test func researchModelDefaultsToSameAsChatAndPreservesServerOrder() throws {
+        let a = try fresh()
+        let body = """
+        {
+          "data": [
+            {"id": "zeta-70b", "modality": "text"},
+            {"id": "alpha-8b", "modality": "text"},
+            {"id": "deep-research-pro", "modality": "text"},
+            {"id": "research", "modality": "text", "owned_by": "roundhouse-alias"},
+            {"id": "agent-r", "modality": "text", "roundhouse": {"caps": {"research": true}}}
+          ]
+        }
+        """
+        let parsed = try #require(ModelList.parse(Data(body.utf8), url: Self.home))
+        try a.connect(url: Self.home, key: "k", list: parsed, chatModel: "alpha-8b")
+        #expect(a.model(.research) == "" && a.researchModel().model == "alpha-8b" && !a.researchModel().searches)
+        #expect(a.options(.research, a.settings.main).map(\.id) == ["zeta-70b", "alpha-8b", "deep-research-pro", "research", "agent-r"])
+        let byId = Dictionary(uniqueKeysWithValues: parsed.models.map { ($0.id, $0) })
+        #expect(byId["deep-research-pro"]?.searches == false && byId["research"]?.searches == true && byId["agent-r"]?.searches == true)
+        a.choose(.research, "agent-r")
+        #expect(a.researchModel().model == "agent-r" && a.researchModel().searches)
+        a.choose(.research, "")
+        #expect(a.researchModel().model == "alpha-8b" && !a.researchModel().searches)
+    }
 }

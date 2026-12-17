@@ -263,8 +263,8 @@ fun AddServerScreen(app: AppVm, page: String, onBack: () -> Unit, onOpen: (Strin
             val problem = ServerLogic.nameProblem(f.name, s, null)
             if (problem != null) Text(problem, style = T.small, color = C.accentText)
             val temp = f.paths.entries.fold(ModelServer("", f.at, f.name.trim(), f.key.trim(), paths = f.foundPaths)) { sv, (job, p) -> sv.at(job, p) }
-            // Who gives a second opinion is asked when somebody wants one.
-            val jobs = ModelJob.entries.filter { (if (only == null) it != ModelJob.Second else it == only) && ServerLogic.can(temp, l, it) }
+            // Second opinion and Research use the path of chats.
+            val jobs = ModelJob.entries.filter { (if (only == null) it != ModelJob.Second && it != ModelJob.Research else it == only) && ServerLogic.can(temp, l, it) }
             if (only == null) Stencil("Use it for", C.text2)
             else if (jobs.isEmpty()) Text("This server lists no model for ${only.noun}. You can still add it and use it for another job.", style = T.small, color = C.text)
             if (jobs.isNotEmpty()) Panel {
@@ -327,8 +327,8 @@ fun JobScreen(app: AppVm, key: String, onBack: () -> Unit, onOpen: (String) -> U
         Stencil("Model", C.text2)
         ValueRow(job.label, ServerLogic.shows(job, use, lists), note = ServerLogic.gone(s, job, use).ifEmpty { ServerLogic.onlyChanges(job, use, lists) }) { note = ""; picking = sv.id }
         Spoken(note)
-        // A second opinion uses the path of chats.
-        if (job != ModelJob.Second) Advanced(app, s, job, sv, use?.model?.ifEmpty { null })
+        // Second opinion and Research use the path of chats.
+        if (job != ModelJob.Second && job != ModelJob.Research) Advanced(app, s, job, sv, use?.model?.ifEmpty { null })
     }
     picking?.let { id -> s.server(id)?.let { JobPicker(app, job, it, say = { t -> note = t }) { picking = null } } }
 }

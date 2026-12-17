@@ -199,7 +199,7 @@ struct GiveView: View {
             defer { busy = false }
             let jobs = picks.mapValues { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.value.isEmpty }
             // A name that no list vouches for is tried first, where one short message can tell.
-            if names, let m = jobs[.chat] ?? jobs[.second], let why = await Server(url: found.url, key: found.key, roundhouse: false).test(m) { problem = why; return }
+            if names, let m = jobs[.chat] ?? jobs[.second] ?? jobs[.research], let why = await Server(url: found.url, key: found.key, roundhouse: false).test(m) { problem = why; return }
             do { try app.add(found, name: name, jobs: jobs); done() } catch { problem = error.told("Something went wrong. Try again.") }
         }
     }

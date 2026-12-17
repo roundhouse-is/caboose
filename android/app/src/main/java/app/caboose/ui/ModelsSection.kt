@@ -43,7 +43,8 @@ import kotlinx.coroutines.launch
 
 /** The models one server has for a job. [heading] is blank while there is only one server, [unsure] when its list is names only, and [about] says more about some of them. */
 data class PickGroup(val server: String, val heading: String, val note: String, val models: List<String>, val unsure: Boolean = false, val about: Map<String, String> = emptyMap(), /** What a person reads in place of an id. */ val names: Map<String, String> = emptyMap())
-fun notes(list: SavedList?): Map<String, String> = list?.models.orEmpty().associate { it.id to HomeWords.about(list, it) }
+fun notes(list: SavedList?, job: ModelJob = ModelJob.Chat): Map<String, String> =
+    list?.models.orEmpty().associate { it.id to if (job == ModelJob.Research) HomeWords.aboutResearch(it) else HomeWords.about(list, it) }
 
 fun titles(list: SavedList?): Map<String, String> = if (list?.ordered == true) list.models.associate { it.id to list.title(it.id) } else emptyMap()
 
@@ -52,7 +53,7 @@ fun pickGroups(s: Settings, lists: Map<String, SavedList>, job: ModelJob, withou
     s.servers.filter { it.id != without }.map { group(s, lists, job, it, s.label(it)) }.filter { it.models.isNotEmpty() }
 
 private fun group(s: Settings, lists: Map<String, SavedList>, job: ModelJob, sv: ModelServer, heading: String = "") =
-    PickGroup(sv.id, heading, if (GatewayLink.of(sv.id) == Link.Down) "not answering" else "", ServerLogic.options(sv, lists[sv.id], job), lists[sv.id]?.state == ListState.Names, notes(lists[sv.id]), titles(lists[sv.id]))
+    PickGroup(sv.id, heading, if (GatewayLink.of(sv.id) == Link.Down) "not answering" else "", ServerLogic.options(sv, lists[sv.id], job), lists[sv.id]?.state == ListState.Names, notes(lists[sv.id], job), titles(lists[sv.id]))
 
 /** Gives [job] to [model] on [sv]. [say] gets what is going on, and is called with "" when it is done. */
 suspend fun AppVm.give(job: ModelJob, sv: ModelServer, model: String, path: String = sv.path(job), say: (String) -> Unit) {
@@ -75,7 +76,7 @@ fun JobPicker(app: AppVm, job: ModelJob, sv: ModelServer, say: (String) -> Unit,
     val here = s.of(job).id == sv.id
     val open = lists[sv.id]?.open(job) == true
     val path = remember(sv.id, job) { mutableStateOf(sv.path(job)) }
-    PickSheet(job.label, listOf(group(s, lists, job, sv)), JobPick(sv.id, if (here) Jobs.use(s, job, lists)?.model.orEmpty() else ""), typeFor = open, none = if (!here) null else if (job == ModelJob.Second) "Not set" else if (open && job != ModelJob.Chat) "Not used" else null, path = path.takeIf { job != ModelJob.Second }, more = if (job == ModelJob.Second) "Another server" else "Server and path", onMore = onMore, onClose = onClose) { m ->
+    PickSheet(job.label, listOf(group(s, lists, job, sv)), JobPick(sv.id, if (here) Jobs.use(s, job, lists)?.model.orEmpty() else ""), typeFor = open, none = if (!here) null else if (job == ModelJob.Second) "Not set" else if (job == ModelJob.Research) "Same as chat" else if (open && job != ModelJob.Chat) "Not used" else null, path = path.takeIf { job != ModelJob.Second && job != ModelJob.Research }, more = if (job == ModelJob.Second || job == ModelJob.Research) "Another server" else "Server and path", onMore = onMore, onClose = onClose) { m ->
         val at = Address.path(path.value, sv.url)
         if (at == null) say(ServerLogic.BAD_PATH) else app.viewModelScope.launch { app.give(job, sv, m.model, at, say) }
     }
@@ -111,6 +112,7 @@ fun ColumnScope.ModelsSettings(app: AppVm, onServer: (String) -> Unit) {
             val use = Jobs.use(s, job, lists)
             ValueRow(job.label, ServerLogic.shows(job, use, lists), under = ServerLogic.where(s, job), note = if (use == null && job == ModelJob.Decisions) "No model for this is chosen or listed." else ServerLogic.gone(s, job, use).ifEmpty { ServerLogic.onlyChanges(job, use, lists) }) { note = ""; picking = job }
             if (job == ModelJob.Second) Text("Asked when you tap Ask another model.", style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 10.dp))
+            if (job == ModelJob.Research) Text("Used for research runs.", style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 10.dp))
             if (job == ModelJob.Chat) remember(s, lists) { Router.photos(s) }?.let { Text(it, style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 10.dp)) }
             if (job == ModelJob.Chat) remember(s, lists) { HomeWords.tight(s, lists) }?.let { SelectionContainer { Text(HomeWords.room(it), style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 10.dp)) } }
             if (job == ModelJob.Chat) Spare.asked(s, lists).forEach { (sv, ok) -> SwitchRow("Ask ${sv.name} while your computer is away", ok, "Your chat then goes there.") { on -> app.prefs.update { Spare.set(it, sv, on, lists) } } }

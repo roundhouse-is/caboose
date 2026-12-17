@@ -58,6 +58,29 @@ object HomeWords {
             m.vision == true && m.tools == true -> "Sees photos and uses tools"; m.vision == true -> "Sees photos"; m.tools == true -> "Uses tools"; else -> null },
         "Not loaded yet".takeIf { m.loaded == false }).joinToString(". ")
 
+    /** Stated facts for the Research model list: tools, window, price, and self-searching. Never inferred from name or size. */
+    fun aboutResearch(m: RhModel): String {
+        val ctx = when {
+            m.ctx >= 1_000_000 -> "${m.ctx / 1_000_000}M window"
+            m.ctx >= 1_000 -> "${m.ctx / 1_000}k window"
+            m.ctx > 0 -> "${m.ctx} window"
+            else -> null
+        }
+        val price = m.price?.let { p ->
+            if (p.input == 0.0 && (p.output ?: 0.0) == 0.0) "Free"
+            else {
+                fun fmt(v: Double) = if (v == v.toLong().toDouble()) "$${v.toLong()}" else String.format(Locale.ENGLISH, "$%.2f", v)
+                if (p.output != null) "${fmt(p.input)} / ${fmt(p.output)} per 1M" else "${fmt(p.input)} per 1M"
+            }
+        }
+        return listOfNotNull(
+            "Searches by itself".takeIf { m.searches },
+            when (m.tools) { true -> "Uses tools"; false -> "No tools"; null -> null },
+            ctx,
+            price,
+        ).joinToString(" · ")
+    }
+
     /** A model whose window on that computer is so small that Caboose has to leave things out. */
     data class Tight(val program: HomeProgram, val model: String, val ctx: Int)
 

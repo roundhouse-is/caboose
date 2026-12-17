@@ -186,5 +186,5 @@ struct BackupMake {
 
 extension Job {
     /// Its name in a backup.
-    nonisolated var saved: String { switch self { case .chat: "chat"; case .second: "second"; case .images: "images"; case .hear: "stt"; case .speak: "tts" } }
+    nonisolated var saved: String { switch self { case .chat: "chat"; case .second: "second"; case .research: "research"; case .images: "images"; case .hear: "stt"; case .speak: "tts" } }
 }

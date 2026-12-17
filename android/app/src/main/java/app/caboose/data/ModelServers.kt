@@ -20,10 +20,12 @@ enum class ModelJob(val key: String, val label: String, val noun: String, val ki
     Tts("tts", "Text to speech", "text to speech", "speech", "tts", "/v1/audio/speech"),
     Decisions("decisions", "Decisions", "decisions", "decision", "decision", "/v1/systemone"),
     /** Who answers the same question again. It is a chat like any other, and nobody does it until a person chooses. */
-    Second("second", "Second opinion", "second opinions", "text", "", "/v1/chat/completions");
+    Second("second", "Second opinion", "second opinions", "text", "", "/v1/chat/completions"),
+    /** Who runs deeper research. Blank means same as chat. */
+    Research("research", "Research", "research", "text", "", "/v1/chat/completions");
 
     /** The job whose endpoint this one uses. */
-    val at get() = if (this == Second) Chat else this
+    val at get() = if (this == Second || this == Research) Chat else this
 
     /** At the start of a line. */
     val title get() = noun.replaceFirstChar { it.uppercase() }

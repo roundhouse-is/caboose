@@ -73,12 +73,13 @@ data class SavedList(
     /** Whether [id] is listed as a model of [job]'s kind, also when nobody is offered it, see [forJob]. */
     fun has(job: ModelJob, id: String) = state == ListState.Full && models.any { it.id == id && it.modality == job.kind }
 
-    /** The models offered for [job]: not an image model that cannot draw from words. A list of names says nothing about kinds, so it answers only for chat. */
+    /** The models offered for [job]: not an image model that cannot draw from words. A list of names says nothing about kinds, so it answers only for chat. Research preserves the server's own order. */
     fun forJob(job: ModelJob): List<RhModel> = when {
         job == ModelJob.Decisions -> models.filter { it.decision }
+        job == ModelJob.Research -> models.filter { it.modality == ModelJob.Chat.kind && !closed(it.id) }
         job == ModelJob.Chat || state == ListState.Full -> models.filter { it.modality == job.kind && it.needsPicture != true && !closed(it.id) }
         else -> emptyList()
-    }.let { l -> if (ordered) l else l.sortedWith(compareBy({ !it.alias }, { it.id })) }
+    }.let { l -> if (ordered || job == ModelJob.Research) l else l.sortedWith(compareBy({ !it.alias }, { it.id })) }
 }
 
 /**
@@ -185,8 +186,8 @@ object Jobs {
         if (job == ModelJob.Chat && unnamed(server, list, named)) return Use(server, stand(server, list).orEmpty(), usual = true)
         // A chat says that its model is gone. It is never moved to another one.
         if (job == ModelJob.Chat) return of(named, if (lists(server, list, named)) "" else named)
-        // Nobody is asked for a second opinion until somebody was chosen, and then nobody else is.
-        if (job == ModelJob.Second) return if (pick.model.isEmpty()) null else of(pick.model, if (lists(server, list, pick.model)) "" else pick.model)
+        // Nobody is asked for a second opinion or a research model until somebody was chosen, and then nobody else is.
+        if (job == ModelJob.Second || job == ModelJob.Research) return if (pick.model.isEmpty()) null else of(pick.model, if (lists(server, list, pick.model)) "" else pick.model)
         if (!server.does(job)) return null
         if (list == null) return of(pick.model.ifBlank { job.usual })
         if (list.state == ListState.Full && list.models.isEmpty()) return if (pick.model.isBlank()) null else of(pick.model)
@@ -211,8 +212,15 @@ object Jobs {
     /** The model chats use now. While nobody chose one and several are there it is the usual name, which [Rh.chat] does not send. */
     fun chat(s: Settings): String = use(s, ModelJob.Chat)?.model.orEmpty().ifEmpty { s.named(ModelJob.Chat) }
 
+    /** The server and model that run research: the Research job when chosen and listed, else the chat model. */
+    fun research(s: Settings, lists: Map<String, SavedList> = Catalog.lists.value): Use {
+        val chosen = use(s, ModelJob.Research, lists)
+        if (chosen != null && chosen.gone.isEmpty()) return chosen
+        return Use(s.of(ModelJob.Chat), chat(s))
+    }
+
     /** The model taken when nothing was chosen. */
-    fun usual(job: ModelJob, list: SavedList, last: String? = null): String? = if (job == ModelJob.Second) null else list.forJob(job).map { it.id }.let { ids ->
+    fun usual(job: ModelJob, list: SavedList, last: String? = null): String? = if (job == ModelJob.Second || job == ModelJob.Research) null else list.forJob(job).map { it.id }.let { ids ->
         if (job == ModelJob.Decisions) Sensor.model(list.models) else fallback(ids, job.usual, last)
     }
 
@@ -224,5 +232,5 @@ object Jobs {
         listOf(stated, last).firstOrNull { it != null && it in ids } ?: ids.firstOrNull()
 
     private fun lists(server: ModelServer, list: SavedList?, model: String) =
-        list == null || list.models.isEmpty() || list.models.any { it.id == model } || model in server.typedFor(ModelJob.Chat) || model in server.typedFor(ModelJob.Second)
+        list == null || list.models.isEmpty() || list.models.any { it.id == model } || model in server.typedFor(ModelJob.Chat) || model in server.typedFor(ModelJob.Second) || model in server.typedFor(ModelJob.Research)
 }

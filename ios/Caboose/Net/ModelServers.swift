@@ -30,7 +30,7 @@ nonisolated extension Settings {
     var url: String { of(.chat).url }
     /// The servers with a job. No other one is contacted.
     var inUse: [ModelServer] {
-        let ids = Set(Job.allCases.filter { $0 != .second || !pick(.second).model.isEmpty }.map { of($0).id })
+        let ids = Set(Job.allCases.filter { ($0 != .second && $0 != .research) || !pick($0).model.isEmpty }.map { of($0).id })
         return servers.filter { ids.contains($0.id) }
     }
     /// Its name once there are several, else blank: with one server nobody has to be told which.
@@ -101,7 +101,7 @@ nonisolated extension Job {
     /// At the start of a line.
     var title: String { noun.prefix(1).uppercased() + noun.dropFirst() }
     /// Said where no server has a model for it.
-    var nobody: String { self == .second ? "No model is set." : "No other server lists \(self == .images ? "image" : noun) models." }
+    var nobody: String { self == .second ? "No model is set." : self == .research ? "Same as chat." : "No other server lists \(self == .images ? "image" : noun) models." }
 }
 nonisolated enum ServerWords {
     static func join(_ l: [String]) -> String { l.count < 2 ? l.first ?? "" : l.dropLast().joined(separator: ", ") + " and " + l.last! }
@@ -174,7 +174,7 @@ nonisolated struct JoinedServers {
         for job in Job.allCases {
             let said = doc.jobs?[job.saved], to = copies.first { $0.id == said?.server } ?? ran, at = settings.server(ids[to.id]!)!
             let name = said?.model ?? "", now = had.pick(job)
-            if to.paths?[(job == .second ? Job.chat : job).saved] != nil, said != nil || job != .second { odd.append((at.name, job)) } else if said != nil {
+            if to.paths?[(job == .second || job == .research ? Job.chat : job).saved] != nil, said != nil || (job != .second && job != .research) { odd.append((at.name, job)) } else if said != nil {
                 // A name means something on the server that it was chosen for.
                 if !had.ready || Address.same(at.url, to.url) || list(at.url)?.models.contains(where: { $0.id == name }) == true {
                     let typed = to.typed?.contains { $0.model == name && $0.job == job.saved } == true

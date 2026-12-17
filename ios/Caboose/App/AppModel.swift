@@ -256,8 +256,8 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     func model(_ job: Job) -> String {
         let s = settings.of(job), list = states[s.url].list, chosen = settings.pick(job).model
         if job == .chat { return chat(at: s.url, list).model }
-        // Nobody stands in for the model that a person wants to hear as well.
-        if job == .second { return chosen }
+        // Nobody stands in for the model that a person wants to hear as well or chose for research.
+        if job == .second || job == .research { return chosen }
         let there = list?.models(for: job).map(\.id) ?? []
         if !chosen.isEmpty, there.isEmpty || there.contains(chosen) { return chosen }
         if there.contains(job.usual) { return job.usual }
@@ -289,6 +289,21 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         default: return false
         }
     }
+    /// Server and model for research: the Research job when chosen and listed, else the chat model.
+    func researchModel() -> (server: ModelServer, model: String, searches: Bool) {
+        let chosen = settings.pick(.research).model
+        if !chosen.isEmpty {
+            let s = settings.of(.research), l = states[s.url].list
+            let listed = l?.models(for: .research) ?? []
+            if l == nil || l?.models.isEmpty == true || listed.contains(where: { $0.id == chosen }) {
+                let m = l?.models.first { $0.id == chosen }
+                return (s, chosen, m?.searches == true)
+            }
+        }
+        let s = settings.of(.chat), mId = model(.chat), m = states[s.url].list?.models.first { $0.id == mId }
+        return (s, mId, m?.searches == true)
+    }
+
     /// Keeps what a person chose.
     func choose(_ job: Job, _ name: String, on s: ModelServer? = nil) {
         let s = s ?? settings.of(job)

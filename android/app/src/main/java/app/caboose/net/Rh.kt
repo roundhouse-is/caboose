@@ -327,7 +327,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
      */
     suspend fun test(job: ModelJob, model: String, voice: String = ""): String? = try {
         when (job) {
-            ModelJob.Chat, ModelJob.Second -> test(model)
+            ModelJob.Chat, ModelJob.Second, ModelJob.Research -> test(model)
             ModelJob.Images -> if (Catalog.lists.value[sv.id]?.draws(model) == false) NeedsPicture.why(model) else if (image(model, "A red circle on a white background").isEmpty()) "Its answer held no picture." else null
             // Half a second of silence. Any transcript will do, also an empty one.
             ModelJob.Stt -> { transcribe(app.caboose.audio.AudioStore.wav(ByteArray(16_000), 16_000), model); null }

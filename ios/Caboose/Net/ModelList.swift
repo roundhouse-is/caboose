@@ -31,6 +31,8 @@ nonisolated struct ServerModel: Codable, Equatable, Identifiable {
     var wires: [String]?
     /// What it costs, when the list says. Caboose never ranks models by it.
     var price: Price?
+    /// The server states that this model searches and reads by itself (a deep-research model). Never guessed from the name.
+    var searches: Bool?
     /// The name for a screen.
     var shown: String { title ?? id }
 }
@@ -73,10 +75,11 @@ nonisolated struct ModelList: Codable, Equatable {
     var service: Service? { Service.at(url) }
 
     func models(for job: Job) -> [ServerModel] {
-        let job = job == .second ? .chat : job
-        guard kinds || job == .chat, service?.jobs.contains(job) != false else { return [] }
-        let open = models.filter { $0.kind == job.kind && !closed($0.id) }
-        if ordered == true { return open }
+        let lookup = (job == .second || job == .research) ? .chat : job
+        guard kinds || lookup == .chat, service?.jobs.contains(lookup) != false else { return [] }
+        let open = models.filter { $0.kind == lookup.kind && !closed($0.id) }
+        // Research preserves the server's own order without ranking.
+        if ordered == true || job == .research { return open }
         return open.sorted { ($0.alias ? 0 : 1, $0.id) < ($1.alias ? 0 : 1, $1.id) }
     }
 
@@ -252,7 +255,8 @@ nonisolated private struct ModelRow {
             // Caboose does not speak can do no job here.
             kind: said == Self.chat && !Wire.spoken(wires) ? Self.other : said,
             alias: o["owned_by"]?.text == "roundhouse-alias", window: window, tools: tools, vision: vision, strict: strict, decision: decision, loaded: loaded, seed: params?.contains("seed") == true, voices: o.texts("supported_voices"), remote: o["remote_host"] == nil ? nil : true,
-            named: (o["name"]?.text ?? o["display_name"]?.text).flatMap { $0.isBlank || $0 == id ? nil : $0 }, wires: wires, price: price)
+            named: (o["name"]?.text ?? o["display_name"]?.text).flatMap { $0.isBlank || $0 == id ? nil : $0 }, wires: wires, price: price,
+            searches: own?["caps"]?["research"]?.flag == true || own?["caps"]?["web_search"]?.flag == true || flag("web_search") == true || (o["owned_by"]?.text == "roundhouse-alias" && id == "research"))
     }
 
     private static let chat = Job.chat.kind, decide = "decision"

@@ -85,22 +85,23 @@ extension AppModel {
         return l.models.isEmpty || !l.kinds ? !model(job).isEmpty : !l.models(for: job).isEmpty
     }
     /// The jobs of a server now.
-    func jobs(of s: ModelServer) -> [Job] { Job.allCases.filter { settings.of($0).id == s.id && ($0 == .chat || ($0 == .second ? !model(.second).isEmpty : does($0))) } }
+    func jobs(of s: ModelServer) -> [Job] { Job.allCases.filter { settings.of($0).id == s.id && ($0 == .chat || (($0 == .second || $0 == .research) ? !model($0).isEmpty : does($0))) } }
     /// The models that a server has for a job. Where a list gives only names, every name may be one.
     func options(_ job: Job, _ s: ModelServer, _ list: ModelList? = nil) -> [ServerModel] {
         guard let l = list ?? states[s.url].list else { return [] }
         if job == .second { return seconds(l) }
+        if job == .research { return l.models(for: .research) }
         return l.kinds || job == .chat || l.service?.jobs.contains(job) == false ? l.models(for: job) : l.models
     }
     /// Whether a job can be given to a server.
     func can(_ job: Job, _ s: ModelServer, _ list: ModelList? = nil) -> Bool {
-        guard let l = list ?? states[s.url].list, !l.models.isEmpty else { return s.service?.jobs.contains(job == .second ? .chat : job) ?? true }
+        guard let l = list ?? states[s.url].list, !l.models.isEmpty else { return s.service?.jobs.contains((job == .second || job == .research) ? .chat : job) ?? true }
         return !options(job, s, l).isEmpty
     }
     /// The model that a job gets on a server whose list this is when nobody names one. Nil when a person has to.
     func usual(_ job: Job, _ url: String, _ list: ModelList?) -> String? {
         switch job {
-        case .second: return nil
+        case .second, .research: return nil
         case .chat: let m = chat(at: url, list).model; return m.isEmpty ? nil : m
         default:
             guard let list else { return job.usual }
@@ -122,7 +123,10 @@ extension AppModel {
     /// Said of a model that was chosen and is not there any more, while another one of its kind does the job.
     func gone(_ job: Job) -> String? {
         let chosen = settings.pick(job).model, m = model(job)
-        return job == .chat || job == .second || chosen.isEmpty || m.isEmpty || m == chosen ? nil : "\(chosen) is not listed. Using \(m) for now."
+        if job == .research, !chosen.isEmpty, let l = states[settings.of(.research).url].list, !l.models.isEmpty, !l.models(for: .research).contains(where: { $0.id == chosen }) {
+            return "\(chosen) is not listed, so research uses your chat model."
+        }
+        return job == .chat || job == .second || job == .research || chosen.isEmpty || m.isEmpty || m == chosen ? nil : "\(chosen) is not listed. Using \(m) for now."
     }
 
     /// The lamp and the line of a server.

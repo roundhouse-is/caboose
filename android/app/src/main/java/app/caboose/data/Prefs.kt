@@ -162,7 +162,7 @@ data class Settings(
     /** The choice for [job], with the id of the server that does it now. */
     fun pick(job: ModelJob): JobPick = JobPick(of(job).id, jobs[job]?.model.orEmpty())
     /** The servers that have a job. Only these are contacted. */
-    val inUse: List<ModelServer> get() = ModelJob.entries.map { of(it) }.distinctBy { it.id }.filter { it.id.isNotEmpty() }
+    val inUse: List<ModelServer> get() = ModelJob.entries.filter { (it != ModelJob.Second && it != ModelJob.Research) || pick(it).model.isNotEmpty() }.map { of(it) }.distinctBy { it.id }.filter { it.id.isNotEmpty() }
     /** Its name once there are several servers, else blank: with one server nobody needs to be told which. */
     fun label(job: ModelJob): String = label(of(job))
     fun label(s: ModelServer): String = if (servers.size > 1) s.name else ""
@@ -178,7 +178,7 @@ data class Settings(
     /** The model for second opinions, null until a person chose one. */
     val second: JobPick? get() = pick(ModelJob.Second).takeIf { it.model.isNotEmpty() }
 
-    fun choose(job: ModelJob, model: String, server: String = pick(job).server) = if (job == ModelJob.Second && model.isEmpty()) copy(jobs = jobs - job) else copy(jobs = jobs + (job to JobPick(if (server == main.id) "" else server, model)))
+    fun choose(job: ModelJob, model: String, server: String = pick(job).server) = if ((job == ModelJob.Second || job == ModelJob.Research) && model.isEmpty()) copy(jobs = jobs - job) else copy(jobs = jobs + (job to JobPick(if (server == main.id) "" else server, model)))
     fun put(s: ModelServer) = copy(servers = if (server(s.id) == null) servers + s else servers.map { if (it.id == s.id) s else it })
     /** Sets the address and key of server [id], by default the main one, and makes it when there is none. What was said about its models and paths belongs to the old address. */
     fun at(url: String, key: String = "", id: String = main.id): Settings {

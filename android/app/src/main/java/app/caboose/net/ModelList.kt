@@ -37,6 +37,8 @@ data class RhModel(
     val wires: List<String>? = null,
     /** What it costs, when the list says. Caboose never ranks models by it. */
     val price: Price? = null,
+    /** The server states that this model searches and reads by itself (a deep-research model). Never guessed from the name. */
+    val searches: Boolean = false,
 )
 
 /** Dollars for a million tokens. [output] is null when the list gives only the price of what is read. */
@@ -222,6 +224,7 @@ private class ModelRow(private val o: JsonObject) {
             seed = params?.contains("seed") == true,
             voices = o.texts("supported_voices").orEmpty(),
             wires = w, price = price,
+            searches = rhx?.obj("caps")?.bool("research") == true || rhx?.obj("caps")?.bool("web_search") == true || flags?.bool("web_search") == true || (o.text("owned_by") == "roundhouse-alias" && id == "research"),
         )
     }
 

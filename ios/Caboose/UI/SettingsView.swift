@@ -88,7 +88,7 @@ struct SettingsView: View {
         } header: { head("Server") } footer: { room } }
     }
     private func row(_ job: Job) -> some View {
-        let m = app.model(job), s = app.settings.of(job), none = job == .second ? ModelPicker.notSet : "Not chosen"
+        let m = app.model(job), s = app.settings.of(job), none = job == .second ? ModelPicker.notSet : job == .research ? "Same as chat" : "Not chosen"
         return valueRow(job.label, m.isEmpty ? none : app.title(m, on: s), under: s.id == app.settings.of(.chat).id ? "" : app.settings.label(s), note: app.gone(job))
     }
     private var spares: some View {
@@ -118,9 +118,12 @@ struct SettingsView: View {
         }
     }
     private func shown(_ job: Job) -> Bool {
+        if job == .research {
+            return !app.model(.research).isEmpty || app.settings.servers.flatMap { s in app.options(.research, s).map { "\(s.id):\($0.id)" } }.count > 1
+        }
         // Where there are several, a job that only one of them can do has to be found to be given away.
         if app.settings.servers.count > 1, job != .second { return job == .chat || app.settings.servers.contains { app.can(job, $0) } }
-        return app.unlisted || { switch job { case .chat: true; case .second: !app.model(.second).isEmpty || app.settings.servers.contains { s in app.options(.second, s).contains { $0.id != app.model(.chat) || s.id != app.settings.of(.chat).id } }; case .images: app.caps.images; case .hear: app.caps.hear; case .speak: app.caps.speak } }()
+        return app.unlisted || { switch job { case .chat: true; case .second: !app.model(.second).isEmpty || app.settings.servers.contains { s in app.options(.second, s).contains { $0.id != app.model(.chat) || s.id != app.settings.of(.chat).id } }; case .research: false; case .images: app.caps.images; case .hear: app.caps.hear; case .speak: app.caps.speak } }()
     }
 }
 
@@ -182,11 +185,15 @@ struct ModelPicker: View {
                 Section { Text("Asked when you tap Ask another model. Without one you pick from a list each time.").voice(.small, Ink.soft) }
                     .listRowBackground(Color.clear).listRowInsets(.init(top: 8, leading: 4, bottom: 8, trailing: 4)).listRowSeparator(.hidden)
             }
+            if job == .research {
+                Section { Text("Used for research runs. Same as chat uses your current chat model.").voice(.small, Ink.soft) }
+                    .listRowBackground(Color.clear).listRowInsets(.init(top: 8, leading: 4, bottom: 8, trailing: 4)).listRowSeparator(.hidden)
+            }
             if several, words.isEmpty { servers }
             Section {
                 if let g = app.gone(job), looks == nil { Text(g).voice(.small, Ink.soft).listRowBackground(Ink.surface) }
-                if job == .second, !all.isEmpty, words.isEmpty { ModelChoice(name: Self.notSet, plain: true, on: app.model(.second).isEmpty) { pick("") } }
-                ForEach(all.filter { $0.fits(words) }) { m in ModelChoice(name: m.shown, detail: job == .chat || job == .second ? m.can : nil, on: place.id == now.id && m.id == app.model(job)) { pick(m.id) } }
+                if (job == .second || job == .research), !all.isEmpty, words.isEmpty { ModelChoice(name: job == .research ? "Same as chat" : Self.notSet, plain: true, on: app.model(job).isEmpty) { pick("") } }
+                ForEach(all.filter { $0.fits(words) }) { m in ModelChoice(name: m.shown, detail: job == .research ? m.researchDetail : (job == .chat || job == .second ? m.can : nil), on: place.id == now.id && m.id == app.model(job)) { pick(m.id) } }
                 if all.isEmpty { if several, list == nil { Text("The list of models has not come yet.").voice(.small, Ink.soft).listRowBackground(Ink.surface) } else if !several || list?.models.isEmpty == true { ModelName(word: "Use", name: place.id == now.id ? app.model(job) : "", none: job != .chat, act: pick) } }
             } header: { if several { head("Model") } }
         }
@@ -218,6 +225,17 @@ extension ServerModel {
     var can: String? {
         let parts = [vision == true ? "reads photos" : nil, tools == false ? "cannot use tools" : nil, loaded == false ? "not loaded yet" : nil].compactMap(\.self)
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+    /// Stated facts for the Research picker: self-searching, tools, window, price.
+    var researchDetail: String? {
+        let win = window >= 1_000_000 ? "\(window / 1_000_000)M window" : window >= 1_000 ? "\(window / 1_000)k window" : window > 0 ? "\(window) window" : nil
+        let cost = price.map { p -> String in
+            if p.input == 0, (p.output ?? 0) == 0 { return "free" }
+            func fmt(_ v: Double) -> String { v == v.rounded() ? "$\(Int(v))" : String(format: "$%.2f", v) }
+            return p.output.map { "\(fmt(p.input)) / \(fmt($0)) per 1M" } ?? "\(fmt(p.input)) per 1M"
+        }
+        let parts = [searches == true ? "searches by itself" : nil, tools == true ? "uses tools" : tools == false ? "no tools" : nil, win, cost].compactMap(\.self)
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 /// A model in a list to choose from.
