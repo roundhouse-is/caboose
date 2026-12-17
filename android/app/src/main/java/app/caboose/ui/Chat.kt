@@ -866,6 +866,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                 }
             }
         } else {
+            val activeFolder = if (temporary) null else activeChatFolder(ctx, convId, about, messages)
             Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(Modifier.fillMaxSize().nestedScroll(rememberFollowScroll(follow, list)), state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 val under = CalendarAdd.placed(messages)
@@ -874,7 +875,12 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                     when {
                         m.kind == "memory" -> MemoryChip(m) { vm.undoMemory(m) }
                         m.kind == CalendarAdd.OUT -> if (m.id !in under) DeletedLine(m.content)
-                        m.kind == CalendarAdd.KIND -> EventsChip(m.content, Modifier.padding(start = gutter())) { vm.undoEvents(m) }
+                        m.kind == CalendarAdd.KIND -> EventsChip(
+                            m.content,
+                            Modifier.padding(start = gutter()),
+                            extraLabel = activeFolder?.let { "Also add to ${it.shown}" }.orEmpty(),
+                            onExtra = activeFolder?.let { f -> { vm.addCalendarReceiptToFolder(m, f.id) } },
+                        ) { vm.undoEvents(m) }
                         m.kind == FolderTool.KIND -> Box(Modifier.padding(start = gutter())) { FolderCard(m.content, onUndo = { vm.undoNote(m) }) }
                         m.kind == BillNote.KIND -> BillCardRow(m, vm.bills, app.prefs, temporary)
                         m.kind == LetterNote.KIND -> LetterCardRow(m, vm.letters, vm.bills, temporary)

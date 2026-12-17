@@ -12,18 +12,21 @@ import app.caboose.ui.FolderWords
  * The cards of the folders that a message is about, for the tail of that message. So a question about a folder is answered without a call
  * first, also by a model that calls no tools. Nothing of it is ever in front of the prompt.
  */
-class FolderTail internal constructor(private val cards: List<Card>) {
+class FolderTail internal constructor(private val cards: List<Card>, internal val active: String? = null) {
     /** [body] is all that decides whether the folder changed. [head] has the time of the last look, which moves by itself. */
     internal class Card(val w: FolderWhole, val why: Why, val head: String, val body: String)
     /** Why a folder is meant. [Shown]: only an earlier message of the chat had its card. */
     enum class Why { Chat, Named, Sender, Shown }
 
     /** What goes out with the newest message. [tails] are those of the messages before it, as the model still sees them, and a card that stands there unchanged is not sent again. */
-    fun of(tails: List<String>): String = cards.mapNotNull { c ->
-        val last = tails.lastOrNull { FolderAsk.opens(c.w) in it }
-        if (last == null && c.why == Why.Shown || last != null && c.body in last) return@mapNotNull null
-        "\n\n[" + when { last != null -> "This folder of the user has changed since its card above."; c.why == Why.Chat -> "The user is asking about this folder of theirs."; else -> "The message may be about this folder of the user." } + " ${c.head}]\n${c.body}"
-    }.joinToString("")
+    fun of(tails: List<String>): String = buildString {
+        cards.mapNotNull { c ->
+            val last = tails.lastOrNull { FolderAsk.opens(c.w) in it }
+            if (last == null && c.why == Why.Shown || last != null && c.body in last) return@mapNotNull null
+            "\n\n[" + when { last != null -> "This folder of the user has changed since its card above."; c.why == Why.Chat -> "The user is asking about this folder of theirs."; else -> "The message may be about this folder of the user." } + " ${c.head}]\n${c.body}"
+        }.forEach(::append)
+        if (active != null) append("\n\n[The user is in a chat about this folder. This trip, this folder and here mean it. Its id is $active.]")
+    }
 
     companion object {
         val None = FolderTail(emptyList())
@@ -50,13 +53,16 @@ class FolderTail internal constructor(private val cards: List<Card>) {
             val meant = FolderAsk.meant(text, all)
             val why = all.associateWith { w -> if (FolderTool.of(own, w.folder)) Why.Chat else meant[w.folder.id]?.let { if (it) Why.Named else Why.Sender } ?: Why.Shown }
             val first = why.filterValues { it != Why.Shown }.entries.sortedBy { it.value }.take(MOST).map { it.key }
+            val msgs = chats.messagesOnce(chat)
+            val active = first.firstOrNull { why[it] == Why.Chat }?.id ?: msgs.filter { it.kind == FolderTool.KIND }
+                .mapNotNull { m -> all.firstOrNull { FolderTool.of(m.content, it.folder) } }.distinctBy { it.folder.id }.singleOrNull()?.id
             return FolderTail((first + all.filter { why[it] == Why.Shown }).map { w ->
                 val y = why.getValue(w); val looks = y == Why.Chat || y == Why.Named; val id = w.folder.id
                 if (looks && work.due(id)) emit(AgentEvent.Working("Looking for new mails"))
                 val news = if (looks) FolderDesk.fresh(ctx, id, if (voice) FolderDesk.WAIT_LIVE_MS else FolderDesk.WAIT_MS) else ""
-                if (y == Why.Named && chats.messagesOnce(chat).none { it.kind == FolderTool.KIND && FolderTool.of(it.content, w.folder) }) emit(AgentEvent.Offer(FolderTool.card(w.folder), late = true))
+                if (y == Why.Named && msgs.none { it.kind == FolderTool.KIND && FolderTool.of(it.content, w.folder) }) emit(AgentEvent.Offer(FolderTool.card(w.folder), late = true))
                 card(if (looks) work.whole(id) ?: w else w, y, news, window, tool).also { if (y != Why.Shown) MailTaint.note(it.body) }
-            })
+            }, active)
         }
     }
 }

@@ -152,15 +152,60 @@ class FolderWork(
     /** A kept folder named [name] with nothing in it yet. */
     suspend fun empty(name: String = "New folder"): Long = dao.insert(Folder(name = name.trim().ifBlank { "New folder" }, state = Folder.KEPT, createdAt = clock(), checkedAt = clock()))
 
+    enum class PutStatus { ADDED, ALREADY, MOVED_FROM_WAITS }
+    class AddMailResult(val status: PutStatus, val mail: FolderMail, val oldMail: FolderMail? = null, val threadMails: List<FolderMail> = emptyList())
+
     /** Puts the [mail] of [account] into the folder [id] by the person's word. False when it was in it already. */
-    suspend fun put(id: Long, account: String, mail: Full): Boolean = writing.withLock {
+    suspend fun put(id: Long, account: String, mail: Full): Boolean = addMail(id, account, mail).status != PutStatus.ALREADY
+
+    /**
+     * Puts the [mail] of [account] into the folder [id] by the person's word, bringing earlier mails in the same thread and moving a
+     * waiting mail in. Returns what happened so a receipt can Undo it exactly.
+     */
+    suspend fun addMail(id: Long, account: String, mail: Full): AddMailResult {
         val l = accounts().firstOrNull { it.id == account } ?: throw MailToolException("The account of this mail is no longer on this phone.")
-        val r = row(l, if (mail.header.messageId.isBlank()) "inbox" else BOX, mail)
-        val had = dao.mailsOnce(id).firstOrNull { !it.isPaper && it.messageId.isNotEmpty() && it.messageId == r.messageId }
-        if (had?.place == FolderMail.IN) return false
-        if (had != null) dao.updateMails(listOf(had.copy(place = FolderMail.IN, why = "", byPerson = true)))
-        else dao.insertMail(r.copy(folderId = id, place = FolderMail.IN, byPerson = true, fits = "yes", foundAt = clock()))
-        true
+        val box = if (mail.header.messageId.isBlank()) "inbox" else BOX
+        val r = row(l, box, mail)
+        val refIds = r.refs.split(' ').filter { it.isNotBlank() }.take(10)
+        val earlier = if (refIds.isEmpty() || l.trouble != null) emptyList() else withContext(Dispatchers.IO) {
+            val open = l.open()
+            refIds.flatMap { ref -> runCatching { open.list(BOX, ImapSearch.byId(ref), 1) }.getOrDefault(emptyList()) }
+                .map { row(l, BOX, it) }
+                .filter { it.at <= r.at && it.messageId != r.messageId }
+                .distinctBy { FolderFit.same(it) }
+        }
+        return writing.withLock {
+            val all = dao.mailsOnce(id)
+            val had = all.firstOrNull { !it.isPaper && ((it.messageId.isNotEmpty() && it.messageId == r.messageId) || (it.account == r.account && it.uid != 0L && it.uid == r.uid)) }
+            if (had?.place == FolderMail.IN) return@withLock AddMailResult(PutStatus.ALREADY, had)
+            val now = clock()
+            val added = if (had != null) {
+                val moved = had.copy(place = FolderMail.IN, why = "", byPerson = true, foundAt = now)
+                dao.updateMails(listOf(moved))
+                AddMailResult(PutStatus.MOVED_FROM_WAITS, moved, oldMail = had)
+            } else {
+                val existing = all.mapTo(HashSet()) { FolderFit.same(it) }
+                val thread = earlier.filter { FolderFit.same(it) !in existing }.map { it.copy(folderId = id, place = FolderMail.IN, byPerson = true, fits = "yes", foundAt = now) }
+                val insertedThread = thread.map { it.copy(id = dao.insertMail(it)) }
+                val main = r.copy(folderId = id, place = FolderMail.IN, byPerson = true, fits = "yes", foundAt = now)
+                val mainId = dao.insertMail(main)
+                AddMailResult(PutStatus.ADDED, main.copy(id = mainId), threadMails = insertedThread)
+            }
+            if (had != null && had.readAt > 0L) settled(id)
+            added
+        }
+    }
+
+    /** Undoes an [addMail] or paper add: restores moved mails, drops newly inserted mails/papers and their entries so they count as never added. */
+    suspend fun unadd(id: Long, mailIds: List<Long>, oldMails: List<FolderMail>, entryIds: List<Long>) = writing.withLock {
+        val restoredIds = oldMails.map { it.id }.toSet()
+        if (oldMails.isNotEmpty()) dao.updateMails(oldMails)
+        val all = dao.mailsOnce(id)
+        val dropMailIds = (mailIds.filter { it !in restoredIds } + all.filter { it.part != 0L && it.part in mailIds && it.part !in restoredIds }.map { it.id }).distinct()
+        val dropEntryIds = (entryIds + dao.entriesOnce(id).filter { it.source == FolderEntry.MAIL && it.sourceId in dropMailIds }.map { it.id }).distinct()
+        if (dropEntryIds.isNotEmpty()) dao.dropEntries(dropEntryIds)
+        if (dropMailIds.isNotEmpty()) dao.dropMails(dropMailIds)
+        settled(id)
     }
 
     /** Keeps what was found as an offer, or gives the folder that the person has for it. */
@@ -213,6 +258,12 @@ class FolderWork(
 
     /** Takes back what [tell] kept, as if it had not been said. */
     suspend fun untell(id: Long, entries: List<Long>) = writing.withLock { dao.dropEntries(dao.entriesOnce(id).filter { it.said && it.id in entries }.map { it.id }); settled(id) }
+
+    /** Reads what [l] says in the context of folder [id] without writing any entry to the database. */
+    suspend fun tellPreview(id: Long, l: ChatLine, open: String = ""): FolderRead.Told {
+        val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return FolderRead.Told(emptyList(), false)
+        return heard(f.shown, listOf(l), open)
+    }
 
     /** The folders that can be asked, the open ones first. */
     suspend fun all(): List<FolderWhole> = dao.allOnce().filter { it.state == Folder.KEPT || it.state == Folder.CLOSED }.sortedWith(compareBy({ it.state == Folder.CLOSED }, { -it.createdAt })).map { whole(it) }
@@ -307,6 +358,19 @@ class FolderWork(
     /** What a paper says, which the person put into the folder. */
     suspend fun add(id: Long, l: List<FolderEntry>) = writing.withLock { dao.insertEntries(l); settled(id) }
 
+    /** Adds an entry typed directly by the person on the folder page, with source [FolderEntry.ADDED] and no model. */
+    suspend fun addTyped(id: Long, e: FolderEntry): FolderEntry = writing.withLock {
+        val row = e.copy(folderId = id, source = FolderEntry.ADDED, sourceId = 0, at = if (e.at > 0L) e.at else clock(), doubt = "", confirmed = false, fix = FolderEntry.MINE, fixedAt = clock())
+        val insertedId = dao.insertEntries(listOf(row)).single()
+        settled(id)
+        row.copy(id = insertedId)
+    }
+
+    /** Undoes a typed entry add by removing that entry. */
+    suspend fun dropTyped(id: Long, entryIds: List<Long>) = writing.withLock {
+        if (entryIds.isNotEmpty()) { dao.dropEntries(entryIds); settled(id) }
+    }
+
     /** [done] is all that the card of the letter [source] says is done now. What it said before and says no more is taken back. */
     suspend fun letter(id: Long, source: Long, done: List<FolderEntry>) = writing.withLock {
         val old = dao.entriesOnce(id).filter { it.source == FolderEntry.LETTER && it.sourceId == source && it.label == FolderEntry.DONE }
@@ -333,7 +397,7 @@ class FolderWork(
 
     /** The person says what is right, as [e] with other words, value, day or turn. No later reading changes it. Gives the entry as it was. */
     suspend fun correct(id: Long, e: FolderEntry): List<FolderEntry> = fix(id, e.id) { old ->
-        e.copy(folderId = old.folderId, kind = old.kind, quote = old.quote, sourceId = old.sourceId, at = old.at, doubt = old.doubt, confirmed = false, fix = FolderEntry.MINE, fixedAt = clock(), was = old.was.ifEmpty { old.value.ifEmpty { old.words } })
+        e.copy(folderId = old.folderId, kind = old.kind, quote = old.quote, source = old.source, sourceId = old.sourceId, at = old.at, doubt = old.doubt, confirmed = false, fix = FolderEntry.MINE, fixedAt = clock(), was = old.was.ifEmpty { old.value.ifEmpty { old.words } })
     }
 
     /** The person says that this is not so. */

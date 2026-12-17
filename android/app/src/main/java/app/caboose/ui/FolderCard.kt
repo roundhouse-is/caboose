@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -90,6 +91,7 @@ private val toPage: (Long) -> Unit = { Links.wanted.value = Place.Folder(it) }
 @Composable
 fun FolderCard(card: String, onUndo: () -> Unit = {}, onPage: (Long) -> Unit = toPage) {
     val ctx = LocalContext.current
+    val receipt = remember(card) { FolderTool.receipt(card) }
     val id = remember(card) { FolderTool.folder(card) }; val noted = remember(card) { FolderTool.noted(card) }
     val dao = remember { FolderDesk.dao(ctx) }
     val read by remember(id) { dao.flow(id) }.collectAsStateWithLifecycle(Folder(name = "", createdAt = -1))
@@ -99,6 +101,7 @@ fun FolderCard(card: String, onUndo: () -> Unit = {}, onPage: (Long) -> Unit = t
     if (read?.createdAt == -1L || entries == null) return
     val f = read?.takeIf { FolderTool.of(card, it) && it.state != Folder.REMOVED }
     if (f == null) { DocumentCard("Folder", "No longer here", onClick = null); return }
+    if (receipt != null) { ReceiptCard(f, receipt, mails, entries, onUndo, onPage); return }
     if (noted.isNotEmpty()) { Noted(f, mails, entries.filter { it.id in noted && !it.gone }.sortedBy { it.id }, entries, onUndo, onPage); return }
     if (f.state != Folder.OFFER) { FolderRow(f, mails, entries, onPage); return }
     val (sure, doubt) = mails.partition { it.place == FolderMail.IN }
@@ -128,19 +131,147 @@ fun FolderCard(card: String, onUndo: () -> Unit = {}, onPage: (Long) -> Unit = t
     }
 }
 
+/** Resolves the active open folder in a chat (from its binding or a single folder card), or null if none is open. */
+@Composable
+internal fun activeChatFolder(ctx: android.content.Context, convId: String?, about: String, messages: List<app.caboose.data.Message>): Folder? {
+    val ownCard = remember(convId, about) { about.ifEmpty { convId?.let { FolderChats.of(ctx, it) }.orEmpty() } }
+    val candidateId = remember(ownCard, messages) {
+        if (ownCard.isNotEmpty()) FolderTool.folder(ownCard)
+        else messages.filter { it.kind == FolderTool.KIND }
+            .mapNotNull { m -> FolderTool.folder(m.content).takeIf { it > 0L } }
+            .distinct().singleOrNull() ?: 0L
+    }
+    if (candidateId <= 0L) return null
+    val dao = remember { FolderDesk.dao(ctx) }
+    val f by remember(candidateId) { dao.flow(candidateId) }.collectAsStateWithLifecycle(null)
+    return f?.takeIf { it.state == Folder.KEPT && (ownCard.isEmpty() || FolderTool.of(ownCard, it)) }
+}
+
+private fun calendarStopFor(e: FolderEntry): Stop? {
+    FolderCheck.date(e.value) ?: return null
+    val leg = Leg.of(e) ?: if (e.kind == "appointment") Leg(type = Leg.OTHER, name = e.words) else return null
+    return Stop(e, leg, e.value).takeIf { it.time != null }
+}
+
+@Composable
+private fun ReceiptCard(f: Folder, r: FolderReceipt, mails: List<FolderMail>, all: List<FolderEntry>, onUndo: () -> Unit, onPage: (Long) -> Unit) =
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ReceiptPanel(f, r, all, onUndo)
+        FolderRow(f, mails, all, onPage)
+    }
+
+@Composable
+internal fun ReceiptPanel(f: Folder, r: FolderReceipt, all: List<FolderEntry>, onUndo: () -> Unit) {
+    val liveEntries = remember(r.entries, all) { all.filter { it.id in r.entries && !it.gone }.sortedBy { it.id } }
+    val calStops = remember(liveEntries, r.undone) { if (r.undone) emptyList() else liveEntries.mapNotNull(::calendarStopFor) }
+    val canCalendar = !r.undone && r.action in setOf("add", "note", "change") && calStops.isNotEmpty() && tripCalendarOn()
+    var showCal by remember { mutableStateOf(false) }
+    if (showCal) TripCalendar(calStops) { showCal = false }
+    Panel {
+        Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = if (r.undone) 12.dp else 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when {
+                r.undone -> {
+                    Text("Taken out again", style = T.small, color = C.text2, modifier = Told)
+                    if (r.mailTitle.isNotEmpty()) Text(r.mailTitle, style = T.small.copy(textDecoration = TextDecoration.LineThrough), color = C.text2)
+                }
+                r.action == "add" -> {
+                    Text("Added to ${f.shown}", style = T.small, color = C.text2, modifier = Told)
+                    if (r.mailTitle.isNotEmpty()) {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(C.bg).border(1.dp, C.line, RoundedCornerShape(8.dp)).padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(r.mailTitle, style = T.bold, color = C.text)
+                            if (r.mailMeta.isNotEmpty()) Text(r.mailMeta, style = T.small, color = C.text2)
+                        }
+                    }
+                    if (r.reading) {
+                        Text("Reading it when your server answers", style = T.small, color = C.text2)
+                    } else {
+                        liveEntries.forEach { e -> ReceiptEntryLines(e) }
+                    }
+                }
+                r.action == "change" -> {
+                    val target = liveEntries.firstOrNull()
+                    val oldE = r.oldEntries.firstOrNull()
+                    Text("Changed in ${f.shown}", style = T.small, color = C.text2, modifier = Told)
+                    if (target != null) {
+                        Text(target.words, style = T.bold, color = C.text)
+                        val oldShown = oldE?.let { FolderWords.value(it).ifEmpty { it.value.ifEmpty { it.words } } }.orEmpty()
+                        val newShown = FolderWords.value(target).ifEmpty { target.value.ifEmpty { target.words } }
+                        if (oldShown.isNotEmpty() && oldShown != newShown) {
+                            Text(oldShown, style = T.small.copy(textDecoration = TextDecoration.LineThrough), color = C.text2)
+                        }
+                        if (newShown.isNotEmpty()) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("New", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.accentText)
+                                Text(newShown, style = T.body, color = C.text)
+                            }
+                        }
+                    }
+                }
+                r.action == "remove" -> {
+                    Text("Taken out of ${f.shown}", style = T.small, color = C.text2, modifier = Told)
+                    val removedLabel = r.mailTitle.ifEmpty { r.oldEntries.firstOrNull()?.let { listOf(it.words, FolderState.shown(it)).filter(String::isNotBlank).joinToString(", ") }.orEmpty() }
+                    if (removedLabel.isNotEmpty()) {
+                        Text(removedLabel, style = T.body.copy(textDecoration = TextDecoration.LineThrough), color = C.text2)
+                    }
+                }
+                else -> {
+                    Text(if (liveEntries.isEmpty()) "Taken out again" else "Noted", style = T.small, color = C.text2, modifier = Told)
+                    liveEntries.forEach { SaidLines(it) }
+                }
+            }
+            if (!r.undone && f.state == Folder.KEPT) {
+                ReceiptActions(f.shown, canCalendar, onUndo) { showCal = true }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReceiptEntryLines(e: FolderEntry) = Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val leg = Leg.of(e)
+    Text(leg?.title(e.words) ?: e.words, style = T.bold, color = C.text)
+    val v = FolderWords.value(e)
+    if (v.isNotEmpty()) Text(v, style = T.small, color = C.text)
+    val addr = leg?.from?.address?.takeIf { it.isNotBlank() } ?: leg?.to?.address?.takeIf { it.isNotBlank() }
+    if (!addr.isNullOrBlank()) Text(addr, style = T.small, color = C.text2)
+}
+
+@Composable
+private fun ReceiptActions(folderName: String, canCalendar: Boolean, onUndo: () -> Unit, onCalendar: () -> Unit) {
+    if (bigText() && canCalendar) {
+        Column(Modifier.offset(x = (-8).dp)) {
+            TextAction("Undo", C.text, "Undo, take this back from $folderName", onUndo)
+            TextAction("Add to calendar", C.accentText, "Add to calendar", onCalendar)
+        }
+    } else {
+        Row(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextAction("Undo", C.text, "Undo, take this back from $folderName", onUndo)
+            if (canCalendar) TextAction("Add to calendar", C.accentText, "Add to calendar", onCalendar)
+        }
+    }
+}
+
 /** What the person said and the folder now holds. Undo takes it out again, as if it had not been said. */
 @Composable
 private fun Noted(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, all: List<FolderEntry>, onUndo: () -> Unit, onPage: (Long) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { NotedPanel(f, entries, onUndo); FolderRow(f, mails, all, onPage) }
 
 @Composable
-internal fun NotedPanel(f: Folder, entries: List<FolderEntry>, onUndo: () -> Unit, quotes: Boolean = true) =
+internal fun NotedPanel(f: Folder, entries: List<FolderEntry>, onUndo: () -> Unit, quotes: Boolean = true) {
+    val calStops = remember(entries) { entries.mapNotNull(::calendarStopFor) }
+    val canCalendar = calStops.isNotEmpty() && tripCalendarOn()
+    var showCal by remember { mutableStateOf(false) }
+    if (showCal) TripCalendar(calStops) { showCal = false }
     Panel {
         Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = if (entries.isEmpty()) 12.dp else 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(if (entries.isEmpty()) "Taken out again" else "Noted", style = T.small, color = C.text2, modifier = Told)
             entries.forEach { SaidLines(it, quote = quotes) }
-            if (entries.isNotEmpty() && f.state == Folder.KEPT) Box(Modifier.offset(x = (-8).dp)) { TextAction("Undo", C.text, "Undo, take this out of ${f.shown}", onUndo) }
+            if (entries.isNotEmpty() && f.state == Folder.KEPT) ReceiptActions(f.shown, canCalendar, onUndo) { showCal = true }
         }
     }
+}
 
 /** An entry that the person said, with the sentence it is from. */
 @Composable

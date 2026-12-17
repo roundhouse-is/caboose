@@ -1,51 +1,80 @@
 package app.caboose.folders
 
 import android.content.Context
+import android.net.Uri
 import app.caboose.agent.AgentEvent
 import app.caboose.agent.Budget
 import app.caboose.agent.ToolDef
 import app.caboose.agent.ToolEnv
+import app.caboose.data.AppDb
 import app.caboose.data.Message
+import app.caboose.docs.DocMessage
 import app.caboose.mail.*
 import app.caboose.net.RhException
+import app.caboose.scan.Originals
 import app.caboose.ui.FolderWords
 import app.caboose.ui.Quote
 import app.caboose.ui.splitDocs
 import app.caboose.vision.Look
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
+import java.io.File
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
- * The folders in a chat: asking one, telling it something, and starting one. The text is fixed and names no folder, so the front of the
- * prompt stays the same. What a folder holds comes only as a result, and what the person says is taken from their own message, not from the call.
+ * The folders in a chat: asking one, telling it something, adding mails or papers, changing and removing entries, and starting one.
+ * The text is fixed and names no folder, so the front of the prompt stays the same. What a folder holds comes only as a result,
+ * and what the person says is taken from their own message, not from the call.
  */
 object FolderTool {
     const val NAME = "folder"
     /** The kind of the message that holds the card. */
     const val KIND = "folder"
-    private const val READ = "read"; private const val NOTE = "note"; private const val START = "start"; private const val UNDO = "undo"
+    private const val READ = "read"; private const val NOTE = "note"; private const val ADD = "add"
+    private const val CHANGE = "change"; private const val REMOVE = "remove"; private const val START = "start"; private const val UNDO = "undo"
+    private const val RECEIPT_PREFIX = "r:"
+    private const val MAX_ADD_MAILS = 5
+    private const val RECENT = 10
+    private val json = Json { ignoreUnknownKeys = true }
 
     private val schema = buildJsonObject {
         fun p(s: String, vararg of: String) = buildJsonObject { put("type", "string"); if (of.isNotEmpty()) put("enum", JsonArray(of.map(::JsonPrimitive))); put("description", s) }
         put("type", "object")
         put("properties", buildJsonObject {
-            put("action", p("read: what a folder says. For every question, also about a day, an amount, a number or a booking in it. note: the user tells what happened, what was promised or what they did or decided, also when you do not know whether there is a folder for it. Never for a question. start: only when the user asks to keep track of a new matter, not when they tell what happened: that is note. It finds the mails itself and shows a card on which the user decides. undo: the user takes back what was noted last", READ, NOTE, START, UNDO))
-            put("name", p("The folder: its name, its id or a case number. Leave it out to get all their names. For start a short name in the user's words, like Laptop repair"))
-            put("search", p("For start: words to find its mails by, up to 4, with commas between them: sender, product or number, in the language of the mails. For read: words to find in its mails, when the folder itself does not say it"))
-            put("words", p("For note: the sentence of the user, copied sign by sign"))
+            put("action", p("read: what a folder says, with entry ids like e41 and mail ids like m7. note: the user tells what happened, what was promised, a plan with day/time/place, or an expense. Never for a question. add: add mail(s) by id from email_search, or a paper (a photo, file of this chat or Library document). change: change an entry using the user's sentence. remove: take out an entry or a mail. start: only when the user asks to keep track of a new matter. undo: take back the newest receipt of the chat", READ, NOTE, ADD, CHANGE, REMOVE, START, UNDO))
+            put("name", p("The folder: its name, its id or a case number. Leave it out in a folder chat or to list all folders. For start a short name in the user's words, like Laptop repair"))
+            put("search", p("For start: words to find its mails by, up to 4, with commas between them. For read: words to find in its mails"))
+            put("words", p("For note or change: the sentence of the user, copied sign by sign"))
+            put("mail", p("For add: up to 5 mail ids from email_search, comma separated. For remove: a mail id like m7"))
+            put("paper", p("For add: name of a file or photo in this chat, or a Library document"))
+            put("entry", p("For change or remove: the entry id like e41 from read, or words naming it"))
         })
         put("required", JsonArray(listOf(JsonPrimitive("action"))))
     }
 
-    val def = ToolDef(NAME, NAME, "The user's folders, one for each matter that goes on for a while, like a repair, a claim or a trip. Use it when they ask where a matter stands or about a day, a number or a booking in it, such as when their flight leaves, when they tell what happened in it, and when they want to keep track of one, also before any search in their mails. " +
-        "A folder holds what the mails about the matter and the user's own words say, also when the mailbox cannot be reached.", schema, "read", "auto", MailTools.GROUP) { a, env -> run(a, env) }
+    val def = ToolDef(
+        NAME, NAME,
+        "The user's folders, one for each matter that goes on for a while, like a repair, a claim or a trip. " +
+            "When the user asks to add something to a folder or a trip, or to change or remove something in it, use this and not the calendar. " +
+            "A found mail goes in with add. Add it to the calendar as well only when they name the calendar. " +
+            "Use it when they ask where a matter stands or about a day, a number or a booking in it, such as when their flight leaves, when they tell what happened in it, and when they want to keep track of one, also before any search in their mails. " +
+            "A folder holds what the mails about the matter and the user's own words say, also when the mailbox cannot be reached.",
+        schema, "read", "auto", MailTools.GROUP
+    ) { a, env -> run(a, env) }
 
     /** What the message of a card holds. With the time, since a chat can come back from a backup to a phone where the number is another folder. [noted] are the entries that it can take back. */
     fun card(f: Folder, noted: List<Long> = emptyList()) = "${f.id} ${f.createdAt}" + if (noted.isEmpty()) "" else " " + noted.joinToString(",")
-    fun folder(card: String): Long = card.substringBefore(' ').toLongOrNull() ?: 0
-    fun of(card: String, f: Folder) = card.split(' ').take(2).joinToString(" ") == card(f)
-    fun noted(card: String): List<Long> = card.split(' ').getOrNull(2)?.split(',')?.mapNotNull { it.toLongOrNull() }.orEmpty()
+    fun receiptText(r: FolderReceipt): String = RECEIPT_PREFIX + json.encodeToString(r)
+    fun receipt(card: String): FolderReceipt? = if (!card.startsWith(RECEIPT_PREFIX)) null else runCatching { json.decodeFromString<FolderReceipt>(card.removePrefix(RECEIPT_PREFIX)) }.getOrNull()
+
+    fun folder(card: String): Long = receipt(card)?.folder ?: card.substringBefore(' ').toLongOrNull() ?: 0
+    fun of(card: String, f: Folder) = receipt(card)?.let { it.folder == f.id && it.createdAt == f.createdAt } ?: (card.split(' ').take(2).joinToString(" ") == card(f))
+    fun noted(card: String): List<Long> = receipt(card)?.entries ?: card.split(' ').getOrNull(2)?.split(',')?.mapNotNull { it.toLongOrNull() }.orEmpty()
 
     /** With a folder on the phone a chat carries the tool from the start: whether a message is about one is not to be seen in its words. */
     suspend fun given(ctx: Context, usable: List<ToolDef>): Set<String> = if (usable.any { it.name == NAME } && FolderDesk.dao(ctx).any()) setOf(NAME) else emptySet()
@@ -60,27 +89,50 @@ object FolderTool {
 
     private suspend fun run(a: JsonObject, env: ToolEnv): String {
         fun s(k: String) = (a[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
-        // A small model leaves the action out now and then. The other fields say which it is.
         return when (s("action").lowercase()) {
             NOTE -> note(s("name"), s("words"), env)
+            ADD -> add(s("name"), s("mail"), s("paper"), env)
+            CHANGE -> change(s("name"), s("entry"), s("words"), env)
+            REMOVE -> remove(s("name"), s("entry"), s("mail"), env)
             START -> start(s("name"), s("search"), env)
             UNDO -> undo(env)
             READ -> read(s("name"), s("search"), env)
-            else -> if (s("words").isNotEmpty()) note(s("name"), s("words"), env) else read(s("name"), s("search"), env)
+            else -> when {
+                s("mail").isNotEmpty() || s("paper").isNotEmpty() -> add(s("name"), s("mail"), s("paper"), env)
+                s("entry").isNotEmpty() && s("words").isNotEmpty() -> change(s("name"), s("entry"), s("words"), env)
+                s("words").isNotEmpty() -> note(s("name"), s("words"), env)
+                else -> read(s("name"), s("search"), env)
+            }
         }
     }
 
+    /** The active folder of this chat, from FolderChats or a single folder card shown in the chat. */
+    private suspend fun activeInChat(all: List<FolderWhole>, env: ToolEnv): FolderWhole? {
+        if (env.chat.isEmpty()) return null
+        val own = FolderChats.of(env.ctx, env.chat)
+        all.firstOrNull { of(own, it.folder) }?.let { return it }
+        return env.db.dao().messagesOnce(env.chat).filter { it.kind == KIND }
+            .mapNotNull { m -> all.firstOrNull { of(m.content, it.folder) } }
+            .distinctBy { it.folder.id }.singleOrNull()
+    }
+
+    private val deictic = setOf("this trip", "this folder", "here", "the trip", "the folder", "this", "it")
+
     /** The folder that is meant, or what the model gets to find it out. */
-    private fun choose(name: String, all: List<FolderWhole>): Pair<FolderWhole?, String> {
+    private suspend fun choose(name: String, all: List<FolderWhole>, env: ToolEnv): Pair<FolderWhole?, String> {
         if (all.isEmpty()) return null to "The user has no folder yet. To keep track of a matter, call this with action start."
+        val key = name.trim()
+        val active = activeInChat(all, env)
+        if ((key.isEmpty() || key.lowercase() in deictic) && active != null) return active to ""
         val hit = FolderAsk.pick(name, all); hit.singleOrNull()?.let { return it to "" }
+        if (hit.isEmpty() && active != null && key.lowercase() in setOf("trip", "folder")) return active to ""
         return null to if (hit.isNotEmpty()) "${hit.size} folders fit. Ask the user which one is meant, and then call this again with its id.\n" + FolderAsk.names(hit)
-            else (if (name.isBlank()) "These are the user's folders." else "No folder has exactly this name.") + " If one of these is clearly meant, call this again with its id as name. If two could be meant, ask the user which one. If none fits, say that there is no folder for it.\n" + FolderAsk.names(all)
+            else (if (key.isBlank()) "These are the user's folders." else "No folder has exactly this name.") + " If one of these is clearly meant, call this again with its id as name. If two could be meant, ask the user which one. If none fits, say that there is no folder for it.\n" + FolderAsk.names(all)
     }
 
     private suspend fun read(name: String, search: String, env: ToolEnv): String {
         val work = FolderDesk.work(env.ctx)
-        val (hit, ask) = choose(name, work.all()); if (hit == null) return ask
+        val (hit, ask) = choose(name, work.all(), env); if (hit == null) return ask
         env.progress("Looking for new mails")
         val news = FolderDesk.fresh(env.ctx, hit.folder.id, if (env.voice) FolderDesk.WAIT_LIVE_MS else FolderDesk.WAIT_MS)
         val w = work.whole(hit.folder.id) ?: throw RhException("The folder is no longer there.")
@@ -105,15 +157,25 @@ object FolderTool {
         return l.drop(l.indexOfLast { it.role == "user" } + 1).none { it.kind == KIND && of(it.content, f) }
     }
 
+    private fun checkMutable(env: ToolEnv) {
+        if (env.temporary || env.tempDir != null) throw RhException("This chat keeps nothing, so nothing can be added or changed from it.")
+    }
+
+    private suspend fun checkOpen(f: Folder, env: ToolEnv): String? {
+        if (f.state != Folder.CLOSED) return null
+        env.show(AgentEvent.Offer(card(f)))
+        return "Nothing changed: the folder ${MailText.header(f.shown)} is closed. It is ${at(env)}, and Open again on its page lets it take things in. Tell the user that."
+    }
+
     private suspend fun note(name: String, words: String, env: ToolEnv): String {
-        if (env.temporary || env.tempDir != null) throw RhException("This chat keeps nothing, so nothing can be noted from it.")
+        checkMutable(env)
         val mine = lines(env.db.dao().messagesOnce(env.chat)).filter { it.mine }
         // Only a message of the person counts, whatever the call says. They may have written it before they were asked which folder they mean.
         val said = mine.takeLast(RECENT).lastOrNull { words.isNotEmpty() && FolderCheck.find(it.text, words) != null } ?: mine.lastOrNull() ?: throw RhException("There is no message of the user to note.")
         val work = FolderDesk.work(env.ctx)
-        val (hit, ask) = choose(name, work.all()); if (hit == null) return ask
-        val f = hit.folder; val title = MailText.header(f.shown)
-        if (f.state == Folder.CLOSED) { env.show(AgentEvent.Offer(card(f))); return "Nothing was noted: the folder $title is closed. It is ${at(env)}, and Open again on its page lets it take things in. Tell the user that." }
+        val (hit, ask) = choose(name, work.all(), env); if (hit == null) return ask
+        val f = hit.folder; checkOpen(f, env)?.let { return it }
+        val title = MailText.header(f.shown)
         env.progress("Writing it into $title")
         val told = work.tell(f.id, said) ?: throw RhException("The folder is no longer there.")
         return noted(f, told, env) ?: "Nothing was noted: the user's message states nothing about $title. If they said it in an earlier message, call this again and copy that sentence into words."
@@ -127,21 +189,306 @@ object FolderTool {
         // The sentences on top of the page follow on their own.
         FolderDesk.word(env.ctx, f.id) {}
         return "Noted in the folder ${MailText.header(f.shown)}: " + words(told.entries) +
-            ". A card with Undo is on the screen. Say in one short sentence what was noted." + unclear
+            ". A card with Undo is on the screen. Say in one short sentence what was noted.$unclear It is in the folder, not in the calendar."
     }
-    private const val RECENT = 10
 
-    /** Takes back what the newest card of the chat noted, as Undo on it does. */
+    private suspend fun add(name: String, mailArg: String, paperArg: String, env: ToolEnv): String {
+        checkMutable(env)
+        val work = FolderDesk.work(env.ctx)
+        val (hit, ask) = choose(name, work.all(), env); if (hit == null) return ask
+        val f = hit.folder; checkOpen(f, env)?.let { return it }
+        if (mailArg.isNotEmpty()) return addMails(f, mailArg, work, env)
+        if (paperArg.isNotEmpty()) return addPaper(f, paperArg, work, env)
+        return "Give mail (ids from email_search) or paper (a file of this chat or a Library document) to add to ${MailText.header(f.shown)}."
+    }
+
+    private suspend fun addMails(f: Folder, mailArg: String, work: FolderWork, env: ToolEnv): String {
+        val ids = mailArg.split(',', ';', ' ').map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(MAX_ADD_MAILS)
+        if (ids.isEmpty()) return "Give a mail id from email_search."
+        val fetched = ids.map { raw ->
+            val got = try { work.mail(raw) } catch (e: MailToolException) { throw RhException(e.message.orEmpty()) } catch (e: MailException) { throw RhException(e.message.orEmpty()) }
+            got ?: return "That mail is not in the mailbox any more."
+        }
+        val title = MailText.header(f.shown)
+        env.progress("Adding to $title")
+        val addedMailIds = ArrayList<Long>(); val oldMails = ArrayList<FolderMail>(); val already = ArrayList<String>()
+        var mainMail: FolderMail? = null
+        for ((account, full) in fetched) {
+            val res = try { work.addMail(f.id, account, full) } catch (e: MailToolException) { throw RhException(e.message.orEmpty()) } catch (e: MailException) { throw RhException(e.message.orEmpty()) }
+            when (res.status) {
+                FolderWork.PutStatus.ALREADY -> already += res.mail.subject
+                FolderWork.PutStatus.MOVED_FROM_WAITS -> {
+                    if (mainMail == null) mainMail = res.mail
+                    addedMailIds += res.mail.id; res.oldMail?.let { oldMails += it }
+                }
+                FolderWork.PutStatus.ADDED -> {
+                    if (mainMail == null) mainMail = res.mail
+                    addedMailIds += res.mail.id
+                    addedMailIds += res.threadMails.map { it.id }
+                }
+            }
+        }
+        if (addedMailIds.isEmpty()) {
+            return "It is already in $title. It is in the folder, not in the calendar."
+        }
+        var reading = false
+        try {
+            work.read(f.id)
+        } catch (_: RhException) {
+            reading = true
+        }
+        runCatching { FolderFiles.keep(env.ctx, f.id) }
+        val entries = work.dao.entriesOnce(f.id).filter { it.source == FolderEntry.MAIL && it.sourceId in addedMailIds && !it.gone }
+        val shownMail = mainMail!!
+        val meta = listOf(shownMail.senderName.ifBlank { shownMail.sender }, dayShort(shownMail.at, work.zone)).filter { it.isNotBlank() }.joinToString(", ")
+        val receipt = FolderReceipt(
+            folder = f.id, createdAt = f.createdAt, action = ADD,
+            entries = entries.map { it.id }, mails = addedMailIds, oldMails = oldMails,
+            mailTitle = shownMail.subject.ifBlank { "Mail" }, mailMeta = meta, reading = reading, call = env.call,
+        )
+        env.show(AgentEvent.Offer(receiptText(receipt), call = env.call))
+        val detail = describeAdded(shownMail, entries, reading)
+        val noAddress = if (!reading && entries.none { hasAddress(it) }) " The mail names no address." else ""
+        return "Added to $title: $detail.$noAddress It is in the folder, not in the calendar."
+    }
+
+    private suspend fun addPaper(f: Folder, paperArg: String, work: FolderWork, env: ToolEnv): String {
+        val ctx = env.ctx; val title = MailText.header(f.shown)
+        val query = paperArg.trim().lowercase()
+        val msgs = env.db.dao().messagesOnce(env.chat).filter { it.role == "user" }.asReversed()
+        val matchingFile = msgs.firstNotNullOfOrNull { m ->
+            val refs = DocMessage.refs(m.content).filter { query in it.name.lowercase() || query in it.id.lowercase() }
+            refs.firstNotNullOfOrNull { r -> Originals.of(ctx, env.tempDir, r.id)?.let { r.name to it } }
+                ?: m.mediaPath?.takeIf { m.kind == "image" }?.let { p ->
+                    val name = p.substringAfterLast('/')
+                    if (query in name.lowercase() || query in "photo picture receipt image") {
+                        (Originals.of(ctx, env.tempDir, name) ?: File(p).takeIf(File::isFile))?.let { paperArg to it }
+                    } else null
+                }
+        }
+        val beforeMailIds = work.dao.mailsOnce(f.id).map { it.id }.toSet()
+        if (matchingFile != null) {
+            FolderFiles.add(ctx, f.id, FolderMail.SHARED, listOf(Uri.fromFile(matchingFile.second)), matchingFile.first)
+        } else {
+            val docs = AppDb.get(ctx).documents()
+            val allDocs = docs.allOnce()
+            val doc = allDocs.firstOrNull { it.name.equals(paperArg.trim(), true) } ?: allDocs.firstOrNull { query in it.name.lowercase() }
+                ?: return "No file or Library document named \"$paperArg\" was found."
+            val ver = docs.newest(doc.id) ?: return "The document \"${doc.name}\" has no text."
+            val thing = FolderThing.document(doc.name, doc.kind, ver.text)
+            FolderDesk.bring(ctx, f.id, thing)?.let { return it }
+        }
+        val newPapers = work.dao.mailsOnce(f.id).filter { it.id !in beforeMailIds }
+        var reading = false
+        try {
+            work.read(f.id)
+        } catch (_: RhException) {
+            reading = true
+        }
+        val paperIds = newPapers.map { it.id }
+        val entries = work.dao.entriesOnce(f.id).filter { it.source == FolderEntry.MAIL && it.sourceId in paperIds && !it.gone }
+        val shownPaper = newPapers.firstOrNull()
+        val receipt = FolderReceipt(
+            folder = f.id, createdAt = f.createdAt, action = ADD,
+            entries = entries.map { it.id }, mails = paperIds,
+            mailTitle = shownPaper?.subject ?: paperArg, mailMeta = if (shownPaper != null) dayShort(shownPaper.at, work.zone) else "",
+            reading = reading, call = env.call,
+        )
+        env.show(AgentEvent.Offer(receiptText(receipt), call = env.call))
+        val detail = if (reading) "${receipt.mailTitle} (reading it when your server answers)" else if (entries.isEmpty()) receipt.mailTitle else "${receipt.mailTitle}: ${words(entries)}"
+        return "Added to $title: $detail. It is in the folder, not in the calendar."
+    }
+
+    private suspend fun change(name: String, entryRef: String, wordsArg: String, env: ToolEnv): String {
+        checkMutable(env)
+        val mine = lines(env.db.dao().messagesOnce(env.chat)).filter { it.mine }
+        val said = mine.takeLast(RECENT).lastOrNull { wordsArg.isNotEmpty() && FolderCheck.find(it.text, wordsArg) != null }
+            ?: mine.lastOrNull() ?: throw RhException("There is no message of the user to read.")
+        val work = FolderDesk.work(env.ctx)
+        val (hit, ask) = choose(name, work.all(), env); if (hit == null) return ask
+        val f = hit.folder; checkOpen(f, env)?.let { return it }
+        val title = MailText.header(f.shown)
+        val live = work.dao.entriesOnce(f.id).filter { !it.gone && it.replacedBy == null }
+        val (target, reply) = pickEntry(entryRef, said.text, live)
+        if (target == null) return reply
+        val contextLine = "Changing entry: ${target.words}" + FolderState.shown(target).let { if (it.isBlank()) "" else " ($it)" }
+        val parsed = work.tellPreview(f.id, said, contextLine)
+        val updated = applyChange(target, said.text, parsed, work.zone)
+            ?: return "Nothing was changed: the user's message gives no new value for ${MailText.header(target.words)}. Ask the user what changed."
+        val old = work.correct(f.id, updated)
+        val receipt = FolderReceipt(
+            folder = f.id, createdAt = f.createdAt, action = CHANGE,
+            entries = listOf(target.id), oldEntries = old, call = env.call,
+        )
+        env.show(AgentEvent.Offer(receiptText(receipt), call = env.call))
+        FolderDesk.word(env.ctx, f.id) {}
+        return "Changed in $title: ${MailText.header(updated.words)} is now ${FolderState.shown(updated)}. A card with Undo is on the screen."
+    }
+
+    private suspend fun remove(name: String, entryRef: String, mailRef: String, env: ToolEnv): String {
+        checkMutable(env)
+        val work = FolderDesk.work(env.ctx)
+        val (hit, ask) = choose(name, work.all(), env); if (hit == null) return ask
+        val f = hit.folder; checkOpen(f, env)?.let { return it }
+        val title = MailText.header(f.shown)
+        if (mailRef.isNotEmpty()) {
+            val mails = hit.state.inside + hit.state.papers
+            val id = mailRef.trim().lowercase().removePrefix("m").toLongOrNull()
+            val matches = if (id != null) mails.filter { it.id == id } else mails.filter { mailRef.trim().lowercase() in it.subject.lowercase() }
+            if (matches.size > 1) return "Several mails fit. Ask the user which one:\n" + matches.joinToString("\n") { "m${it.id}: ${MailText.header(it.subject)}" }
+            val m = matches.singleOrNull() ?: return "No mail in $title matches \"$mailRef\"."
+            val old = work.decide(f.id, m.id, false)
+            val receipt = FolderReceipt(folder = f.id, createdAt = f.createdAt, action = REMOVE, mails = listOf(m.id), oldMails = old, mailTitle = m.subject, call = env.call)
+            env.show(AgentEvent.Offer(receiptText(receipt), call = env.call))
+            FolderDesk.word(env.ctx, f.id) {}
+            return "Taken out of $title: ${MailText.header(m.subject)}. A card with Undo is on the screen."
+        }
+        val live = work.dao.entriesOnce(f.id).filter { !it.gone && it.replacedBy == null }
+        val ref = entryRef.ifEmpty { lines(env.db.dao().messagesOnce(env.chat)).lastOrNull { it.mine }?.text.orEmpty() }
+        val (target, reply) = pickEntry(ref, ref, live)
+        if (target == null) return reply
+        val old = work.takeOut(f.id, target.id)
+        val receipt = FolderReceipt(folder = f.id, createdAt = f.createdAt, action = REMOVE, entries = listOf(target.id), oldEntries = old, call = env.call)
+        env.show(AgentEvent.Offer(receiptText(receipt), call = env.call))
+        FolderDesk.word(env.ctx, f.id) {}
+        return "Taken out of $title: ${MailText.header(target.words)}. A card with Undo is on the screen."
+    }
+
+    /** Resolves an entry id like e41 or matches words against live entries. Two matches ask the model/user to clarify. */
+    internal fun pickEntry(entryRef: String, fallbackText: String, live: List<FolderEntry>): Pair<FolderEntry?, String> {
+        val raw = entryRef.trim()
+        val id = Regex("(?i)^e(\\d+)$").matchEntire(raw)?.groupValues?.get(1)?.toLongOrNull()
+        if (id != null) return live.firstOrNull { it.id == id } to (if (live.none { it.id == id }) "No entry $raw is in the folder." else "")
+        val query = raw.ifEmpty { fallbackText }.lowercase()
+        val tokens = Regex("[\\p{L}\\p{N}]{3,}").findAll(query).map { it.value }.filterNot { it in stopWords }.toList()
+        val direct = if (raw.isNotEmpty()) live.filter { raw.lowercase() in it.words.lowercase() || raw.lowercase() in it.value.lowercase() || (Leg.of(it)?.name?.lowercase()?.contains(raw.lowercase()) == true) } else emptyList()
+        val hits = direct.ifEmpty {
+            if (tokens.isEmpty()) emptyList()
+            else live.filter { e -> val hay = (e.words + " " + e.value + " " + (Leg.of(e)?.let { "${it.name} ${it.from.name} ${it.to.name}" }.orEmpty())).lowercase(); tokens.any { it in hay } }
+        }
+        return when {
+            hits.size == 1 -> hits[0] to ""
+            hits.size > 1 -> null to "${hits.size} entries fit. Ask the user which one is meant, and call again with its id:\n" + hits.joinToString("\n") { "e${it.id}: ${MailText.header(it.words)} (${FolderState.shown(it)})" }
+            else -> null to "No entry matches \"$raw\". Current entries:\n" + live.take(15).joinToString("\n") { "e${it.id}: ${MailText.header(it.words)} (${FolderState.shown(it)})" }
+        }
+    }
+    private val stopWords = setOf("the", "this", "that", "from", "with", "moved", "change", "remove", "take", "out", "into", "folder", "trip")
+
+    /**
+     * Computes the updated entry from [target] using ONLY values present in [saidText] (and validated [parsed] from [saidText]).
+     * Returns null when [saidText] supplies no new value that differs from [target].
+     */
+    internal fun applyChange(target: FolderEntry, saidText: String, parsed: FolderRead.Told, zone: ZoneId): FolderEntry? {
+        val sentDay = Instant.ofEpochMilli(System.currentTimeMillis()).atZone(zone).toLocalDate()
+        if (target.kind == Leg.KIND) {
+            val oldLeg = Leg.of(target) ?: return null
+            val p = parsed.entries.firstOrNull { it.kind == Leg.KIND }
+                ?: parsed.entries.firstOrNull { it.kind in setOf("appointment", "deadline") }
+            val pLeg = p?.let(Leg::of)
+            val newVal = p?.value?.takeIf { it.isNotBlank() } ?: run {
+                val oldDate = FolderCheck.date(target.value)
+                val newTime = extractTimeFromMessage(saidText)
+                val explicitDate = FolderDates.find(saidText).firstOrNull()?.let { sd ->
+                    val y = sd.year ?: oldDate?.year ?: sentDay.year
+                    runCatching { java.time.LocalDate.of(y, sd.month, sd.day) }.getOrNull()
+                }
+                when {
+                    explicitDate != null && newTime != null -> "${explicitDate}T$newTime"
+                    explicitDate != null -> explicitDate.toString() + (FolderCheck.time(target.value)?.let { "T$it" } ?: "")
+                    newTime != null && oldDate != null -> "${oldDate}T$newTime"
+                    else -> ""
+                }
+            }
+            val newAddr = pLeg?.from?.address?.takeIf { it.isNotBlank() && saidText.contains(it, ignoreCase = true) } ?: ""
+            val newName = pLeg?.name?.takeIf { it.isNotBlank() && saidText.contains(it, ignoreCase = true) } ?: ""
+            val mergedLeg = oldLeg.copy(
+                name = if (newName.isNotEmpty()) newName else oldLeg.name,
+                from = oldLeg.from.copy(address = if (newAddr.isNotEmpty()) newAddr else oldLeg.from.address),
+            )
+            val finalValue = newVal.ifEmpty { target.value }
+            if (finalValue == target.value && mergedLeg == oldLeg) return null
+            return target.copy(value = finalValue, plan = mergedLeg.text)
+        }
+        val cand = parsed.entries.firstOrNull { it.kind == target.kind }
+            ?: parsed.entries.firstOrNull { target.kind in setOf("appointment", "deadline") && it.kind in setOf("appointment", "deadline", Leg.KIND) }
+        if (cand != null && cand.value.isNotBlank() && cand.value != target.value) {
+            return target.copy(value = cand.value, words = cand.words.ifBlank { target.words })
+        }
+        if (target.kind == "money") {
+            val amt = FolderCheck.amounts(saidText).lastOrNull() ?: return null
+            val cur = target.value.substringAfterLast(' ', "EUR").takeIf { it.length == 3 && it.all(Char::isLetter) } ?: "EUR"
+            val formatted = "${amt.toPlainString()} $cur"
+            return if (formatted != target.value) target.copy(value = formatted) else null
+        }
+        if (target.kind in setOf("appointment", "deadline")) {
+            val oldDate = FolderCheck.date(target.value)
+            val newTime = extractTimeFromMessage(saidText) ?: return null
+            val v = if (oldDate != null) "${oldDate}T$newTime" else return null
+            return if (v != target.value) target.copy(value = v) else null
+        }
+        return null
+    }
+
+    private val msgClock = Regex("(?<![\\d.,:])(\\d{1,2})[:h.](\\d{2})(?![\\d:])")
+    private fun extractTimeFromMessage(text: String): String? = msgClock.findAll(text).lastOrNull()?.let { m ->
+        val h = m.groupValues[1].toIntOrNull() ?: return@let null
+        val min = m.groupValues[2].toIntOrNull() ?: return@let null
+        if (h in 0..23 && min in 0..59) "%02d:%02d".format(h, min) else null
+    }
+
+    /** Takes back the newest receipt of the chat, of any kind (note, add, change, remove). */
     private suspend fun undo(env: ToolEnv): String {
         val dao = FolderDesk.dao(env.ctx)
-        for (m in env.db.dao().messagesOnce(env.chat).asReversed()) {
+        val msgs = env.db.dao().messagesOnce(env.chat)
+        for (m in msgs.asReversed()) {
             if (m.kind != KIND) continue
+            val r = receipt(m.content)
+            if (r != null) {
+                if (r.undone) continue
+                val f = dao.one(r.folder)?.takeIf { it.createdAt == r.createdAt } ?: continue
+                val work = FolderDesk.work(env.ctx)
+                val summary = undoReceiptWork(work, f, r)
+                env.db.dao().update(m.copy(content = receiptText(r.copy(undone = true))))
+                FolderDesk.word(env.ctx, f.id) {}
+                return "Taken back from the folder ${MailText.header(f.shown)}$summary. It is no longer in the folder. Say so in one short sentence."
+            }
             val f = dao.one(folder(m.content))?.takeIf { of(m.content, it) } ?: continue; val ids = noted(m.content)
             val said = dao.entriesOnce(f.id).filter { it.id in ids }.ifEmpty { null } ?: continue
             FolderDesk.work(env.ctx).untell(f.id, ids); FolderDesk.word(env.ctx, f.id) {}
             return "Taken back from the folder ${MailText.header(f.shown)}: ${words(said)}. It is not in the folder any more. Say so in one short sentence."
         }
-        return "Nothing was taken back: nothing that this chat noted is in a folder now."
+        return "Nothing was taken back: nothing that this chat changed is in a folder now."
+    }
+
+    private suspend fun undoReceiptWork(work: FolderWork, f: Folder, r: FolderReceipt): String = when (r.action) {
+        ADD -> {
+            work.unadd(f.id, r.mails, r.oldMails, r.entries)
+            if (r.mailTitle.isNotEmpty()) ": ${MailText.header(r.mailTitle)}" else ""
+        }
+        CHANGE, REMOVE -> {
+            work.undo(f.id, r.oldMails, r.oldEntries)
+            val label = r.oldEntries.firstOrNull()?.words ?: r.mailTitle
+            if (label.isNotEmpty()) ": ${MailText.header(label)}" else ""
+        }
+        else -> {
+            work.untell(f.id, r.entries)
+            ""
+        }
+    }
+
+    /** Undo from tapping Undo on a card [m] in chat or Live. */
+    suspend fun undoReceipt(ctx: Context, db: AppDb, m: Message) {
+        val r = receipt(m.content)
+        if (r != null) {
+            if (r.undone) return
+            val dao = FolderDesk.dao(ctx)
+            val f = dao.one(r.folder)?.takeIf { it.createdAt == r.createdAt } ?: return
+            undoReceiptWork(FolderDesk.work(ctx), f, r)
+            db.dao().update(m.copy(content = receiptText(r.copy(undone = true))))
+            FolderDesk.word(ctx, f.id) {}
+            return
+        }
+        untell(ctx, m)
     }
 
     /** Undo on the card [m]: what it noted is out again, and the next turn reads [UNTOLD] in place of what the call said. */
@@ -149,6 +496,19 @@ object FolderTool {
     const val UNTOLD = "The user took this back with Undo. It is not in the folder."
 
     private fun words(l: List<FolderEntry>) = l.joinToString("; ") { e -> listOf(MailText.header(e.words), if (e.kind == "step") FolderCheck.date(e.due)?.let { "by " + FolderState.on(it) }.orEmpty() else FolderState.shown(e)).filter { it.isNotBlank() }.joinToString(": ") }
+    private fun dayShort(ms: Long, zone: ZoneId) = Instant.ofEpochMilli(ms).atZone(zone).format(DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH))
+    private fun hasAddress(e: FolderEntry): Boolean = Leg.of(e)?.let { it.from.address.isNotBlank() || it.to.address.isNotBlank() } == true || (e.kind == "number" && e.label == "address")
+    private fun describeAdded(m: FolderMail, entries: List<FolderEntry>, reading: Boolean): String {
+        val head = MailText.header(m.subject.ifBlank { "Mail" })
+        if (reading) return "$head (reading it when your server answers)"
+        if (entries.isEmpty()) return head
+        val extra = entries.mapNotNull { e ->
+            Leg.of(e)?.let { l ->
+                listOfNotNull(l.title(e.words), FolderState.day(e.value), l.from.address.ifBlank { null }).joinToString(", ")
+            } ?: listOf(MailText.header(e.words), FolderState.shown(e)).filter { it.isNotBlank() }.joinToString(": ")
+        }.joinToString("; ")
+        return "$head ($extra)"
+    }
 
     /** It only searches and shows a card, and the button on the card is the consent to keep and read the mails. No mail text goes back to the chat. */
     private suspend fun start(given: String, search: String, env: ToolEnv): String {

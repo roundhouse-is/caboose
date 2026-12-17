@@ -21,16 +21,16 @@ object FolderCheck {
         Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(number.trim()) + "(?![\\p{L}\\p{N}]|[-/.][\\p{L}\\p{N}])").containsMatchIn(text)
 
     /** [e] as it may be kept, with its doubt, or null when it may not be kept at all. [text] is all of its mail. */
-    fun of(e: FolderEntry, text: String, zone: ZoneId = ZoneId.systemDefault()): FolderEntry? {
+    fun of(e: FolderEntry, text: String, zone: ZoneId = ZoneId.systemDefault(), said: Boolean = e.said): FolderEntry? {
         val at = find(text, e.quote) ?: return e.copy(doubt = FolderEntry.COMPARE)
         // A line that talks to the assistant says nothing about the matter, also in its other sentences.
         val line = text.substring(text.lastIndexOf('\n', at.first) + 1, text.indexOf('\n', at.last).let { if (it < 0) text.length else it })
         if (MailText.suspicious(line)) return null
         val sent = Instant.ofEpochMilli(e.at).atZone(zone).toLocalDate()
-        if (e.kind == Leg.KIND) return PlanCheck.of(e, text, at, sent)
+        if (e.kind == Leg.KIND) return PlanCheck.of(e, text, at, sent, said)
         val right = when (e.kind) {
-            "deadline", "appointment" -> day(e.value, e.quote, sent, e.said)
-            "step" -> e.due.isEmpty() || day(e.due, e.quote, sent, e.said)
+            "deadline", "appointment" -> day(e.value, e.quote, sent, said)
+            "step" -> e.due.isEmpty() || day(e.due, e.quote, sent, said)
             "number" -> has(e.quote, e.value)
             "person" -> e.quote.contains(e.value, ignoreCase = true)
             "money" -> amount(e.value)?.let { v -> amounts(e.quote).any { it.compareTo(v) == 0 } } == true

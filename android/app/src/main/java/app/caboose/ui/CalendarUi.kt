@@ -95,14 +95,17 @@ fun EventLines(shown: String, picks: DayPicks? = null) {
 
 /** Events that were added in the chat, with the way back. [text]: what was done, then one line for each. */
 @Composable
-fun EventsChip(text: String, modifier: Modifier = Modifier, onUndo: () -> Unit) {
+fun EventsChip(text: String, modifier: Modifier = Modifier, extraLabel: String = "", onExtra: (() -> Unit)? = null, onUndo: () -> Unit) {
     val lines = text.lines(); val bar = C.green
     val some = if (lines.size > 8) 6 else 7
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp)).background(C.surface).drawBehind { drawRect(bar, size = Size(4.dp.toPx(), size.height)) }.padding(start = 14.dp, top = 10.dp, end = 8.dp)) {
         Text(lines.first(), style = T.bold, color = C.text)
         lines.drop(1).take(some).forEach { Text(it, style = T.small, color = C.text, modifier = Modifier.padding(top = 4.dp)) }
         if (lines.size - 1 > some) Text("And ${lines.size - 1 - some} more", style = T.small, color = C.text2, modifier = Modifier.padding(top = 4.dp))
-        TextAction("Undo", C.accentText, "Undo, take them out of the calendar", onUndo)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextAction("Undo", C.accentText, "Undo, take them out of the calendar", onUndo)
+            if (extraLabel.isNotEmpty() && onExtra != null) TextAction(extraLabel, C.accentText, extraLabel, onExtra)
+        }
     }
 }
 

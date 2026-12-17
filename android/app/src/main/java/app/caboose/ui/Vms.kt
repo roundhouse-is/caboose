@@ -1334,11 +1334,54 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         }
     }
 
-    /** Takes back what the card [m] says was noted in a folder. The next turn reads that it is not in there. */
+    /** Takes back what the card [m] says was noted or changed in a folder. The next turn reads that it is not in there. */
     fun undoNote(m: Message) {
-        val s = here(); FolderTool.untell(ctx, m)
-        val call = m.made ?: return
-        viewModelScope.launch(Dispatchers.IO) { answerAnew(s, m, call, FolderTool.UNTOLD) }
+        val s = here(); val call = m.made
+        viewModelScope.launch(Dispatchers.IO) {
+            FolderTool.undoReceipt(ctx, s.db, m)
+            if (call != null) answerAnew(s, m, call, FolderTool.UNTOLD)
+        }
+    }
+
+    /** Copies the events of a calendar receipt [m] into the active open [folderId] of this chat. */
+    fun addCalendarReceiptToFolder(m: Message, folderId: Long) {
+        val s = here()
+        viewModelScope.launch(Dispatchers.IO) {
+            val work = app.caboose.folders.FolderDesk.work(ctx)
+            val written = CalendarAdd.written(m.made)
+            val zone = java.time.ZoneId.systemDefault()
+            val now = System.currentTimeMillis()
+            val items = if (written.isNotEmpty()) {
+                written.map { w ->
+                    val zdt = java.time.Instant.ofEpochMilli(w.begin).atZone(zone)
+                    val start = zdt.toLocalDateTime().toString().take(16)
+                    app.caboose.folders.FolderEntry(
+                        folderId = folderId, kind = app.caboose.folders.Leg.KIND, words = w.title, value = start,
+                        quote = "", source = app.caboose.folders.FolderEntry.ADDED, sourceId = 0L, at = now,
+                        plan = app.caboose.folders.Leg(type = app.caboose.folders.Leg.OTHER, name = w.title).text,
+                    )
+                }
+            } else {
+                m.content.lines().drop(1).filter { it.isNotBlank() && !it.startsWith("And ") }.map { line ->
+                    val title = line.substringBefore(',').trim().ifEmpty { line.trim() }
+                    app.caboose.folders.FolderEntry(
+                        folderId = folderId, kind = "event", words = title,
+                        quote = "", source = app.caboose.folders.FolderEntry.ADDED, sourceId = 0L, at = now,
+                    )
+                }
+            }
+            if (items.isEmpty()) return@launch
+            val added = items.map { work.addTyped(folderId, it) }
+            val f = work.dao.one(folderId) ?: return@launch
+            val receipt = app.caboose.folders.FolderReceipt(
+                folder = f.id, createdAt = f.createdAt, action = "note",
+                entries = added.map { it.id },
+            )
+            val cid = convId.value ?: return@launch
+            app.caboose.agent.MadeRows.row(app.caboose.agent.AgentEvent.Offer(FolderTool.receiptText(receipt)), cid, System.currentTimeMillis())?.let {
+                s.dao.insert(it)
+            }
+        }
     }
 
     /** What the call [call] said is replaced in the turn that the card [m] came with, so the model reads what became of it. */
@@ -1677,8 +1720,11 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
     /** Undo on the screen, while the talk goes on. */
     fun undoNote(m: Message) {
         val db = into.value?.db ?: saved
-        FolderTool.untell(ctx, m); val call = m.made ?: return
-        viewModelScope.launch(Dispatchers.IO) { answering.first { !it }; answerAnew(db, m, call, FolderTool.UNTOLD) }
+        val call = m.made
+        viewModelScope.launch(Dispatchers.IO) {
+            FolderTool.undoReceipt(ctx, db, m)
+            if (call != null) { answering.first { !it }; answerAnew(db, m, call, FolderTool.UNTOLD) }
+        }
     }
 
     override fun onCleared() { end(); super.onCleared() }

@@ -135,12 +135,40 @@ data class FolderEntry(
     val gone get() = fix == GONE
     /** The person said it in a chat. Then [quote] is in their own words, and it is [mine] from the start. */
     val said get() = source == SAID
+    val added get() = source == ADDED
     /** True when the page and the sentences may rest on it. */
     val sure get() = !gone && (doubt.isEmpty() || confirmed || mine)
     val current get() = sure && replacedBy == null
 
-    companion object { const val MAIL = "mail"; /** The card of a letter. */ const val LETTER = "letter"; const val SAID = "said"; /** The [label] of an event with which the person did what was asked of them. */ const val DONE = "done"; const val COMPARE = "compare"; const val NEW = "new"; const val ASKS = "asks"; const val MINE = "mine"; const val GONE = "gone" }
+    companion object { const val MAIL = "mail"; /** The card of a letter. */ const val LETTER = "letter"; const val SAID = "said"; const val ADDED = "added"; /** The [label] of an event with which the person did what was asked of them. */ const val DONE = "done"; const val COMPARE = "compare"; const val NEW = "new"; const val ASKS = "asks"; const val MINE = "mine"; const val GONE = "gone" }
 }
+
+/** What a folder receipt in a chat holds, so Undo and Add to calendar work after a restart. */
+@Serializable
+data class FolderReceipt(
+    val folder: Long,
+    val createdAt: Long,
+    val action: String,
+    val entries: List<Long> = emptyList(),
+    val mails: List<Long> = emptyList(),
+    val oldEntries: List<FolderEntry> = emptyList(),
+    val oldMails: List<FolderMail> = emptyList(),
+    val mailTitle: String = "",
+    val mailMeta: String = "",
+    val reading: Boolean = false,
+    val undone: Boolean = false,
+    val call: String = "",
+)
+
+/** Extra fields on a paid money entry, kept inside [FolderEntry.plan]. */
+@Serializable
+data class ExpenseInfo(
+    val day: String = "",
+    val merchant: String = "",
+    val paidWith: String = "",
+    val otherAmount: String = "",
+    val readings: Int = 0,
+)
 
 /** A file of a mail, such as a ticket, or of the paper [mailId] that the person put in. It is on the phone under its [id], see [FolderFiles]. */
 @Serializable @Entity(tableName = "folder_files", indices = [Index("folderId")],

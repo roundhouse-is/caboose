@@ -32,7 +32,7 @@ object FolderRead {
         "appointment: a day or time at which somebody comes or the owner has to be somewhere. value: YYYY-MM-DD or YYYY-MM-DDTHH:MM.\n" +
         "number: value: the number, copied sign by sign. label: case, order, booking, serial, tracking, phone, account, address or other. Write down each number a person would need to call or write about this, the case number first.\n" +
         "person: value: the name of the company or person to deal with. words: who that is.\n" +
-        "money: value: the amount and its currency, like 89.00 EUR. label: offer, asked, paid or refund. What something costs or would cost is an offer. It is asked only when that mail tells the owner to pay it now.\n" +
+        "money: value: the amount and its currency, like 89.00 EUR. label: offer, asked, paid or refund. For paid expenses also merchant, day (YYYY-MM-DD) and paid_with (like card ending 4417) when printed. What something costs or would cost is an offer. It is asked only when that mail tells the owner to pay it now.\n" +
         "plan: one part of a journey, a stay or a table that is booked: a flight, a train, a hotel, a rental car, a restaurant, a ticket. Way out and way back are two, and so is each flight of a journey with a change. Never for an offer, an advert or something that can still be booked. It has fields of its own, taken from anywhere in that mail: " +
         "type: flight, train, bus, boat, stay, car, table or other. start: when it leaves or begins, as YYYY-MM-DDTHH:MM, or only YYYY-MM-DD when the mail gives no time. until: when it arrives or ends, the same way. Copy the times as the mail has them and never convert them. " +
         "from and to: the places it goes from and to, copied, with the three letters of an airport when they are there, like Lisbon (LIS). at: for the others, the name of the hotel, restaurant or company. address and phone: of that place. number: of the flight or train. booking: the booking number. " +
@@ -61,7 +61,8 @@ object FolderRead {
         "appointment: a day or time at which somebody comes or the person has to be somewhere. value: YYYY-MM-DD or YYYY-MM-DDTHH:MM.\n" +
         "number: value: the number, copied sign by sign. label: case, order, serial, tracking, phone, account, address or other.\n" +
         "person: value: the name of a company or person to deal with. words: who that is.\n" +
-        "money: value: the amount and its currency, like 89.00 EUR. label: offer, asked, paid or refund.\n" +
+        "money: value: the amount and its currency, like 89.00 EUR. label: offer, asked, paid or refund. For a paid expense also merchant, day (YYYY-MM-DD) and paid_with when given.\n" +
+        "plan: something with a day, a time and a place (a dinner, a meeting, an event, a ride): type (table or other), start (YYYY-MM-DDTHH:MM or YYYY-MM-DD), until (optional), at (place name), address, words.\n" +
         "Work out a day such as Friday or tomorrow from the date of the message. This is an answer for another matter, where the message of Monday 6 May 2024 said \"I rang the insurer, they decide by Thursday\":\n" +
         "{\"entries\":[{\"mail\":\"1\",\"kind\":\"event\",\"words\":\"Called the insurer\",\"quote\":\"I rang the insurer\"},{\"mail\":\"1\",\"kind\":\"promise\",\"words\":\"Decision of the insurer\",\"value\":\"2024-05-09\",\"quote\":\"they decide by Thursday\"}]}" + "\n" + PersonLanguage.line(language)
 
@@ -201,8 +202,8 @@ object FolderRead {
     private val valued = setOf("deadline", "appointment", "number", "person", "money")
     private val idle = setOf("offered", "offer", "pending", "unconfirmed")
 
-    /** A booking as the model gave it, not yet checked. Null for what is not booked. */
-    private fun plan(o: JsonObject, m: FolderMail, zone: ZoneId): FolderEntry? {
+    /** A booking or stated plan as the model gave it, not yet checked. Null for what is not booked. */
+    private fun plan(o: JsonObject, m: FolderMail, zone: ZoneId, said: Boolean = false): FolderEntry? {
         fun c(k: String, most: Int = 120) = Leg.clean(o.s(k), most)
         val type = o.s("type").lowercase().takeIf { it in Leg.types } ?: Leg.OTHER
         val start = o.s("start").ifEmpty { o.s("value") }.replace(' ', 'T').take(16); val quote = o.s("quote").take(600)
@@ -211,8 +212,8 @@ object FolderRead {
         val people = (o["people"] as? JsonArray).orEmpty().mapNotNull { p -> (p as? JsonObject)?.let { Rider(Leg.clean(it.s("name"), 60), Leg.clean(it.s("seat"), 8)) } ?: (p as? JsonPrimitive)?.contentOrNull?.let { Rider(Leg.clean(it, 60)) } }.filter { it.name.isNotEmpty() || it.seat.isNotEmpty() }.take(9)
         val leg = Leg(type, c("number", 20), if (moves) "" else c("at"), c("booking", 30), from.copy(terminal = c("terminal", 12), gate = c("gate", 12), address = c("address", 200), phone = c("phone", 30)),
             Zones.spot(c("to")).copy(terminal = c("arrival_terminal", 12)), o.s("until").replace(' ', 'T').take(16), o.s("boards").take(5), o.s("closes").take(5), people, o.s("state").lowercase().startsWith("cancel"))
-        val e = FolderEntry(folderId = m.folderId, kind = Leg.KIND, words = c("words"), value = start, quote = quote, sourceId = m.id, at = m.at, plan = leg.text)
-        return FolderCheck.of(e, m.text, zone)?.let { it.copy(words = (Leg.of(it) ?: leg).title(it.words)) }
+        val e = FolderEntry(folderId = m.folderId, kind = Leg.KIND, words = c("words"), value = start, quote = quote, source = if (said) FolderEntry.SAID else FolderEntry.MAIL, sourceId = m.id, at = m.at, plan = leg.text)
+        return FolderCheck.of(e, m.text, zone, said)?.let { it.copy(words = (Leg.of(it) ?: leg).title(it.words)) }
     }
 
     /** What the person said, as entries. [unclear]: they spoke of a day that their words do not name for sure, so none is in the entries. */
@@ -227,10 +228,10 @@ object FolderRead {
         val l = parsed(raw, pieces, zone, said = true)?.mapNotNull { e ->
             val text = pieces.first { it.mail.id == e.sourceId }.mail.text
             if (FolderCheck.find(text, e.quote) == null) return@mapNotNull null
-            fun sure(x: FolderEntry) = FolderCheck.of(x, text, zone)?.takeIf { it.doubt.isEmpty() }
+            fun sure(x: FolderEntry) = FolderCheck.of(x, text, zone, said = true)?.takeIf { it.doubt.isEmpty() }
             val day = e.kind in dated || e.due.isNotEmpty()
             // A day is left out only when it is the day that does not agree. Without it "Repair ready" would say that it is ready, so their own words stay.
-            val own = MailText.header(e.quote); val bare = if (e.kind in dated) e.copy(kind = "event", value = "", words = own) else e.copy(due = "")
+            val own = MailText.header(e.quote); val bare = if (e.kind in dated) e.copy(kind = "event", value = "", words = own, plan = "") else e.copy(due = "")
             sure(e) ?: sure(e.copy(words = own)) ?: (if (day) sure(bare) ?: sure(bare.copy(words = own)) else null)?.also { unclear = true }
         } ?: return null
         return Told(l.map { it.copy(fix = FolderEntry.MINE, fixedAt = it.at) }.distinct(), unclear)
@@ -241,11 +242,18 @@ object FolderRead {
         val m = o.mail(pieces) ?: return@mapNotNull null
         val asked = o.s("kind").lowercase(); val done = said && asked == FolderEntry.DONE
         val kind = if (done) "event" else names[asked] ?: asked; val value = o.s("value").take(120); val words = MailText.header(o.s("words")); val quote = o.s("quote").take(600)
-        if (kind == Leg.KIND && !said) return@mapNotNull plan(o, m, zone)
+        if (kind == Leg.KIND) return@mapNotNull plan(o, m, zone, said)
         if (kind !in kinds || quote.isEmpty() || (if (kind in valued) value.isEmpty() else words.isEmpty())) return@mapNotNull null
         // A step whose sentence is not in its mail has nothing that the person could hold it against, and would only ask them to look.
         if (kind == "step" && FolderCheck.find(m.text, quote) == null) return@mapNotNull null
-        FolderCheck.of(FolderEntry(folderId = m.folderId, kind = kind, label = if (done) FolderEntry.DONE else o.s("label").lowercase().takeWhile(Char::isLetter).take(20).takeUnless { it == FolderEntry.DONE }.orEmpty(), words = words, value = if (kind in valued) value else "",
-            who = if (kind == "step") { if (o.s("who").lowercase() in mine) "person" else "them" } else "", due = if (kind == "step") (o.s("last_day").ifEmpty { o.s("by") }).take(10).takeIf { FolderCheck.date(it) != null }.orEmpty() else "", quote = quote, source = if (said) FolderEntry.SAID else FolderEntry.MAIL, sourceId = m.id, at = m.at), m.text, zone)
+        val label = if (done) FolderEntry.DONE else o.s("label").lowercase().takeWhile(Char::isLetter).take(20).takeUnless { it == FolderEntry.DONE }.orEmpty()
+        val info = if (kind == "money" && label == "paid") {
+            val day = o.s("day").take(10).takeIf { FolderCheck.date(it) != null }.orEmpty()
+            val merchant = MailText.header(o.s("merchant")).take(120)
+            val paidWith = MailText.header(o.s("paid_with")).take(60)
+            if (day.isNotEmpty() || merchant.isNotEmpty() || paidWith.isNotEmpty()) Json.encodeToString(ExpenseInfo.serializer(), ExpenseInfo(day, merchant, paidWith)) else ""
+        } else ""
+        FolderCheck.of(FolderEntry(folderId = m.folderId, kind = kind, label = label, words = words, value = if (kind in valued) value else "",
+            who = if (kind == "step") { if (o.s("who").lowercase() in mine) "person" else "them" } else "", due = if (kind == "step") (o.s("last_day").ifEmpty { o.s("by") }).take(10).takeIf { FolderCheck.date(it) != null }.orEmpty() else "", quote = quote, source = if (said) FolderEntry.SAID else FolderEntry.MAIL, sourceId = m.id, at = m.at, plan = info), m.text, zone, said)
     }?.distinct()
 }

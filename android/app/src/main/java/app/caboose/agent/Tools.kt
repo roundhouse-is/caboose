@@ -234,7 +234,7 @@ object Builtins {
             }
             "Battery ${bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)}%, ${if (bm.isCharging) "charging" else "not charging"}. Network: $net. Model: ${android.os.Build.MODEL}. Android ${android.os.Build.VERSION.RELEASE}."
         },
-        ToolDef(app.caboose.calendar.CalendarAdd.NAME, app.caboose.calendar.CalendarAdd.LABEL, "Add events to the user's calendar, all of them in one call. The app shows them on one card, with what they clash with, and asks. It picks the calendar.",
+        ToolDef(app.caboose.calendar.CalendarAdd.NAME, app.caboose.calendar.CalendarAdd.LABEL, "Only for the user's calendar. When they ask to add something to a folder or a trip, use folder. Add events to the user's calendar, all of them in one call. The app shows them on one card, with what they clash with, and asks. It picks the calendar.",
             app.caboose.calendar.CalendarAdd.schema, "phone", "ask", "Phone") { a, env -> app.caboose.calendar.CalendarAdd.run(a, env) },
         ToolDef("alarm_set", "alarm.set", "Set an alarm on the phone.",
             obj("hour_n" to "Hour, 0 to 23", "minute_n" to "Minute, 0 to 59", "label" to "Label (optional)", required = listOf("hour_n", "minute_n")),
