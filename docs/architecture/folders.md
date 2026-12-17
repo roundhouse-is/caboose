@@ -306,7 +306,7 @@ The offer on the page comes once for the app, not once for each folder, and only
 
 ## Requests
 
-All go out without tools and say that mails are data. Mails of two senders never share a request for entries, so one sender cannot write about the mails of another. They may share the sorting, which is only a proposal to the rules above. A request takes what the window of the model allows, and a long mail is cut in up to six pieces of at most 8,000 characters. Ten mails at a window of 8,192 tokens took four requests in the unit test: two to sort, one to read, one for the sentences.
+All go out without tools and say that mails are data. Each ends with the line that asks for [the person's language](context-engine.md#the-persons-language), whatever language the mails are in; names, numbers, addresses and quotes stay as written. Mails of two senders never share a request for entries, so one sender cannot write about the mails of another. They may share the sorting, which is only a proposal to the rules above. A request takes what the window of the model allows, and a long mail is cut in up to six pieces of at most 8,000 characters. Ten mails at a window of 8,192 tokens took four requests in the unit test: two to sort, one to read, one for the sentences.
 
 A mail goes in with a line `files:` that names the files that came with it, from the mail fetched again or from its papers. A paper of a mail goes in marked `file="attached"`, from the one who sent it and under its own name, so that neither reads as something still to send.
 

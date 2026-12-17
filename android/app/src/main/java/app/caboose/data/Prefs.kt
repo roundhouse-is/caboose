@@ -88,6 +88,10 @@ data class Settings(
     val phoneHearsTold: Boolean = false,
     val theme: String = "system",           // system | dark | light
     val instructions: String = "",
+    /** The person's language as a code, empty for the phone's. See [PersonLanguage]. */
+    val language: String = "",
+    /** The language that the sentences on top of the folders were last written in. Not shown and not in a backup. */
+    val saidIn: String = "",
     val speakReplies: Boolean = false,
     /** Auto mode: every approval is granted in chat. One switch for the whole app, kept until it is turned off. */
     val autoMode: Boolean = false,
@@ -242,6 +246,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         phoneVoices = runCatching { Json.decodeFromString<Map<String, String>>(sp.getString("phoneVoices", "").orEmpty()) }.getOrDefault(emptyMap()),
         theme = sp.getString("theme", "system") ?: "system",
         instructions = sp.getString("instructions", "") ?: "",
+        language = sp.getString("language", "") ?: "", saidIn = sp.getString("saidIn", "") ?: "",
         speakReplies = sp.getBoolean("speakReplies", false),
         autoMode = sp.getBoolean("autoMode", false),
         toolOn = parseMap(sp.getString("toolOn", "")).mapValues { it.value == "1" },
@@ -285,7 +290,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putString("spares", Json.encodeToString(n.spares)).putString("bank", Json.encodeToString(n.bank))
             .putString("ttsVoice", n.ttsVoice).putFloat("ttsSpeed", n.ttsSpeed).putString("theme", n.theme)
             .putBoolean("phoneSpeaks", n.phoneSpeaks).putBoolean("phoneSpeaksTold", n.phoneSpeaksTold).putBoolean("phoneHears", n.phoneHears).putBoolean("phoneHearsTold", n.phoneHearsTold).putString("phoneVoices", Json.encodeToString(n.phoneVoices))
-            .putString("instructions", n.instructions).putBoolean("speakReplies", n.speakReplies).putBoolean("autoMode", n.autoMode)
+            .putString("instructions", n.instructions).putString("language", n.language).putString("saidIn", n.saidIn).putBoolean("speakReplies", n.speakReplies).putBoolean("autoMode", n.autoMode)
             .putString("toolOn", n.toolOn.entries.joinToString(",") { "${it.key}=${if (it.value) 1 else 0}" })
             .putString("toolPerm", n.toolPerm.entries.joinToString(",") { "${it.key}=${it.value}" })
             .putLong("calendarTo", n.calendarTo)

@@ -87,6 +87,7 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
     var mediaBytes by remember { mutableStateOf(0L) }
     LaunchedEffect(s.lastBackup) { mediaBytes = withContext(Dispatchers.IO) { Backup.mediaSize(ctx) } }
     var instr by remember(s.instructions) { mutableStateOf(s.instructions) }
+    var picking by remember { mutableStateOf(false) }
 
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -125,6 +126,9 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
             if (caps.tts) Section("Voice", voiceState(s, models)) { VoiceSettings(app) }
 
             Section("Your instructions", if (s.instructions.isBlank()) "None" else "Set") {
+                ActionRow("Language", languageLine(s.language), "Change") { picking = true }
+                Text("Caboose writes to you in it, whatever language a mail or letter is in.", style = T.small, color = C.text2)
+                Rule()
                 Text("Caboose reads this before every new chat.", style = T.small, color = C.text2)
                 Field(instr, "How should Caboose talk to you? What should it always know?", singleLine = false) { instr = it }
                 if (instr != s.instructions) PrimaryButton("Save instructions", Modifier.fillMaxWidth()) { app.prefs.update { it.copy(instructions = instr) } }
@@ -209,6 +213,7 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
     if (driveRestore) AlertDialog(onDismissRequest = { driveRestore = false }, containerColor = C.surface, title = { Text("Restore from Google Drive", style = T.bold, color = C.text) }, confirmButton = {},
         dismissButton = { TextAction("Cancel", C.text2) { driveRestore = false } },
         text = { Column { DriveRestore { driveRestore = false; restoreFile = it } } })
+    if (picking) LanguageDialog(s.language, { code -> app.prefs.update { it.copy(language = code) }; picking = false }) { picking = false }
     if (passDialog) PassphraseDialog(s.backupPass.isNotEmpty(), onSave = { app.prefs.update { st -> st.copy(backupPass = it, backupEncrypt = true, backupFailedAt = 0, backupFault = "") }; Scheduler.scheduleBackup(ctx, soon = BackupPlan.needsKey(s) || s.backupFailedAt > 0); DriveBackup.clearStatus(); passDialog = false }, onClose = { passDialog = false })
 }
 
@@ -237,6 +242,23 @@ internal fun ActionRow(title: String, detail: String, action: String, alert: Boo
         TitleAndDetail(title, detail, Modifier.weight(1f), alert = alert)
         Text(action, style = T.bold, color = C.accentText)
     }
+
+private fun languageLine(code: String) = if (code.isEmpty()) "${PersonLanguage.name("")}, as the phone" else PersonLanguage.name(code)
+
+/** The person's language: as the phone, the phone's own languages, then all others by name. */
+@Composable
+private fun LanguageDialog(now: String, onPick: (String) -> Unit, onClose: () -> Unit) {
+    // The languages of the phone's own settings, not every code there is.
+    val all = remember { PersonLanguage.choices(android.os.LocaleList.getDefault().let { l -> (0 until l.size()).map { l[it] } }, android.content.res.Resources.getSystem().assets.locales.toList()) }
+    AlertDialog(onDismissRequest = onClose, containerColor = C.surface, confirmButton = {}, dismissButton = { TextAction("Cancel", C.text2, onClose) },
+        title = { Text("Language", style = T.bold, color = C.text) },
+        text = {
+            Column {
+                PickRow(now.isEmpty(), "As the phone", PersonLanguage.name("")) { onPick("") }
+                all.forEach { code -> PickRow(now == code, PersonLanguage.of(code), "") { onPick(code) } }
+            }
+        })
+}
 
 /** Set the backup passphrase: type one, or generate a 64-character key. A generated key is shown here once, with a copy button. */
 @Composable

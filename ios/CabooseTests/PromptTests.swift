@@ -44,8 +44,8 @@ struct PromptTests {
     }
 
     @Test func theSystemPromptHasNoClockAndMemoriesOnlyFromTheStart() {
-        let a = Prompt.system(tier: .full, temporary: false, roundhouse: true, instructions: " Be kind. ", memories: ["Likes trains"], now: friday, zone: gmt)
-        let later = Prompt.system(tier: .full, temporary: false, roundhouse: true, instructions: " Be kind. ", memories: ["Likes trains"], now: friday + 3600, zone: gmt)
+        let a = Prompt.system(tier: .full, temporary: false, roundhouse: true, language: "English", instructions: " Be kind. ", memories: ["Likes trains"], now: friday, zone: gmt)
+        let later = Prompt.system(tier: .full, temporary: false, roundhouse: true, language: "English", instructions: " Be kind. ", memories: ["Likes trains"], now: friday + 3600, zone: gmt)
         #expect(a == later)
         #expect(a.contains("Chat started Friday 11 December 2026 (GMT)."))
         #expect(a.hasSuffix("User instructions:\nBe kind.\n\nKnown about the user:\n- Likes trains"))

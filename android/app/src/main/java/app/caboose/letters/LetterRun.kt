@@ -3,6 +3,7 @@ package app.caboose.letters
 import android.content.Context
 import app.caboose.bills.*
 import app.caboose.data.AppDb
+import app.caboose.data.PersonLanguage
 import app.caboose.data.Settings
 import app.caboose.docs.DocText
 import app.caboose.folders.Folder
@@ -57,7 +58,7 @@ object LetterRun {
         if (text.count(Char::isLetter) < 20) return No(LetterSay.NOTHING)
         val room = PaperRead.room(ctx, s); val cut = text.length > room; val read = if (cut) text.take(room) else text
         val known = if (at.temp) emptyList() else LetterCheck.known(at.db.dao().ofKind(LetterNote.KIND).mapNotNull { m -> LetterNote.of(m)?.let { it.letter to m.createdAt } }) + at.db.bills().allOnce().map { Known(it.payee, LetterCheck.ACCOUNT, it.account, it.at) }
-        val ask = LetterCheck.ask(Locale.getDefault().getDisplayLanguage(Locale.ENGLISH))
+        val ask = LetterCheck.ask(PersonLanguage.name(s))
         var l: app.caboose.letters.Letter? = null
         repeat(2) { n -> if (l == null) l = LetterCheck.of(PaperRead.ask(s, ask, LetterCheck.input(read), SESSION, MOST) ?: return No(LetterSay.NO_SERVER), read, today, Locale.getDefault().country, known, cut, bare = n == 1) }
         val got = l ?: return No(LetterSay.UNREAD)

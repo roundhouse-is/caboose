@@ -1,6 +1,7 @@
 package app.caboose.letters
 
 import app.caboose.bills.BillCheck
+import app.caboose.data.PersonLanguage
 import app.caboose.docs.DocMessage
 import app.caboose.docs.DocText
 import app.caboose.folders.FolderCheck
@@ -36,7 +37,7 @@ object LetterCheck {
         "appointment: a day or time at which something takes place that the reader or their child goes to, or at which somebody comes to them, like a reading, a repair or a delivery. value: YYYY-MM-DD or YYYY-MM-DDTHH:MM, the start. place: where, copied sign by sign. What to bring and how to prepare is no item of its own, so add it to the words.\n" +
         "money: every total that the reader has to pay or gets back, so a refund too. Write it also when an item of the kind do says to pay it. value: the amount with its currency, like 89.00 EUR. label: asked when the reader has to pay it, refund when they get it, like a credit or Guthaben, other for the rest.\n" +
         "contact: value: the number, address or link, copied sign by sign. label: phone, mail or link. Three at most, and only those to answer this letter.\n" +
-        "Write down everything the reader has to do or may do, every right to object or appeal, and every appointment. A letter that only informs has no item of the kind do. Write that in about, and items as []."
+        "Write down everything the reader has to do or may do, every right to object or appeal, and every appointment. A letter that only informs has no item of the kind do. Write that in about, and items as []. " + PersonLanguage.line(language)
 
     /** The words of the pages as they are sent and as the answer is held against them, so that both are the same. */
     fun text(pages: List<String>): String = DocText.clean(pages.joinToString("\n")).replace(split, "$1$2")

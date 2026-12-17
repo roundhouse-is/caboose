@@ -44,6 +44,8 @@ Ask for the same matter again and Caboose shows the folder you have, also when i
 
 It opens after **Keep this folder**, and later from the card in the chat. On Android your folders also stand at the top of [Library](library.md), on iPhone over the chats on the first page.
 
+The page is written in your language, whatever language the mails are in: the one of the phone, or the one under **Language** in the instructions section of Settings. Names, case numbers, addresses and quotes stay as the mail has them.
+
 | Part | What it is |
 |---|---|
 | **Where it stands** | Where the matter stands in one or two sentences, up to two numbers such as the case number, a tap copies one and a long press puts it right, and when the last mail came and how many there are. The sentences know what day it is: a day that has passed is never told as one to come, and they are written again when one passes |

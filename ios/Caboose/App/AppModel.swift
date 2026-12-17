@@ -9,6 +9,10 @@ nonisolated struct Settings: Codable, Equatable {
     var out = false
     var voice = ""
     var instructions = ""
+    /// The language Caboose writes in for the person, as a code. Empty for the iPhone's own, see `PersonLanguage`.
+    var language = ""
+    /// The English name of the language that the sentences of the folders were last written in. Not shown.
+    var saidIn = ""
     var autoMode = false
     /// Reads each answer when it is there.
     var readAnswers = false
@@ -42,6 +46,7 @@ nonisolated struct Settings: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self), usual = Settings()
         func read<T: Decodable>(_ key: CodingKeys, _ other: T) -> T { (try? c.decodeIfPresent(T.self, forKey: key)) ?? other }
         servers = read(.servers, usual.servers); jobs = read(.jobs, usual.jobs); out = read(.out, usual.out); voice = read(.voice, usual.voice); instructions = read(.instructions, usual.instructions)
+        language = read(.language, usual.language); saidIn = read(.saidIn, usual.saidIn)
         autoMode = read(.autoMode, usual.autoMode); levels = read(.levels, usual.levels); look = read(.look, usual.look); calendarsOff = read(.calendarsOff, usual.calendarsOff)
         readAnswers = read(.readAnswers, usual.readAnswers)
         searchBy = read(.searchBy, usual.searchBy); searchURLs = read(.searchURLs, usual.searchURLs)

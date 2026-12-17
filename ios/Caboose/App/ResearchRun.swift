@@ -205,7 +205,7 @@ extension Entry {
             ask: { writes, system, text, heard in
                 try await server.once(writes ? chat : helper, system, text, session: "\(session).research", maxOut: writes ? most : 1_024, intent: writes ? "interactive" : "background", heard: heard)
             },
-            find: { try await searching.found($0) }, page: app.page, told: { searching.note }, away: { [unowned self] in await self.away() }), budget: budget) { [weak self] n in self?.keep(e, n) }
+            find: { try await searching.found($0) }, page: app.page, language: app.settings.spoken, told: { searching.note }, away: { [unowned self] in await self.away() }), budget: budget) { [weak self] n in self?.keep(e, n) }
         show(e, notes, engine)
         let task = Task {
             var pausing = false

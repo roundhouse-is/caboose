@@ -40,7 +40,7 @@ The sign-in asks only for the files Caboose makes, never for your mail. A Google
 
 | Always | Optional | Never |
 |---|---|---|
-| chats and their [documents](documents.md) with earlier versions, memory, automations and their last runs, [reminders](timetable.md#reminders), MCP server list, model servers and their addresses, the search service and its address, model choices, tool permissions, your instructions | generated images and saved files (a toggle that shows their size) | the keys of model servers and search services, the backup passphrase, OAuth sign-ins (Google Drive too), Android permissions |
+| chats and their [documents](documents.md) with earlier versions, memory, automations and their last runs, [reminders](timetable.md#reminders), MCP server list, model servers and their addresses, the search service and its address, model choices, tool permissions, your instructions and language | generated images and saved files (a toggle that shows their size) | the keys of model servers and search services, the backup passphrase, OAuth sign-ins (Google Drive too), Android permissions |
 
 A chat you deleted is not in later backups, and neither are its images. Live voice recordings are not stored by the app, so there is nothing to include.
 

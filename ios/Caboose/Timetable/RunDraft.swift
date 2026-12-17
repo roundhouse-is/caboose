@@ -18,8 +18,9 @@ nonisolated struct RunDraft: Equatable {
     static let lost = "Caboose did not understand that as a plan. Fill in the rest yourself."
     private static let again = "That was not the JSON object that was asked for. Reply with that object only, and with no other word."
 
-    static func system(_ tools: [String], now: Date = .now, zone: TimeZone = .current) -> String {
-        "Turn the user's request into a schedule. Reply with ONLY compact JSON: {\"name\":\"short title\",\"prompt\":\"what the assistant should do each run, written as an instruction in plain words, with no tool names\",\"kind\":\"daily|weekdays|weekly|once\",\"weekday\":\"1-7 for weekly, Monday is 1, else empty\",\"hour\":0-23,\"minute\":0-59,\"date\":\"yyyy-MM-dd or empty\",\"tools\":[tool names the run needs, only from: \(tools.joined(separator: ", "))],\"needs_place\":true only if the answer depends on where the user is and the request names no place, else false}. Today is \(day(now, zone))."
+    /// The language comes before the day, which changes.
+    static func system(_ tools: [String], language: String, now: Date = .now, zone: TimeZone = .current) -> String {
+        "Turn the user's request into a schedule. Reply with ONLY compact JSON: {\"name\":\"short title\",\"prompt\":\"what the assistant should do each run, written as an instruction in plain words, with no tool names\",\"kind\":\"daily|weekdays|weekly|once\",\"weekday\":\"1-7 for weekly, Monday is 1, else empty\",\"hour\":0-23,\"minute\":0-59,\"date\":\"yyyy-MM-dd or empty\",\"tools\":[tool names the run needs, only from: \(tools.joined(separator: ", "))],\"needs_place\":true only if the answer depends on where the user is and the request names no place, else false}. " + PersonLanguage.line(language) + " Today is \(day(now, zone))."
     }
     static func day(_ d: Date, _ zone: TimeZone = .current) -> String { d.formatted(.iso8601.year().month().day().timeZone(separator: .omitted).locale(Locale(identifier: "en_US_POSIX"))).prefix(10).description }
 

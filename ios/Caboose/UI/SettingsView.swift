@@ -36,7 +36,10 @@ struct SettingsView: View {
                         } header: { head("Tools") } footer: { foot("Auto mode grants every approval until you turn it off.") }
                     }
 
-                    Section { TextField("How should Caboose answer?", text: $app.settings.instructions, prompt: Text("How should Caboose answer?").foregroundStyle(Ink.faint), axis: .vertical).voice(.body).lineLimit(3...8) } header: { head("Instructions") } footer: { foot("Used in chats you start from now on.") }
+                    Section {
+                        NavigationLink { LanguagePicker() } label: { valueRow("Language", app.settings.language.isEmpty ? "As the iPhone" : app.settings.spoken) }
+                        TextField("How should Caboose answer?", text: $app.settings.instructions, prompt: Text("How should Caboose answer?").foregroundStyle(Ink.faint), axis: .vertical).voice(.body).lineLimit(3...8)
+                    } header: { head("Instructions") } footer: { foot("Used in chats you start from now on.") }
 
                     Section {
                         ChoiceRow("Appearance", [(Settings.Look.system, "System"), (.light, "Light"), (.dark, "Dark")], app.settings.look) { app.settings.look = $0 }
@@ -138,6 +141,23 @@ extension View {
     func settingsPage(_ title: String) -> some View {
         tint(Ink.soft).scrollContentBackground(.hidden).grounded().navigationTitle(title).toolbarTitleDisplayMode(.inline)
     }
+}
+
+/// The language Caboose writes in for the person, whatever language a mail or paper is in. Those of the iPhone come first.
+private struct LanguagePicker: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    private let codes = PersonLanguage.choices()
+    var body: some View {
+        List {
+            Section {
+                ModelChoice(name: "As the iPhone (\(PersonLanguage.name("")))", plain: true, on: app.settings.language.isEmpty) { pick("") }
+                ForEach(codes, id: \.self) { c in ModelChoice(name: PersonLanguage.of(c) ?? c, plain: true, on: app.settings.language == c) { pick(c) } }
+            } footer: { foot("Caboose writes to you in it, also about mail in other languages. Replies to others stay in their language.") }
+        }
+        .settingsPage("Language")
+    }
+    private func pick(_ c: String) { app.settings.language = c; dismiss() }
 }
 
 struct ModelPicker: View {

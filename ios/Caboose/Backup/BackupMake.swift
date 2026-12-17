@@ -174,7 +174,7 @@ struct BackupMake {
                 return .init(id: m.id, name: m.name, url: plan ? Service.chatGpt.real : m.url, keyed: plan || m.needsKey || !app.states[m.url].key.isEmpty, typed: typed(m), login: plan ? ChatGpt.login : nil)
             },
             jobs: Dictionary(uniqueKeysWithValues: Job.allCases.compactMap { j in s.jobs[j.rawValue].map { (j.saved, .init(server: $0.server, model: $0.model)) } }),
-            searchBy: s.searchBy, searchUrls: s.searchURLs, phoneSpeaks: s.phoneSpeaks, documents: papers, documentVersions: versions,
+            searchBy: s.searchBy, searchUrls: s.searchURLs, phoneSpeaks: s.phoneSpeaks, language: s.language, documents: papers, documentVersions: versions,
             skillsIncluded: true, skills: skills.map { .init(id: $0.key, name: $0.name, head: $0.head, enabled: $0.ready, pinned: $0.pinned, source: $0.sourceName, trust: $0.source == .mine ? "MINE" : $0.reviewed ? "REVIEWED" : "UNREVIEWED", reviewedHash: $0.read, createdAt: $0.created.milliseconds, updatedAt: $0.changed.milliseconds) },
             skillVersions: texts.map { k, v, t in
                 .init(skillId: k.key, v: v.number, description: t.about, body: t.body, allowedTools: JSON.array(t.tools.map { .string($0) }).encoded, extra: JSON.object(t.extra.map { .init($0.key, .string($0.value)) }).encoded, contentHash: v.mark, origin: v.originName, rationale: v.why, createdAt: v.created.milliseconds)

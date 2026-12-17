@@ -84,7 +84,7 @@ object Backup {
                 chatModel = s.named(ModelJob.Chat), imageModel = s.named(ModelJob.Images), sttModel = s.named(ModelJob.Stt), ttsModel = s.named(ModelJob.Tts), ttsVoice = s.ttsVoice, ttsSpeed = s.ttsSpeed, phoneSpeaks = s.phoneSpeaks,
                 modelServers = s.serverCopies(), jobs = s.jobs.mapKeys { it.key.key },
                 searchBy = s.searchBy, searchUrls = s.searchLogins.mapValues { it.value.url },
-                theme = s.theme, instructions = s.instructions, toolOn = s.toolOn, toolPerm = s.toolPerm,
+                theme = s.theme, instructions = s.instructions, language = s.language, toolOn = s.toolOn, toolPerm = s.toolPerm,
                 files = if (s.backupMedia) db.filesOnce() else emptyList(),
                 skillsIncluded = true, skills = lib.first, skillVersions = lib.second, skillFiles = lib.third,
                 memSkip = app.caboose.mem.MemSyncStore.get(ctx).value.skip,
@@ -149,7 +149,7 @@ object Backup {
         d.servers.forEach { dao.insert(it.copy(token = ServerSecret().seal(it.token.ifBlank { tokens[it.url].orEmpty() }))) }
         Prefs.get(ctx).update {
             it.withServersFrom(d).copy(ttsVoice = d.ttsVoice, ttsSpeed = d.ttsSpeed ?: it.ttsSpeed, phoneSpeaks = d.phoneSpeaks ?: it.phoneSpeaks,
-                theme = d.theme, instructions = d.instructions, toolOn = d.toolOn, toolPerm = app.caboose.calendar.CalendarAdd.askAgain(d.toolPerm),
+                theme = d.theme, instructions = d.instructions, language = d.language, toolOn = d.toolOn, toolPerm = app.caboose.calendar.CalendarAdd.askAgain(d.toolPerm),
                 searchBy = d.searchBy ?: it.searchBy, searchLogins = SearchLogin.restored(d.searchUrls, it.searchLogins), restored = !it.onboarded)
         }
         val hdr = BackupCodec.parseHeader(file)

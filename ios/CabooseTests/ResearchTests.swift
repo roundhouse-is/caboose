@@ -58,7 +58,7 @@ struct ResearchEngineTests {
         func engine(_ queries: [String] = ["a", "b", "c", "d"], _ notes: ResearchNotes? = nil, budget: ResearchBudget = ResearchBudget()) -> Research {
             Research("Q", notes ?? ResearchNotes(queries), .init(
                 ask: { w, _, text, _ in if w { self.written.append(text) }; return (try await self.ask(w, text), 10) },
-                find: { self.queries.append($0); return try await self.find($0) }, page: { self.pages.append($0); changed(); return try await self.page($0) }, told: { self.told }, away: { self.away }), budget: budget) { self.kept.append($0) }
+                find: { self.queries.append($0); return try await self.find($0) }, page: { self.pages.append($0); changed(); return try await self.page($0) }, language: "English", told: { self.told }, away: { self.away }), budget: budget) { self.kept.append($0) }
         }
     }
 

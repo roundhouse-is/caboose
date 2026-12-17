@@ -115,7 +115,7 @@ private final class Here {}
         a.id = 1; a.paper = .mail; a.part = 10; a.file = file; a.place = .out
         b.id = 2; b.paper = .mail; b.part = 11; b.file = file; b.place = .inside
         f.mails = [a, b]
-        let w = FolderWork(store: store, mail: MailDesk(boxes: { [] }, works: { _ in true }, found: FoundAddresses(), open: { _ in fatalError("no mailbox here") }), model: { throw CancellationError() })
+        let w = FolderWork(store: store, mail: MailDesk(boxes: { [] }, works: { _ in true }, found: FoundAddresses(), open: { _ in fatalError("no mailbox here") }), model: { throw CancellationError() }, language: "English")
         w.leftPapers(f)
         #expect(FileManager.default.fileExists(atPath: FolderFiles.url(store, file).path))
         #expect(f.mails.first { $0.id == 1 }?.file == nil)

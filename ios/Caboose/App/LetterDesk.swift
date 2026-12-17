@@ -41,7 +41,7 @@ extension ChatModel {
     private func ask(_ words: String) async -> String? {
         let name = app.model(.chat)
         guard app.link != .down, !name.isEmpty, (try? await app.startModel(name) { _ in }) != nil else { return nil }
-        return try? await app.server.once(name, LetterCheck.ask(Locale.spoken), words, session: "letter", maxOut: 4_000, intent: "interactive").text
+        return try? await app.server.once(name, LetterCheck.ask(app.settings.spoken), words, session: "letter", maxOut: 4_000, intent: "interactive").text
     }
     /// The one open folder that has a number of this letter, such as the case number.
     private func home(_ text: String) -> UUID? {
@@ -146,9 +146,4 @@ extension ChatModel {
         app.folders.work.add(f, LetterSteps.entries(n.letter, mail: place, now: .now).map { var i = $0; i.letter = e.id; return i })
         book.change(e) { var n = $0; n.kept = true; return n }
     }
-}
-
-nonisolated extension Locale {
-    /// The language of the person, in English.
-    static var spoken: String { Locale(identifier: "en").localizedString(forLanguageCode: Locale.preferredLanguages.first ?? "en") ?? "English" }
 }

@@ -212,7 +212,7 @@ private struct RunSheet: View {
             let known = tools.map(\.name), said = words.trimmingCharacters(in: .whitespacesAndNewlines)
             var found: RunDraft?, why = RunDraft.lost
             do {
-                found = try await RunDraft.of(RunDraft.system(known), said, Set(known)) { messages in
+                found = try await RunDraft.of(RunDraft.system(known, language: app.settings.spoken), said, Set(known)) { messages in
                     var out = ""
                     for try await e in app.server.chat(ChatRequest(model: app.model(.chat), messages: messages, session: "timetable-draft", maxOut: app.budget.maxOut)) { out.collect(e) }
                     return out

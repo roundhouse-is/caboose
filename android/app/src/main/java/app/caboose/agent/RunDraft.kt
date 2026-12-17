@@ -1,5 +1,6 @@
 package app.caboose.agent
 
+import app.caboose.data.PersonLanguage
 import app.caboose.net.Json
 import app.caboose.surfaces.Repeat
 import app.caboose.surfaces.RunTools
@@ -14,6 +15,14 @@ data class RunDraft(
 ) {
     companion object {
         const val LOST = "Caboose did not understand that as a plan. Fill in the rest yourself."
+        /** What the model is asked for a run that the person describes. The language comes before the day, which changes. */
+        fun system(avail: String, today: LocalDate, language: String) = "Turn the user's request into a schedule. Reply with ONLY compact JSON: {\"name\":\"short title\",\"prompt\":\"what the assistant should do each run, written as an instruction in plain words, with no tool names\",\"kind\":\"daily|weekdays|weekly|once\",\"weekday\":\"1-7 for weekly, Monday is 1, else empty\",\"hour\":0-23,\"minute\":0-59,\"date\":\"yyyy-MM-dd or empty\",\"tools\":[tool names the run needs, only from: $avail],\"needs_place\":true only if the answer depends on where the user is and the request names no place, else false}. " +
+            PersonLanguage.line(language) + " Today is $today."
+
+        /** What one run of [tools] would do, in words. */
+        fun describe(tools: String, language: String) = "Describe, in at most six short lines, what this scheduled instruction would do on one run: which steps, which of these tools it would call ($tools) and what it would hand back. Do not do any of it and do not call a tool. " +
+            PersonLanguage.line(language)
+
         private const val AGAIN = "That was not the JSON object that was asked for. Reply with that object only, and with no other word."
 
         /** Null when [raw] holds no plan. What a plan leaves out gets a plain default, because the user sees it before it counts. */

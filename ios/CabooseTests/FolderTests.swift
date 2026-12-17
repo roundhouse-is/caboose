@@ -202,8 +202,8 @@ import Testing
         init(_ says: [String], _ reply: @escaping (String, String) -> String) { self.says = says; self.reply = reply }
         func ask(_ system: String, _ user: String) -> String {
             asked.append(system); inputs.append(user)
-            if system == FolderRead.matter { return matter }
-            if system == FolderRead.name { return name }
+            if system == FolderRead.matterAsk("English") { return matter }
+            if system == FolderRead.nameAsk("English") { return name }
             if system.hasPrefix("You read what") { last = user; return heard }
             if system.hasPrefix("You tell") || system == FolderFollow.ask { return says.isEmpty ? "Pay 17 euros." : says.removeFirst() }
             if broken > 0, system != FolderRead.sort { broken -= 1; return "Sorry." }

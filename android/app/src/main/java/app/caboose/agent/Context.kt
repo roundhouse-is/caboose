@@ -39,7 +39,7 @@ class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(
         val bundle = recall.bundle(convId)
         val mem = if (bundle != null || temporary) emptyList() else dao.memoriesOnce().take(b.memories).sortedBy { it.id }
         return buildString {
-            append(template(b.tier, temporary, if (Catalog.lists.value[s.of(ModelJob.Chat).id]?.roundhouse == false) "model server" else "Roundhouse")).append('\n')
+            append(head(b.tier, temporary, if (Catalog.lists.value[s.of(ModelJob.Chat).id]?.roundhouse == false) "model server" else "Roundhouse", PersonLanguage.name(s))).append('\n')
             append("Chat started ").append(now.format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.ENGLISH))).append(" (").append(now.zone.id).append(").\n")
             if (s.instructions.isNotBlank()) append("\nUser instructions:\n").append(s.instructions.trim()).append('\n')
             if (bundle != null) append("\nWorking memory from the user's Nowledge Mem:\n").append(bundle.trim()).append('\n')
@@ -122,6 +122,9 @@ class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(
                 if (temporary) "This chat is temporary: nothing from it is saved or remembered, so do not offer to remember anything."
                 else "When you learn a lasting fact or preference about the user, call memory_save with one short sentence. Do not save passing details."
         }
+
+        /** The template and the person's language, on a line of its own before the date. Both stay as they were for the life of the chat. */
+        fun head(tier: Tier, temporary: Boolean = false, server: String = "Roundhouse", language: String = "English") = template(tier, temporary, server) + "\n" + PersonLanguage.chat(language)
 
         private val lock = Mutex()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

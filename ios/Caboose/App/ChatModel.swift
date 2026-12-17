@@ -315,7 +315,7 @@ import SwiftData
     func system(_ first: String) -> String {
         let known = temporary ? [] : app.memories.all.prefix(app.budget.memories).map(\.text).reversed()
         return Prompt.system(
-            tier: app.budget.tier, temporary: temporary, roundhouse: app.list?.roundhouse ?? true,
+            tier: app.budget.tier, temporary: temporary, roundhouse: app.list?.roundhouse ?? true, language: app.settings.spoken,
             instructions: app.settings.instructions, memories: Array(known), working: worked ?? nil,
             skills: app.skilled(temporary) ? SkillIndex.block(SkillIndex.chosen(app.skills.ready.map(\.line) + app.mem.usable.map(\.line), first: first, .of(window: app.window(of: app.model(.chat))))) : "", now: .now)
     }

@@ -61,13 +61,17 @@ final class Research {
         var ask: (_ writes: Bool, _ system: String, _ text: String, _ heard: @escaping (Int) -> Void) async throws -> (text: String, tokens: Int)
         var find: (String) async throws -> WebFound
         var page: (String) async throws -> Web.Page
+        /// The English name of the person's language, see `PersonLanguage`.
+        var language: String
         var told: () -> String? = { nil }
         var away: () async -> Bool = { false }
     }
 
     private static let note = "Read the page text and write notes that help answer the question: key facts, numbers, dates and claims, as short bullet points. "
         + "Use only the text. If it has nothing relevant, reply exactly: none"
-    private static let write = "Write a short, plain report that answers the question using only the numbered notes. "
+    /// The question is the person's own words, so the rule of a chat holds: theirs win.
+    static func write(_ language: String) -> String { writeText + " " + PersonLanguage.chat(language) }
+    private static let writeText = "Write a short, plain report that answers the question using only the numbered notes. "
         + "Put the source number in square brackets after each claim, like [2]. Do not invent sources, numbers or facts. "
         + "Say what is uncertain or missing. No preamble and no list of sources."
     private static let onlyWikipedia = "The web search does not answer right now, so only Wikipedia was searched.", someWikipedia = "The web search did not answer a part of the searches, so those used only Wikipedia."
@@ -186,7 +190,7 @@ final class Research {
             var why = "gave no text", text = ""
             do {
                 if try await !within(max(budget.seconds - seconds, 30), {
-                    let said = try await self.means.ask(true, Self.write, input) { self.written = $0 }
+                    let said = try await self.means.ask(true, Self.write(self.means.language), input) { self.written = $0 }
                     self.notes.tokens += said.tokens; text = said.text
                 }) { why = "ran out of time"; text = "" }
             } catch { try await settle(); why = "did not work" }

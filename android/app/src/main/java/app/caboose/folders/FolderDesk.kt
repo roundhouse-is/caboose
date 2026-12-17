@@ -3,6 +3,7 @@ package app.caboose.folders
 import android.content.Context
 import app.caboose.agent.*
 import app.caboose.data.AppDb
+import app.caboose.data.PersonLanguage
 import app.caboose.data.Prefs
 import app.caboose.mail.Fault
 import app.caboose.mail.Full
@@ -56,7 +57,7 @@ object FolderDesk {
         val b = Budget.forCtx(ContextWindow.of(ctx, s.url, pick.model, Catalog.find(pick.model)))
         // The same share of the window that a file of a chat may take whole.
         FolderModel(b.part * 36 / 10) { system, user -> Rh(s).ask(pick.model, system, user, "folder", pick.intent, b.maxOut ?: 8_192, Tally(Int.MAX_VALUE)) }
-    }, cards = { app.caboose.letters.LetterKeep.told(ctx, it) }) { before, now ->
+    }, language = PersonLanguage.name(Prefs.get(ctx).value), cards = { app.caboose.letters.LetterKeep.told(ctx, it) }) { before, now ->
         (Decide.of(Prefs.get(ctx).value).score(FolderRead.SAME, FolderRead.same(before, now), WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.SAME_ENOUGH }
     }
 
@@ -157,7 +158,7 @@ object FolderDesk {
         return ContextEngine.scope.launch(jobs) {
             turns.getOrPut(id) { Mutex() }.withLock {
                 try {
-                    val w = work(app); val fault = step(w, ::said)
+                    val w = work(app); spoken(app, w); val fault = step(w, ::said)
                     // A server that is away does not keep the papers from the phone.
                     val lost = try { w.read(id) { done, of -> said(FolderBusy(done, of)) }; null } catch (e: RhException) { e }
                     FolderFiles.keep(app, id) { said(FolderBusy(papers = it)) }
@@ -170,6 +171,12 @@ object FolderDesk {
                 catch (e: Exception) { said(FolderBusy(fault = e.told("The mails could not be read."))) }
             }
         }
+    }
+
+    /** Once the person's language changed, the sentences on top are written again in it. */
+    private suspend fun spoken(ctx: Context, w: FolderWork) {
+        val prefs = Prefs.get(ctx); val now = PersonLanguage.name(prefs.value)
+        if (prefs.value.saidIn != now) { w.unsay(); prefs.update { it.copy(saidIn = now) } }
     }
 
     /** The folders of a backup in place of those on the phone. */

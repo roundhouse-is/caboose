@@ -362,8 +362,8 @@ class FolderCasesTest {
         val asked = ArrayList<String>(); var heard = listOf<JsonObject>(); var matter = ""; var name = ""; var last = ""
         fun reply(system: String, user: String): String {
             asked += system
-            if (system == FolderRead.MATTER) return matter
-            if (system == FolderRead.NAME) return name
+            if (system.startsWith("You read a chat")) return matter
+            if (system.startsWith("You give the matter")) return name
             if (system == FolderFollow.ASK) return says.removeFirstOrNull().orEmpty()
             if (system.startsWith("You read what")) { last = user; return answer(heard) }
             if (system.startsWith("You tell")) return says.removeFirstOrNull() ?: "Pay 17 euros."

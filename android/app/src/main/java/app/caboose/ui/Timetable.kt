@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.RunDraft
+import app.caboose.data.PersonLanguage
 import app.caboose.agent.shorten
 import app.caboose.agent.ToolNames
 import app.caboose.calendar.CalendarAccess
@@ -247,7 +248,7 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
         scope.launch {
             try {
                 val avail = choices.joinToString(", ") { it.name }
-                val sys = "Turn the user's request into a schedule. Reply with ONLY compact JSON: {\"name\":\"short title\",\"prompt\":\"what the assistant should do each run, written as an instruction in plain words, with no tool names\",\"kind\":\"daily|weekdays|weekly|once\",\"weekday\":\"1-7 for weekly, Monday is 1, else empty\",\"hour\":0-23,\"minute\":0-59,\"date\":\"yyyy-MM-dd or empty\",\"tools\":[tool names the run needs, only from: $avail],\"needs_place\":true only if the answer depends on where the user is and the request names no place, else false}. Today is ${LocalDate.now()}."
+                val sys = RunDraft.system(avail, LocalDate.now(), PersonLanguage.name(app.prefs.value))
                 val d = RunDraft.of(sys, words, choices.map { it.name }.toSet()) { msgs ->
                     StringBuilder().also { sb -> Rh(app.prefs.value).chat(app.prefs.value.chatModel, msgs, null, "draft") { sb.collect(it) } }.toString()
                 }
@@ -269,7 +270,7 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
         dryBusy = true; dry = ""
         scope.launch {
             try {
-                val sys = "Describe, in at most six short lines, what this scheduled instruction would do on one run: which steps, which of these tools it would call (${choices.filter { tools == null || it.name in tools.orEmpty() }.joinToString(", ") { it.name }.ifEmpty { "none" }}) and what it would hand back. Do not do any of it and do not call a tool."
+                val sys = RunDraft.describe(choices.filter { tools == null || it.name in tools.orEmpty() }.joinToString(", ") { it.name }.ifEmpty { "none" }, PersonLanguage.name(app.prefs.value))
                 val msgs = JsonArray(listOf(buildJsonObject { put("role", "system"); put("content", sys) }, buildJsonObject { put("role", "user"); put("content", prompt) }))
                 val sb = StringBuilder()
                 Rh(app.prefs.value).chat(app.prefs.value.chatModel, msgs, null, "draft") { sb.collect(it) }

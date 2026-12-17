@@ -25,7 +25,7 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
     @ObservationIgnored private(set) lazy var offers = FolderOffers(app.links)
 
     var work: FolderWork {
-        var w = FolderWork(store: app.store, mail: app.mail.desk, model: model)
+        var w = FolderWork(store: app.store, mail: app.mail.desk, model: model, language: app.settings.spoken)
         w.same = { [app] before, now in await app.decide([FolderRead.same], FolderRead.same(before, now), seconds: FolderDesk.wait).chance(FolderRead.same.name).map { $0 >= FolderRead.sameEnough } }
         return w
     }
@@ -166,7 +166,9 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
         let stay = Stay(app.away, nil, now: { .init(line: "", share: 0) }, over: { [weak self] in self?.jobs[id]?.task.cancel() })
         var left: Busy?
         do {
-            let w = work, fault = try await step(w)
+            let w = work
+            spoken(w)
+            let fault = try await step(w)
             // A server that is away does not keep the papers from the phone.
             var away: Error?
             do { try await w.read(id) { done, of in busy[id] = Busy(done: done, of: of) } } catch { try Task.checkCancellation(); away = error }
@@ -176,6 +178,13 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
         } catch { left = Task.isCancelled || error is CancellationError ? nil : Busy(fault: app.told(error, "The mails could not be read.")) }
         stay.end(done: left == nil)
         busy[id] = left
+    }
+
+    /// Once the person's language changed, the sentences on top are written again in it.
+    private func spoken(_ w: FolderWork) {
+        guard app.settings.saidIn != w.language else { return }
+        w.unsay()
+        app.settings.saidIn = w.language
     }
 
     func remove(_ f: Folder) {

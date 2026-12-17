@@ -28,8 +28,8 @@ nonisolated enum Prompt {
     private static let act = "Your tools are the only way to act on this phone: to do something, call its tool in this reply. Do not write that you will do it, are doing it or have done it without the call."
 
     /// Written when a chat starts and kept with it. The date is the only clock in it. `working` is the Working Memory of Nowledge Mem, which
-    /// takes the place of the memories of this iPhone.
-    static func system(tier: Budget.Tier, temporary: Bool, roundhouse: Bool, instructions: String, memories: [String], working: String? = nil, skills: String = "", now: Date, zone: TimeZone = .current) -> String {
+    /// takes the place of the memories of this iPhone. `language` is the English name of the person's, see `PersonLanguage`.
+    static func system(tier: Budget.Tier, temporary: Bool, roundhouse: Bool, language: String, instructions: String, memories: [String], working: String? = nil, skills: String = "", now: Date, zone: TimeZone = .current) -> String {
         var s: String
         if tier == .minimal {
             s = "You are Caboose, a phone assistant. Be brief and plain. Use a tool only when it helps, and say an action is done only if a tool result says so. " + act
@@ -42,6 +42,7 @@ nonisolated enum Prompt {
                 + (temporary ? "This chat is temporary: nothing from it is saved or remembered, so do not offer to remember anything."
                     : "When you learn a lasting fact or preference about the user, call memory_save with one short sentence. Do not save passing details.")
         }
+        s += "\n" + PersonLanguage.chat(language)
         s += "\nChat started \(stamp(now, "EEEE d MMMM yyyy", zone)) (\(zone.identifier))."
         let own = instructions.trimmingCharacters(in: .whitespacesAndNewlines)
         if !own.isEmpty { s += "\n\nUser instructions:\n\(own)" }

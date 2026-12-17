@@ -1,5 +1,6 @@
 package app.caboose.folders
 
+import app.caboose.data.PersonLanguage
 import app.caboose.mail.*
 import app.caboose.net.RhException
 import kotlinx.coroutines.CancellationException
@@ -9,7 +10,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
-import java.util.Locale
 
 /** A model without tools. [room] is how many characters of mail one request may hold. */
 class FolderModel(val room: Int, val ask: suspend (system: String, user: String) -> String)
@@ -24,7 +24,8 @@ class FolderWork(
     internal val model: () -> FolderModel,
     internal val clock: () -> Long = System::currentTimeMillis,
     internal val zone: ZoneId = ZoneId.systemDefault(),
-    private val language: String = Locale.getDefault().getDisplayLanguage(Locale.ENGLISH),
+    /** The English name of the person's language, see [PersonLanguage]. */
+    private val language: String = PersonLanguage.name(""),
     /** The days of a folder that the card of a letter takes care of, see [FolderRemind.day]. */
     internal val cards: suspend (Long) -> Set<String> = { emptySet() },
     /** Whether two words for a step ask for the same thing, by the decision model. Null when it has no answer. */
@@ -108,7 +109,7 @@ class FolderWork(
         // A mail that talks to assistants is not shown to one for this.
         val (name, number) = if (seed.failed || MailText.suspicious(seed.subject, seed.text)) bare to "" else {
             val m = model(); val input = FolderRead.input(bare, listOf(FolderRead.Piece(seed, FolderRead.fresh(seed.text).take(minOf(m.room, START)))), zone)
-            (FolderRead.named(m.ask(FolderRead.NAME, input), seed) ?: FolderRead.named(m.ask(FolderRead.NAME, input), seed) ?: (bare to "")).let { (n, x) -> n.ifBlank { bare } to x }
+            (FolderRead.named(m.ask(FolderRead.nameAsk(language), input), seed) ?: FolderRead.named(m.ask(FolderRead.nameAsk(language), input), seed) ?: (bare to "")).let { (n, x) -> n.ifBlank { bare } to x }
         }
         if (seed.failed) return offer(name, listOf(seed.copy(place = FolderMail.WAITS, why = FolderFit.FAILED)), emptyList())
         progress("Looking for mails that belong to it")
@@ -126,7 +127,7 @@ class FolderWork(
         val m = model(); var left = m.room
         val text = chat.asReversed().map { l -> (if (l.mine) "Person: " else "Assistant: ") + l.text.trim().take(CHAT_LINE) }.takeWhile { left -= it.length + 1; left > 0 }.asReversed().joinToString("\n")
         val input = MailText.wrap(MailView("chat", "A chat", "", "", text))
-        val (name, words) = FolderRead.matter(m.ask(FolderRead.MATTER, input)) ?: FolderRead.matter(m.ask(FolderRead.MATTER, input)) ?: return null
+        val (name, words) = FolderRead.matter(m.ask(FolderRead.matterAsk(language), input)) ?: FolderRead.matter(m.ask(FolderRead.matterAsk(language), input)) ?: return null
         return if (name.isBlank()) null else find(name, words, chat, progress)
     }
 
@@ -142,7 +143,7 @@ class FolderWork(
         val words = line.trim().take(CHAT_LINE)
         val input = MailText.wrap(MailView("line", "The person", "", "", "Person: Keep track of $words"))
         val m = model()
-        val (name, terms) = FolderRead.matter(m.ask(FolderRead.MATTER, input)) ?: FolderRead.matter(m.ask(FolderRead.MATTER, input)) ?: (words to emptyList())
+        val (name, terms) = FolderRead.matter(m.ask(FolderRead.matterAsk(language), input)) ?: FolderRead.matter(m.ask(FolderRead.matterAsk(language), input)) ?: (words to emptyList())
         val named = name.ifBlank { words }.replaceFirstChar { it.uppercase() }
         if (reach.boxes?.isEmpty() == true) return empty(named)
         return find(named, terms.ifEmpty { listOf(words) }, emptyList(), progress, Reach(reach.boxes, reach.since, kept = true)) ?: empty(named)
@@ -392,6 +393,12 @@ class FolderWork(
 
     /** The person looked at a doubtful entry and it is right. */
     suspend fun confirm(id: Long, entry: Long) = writing.withLock { dao.confirm(entry); settled(id) }
+
+    /**
+     * The person's language is not the one the sentences on top were written in, so they are asked for again at the next look. The words
+     * of the entries and the names stay: the person has seen them and may have put them right, and a step is known again by its words.
+     */
+    suspend fun unsay() = writing.withLock { dao.allOnce().filter { it.said.isNotEmpty() }.forEach { dao.setSaid(it.id, "") } }
 
     /** Asks for the sentences, and once more when they hold something that no entry has. After that the app's own words stand. */
     suspend fun say(id: Long) {

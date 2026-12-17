@@ -337,6 +337,47 @@ final class FolderUITests: ScreenTest {
         reach("Reminders"); shot("switch-again")
     }
 
+    // MARK: The person's language
+
+    /// A laptop repair whose shop writes in German. Invented: the shop and its address do not exist.
+    private func german() -> [Case] {
+        func at(_ days: Int) -> String { ISO8601DateFormatter().string(from: .now + Double(days) * 86_400) }
+        let f = DateFormatter(); f.locale = Locale(identifier: "de_DE"); f.dateFormat = "d. MMMM yyyy"
+        let by = f.string(from: .now + 9 * 86_400); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        let sort = ["fits": "yes", "number": "LR-48213"], got = "Wir haben Ihren Laptop zur Reparatur LR-48213 erhalten.", ready = "Ihr Laptop ist repariert.", pick = "Bitte holen Sie ihn bis zum \(by) in der Lindenstraße 4, 10115 Berlin ab."
+        let one: [String: Any] = ["date": at(-6), "from": "service@lindenwerk.example", "name": "Lindenwerk Service", "subject": "Ihre Laptop-Reparatur LR-48213", "messageId": "<linden1@mail.example>", "auth": "pass", "text": got, "sort": sort,
+                                  "entries": [["kind": "number", "quote": got, "value": "LR-48213", "label": "case", "words": "Repair number"], ["kind": "event", "quote": got, "words": "The shop received the laptop"]]]
+        let two: [String: Any] = ["date": at(-1), "from": "service@lindenwerk.example", "name": "Lindenwerk Service", "subject": "Re: Ihre Laptop-Reparatur LR-48213", "messageId": "<linden2@mail.example>", "references": "<linden1@mail.example>", "auth": "pass",
+                                  "text": "\(ready) \(pick)", "sort": sort,
+                                  "entries": [["kind": "event", "quote": ready, "words": "The laptop is repaired"], ["kind": "todo", "quote": pick, "words": "Pick up the laptop", "who": "owner", "label": "visit", "last_day": f.string(from: .now + 9 * 86_400)]]]
+        return [one, two].map(Case.init)
+    }
+    /// German mails, and the page is in English. A model that is not told the person's language answers in that of the mails. For a look in the
+    /// dark the simulator is set to it outside the test.
+    private func language(_ tag: String) throws {
+        let line = "Write every word for the person in English"
+        try start(true, german()) { r, all in
+            let told = r.body.contains(line)
+            if r.body.contains("You tell a person where") { return .words(told ? "Your laptop is repaired. Pick it up in Berlin soon." : "Ihr Laptop ist repariert. Holen Sie ihn bald in Berlin ab.") }
+            return FolderUITests.reply(r, all)
+        }
+        find("Keep this folder").tap()
+        seen("Your laptop is repaired.")
+        seen("Pick up the laptop")
+        XCTAssert(server.chats.filter { $0.body.contains("You read mails for a folder") || $0.body.contains("You tell a person where") }.allSatisfy { $0.body.contains(line) }, "every folder request names the person's language")
+        top(); shot("language-\(tag)-folder")
+        reach("Pick up the laptop"); shot("language-\(tag)-turn")
+        back(); back(); seen("Folders")
+        tap("Settings")
+        reach("Language"); shot("language-\(tag)-settings")
+        tap("Language"); seen("As the iPhone (English)"); shot("language-\(tag)-picker")
+    }
+    func testGermanMailIsToldInTheLanguageOfThePerson() throws { try language("normal") }
+    func testGermanMailIsToldInTheLanguageOfThePersonInTheLargestText() throws {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        try language("largest")
+    }
+
     // MARK: Days that passed
 
     /// A repair whose others promised a call weeks ago, and a mail of yesterday that asks for three things before a pickup tomorrow.

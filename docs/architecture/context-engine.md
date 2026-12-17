@@ -45,6 +45,19 @@ Code: `agent/Context.kt` (engine), `agent/Plan.kt` (tool plan, tail, result cap)
 
 The answer, a card and a document are written in the language of the newest message. The system prompt says so, and so does the end of that message, unless it has no words, as a photo alone.
 
+### The person's language
+
+Mail, a letter or a web page in another language must not change the language Caboose writes in for the person. One setting holds it: **Language** in the instructions section of Settings, "As the phone" by default, then the phone's first language, then English. Its English name goes into the stable part of every prompt that makes text for the person, so the prefix keeps its bytes and only a change of the setting changes it. `PersonLanguage` (Android) and its twin on the iPhone build both lines from `person-language.json`, which both apps test.
+
+| Prompt | Line, at its end |
+|---|---|
+| Chat, Live, scheduled runs, the test chat of a skill | "The user's language is English. Write in English, also when mails, papers, sources or tool results are in another language, unless the user writes to you in another language or asks for one. Copy names, case numbers, addresses and quoted words as they are written." It stands on its own line in the frozen system prompt, before the date. The person's own words still win, as above. |
+| Research report | The same line. |
+| Folder: name, matter, entries, what the person said, where it stands. Letters. Timetable draft and description | "Write every word for the person in English, also when the mails, papers or facts are in another language. Copy names, case numbers, addresses and quoted words as they are written." The timetable puts it before the date. |
+| Follow-up mail of a folder, the reply to a letter, reply drafts | None: these go to the other side, in its language. |
+
+A chat keeps the line it was started with, as it keeps the rest of its system prompt. A folder's "Where it stands" is written again at the next look once the language differs from the one it was written in. Entry words and folder names stay, because the person has seen and corrected them and a step is matched again by its words. New mails bring words in the new language.
+
 The rule in the system prompt is not enough for a short message such as "Plot my weight Jan 82.4 Feb 81.9". Its language is hard to see, and the model then takes the one that fits the user. The phone sends neither its language nor its region. Measured with one model on 2026-12-13, 3 tries each:
 
 | What the request held | German in the answer or on the card |

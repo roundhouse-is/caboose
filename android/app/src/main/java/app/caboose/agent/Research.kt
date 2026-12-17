@@ -87,9 +87,9 @@ object Research {
         "Reply with JSON only, no prose: {\"queries\":[\"...\"]}"
     private const val NOTE = "Read the page text and write notes that help answer the question: key facts, numbers, dates and claims, as short bullet points. " +
         "Use only the text. If it has nothing relevant, reply exactly: none"
-    private const val WRITE = "Write a short, plain report that answers the question using only the numbered notes. " +
+    fun write(language: String) = "Write a short, plain report that answers the question using only the numbered notes. " +
         "Put the source number in square brackets after each claim, like [2]. Do not invent sources, numbers or facts. " +
-        "Say what is uncertain or missing. No preamble and no list of sources."
+        "Say what is uncertain or missing. No preamble and no list of sources. " + PersonLanguage.chat(language)
 
     private fun host(u: String) = u.toHttpUrlOrNull()?.host ?: "a source"
 
@@ -174,7 +174,7 @@ object Research {
             val input = "$asked\n\nNotes:\n" + WebText.wrap("web_fetch", sources.joinToString("\n\n") { "[${it.n}] ${it.title.take(100)} (${host(it.url)})\n${it.note}" })
             val maxOut = Budget.forCtx(Catalog.find(main)?.ctx ?: 0).maxOut ?: 2_048
             var why = "ran out of time"
-            val written = try { withTimeoutOrNull(maxOf(left, 30_000L)) { rh.ask(main, WRITE, input, session, "interactive", maxOut, tally).also { why = "gave no text" } } }
+            val written = try { withTimeoutOrNull(maxOf(left, 30_000L)) { rh.ask(main, write(PersonLanguage.name(s)), input, session, "interactive", maxOut, tally).also { why = "gave no text" } } }
                 catch (e: CancellationException) { throw e } catch (e: Exception) { why = "did not work"; null }
             written?.takeIf { it.isNotBlank() }
                 ?: run { notes += "The writing step $why, so these are the notes it would have used."; sources.joinToString("\n\n") { "[${it.n}] ${it.note}" } }

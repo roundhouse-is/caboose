@@ -28,6 +28,8 @@ data class BackupDoc(
     val servers: List<McpServer>,
     val chatModel: String, val imageModel: String, val sttModel: String, val ttsModel: String, val ttsVoice: String,
     val theme: String, val instructions: String,
+    /** The person's language, empty for the phone's. */
+    val language: String = "",
     val toolOn: Map<String, Boolean>, val toolPerm: Map<String, String>,
     val files: List<StoredFile> = emptyList(),
     /** Skills travel with a backup; their usage log never does. [skillsIncluded] tells an older backup from one with no skills. */

@@ -60,7 +60,7 @@ class SkillTestVm(app: Application) : AndroidViewModel(app) {
         AppDb.get(ctx).dao().serversOnce().forEach { session.db.dao().insert(it) }
         val env = agent.registry().env(tools = agent.registry().all()) { }
         val p = SkillTest.prompt(t.content, t.v, SkillTest.source(t.source), SkillRuntime.engine(env).needs(t.content), b, s.instructions,
-            LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.ENGLISH)))
+            LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.ENGLISH)), PersonLanguage.name(s))
         val chat = "test-" + UUID.randomUUID()
         val now = System.currentTimeMillis()
         session.db.dao().upsert(Conversation(chat, "Test", now, now, sys = p.sys, model = model.value))

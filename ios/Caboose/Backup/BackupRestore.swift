@@ -284,6 +284,7 @@ struct BackupRestore {
     private func settings() -> (services: Int, search: SearchKind?) {
         var s = joined.settings
         s.voice = doc.ttsVoice; s.speed = doc.ttsSpeed ?? s.speed; s.phoneSpeaks = doc.phoneSpeaks ?? s.phoneSpeaks; s.look = Settings.Look(rawValue: doc.theme) ?? s.look; s.instructions = doc.instructions
+        s.language = doc.language ?? s.language
         for t in Tools.all + MemTools.all {
             guard let level = doc.toolOn[t.name] == false ? .off : doc.toolPerm[t.name].flatMap(Permission.init), t.levels.contains(level) else { continue }
             // What runs by itself on Android may only open a draft there, and do the thing itself here. So here it asks until somebody says so.

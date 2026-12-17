@@ -43,6 +43,8 @@ nonisolated struct BackupDoc: Codable, Sendable {
     var theme: String, instructions: String
     var toolOn: [String: Bool], toolPerm: [String: String]
     var modelServers: [ModelServer]?, jobs: [String: Pick]?, searchBy: String?, searchUrls: [String: String]?, phoneSpeaks: Bool?
+    /// The language the person is written to in, as a code. Empty for the phone's own, nil in a file from before there was one.
+    var language: String?
     var documents: [Paper]?, documentVersions: [Version]?
     /// False when it was made before there were skills, so the ones of the phone stay.
     var skillsIncluded: Bool?, skills: [SkillRow]?, skillVersions: [SkillText]?, skillFiles: [SkillPart]?

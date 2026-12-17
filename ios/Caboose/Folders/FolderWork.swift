@@ -13,7 +13,8 @@ struct FolderWork {
     let store: Store, mail: MailDesk, model: () async throws -> FolderModel
     var now: () -> Date = { .now }
     var zone = TimeZone.current
-    var language = Locale.spoken
+    /// The English name of the person's language, see `PersonLanguage`.
+    var language: String
     /// Whether two words for a step ask for the same thing, by the decision model. Nil when it has no answer.
     var same: (_ before: String, _ now: String) async -> Bool? = { _, _ in nil }
 
@@ -105,8 +106,8 @@ struct FolderWork {
         let words = String(line.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.chatLine))
         let input = MailText.wrap(id: "line", from: "The person", subject: "", date: "", body: "Person: Keep track of \(words)")
         let m = try await model()
-        var got = FolderRead.matter(try await m.ask(FolderRead.matter, input))
-        if got == nil { got = FolderRead.matter(try await m.ask(FolderRead.matter, input)) }
+        var got = FolderRead.matter(try await m.ask(FolderRead.matterAsk(language), input))
+        if got == nil { got = FolderRead.matter(try await m.ask(FolderRead.matterAsk(language), input)) }
         let name = Self.capital(got.map(\.name).flatMap { $0.isBlank ? nil : $0 } ?? words), terms = got?.search ?? []
         if reach.boxes?.isEmpty == true { return empty(name) }
         return try await find(name, terms.isEmpty ? [words] : terms, reach: Reach(boxes: reach.boxes, since: reach.since, kept: true), progress) ?? empty(name)
@@ -152,8 +153,8 @@ struct FolderWork {
         var name = bare
         if !MailText.suspicious(seed.subject, seed.text) {
             let m = try await model(), piece = FolderRead.Piece(mail: seed, text: String(FolderRead.fresh(seed.text).prefix(min(m.room, Self.start)))), input = FolderRead.input(bare, [piece], zone: zone)
-            var got = FolderRead.named(try await m.ask(FolderRead.name, input), seed)
-            if got == nil { got = FolderRead.named(try await m.ask(FolderRead.name, input), seed) }
+            var got = FolderRead.named(try await m.ask(FolderRead.nameAsk(language), input), seed)
+            if got == nil { got = FolderRead.named(try await m.ask(FolderRead.nameAsk(language), input), seed) }
             if let got { name = got.name.isBlank ? bare : got.name; seed.number = got.number }
         }
         progress("Looking for mails that belong to it")
@@ -175,8 +176,8 @@ struct FolderWork {
             lines.append(line)
         }
         let input = MailText.wrap(id: "chat", from: "A chat", subject: "", date: "", body: lines.reversed().joined(separator: "\n"))
-        var got = FolderRead.matter(try await m.ask(FolderRead.matter, input))
-        if got == nil { got = FolderRead.matter(try await m.ask(FolderRead.matter, input)) }
+        var got = FolderRead.matter(try await m.ask(FolderRead.matterAsk(language), input))
+        if got == nil { got = FolderRead.matter(try await m.ask(FolderRead.matterAsk(language), input)) }
         guard let got, !got.name.isBlank else { return nil }
         return try await find(got.name, got.search, chat: chat, progress)
     }
@@ -458,6 +459,13 @@ struct FolderWork {
             for i in out.indices where out[i] == new { out[i].words = old.words }
         }
         return out
+    }
+
+    /// The sentences of every folder go, so that the next reading writes them in the person's language. Entries and names stay: the person has
+    /// seen and corrected them, and the steps of later mails are matched by their words.
+    func unsay() {
+        for f in store.everyFolder where !f.said.isEmpty { f.said = "" }
+        save()
     }
 
     /// Asks for the sentences, and once more when they hold something that no entry has. After that the app's own words stand.

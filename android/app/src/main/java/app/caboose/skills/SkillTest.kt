@@ -11,10 +11,10 @@ object SkillTest {
     data class Prompt(val sys: String, val tokens: Int)
 
     /** The steps are cut to the window of [b] exactly as a load would cut them, so a model with little room is tested with what it would see. */
-    fun prompt(c: SkillContent, v: Int, source: String, needs: String, b: Budget, instructions: String, date: String): Prompt {
+    fun prompt(c: SkillContent, v: Int, source: String, needs: String, b: Budget, instructions: String, date: String, language: String = "English"): Prompt {
         val (text, tokens) = SkillText.envelope(c.name, v, null, source, c.body, needs, c.files.map { it.path }, SkillBudget.forCtx(b.ctx))
         return Prompt(buildString {
-            append(ContextEngine.template(b.tier)).append("\nChat started ").append(date).append(".\n")
+            append(ContextEngine.head(b.tier, language = language)).append("\nChat started ").append(date).append(".\n")
             if (instructions.isNotBlank()) append("\nUser instructions:\n").append(instructions.trim()).append('\n')
             append('\n').append(LOADED).append(text)
         }, tokens)
