@@ -142,6 +142,7 @@ class MainActivity : ComponentActivity() {
         var connSeed: String? = null
         var connScreen: String? = null
         var selfHelpSeed: String? = null
+        var messagesChat: String? = null
         if (BuildConfig.DEBUG) intent?.let { i ->
             app.caboose.drive.DriveBuild.read(this, i)
             ServiceBuild.read(this, i)
@@ -156,6 +157,10 @@ class MainActivity : ComponentActivity() {
             connScreen = i.getStringExtra("seed_screen")?.takeIf { it.isNotBlank() }
             selfHelpSeed = i.getStringExtra("seed_selfhelp")?.takeIf { it.isNotBlank() }
             if (connSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
+            i.getStringExtra("seed_messages")?.takeIf { it.isNotBlank() }?.let { mode ->
+                messagesChat = app.caboose.messages.MessagesBuild.seed(this, mode, i.getStringExtra("messages_theme"))
+                if (mode != "draft") startActivity(Intent(this, app.caboose.messages.MessagesActivity::class.java).putExtra("seed_page", i.getStringExtra("seed_page").orEmpty()))
+            }
         }
         // Debug builds only: compact the newest chat as if it were on an 8k model, to exercise the summary path.
         if (BuildConfig.DEBUG && intent?.getBooleanExtra("rh_compact", false) == true) {
@@ -278,6 +283,7 @@ class MainActivity : ComponentActivity() {
                         SelfHelpBuild.read(this@MainActivity, intent, chat)
                         goChat()
                     } }
+                    messagesChat?.let { id -> LaunchedEffect(id) { chat.open(id); goChat() } }
                     connSeed?.let { seedKind -> LaunchedEffect(seedKind, connScreen) {
                         ConnSeed.apply(this@MainActivity, seedKind, chat)
                         when (connScreen) {

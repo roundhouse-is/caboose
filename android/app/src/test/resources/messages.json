@@ -1,0 +1,372 @@
+{
+  "about": "Shared rules for kept WhatsApp and SMS chats (docs/design/whatsapp-review.md). Both apps read this file. Every name and message is invented.",
+  "zone": "UTC",
+  "now": 1797501600000,
+  "storeCases": [
+    {
+      "id": "group missing names and count gap",
+      "app": "WhatsApp",
+      "convId": "g1",
+      "contactId": "fam",
+      "group": true,
+      "said": 26,
+      "notes": [
+        {
+          "sender": "",
+          "own": false,
+          "at": 1797500400000,
+          "text": "Dinner at 7"
+        },
+        {
+          "sender": "Leo",
+          "own": false,
+          "at": 1797500460000,
+          "text": "I bring chairs"
+        }
+      ],
+      "expectTexts": [
+        "Dinner at 7",
+        "I bring chairs"
+      ],
+      "expectSenders": [
+        "",
+        "Leo"
+      ],
+      "expectGaps": [
+        "Names",
+        "Count"
+      ]
+    },
+    {
+      "id": "codes are masked and duplicates collapse",
+      "app": "SMS",
+      "convId": "7",
+      "contactId": "kim",
+      "group": false,
+      "said": 0,
+      "notes": [
+        {
+          "sender": "Kim",
+          "own": false,
+          "at": 1797498600000,
+          "text": "Your code is 482913"
+        },
+        {
+          "sender": "Kim",
+          "own": false,
+          "at": 1797498600000,
+          "text": "Your code is 482913"
+        },
+        {
+          "sender": "Kim",
+          "own": false,
+          "at": 1797498660000,
+          "text": "482913"
+        },
+        {
+          "sender": "Kim",
+          "own": false,
+          "at": 1797498720000,
+          "text": "On my way"
+        }
+      ],
+      "expectTexts": [
+        "a code came",
+        "a code came",
+        "On my way"
+      ],
+      "expectSenders": [
+        "Kim",
+        "Kim",
+        "Kim"
+      ],
+      "expectGaps": []
+    },
+    {
+      "id": "photo and own line",
+      "app": "WhatsApp",
+      "convId": "w1",
+      "contactId": "sam",
+      "group": false,
+      "said": 0,
+      "notes": [
+        {
+          "sender": "Sam",
+          "own": false,
+          "at": 1797499200000,
+          "text": "Photo",
+          "photo": true
+        },
+        {
+          "sender": "",
+          "own": true,
+          "at": 1797499260000,
+          "text": "Yes, 8 works"
+        }
+      ],
+      "expectTexts": [
+        "Photo",
+        "Yes, 8 works"
+      ],
+      "expectSenders": [
+        "Sam",
+        ""
+      ],
+      "expectGaps": []
+    }
+  ],
+  "retention": {
+    "now": 1797501600000,
+    "lineAt": 1796896800000,
+    "freshAt": 1796896800001,
+    "oldReadAt": 1796896800000,
+    "draftOldAt": 1797415200000,
+    "draftFreshAt": 1797415200001
+  },
+  "gapCases": [
+    {
+      "id": "listening and count",
+      "app": "WhatsApp",
+      "lineCount": 23,
+      "gaps": [
+        {
+          "kind": "Listening",
+          "from": 1797473400000,
+          "to": 1797489000000
+        },
+        {
+          "kind": "Count",
+          "at": 1797498000000,
+          "said": 26
+        }
+      ],
+      "expect": "Caboose was not listening from 02:10 to 06:30, and WhatsApp said 26 new where Caboose saw 23."
+    },
+    {
+      "id": "count only",
+      "app": "WhatsApp",
+      "lineCount": 23,
+      "gaps": [
+        {
+          "kind": "Count",
+          "at": 1797498000000,
+          "said": 26
+        }
+      ],
+      "expect": "WhatsApp said 26 new where Caboose saw 23."
+    },
+    {
+      "id": "hidden",
+      "app": "WhatsApp",
+      "lineCount": 4,
+      "gaps": [
+        {
+          "kind": "Hidden",
+          "at": 1797498000000
+        }
+      ],
+      "expect": "Android hid a message in this chat."
+    },
+    {
+      "id": "names",
+      "app": "WhatsApp",
+      "lineCount": 4,
+      "gaps": [
+        {
+          "kind": "Names",
+          "at": 1797498000000
+        }
+      ],
+      "expect": "Some names were missing in this group."
+    },
+    {
+      "id": "none",
+      "app": "SMS",
+      "lineCount": 3,
+      "gaps": [],
+      "expect": "From 3 messages Caboose saw"
+    }
+  ],
+  "rangeCases": [
+    {
+      "id": "since last read",
+      "kind": "since",
+      "lastReadAt": 1797498720000,
+      "lines": [
+        {
+          "sender": "Sam",
+          "own": false,
+          "at": 1797494400000,
+          "text": "Friday still on?"
+        },
+        {
+          "sender": "Sam",
+          "own": false,
+          "at": 1797499800000,
+          "text": "7 at the pub?"
+        },
+        {
+          "sender": "",
+          "own": true,
+          "at": 1797501000000,
+          "text": "Yes but maybe later"
+        }
+      ],
+      "expectLines": [
+        "09:30 Sam: 7 at the pub?",
+        "09:50 You: Yes but maybe later"
+      ],
+      "title": "Since 09:12 \u00b7 2 messages",
+      "gapLine": "From 2 messages Caboose saw"
+    },
+    {
+      "id": "today",
+      "kind": "today",
+      "lastReadAt": 0,
+      "lines": [
+        {
+          "sender": "Sam",
+          "own": false,
+          "at": 1797494400000,
+          "text": "Friday still on?"
+        },
+        {
+          "sender": "Sam",
+          "own": false,
+          "at": 1797499800000,
+          "text": "7 at the pub?"
+        },
+        {
+          "sender": "",
+          "own": true,
+          "at": 1797501000000,
+          "text": "Yes but maybe later"
+        }
+      ],
+      "expectLines": [
+        "08:00 Sam: Friday still on?",
+        "09:30 Sam: 7 at the pub?",
+        "09:50 You: Yes but maybe later"
+      ],
+      "title": "Today \u00b7 3 messages",
+      "gapLine": "From 3 messages Caboose saw"
+    },
+    {
+      "id": "last two days",
+      "kind": "2d",
+      "lastReadAt": 0,
+      "lines": [
+        {
+          "sender": "Sam",
+          "own": false,
+          "at": 1797499800000,
+          "text": "7 at the pub?"
+        }
+      ],
+      "expectLines": [
+        "09:30 Sam: 7 at the pub?"
+      ],
+      "title": "Tue 15 Dec 10:00 to now \u00b7 1 messages",
+      "gapLine": "From 1 messages Caboose saw"
+    },
+    {
+      "id": "nothing seen",
+      "kind": "today",
+      "lastReadAt": 0,
+      "lines": [],
+      "expectLines": [],
+      "title": "Today \u00b7 0 messages",
+      "emptyTitle": "No messages seen today",
+      "emptyBody": "Nothing yet. Caboose keeps messages from now on.",
+      "gapLine": "From 0 messages Caboose saw"
+    },
+    {
+      "id": "nothing seen with last message",
+      "kind": "today",
+      "lastReadAt": 0,
+      "lines": [
+        {
+          "sender": "Sam",
+          "own": false,
+          "at": 1797249600000,
+          "text": "Old line"
+        }
+      ],
+      "expectLines": [],
+      "title": "Today \u00b7 0 messages",
+      "emptyTitle": "No messages seen today",
+      "emptyBody": "Caboose sees only what WhatsApp shows as a notification. If this chat is muted, or you read it on a computer first, nothing reaches the phone. The last message it saw came on Mon 14 Dec.",
+      "gapLine": "From 0 messages Caboose saw"
+    }
+  ],
+  "listCases": [
+    {
+      "id": "new since last opened",
+      "name": "Family",
+      "group": true,
+      "lastReadAt": 1797498720000,
+      "lines": [
+        {
+          "sender": "Mum",
+          "own": false,
+          "at": 1797499800000,
+          "text": "Dinner at 7"
+        }
+      ],
+      "expectText": "1 new since you opened it at 09:12",
+      "expectNew": 1
+    },
+    {
+      "id": "nothing new kept",
+      "name": "Ana",
+      "group": false,
+      "lastReadAt": 1797501000000,
+      "lines": [
+        {
+          "sender": "Ana",
+          "own": false,
+          "at": 1796990400000,
+          "text": "Thanks!"
+        }
+      ],
+      "expectText": "Nothing new. Kept since Fri 11 Dec",
+      "expectNew": 0
+    },
+    {
+      "id": "new nothing opened",
+      "name": "Sam",
+      "group": false,
+      "lastReadAt": 0,
+      "lines": [
+        {
+          "sender": "Sam",
+          "own": false,
+          "at": 1797499800000,
+          "text": "7 at the pub?"
+        },
+        {
+          "sender": "Sam",
+          "own": false,
+          "at": 1797499860000,
+          "text": "Ok?"
+        }
+      ],
+      "expectText": "2 new",
+      "expectNew": 2
+    },
+    {
+      "id": "nothing yet",
+      "name": "Nora",
+      "group": false,
+      "lastReadAt": 0,
+      "lines": [],
+      "expectText": "Nothing yet. Caboose keeps messages from now on.",
+      "expectNew": 0
+    }
+  ],
+  "draftRetention": {
+    "now": 1797501600000,
+    "oldAt": 1797415200000,
+    "freshAt": 1797415200001
+  }
+}

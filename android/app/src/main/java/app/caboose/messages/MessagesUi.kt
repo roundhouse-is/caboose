@@ -87,9 +87,10 @@ class MessagesActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val startPage = if (app.caboose.BuildConfig.DEBUG) intent?.getStringExtra("seed_page").orEmpty() else ""
         setContent {
             val s by Prefs.get(this).flow.collectAsStateWithLifecycle()
-            CabooseTheme(s.theme) { MessagesScreen { finish() } }
+            CabooseTheme(s.theme) { MessagesScreen(startPage) { finish() } }
         }
     }
 }
@@ -123,50 +124,73 @@ internal fun HistoryRow(title: String, what: String, time: String, lamp: Color) 
 internal typealias Edit = ((MsgState) -> MsgState) -> Unit
 
 /** The pages of this screen. A person is named by its id behind the colon. */
-private object Page { const val HOME = ""; const val ADD = "add"; const val HISTORY = "history"; const val PRIVACY = "privacy"; const val PERSON = "person:" }
+private object Page { const val HOME = ""; const val ADD = "add"; const val HISTORY = "history"; const val PRIVACY = "privacy"; const val PERSON = "person:"; const val CHAT = "chat:" }
 
 @Composable
-fun MessagesScreen(onBack: () -> Unit) {
+fun MessagesScreen(initialPage: String = "", onBack: () -> Unit) {
     val ctx = LocalContext.current
     val store = remember { MsgStore.get(ctx) }
+    val chats = remember { ChatStore.get(ctx) }
     var st by remember { mutableStateOf(store.state()) }
     var log by remember { mutableStateOf(store.log()) }
     var granted by remember { mutableStateOf(listenerGranted(ctx)) }
     var waiting by remember { mutableStateOf(emptyList<Pending>()) }
+    var kept by remember { mutableStateOf(chats.data()) }
     fun edit(f: (MsgState) -> MsgState) { store.update(f); st = store.state() }
-    LaunchedEffect(Unit) { while (true) { granted = listenerGranted(ctx); st = store.state(); log = store.log(); waiting = Drafts.waiting(); delay(MESSAGES_LOOK_MS) } }
-    var page by rememberSaveable { mutableStateOf(Page.HOME) }
+    fun reread() { kept = chats.data(); log = store.log(); st = store.state() }
+    LaunchedEffect(Unit) { while (true) { granted = listenerGranted(ctx); st = store.state(); log = store.log(); waiting = Drafts.waiting(); kept = chats.data(); delay(MESSAGES_LOOK_MS) } }
+    var page by rememberSaveable { mutableStateOf(initialPage.ifBlank { Page.HOME }) }
     var step by rememberSaveable { mutableIntStateOf(0) }
     val person = if (page.startsWith(Page.PERSON)) Apps.readable(st.contacts).firstOrNull { it.id == page.removePrefix(Page.PERSON) } else null
+    val chatTarget = parseChatPage(page, Apps.readable(st.contacts))
+    val pageName = when {
+        !st.consented -> "Reply help"
+        person != null -> person.name
+        chatTarget != null -> chatTarget.first.name
+        page == Page.ADD -> "Add a chat"
+        page == Page.HISTORY -> "History"
+        page == Page.PRIVACY -> "What it reads"
+        else -> if (Apps.readsSms) "WhatsApp and SMS" else "WhatsApp"
+    }
     val back: () -> Unit = { if (!st.consented) { if (step > 0) step-- else onBack() } else if (page != Page.HOME) page = Page.HOME else onBack() }
     BackHandler(page != Page.HOME || (!st.consented && step > 0)) { back() }
 
     Column(Modifier.fillMaxSize().background(C.bg).navigationBarsPadding().imePadding()) {
-        ScreenBar(when { !st.consented -> "Reply help"; person != null -> person.name; page == Page.ADD -> "Add a person"; page == Page.HISTORY -> "History"; page == Page.PRIVACY -> "What it reads"; else -> "Reply help" },
-            leading = { IconBtn(Ic.Back, "Back", onClick = back) })
+        ScreenBar(pageName, leading = { IconBtn(Ic.Back, "Back", onClick = back) })
         // A new page starts at its top.
         key(page, step) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
                 when {
                     !st.consented -> Onboarding(step, granted, { step = it }, back) { edit { it.copy(consented = true, on = true) }; page = Page.ADD }
                     person != null -> PersonPage(person, ::edit) { page = Page.HOME }
+                    chatTarget != null -> ChatPage(chatTarget.first, chatTarget.second, kept, { kept = it }, { page = Page.PERSON + chatTarget.first.id }, page.substringAfterLast(':').let { if (it == "summarise" || it == "draft") it else "" }) { page = Page.HOME }
                     page == Page.ADD -> AddPage(st, granted, ::edit) { page = Page.PERSON + it }
                     page == Page.HISTORY -> HistoryPage(st, log, store, ::edit) { log = store.log() }
                     page == Page.PRIVACY -> { Sees(); Note("You can turn access off at any time, here or in system settings."); OutlineButton("Open system settings", Modifier.fillMaxWidth()) { openAccess(ctx) } }
-                    else -> Home(st, log, granted, waiting, ::edit) { page = it }
+                    else -> Home(st, log, granted, waiting, kept, ::edit, ::reread) { page = it }
                 }
             }
         }
     }
 }
 
+/** A chat page is named by contact id and app behind the prefix. */
+internal fun parseChatPage(page: String, contacts: List<Contact>): Pair<Contact, MsgApp>? {
+    if (!page.startsWith(Page.CHAT)) return null
+    val parts = page.removePrefix(Page.CHAT).split(':')
+    val c = contacts.firstOrNull { it.id == parts.getOrNull(0) } ?: return null
+    val app = MsgApp.entries.firstOrNull { it.name == parts.getOrNull(1) } ?: c.apps.firstOrNull() ?: return null
+    return c to app
+}
+
 @Composable
-private fun Home(st: MsgState, log: List<LogEntry>, granted: Boolean, waiting: List<Pending>, edit: Edit, go: (String) -> Unit) {
+private fun Home(st: MsgState, log: List<LogEntry>, granted: Boolean, waiting: List<Pending>, kept: ChatData, edit: Edit, reread: () -> Unit, go: (String) -> Unit) {
     val ctx = LocalContext.current
     val now = System.currentTimeMillis()
     val people = Apps.readable(st.contacts)
     val paused = st.pausedUntil > now
     var pausing by remember { mutableStateOf(false) }
+    val chats = remember(kept, people) { ChatKeep.summaries(kept, people, now) }
 
     Spacer(Modifier.height(8.dp))
     SwitchRow("Reply help", st.on, when {
@@ -182,11 +206,20 @@ private fun Home(st: MsgState, log: List<LogEntry>, granted: Boolean, waiting: L
         else if (people.isNotEmpty()) Line("Pause", "Stop reading for a while") { pausing = true }
     }
 
-    Group("People") {
-        if (people.isEmpty()) Note("Pick someone who wrote to you. Caboose reads only the chats on this list.")
-        people.forEach { c -> Line(c.name, c.apps.joinToString(" and ", transform = Say::app) + ". " + Say.person(c)) { go(Page.PERSON + c.id) } }
+    Group("Chats") {
+        if (chats.isEmpty()) Note("Pick someone who wrote to you. Caboose keeps only the chats on this list.")
+        chats.forEach { s ->
+            key(s.contact.id, s.app.name) {
+                ChatRow(s, now,
+                    onOpen = { go(Page.CHAT + s.contact.id + ":" + s.app.name) },
+                    onSummarise = { go(Page.CHAT + s.contact.id + ":" + s.app.name + ":summarise") },
+                    onDraft = { go(Page.CHAT + s.contact.id + ":" + s.app.name + ":draft") },
+                )
+            }
+        }
         Hidden.today(if (st.hiddenDay == MsgStore.day(now)) st.hidden else 0, "message")?.let { Note("$it It does so with numbers that are not in your contacts and with codes.") }
-        if (people.isEmpty()) PrimaryButton("Add a person", Modifier.fillMaxWidth().padding(top = 4.dp)) { go(Page.ADD) } else OutlineButton("Add a person", Modifier.fillMaxWidth().padding(top = 4.dp)) { go(Page.ADD) }
+        if (chats.isEmpty()) PrimaryButton("Add a chat", Modifier.fillMaxWidth().padding(top = 4.dp)) { go(Page.ADD) } else OutlineButton("Add a chat", Modifier.fillMaxWidth().padding(top = 4.dp)) { go(Page.ADD) }
+        if (chats.isNotEmpty()) Note("Caboose keeps what ${if (Apps.readsSms) "WhatsApp and SMS" else "WhatsApp"} shows in its notifications for these chats, on this phone, for 7 days. It posts nothing of its own.")
     }
     if (waiting.isNotEmpty()) Group("Waiting for you") { waiting.forEach { key(it.id) { Waiting(it) } } }
     Group("More") {
@@ -276,10 +309,10 @@ private fun Onboarding(step: Int, granted: Boolean, go: (Int) -> Unit, cancel: (
 @Composable
 private fun Sees() {
     Group("Caboose sees") {
-        Note("New messages from ${if (Apps.readsSms) "WhatsApp and SMS" else "WhatsApp"} as the notification shows them: the name and the text.")
+        Note("Messages from ${if (Apps.readsSms) "WhatsApp and SMS" else "WhatsApp"} as the notification shows them: the name, the text, the time, and that a photo or voice note came. It keeps them sealed on this phone for 7 days, for the chats you added.")
     }
     Group("Caboose does not see") {
-        Note("Your chats, older messages, photos or contacts.")
+        Note("Photos or voice notes themselves, older messages that never made a notification, or your contacts.")
         Note("Messages that never made a notification.")
         Note("Other apps. Their notifications are dropped on arrival.")
         Note(if (CallLane.available) "Calls, unless you turn on Calls." else "Calls.")
@@ -296,7 +329,7 @@ private fun Sees() {
 private fun HistoryPage(st: MsgState, log: List<LogEntry>, store: MsgStore, edit: Edit, changed: () -> Unit) {
     val now = System.currentTimeMillis()
     var ask by remember { mutableStateOf(false) }
-    Note("Who wrote and what happened. The text of a message or a draft is never kept.", Modifier.padding(top = 8.dp))
+    Note("Who wrote and what happened. Message text and drafts are never in this history.", Modifier.padding(top = 8.dp))
     val day = remember { SimpleDateFormat("EEEE d MMMM", Locale.getDefault()) }
     val time = remember { SimpleDateFormat("H:mm", Locale.getDefault()) }
     if (log.isEmpty()) Text("Nothing yet.", style = T.body, color = C.text, modifier = Modifier.padding(vertical = 12.dp))

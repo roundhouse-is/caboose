@@ -3,6 +3,7 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="mcp_auth.xml" />
     <exclude domain="sharedpref" path="messages.xml" />
+    <exclude domain="sharedpref" path="messages_kept.xml" />
     <exclude domain="sharedpref" path="mail_auth.xml" />
     <exclude domain="sharedpref" path="mail_state.xml" />
     <exclude domain="sharedpref" path="folder_watch.xml" />

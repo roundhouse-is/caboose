@@ -59,7 +59,7 @@ object Backup {
     /** What a backup carries: the messages of chats that exist, and the files that those and Library name. */
     internal fun carried(chats: List<Conversation>, messages: List<Message>, kept: List<StoredFile>): Pair<List<Message>, Set<String>> {
         val ids = chats.map { it.id }.toSet()
-        val msgs = messages.filter { it.conversationId in ids }.map(SavedSteps::tidy)
+        val msgs = messages.filter { it.conversationId in ids && it.kind != app.caboose.messages.MessageDraftNote.KIND }.map(SavedSteps::tidy)
         return msgs to ChatFiles.used(msgs, emptyList(), kept)
     }
 

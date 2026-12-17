@@ -84,6 +84,20 @@ object Replier {
 }
 
 object Drafter {
+    /** One gateway call for an on-demand draft from saved context and the person's words. Any failure returns an un-ok verdict. Text is hashed in debug logs only. */
+    suspend fun askChat(s: app.caboose.data.Settings, contact: Contact, app: MsgApp, group: Boolean, lines: List<String>, instruction: String = ""): Verdict = try {
+        val sb = StringBuilder()
+        withTimeout(45_000) {
+            Rh(s).chat(s.chatModel, Prompt.chatMessages(contact.name, app, group, lines, instruction, contact.style), null, "messages", intent = "background", maxTokens = 400) { sb.collect(it) }
+        }
+        if (BuildConfig.DEBUG) android.util.Log.d("CabooseMsg", "draft lines=${lines.size} out=${Redact.tag(sb.toString())}")
+        val incoming = lines.joinToString("\n")
+        Prompt.parse(sb.toString()).let { if (Echo.of(incoming, it.draft)) it.copy(sensitive = true, draft = "") else it }
+    } catch (e: CancellationException) { throw e } catch (e: Exception) {
+        if (BuildConfig.DEBUG) android.util.Log.d("CabooseMsg", "draft failed " + Redact.throwable(e, lines + contact.name))
+        Verdict(false)
+    }
+
     /** One gateway call for an on-demand draft. Any failure returns an un-ok verdict. Text is hashed in debug logs only. */
     suspend fun ask(s: app.caboose.data.Settings, p: Pending): Verdict = try {
         val sb = StringBuilder()
@@ -183,7 +197,10 @@ object MsgNotif {
     fun cancel(ctx: Context, id: Int) = Shade.cancel(ctx, Pile.Replies, id)
 }
 
-data class Incoming(val app: MsgApp, val name: String, val convId: String, val text: String, val group: Boolean, val key: String, val at: Long)
+data class Incoming(
+    val app: MsgApp, val name: String, val convId: String, val text: String, val group: Boolean, val key: String, val at: Long,
+    val notes: List<NoteLine> = emptyList(), val said: Int = 0,
+)
 
 interface ArrivalHooks {
     fun log(entry: LogEntry)
@@ -193,6 +210,8 @@ interface ArrivalHooks {
     fun offer(w: Writer)
     fun postNotification(contact: Contact, app: MsgApp, text: String) {}
     suspend fun callServer(contact: Contact, app: MsgApp, text: String) {}
+    fun keep(contact: Contact, app: MsgApp, convId: String, group: Boolean, notes: List<NoteLine>, said: Int, now: Long) {}
+    fun hidden(contact: Contact, app: MsgApp, convId: String, at: Long, now: Long) {}
 }
 
 /** Handles incoming messages quietly: records allowed chats, posts no notification and makes no server call. */
@@ -212,6 +231,8 @@ object Arrival {
         }
         if (!firstSight(msg.key + Redact.hash(msg.text)) || st.pausedUntil > now) return
         if (c.conv(msg.app).isBlank() && msg.convId.isNotBlank()) hooks.bind(c.id, msg.app, msg.convId)
+        val notes = msg.notes.ifEmpty { listOf(NoteLine(msg.name, false, msg.at, msg.text)) }
+        hooks.keep(c, msg.app, msg.convId, msg.group, notes, msg.said, now)
         hooks.log(LogEntry(now, c.name, msg.app, Event.Read))
     }
 
@@ -223,6 +244,7 @@ object Arrival {
         if (!Hidden.fresh(whenMs, now) || !firstSight(key + "hidden" + whenMs)) return
         val c = Matcher.byConversation(st.contacts, app, convId) ?: run { hooks.countHidden(now); return }
         if (st.pausedUntil > now) return
+        hooks.hidden(c, app, convId, whenMs, now)
         hooks.log(LogEntry(now, c.name, app, Event.Read, note = "hidden by Android"))
     }
 }
@@ -231,8 +253,17 @@ object Arrival {
 class MessageListener : NotificationListenerService() {
     private val store by lazy { MsgStore.get(this) }
 
-    override fun onListenerConnected() { connected.value = this; store.prune(System.currentTimeMillis()) }
-    override fun onListenerDisconnected() { connected.value = null }
+    override fun onListenerConnected() {
+        connected.value = this
+        val now = System.currentTimeMillis()
+        store.prune(now)
+        ChatStore.get(this).update({ ChatKeep.stopListening(it, now) }, now)
+    }
+    override fun onListenerDisconnected() {
+        connected.value = null
+        val now = System.currentTimeMillis()
+        ChatStore.get(this).update({ ChatKeep.startListening(it, now) }, now)
+    }
     override fun onDestroy() { connected.value = null; super.onDestroy() }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -249,6 +280,12 @@ class MessageListener : NotificationListenerService() {
         override fun countIgnored(now: Long) = store.countIgnored(now)
         override fun countHidden(now: Long) = store.countHidden(now)
         override fun offer(w: Writer) { MsgNotif.channels(this@MessageListener); MsgNotif.offer(this@MessageListener, w, Drafts.nextId()) }
+        override fun keep(contact: Contact, app: MsgApp, convId: String, group: Boolean, notes: List<NoteLine>, said: Int, now: Long) {
+            ChatStore.get(this@MessageListener).update({ ChatKeep.record(it, contact, app, convId, group, notes, said, now) }, now)
+        }
+        override fun hidden(contact: Contact, app: MsgApp, convId: String, at: Long, now: Long) {
+            ChatStore.get(this@MessageListener).update({ ChatKeep.addGap(it, contact.id, app, convId, Gap(app, convId, GapKind.Hidden, at = at), now) }, now)
+        }
     }
 
     private fun take(sbn: StatusBarNotification) {
@@ -263,11 +300,15 @@ class MessageListener : NotificationListenerService() {
             Arrival.onHidden(st, app, n.shortcutId.orEmpty(), n.`when`, sbn.key, now, { Drafts.firstSight(it, now) }, hooks())
             return
         }
-        val parsed = parse(n) ?: return
-        if (parsed.own) { if (!Drafts.wasOurs(sbn.key, parsed.text)) answered(sbn.key); return }
+        val parsed = parse(n, now) ?: return
         val at = n.`when`.takeIf { it > 0 } ?: sbn.postTime
-        val msg = Incoming(app, parsed.name, parsed.conv, parsed.text, parsed.group, sbn.key, at)
+        val msg = Incoming(app, parsed.name, parsed.conv, parsed.text, parsed.group, sbn.key, at, parsed.notes, parsed.said)
         Arrival.onMessage(st, msg, now, { Drafts.firstSight(it, now) }, { asked.add(it) }, hooks())
+        if (parsed.own) {
+            if (!Drafts.wasOurs(sbn.key, parsed.text)) answered(sbn.key)
+            // The owner answered in the app: requested drafts for that chat leave Your turn.
+            ChatStore.get(this).update({ d -> d.copy(drafts = d.drafts.filterNot { it.app == app && it.convId == parsed.conv }) }, now)
+        }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rank: RankingMap?, reason: Int) {
@@ -278,6 +319,12 @@ class MessageListener : NotificationListenerService() {
             return
         }
         Drafts.byKey(sbn.key).forEach { p -> p.reply = null }
+        // Only the app taking its own notification away, as when the chat is opened, is a read. A swipe is not.
+        if (reason == REASON_APP_CANCEL) {
+            val app = Apps.of(sbn.packageName)
+            val conv = sbn.notification.shortcutId.orEmpty()
+            if (app != null && conv.isNotBlank()) ChatStore.get(this).update({ ChatKeep.markRead(it, app, conv, System.currentTimeMillis()) })
+        }
     }
 
     /** The user replied in the app, so any waiting draft for that conversation has nothing left to answer. */
@@ -290,22 +337,44 @@ class MessageListener : NotificationListenerService() {
 
     private fun inShade(): List<Writer> = activeNotifications.orEmpty().mapNotNull { sbn ->
         val app = Apps.of(sbn.packageName) ?: return@mapNotNull null
-        if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 || Hidden.of(this, sbn)) null else parse(sbn.notification)?.let { writer(sbn, app, it) }
+        if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 || Hidden.of(this, sbn)) null else parse(sbn.notification, System.currentTimeMillis())?.let { writer(sbn, app, it) }
     }
 
-    private class Parsed(val name: String, val conv: String, val text: String, val group: Boolean, val own: Boolean)
+    private class Parsed(
+        val name: String, val conv: String, val text: String, val group: Boolean, val own: Boolean,
+        val notes: List<NoteLine> = emptyList(), val said: Int = 0,
+    )
 
-    private fun parse(n: Notification): Parsed? {
+    /** Reads the MessagingStyle list Android documents, with the newest line as fallback. What is missing becomes a gap on the chat. */
+    private fun parse(n: Notification, now: Long): Parsed? {
         val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)
         val last = style?.messages?.lastOrNull()
-        val text = (last?.text ?: n.extras.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
-        if (text.isBlank()) return null
+        val fallback = n.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        val title = n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val whenAt = n.`when`.takeIf { it > 0 } ?: now
         val group = style?.isGroupConversation == true
-        // After a reply the app posts the notification again with the user's own line at its end.
-        val own = last != null && Names.own(last.person?.name?.toString(), last.person?.key, style.user.name?.toString(), style.user.key)
+        val user = style?.user
+        val raw = style?.messages.orEmpty().mapNotNull { m ->
+            val t = m.text?.toString().orEmpty()
+            val mime = m.dataMimeType.orEmpty()
+            val photo = mime.startsWith("image/")
+            val voice = mime.startsWith("audio/")
+            val text = if (t.isNotBlank()) t else if (photo) "Photo" else if (voice) "Voice note" else ""
+            if (text.isBlank()) return@mapNotNull null
+            val own = Names.own(m.person?.name?.toString(), m.person?.key, user?.name?.toString(), user?.key)
+            val sender = if (own) "" else m.person?.name?.toString()?.trim().orEmpty()
+            NoteLine(sender, own, m.timestamp.takeIf { it > 0 } ?: whenAt, text, photo, voice)
+        }
+        val notes = if (raw.isNotEmpty()) raw else {
+            if (fallback.isBlank()) return null
+            val sender = if (group) "" else title
+            listOf(NoteLine(sender, false, whenAt, fallback))
+        }
+        val own = last != null && Names.own(last.person?.name?.toString(), last.person?.key, user?.name?.toString(), user?.key)
         val name = (if (group) style.conversationTitle?.toString() else last?.person?.name?.toString()?.takeIf { !own })
-            ?: n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return null
-        return Parsed(name, n.shortcutId.orEmpty(), text, group, own)
+            ?: title.ifBlank { if (group) "Group" else "Chat" }
+        val text = notes.lastOrNull()?.let { it.text.ifBlank { if (it.photo) "Photo" else if (it.voice) "Voice note" else "" } } ?: fallback
+        return Parsed(name, n.shortcutId.orEmpty(), text, group, own, notes, n.number.takeIf { it > 0 } ?: 0)
     }
 
     companion object {
@@ -316,11 +385,19 @@ class MessageListener : NotificationListenerService() {
         /** Who has a message in the shade now. Null when the system has not connected Caboose. */
         suspend fun writers(): List<Writer>? = try { withTimeoutOrNull(5_000) { connected.filterNotNull().first() }?.inShade() } catch (_: SecurityException) { null }
 
+        /** The reply action of the chat's notification while it is still posted, else null. */
+        suspend fun replyFor(app: MsgApp, convId: String): Notification.Action? = try {
+            val l = withTimeoutOrNull(3_000) { connected.filterNotNull().first() } ?: return null
+            val pkgs = if (app == MsgApp.Sms) SmsApps.packages else setOf("com.whatsapp", "com.whatsapp.w4b")
+            if (convId.isBlank()) null else l.activeNotifications.orEmpty()
+                .firstOrNull { it.packageName in pkgs && it.notification.shortcutId == convId }?.notification?.let(::replyOf)
+        } catch (_: SecurityException) { null }
+
         /** The notification a draft answers. In a new process the system takes a moment to connect the listener again. */
         suspend fun look(key: String): Look = try {
             val l = withTimeoutOrNull(5_000) { connected.filterNotNull().first() }
             val n = l?.getActiveNotifications(arrayOf(key))
-            if (n == null) Look.Unsure else n.firstOrNull()?.notification?.let { Look.Found(Original(replyOf(it), l.parse(it)?.text.orEmpty())) } ?: Look.Gone
+            if (n == null) Look.Unsure else n.firstOrNull()?.notification?.let { Look.Found(Original(replyOf(it), l.parse(it, System.currentTimeMillis())?.text.orEmpty())) } ?: Look.Gone
         } catch (_: SecurityException) { Look.Unsure }
 
         private fun replyOf(n: Notification) = n.actions?.firstOrNull { a -> a.remoteInputs?.isNotEmpty() == true }
