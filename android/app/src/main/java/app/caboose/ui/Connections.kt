@@ -4,21 +4,34 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.caboose.agent.ToolLevels
 import app.caboose.agent.ToolNames
 import app.caboose.agent.ToolRegistry
+import app.caboose.connections.ChatOffer
+import app.caboose.connections.ConnRow
+import app.caboose.connections.ConnRules
+import app.caboose.connections.ConnState
 import app.caboose.data.McpServer
 import app.caboose.data.Settings
 import app.caboose.net.*
@@ -28,6 +41,192 @@ import kotlinx.coroutines.launch
 
 @Composable
 private fun tone(t: LampTone): Color = when (t) { LampTone.Green -> C.green; LampTone.Amber -> C.amber; LampTone.Red -> C.accent; LampTone.Grey -> C.text3 }
+
+@Composable
+private fun RowActionButton(text: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .heightIn(min = 44.dp)
+            .clip(PillShape)
+            .border(2.dp, C.edge, PillShape)
+            .focusRing()
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text)
+    }
+}
+@Composable
+internal fun stateTextColor(state: ConnState): Color = when (state) {
+    ConnState.On -> C.green
+    ConnState.NeedsYou -> C.amberText
+    ConnState.NotWorking -> C.accentText
+    ConnState.Off, ConnState.SetUp -> C.text3
+}
+
+@Composable
+fun ConnectionLamp(state: ConnState, checking: Boolean = false) {
+    if (checking) {
+        Lamp(C.amber, 10.dp, pulse = true)
+    } else if (state == ConnState.SetUp) {
+        Box(Modifier.size(10.dp).border(2.dp, C.edge, CircleShape))
+    } else {
+        val c = when (state) {
+            ConnState.On -> C.green
+            ConnState.NeedsYou -> C.amber
+            ConnState.NotWorking -> C.accent
+            ConnState.Off, ConnState.SetUp -> C.text3
+        }
+        Lamp(c, 10.dp)
+    }
+}
+
+/**
+ * Heading for the Connections list. Counts only rows in [ConnState.NeedsYou].
+ */
+@Composable
+fun ConnectionsHeading(needsYou: Int, modifier: Modifier = Modifier) {
+    Row(
+        modifier.semantics(mergeDescendants = true) { heading() },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("CONNECTIONS", style = T.label, color = C.text)
+        if (needsYou > 0) {
+            Text(
+                ConnRules.heading(needsYou).removePrefix("Connections"),
+                style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                color = C.amberText,
+            )
+        }
+    }
+}
+
+/**
+ * Unified row for every connection in the Connections list.
+ * At largest text (`bigText()`), the state word sits under the name and the action button under the line.
+ */
+@Composable
+fun ConnectionRow(
+    row: ConnRow,
+    picked: Boolean = false,
+    onClick: () -> Unit,
+    onAction: (() -> Unit)? = null,
+) {
+    val big = bigText()
+    val view = LocalView.current
+    var prevState by remember(row.id) { mutableStateOf<ConnState?>(null) }
+    LaunchedEffect(row.state, row.tag) {
+        if (prevState != null && prevState != row.state) {
+            view.announceForAccessibility("${row.name}. ${row.tag}. ${row.line}")
+        }
+        prevState = row.state
+    }
+    val spoken = "${row.name}. ${row.tag}. ${row.line}."
+    val rowMod = Modifier
+        .fillMaxWidth()
+        .heightIn(min = 56.dp)
+        .background(if (picked) C.surface2 else C.bg)
+        .focusRing(CardShape)
+        .clickable(role = Role.Button, onClick = onClick)
+        .padding(vertical = 8.dp)
+        .clearAndSetSemantics {
+            contentDescription = spoken
+            if (row.action != null) {
+                customActions = listOf(CustomAccessibilityAction(row.action) { (onAction ?: onClick)(); true })
+            }
+        }
+    val tagColor = stateTextColor(row.state)
+    val lineColor = if (row.state == ConnState.NotWorking) C.accentText else C.text2
+    val nameStyle = if (row.monoName) T.monoB else T.bold
+
+    if (big) {
+        Row(rowMod, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.padding(top = 6.dp)) { ConnectionLamp(row.state, row.checking) }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(row.name, style = nameStyle, color = C.text)
+                Text(row.tag.uppercase(), style = T.label, color = tagColor)
+                if (row.line.isNotBlank()) {
+                    Text(row.line, style = T.small, color = lineColor, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
+                row.action?.let { label ->
+                    Spacer(Modifier.height(2.dp))
+                    RowActionButton(label, onClick = onAction ?: onClick)
+                }
+            }
+        }
+    } else {
+        Row(rowMod, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ConnectionLamp(row.state, row.checking)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(row.name, style = nameStyle, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (row.line.isNotBlank()) {
+                    Text(row.line, style = T.small.copy(fontSize = 13.sp), color = lineColor, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (row.action != null) {
+                RowActionButton(row.action, onClick = onAction ?: onClick)
+            } else {
+                Text(row.tag.uppercase(), style = T.label, color = tagColor)
+                Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+    Rule()
+}
+
+/** Pointer card shown at the top of a tool group page (such as Web search or Memory) linking back to Connections. */
+@Composable
+fun ConnectionPointerCard(
+    state: ConnState,
+    checking: Boolean = false,
+    title: String,
+    action: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(CardShape)
+            .background(C.surface)
+            .border(2.dp, C.line, CardShape)
+            .focusRing(CardShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        ConnectionLamp(state, checking)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = T.bold, color = C.text)
+            Text("Set in Connections", style = T.small, color = C.text2)
+        }
+        Text(action, style = T.bold, color = C.accentText)
+    }
+}
+
+/** One-line offer under the newest assistant answer when a missing connection could have helped. */
+@Composable
+fun ConnOfferCard(offer: ChatOffer, onAccept: () -> Unit, onNotNow: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(CardShape)
+            .background(C.surface)
+            .border(2.dp, C.line, CardShape)
+            .padding(14.dp)
+            .semantics { contentDescription = "Offer. ${offer.line}" },
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(offer.line, style = T.small, color = C.text2)
+        ButtonPair(even = false) {
+            PrimaryButton(offer.button, onClick = onAccept)
+            OutlineButton("Not now", onClick = onNotNow)
+        }
+    }
+}
 
 /** Tool lists and in-flight checks for the Connections screens. Status itself comes from [McpAuth.statuses]. */
 class ConnModel(private val registry: ToolRegistry, private val scope: CoroutineScope) {
@@ -167,7 +366,7 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
                         ServerKey.problem(header, token)?.let { Text(it, style = T.small, color = C.accentText) }
                     }
                     PrimaryButton("Add service", Modifier.fillMaxWidth(), enabled = ConnectionsLogic.validUrl(url) && ServerKey.problem(header, token) == null) { start(url, name, ServerKey.store(header, token)) }
-                    Text("Nowledge Mem and search services such as Kagi are set up in Settings.", style = T.small.copy(fontSize = 13.sp), color = C.text3)
+                    Text("Nowledge Mem and search services such as Kagi are set up under Connections.", style = T.small.copy(fontSize = 13.sp), color = C.text3)
                 }
                 is AddStage.Working -> TaskLine(st.line)
                 is AddStage.Confirm -> {

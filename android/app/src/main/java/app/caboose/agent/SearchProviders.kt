@@ -1,5 +1,6 @@
 package app.caboose.agent
 
+import app.caboose.connections.SearchStatusKind
 import app.caboose.data.SearchLogin
 import app.caboose.data.Settings
 import app.caboose.net.Http
@@ -7,6 +8,8 @@ import app.caboose.net.RhException
 import app.caboose.net.whole
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import okhttp3.HttpUrl
@@ -31,7 +34,34 @@ enum class SearchKind(val id: String, val label: String, val base: String = "", 
 }
 
 /** Why a service gave no results, in words that finish the sentence "Kagi could not be used: ...". Never holds the key or the query. */
-class SearchFault(val why: String) : IOException(why)
+class SearchFault(val why: String, val refused: Boolean = false) : IOException(why)
+
+data class SearchStatus(
+    val state: SearchStatusKind = SearchStatusKind.Ok,
+    val lastState: SearchStatusKind = SearchStatusKind.Ok,
+    val checkedAt: Long = 0L,
+)
+
+/** Live status of the active non-built-in search service, updated when a search runs or is checked. */
+object SearchHub {
+    private val _status = MutableStateFlow(SearchStatus())
+    val status: StateFlow<SearchStatus> = _status
+
+    fun checking() {
+        val cur = _status.value
+        val last = if (cur.state != SearchStatusKind.Checking && cur.state != SearchStatusKind.Failed) cur.state else cur.lastState
+        _status.value = SearchStatus(SearchStatusKind.Checking, last, cur.checkedAt)
+    }
+
+    fun record(state: SearchStatusKind, now: Long = System.currentTimeMillis()) {
+        val cur = _status.value
+        val last = if (state != SearchStatusKind.Checking && state != SearchStatusKind.Failed) state else cur.lastState
+        val at = if (state != SearchStatusKind.Checking && state != SearchStatusKind.Failed) now else cur.checkedAt
+        _status.value = SearchStatus(state, last, at)
+    }
+
+    fun reset() { _status.value = SearchStatus() }
+}
 
 /** One way to ask each service. Formats, read in December 2026: help.kagi.com/kagi/api, docs.tavily.com, docs.staan.ai, docs.searxng.org. */
 class SearchProvider(val kind: SearchKind, login: SearchLogin, private val http: OkHttpClient = client) {
@@ -51,7 +81,7 @@ class SearchProvider(val kind: SearchKind, login: SearchLogin, private val http:
             SearchKind.BuiltIn -> throw SearchFault("it has no service")
         }
         return try { http.newCall(rq).whole { r ->
-            if (!r.isSuccessful) throw SearchFault(reason(kind, r.code))
+            if (!r.isSuccessful) throw SearchFault(reason(kind, r.code), refused = (r.code == 401 || r.code == 403) && kind.needsKey)
             parse(kind, withContext(Dispatchers.IO) { r.body.string() })
         } } catch (e: SearchFault) { throw e
         } catch (e: java.io.InterruptedIOException) { throw SearchFault("it did not answer in time")
@@ -105,8 +135,15 @@ class Searching(private val label: String, private val chosen: (suspend (String)
 
     suspend fun hits(q: String): List<Builtins.Hit> {
         if (chosen == null || failure != null) return usual(q)
-        return try { chosen.invoke(q) } catch (e: CancellationException) { throw e
-        } catch (e: Exception) { failure = (e as? SearchFault)?.why ?: "it gave an error"; usual(q) }
+        return try {
+            chosen.invoke(q).also { SearchHub.record(SearchStatusKind.Ok) }
+        } catch (e: CancellationException) { throw e
+        } catch (e: Exception) {
+            val sf = e as? SearchFault
+            SearchHub.record(if (sf?.refused == true) SearchStatusKind.KeyRefused else SearchStatusKind.Failed)
+            failure = sf?.why ?: "it gave an error"
+            usual(q)
+        }
     }
 
     fun notes(): List<String> = listOfNotNull(failure?.let { "$label could not be used: $it. The built-in search answered instead." })

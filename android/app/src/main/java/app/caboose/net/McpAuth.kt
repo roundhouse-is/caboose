@@ -17,7 +17,12 @@ import java.util.concurrent.ConcurrentHashMap
 enum class McpState { Added, Discovering, NeedsSignIn, Connected, Degraded, Failed, Disabled }
 
 /** [detail] is a short line the UI may show; it never holds a token. */
-data class ServerStatus(val state: McpState, val detail: String = "")
+data class ServerStatus(
+    val state: McpState,
+    val detail: String = "",
+    val checkedAt: Long = 0L,
+    val lastState: McpState = state,
+)
 
 sealed interface BeginResult {
     /** The browser was opened. The answer arrives through [McpAuth.complete]. */
@@ -77,7 +82,12 @@ class McpAuth(
         }
     }
 
-    private fun set(k: String, s: ServerStatus) { _states.update { it + (k to s) } }
+    private fun set(k: String, s: ServerStatus) = _states.update { cur ->
+        val prev = cur[k]
+        val last = if (s.state != McpState.Discovering && s.state != McpState.Added && s.state != McpState.Failed) s.state else prev?.lastState ?: s.state
+        val at = if (s.state != McpState.Discovering && s.state != McpState.Added && s.state != McpState.Failed) now() else prev?.checkedAt ?: 0L
+        cur + (k to s.copy(checkedAt = at, lastState = last))
+    }
     fun key(serverUrl: String) = runCatching { OAuthUrls.canonical(serverUrl) }.getOrDefault(serverUrl.trim())
 
     fun status(server: McpServer): ServerStatus =

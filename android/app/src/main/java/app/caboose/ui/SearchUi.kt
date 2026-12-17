@@ -6,8 +6,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.caboose.agent.SearchFault
+import app.caboose.agent.SearchHub
 import app.caboose.agent.SearchKind
 import app.caboose.agent.SearchProvider
+import app.caboose.connections.SearchStatusKind
 import app.caboose.data.Prefs
 import app.caboose.data.SearchLogin
 import app.caboose.data.Settings
@@ -36,7 +38,7 @@ fun SearchSettings(prefs: Prefs, s: Settings) {
     val saved = s.searchLogin(kind)
     Text("Who answers when Caboose searches the web.", style = T.small, color = C.text2)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SearchKind.entries.forEach { k -> Chip(k.label, k == kind) { kind = k; if (k == SearchKind.BuiltIn) prefs.update { it.copy(searchBy = "") } } }
+        SearchKind.entries.forEach { k -> Chip(k.label, k == kind) { kind = k; if (k == SearchKind.BuiltIn) { prefs.update { it.copy(searchBy = "") }; SearchHub.reset() } } }
     }
     Text(searchAbout(kind), style = T.small, color = C.text2)
     if (kind != SearchKind.BuiltIn) key(kind) {
@@ -58,12 +60,18 @@ fun SearchSettings(prefs: Prefs, s: Settings) {
         ButtonWithStatus("Save and check", line, lamp, enabled = !busy && searchReady(kind, url, typed.isNotBlank() || saved.key.isNotEmpty()), pulse = busy) {
             val login = SearchLogin(url.trim().trimEnd('/'), typed.trim().ifEmpty { saved.key }); val k = kind
             busy = true
+            SearchHub.checking()
             scope.launch {
                 said = try {
                     val n = SearchProvider(k, login).hits("railway turntable").size
+                    SearchHub.record(SearchStatusKind.Ok)
                     true to if (n == 0) "It answers, with no results for the test" else "In use, it answers"
                 } catch (e: CancellationException) { throw e
-                } catch (e: Exception) { false to ((e as? SearchFault)?.why ?: "it gave an error").replaceFirstChar { it.uppercase() } + ". Not in use." }
+                } catch (e: Exception) {
+                    val sf = e as? SearchFault
+                    SearchHub.record(if (sf?.refused == true) SearchStatusKind.KeyRefused else SearchStatusKind.Failed)
+                    false to (sf?.why ?: "it gave an error").replaceFirstChar { it.uppercase() } + ". Not in use."
+                }
                 // Saved only when it works, so a typing mistake never replaces a search that does.
                 if (said!!.first) { prefs.update { it.copy(searchBy = k.id, searchLogins = it.searchLogins + (k.id to login)) }; typed = "" }
                 busy = false
@@ -71,7 +79,7 @@ fun SearchSettings(prefs: Prefs, s: Settings) {
         }
         Text("The check is one search." + (if (kind.billed) " ${kind.label} bills it." else "") + " If ${kind.label} fails later, the built-in search answers and says so. The key stays locked on this phone and never in a backup.", style = T.small, color = C.text3)
         if (saved.key.isNotEmpty() || saved.url.isNotEmpty()) TextAction("Remove ${kind.label}", C.accentText) {
-            val k = kind; prefs.update { it.copy(searchBy = if (it.searchBy == k.id) "" else it.searchBy, searchLogins = it.searchLogins - k.id) }; kind = SearchKind.BuiltIn
+            val k = kind; prefs.update { it.copy(searchBy = if (it.searchBy == k.id) "" else it.searchBy, searchLogins = it.searchLogins - k.id) }; kind = SearchKind.BuiltIn; SearchHub.reset()
         }
     }
 }

@@ -102,7 +102,11 @@ class CalendarAccessActivity : ComponentActivity() {
                         else "Caboose needs this to see your events. It reads them only when you or a scheduled run ask, and sends them to your server for the answer. It changes nothing.", style = T.body, color = C.text) },
                     confirmButton = {
                         if (blocked) TextAction("Open settings") { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
-                        else TextAction("Continue") { before = mayExplain(); ask.launch(if (write) CalendarAccess.both else arrayOf(Manifest.permission.READ_CALENDAR)) }
+                        else TextAction("Continue") {
+                            val ps = if (write) CalendarAccess.both else arrayOf(Manifest.permission.READ_CALENDAR)
+                            Prefs.get(this@CalendarAccessActivity).update { it.copy(askedPerms = it.askedPerms + ps) }
+                            before = mayExplain(); ask.launch(ps)
+                        }
                     },
                     dismissButton = { TextAction("Not now", C.text2) { end(false) } })
             }

@@ -281,6 +281,37 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     fun pageFiles(): (String) -> File { val files = temp?.files; return { ext -> files?.file("page", ext) ?: File(ctx.cacheDir, TempChat.PAGES).apply { mkdirs() }.resolve("p_${System.nanoTime()}.$ext") } }
     fun cameraFile(): File = temp?.files?.file("cam", "jpg") ?: File(ctx.cacheDir, TempChat.CAMERA).apply { mkdirs() }.resolve("cam_${System.nanoTime()}.jpg")
 
+    /** Assistant message ids where the decision model judged that missing mail was needed. */
+    val offerMailMessages = MutableStateFlow<Set<Long>>(emptySet())
+    /** Per conversation, the message id on which each offer kind was first shown, so it is offered once per kind per chat. */
+    private val offeredInChat = MutableStateFlow<Map<String, Map<app.caboose.connections.OfferKind, Long>>>(emptyMap())
+    /** Per conversation, offer kinds dismissed in that chat via "Not now". */
+    val dismissedInChat = MutableStateFlow<Map<String, Set<app.caboose.connections.OfferKind>>>(emptyMap())
+
+    fun offeredMessageId(conv: String?, kind: app.caboose.connections.OfferKind): String? =
+        conv?.let { offeredInChat.value[it]?.get(kind)?.toString() }
+
+    fun isDismissedInChat(conv: String?, kind: app.caboose.connections.OfferKind): Boolean =
+        conv != null && kind in dismissedInChat.value[conv].orEmpty()
+
+    fun recordOfferShown(conv: String?, kind: app.caboose.connections.OfferKind, messageId: Long) {
+        if (conv.isNullOrBlank()) return
+        offeredInChat.update { cur ->
+            val byKind = cur[conv].orEmpty()
+            if (kind in byKind) cur else cur + (conv to (byKind + (kind to messageId)))
+        }
+    }
+
+    fun dismissOffer(conv: String?, kind: app.caboose.connections.OfferKind) {
+        if (!conv.isNullOrBlank()) {
+            dismissedInChat.update { cur -> cur + (conv to (cur[conv].orEmpty() + kind)) }
+        }
+        prefs.update { s ->
+            val next = (s.connOfferNotNow[kind.id] ?: 0) + 1
+            s.copy(connOfferNotNow = s.connOfferNotNow + (kind.id to next))
+        }
+    }
+
     val convId = MutableStateFlow<String?>(null)
     @OptIn(ExperimentalCoroutinesApi::class)
     val messages: StateFlow<List<Message>> = convId.flatMapLatest { id -> if (id == null) flowOf(emptyList()) else reading { it.dao().messages(id) } }
@@ -514,6 +545,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         private val folders = LinkedHashSet<AgentEvent.Offer>()
         /** The folders that have a card in this turn already. */
         private val shown = HashSet<Long>()
+        private var missingMail = false
         val nothingYet get() = words.isEmpty && steps.isEmpty() && docs.isEmpty()
         val cut get() = done?.cut
         val whole get() = done != null && cut == null
@@ -539,6 +571,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 is AgentEvent.Doc -> docs += ev.card
                 is AgentEvent.Bill, is AgentEvent.Letter -> sheets += ev
                 is AgentEvent.Finished -> done = ev
+                is AgentEvent.MissingConnection -> if (ev.kind == app.caboose.connections.OfferKind.Mail) missingMail = true
             }
         }
 
@@ -552,6 +585,9 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                     mediaPath = added ?: done?.asked?.ifBlank { null }?.let { AnswerTag.by(it, usual) },
                     toolJson = SavedSteps.encode(steps), model = done?.model, cost = cost.total)
                 val mid = s.dao.insert(m)
+                if (missingMail && added == null && fault == null && !s.temp) {
+                    offerMailMessages.update { it + mid }
+                }
                 if (prefs.value.speakReplies && text.isNotEmpty() && Turns.seen.value === s.turn) speak(m.copy(id = mid))
             }
             // Role system keeps a card out of every replay and summary: the reply text already carries the answer.
@@ -1593,7 +1629,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                     is AgentEvent.Card -> cards.put(ev)
                     is AgentEvent.Reworded -> { full.setLength(0); full.append(ev.text); said.value = ev.text }
                     is AgentEvent.Doc -> docs += ev.card
-                    is AgentEvent.Working, is AgentEvent.Quiet, is AgentEvent.Kept, is AgentEvent.Writing, is AgentEvent.Plan -> {}
+                    is AgentEvent.Working, is AgentEvent.Quiet, is AgentEvent.Kept, is AgentEvent.Writing, is AgentEvent.Plan, is AgentEvent.MissingConnection -> {}
                     is AgentEvent.Finished -> { cut = ev.cut; finished = true; served = ev.model }
                 }
             }

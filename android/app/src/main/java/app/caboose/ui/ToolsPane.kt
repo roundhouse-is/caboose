@@ -96,10 +96,11 @@ fun LevelRow(name: String, level: String?, picked: Boolean = false, onOpen: () -
 
 /** Some built-in tools with one level. [more] is what else can be set for them. */
 @Composable
-fun GroupPane(name: String, tools: List<ToolDef>, s: Settings, beside: Boolean, each: MutableState<Boolean>, onLevel: (String) -> Unit, onTool: (ToolDef) -> Unit, more: @Composable () -> Unit = {}, onBack: () -> Unit) {
+fun GroupPane(name: String, tools: List<ToolDef>, s: Settings, beside: Boolean, each: MutableState<Boolean>, onLevel: (String) -> Unit, onTool: (ToolDef) -> Unit, header: @Composable () -> Unit = {}, more: @Composable () -> Unit = {}, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(C.bg)) {
         ScreenBar(name, fit = true, leading = if (beside) null else ({ IconBtn(Ic.Back, "Back", onClick = onBack) })) { if (beside) IconBtn(Ic.Close, "Close $name", onClick = onBack) }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            header()
             LevelPicker(ToolLevels.one(tools.map { builtinLevel(s, it) }), tools.size, onLevel)
             Text(tools.joinToString(", ") { ToolNames.plain(it.label) } + ".", style = T.small, color = C.text2)
             more()

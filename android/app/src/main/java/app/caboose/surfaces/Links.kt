@@ -21,6 +21,8 @@ sealed interface Place {
     data object Temporary : Place
     /** The search over the chats, ready to type in. */
     data object Search : Place
+    /** The Connections list in Tools, optionally opening a sub-page (search, mem, mail_add). */
+    data class Connections(val target: String = "") : Place
 }
 
 /** Links from notifications to the place they are about. The app takes the place from [wanted] once its screens are up. */
@@ -33,16 +35,19 @@ object Links {
     private const val PAGE = ROOT + "page/"
     private const val TEMPORARY = ROOT + "temporary"
     private const val SEARCH = ROOT + "search"
+    private const val CONNECTIONS = ROOT + "connections"
     private val id = Regex("[A-Za-z0-9-]{1,80}")
 
     val wanted = MutableStateFlow<Place?>(null)
 
-    fun of(p: Place) = when (p) { is Place.Chat -> CHAT + p.id; is Place.Mail -> if (p.account.isBlank()) MAIL else "$MAIL/${p.account}"; is Place.Skill -> SKILL + p.id + if (p.name.isBlank()) "" else "/${p.name}"; is Place.Folder -> FOLDER + p.id + if (p.at.isBlank()) "" else "/${p.at}"; is Place.Page -> PAGE + p.task + if (p.chat.isBlank()) "" else "/${p.chat}"; Place.Temporary -> TEMPORARY; Place.Search -> SEARCH }
+    fun of(p: Place) = when (p) { is Place.Chat -> CHAT + p.id; is Place.Mail -> if (p.account.isBlank()) MAIL else "$MAIL/${p.account}"; is Place.Skill -> SKILL + p.id + if (p.name.isBlank()) "" else "/${p.name}"; is Place.Folder -> FOLDER + p.id + if (p.at.isBlank()) "" else "/${p.at}"; is Place.Page -> PAGE + p.task + if (p.chat.isBlank()) "" else "/${p.chat}"; Place.Temporary -> TEMPORARY; Place.Search -> SEARCH; is Place.Connections -> if (p.target.isBlank()) CONNECTIONS else "$CONNECTIONS/${p.target}" }
 
     fun place(uri: String?): Place? = when {
         uri == MAIL -> Place.Mail()
         uri == TEMPORARY -> Place.Temporary
         uri == SEARCH -> Place.Search
+        uri == CONNECTIONS -> Place.Connections()
+        uri?.startsWith("$CONNECTIONS/") == true -> uri.removePrefix("$CONNECTIONS/").takeIf { id.matches(it) }?.let { Place.Connections(it) }
         uri?.startsWith("$MAIL/") == true -> uri.removePrefix("$MAIL/").takeIf { id.matches(it) }?.let { Place.Mail(it) }
         uri?.startsWith(CHAT) == true -> uri.removePrefix(CHAT).takeIf { id.matches(it) }?.let { Place.Chat(it) }
         uri?.startsWith(SKILL) == true -> uri.removePrefix(SKILL).split('/').takeIf { it.size <= 2 && it.all(id::matches) }?.let { Place.Skill(it[0], it.getOrElse(1) { "" }) }

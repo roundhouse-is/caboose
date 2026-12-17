@@ -151,6 +151,10 @@ data class Settings(
     val bank: app.caboose.bills.BankPick = app.caboose.bills.BankPick(),
     /** Last five run minutes per depth, server and model, for time estimates. Not in a backup. */
     val researchMinutes: Map<String, List<Int>> = emptyMap(),
+    /** Number of times each connection offer kind was dismissed with "Not now". Not in a backup. */
+    val connOfferNotNow: Map<String, Int> = emptyMap(),
+    /** Android permissions that Caboose has asked for at least once. Not in a backup. */
+    val askedPerms: Set<String> = emptySet(),
 ) {
     val searchKind: app.caboose.agent.SearchKind get() = app.caboose.agent.SearchKind.of(searchBy)
     fun searchLogin(k: app.caboose.agent.SearchKind): SearchLogin = searchLogins[k.id] ?: SearchLogin()
@@ -295,6 +299,8 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         searchLogins = SearchLogin.read(open("searchLogins")),
         bank = sp.getString("bank", null)?.let { runCatching { Json.decodeFromString<app.caboose.bills.BankPick>(it) }.getOrNull() } ?: app.caboose.bills.BankPick(),
         researchMinutes = runCatching { Json.decodeFromString<Map<String, List<Int>>>(sp.getString("researchMinutes", "").orEmpty()) }.getOrDefault(emptyMap()),
+        connOfferNotNow = runCatching { Json.decodeFromString<Map<String, Int>>(sp.getString("connOfferNotNow", "").orEmpty()) }.getOrDefault(emptyMap()),
+        askedPerms = sp.getStringSet("askedPerms", emptySet()).orEmpty().toSet(),
     )
 
     /** One change at a time: workers write here too, and one that started from older settings must not undo a new key. */
@@ -303,6 +309,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         sp.edit().also { store.write(it, n.servers, n.jobs) }
             .putLong("secondOffer", n.secondOffer).putString("askedServer", n.lastAsked.server).putString("askedModel", n.lastAsked.model)
             .putString("spares", Json.encodeToString(n.spares)).putString("bank", Json.encodeToString(n.bank)).putString("researchMinutes", Json.encodeToString(n.researchMinutes))
+            .putString("connOfferNotNow", Json.encodeToString(n.connOfferNotNow)).putStringSet("askedPerms", n.askedPerms)
             .putString("ttsVoice", n.ttsVoice).putFloat("ttsSpeed", n.ttsSpeed).putString("theme", n.theme)
             .putBoolean("phoneSpeaks", n.phoneSpeaks).putBoolean("phoneSpeaksTold", n.phoneSpeaksTold).putBoolean("phoneHears", n.phoneHears).putBoolean("phoneHearsTold", n.phoneHearsTold).putString("phoneVoices", Json.encodeToString(n.phoneVoices)).putString("liveWays", Json.encodeToString(n.liveWays))
             .putString("instructions", n.instructions).putString("language", n.language).putString("saidIn", n.saidIn).putBoolean("speakReplies", n.speakReplies).putBoolean("autoMode", n.autoMode)

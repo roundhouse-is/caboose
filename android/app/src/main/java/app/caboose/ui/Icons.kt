@@ -59,4 +59,5 @@ object Ic {
     val More = ic("more", "M12 5v0.01M12 12v0.01M12 19v0.01")
     val Panel = ic("panel", "M3 4h18v16H3zM15 4v16")
     val Attach = ic("attach", "M20 11l-8 8a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8")
+    val Plug = ic("plug", "M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3")
 }

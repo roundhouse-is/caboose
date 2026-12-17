@@ -27,8 +27,15 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.Image
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import app.caboose.agent.Catalog
+import app.caboose.agent.SearchHub
+import app.caboose.connections.ConnRules
+import app.caboose.connections.ConnSnapshot
+import app.caboose.mail.MailHub
+import app.caboose.net.McpAuth
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
@@ -57,8 +64,8 @@ import java.text.SimpleDateFormat
 import java.util.*
 
 @Composable
-private fun Section(title: String, state: String = "", alert: Boolean = false, open: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    if (!sectionShown(title, SectionInfo(state, alert, open))) return
+private fun Section(title: String, state: String = "", alert: Boolean = false, amber: Boolean = false, green: Boolean = false, open: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    if (!sectionShown(title, SectionInfo(state, alert, amber, green, open))) return
     // The bar above names the section.
     Column(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
 }
@@ -72,7 +79,7 @@ private fun onReturn(read: () -> String): String {
 }
 
 @Composable
-fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, onPick: (String) -> Unit = {}) {
+fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, onPick: (String) -> Unit = {}, onConnections: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val s by app.settings.collectAsStateWithLifecycle()
@@ -116,10 +123,28 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
         val ix = LocalSettingsIndex.current
         val only = ix?.shown.orEmpty()
         val listScroll = rememberScrollState()
+        val links by GatewayLink.all.collectAsStateWithLifecycle()
+        val network by GatewayLink.network.collectAsStateWithLifecycle()
+        val lists by Catalog.lists.collectAsStateWithLifecycle()
+        val dao = remember { AppDb.get(ctx).dao() }
+        val mcpServers by dao.servers().collectAsStateWithLifecycle(emptyList())
+        val auth = remember { McpAuth.get(ctx) }
+        val mcpStatuses by remember { auth.statuses(dao.servers()) }.collectAsStateWithLifecycle(emptyMap())
+        val mails = remember { MailHub.accounts(ctx) }
+        val mailAccounts by mails.flow.collectAsStateWithLifecycle()
+        val mailStates = mailAccounts.map { key(it.id) { it.store.flow.collectAsStateWithLifecycle().value } }
+        val searchStatus by SearchHub.status.collectAsStateWithLifecycle()
+        val memStatus by MemHub.status.collectAsStateWithLifecycle()
+        val memLastStatus by MemHub.lastStatus.collectAsStateWithLifecycle()
+        val memCheckedAt by MemHub.checkedAt.collectAsStateWithLifecycle()
+        val connRows = remember(s, caps, lists, links, network, searchStatus, memStatus, memLastStatus, memCheckedAt, mailAccounts, mailStates, mcpServers, mcpStatuses) {
+            ConnSnapshot.rows(ctx, ctx as? Activity, s, caps, lists, links, network, searchStatus, memStatus, memLastStatus, memCheckedAt, mailAccounts, mcpServers, mcpStatuses, emptyMap())
+        }
+        val (ptrText, ptrAmber) = remember(connRows) { ConnRules.settingsPointer(ConnRules.needsYouCount(connRows)) }
         ScreenBar(only.ifEmpty { "Settings" }, leading = if (ix?.beside == true) null else ({ IconBtn(Ic.Back, "Back", onClick = onBack) }))
         Column(Modifier.weight(1f).verticalScroll(if (only.isEmpty()) listScroll else key(only) { rememberScrollState() }).padding(horizontal = 16.dp).navigationBarsPadding().imePadding()) {
             if (ix != null && only.isEmpty()) SettingsList(ix, onPick)
-            val links by GatewayLink.all.collectAsStateWithLifecycle()
+            Section("Connections", "$ptrText · in Tools", amber = ptrAmber, green = !ptrAmber, open = onConnections) {}
             val (modelsState, modelsFault) = ServerLogic.summary(s, links)
             Section("Models", modelsState, alert = modelsFault) { ModelsSettings(app, onServer) }
 
@@ -136,12 +161,6 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
 
             val skills by remember { SkillPrefs.get(ctx) }.on.collectAsStateWithLifecycle()
             Section("Skills", if (caps.skills && skills) "On" else "Off") { SkillsSettings(caps) }
-
-            val mem by MemHub.status.collectAsStateWithLifecycle()
-            val memFault = s.memOn && ConnectionsLogic.memLine(mem).first == LampTone.Red
-            Section("Nowledge Mem", if (!s.memOn) "Off" else if (memFault) "Not working" else "On", alert = memFault) { MemSection(app.prefs, s) }
-
-            Section("Web search", searchState(s)) { SearchSettings(app.prefs, s) }
 
             Section("Bank app", s.bank.name.ifEmpty { "Not picked" }) { BankSettings(app.prefs, s.bank) }
 

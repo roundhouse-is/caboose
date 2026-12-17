@@ -61,6 +61,8 @@ sealed interface AgentEvent {
     data class Letter(val note: app.caboose.letters.LetterNote, val file: String?) : AgentEvent
     /** [model] is what the gateway says served the turn, [asked] the name the app asked for, [cut] why the answer is not whole. */
     data class Finished(val model: String?, val asked: String = "", val cut: String? = null) : AgentEvent
+    /** The decision model judged that this turn needed a missing connection. */
+    data class MissingConnection(val kind: app.caboose.connections.OfferKind) : AgentEvent
 }
 
 /** The turn loop: stream the model, run tools (asking first when required), feed results back. */
@@ -154,7 +156,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         val offered = offer(registry.all(conversationId) + lane, capsNow, action, budget, skillsOn, files.isNotEmpty() || made.refs.isNotEmpty(), chats = action == Action.Main || inChat || oneOff, interactive)
             .let { app.caboose.surfaces.RunTools.hold(it, only) }
         val usable = if (toolsState == Tri.No && !protocol) emptyList() else offered.filter { registry.enabled(it) && registry.perm(it) != "off" }
-        val sensed = if (usable.isEmpty() || warm && history.isEmpty()) SensorPlan.None else Sensor.plan(if (warm) Sensor.ReadOnly(memo) else memo, usual, Catalog.models, conversationId, usable, userTexts, history.any { it.role == "assistant" }, budget, given = Modes.extra(history) + made.tools + only.orEmpty() + FolderTool.given(ctx, usable), decider = if (warm) null else Decide.model(usual))
+        val askMissingMail = !temporary && capsNow.tools && action == Action.Main && app.caboose.mail.MailHub.accounts(ctx).all.isEmpty() && (usual.connOfferNotNow[app.caboose.connections.OfferKind.Mail.id] ?: 0) < app.caboose.connections.ConnOffers.MAX_NOT_NOW
+        val sensed = if (usable.isEmpty() || warm && history.isEmpty()) SensorPlan.None else Sensor.planWithMail(if (warm) Sensor.ReadOnly(memo) else memo, usual, Catalog.models, conversationId, usable, userTexts, history.any { it.role == "assistant" }, budget, given = Modes.extra(history) + made.tools + only.orEmpty() + FolderTool.given(ctx, usable), decider = if (warm) null else Decide.model(usual), askMissingMail = askMissingMail)
+        if (!warm && sensed.needsMail) emit(AgentEvent.MissingConnection(app.caboose.connections.OfferKind.Mail))
         val kit = ToolKit(usable, budget, sensed.extra) { registry.spec(it, budget.tier) }
         val strictKnown = Learned.strict(ctx, s.url, useModel)
         val strict = StrictWire(StrictTools.on(strictKnown, prof), strictKnown) { Learned.recordStrict(ctx, s.url, useModel, it) }

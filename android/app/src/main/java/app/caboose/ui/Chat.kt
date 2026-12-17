@@ -16,7 +16,11 @@ import app.caboose.actions.ActionBoard
 import app.caboose.actions.ActionRules
 import app.caboose.agent.ImageChange
 import app.caboose.agent.Router
+import app.caboose.agent.SearchKind
 import app.caboose.agent.ToolNames
+import app.caboose.connections.ConnOffers
+import app.caboose.connections.OfferKind
+import app.caboose.mail.MailHub
 import app.caboose.agent.Meter
 import app.caboose.agent.KeepRules
 import app.caboose.agent.PartWords
@@ -305,7 +309,7 @@ private fun PhotoChoices(model: String, vm: ChatVm, app: AppVm) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before it. */ first: Boolean, vm: ChatVm, app: AppVm, onPage: (String) -> Unit, speaking: Boolean, canSpeak: Boolean, canDraw: Boolean, skills: Boolean = false, onSkills: () -> Unit = {}, unsearched: Boolean = false, another: List<MsgAction> = emptyList(), onServer: (String) -> String = { "" }, next: String = "", goOn: (() -> Unit)? = null, retry: Boolean = true, onSource: (Long) -> Unit = {}, onModels: () -> Unit = {}, onImage: (Viewing) -> Unit) {
+private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before it. */ first: Boolean, vm: ChatVm, app: AppVm, onPage: (String) -> Unit, speaking: Boolean, canSpeak: Boolean, canDraw: Boolean, skills: Boolean = false, onSkills: () -> Unit = {}, unsearched: Boolean = false, another: List<MsgAction> = emptyList(), onServer: (String) -> String = { "" }, next: String = "", goOn: (() -> Unit)? = null, retry: Boolean = true, onSource: (Long) -> Unit = {}, onModels: () -> Unit = {}, onConnections: (String) -> Unit = {}, onImage: (Viewing) -> Unit) {
     val drawing by vm.drawing.collectAsStateWithLifecycle()
     val steps = remember(m.toolJson) { m.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty() }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -354,6 +358,47 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
                     val foot = listOfNotNull(served, m.cost?.takeIf { it > 0 }?.let(CostMeter::line)).joinToString(" · ")
                     if (foot.isNotEmpty()) Text(foot, style = T.mono.copy(fontSize = 12.sp), color = C.text3)
                     if (last) FolderOfferLine(m, vm::keepTrack) { if (skills) SkillOfferLine(m, steps) { vm.send("Save this as a skill.", emptyList(), "Text") } }
+                    if (last) {
+                        val offerCtx = LocalContext.current
+                        val offerConvId by vm.convId.collectAsStateWithLifecycle()
+                        val offerTemporary by vm.temporary.collectAsStateWithLifecycle()
+                        val offerCaps by app.caps.collectAsStateWithLifecycle()
+                        val offerSettings by app.settings.collectAsStateWithLifecycle()
+                        val offerMails by remember { MailHub.accounts(offerCtx) }.flow.collectAsStateWithLifecycle()
+                        val offerMailIds by vm.offerMailMessages.collectAsStateWithLifecycle()
+                        val dismissedMap by vm.dismissedInChat.collectAsStateWithLifecycle()
+                        val dismissedSet = offerConvId?.let { dismissedMap[it] }.orEmpty()
+                        val searchOffer = ConnOffers.eligible(
+                            kind = OfferKind.Search,
+                            isNewest = true,
+                            temporary = offerTemporary,
+                            canUseTools = offerCaps.tools,
+                            alreadyConnected = offerSettings.searchKind != SearchKind.BuiltIn,
+                            offeredAtMessageId = vm.offeredMessageId(offerConvId, OfferKind.Search),
+                            currentMessageId = m.id.toString(),
+                            dismissedInChat = OfferKind.Search in dismissedSet,
+                            notNowCount = offerSettings.connOfferNotNow[OfferKind.Search.id] ?: 0,
+                            triggered = ConnOffers.searchTriggered(steps),
+                        )
+                        val mailOffer = ConnOffers.eligible(
+                            kind = OfferKind.Mail,
+                            isNewest = true,
+                            temporary = offerTemporary,
+                            canUseTools = offerCaps.tools,
+                            alreadyConnected = offerMails.isNotEmpty(),
+                            offeredAtMessageId = vm.offeredMessageId(offerConvId, OfferKind.Mail),
+                            currentMessageId = m.id.toString(),
+                            dismissedInChat = OfferKind.Mail in dismissedSet,
+                            notNowCount = offerSettings.connOfferNotNow[OfferKind.Mail.id] ?: 0,
+                            triggered = m.id in offerMailIds,
+                        )
+                        LaunchedEffect(m.id, searchOffer != null, mailOffer != null) {
+                            if (searchOffer != null) vm.recordOfferShown(offerConvId, OfferKind.Search, m.id)
+                            if (mailOffer != null) vm.recordOfferShown(offerConvId, OfferKind.Mail, m.id)
+                        }
+                        searchOffer?.let { o -> ConnOfferCard(o, onAccept = { onConnections("search") }, onNotNow = { vm.dismissOffer(offerConvId, o.kind) }) }
+                        mailOffer?.let { o -> ConnOfferCard(o, onAccept = { onConnections("mail_add") }, onNotNow = { vm.dismissOffer(offerConvId, o.kind) }) }
+                    }
                 }
             }
             MadeLine(m, canDraw, onSource, onModels) { vm.newPicture(m) }
@@ -443,7 +488,7 @@ private val suggestions = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: () -> Unit = {}, onModels: () -> Unit = onSettings, onPage: (String) -> Unit = {}, gear: Boolean = true, onTalk: (() -> Unit)? = null, onLibrary: (() -> Unit)?, actions: ActionBoard = ActionBoard(emptyList(), 0, 0), onYourTurn: (() -> Unit)? = null) {
+fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: () -> Unit = {}, onModels: () -> Unit = onSettings, onConnections: (String) -> Unit = {}, onPage: (String) -> Unit = {}, gear: Boolean = true, onTalk: (() -> Unit)? = null, onLibrary: (() -> Unit)?, actions: ActionBoard = ActionBoard(emptyList(), 0, 0), onYourTurn: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val messages by vm.messages.collectAsStateWithLifecycle()
     val live by vm.live.collectAsStateWithLifecycle()
@@ -743,7 +788,10 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                                 onAnswer = { vm.answerResearch(m, it) },
                                 onEdit = { vm.editResearch(m, it) },
                                 onStart = {
-                                    if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                                        app.prefs.update { it.copy(askedPerms = it.askedPerms + Manifest.permission.POST_NOTIFICATIONS) }
+                                        notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
                                     vm.startResearch(m)
                                 },
                                 onCancel = { vm.cancelResearch(m) },
@@ -762,7 +810,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                             another = if (second?.answer?.id == m.id && !busy) another else emptyList(), onServer = { id -> s.server(id)?.takeIf { it.id != usual.server }?.let { s.label(it) }.orEmpty() }, next = next,
                             goOn = { vm.send(Fault.GO_ON, emptyList(), "Text"); Unit }.takeIf { Fault.canGoOn(messages, m) },
                             retry = Fault.asked(m)?.let(AnswerTag::server).let { it == null || s.server(it) != null },
-                            onSource = { id -> val at = messages.indexOfFirst { it.id == id }; if (at >= 0) scope.launch { list.animateScrollToItem(at) } else vm.notice.tryEmit("That picture is no longer in this chat.") }, onModels = onModels) { viewImage = it }
+                            onSource = { id -> val at = messages.indexOfFirst { it.id == id }; if (at >= 0) scope.launch { list.animateScrollToItem(at) } else vm.notice.tryEmit("That picture is no longer in this chat.") }, onModels = onModels, onConnections = onConnections) { viewImage = it }
                     }
                     under.filterValues { it == m.id }.keys.forEach { id -> messages.firstOrNull { it.id == id }?.let { Box(Modifier.padding(start = gutter())) { DeletedLine(it.content) } } }
                     if (m.id == convRow?.summaryUpTo) CompactionMarker()
@@ -843,7 +891,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             OptionSlot(roomy && mode == "Image") { ImageCount(imageCount) { imageCount = it } }
             Spacer(Modifier.height(4.dp))
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(C.surface).border(2.dp, C.edge, RoundedCornerShape(28.dp)).padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
-                if (attach.size < MAX_ATTACH || menu.isNotEmpty()) IconBtn(Ic.Plus, "Add") { showAttach = true } else Spacer(Modifier.width(12.dp))
+                IconBtn(Ic.Plus, "Add") { showAttach = true }
                 BoxWithConstraints(Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = if (big) 4.dp else 10.dp), contentAlignment = Alignment.CenterStart) {
                     val narrow = maxWidth < 150.dp * LocalDensity.current.fontScale
                     // Large text has one word here. The card or the line above says why a message waits.
@@ -863,7 +911,10 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                     else if (recording) vm.stopDictation()
                     else if (caps.earToLoad) askEar = true
                     else if (away(ModelJob.Stt) && !PhoneEar.ready) blocked(ModelJob.Stt)
-                    else if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.startDictation() else micPerm.launch(Manifest.permission.RECORD_AUDIO)
+                    else if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.startDictation() else {
+                        app.prefs.update { it.copy(askedPerms = it.askedPerms + Manifest.permission.RECORD_AUDIO) }
+                        micPerm.launch(Manifest.permission.RECORD_AUDIO)
+                    }
                 }.semantics { contentDescription = when { busy -> "Stop"; dictates -> if (recording) "Stop dictation" else "Dictate"; mode == "Research" -> "Plan research"; else -> "Send" } }, contentAlignment = Alignment.Center) {
                     if (dictates && transcribing) CircularProgressIndicator(Modifier.size(22.dp), color = C.accent, strokeWidth = 2.dp)
                     else Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(if (busy || dictates && recording) Ic.Stop else if (dictates) Ic.Mic else Ic.Send), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (dictates && !recording) C.text else C.onAccent), modifier = Modifier.size(if (dictates) 24.dp else 22.dp))
@@ -880,11 +931,14 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         { pickFile.launch(arrayOf("text/*", *docMime.keys.toTypedArray(), "application/msword", "image/*", "application/json", "application/xml", "application/octet-stream")) },
         { scanning = true }.takeIf { !busy && bill == null },
         menu, s.autoMode.takeIf { it || caps.tools }, { v -> app.prefs.update { it.copy(autoMode = v) } },
-        s.speakReplies.takeIf { caps.tts }, { v -> app.prefs.update { it.copy(speakReplies = v) } }) { vm.pickMode(it); ComposerFocus.wanted.value = true }
+        s.speakReplies.takeIf { caps.tts }, { v -> app.prefs.update { it.copy(speakReplies = v) } }, { vm.pickMode(it); ComposerFocus.wanted.value = true }, onConnections = { onConnections("") })
     if (scanning) ScanSheet({ scanning = false }, { camBill = true; camera() }, { pickBill.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, { pickBillFile.launch(arrayOf("application/pdf", "image/*")) })
     if (askEar) EarSheet(s, { askEar = false }, { askEar = false; onPage(ADD_SERVER) }) {
         askEar = false
-        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.startDictation() else micPerm.launch(Manifest.permission.RECORD_AUDIO)
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.startDictation() else {
+            app.prefs.update { it.copy(askedPerms = it.askedPerms + Manifest.permission.RECORD_AUDIO) }
+            micPerm.launch(Manifest.permission.RECORD_AUDIO)
+        }
     }
     pasted?.let { d -> PasteEditor(d) { vm.repaste(d, it); pasted = null } }
     asking?.let { (o, why) -> AskAnotherSheet(app, o, why, reads(), { asking = null }) { vm.askAnother(o, it) } }

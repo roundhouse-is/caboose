@@ -73,7 +73,7 @@ fun SaveDecisionDialog(s: Settings, text: String, onClose: () -> Unit, onSaved: 
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Stencil("Title"); Field(title, "Title") { title = it }
             Stencil("What was decided"); Field(body, "Decision", singleLine = false, label = "What was decided") { body = it }
-            Text("This sends the text to your Mem at the address in Settings.", style = T.small, color = C.text3)
+            Text("This sends the text to your Mem at the address under Memory.", style = T.small, color = C.text3)
         } },
         confirmButton = { TextAction(if (busy) "Saving" else "Save to Mem") {
             if (busy || body.isBlank()) return@TextAction

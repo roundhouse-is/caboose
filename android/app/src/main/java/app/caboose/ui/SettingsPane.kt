@@ -21,7 +21,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /** What the list says about a section: its state in a word or two, whether that needs attention, and where it leads when it has a screen of its own. */
-data class SectionInfo(val state: String = "", val alert: Boolean = false, val open: (() -> Unit)? = null)
+data class SectionInfo(val state: String = "", val alert: Boolean = false, val amber: Boolean = false, val green: Boolean = false, val open: (() -> Unit)? = null)
 
 /**
  * The list of Settings sections: the first page on a phone, beside the section when there is room. Each section reports its
@@ -34,12 +34,15 @@ class SettingsIndex(selected: String) {
     /** Beside the list one section is always open. On a phone none is until the user picks it. */
     var beside by mutableStateOf(true)
     val titles: List<String> get() = order(found)
-    /** The picked section, or the first one when the picked one is not offered by this server. Blank while a phone shows the list. */
-    val shown: String get() = titles.let { if (selected in it) selected else if (!beside) "" else it.firstOrNull() ?: selected }
+    /** The picked section, or the first non-pointer one when the picked one is not offered by this server. Blank while a phone shows the list. */
+    val shown: String get() = titles.let { l ->
+        val first = l.firstOrNull { info[it]?.open == null }
+        if (selected in l && (!beside || info[selected]?.open == null)) selected else if (!beside) "" else first ?: selected
+    }
 
     companion object {
         private val groups = listOf(
-            "" to listOf("Models", "Voice", "Your instructions", "Skills", "Nowledge Mem", "Web search"),
+            "" to listOf("Connections", "Models", "Voice", "Your instructions", "Skills"),
             "On this phone" to listOf("Bank app", "Reply help", "Calls", "Browser", "Screen control", "Python"),
             "App" to listOf("Look", "Backup", "About"),
         )
@@ -57,7 +60,11 @@ val LocalSettingsIndex = staticCompositionLocalOf<SettingsIndex?> { null }
 fun sectionShown(title: String, info: SectionInfo = SectionInfo()): Boolean {
     val ix = LocalSettingsIndex.current ?: return true
     DisposableEffect(ix, title) { ix.found += title; onDispose { ix.found -= title; ix.info -= title } }
-    SideEffect { if (ix.info[title]?.let { it.state == info.state && it.alert == info.alert } != true) ix.info[title] = info }
+    SideEffect {
+        if (ix.info[title]?.let { it.state == info.state && it.alert == info.alert && it.amber == info.amber && it.green == info.green && (it.open != null) == (info.open != null) } != true) {
+            ix.info[title] = info
+        }
+    }
     return ix.shown == title
 }
 
@@ -76,8 +83,8 @@ fun SettingsList(ix: SettingsIndex, onPick: (String) -> Unit) {
                 FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(t, style = T.body, color = C.text, modifier = Modifier.padding(end = 10.dp))
                     if (info.state.isNotEmpty()) Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (info.alert) Lamp(C.accent)
-                        Text(info.state, style = T.small, color = if (info.alert) C.accentText else C.text2)
+                        if (info.alert) Lamp(C.accent) else if (info.amber) Lamp(C.amber) else if (info.green) Lamp(C.green)
+                        Text(info.state, style = T.small, color = if (info.alert) C.accentText else if (info.amber) C.amberText else C.text2)
                     }
                 }
                 Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
@@ -90,7 +97,7 @@ private const val LIST_DP = 240
 
 /** [start] names the section another screen asked for. Back from it leaves Settings, because that is where the user came from. */
 @Composable
-fun SettingsPanes(win: Win, app: AppVm, start: String = "", onBack: () -> Unit, onServer: (String) -> Unit) {
+fun SettingsPanes(win: Win, app: AppVm, start: String = "", onBack: () -> Unit, onServer: (String) -> Unit, onConnections: () -> Unit = {}) {
     val from = rememberSaveable { start }
     var picked by rememberSaveable { mutableStateOf(from) }
     val ix = remember { SettingsIndex(picked) }
@@ -106,7 +113,8 @@ fun SettingsPanes(win: Win, app: AppVm, start: String = "", onBack: () -> Unit, 
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
                     ix.titles.forEach { t ->
                         val on = t == ix.shown
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { selected = on }.focusRing().clickable(role = Role.Tab) { pick(t) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                        val open = ix.info[t]?.open
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { selected = on }.focusRing().clickable(role = Role.Tab) { if (open != null) open() else pick(t) }.padding(horizontal = 16.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Box(Modifier.width(4.dp).height(24.dp).background(if (on) C.accent else C.bg))
                             Text(t, style = if (on) T.bold else T.body, color = if (on) C.text else C.text2)
@@ -117,7 +125,7 @@ fun SettingsPanes(win: Win, app: AppVm, start: String = "", onBack: () -> Unit, 
             Box(Modifier.width(1.dp).fillMaxHeight().background(C.line))
         }
         Box(Modifier.weight(1f).fillMaxHeight().semantics { isTraversalGroup = true }) {
-            CompositionLocalProvider(LocalSettingsIndex provides ix) { Constrained(win) { SettingsScreen(app, up, onServer, onPick = ::pick) } }
+            CompositionLocalProvider(LocalSettingsIndex provides ix) { Constrained(win) { SettingsScreen(app, up, onServer, onPick = ::pick, onConnections = onConnections) } }
         }
     }
 }

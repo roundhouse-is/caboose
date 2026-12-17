@@ -16,39 +16,54 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.Image
+import android.app.Activity
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings as AndroidSettings
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.activity.compose.BackHandler
-import app.caboose.agent.ToolDef
-import app.caboose.agent.ToolNames
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.Builtins
+import app.caboose.agent.Catalog
+import app.caboose.agent.SearchHub
+import app.caboose.agent.SearchKind
+import app.caboose.agent.ToolDef
 import app.caboose.agent.ToolGroups
 import app.caboose.agent.ToolLevels
 import app.caboose.agent.ToolRegistry
+import app.caboose.calendar.CalendarAccess
 import app.caboose.calendar.CalendarRead
+import app.caboose.connections.ConnGroup
+import app.caboose.connections.ConnRules
+import app.caboose.connections.ConnSnapshot
+import app.caboose.connections.ConnState
 import app.caboose.data.*
 import app.caboose.mail.MailHub
-import app.caboose.surfaces.Links
-import app.caboose.surfaces.Place
+import app.caboose.mem.MemHub
+import app.caboose.mem.MemStatus
 import app.caboose.net.McpAuth
 import app.caboose.net.McpState
 import app.caboose.net.ServerStatus
+import app.caboose.place.LocationAccess
+import app.caboose.place.Need
+import app.caboose.surfaces.Links
+import app.caboose.surfaces.Place
 import kotlinx.coroutines.launch
 
 @Composable
@@ -61,9 +76,14 @@ internal fun PermTag(perm: String, onClick: () -> Unit) {
     }
 }
 
+private fun openPhoneAppSettings(ctx: Context) {
+    ctx.startActivity(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
 @Composable
-fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onSkills: () -> Unit = {}) {
+fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (String) -> Unit = { onSettings("Models") }, onSkills: () -> Unit = {}) {
     val ctx = LocalContext.current
+    val activity = ctx as? Activity
     val dao = remember { AppDb.get(ctx).dao() }
     val scope = rememberCoroutineScope()
     val s by app.settings.collectAsStateWithLifecycle()
@@ -71,27 +91,70 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onSkills: ()
     val registry = remember { ToolRegistry(ctx) }
     var add by rememberSaveable { mutableStateOf(false) }
     var detail by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pane by rememberSaveable { mutableStateOf("") }      // "", "search", "mem"
     var group by rememberSaveable { mutableStateOf("") }   // the built-in tools that are open
     var tool by rememberSaveable { mutableStateOf("") }   // one of them
     var mail by rememberSaveable { mutableIntStateOf(0) }   // 0 list, 1 add or sign in again, 2 account
     var mailbox by rememberSaveable { mutableStateOf("") }   // the account of 1 and 2, blank for a new one
     val mails = remember { MailHub.accounts(ctx) }
-    // With no mailbox yet, a way here to connect one goes straight to adding it.
-    fun openMail(id: String) { mailbox = id; mail = if (mails.get(id) != null) 2 else if (id.isBlank() && mails.all.isEmpty()) 1 else 0 }
-    // A mail notification leads to the page of its account. One that is about several leads to the list.
-    LaunchedEffect(Unit) { Links.wanted.collect { if (it is Place.Mail) { detail = null; add = false; openMail(it.account.ifBlank { mails.all.singleOrNull()?.id.orEmpty() }); Links.wanted.value = null } } }
+    val mailAccounts by mails.flow.collectAsStateWithLifecycle()
     val caps by app.caps.collectAsStateWithLifecycle()
+    val lists by Catalog.lists.collectAsStateWithLifecycle()
+    val links by GatewayLink.all.collectAsStateWithLifecycle()
+    val network by GatewayLink.network.collectAsStateWithLifecycle()
+    val searchStatus by SearchHub.status.collectAsStateWithLifecycle()
+    val memStatus by MemHub.status.collectAsStateWithLifecycle()
+    val memLastStatus by MemHub.lastStatus.collectAsStateWithLifecycle()
+    val memCheckedAt by MemHub.checkedAt.collectAsStateWithLifecycle()
     val auth = remember { McpAuth.get(ctx) }
     val statuses by remember { auth.statuses(dao.servers()) }.collectAsStateWithLifecycle(emptyMap())
     val model = remember { ConnModel(registry, scope) }
     // Kept above the detail pages, so Back returns to the same place in the list.
     val listScroll = rememberScrollState()
+    var permTick by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) { permTick++; onPauseOrDispose { } }
+    val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permTick++ }
+    val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permTick++ }
+
+    // With no mailbox yet, a way here to connect one goes straight to adding it.
+    fun openMail(id: String) { mailbox = id; mail = if (mails.get(id) != null) 2 else if (id.isBlank() && mails.all.isEmpty()) 1 else 0 }
+    fun show(server: Long? = null, builtin: String = "", mailStep: Int = 0, adding: Boolean = false, subPane: String = "") {
+        detail = server; group = builtin; tool = ""; mail = mailStep; add = adding; pane = subPane
+    }
+
+    LaunchedEffect(s.memOn, s.memUrl) {
+        if (s.memOn && s.memUrl.isNotBlank() && memStatus == MemStatus.NotChecked) MemHub.check(s)
+    }
+
+    // Deep links from notifications, Settings pointer, chat plus menu and chat offers.
+    LaunchedEffect(Unit) {
+        Links.wanted.collect { p ->
+            when (p) {
+                is Place.Mail -> {
+                    show()
+                    openMail(p.account.ifBlank { mails.all.singleOrNull()?.id.orEmpty() })
+                    Links.wanted.value = null
+                }
+                is Place.Connections -> {
+                    when (p.target) {
+                        "search" -> show(subPane = "search")
+                        "mem" -> show(subPane = "mem")
+                        "mail_add" -> { mailbox = ""; show(mailStep = 1) }
+                        else -> { show(); scope.launch { listScroll.scrollTo(0) } }
+                    }
+                    Links.wanted.value = null
+                }
+                else -> {}
+            }
+        }
+    }
 
     // A server that just signed in has no tool list yet; one that has one keeps it until the user refreshes.
     LaunchedEffect(servers.map { it.id }, statuses.mapValues { it.value.state }) {
         servers.filter { it.enabled && it.permission != "off" && model.tools[it.id] == null && statuses[it.id]?.state != McpState.NeedsSignIn }.forEach { model.load(it) }
     }
     val open = servers.firstOrNull { it.id == detail }
+    val closePane = { pane = "" }
     // One of these is open at a time: in place of the list, or beside it when there is room.
     val sub: (@Composable () -> Unit)? = when {
         open != null -> ({ key(open.id) {
@@ -103,6 +166,24 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onSkills: ()
         mail == 1 -> ({ key(mailbox) { MailAddScreen(mailbox, onClose = { openMail(it) }) } })
         mail == 2 -> ({ key(mailbox) { MailDetailScreen(app, mailbox, onBack = { mail = 0 }, onSignIn = { mail = 1 }) } })
         add -> ({ AddServerScreen(registry, model, onClose = { add = false }, onOpen = { detail = it.id; add = false }) })
+        pane == "search" -> ({
+            BackHandler(enabled = !win.split, onBack = closePane)
+            Column(Modifier.fillMaxSize().background(C.bg)) {
+                ScreenBar("Web search", leading = if (win.split) null else ({ IconBtn(Ic.Back, "Back", onClick = closePane) })) { if (win.split) IconBtn(Ic.Close, "Close Web search", onClick = closePane) }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SearchSettings(app.prefs, s)
+                }
+            }
+        })
+        pane == "mem" -> ({
+            BackHandler(enabled = !win.split, onBack = closePane)
+            Column(Modifier.fillMaxSize().background(C.bg)) {
+                ScreenBar("Nowledge Mem", leading = if (win.split) null else ({ IconBtn(Ic.Back, "Back", onClick = closePane) })) { if (win.split) IconBtn(Ic.Close, "Close Nowledge Mem", onClick = closePane) }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MemSection(app.prefs, s)
+                }
+            }
+        })
         else -> null
     }
     // The skill tool has its own row above.
@@ -111,18 +192,45 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onSkills: ()
     // Kept here, so that Back from one tool returns to the open list.
     val each = rememberSaveable(group) { mutableStateOf(false) }
     val back = { if (tool.isEmpty()) group = "" else tool = "" }
+
+    val toolCounts = servers.associate { it.id to model.tools[it.id]?.size }
+    val mailStates = mailAccounts.map { key(it.id) { it.store.flow.collectAsStateWithLifecycle().value } }
+    val connRows = remember(permTick, s, caps, lists, links, network, searchStatus, memStatus, memLastStatus, memCheckedAt, mailAccounts, mailStates, servers, statuses, toolCounts) {
+        ConnSnapshot.rows(ctx, activity, s, caps, lists, links, network, searchStatus, memStatus, memLastStatus, memCheckedAt, mailAccounts, servers, statuses, toolCounts)
+    }
+    val rowsByGroup = remember(connRows) { connRows.groupBy { it.group } }
+    val needsYou = remember(connRows) { ConnRules.needsYouCount(connRows) }
+    val list = lists[s.of(ModelJob.Chat).id]
+    val listLoaded = list != null && list.models.isNotEmpty()
+    val visibleGroups = remember(listLoaded, caps.tools) { ConnRules.visibleGroups("android", listLoaded, caps.tools) }
+
     val builtin: @Composable (Pair<String, List<ToolDef>>) -> Unit = { (name, tools) ->
         fun level(names: List<String>, lv: String) = app.prefs.update { ToolLevels.setAll(it, names, lv) }
         val one = tools.singleOrNull() ?: tools.firstOrNull { it.name == tool }
         if (one != null) BuiltinPane(one, builtinLevel(s, one), beside = win.split, onLevel = { level(listOf(one.name), it) }, onBack = back)
-        else GroupPane(name, tools, s, beside = win.split, each, onLevel = { level(tools.map { t -> t.name }, it) }, onTool = { tool = it.name }, more = {
+        else GroupPane(name, tools, s, beside = win.split, each, onLevel = { level(tools.map { t -> t.name }, it) }, onTool = { tool = it.name }, header = {
+            if (name == "Search and read the web") {
+                val sr = rowsByGroup[ConnGroup.WebSearch]?.firstOrNull()
+                ConnectionPointerCard(sr?.state ?: ConnState.On, sr?.checking == true, "Who answers: ${s.searchKind.label}", "Change") {
+                    show(subPane = "search")
+                }
+            } else if (name == "Memory and past chats") {
+                val mr = rowsByGroup[ConnGroup.Memory]?.firstOrNull()
+                ConnectionPointerCard(
+                    state = mr?.state ?: ConnState.SetUp,
+                    checking = mr?.checking == true,
+                    title = if (s.memUrl.isBlank()) "Memory: on this phone" else "Memory: Nowledge Mem",
+                    action = if (s.memUrl.isBlank()) "Use Nowledge Mem" else "Change",
+                ) {
+                    show(subPane = "mem")
+                }
+            }
+        }, more = {
             if (tools.any { it.name == CalendarRead.NAME }) CalendarChoices(s.calendarsOff) { off -> app.prefs.update { it.copy(calendarsOff = off) } }
         }, onBack = back)
     }
     if (sub != null && !win.split) { sub(); return }
     if (picked != null && !win.split) { BackHandler(onBack = back); builtin(picked); return }
-    /** Only one thing beside the list: picking another puts the last one away. */
-    fun show(server: Long? = null, builtin: String = "", mailStep: Int = 0, adding: Boolean = false) { detail = server; group = builtin; tool = ""; mail = mailStep; add = adding }
     ListDetail(win, win.split, "Tools", "Tool", detail = {
         if (sub != null) sub()
         else if (picked != null) builtin(picked)
@@ -132,33 +240,100 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onSkills: ()
     Column(Modifier.fillMaxSize().background(C.bg)) {
         ScreenBar("Tools") { IconBtn(Ic.Plus, "Add a service") { show(adding = true) }; IconBtn(Ic.Gear, "Settings") { onSettings("") } }
         Column(Modifier.weight(1f).verticalScroll(listScroll).padding(horizontal = 16.dp, vertical = 8.dp)) {
-            val caps by app.caps.collectAsStateWithLifecycle()
-            SkillsRow(caps, onSkills)
-            Section("Built in", modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-            groups.forEach { (name, tools) -> LevelRow(name, ToolLevels.one(tools.map { builtinLevel(s, it) }), picked = win.split && sub == null && group == name) { show(builtin = name) } }
-            ConnectionsSection(servers, statuses, model, s, onAdd = { show(adding = true) }, onOpen = { show(server = it.id) }, onMem = { onSettings("Nowledge Mem") })
-            if (caps.email) MailRows(onAdd = { mailbox = ""; show(mailStep = 1) }, onOpen = { mailbox = it; show(mailStep = 2) })
+            ConnectionsHeading(needsYou, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
 
-            Section("Android access", modifier = Modifier.padding(top = 24.dp, bottom = 8.dp))
-            val mic = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-            val notif = android.os.Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-            Panel {
-                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Lamp(if (mic) C.green else C.text3, 10.dp); Column(Modifier.weight(1f)) { Text("Microphone", style = T.bold, color = C.text); Text(if (mic) "Allowed, for dictation and Live" else "Asked the first time you dictate", style = T.small, color = C.text3) } }
-                Rule()
-                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Lamp(if (notif) C.green else C.text3, 10.dp); Column(Modifier.weight(1f)) { Text("Notifications", style = T.bold, color = C.text); Text(if (notif) "Allowed, for timetable results" else "Asked when you add a run", style = T.small, color = C.text3) } }
-                Rule()
-                CalendarAccessRow()
-                Rule()
-                LocationAccessRow()
-                Rule()
-                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Lamp(C.green, 10.dp); Column(Modifier.weight(1f)) { Text("Alarms, timers, messages", style = T.bold, color = C.text); Text("Opened in your own apps, so you confirm each one there. No permission held.", style = T.small, color = C.text3) }
-                }
-                Rule()
-                Row(Modifier.fillMaxWidth().clickable { ctx.startActivity(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.padding(14.dp).heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Open Android app settings", style = T.bold.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold), color = C.accentText, modifier = Modifier.weight(1f))
+            visibleGroups.forEach { cg ->
+                val groupRows = rowsByGroup[cg].orEmpty()
+                Section(cg.title, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
+                when (cg) {
+                    ConnGroup.Server -> groupRows.forEach { r ->
+                        val svId = r.id.removePrefix("server:")
+                        ConnectionRow(r, onClick = { if (svId.isNotBlank()) onServer(svId) else onSettings("Models") })
+                    }
+                    ConnGroup.WebSearch -> groupRows.forEach { r ->
+                        ConnectionRow(r, picked = win.split && pane == "search", onClick = { show(subPane = "search") })
+                    }
+                    ConnGroup.Memory -> groupRows.forEach { r ->
+                        ConnectionRow(r, picked = win.split && pane == "mem", onClick = { show(subPane = "mem") })
+                    }
+                    ConnGroup.Mail -> {
+                        if (mailAccounts.isEmpty()) {
+                            groupRows.forEach { r ->
+                                ConnectionRow(r, picked = win.split && mail == 1, onClick = { mailbox = ""; show(mailStep = 1) })
+                            }
+                        } else {
+                            groupRows.forEach { r ->
+                                val accId = r.id.removePrefix("mail:")
+                                ConnectionRow(
+                                    r,
+                                    picked = win.split && mail > 0 && mailbox == accId,
+                                    onClick = { mailbox = accId; show(mailStep = 2) },
+                                    onAction = if (r.action != null) ({ mailbox = accId; show(mailStep = 1) }) else null,
+                                )
+                            }
+                            TextAction("Add another mailbox") { mailbox = ""; show(mailStep = 1) }
+                        }
+                    }
+                    ConnGroup.OtherServices -> {
+                        ConnRules.servicesDisabledNote(listLoaded, caps.tools)?.let { note ->
+                            Text(note, style = T.small, color = C.text2, modifier = Modifier.padding(vertical = 6.dp))
+                        }
+                        if (servers.isEmpty()) {
+                            Text("A service gives Caboose more tools, such as your notes or research papers.", style = T.small, color = C.text2, modifier = Modifier.padding(vertical = 8.dp))
+                            PrimaryButton("Add a service", Modifier.fillMaxWidth().padding(bottom = 8.dp)) { show(adding = true) }
+                        } else {
+                            groupRows.forEach { r ->
+                                val svId = r.id.removePrefix("svc:").toLongOrNull()
+                                val sv = servers.firstOrNull { it.id == svId }
+                                if (sv != null) {
+                                    ConnectionRow(r, picked = win.split && detail == sv.id, onClick = { show(server = sv.id) })
+                                }
+                            }
+                            TextAction("Add a service") { show(adding = true) }
+                        }
+                    }
+                    ConnGroup.ThisPhone -> {
+                        groupRows.forEach { r ->
+                            ConnectionRow(r, onClick = {
+                                when (r.id) {
+                                    "phone:mic" -> {
+                                        if (r.state == ConnState.SetUp) {
+                                            app.prefs.update { it.copy(askedPerms = it.askedPerms + Manifest.permission.RECORD_AUDIO) }
+                                            micPerm.launch(Manifest.permission.RECORD_AUDIO)
+                                        } else openPhoneAppSettings(ctx)
+                                    }
+                                    "phone:notif" -> {
+                                        if (r.state == ConnState.SetUp && Build.VERSION.SDK_INT >= 33) {
+                                            app.prefs.update { it.copy(askedPerms = it.askedPerms + Manifest.permission.POST_NOTIFICATIONS) }
+                                            notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        } else openPhoneAppSettings(ctx)
+                                    }
+                                    "phone:calendar" -> {
+                                        if (r.state == ConnState.NeedsYou) openPhoneAppSettings(ctx)
+                                        else if (!CalendarAccess.has(ctx)) CalendarAccess.show(ctx, write = false)
+                                        else if (!CalendarAccess.has(ctx, write = true)) CalendarAccess.show(ctx, write = true)
+                                        else openPhoneAppSettings(ctx)
+                                    }
+                                    "phone:location" -> {
+                                        if (r.state == ConnState.NeedsYou) {
+                                            if (LocationAccess.has(ctx) && !Need.Switch.met(ctx)) LocationAccess.show(ctx, Need.Switch)
+                                            else openPhoneAppSettings(ctx)
+                                        } else if (!LocationAccess.has(ctx)) LocationAccess.show(ctx, Need.Position)
+                                        else if (!LocationAccess.precise(ctx)) LocationAccess.show(ctx, Need.Precise)
+                                        else openPhoneAppSettings(ctx)
+                                    }
+                                }
+                            })
+                        }
+                        Text("Reply help, Calls and Screen control have their own pages in Settings.", style = T.small, color = C.text3, modifier = Modifier.padding(top = 8.dp))
+                    }
                 }
             }
+
+            Spacer(Modifier.height(16.dp))
+            SkillsRow(caps, onSkills)
+            Section("What Caboose may do", modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
+            groups.forEach { (name, tools) -> LevelRow(name, ToolLevels.one(tools.map { builtinLevel(s, it) }), picked = win.split && sub == null && group == name) { show(builtin = name) } }
             Spacer(Modifier.height(24.dp))
         }
     }

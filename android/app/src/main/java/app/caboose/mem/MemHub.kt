@@ -14,6 +14,10 @@ enum class MemStatus { NotChecked, Checking, Connected, Unreachable, KeyRefused 
 object MemHub {
     private val _status = MutableStateFlow(MemStatus.NotChecked)
     val status: StateFlow<MemStatus> = _status
+    private val _lastStatus = MutableStateFlow(MemStatus.NotChecked)
+    val lastStatus: StateFlow<MemStatus> = _lastStatus
+    private val _checkedAt = MutableStateFlow(0L)
+    val checkedAt: StateFlow<Long> = _checkedAt
 
     private const val BUNDLE_CHARS = 1_200
     private const val WAIT_MS = 3_000L
@@ -49,11 +53,16 @@ object MemHub {
     }
 
     suspend fun check(s: Settings): MemStatus {
+        if (_status.value != MemStatus.Checking && _status.value != MemStatus.NotChecked) {
+            _lastStatus.value = _status.value
+        }
         _status.value = MemStatus.Checking
         val r = try { call(s) { it.check() }; settled(s); MemStatus.Connected } catch (e: MemException) {
             if (e.kind == MemException.Kind.KeyRefused) MemStatus.KeyRefused else MemStatus.Unreachable
         }
         _status.value = r
+        _lastStatus.value = r
+        _checkedAt.value = System.currentTimeMillis()
         return r
     }
 

@@ -130,7 +130,10 @@ class LocationAccessActivity : ComponentActivity() {
                     confirmButton = {
                         if (blocked) TextAction("Open settings") { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
                         else if (need == Need.Switch) TextAction("Open settings") { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
-                        else TextAction("Continue") { before = mayExplain(); ask.launch(need.permissions.toTypedArray()) }
+                        else TextAction("Continue") {
+                            Prefs.get(this@LocationAccessActivity).update { it.copy(askedPerms = it.askedPerms + need.permissions) }
+                            before = mayExplain(); ask.launch(need.permissions.toTypedArray())
+                        }
                     },
                     dismissButton = { TextAction("Not now", C.text2) { end(false) } })
             }

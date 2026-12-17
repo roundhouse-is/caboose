@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class Link { Unknown, Checking, Ok, Down, Refused }
-data class LinkNote(val link: Link, val note: String = "")
+data class LinkNote(val link: Link, val note: String = "", val checkedAt: Long = 0L, val lastKnown: Link = Link.Unknown)
 
 /** Whether each server can be reached, one answer for the whole app, so the chat can queue on it. A server that was never asked has no entry. */
 object GatewayLink {
@@ -37,7 +37,12 @@ object GatewayLink {
     fun down(s: Settings, job: ModelJob) = of(s.of(job).id) == Link.Down
     /** The server chats run on. */
     fun chat(): Flow<LinkNote> = combine(all, Catalog.chat) { l, id -> l[id] ?: LinkNote(Link.Unknown) }.distinctUntilChanged()
-    fun set(id: String, link: Link, note: String = "") = all.update { it + (id to LinkNote(link, note)) }
+    fun set(id: String, link: Link, note: String = "", now: Long = System.currentTimeMillis()) = all.update { cur ->
+        val prev = cur[id]
+        val last = if (link != Link.Checking && link != Link.Unknown && (network.value || link != Link.Down)) link else prev?.lastKnown ?: Link.Unknown
+        val at = if (link != Link.Checking && link != Link.Unknown && (network.value || link != Link.Down)) now else prev?.checkedAt ?: 0L
+        cur + (id to LinkNote(link, note, at, last))
+    }
     /** A request found its server gone. Only that one is marked. */
     fun down(e: Unreachable) { if (e.server.isNotEmpty()) set(e.server, Link.Down, e.message.orEmpty()) }
     fun forget(id: String) = all.update { it - id }
