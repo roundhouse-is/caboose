@@ -1,0 +1,334 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Caboose: add to and change a folder from a chat (mock)</title><link rel="stylesheet" href="../tokens.css"><style>*{box-sizing:border-box}body{margin:0;background:var(--coal-950);color:#ece8db;font:16px/1.45 var(--font-body)}
+.wrap{max-width:1240px;margin:0 auto;padding:24px 16px 48px}h1{margin:0 0 8px}h2{margin:32px 0 12px;font-size:18px}.intro{max-width:72ch;color:#b9b7a9}
+.set{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}
+.ph{background:var(--bg);color:var(--text);border:2px solid var(--line);border-radius:22px;padding:14px;font-size:calc(16px*var(--z,1));overflow-wrap:anywhere}
+.top{padding:4px 0 10px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}.t{font-size:1.25em}.s{color:var(--text-2);font-size:.875em}
+.me{background:var(--surface-2);border:2px solid var(--edge);border-radius:16px 16px 4px 16px;padding:10px 12px;margin:0 0 10px 12%}
+.step{color:var(--text-2);font-size:.875em;margin:0 0 8px}
+.card{background:var(--surface);border:2px solid var(--line);border-radius:var(--r-card);padding:12px;margin-bottom:10px;display:grid;gap:6px}
+.lab{color:var(--text-2);font-size:.875em;font-weight:700}
+.mail{border-left:4px solid var(--edge);padding-left:10px}
+.ent{display:grid;gap:2px}.big{font-weight:700;font-size:1.1em}
+.was{text-decoration:line-through;color:var(--text-2)}
+.acts{display:flex;flex-wrap:wrap;gap:8px}.z2 .acts{flex-direction:column}
+.btn{min-height:max(48px,2.8em);display:flex;align-items:center;justify-content:center;padding:0 16px;border:2px solid var(--edge);border-radius:var(--r-pill);font-weight:700}
+.link{min-height:48px;min-width:48px;padding:0 8px 0 0;margin-right:8px;display:inline-flex;align-items:center;color:var(--accent-text);font-weight:700;text-decoration:underline}
+.ans{margin:0 0 6px}
+.day{font-weight:700;margin:12px 0 6px}
+.row{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;background:var(--surface);border:2px solid var(--line);border-radius:var(--r-card);padding:12px;margin-bottom:8px}
+.z2 .row{grid-template-columns:1fr}
+.tm{font-weight:700;font-size:1.125em;min-width:3.2em}
+.new{border-color:var(--accent-text)}
+.tag{display:inline-block;background:var(--accent-fill);color:var(--on-accent);border-radius:var(--r-pill);padding:0 10px;font-size:.8em;font-weight:700}
+.cap{color:var(--text-2);font-size:.8em;margin-top:8px}
+.sheet{background:var(--surface);border:2px solid var(--edge);border-radius:20px;padding:14px;display:grid;gap:8px;margin-top:8px}
+.h{font-size:1.2em;font-weight:700}
+.opt{min-height:56px;display:grid;align-content:center;border:2px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--bg)}
+.fl{display:grid;gap:4px}.field{border:2px solid var(--edge);border-radius:10px;padding:10px 12px;min-height:max(48px,2.6em);background:var(--bg)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.z2 .two{grid-template-columns:1fr}
+.pri{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+.danger{color:var(--text);}</style></head><body><div class="wrap"><h1>Add to and change a folder</h1><p class="intro">Draft for the owner. In a chat about a trip: a found mail added with what it says, a time changed and an entry taken out, each with a receipt and Undo, the day view with the new entries, their address and a map link, a taxi receipt added on the way with receipts found in the mail, the expenses of the trip, and adding and changing directly on the folder: the Add sheet, the edit form of an event and an expense typed by hand. Invented data. At the largest text the buttons stand one under the other and the screens scroll.</p><h2>Dark, Normal text</h2><div class="set"><div class="ph z1" data-theme="dark" style="--z:1"><div class="top"><b class="t">Lisbon trip</b><span class="s">Chat</span></div>
+<div class="me">Add the summit email to this trip please, along with the event address</div>
+<p class="step">Searched your mail. Added to Lisbon trip.</p>
+<div class="card" role="group" aria-label="Added to Lisbon trip">
+<span class="lab">Added to Lisbon trip</span>
+<div class="mail"><b>Your ticket: Harbour Summit</b><br><span class="s">events.example, 2 December</span></div>
+<div class="ent"><span class="big">Harbour Summit</span><span>Thursday 18 March, 09:00 to 17:30</span><span>Pavilion of the River, Rua das Gaivotas 12, Lisbon</span><span class="s">From the mail</span></div>
+<div class="acts"><span class="btn">Undo</span><span class="btn">Add to calendar</span></div>
+</div>
+<p class="ans">I added the Harbour Summit mail to your Lisbon trip. The summit is on Thursday 18 March from 09:00 at Pavilion of the River, Rua das Gaivotas 12. It is not in your calendar.</p></div><div class="ph z1" data-theme="dark" style="--z:1"><div class="top"><b class="t">Lisbon trip</b><span class="s">Chat</span></div>
+<div class="me">Dinner with Ana moved to 21:00. It is at Casa Lumi, Rua do Norte 40</div>
+<div class="card" role="group" aria-label="Changed in Lisbon trip">
+<span class="lab">Changed in Lisbon trip</span>
+<div class="ent"><span class="big">Dinner with Ana</span><span>Friday 19 March, <span class="was">20:00</span> 21:00</span><span>Casa Lumi, Rua do Norte 40, Lisbon <span class="tag">New</span></span><span class="s">You said this, in this chat, today at 16:05</span></div>
+<div class="acts"><span class="btn">Undo</span></div>
+</div>
+<p class="ans">Changed: dinner with Ana is now at 21:00 on Friday, at Casa Lumi.</p>
+<div class="me">Take the museum visit out</div>
+<div class="card" role="group" aria-label="Taken out of Lisbon trip">
+<span class="lab">Taken out of Lisbon trip</span>
+<div class="ent"><span class="was">Tile museum, Saturday 20 March, 10:00</span><span class="s">From your own note of 9 December</span></div>
+<div class="acts"><span class="btn">Undo</span></div>
+</div></div><div class="ph z1" data-theme="dark" style="--z:1"><div class="top"><b class="t">Lisbon trip</b><span class="s">Days</span></div>
+<div class="day">Thursday 18 March</div>
+<div class="row new"><span class="tm">09:00</span><div class="ent"><span class="big">Harbour Summit</span><span>Until 17:30</span><span>Pavilion of the River, Rua das Gaivotas 12, Lisbon</span><span class="s">From events.example's mail of 2 December</span><div class="acts"><span class="link">Map</span><span class="link">Open the mail</span></div></div></div>
+<div class="row"><span class="tm">18:00</span><div class="ent"><span class="big">Check in at Hotel Miradouro</span><span class="s">From stays.example's mail of 28 November</span></div></div>
+<div class="day">Friday 19 March</div>
+<div class="row new"><span class="tm">21:00</span><div class="ent"><span class="big">Dinner with Ana</span><span class="s">Was 20:00</span><span>Casa Lumi, Rua do Norte 40, Lisbon</span><span class="s">You said this in a chat on 17 December</span><div class="acts"><span class="link">Map</span><span class="link">Open the chat</span></div></div></div></div><div class="ph z1" data-theme="dark" style="--z:1"><div class="top"><b class="t">Lisbon trip</b><span class="s">Expenses</span></div>
+<div class="card" role="group" aria-label="Receipt added">
+<span class="lab">Receipt added, from a photo</span>
+<div class="ent"><span class="big">Taxi, 23.40 EUR</span><span>Thursday 18 March, 08:32</span><span>Taxis Tejo, card ending 4417</span><span class="s">Ride to the summit. Read twice from the photo, both readings agree</span></div>
+<div class="acts"><span class="btn">Undo</span><span class="btn">Change</span></div>
+</div>
+<div class="card" role="group" aria-label="Receipts found in your mail">
+<span class="lab">2 receipts in your mail from the trip days</span>
+<div class="mail"><b>Your Thursday evening trip</b><br><span class="s">rides.example, 18 March, 14.90 EUR</span></div>
+<div class="mail"><b>Invoice 2027-0318</b><br><span class="s">stays.example, 21 March, 412.00 EUR</span></div>
+<div class="acts"><span class="btn">Add both</span><span class="btn">Pick</span><span class="btn">Not these</span></div>
+</div>
+<p class="cap">Only mails from the first to the day after the last day of the trip. Nothing goes in without a tap.</p></div><div class="ph z1" data-theme="dark" style="--z:1"><div class="top"><b class="t">Lisbon trip</b><span class="s">Expenses</span></div>
+<div class="card"><span class="lab">Total</span><span class="big">450.30 EUR</span><span class="big">18.50 GBP</span><span class="s">5 receipts. 1 waits for you to check its amount and is not counted yet</span></div>
+<div class="day">Thursday 18 March, 38.30 EUR and 18.50 GBP</div>
+<div class="row"><span class="tm">18.50</span><div class="ent"><span class="big">Airport train, rail.example</span><span class="s">GBP. From the mail of 18 March</span></div></div>
+<div class="row"><span class="tm">23.40</span><div class="ent"><span class="big">Taxi, Taxis Tejo</span><span class="s">EUR. Photo of the receipt</span></div></div>
+<div class="row"><span class="tm">14.90</span><div class="ent"><span class="big">Ride, rides.example</span><span class="s">EUR. From the mail of 18 March</span></div></div>
+<div class="day">Friday 19 March</div>
+<div class="row new"><span class="tm">36.00</span><div class="ent"><span class="big">Dinner, Casa Lumi</span><span class="s">EUR. The two readings differ: 36.00 or 38.00</span><div class="acts"><span class="link">Check the amount</span></div></div></div>
+<div class="day">Sunday 21 March, 412.00 EUR</div>
+<div class="row"><span class="tm">412.00</span><div class="ent"><span class="big">Hotel Miradouro, 3 nights</span><span class="s">EUR. From stays.example's invoice</span></div></div>
+<div class="acts"><span class="btn">Share for an expense claim</span></div>
+<p class="cap">Share offers a PDF with every receipt attached, and a CSV.</p></div><div class="ph z1" data-theme="dark" style="--z:1"><div class="top"><b class="t">Lisbon trip</b><span class="s">Folder</span></div>
+<div class="row"><span class="tm">09:00</span><div class="ent"><span class="big">Harbour Summit</span><span class="s">Thursday 18 March</span></div></div>
+<div class="sheet" role="dialog" aria-label="Add to Lisbon trip"><span class="h">Add to Lisbon trip</span>
+<div class="opt"><b>A mail</b><span class="s">Search your mail and pick one</span></div>
+<div class="opt"><b>A photo or a file</b><span class="s">Camera, photos or files</span></div>
+<div class="opt"><b>An event or appointment</b><span class="s">A day, a time and a place</span></div>
+<div class="opt"><b>A place</b><span class="s">A name and an address</span></div>
+<div class="opt"><b>An expense</b><span class="s">An amount, or a photo of the receipt</span></div>
+<div class="opt"><b>A note</b><span class="s">Anything you want to keep here</span></div>
+</div></div><div class="ph z1" data-theme="dark" style="--z:1"><div class="top"><b class="t">Lisbon trip</b><span class="s">Folder</span></div>
+<div class="sheet" role="dialog" aria-label="Change Dinner with Ana"><span class="h">Dinner with Ana</span>
+<div class="fl"><label class="s">What</label><div class="field">Dinner with Ana</div></div>
+<div class="two"><div class="fl"><label class="s">Day</label><div class="field">Friday 19 March</div></div><div class="fl"><label class="s">Time</label><div class="field">21:00</div></div></div>
+<div class="fl"><label class="s">Place</label><div class="field">Casa Lumi</div></div>
+<div class="fl"><label class="s">Address</label><div class="field">Rua do Norte 40, Lisbon</div></div>
+<span class="s">You added this in a chat on 17 December. What you write here holds, also when a mail says otherwise later.</span>
+<div class="acts"><span class="btn pri">Save</span><span class="btn">Cancel</span></div>
+<span class="link">Take it out of the folder</span>
+</div></div><div class="ph z1" data-theme="dark" style="--z:1"><div class="top"><b class="t">Lisbon trip</b><span class="s">Expenses</span></div>
+<div class="sheet" role="dialog" aria-label="Add an expense"><span class="h">Add an expense</span>
+<div class="two"><div class="fl"><label class="s">Amount</label><div class="field">12.00</div></div><div class="fl"><label class="s">Currency</label><div class="field">EUR</div></div></div>
+<div class="fl"><label class="s">Day</label><div class="field">Saturday 20 March</div></div>
+<div class="fl"><label class="s">Where</label><div class="field">Tram 28</div></div>
+<div class="fl"><label class="s">What for</label><div class="field">Day ticket</div></div>
+<div class="acts"><span class="btn pri">Add</span><span class="btn">Add a photo of it</span></div>
+</div>
+<div class="row"><span class="tm">12.00</span><div class="ent"><span class="big">Day ticket, Tram 28</span><span class="s">EUR. You added this, no receipt</span></div></div></div></div><h2>Dark, Largest text</h2><div class="set"><div class="ph z2" data-theme="dark" style="--z:2"><div class="top"><b class="t">Lisbon trip</b><span class="s">Chat</span></div>
+<div class="me">Add the summit email to this trip please, along with the event address</div>
+<p class="step">Searched your mail. Added to Lisbon trip.</p>
+<div class="card" role="group" aria-label="Added to Lisbon trip">
+<span class="lab">Added to Lisbon trip</span>
+<div class="mail"><b>Your ticket: Harbour Summit</b><br><span class="s">events.example, 2 December</span></div>
+<div class="ent"><span class="big">Harbour Summit</span><span>Thursday 18 March, 09:00 to 17:30</span><span>Pavilion of the River, Rua das Gaivotas 12, Lisbon</span><span class="s">From the mail</span></div>
+<div class="acts"><span class="btn">Undo</span><span class="btn">Add to calendar</span></div>
+</div>
+<p class="ans">I added the Harbour Summit mail to your Lisbon trip. The summit is on Thursday 18 March from 09:00 at Pavilion of the River, Rua das Gaivotas 12. It is not in your calendar.</p></div><div class="ph z2" data-theme="dark" style="--z:2"><div class="top"><b class="t">Lisbon trip</b><span class="s">Chat</span></div>
+<div class="me">Dinner with Ana moved to 21:00. It is at Casa Lumi, Rua do Norte 40</div>
+<div class="card" role="group" aria-label="Changed in Lisbon trip">
+<span class="lab">Changed in Lisbon trip</span>
+<div class="ent"><span class="big">Dinner with Ana</span><span>Friday 19 March, <span class="was">20:00</span> 21:00</span><span>Casa Lumi, Rua do Norte 40, Lisbon <span class="tag">New</span></span><span class="s">You said this, in this chat, today at 16:05</span></div>
+<div class="acts"><span class="btn">Undo</span></div>
+</div>
+<p class="ans">Changed: dinner with Ana is now at 21:00 on Friday, at Casa Lumi.</p>
+<div class="me">Take the museum visit out</div>
+<div class="card" role="group" aria-label="Taken out of Lisbon trip">
+<span class="lab">Taken out of Lisbon trip</span>
+<div class="ent"><span class="was">Tile museum, Saturday 20 March, 10:00</span><span class="s">From your own note of 9 December</span></div>
+<div class="acts"><span class="btn">Undo</span></div>
+</div></div><div class="ph z2" data-theme="dark" style="--z:2"><div class="top"><b class="t">Lisbon trip</b><span class="s">Days</span></div>
+<div class="day">Thursday 18 March</div>
+<div class="row new"><span class="tm">09:00</span><div class="ent"><span class="big">Harbour Summit</span><span>Until 17:30</span><span>Pavilion of the River, Rua das Gaivotas 12, Lisbon</span><span class="s">From events.example's mail of 2 December</span><div class="acts"><span class="link">Map</span><span class="link">Open the mail</span></div></div></div>
+<div class="row"><span class="tm">18:00</span><div class="ent"><span class="big">Check in at Hotel Miradouro</span><span class="s">From stays.example's mail of 28 November</span></div></div>
+<div class="day">Friday 19 March</div>
+<div class="row new"><span class="tm">21:00</span><div class="ent"><span class="big">Dinner with Ana</span><span class="s">Was 20:00</span><span>Casa Lumi, Rua do Norte 40, Lisbon</span><span class="s">You said this in a chat on 17 December</span><div class="acts"><span class="link">Map</span><span class="link">Open the chat</span></div></div></div></div><div class="ph z2" data-theme="dark" style="--z:2"><div class="top"><b class="t">Lisbon trip</b><span class="s">Expenses</span></div>
+<div class="card" role="group" aria-label="Receipt added">
+<span class="lab">Receipt added, from a photo</span>
+<div class="ent"><span class="big">Taxi, 23.40 EUR</span><span>Thursday 18 March, 08:32</span><span>Taxis Tejo, card ending 4417</span><span class="s">Ride to the summit. Read twice from the photo, both readings agree</span></div>
+<div class="acts"><span class="btn">Undo</span><span class="btn">Change</span></div>
+</div>
+<div class="card" role="group" aria-label="Receipts found in your mail">
+<span class="lab">2 receipts in your mail from the trip days</span>
+<div class="mail"><b>Your Thursday evening trip</b><br><span class="s">rides.example, 18 March, 14.90 EUR</span></div>
+<div class="mail"><b>Invoice 2027-0318</b><br><span class="s">stays.example, 21 March, 412.00 EUR</span></div>
+<div class="acts"><span class="btn">Add both</span><span class="btn">Pick</span><span class="btn">Not these</span></div>
+</div>
+<p class="cap">Only mails from the first to the day after the last day of the trip. Nothing goes in without a tap.</p></div><div class="ph z2" data-theme="dark" style="--z:2"><div class="top"><b class="t">Lisbon trip</b><span class="s">Expenses</span></div>
+<div class="card"><span class="lab">Total</span><span class="big">450.30 EUR</span><span class="big">18.50 GBP</span><span class="s">5 receipts. 1 waits for you to check its amount and is not counted yet</span></div>
+<div class="day">Thursday 18 March, 38.30 EUR and 18.50 GBP</div>
+<div class="row"><span class="tm">18.50</span><div class="ent"><span class="big">Airport train, rail.example</span><span class="s">GBP. From the mail of 18 March</span></div></div>
+<div class="row"><span class="tm">23.40</span><div class="ent"><span class="big">Taxi, Taxis Tejo</span><span class="s">EUR. Photo of the receipt</span></div></div>
+<div class="row"><span class="tm">14.90</span><div class="ent"><span class="big">Ride, rides.example</span><span class="s">EUR. From the mail of 18 March</span></div></div>
+<div class="day">Friday 19 March</div>
+<div class="row new"><span class="tm">36.00</span><div class="ent"><span class="big">Dinner, Casa Lumi</span><span class="s">EUR. The two readings differ: 36.00 or 38.00</span><div class="acts"><span class="link">Check the amount</span></div></div></div>
+<div class="day">Sunday 21 March, 412.00 EUR</div>
+<div class="row"><span class="tm">412.00</span><div class="ent"><span class="big">Hotel Miradouro, 3 nights</span><span class="s">EUR. From stays.example's invoice</span></div></div>
+<div class="acts"><span class="btn">Share for an expense claim</span></div>
+<p class="cap">Share offers a PDF with every receipt attached, and a CSV.</p></div><div class="ph z2" data-theme="dark" style="--z:2"><div class="top"><b class="t">Lisbon trip</b><span class="s">Folder</span></div>
+<div class="row"><span class="tm">09:00</span><div class="ent"><span class="big">Harbour Summit</span><span class="s">Thursday 18 March</span></div></div>
+<div class="sheet" role="dialog" aria-label="Add to Lisbon trip"><span class="h">Add to Lisbon trip</span>
+<div class="opt"><b>A mail</b><span class="s">Search your mail and pick one</span></div>
+<div class="opt"><b>A photo or a file</b><span class="s">Camera, photos or files</span></div>
+<div class="opt"><b>An event or appointment</b><span class="s">A day, a time and a place</span></div>
+<div class="opt"><b>A place</b><span class="s">A name and an address</span></div>
+<div class="opt"><b>An expense</b><span class="s">An amount, or a photo of the receipt</span></div>
+<div class="opt"><b>A note</b><span class="s">Anything you want to keep here</span></div>
+</div></div><div class="ph z2" data-theme="dark" style="--z:2"><div class="top"><b class="t">Lisbon trip</b><span class="s">Folder</span></div>
+<div class="sheet" role="dialog" aria-label="Change Dinner with Ana"><span class="h">Dinner with Ana</span>
+<div class="fl"><label class="s">What</label><div class="field">Dinner with Ana</div></div>
+<div class="two"><div class="fl"><label class="s">Day</label><div class="field">Friday 19 March</div></div><div class="fl"><label class="s">Time</label><div class="field">21:00</div></div></div>
+<div class="fl"><label class="s">Place</label><div class="field">Casa Lumi</div></div>
+<div class="fl"><label class="s">Address</label><div class="field">Rua do Norte 40, Lisbon</div></div>
+<span class="s">You added this in a chat on 17 December. What you write here holds, also when a mail says otherwise later.</span>
+<div class="acts"><span class="btn pri">Save</span><span class="btn">Cancel</span></div>
+<span class="link">Take it out of the folder</span>
+</div></div><div class="ph z2" data-theme="dark" style="--z:2"><div class="top"><b class="t">Lisbon trip</b><span class="s">Expenses</span></div>
+<div class="sheet" role="dialog" aria-label="Add an expense"><span class="h">Add an expense</span>
+<div class="two"><div class="fl"><label class="s">Amount</label><div class="field">12.00</div></div><div class="fl"><label class="s">Currency</label><div class="field">EUR</div></div></div>
+<div class="fl"><label class="s">Day</label><div class="field">Saturday 20 March</div></div>
+<div class="fl"><label class="s">Where</label><div class="field">Tram 28</div></div>
+<div class="fl"><label class="s">What for</label><div class="field">Day ticket</div></div>
+<div class="acts"><span class="btn pri">Add</span><span class="btn">Add a photo of it</span></div>
+</div>
+<div class="row"><span class="tm">12.00</span><div class="ent"><span class="big">Day ticket, Tram 28</span><span class="s">EUR. You added this, no receipt</span></div></div></div></div><h2>Light, Normal text</h2><div class="set"><div class="ph z1" data-theme="light" style="--z:1"><div class="top"><b class="t">Lisbon trip</b><span class="s">Chat</span></div>
+<div class="me">Add the summit email to this trip please, along with the event address</div>
+<p class="step">Searched your mail. Added to Lisbon trip.</p>
+<div class="card" role="group" aria-label="Added to Lisbon trip">
+<span class="lab">Added to Lisbon trip</span>
+<div class="mail"><b>Your ticket: Harbour Summit</b><br><span class="s">events.example, 2 December</span></div>
+<div class="ent"><span class="big">Harbour Summit</span><span>Thursday 18 March, 09:00 to 17:30</span><span>Pavilion of the River, Rua das Gaivotas 12, Lisbon</span><span class="s">From the mail</span></div>
+<div class="acts"><span class="btn">Undo</span><span class="btn">Add to calendar</span></div>
+</div>
+<p class="ans">I added the Harbour Summit mail to your Lisbon trip. The summit is on Thursday 18 March from 09:00 at Pavilion of the River, Rua das Gaivotas 12. It is not in your calendar.</p></div><div class="ph z1" data-theme="light" style="--z:1"><div class="top"><b class="t">Lisbon trip</b><span class="s">Chat</span></div>
+<div class="me">Dinner with Ana moved to 21:00. It is at Casa Lumi, Rua do Norte 40</div>
+<div class="card" role="group" aria-label="Changed in Lisbon trip">
+<span class="lab">Changed in Lisbon trip</span>
+<div class="ent"><span class="big">Dinner with Ana</span><span>Friday 19 March, <span class="was">20:00</span> 21:00</span><span>Casa Lumi, Rua do Norte 40, Lisbon <span class="tag">New</span></span><span class="s">You said this, in this chat, today at 16:05</span></div>
+<div class="acts"><span class="btn">Undo</span></div>
+</div>
+<p class="ans">Changed: dinner with Ana is now at 21:00 on Friday, at Casa Lumi.</p>
+<div class="me">Take the museum visit out</div>
+<div class="card" role="group" aria-label="Taken out of Lisbon trip">
+<span class="lab">Taken out of Lisbon trip</span>
+<div class="ent"><span class="was">Tile museum, Saturday 20 March, 10:00</span><span class="s">From your own note of 9 December</span></div>
+<div class="acts"><span class="btn">Undo</span></div>
+</div></div><div class="ph z1" data-theme="light" style="--z:1"><div class="top"><b class="t">Lisbon trip</b><span class="s">Days</span></div>
+<div class="day">Thursday 18 March</div>
+<div class="row new"><span class="tm">09:00</span><div class="ent"><span class="big">Harbour Summit</span><span>Until 17:30</span><span>Pavilion of the River, Rua das Gaivotas 12, Lisbon</span><span class="s">From events.example's mail of 2 December</span><div class="acts"><span class="link">Map</span><span class="link">Open the mail</span></div></div></div>
+<div class="row"><span class="tm">18:00</span><div class="ent"><span class="big">Check in at Hotel Miradouro</span><span class="s">From stays.example's mail of 28 November</span></div></div>
+<div class="day">Friday 19 March</div>
+<div class="row new"><span class="tm">21:00</span><div class="ent"><span class="big">Dinner with Ana</span><span class="s">Was 20:00</span><span>Casa Lumi, Rua do Norte 40, Lisbon</span><span class="s">You said this in a chat on 17 December</span><div class="acts"><span class="link">Map</span><span class="link">Open the chat</span></div></div></div></div><div class="ph z1" data-theme="light" style="--z:1"><div class="top"><b class="t">Lisbon trip</b><span class="s">Expenses</span></div>
+<div class="card" role="group" aria-label="Receipt added">
+<span class="lab">Receipt added, from a photo</span>
+<div class="ent"><span class="big">Taxi, 23.40 EUR</span><span>Thursday 18 March, 08:32</span><span>Taxis Tejo, card ending 4417</span><span class="s">Ride to the summit. Read twice from the photo, both readings agree</span></div>
+<div class="acts"><span class="btn">Undo</span><span class="btn">Change</span></div>
+</div>
+<div class="card" role="group" aria-label="Receipts found in your mail">
+<span class="lab">2 receipts in your mail from the trip days</span>
+<div class="mail"><b>Your Thursday evening trip</b><br><span class="s">rides.example, 18 March, 14.90 EUR</span></div>
+<div class="mail"><b>Invoice 2027-0318</b><br><span class="s">stays.example, 21 March, 412.00 EUR</span></div>
+<div class="acts"><span class="btn">Add both</span><span class="btn">Pick</span><span class="btn">Not these</span></div>
+</div>
+<p class="cap">Only mails from the first to the day after the last day of the trip. Nothing goes in without a tap.</p></div><div class="ph z1" data-theme="light" style="--z:1"><div class="top"><b class="t">Lisbon trip</b><span class="s">Expenses</span></div>
+<div class="card"><span class="lab">Total</span><span class="big">450.30 EUR</span><span class="big">18.50 GBP</span><span class="s">5 receipts. 1 waits for you to check its amount and is not counted yet</span></div>
+<div class="day">Thursday 18 March, 38.30 EUR and 18.50 GBP</div>
+<div class="row"><span class="tm">18.50</span><div class="ent"><span class="big">Airport train, rail.example</span><span class="s">GBP. From the mail of 18 March</span></div></div>
+<div class="row"><span class="tm">23.40</span><div class="ent"><span class="big">Taxi, Taxis Tejo</span><span class="s">EUR. Photo of the receipt</span></div></div>
+<div class="row"><span class="tm">14.90</span><div class="ent"><span class="big">Ride, rides.example</span><span class="s">EUR. From the mail of 18 March</span></div></div>
+<div class="day">Friday 19 March</div>
+<div class="row new"><span class="tm">36.00</span><div class="ent"><span class="big">Dinner, Casa Lumi</span><span class="s">EUR. The two readings differ: 36.00 or 38.00</span><div class="acts"><span class="link">Check the amount</span></div></div></div>
+<div class="day">Sunday 21 March, 412.00 EUR</div>
+<div class="row"><span class="tm">412.00</span><div class="ent"><span class="big">Hotel Miradouro, 3 nights</span><span class="s">EUR. From stays.example's invoice</span></div></div>
+<div class="acts"><span class="btn">Share for an expense claim</span></div>
+<p class="cap">Share offers a PDF with every receipt attached, and a CSV.</p></div><div class="ph z1" data-theme="light" style="--z:1"><div class="top"><b class="t">Lisbon trip</b><span class="s">Folder</span></div>
+<div class="row"><span class="tm">09:00</span><div class="ent"><span class="big">Harbour Summit</span><span class="s">Thursday 18 March</span></div></div>
+<div class="sheet" role="dialog" aria-label="Add to Lisbon trip"><span class="h">Add to Lisbon trip</span>
+<div class="opt"><b>A mail</b><span class="s">Search your mail and pick one</span></div>
+<div class="opt"><b>A photo or a file</b><span class="s">Camera, photos or files</span></div>
+<div class="opt"><b>An event or appointment</b><span class="s">A day, a time and a place</span></div>
+<div class="opt"><b>A place</b><span class="s">A name and an address</span></div>
+<div class="opt"><b>An expense</b><span class="s">An amount, or a photo of the receipt</span></div>
+<div class="opt"><b>A note</b><span class="s">Anything you want to keep here</span></div>
+</div></div><div class="ph z1" data-theme="light" style="--z:1"><div class="top"><b class="t">Lisbon trip</b><span class="s">Folder</span></div>
+<div class="sheet" role="dialog" aria-label="Change Dinner with Ana"><span class="h">Dinner with Ana</span>
+<div class="fl"><label class="s">What</label><div class="field">Dinner with Ana</div></div>
+<div class="two"><div class="fl"><label class="s">Day</label><div class="field">Friday 19 March</div></div><div class="fl"><label class="s">Time</label><div class="field">21:00</div></div></div>
+<div class="fl"><label class="s">Place</label><div class="field">Casa Lumi</div></div>
+<div class="fl"><label class="s">Address</label><div class="field">Rua do Norte 40, Lisbon</div></div>
+<span class="s">You added this in a chat on 17 December. What you write here holds, also when a mail says otherwise later.</span>
+<div class="acts"><span class="btn pri">Save</span><span class="btn">Cancel</span></div>
+<span class="link">Take it out of the folder</span>
+</div></div><div class="ph z1" data-theme="light" style="--z:1"><div class="top"><b class="t">Lisbon trip</b><span class="s">Expenses</span></div>
+<div class="sheet" role="dialog" aria-label="Add an expense"><span class="h">Add an expense</span>
+<div class="two"><div class="fl"><label class="s">Amount</label><div class="field">12.00</div></div><div class="fl"><label class="s">Currency</label><div class="field">EUR</div></div></div>
+<div class="fl"><label class="s">Day</label><div class="field">Saturday 20 March</div></div>
+<div class="fl"><label class="s">Where</label><div class="field">Tram 28</div></div>
+<div class="fl"><label class="s">What for</label><div class="field">Day ticket</div></div>
+<div class="acts"><span class="btn pri">Add</span><span class="btn">Add a photo of it</span></div>
+</div>
+<div class="row"><span class="tm">12.00</span><div class="ent"><span class="big">Day ticket, Tram 28</span><span class="s">EUR. You added this, no receipt</span></div></div></div></div><h2>Light, Largest text</h2><div class="set"><div class="ph z2" data-theme="light" style="--z:2"><div class="top"><b class="t">Lisbon trip</b><span class="s">Chat</span></div>
+<div class="me">Add the summit email to this trip please, along with the event address</div>
+<p class="step">Searched your mail. Added to Lisbon trip.</p>
+<div class="card" role="group" aria-label="Added to Lisbon trip">
+<span class="lab">Added to Lisbon trip</span>
+<div class="mail"><b>Your ticket: Harbour Summit</b><br><span class="s">events.example, 2 December</span></div>
+<div class="ent"><span class="big">Harbour Summit</span><span>Thursday 18 March, 09:00 to 17:30</span><span>Pavilion of the River, Rua das Gaivotas 12, Lisbon</span><span class="s">From the mail</span></div>
+<div class="acts"><span class="btn">Undo</span><span class="btn">Add to calendar</span></div>
+</div>
+<p class="ans">I added the Harbour Summit mail to your Lisbon trip. The summit is on Thursday 18 March from 09:00 at Pavilion of the River, Rua das Gaivotas 12. It is not in your calendar.</p></div><div class="ph z2" data-theme="light" style="--z:2"><div class="top"><b class="t">Lisbon trip</b><span class="s">Chat</span></div>
+<div class="me">Dinner with Ana moved to 21:00. It is at Casa Lumi, Rua do Norte 40</div>
+<div class="card" role="group" aria-label="Changed in Lisbon trip">
+<span class="lab">Changed in Lisbon trip</span>
+<div class="ent"><span class="big">Dinner with Ana</span><span>Friday 19 March, <span class="was">20:00</span> 21:00</span><span>Casa Lumi, Rua do Norte 40, Lisbon <span class="tag">New</span></span><span class="s">You said this, in this chat, today at 16:05</span></div>
+<div class="acts"><span class="btn">Undo</span></div>
+</div>
+<p class="ans">Changed: dinner with Ana is now at 21:00 on Friday, at Casa Lumi.</p>
+<div class="me">Take the museum visit out</div>
+<div class="card" role="group" aria-label="Taken out of Lisbon trip">
+<span class="lab">Taken out of Lisbon trip</span>
+<div class="ent"><span class="was">Tile museum, Saturday 20 March, 10:00</span><span class="s">From your own note of 9 December</span></div>
+<div class="acts"><span class="btn">Undo</span></div>
+</div></div><div class="ph z2" data-theme="light" style="--z:2"><div class="top"><b class="t">Lisbon trip</b><span class="s">Days</span></div>
+<div class="day">Thursday 18 March</div>
+<div class="row new"><span class="tm">09:00</span><div class="ent"><span class="big">Harbour Summit</span><span>Until 17:30</span><span>Pavilion of the River, Rua das Gaivotas 12, Lisbon</span><span class="s">From events.example's mail of 2 December</span><div class="acts"><span class="link">Map</span><span class="link">Open the mail</span></div></div></div>
+<div class="row"><span class="tm">18:00</span><div class="ent"><span class="big">Check in at Hotel Miradouro</span><span class="s">From stays.example's mail of 28 November</span></div></div>
+<div class="day">Friday 19 March</div>
+<div class="row new"><span class="tm">21:00</span><div class="ent"><span class="big">Dinner with Ana</span><span class="s">Was 20:00</span><span>Casa Lumi, Rua do Norte 40, Lisbon</span><span class="s">You said this in a chat on 17 December</span><div class="acts"><span class="link">Map</span><span class="link">Open the chat</span></div></div></div></div><div class="ph z2" data-theme="light" style="--z:2"><div class="top"><b class="t">Lisbon trip</b><span class="s">Expenses</span></div>
+<div class="card" role="group" aria-label="Receipt added">
+<span class="lab">Receipt added, from a photo</span>
+<div class="ent"><span class="big">Taxi, 23.40 EUR</span><span>Thursday 18 March, 08:32</span><span>Taxis Tejo, card ending 4417</span><span class="s">Ride to the summit. Read twice from the photo, both readings agree</span></div>
+<div class="acts"><span class="btn">Undo</span><span class="btn">Change</span></div>
+</div>
+<div class="card" role="group" aria-label="Receipts found in your mail">
+<span class="lab">2 receipts in your mail from the trip days</span>
+<div class="mail"><b>Your Thursday evening trip</b><br><span class="s">rides.example, 18 March, 14.90 EUR</span></div>
+<div class="mail"><b>Invoice 2027-0318</b><br><span class="s">stays.example, 21 March, 412.00 EUR</span></div>
+<div class="acts"><span class="btn">Add both</span><span class="btn">Pick</span><span class="btn">Not these</span></div>
+</div>
+<p class="cap">Only mails from the first to the day after the last day of the trip. Nothing goes in without a tap.</p></div><div class="ph z2" data-theme="light" style="--z:2"><div class="top"><b class="t">Lisbon trip</b><span class="s">Expenses</span></div>
+<div class="card"><span class="lab">Total</span><span class="big">450.30 EUR</span><span class="big">18.50 GBP</span><span class="s">5 receipts. 1 waits for you to check its amount and is not counted yet</span></div>
+<div class="day">Thursday 18 March, 38.30 EUR and 18.50 GBP</div>
+<div class="row"><span class="tm">18.50</span><div class="ent"><span class="big">Airport train, rail.example</span><span class="s">GBP. From the mail of 18 March</span></div></div>
+<div class="row"><span class="tm">23.40</span><div class="ent"><span class="big">Taxi, Taxis Tejo</span><span class="s">EUR. Photo of the receipt</span></div></div>
+<div class="row"><span class="tm">14.90</span><div class="ent"><span class="big">Ride, rides.example</span><span class="s">EUR. From the mail of 18 March</span></div></div>
+<div class="day">Friday 19 March</div>
+<div class="row new"><span class="tm">36.00</span><div class="ent"><span class="big">Dinner, Casa Lumi</span><span class="s">EUR. The two readings differ: 36.00 or 38.00</span><div class="acts"><span class="link">Check the amount</span></div></div></div>
+<div class="day">Sunday 21 March, 412.00 EUR</div>
+<div class="row"><span class="tm">412.00</span><div class="ent"><span class="big">Hotel Miradouro, 3 nights</span><span class="s">EUR. From stays.example's invoice</span></div></div>
+<div class="acts"><span class="btn">Share for an expense claim</span></div>
+<p class="cap">Share offers a PDF with every receipt attached, and a CSV.</p></div><div class="ph z2" data-theme="light" style="--z:2"><div class="top"><b class="t">Lisbon trip</b><span class="s">Folder</span></div>
+<div class="row"><span class="tm">09:00</span><div class="ent"><span class="big">Harbour Summit</span><span class="s">Thursday 18 March</span></div></div>
+<div class="sheet" role="dialog" aria-label="Add to Lisbon trip"><span class="h">Add to Lisbon trip</span>
+<div class="opt"><b>A mail</b><span class="s">Search your mail and pick one</span></div>
+<div class="opt"><b>A photo or a file</b><span class="s">Camera, photos or files</span></div>
+<div class="opt"><b>An event or appointment</b><span class="s">A day, a time and a place</span></div>
+<div class="opt"><b>A place</b><span class="s">A name and an address</span></div>
+<div class="opt"><b>An expense</b><span class="s">An amount, or a photo of the receipt</span></div>
+<div class="opt"><b>A note</b><span class="s">Anything you want to keep here</span></div>
+</div></div><div class="ph z2" data-theme="light" style="--z:2"><div class="top"><b class="t">Lisbon trip</b><span class="s">Folder</span></div>
+<div class="sheet" role="dialog" aria-label="Change Dinner with Ana"><span class="h">Dinner with Ana</span>
+<div class="fl"><label class="s">What</label><div class="field">Dinner with Ana</div></div>
+<div class="two"><div class="fl"><label class="s">Day</label><div class="field">Friday 19 March</div></div><div class="fl"><label class="s">Time</label><div class="field">21:00</div></div></div>
+<div class="fl"><label class="s">Place</label><div class="field">Casa Lumi</div></div>
+<div class="fl"><label class="s">Address</label><div class="field">Rua do Norte 40, Lisbon</div></div>
+<span class="s">You added this in a chat on 17 December. What you write here holds, also when a mail says otherwise later.</span>
+<div class="acts"><span class="btn pri">Save</span><span class="btn">Cancel</span></div>
+<span class="link">Take it out of the folder</span>
+</div></div><div class="ph z2" data-theme="light" style="--z:2"><div class="top"><b class="t">Lisbon trip</b><span class="s">Expenses</span></div>
+<div class="sheet" role="dialog" aria-label="Add an expense"><span class="h">Add an expense</span>
+<div class="two"><div class="fl"><label class="s">Amount</label><div class="field">12.00</div></div><div class="fl"><label class="s">Currency</label><div class="field">EUR</div></div></div>
+<div class="fl"><label class="s">Day</label><div class="field">Saturday 20 March</div></div>
+<div class="fl"><label class="s">Where</label><div class="field">Tram 28</div></div>
+<div class="fl"><label class="s">What for</label><div class="field">Day ticket</div></div>
+<div class="acts"><span class="btn pri">Add</span><span class="btn">Add a photo of it</span></div>
+</div>
+<div class="row"><span class="tm">12.00</span><div class="ent"><span class="big">Day ticket, Tram 28</span><span class="s">EUR. You added this, no receipt</span></div></div></div></div></div></body></html>
