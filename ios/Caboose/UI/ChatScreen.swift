@@ -129,9 +129,10 @@ struct ChatScreen: View {
                 .padding(.horizontal, 16).padding(.vertical, 6).background(Ink.raised)
             }
             if app.settings.connectedLine, app.link == .ok, !chat.temporary, !chat.entries.contains(where: { $0.role == .assistant }) {
-                HStack(spacing: 10) {
-                    Lamp(color: Ink.green)
-                    Text("Connected to \(app.serverName).").voice(.small).frame(maxWidth: .infinity, alignment: .leading)
+                // In large text the words need the whole line.
+                let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 10))
+                l {
+                    HStack(spacing: 10) { Lamp(color: Ink.green); Text("Connected to \(app.serverLineName).").voice(.small).frame(maxWidth: .infinity, alignment: .leading) }
                     Button("What works") { readySheet = true }.buttonStyle(WordButton(color: Ink.text))
                 }
                 .padding(.horizontal, 16).padding(.vertical, 2).background(Ink.raised)

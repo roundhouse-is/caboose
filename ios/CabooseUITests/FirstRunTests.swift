@@ -8,7 +8,7 @@ final class FirstRunTests: ScreenTest {
         other("Type an address", until: app.textFields["Server address"])
         write(server.url, into: app.textFields["Server address"])
         app.buttons["Connect"].tap()
-        seen("Connected to your server at 127.0.0.1.")
+        seen("Connected to 127.0.0.1.")
         seen("What are we working on?")
     }
 
@@ -24,7 +24,7 @@ final class FirstRunTests: ScreenTest {
         seen("What are we working on?")
         say("Hi")
         seen("Hello there.")
-        XCTAssertFalse(app.staticTexts["Connected to your server at 127.0.0.1."].exists)
+        XCTAssertFalse(app.staticTexts["Connected to 127.0.0.1."].exists)
     }
 
     /// The first question shows three ways and folds ChatGPT, plans, typed address and example under Other ways.
@@ -53,7 +53,7 @@ final class FirstRunTests: ScreenTest {
         other("Type an address", until: app.textFields["Server address"])
         write(server.url, into: app.textFields["Server address"])
         app.buttons["Connect"].tap()
-        seen("Connected to your server at 127.0.0.1.")
+        seen("Connected to 127.0.0.1.")
         XCTAssertEqual(server.chats.count, 2)
         XCTAssertTrue(server.chats.allSatisfy { $0.body.contains(#""content":"OK""#) })
         tap("What works")

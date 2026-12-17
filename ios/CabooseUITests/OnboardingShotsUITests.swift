@@ -36,6 +36,7 @@ final class OnboardingShotsUITests: ScreenTest {
         sleep(1)
         shot(p + "5-connect-filled")
         app.buttons["Connect"].firstMatch.tap()
+        seen("Connected to 127.0.0.1.")
         seen("What are we working on?")
         shot(p + "6-chat")
         tapFirst(button("What works"), until: app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Caboose uses")).firstMatch)

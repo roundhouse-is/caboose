@@ -177,6 +177,12 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         if service == .chatGpt { return "your ChatGPT plan" }
         return service?.name ?? (!named.isEmpty ? named : list?.program.map { "\($0.label) on \(Address.host(s.url))" } ?? "your server at \(Address.host(s.url))")
     }
+    /// What the green line calls the server: its name, or its address when it has no name.
+    var serverLineName: String {
+        let s = settings.of(.chat), named = settings.label(s)
+        if service == .chatGpt { return "your ChatGPT plan" }
+        return service?.name ?? (!named.isEmpty ? named : list?.program.map { "\($0.label) on \(Address.host(s.url))" } ?? Address.host(s.url))
+    }
     var memories: MemoryStore { MemoryStore(context: store.context) }
     var server: Server { client(settings.of(.chat)) }
     var caps: Caps { caps(of: model(.chat)) }

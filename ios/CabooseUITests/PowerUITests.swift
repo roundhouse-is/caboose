@@ -141,7 +141,7 @@ final class PowerUITests: ScreenTest {
         shot("address")
         write(server.url + "/bare", into: address)
         app.buttons["Connect"].tap()
-        seen("Connected to your server at 127.0.0.1.")
+        seen("Connected to 127.0.0.1.")
         shot("address-found")
         tap("What works")
         seen("Model: local-chat")

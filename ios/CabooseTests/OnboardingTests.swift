@@ -72,6 +72,17 @@ import Testing
         let contents = s.chats.compactMap { JSON.parse($0.body)?["messages"]?.items?.first?["content"]?.text }
         #expect(contents == ["OK", "OK"])
     }
+    @Test func theGreenLineUsesTheShortServerName() throws {
+        let a = try fresh()
+        var s = Settings()
+        s.servers = [ModelServer(url: "https://bare.example")]
+        a.settings = s
+        #expect(a.serverName == "your server at bare.example")
+        #expect(a.serverLineName == "bare.example")
+        s.servers = [ModelServer(url: Service.openRouter.api)]
+        a.settings = s
+        #expect(a.serverLineName == "OpenRouter")
+    }
     @Test func aSettingsValueFromBeforeTheLineHasItOff() throws {
         let old = Settings()
         #expect(!old.connectedLine)

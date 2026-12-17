@@ -793,7 +793,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             if (gear) IconBtn(Ic.Gear, "Settings", onClick = onSettings)
         }
         if (temporary && !(squeezed && messages.isNotEmpty())) TemporaryNote(big)
-        if (s.connectedLine && link == Link.Ok && !temporary && messages.none { it.role == "assistant" }) Notice(C.greenBg, C.green, { Text("Connected to ${ServerLogic.connectedName(s, lists)}.", style = T.small, color = C.text) }) { TextAction("What works", C.text) { readySheet = true } }
+        if (s.connectedLine && link == Link.Ok && !temporary && messages.none { it.role == "assistant" }) Notice(C.greenBg, C.green, { Text("Connected to ${ServerLogic.connectedLineName(s, lists)}.", style = T.small, color = C.text) }) { TextAction("What works", C.text) { readySheet = true } }
         MemChatStrip(convId, temporary, s)
         MailCodeCard()
         SignInAgain { vm.notice.tryEmit(it) }

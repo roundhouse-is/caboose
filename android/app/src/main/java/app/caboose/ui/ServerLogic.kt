@@ -88,10 +88,15 @@ object ServerLogic {
         }
     }
 
-    /** What the green line after setup calls the server that chats run on. */
-    fun connectedName(s: Settings, lists: Map<String, SavedList>): String {
+    /** What What works calls the server that chats run on. */
+    fun connectedName(s: Settings, lists: Map<String, SavedList>): String = serverTitle(s, lists) ?: "your server at ${Address.host(s.main.url)}"
+
+    /** The green line keeps the address short; What works names the server in full. */
+    fun connectedLineName(s: Settings, lists: Map<String, SavedList>): String = serverTitle(s, lists) ?: Address.host(s.main.url)
+
+    private fun serverTitle(s: Settings, lists: Map<String, SavedList>): String? {
         val sv = s.main
-        return if (sv.login.isNotEmpty()) "your ChatGPT plan" else if (sv.service != null) sv.name else lists[sv.id]?.program?.let { "${it.label} on ${Address.host(sv.url)}" } ?: "your server at ${Address.host(sv.url)}"
+        return if (sv.login.isNotEmpty()) "your ChatGPT plan" else if (sv.service != null) sv.name else lists[sv.id]?.program?.let { "${it.label} on ${Address.host(sv.url)}" }
     }
 
     /** One word for all servers with a job, and whether one of them needs attention. */

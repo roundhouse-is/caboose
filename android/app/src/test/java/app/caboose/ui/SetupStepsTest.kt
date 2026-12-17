@@ -72,6 +72,9 @@ class SetupStepsTest {
         assertEquals("Lemonade on home.example", ServerLogic.connectedName(with(home), names))
         assertEquals("OpenRouter", ServerLogic.connectedName(with(ModelServer("o", Service.OpenRouter.api, "OpenRouter", "k")), emptyMap()))
         assertEquals("your server at bare.example", ServerLogic.connectedName(with(ModelServer("b", "https://bare.example", key = "k")), emptyMap()))
+        assertEquals("bare.example", ServerLogic.connectedLineName(with(ModelServer("b", "https://bare.example", key = "k")), emptyMap()))
+        assertEquals("Lemonade on home.example", ServerLogic.connectedLineName(with(home), names))
+        assertEquals("OpenRouter", ServerLogic.connectedLineName(with(ModelServer("o", Service.OpenRouter.api, "OpenRouter", "k")), emptyMap()))
     }
     @Test fun itIsStillKnownAfterTheAppWasClosed() {
         val box = PlainBox(); val disk = FakePrefs(); Prefs(disk, box).update { with(locked).copy(restored = true) }
