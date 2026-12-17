@@ -64,13 +64,22 @@ private nonisolated final class MicParts: @unchecked Sendable {
         AVAudioSession.sharedInstance().currentRoute.outputs.contains { [.headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .usbAudio, .carAudio].contains($0.portType) }
     }
 
-    /// dBFS of what leaves the loudspeaker now, -100 when nothing does. What `EchoGuard` compares the microphone with.
+    /// The volume of `duck` in dB, 0 at full volume: the guard compares the microphone with what really leaves the loudspeaker.
+    @ObservationIgnored private var gainDb = 0.0
+    /// Turns the answer down to `EchoGuard.duck` while it is not known whose voice the microphone hears, or back up. `stop` turns it up.
+    func duck(_ on: Bool) {
+        let g = on ? EchoGuard.duck : 1
+        player.volume = g
+        gainDb = 20 * log10(Double(g))
+    }
+
+    /// dBFS of what leaves the loudspeaker now, with the volume of `duck`, -100 when nothing does. What `EchoGuard` compares the microphone with.
     var outDb: Double {
         guard pending > 0, let t = player.lastRenderTime, let p = player.playerTime(forNodeTime: t) else { return -100 }
         let now = p.sampleTime
         while levels.count > 1, levels[1].at <= now { levels.removeFirst() }
         guard let first = levels.first, first.at <= now, now < scheduled else { return -100 }
-        return first.db
+        return first.db + gainDb
     }
 
     func open() async throws {
@@ -156,6 +165,7 @@ private nonisolated final class MicParts: @unchecked Sendable {
     func stop() {
         generation += 1; pending = 0; scheduled = 0; itemStart = 0; levels = []
         player.stop()
+        duck(false)
         if engine.isRunning { player.play() }
         level = 0
     }

@@ -76,6 +76,8 @@ class RtSessionTest {
         override val playing get() = heard > 0 && played.isNotEmpty() && stopped == 0
         override var drained: () -> Unit = {}
         override val outDb = -100f
+        val ducks = CopyOnWriteArrayList<Boolean>()
+        override fun duck(on: Boolean) { ducks += on }
     }
     private class Host(val results: (RtCall) -> String = { "" }, val tail: () -> String = { "Now: 10:00." }) : RtHost {
         val saved = LinkedBlockingQueue<RtTurn>(); val asked = CopyOnWriteArrayList<RtCall>(); val reheard = LinkedBlockingQueue<Pair<String, String>>()
@@ -236,13 +238,13 @@ class RtSessionTest {
         assertTrue(turn!!.cut)
     }
 
-    /** A loudspeaker that plays all the time, and a microphone that hears it back as loud as [db]; then, once [after] completes, [loud]. */
-    private class Echo(val db: Double = -26.0, val parts: Int = 30, val after: CompletableDeferred<Unit>? = null, val loud: Double = -5.0) : RtSource {
+    /** A loudspeaker that plays all the time, and a microphone that hears it back as loud as [db]; then, once [after] completes, [then]. */
+    private class Echo(val db: Double = -26.0, val parts: Int = 30, val after: CompletableDeferred<Unit>? = null, val then: List<Double> = List(20) { -5.0 }) : RtSource {
         override val headset = false
         private fun part(db: Double): ByteArray { val amp = (32768 * Math.pow(10.0, db / 20)).toInt(); return ByteArray(1_920) { i -> if (i % 2 == 0) (amp and 0xff).toByte() else (amp shr 8).toByte() } }
         override suspend fun run(part: (ByteArray) -> Unit) {
             repeat(parts) { part(part(db)) }
-            after?.let { it.await(); repeat(5) { part(part(loud)) } }
+            after?.let { it.await(); then.forEach { part(part(it)) } }
             awaitCancellation()
         }
     }
@@ -292,10 +294,34 @@ class RtSessionTest {
         // Joined, so the stop the session makes as it ends is counted with the one that cut the answer.
         job.cancelAndJoin()
         assertTrue("conversation.item.truncate" in s.types() && "response.cancel" in s.types())
+        // Turned down when the guard opened, and up again when it was sure and the answer stopped.
+        assertEquals(listOf(true, false), inner.ducks.toList())
         assertEquals(2, inner.stopped)
         assertTrue(turn!!.cut)
         // The person's voice went out, the echo before it as silence.
         assertTrue(s.sounds >= 4)
+    }
+
+    @Test fun anEchoInBurstsTurnsTheAnswerDownAndUpAndCutsNothing() = runBlocking {
+        val s = stand { type, _, ws ->
+            when (type) {
+                "session.update" -> ws.send(RealtimeStandIn.ev("session.updated"))
+                "input_audio_buffer.append" -> if (parts == 1) {
+                    ws.send(RealtimeStandIn.ev("response.created") { putJsonObject("response") { put("id", "r1") } })
+                    ws.send(RealtimeStandIn.ev("response.output_item.added") { putJsonObject("item") { put("id", "i1"); put("type", "message") } })
+                    ws.send(RealtimeStandIn.ev("response.output_audio.delta") { put("response_id", "r1"); put("item_id", "i1"); put("delta", RealtimeStandIn.SOUND) })
+                }
+            }
+        }
+        val host = Host(); val inner = Sink(heard = 40); val sink = object : RtSink by inner { override val outDb = -20f }
+        // Bursts of 160 ms, 11 dB above what plays, every 600 ms: what a canceller that adapts lets through.
+        val bursts = List(6) { List(4) { -9.0 } + List(11) { -26.0 } }.flatten()
+        val job = async(Dispatchers.IO) { session(s, host, sink, source = Echo(after = inner.first, then = bursts)).run() }
+        withTimeout(10_000) { while (inner.ducks.size < 2) yield() }
+        job.cancelAndJoin()
+        assertEquals(listOf(true, false), inner.ducks.toList())
+        assertTrue(s.types().none { it == "conversation.item.truncate" || it == "response.cancel" })
+        assertEquals(1, inner.stopped)
     }
 
     @Test fun aHeadsetSendsWhatTheMicrophoneHears() = runBlocking {

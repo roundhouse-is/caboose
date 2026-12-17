@@ -1,5 +1,5 @@
 {
- "about": "The OpenAI GA realtime events that Live sends and reads, for both apps. Written from OpenAI's realtime reference and the Roundhouse gateway's realtime handler as of 2026-12-16, not recorded from a server. The audio is silence: at the rate 1000 of these cases, 20 bytes are 10 ms. A session asks for each answer itself where the server says it waits to be asked (create_response false): the tail goes in after the person's words, then response.create. The guard cases give each part of 40 ms as the microphone's and the answer's level in dBFS, n times; sent is what goes for each part, r a heard part, s silence in its place, | after each part. The echo cases give the words heard, the answer and the character its sound had reached.",
+ "about": "The OpenAI GA realtime events that Live sends and reads, for both apps. Written from OpenAI's realtime reference and the Roundhouse gateway's realtime handler as of 2026-12-16, not recorded from a server. The audio is silence: at the rate 1000 of these cases, 20 bytes are 10 ms. A session asks for each answer itself where the server says it waits to be asked (create_response false): the tail goes in after the person's words, then response.create. The guard cases give each part of 40 ms as the microphone's and the answer's level in dBFS, n times; sent is what goes for each part, r a heard part, s silence in its place, | after each part; signals are what the guard decided and at which part, counted from 0. A talk event guard is open, confirm or quiet: the guard let sound through over the answer, heard the person, or closed again. The echo cases give the words heard, the answer and the character its sound had reached; the heard cases also whether the guard let sound through over the answer, and what the words are taken for.",
  "talks": [
   {
    "name": "opens, sends the history and asks for the tail",
@@ -8526,6 +8526,1647 @@
     "ready"
    ],
    "turns": []
+  },
+  {
+   "name": "an echo in bursts turns the answer down and up again, and cuts nothing",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 3,
+    "transcribe": "transcribe"
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1",
+       "audio": {
+        "input": {
+         "turn_detection": {
+          "type": "server_vad",
+          "silence_duration_ms": 500,
+          "create_response": false
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "What is the weather in Berlin this week?"
+     }
+    },
+    {
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r1",
+      "item": {
+       "id": "i1",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "Tomorrow in Berlin is expected to be mostly sunny with a high of 3 degrees Celsius. The weather details for the rest of the days are not provided in the conversation."
+     }
+    },
+    {
+     "played_ms": 10
+    },
+    {
+     "guard": "open"
+    },
+    {
+     "guard": "quiet"
+    },
+    {
+     "guard": "open"
+    },
+    {
+     "guard": "quiet"
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i1",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "played_all": true
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        },
+        "transcription": {
+         "model": "transcribe"
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "message",
+      "role": "user",
+      "content": [
+       {
+        "type": "input_text",
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+       }
+      ]
+     }
+    },
+    {
+     "type": "response.create"
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "play 20",
+    "duck",
+    "restore",
+    "duck",
+    "restore",
+    "turn"
+   ],
+   "turns": [
+    {
+     "user": "What is the weather in Berlin this week?",
+     "assistant": "Tomorrow in Berlin is expected to be mostly sunny with a high of 3 degrees Celsius. The weather details for the rest of the days are not provided in the conversation.",
+     "calls": [],
+     "cut": false,
+     "key": "u1"
+    }
+   ]
+  },
+  {
+   "name": "a garbled echo over the answer is held as echo, and the answer plays on whole",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 3,
+    "transcribe": "transcribe"
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1",
+       "audio": {
+        "input": {
+         "turn_detection": {
+          "type": "server_vad",
+          "silence_duration_ms": 500,
+          "create_response": false
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "What is the weather in Berlin this week?"
+     }
+    },
+    {
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r1",
+      "item": {
+       "id": "i1",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "Tomorrow in Berlin is expected to be mostly sunny with a high of 3 degrees Celsius. The weather details for the rest of the days are not provided in the conversation."
+     }
+    },
+    {
+     "played_ms": 10
+    },
+    {
+     "guard": "open"
+    },
+    {
+     "sounding": true
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u2",
+      "audio_start_ms": 1500
+     }
+    },
+    {
+     "guard": "quiet"
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u2",
+      "audio_end_ms": 2100
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u2"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u2",
+      "content_index": 0,
+      "transcript": "In the name."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i1",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "played_all": true
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        },
+        "transcription": {
+         "model": "transcribe"
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "message",
+      "role": "user",
+      "content": [
+       {
+        "type": "input_text",
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+       }
+      ]
+     }
+    },
+    {
+     "type": "response.create"
+    },
+    {
+     "type": "conversation.item.delete",
+     "item_id": "u2"
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "play 20",
+    "duck",
+    "restore",
+    "turn"
+   ],
+   "turns": [
+    {
+     "user": "What is the weather in Berlin this week?",
+     "assistant": "Tomorrow in Berlin is expected to be mostly sunny with a high of 3 degrees Celsius. The weather details for the rest of the days are not provided in the conversation.",
+     "calls": [],
+     "cut": false,
+     "key": "u1"
+    }
+   ]
+  },
+  {
+   "name": "a loud voice turns the answer down, and stops it once the guard is sure of it",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 3,
+    "transcribe": "transcribe"
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1",
+       "audio": {
+        "input": {
+         "turn_detection": {
+          "type": "server_vad",
+          "silence_duration_ms": 500,
+          "create_response": false
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "What is the weather in Berlin this week?"
+     }
+    },
+    {
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r1",
+      "item": {
+       "id": "i1",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "Tomorrow in Berlin is expected to be mostly sunny with a high of 3 degrees Celsius. The weather details for the rest of the days are not provided in the conversation."
+     }
+    },
+    {
+     "played_ms": 5
+    },
+    {
+     "guard": "open"
+    },
+    {
+     "sounding": true
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u2",
+      "audio_start_ms": 1500
+     }
+    },
+    {
+     "guard": "confirm"
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u2",
+      "audio_end_ms": 2100
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u2"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u2",
+      "content_index": 0,
+      "transcript": "Stop, what about Berlin?"
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "cancelled",
+       "output": [
+        {
+         "type": "message",
+         "id": "i1",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        },
+        "transcription": {
+         "model": "transcribe"
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "message",
+      "role": "user",
+      "content": [
+       {
+        "type": "input_text",
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+       }
+      ]
+     }
+    },
+    {
+     "type": "response.create"
+    },
+    {
+     "type": "conversation.item.truncate",
+     "item_id": "i1",
+     "content_index": 0,
+     "audio_end_ms": 5
+    },
+    {
+     "type": "response.cancel"
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "message",
+      "role": "user",
+      "content": [
+       {
+        "type": "input_text",
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+       }
+      ]
+     }
+    },
+    {
+     "type": "response.create"
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "play 20",
+    "duck",
+    "stop",
+    "restore",
+    "turn",
+    "tail"
+   ],
+   "turns": [
+    {
+     "user": "What is the weather in Berlin this week?",
+     "assistant": "Tomorrow in Berlin is expected to be mostly sunny with a high of 3 degrees Celsius.",
+     "calls": [],
+     "cut": true,
+     "key": "u1"
+    }
+   ]
+  },
+  {
+   "name": "words that are a turn stop the answer the guard turned down",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 3,
+    "transcribe": "transcribe"
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1",
+       "audio": {
+        "input": {
+         "turn_detection": {
+          "type": "server_vad",
+          "silence_duration_ms": 500,
+          "create_response": false
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "What is the weather in Berlin this week?"
+     }
+    },
+    {
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r1",
+      "item": {
+       "id": "i1",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "Tomorrow in Berlin is expected to be mostly sunny with a high of 3 degrees Celsius. The weather details for the rest of the days are not provided in the conversation."
+     }
+    },
+    {
+     "played_ms": 5
+    },
+    {
+     "guard": "open"
+    },
+    {
+     "sounding": true
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u2",
+      "audio_start_ms": 1500
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u2",
+      "audio_end_ms": 2100
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u2"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u2",
+      "content_index": 0,
+      "transcript": "Wait, what about tomorrow?"
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "cancelled",
+       "output": [
+        {
+         "type": "message",
+         "id": "i1",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        },
+        "transcription": {
+         "model": "transcribe"
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "message",
+      "role": "user",
+      "content": [
+       {
+        "type": "input_text",
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+       }
+      ]
+     }
+    },
+    {
+     "type": "response.create"
+    },
+    {
+     "type": "conversation.item.truncate",
+     "item_id": "i1",
+     "content_index": 0,
+     "audio_end_ms": 5
+    },
+    {
+     "type": "response.cancel"
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "message",
+      "role": "user",
+      "content": [
+       {
+        "type": "input_text",
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+       }
+      ]
+     }
+    },
+    {
+     "type": "response.create"
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "play 20",
+    "duck",
+    "stop",
+    "restore",
+    "turn",
+    "tail"
+   ],
+   "turns": [
+    {
+     "user": "What is the weather in Berlin this week?",
+     "assistant": "Tomorrow in Berlin is expected to be mostly sunny with a high of 3 degrees Celsius.",
+     "calls": [],
+     "cut": true,
+     "key": "u1"
+    }
+   ]
+  },
+  {
+   "name": "a fragment over the answer turns it down and up again, and cuts nothing",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 3,
+    "transcribe": "transcribe"
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1",
+       "audio": {
+        "input": {
+         "turn_detection": {
+          "type": "server_vad",
+          "silence_duration_ms": 500,
+          "create_response": false
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "What is the weather in Berlin this week?"
+     }
+    },
+    {
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r1",
+      "item": {
+       "id": "i1",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "Tomorrow in Berlin is expected to be mostly sunny with a high of 3 degrees Celsius. The weather details for the rest of the days are not provided in the conversation."
+     }
+    },
+    {
+     "played_ms": 10
+    },
+    {
+     "guard": "open"
+    },
+    {
+     "sounding": true
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u2",
+      "audio_start_ms": 1500
+     }
+    },
+    {
+     "guard": "quiet"
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u2",
+      "audio_end_ms": 2100
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u2"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u2",
+      "content_index": 0,
+      "transcript": "Stop."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i1",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "played_all": true
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        },
+        "transcription": {
+         "model": "transcribe"
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "message",
+      "role": "user",
+      "content": [
+       {
+        "type": "input_text",
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+       }
+      ]
+     }
+    },
+    {
+     "type": "response.create"
+    },
+    {
+     "type": "conversation.item.delete",
+     "item_id": "u2"
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "play 20",
+    "duck",
+    "restore",
+    "turn"
+   ],
+   "turns": [
+    {
+     "user": "What is the weather in Berlin this week?",
+     "assistant": "Tomorrow in Berlin is expected to be mostly sunny with a high of 3 degrees Celsius. The weather details for the rest of the days are not provided in the conversation.",
+     "calls": [],
+     "cut": false,
+     "key": "u1"
+    }
+   ]
+  },
+  {
+   "name": "words over the answer that could not be written down cut nothing",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 3,
+    "transcribe": "transcribe"
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1",
+       "audio": {
+        "input": {
+         "turn_detection": {
+          "type": "server_vad",
+          "silence_duration_ms": 500,
+          "create_response": false
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "What is the weather in Berlin this week?"
+     }
+    },
+    {
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r1",
+      "item": {
+       "id": "i1",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "Tomorrow in Berlin is expected to be mostly sunny with a high of 3 degrees Celsius. The weather details for the rest of the days are not provided in the conversation."
+     }
+    },
+    {
+     "played_ms": 10
+    },
+    {
+     "guard": "open"
+    },
+    {
+     "sounding": true
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u2",
+      "audio_start_ms": 1500
+     }
+    },
+    {
+     "guard": "quiet"
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u2",
+      "audio_end_ms": 2100
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u2"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.failed",
+      "item_id": "u2",
+      "content_index": 0,
+      "error": {
+       "type": "transcription_failed"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i1",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "played_all": true
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        },
+        "transcription": {
+         "model": "transcribe"
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "message",
+      "role": "user",
+      "content": [
+       {
+        "type": "input_text",
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+       }
+      ]
+     }
+    },
+    {
+     "type": "response.create"
+    },
+    {
+     "type": "conversation.item.delete",
+     "item_id": "u2"
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "play 20",
+    "duck",
+    "restore",
+    "turn"
+   ],
+   "turns": [
+    {
+     "user": "What is the weather in Berlin this week?",
+     "assistant": "Tomorrow in Berlin is expected to be mostly sunny with a high of 3 degrees Celsius. The weather details for the rest of the days are not provided in the conversation.",
+     "calls": [],
+     "cut": false,
+     "key": "u1"
+    }
+   ]
+  },
+  {
+   "name": "without a transcript, speech over the turned-down answer cuts nothing until the guard is sure",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 3
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1",
+       "audio": {
+        "input": {
+         "turn_detection": {
+          "type": "server_vad",
+          "silence_duration_ms": 500,
+          "create_response": false
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "What is the weather in Berlin this week?"
+     }
+    },
+    {
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r1",
+      "item": {
+       "id": "i1",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "Tomorrow in Berlin is expected to be mostly sunny with a high of 3 degrees Celsius. The weather details for the rest of the days are not provided in the conversation."
+     }
+    },
+    {
+     "played_ms": 5
+    },
+    {
+     "guard": "open"
+    },
+    {
+     "sounding": true
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u2",
+      "audio_start_ms": 1500
+     }
+    },
+    {
+     "guard": "confirm"
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "cancelled",
+       "output": [
+        {
+         "type": "message",
+         "id": "i1",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "message",
+      "role": "user",
+      "content": [
+       {
+        "type": "input_text",
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+       }
+      ]
+     }
+    },
+    {
+     "type": "response.create"
+    },
+    {
+     "type": "conversation.item.truncate",
+     "item_id": "i1",
+     "content_index": 0,
+     "audio_end_ms": 5
+    },
+    {
+     "type": "response.cancel"
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "play 20",
+    "duck",
+    "stop",
+    "restore",
+    "turn"
+   ],
+   "turns": [
+    {
+     "user": "What is the weather in Berlin this week?",
+     "assistant": "Tomorrow in Berlin is expected to be mostly sunny with a high of 3 degrees Celsius.",
+     "calls": [],
+     "cut": true,
+     "key": "u1"
+    }
+   ]
   }
  ],
  "lists": [
@@ -8949,8 +10590,8 @@
   {
    "name": "the same words far from where the sound was are not",
    "heard": "European team",
-   "said": "Staan is a European search API built by a European team. It answers in a few hundred milliseconds.",
-   "at": 98,
+   "said": "Staan is a European search API built by a European team. It answers in a few hundred milliseconds, and it keeps no record of what was asked.",
+   "at": 140,
    "echo": false
   },
   {
@@ -8980,6 +10621,13 @@
    "said": "",
    "at": 0,
    "echo": false
+  },
+  {
+   "name": "a long echo is matched from where its speech started on",
+   "heard": "It is ten past six in the evening in",
+   "said": "It is ten past six in the evening in Tokyo, on Wednesday.",
+   "at": 0,
+   "echo": true
   }
  ],
  "guard": [
@@ -8993,7 +10641,8 @@
     }
    ],
    "sent": "r|r|r|r|r|",
-   "turns": false
+   "turns": false,
+   "signals": []
   },
   {
    "name": "a headset stays full duplex, also with a loud echo",
@@ -9006,7 +10655,8 @@
     }
    ],
    "sent": "r|r|r|r|r|r|",
-   "turns": false
+   "turns": false,
+   "signals": []
   },
   {
    "name": "the answer's echo is held back and sent as silence, then the waiting parts go",
@@ -9033,7 +10683,8 @@
     }
    ],
    "sent": "r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r||||s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|rrrr|r|",
-   "turns": false
+   "turns": false,
+   "signals": []
   },
   {
    "name": "a loud barge-in gets through from its first part",
@@ -9060,7 +10711,10 @@
     }
    ],
    "sent": "r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r||||s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|rrrr|r|r|",
-   "turns": false
+   "turns": false,
+   "signals": [
+    "open 57"
+   ]
   },
   {
    "name": "two loud parts are not a barge-in",
@@ -9092,7 +10746,8 @@
     }
    ],
    "sent": "r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r||||s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|",
-   "turns": false
+   "turns": false,
+   "signals": []
   },
   {
    "name": "loud parts while the echo is still measured are held, and count as echo",
@@ -9119,7 +10774,8 @@
     }
    ],
    "sent": "r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r||||s|s|s|s|s|s|s|s|s|s|",
-   "turns": true
+   "turns": true,
+   "signals": []
   },
   {
    "name": "an echo as loud as the person's voice cannot be told apart: turns",
@@ -9151,7 +10807,258 @@
     }
    ],
    "sent": "r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r|r||||s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|s|rrrr|r|",
-   "turns": true
+   "turns": true,
+   "signals": []
+  },
+  {
+   "name": "an echo in bursts opens once, is measured, and never confirms",
+   "frames": [
+    {
+     "mic": -65,
+     "out": -100,
+     "n": 20
+    },
+    {
+     "mic": -12,
+     "out": -100,
+     "n": 15
+    },
+    {
+     "mic": -45,
+     "out": -20,
+     "n": 20
+    },
+    {
+     "mic": -45,
+     "out": -20,
+     "n": 11
+    },
+    {
+     "mic": -28,
+     "out": -20,
+     "n": 4
+    },
+    {
+     "mic": -45,
+     "out": -20,
+     "n": 11
+    },
+    {
+     "mic": -28,
+     "out": -20,
+     "n": 4
+    },
+    {
+     "mic": -45,
+     "out": -20,
+     "n": 11
+    },
+    {
+     "mic": -28,
+     "out": -20,
+     "n": 4
+    },
+    {
+     "mic": -45,
+     "out": -20,
+     "n": 11
+    },
+    {
+     "mic": -28,
+     "out": -20,
+     "n": 4
+    },
+    {
+     "mic": -45,
+     "out": -20,
+     "n": 11
+    },
+    {
+     "mic": -28,
+     "out": -20,
+     "n": 4
+    },
+    {
+     "mic": -45,
+     "out": -20,
+     "n": 11
+    },
+    {
+     "mic": -28,
+     "out": -20,
+     "n": 4
+    }
+   ],
+   "signals": [
+    "open 68",
+    "close 90"
+   ],
+   "turns": false
+  },
+  {
+   "name": "a voice clearly louder than the echo for 600 ms is the person",
+   "frames": [
+    {
+     "mic": -65,
+     "out": -100,
+     "n": 20
+    },
+    {
+     "mic": -12,
+     "out": -100,
+     "n": 15
+    },
+    {
+     "mic": -45,
+     "out": -20,
+     "n": 20
+    },
+    {
+     "mic": -15,
+     "out": -20,
+     "n": 20
+    },
+    {
+     "mic": -45,
+     "out": -20,
+     "n": 20
+    }
+   ],
+   "signals": [
+    "open 57",
+    "confirm 69"
+   ],
+   "turns": false
+  },
+  {
+   "name": "a voice that stops before 600 ms closes again as echo",
+   "frames": [
+    {
+     "mic": -65,
+     "out": -100,
+     "n": 20
+    },
+    {
+     "mic": -12,
+     "out": -100,
+     "n": 15
+    },
+    {
+     "mic": -45,
+     "out": -20,
+     "n": 20
+    },
+    {
+     "mic": -15,
+     "out": -20,
+     "n": 8
+    },
+    {
+     "mic": -45,
+     "out": -20,
+     "n": 20
+    }
+   ],
+   "signals": [
+    "open 57",
+    "close 77"
+   ],
+   "turns": false
+  },
+  {
+   "name": "after a close, the same burst does not open again",
+   "frames": [
+    {
+     "mic": -65,
+     "out": -100,
+     "n": 20
+    },
+    {
+     "mic": -12,
+     "out": -100,
+     "n": 15
+    },
+    {
+     "mic": -45,
+     "out": -20,
+     "n": 20
+    },
+    {
+     "mic": -28,
+     "out": -20,
+     "n": 4
+    },
+    {
+     "mic": -45,
+     "out": -20,
+     "n": 17
+    },
+    {
+     "mic": -28,
+     "out": -20,
+     "n": 4
+    },
+    {
+     "mic": -45,
+     "out": -20,
+     "n": 5
+    }
+   ],
+   "signals": [
+    "open 57",
+    "close 73"
+   ],
+   "turns": false
+  }
+ ],
+ "heard": [
+  {
+   "name": "the owner's garbled echo, 0.56 close, over an answer the guard let through, may be echo",
+   "heard": "In the name.",
+   "said": "Tomorrow in Berlin is expected to be mostly sunny with a high of 3 degrees Celsius. The weather details for the rest of the days are not provided in the conversation.",
+   "at": 166,
+   "over": true,
+   "heard_as": "maybe"
+  },
+  {
+   "name": "the same words where the guard held the answer back are the person's",
+   "heard": "In the name.",
+   "said": "Tomorrow in Berlin is expected to be mostly sunny with a high of 3 degrees Celsius. The weather details for the rest of the days are not provided in the conversation.",
+   "at": 166,
+   "over": false,
+   "heard_as": "person"
+  },
+  {
+   "name": "words close to the answer are its echo",
+   "heard": "Stand.",
+   "said": "Staan is a European search API.",
+   "at": 5,
+   "over": true,
+   "heard_as": "echo"
+  },
+  {
+   "name": "a fragment over the answer is no turn",
+   "heard": "Stop.",
+   "said": "Tomorrow in Berlin is expected to be mostly sunny with a high of 3 degrees Celsius. The weather details for the rest of the days are not provided in the conversation.",
+   "at": 166,
+   "over": true,
+   "heard_as": "maybe"
+  },
+  {
+   "name": "a short yes after a held answer is the person's",
+   "heard": "Yes.",
+   "said": "Tomorrow in Berlin is expected to be mostly sunny with a high of 3 degrees Celsius. The weather details for the rest of the days are not provided in the conversation.",
+   "at": 166,
+   "over": false,
+   "heard_as": "person"
+  },
+  {
+   "name": "a question over the answer is the person's",
+   "heard": "Wait, what about tomorrow?",
+   "said": "Tomorrow in Berlin is expected to be mostly sunny with a high of 3 degrees Celsius. The weather details for the rest of the days are not provided in the conversation.",
+   "at": 83,
+   "over": true,
+   "heard_as": "person"
   }
  ]
 }

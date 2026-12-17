@@ -116,34 +116,63 @@ nonisolated enum Realtime {
     /// owner's first run wrote "Staan is a" as "Stand.", "Stat," and "San is a": the match is by edit distance, not by equal words. Short words
     /// match some word of any answer by chance, so only the words around where the sound was count, and fewer than `echoLetters` letters never
     /// do. The same rule as `RtWire.echo` on Android, held to the `echo` cases of `realtime.json`.
-    static func isEcho(_ heard: String, said: String, at: Int) -> Bool {
+    static func isEcho(_ heard: String, said: String, at: Int) -> Bool { closeness(heard, said: said, at: at) >= echoSimilar }
+
+    /// What words heard while an answer sounded are.
+    enum Heard: String { case echo, maybe, person }
+    /// Words that started while an answer sounded. `over`: the guard let the microphone through over that answer, so its sound reached the
+    /// server, and words that are short or close to it only weakly may still be its echo: on the owner's phone "…not provided in the
+    /// conversation" came back as "In the name.", 0.56 close. They are `.maybe`, held as echo and never a turn: nothing is cut for them. A
+    /// person who says less than a turn over the answer is heard by the guard, or taps. Held to the `heard` cases of `realtime.json`.
+    static func heard(_ heard: String, said: String, at: Int, over: Bool) -> Heard {
+        let c = closeness(heard, said: said, at: at)
+        if c >= echoSimilar { return .echo }
+        if over, c >= echoWeak || !isTurn(heard) { return .maybe }
+        return .person
+    }
+    /// Enough words to stop an answer: `leastWords` words, as for a call, and `turnLetters` letters, more than any echo the owner's phone wrote down.
+    static func isTurn(_ heard: String) -> Bool { words(heard) >= leastWords && letters(heard).count >= turnLetters }
+    static func words(_ s: String) -> Int { s.split(whereSeparator: \.isWhitespace).filter { $0.contains { $0.isLetter || $0.isNumber } }.count }
+
+    /// How close `heard` is to the closest run of whole words of `said` near `at`, 1 being the same letters. 0 for fewer than `echoLetters`
+    /// letters or nothing said. The window reaches `echoBack` characters before `at` and `echoAhead` after it, plus the letters of `heard`,
+    /// since the words of an item run on from where its speech started.
+    static func closeness(_ heard: String, said: String, at: Int) -> Double {
         let p = letters(heard)
         let chars = Array(said)
-        guard p.count >= echoLetters, !said.isBlank else { return false }
-        let from = max(0, at - echoBack - p.count), to = min(max(at + echoAhead, from), chars.count)
+        guard p.count >= echoLetters, !said.isBlank else { return 0 }
+        let from = max(0, at - echoBack - p.count), to = min(max(at + echoAhead + p.count, from), chars.count)
         // Whole words: the window grows to the word boundaries on both sides.
         var a = from, b = to
         while a > 0, chars[a - 1].isLetter || chars[a - 1].isNumber { a -= 1 }
         while b < chars.count, chars[b].isLetter || chars[b].isNumber { b += 1 }
         let words = String(chars[a..<b]).split { !($0.isLetter || $0.isNumber) }.map { letters(String($0)) }.filter { !$0.isEmpty }
+        var best = 0.0
         for i in words.indices {
             var run: [Character] = []
             for j in i..<words.count {
                 run += words[j]
-                if 1 - Double(distance(p, run)) / Double(max(p.count, run.count)) >= echoSimilar { return true }
+                best = max(best, 1 - Double(distance(p, run)) / Double(max(p.count, run.count)))
                 if run.count > 2 * p.count { break }
             }
         }
-        return false
+        return best
     }
     /// At least this close, 1 being the same letters: the owner's echoes were 0.6 to 0.75 close, chance matches near the sound rarer.
     static let echoSimilar = 0.6
+    /// At least this close, over an answer the guard let through, the words may be its echo. The owner's "In the name." was 0.56; the person's
+    /// own words reach it by chance about once in 30 near an answer's sound (measured on invented answers and interjections).
+    static let echoWeak = 0.5
     /// Fewer letters than this are never taken for an echo.
     static let echoLetters = 4
-    /// How far before and after the sound's place the words count, in characters: about two seconds and one of speech.
-    static let echoBack = 30, echoAhead = 15
+    /// Fewer letters than this over an answer are no turn: the owner's echoes had 4 to 9.
+    static let turnLetters = 10
+    /// How far before and after the sound's place the words count, in characters. Back: about 3 s of speech, since `speech_started` comes after
+    /// the server's VAD, the network and the guard's hold, and the answer's words can run ahead of its sound. Ahead: about 1 s, and the heard
+    /// words' own length is added.
+    static let echoBack = 45, echoAhead = 15
 
-    private static func letters(_ s: String) -> [Character] { s.filter { $0.isLetter || $0.isNumber }.lowercased().map { $0 } }
+    static func letters(_ s: String) -> [Character] { s.filter { $0.isLetter || $0.isNumber }.lowercased().map { $0 } }
     /// Levenshtein distance.
     private static func distance(_ a: [Character], _ b: [Character]) -> Int {
         var prev = Array(0...b.count)
@@ -174,11 +203,15 @@ nonisolated struct RealtimeTalk {
     /// `key`: its first input item, by which a transcript that comes after it was saved finds it, see `Effect.reheard`.
     struct Turn: Equatable { var user: String, assistant: String, calls: [Call], cut: Bool, key = "" }
     /// `interrupt`: the person tapped to speak over the answer, where the iPhone cannot hear them over it. `sounding`, told just before
-    /// `speech_started`: the answer's sound may still be in the room over the loudspeaker, so words that start then may be its echo.
-    enum Input { case server(JSON), played(ms: Int), playedAll, results([(id: String, output: String)]), tail(String), interrupt, sounding(Bool) }
+    /// `speech_started`: the answer's sound may still be in the room over the loudspeaker, so words that start then may be its echo. From
+    /// `EchoGuard`: `loud`, it let the microphone through over the answer, which is turned down, not stopped, until it is known whose sound it
+    /// is; `confirmed`, it heard a voice clearly louder than the echo for long enough, and the answer stops; `quiet`, it closed again without
+    /// hearing the person.
+    enum Input { case server(JSON), played(ms: Int), playedAll, results([(id: String, output: String)]), tail(String), interrupt, sounding(Bool), loud, confirmed, quiet }
     enum Effect: Equatable {
-        /// `reheard`: what the person said in the saved turn `key` was written down only after it was saved, and is `user` now.
-        case send(JSON), ready, tail, play(Data), stop, calls([Call]), turn(Turn), reheard(key: String, user: String), failed(String)
+        /// `reheard`: what the person said in the saved turn `key` was written down only after it was saved, and is `user` now. `duck`: turn
+        /// the answer down to `EchoGuard.duck`, or back up.
+        case send(JSON), ready, tail, play(Data), stop, duck(Bool), calls([Call]), turn(Turn), reheard(key: String, user: String), failed(String)
     }
 
     /// [items]: the input items of the turn in the order they were heard, [words] what the server wrote down of each. A person who
@@ -228,7 +261,15 @@ nonisolated struct RealtimeTalk {
     private var sounding = false, lastSaid = ""
     /// Input items that started while the answer sounded, with the answer's words and the character its sound had reached. Their words are
     /// not the person's until they are known not to be its echo: they show nowhere, and nothing is asked or played for them.
-    private var suspects: [String: (said: String, at: Int)] = [:]
+    /// `over`: the guard let sound through over the answer before the item started, so short or weakly close words may be its echo.
+    private var suspects: [String: (said: String, at: Int, over: Bool)] = [:]
+    /// `ducked`: the answer is turned down. `guardOpen`: the guard is open and has not decided. `heardOver`, `personOver`: the guard let
+    /// sound through over the answer that is made now, and heard the person in it.
+    private var ducked = false, guardOpen = false, heardOver = false, personOver = false
+    /// What the echo rule decided, in numbers only, for the debug log.
+    private var noted: [String] = []
+    /// The echo rule's numbers since the last call, never words.
+    mutating func notes() -> [String] { defer { noted = [] }; return noted }
     /// `deferred`: an answer waits for the words of a suspect item. `heldSound`: the sound of an answer to suspect words only, played if
     /// they are the person's, else dropped. `dropped`: responses to an echo, of which what still comes is ignored.
     private var deferred = false, heldSound: [Data] = [], dropped: Set<String> = []
@@ -280,6 +321,16 @@ nonisolated struct RealtimeTalk {
             return out
         case .interrupt: return cut() ?? []
         case .sounding(let on): sounding = on; return []
+        case .loud:
+            heardOver = true; guardOpen = true
+            guard audioItem != nil, !playedAll, !ducked else { return [] }
+            ducked = true
+            return [.duck(true)]
+        case .confirmed:
+            guardOpen = false; personOver = true
+            for k in suspects.keys { suspects[k]?.over = false }
+            return (cut() ?? []) + relax()
+        case .quiet: guardOpen = false; return relax()
         }
     }
 
@@ -310,16 +361,18 @@ nonisolated struct RealtimeTalk {
                 let playing = audioItem != nil && !playedAll ? turn.map { t in TextCalls.lift(String(t.said.dropFirst(min(t.from, t.said.count)))).text } : nil
                 let ms = received * 1000 / (config.rate * 2), text = playing ?? lastSaid
                 let at = playing == nil ? text.count : ms <= 0 ? 0 : text.count * min(played, ms) / ms
-                if !text.isBlank { suspects[id] = (text, at) }
+                if !text.isBlank { suspects[id] = (text, at, heardOver && !personOver) }
             }
             sounding = false
-            // Words that may be an echo of the answer that plays do not stop it: a loud voice did that already, see `Input.interrupt`.
+            // Words that may be an echo of the answer that plays do not stop it: their transcript does, or the guard, see `Input.confirmed`.
             if suspects[id] != nil, active != nil || audioItem != nil && !playedAll {
                 var p = pending ?? Open()
                 if !p.items.contains(id) { p.items.append(id) }
                 pending = p
                 return []
             }
+            // Without a transcript only the guard can tell the person from the echo it let through: the answer plays on, turned down.
+            if config.transcribe == nil, ducked, !personOver { return [] }
             // The captions stay until the words are known to be the person's.
             if suspects[id] == nil { heard = ""; said = "" }
             if let out = cut() { turn = Open(); return out }
@@ -343,7 +396,11 @@ nonisolated struct RealtimeTalk {
         case "conversation.item.input_audio_transcription.completed":
             let id = e["item_id"]?.text ?? ""
             let words = (e["transcript"]?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if let s = suspects.removeValue(forKey: id), Realtime.isEcho(words, said: s.said, at: s.at) { return echoed(id) }
+            if let s = suspects.removeValue(forKey: id) {
+                let v = Realtime.heard(words, said: s.said, at: s.at, over: s.over)
+                noted.append(String(format: "heard close=%.2f letters=%d words=%d over=%@ %@", Realtime.closeness(words, said: s.said, at: s.at), Realtime.letters(words).count, Realtime.words(words), s.over ? "true" : "false", v.rawValue))
+                if v != .person { return echoed(id) + relax() }
+            }
             if var old = savedItems[id] {
                 guard !words.isEmpty, old.words[id] != words else { return [] }
                 old.heard(id, words)
@@ -358,8 +415,9 @@ nonisolated struct RealtimeTalk {
             return (held != nil && !unheard ? release(held ?? []) : []) + resolved()
         case "conversation.item.input_audio_transcription.failed":
             let id = e["item_id"]?.text ?? ""
-            // Words that could not be written down cannot be told from an echo: they are the person's, as without the rule.
-            suspects[id] = nil
+            // Words that could not be written down cannot be told from an echo: they are the person's, as without the rule, unless the guard let
+            // the answer's sound through before them: then nothing confirms the person, and they go as echo.
+            if suspects.removeValue(forKey: id)?.over == true { noted.append("heard failed over=true maybe"); return echoed(id) + relax() }
             if pending?.items.contains(id) == true { pending?.written.insert(id) }
             else if cutting?.items.contains(id) == true { cutting?.written.insert(id) } else { turn?.written.insert(id) }
             return (held != nil && !unheard ? release(held ?? []) : []) + resolved()
@@ -367,6 +425,7 @@ nonisolated struct RealtimeTalk {
             // A server that answers by itself made an answer for words heard over the last one: they become the turn, and the turn before is
             // saved whole, its sound still playing.
             var out: [Effect] = []
+            heardOver = false; personOver = false
             if let p = pending, turn == nil || active == nil && answerDone {
                 if let t = turn { out += saved(t); answerDone = false; rounds = 0; asking = false } else { resetAnswer() }
                 turn = p; pending = nil
@@ -510,8 +569,13 @@ nonisolated struct RealtimeTalk {
         if deferred, turn.map({ t in !t.items.contains { suspects[$0] != nil } }) ?? true { deferred = false; out += ask() }
         return out
     }
-    /// Words heard over the answer that are the person's, a voice too soft for the guard to open the microphone early: the answer stops now,
-    /// as on a tap, and they are answered.
+    /// The answer goes back up once the guard is closed and no words it let through wait to be judged.
+    private mutating func relax() -> [Effect] {
+        guard ducked, !guardOpen, !suspects.values.contains(where: \.over) else { return [] }
+        ducked = false
+        return [.duck(false)]
+    }
+    /// Words heard over the answer that are the person's: the answer stops now, as on a tap, and they are answered.
     private mutating func promote() -> [Effect] {
         guard let p = pending, !p.items.contains(where: { suspects[$0] != nil }) else { return [] }
         pending = nil
@@ -560,6 +624,7 @@ nonisolated struct RealtimeTalk {
     private mutating func cut() -> [Effect]? {
         guard let t = turn, t.responded, !asking, answering else { return nil }
         var out: [Effect] = [.stop]
+        if ducked { ducked = false; out.append(.duck(false)) }
         if let i = audioItem { out.append(.send(.obj(("type", .string("conversation.item.truncate")), ("item_id", .string(i)), ("content_index", .int(0)), ("audio_end_ms", .int(played))))) }
         if let a = active { out.append(.send(.obj(("type", .string("response.cancel"))))); cancelled.insert(a); active = nil }
         var cut = t
@@ -596,6 +661,8 @@ nonisolated struct RealtimeTalk {
         for i in t.items { savedItems[i] = t }
         let answer = t.shown.trimmingCharacters(in: .whitespacesAndNewlines)
         lastSaid = answer
-        return [.turn(Turn(user: t.user ?? Realtime.spoken, assistant: answer, calls: t.calls, cut: t.cut, key: t.items.first ?? ""))] + (auto ? [.tail] : [])
+        let up: [Effect] = ducked ? [.duck(false)] : []
+        ducked = false
+        return up + [.turn(Turn(user: t.user ?? Realtime.spoken, assistant: answer, calls: t.calls, cut: t.cut, key: t.items.first ?? ""))] + (auto ? [.tail] : [])
     }
 }

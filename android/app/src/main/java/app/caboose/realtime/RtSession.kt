@@ -22,8 +22,10 @@ interface RtSink {
     val playing: Boolean
     /** Called on another thread each time all that was given has been played. */
     var drained: () -> Unit
-    /** dBFS of what leaves the loudspeaker now, -100 when nothing does. What [EchoGuard] compares the microphone with. */
+    /** dBFS of what leaves the loudspeaker now, with the volume of [duck], -100 when nothing does. What [EchoGuard] compares the microphone with. */
     val outDb: Float
+    /** Turns the answer down to [EchoGuard.DUCK] while it is not known whose voice the microphone hears, or back up. [stop] turns it up. */
+    fun duck(on: Boolean)
 }
 
 /** Sound of the person, in parts of [RtWire.PART_MS]. */
@@ -70,6 +72,7 @@ class RtSession(
         data class Text(val text: String) : Box
         data class Gone(val status: Int, val reason: String, val opened: Boolean) : Box
         data object Tap : Box
+        data class Guard(val sig: EchoGuard.Sig) : Box
     }
     private val inbox = Channel<Box>(Channel.UNLIMITED)
     @Volatile private var socket: WebSocket? = null
@@ -78,6 +81,7 @@ class RtSession(
     @Volatile var turns = 0; private set
 
     private val guard = EchoGuard()
+    private val log = AnswerLog(guard)
 
     /**
      * Over the loudspeaker the phone may not hear the person over its own answer, see [EchoGuard], so a tap speaks over it: the answer
@@ -106,13 +110,18 @@ class RtSession(
                 val outs = when (box) {
                     is Box.Gone -> return@coroutineScope if (box.opened) RtEnd.Dropped else RtEnd.Refused(if (box.status > 0) "http_${box.status}" else box.reason.ifBlank { "closed" }, box.status)
                     is Box.In -> talk.step(box.input)
-                    Box.Tap -> { talk.step(RtIn.Played(sink.playedMs())); talk.step(RtIn.Interrupt) }
+                    Box.Tap -> { talk.step(RtIn.Played(sink.playedMs())); talk.step(RtIn.Interrupt).also { log.event("tap") } }
+                    is Box.Guard -> when (box.sig) {
+                        EchoGuard.Sig.OPEN -> talk.step(RtIn.Loud)
+                        EchoGuard.Sig.CONFIRM -> { talk.step(RtIn.Played(sink.playedMs())); talk.step(RtIn.Confirmed) }
+                        EchoGuard.Sig.CLOSE -> talk.step(RtIn.Quiet)
+                    }
                     is Box.Text -> {
                         val e = runCatching { Json.parseToJsonElement(box.text) as? JsonObject }.getOrNull() ?: continue
                         val type = (e["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                         // The ms heard are only needed when the person speaks over the answer.
                         if (type == "input_audio_buffer.speech_started") { talk.step(RtIn.Played(sink.playedMs())); talk.step(RtIn.Sounding(guard.sounding)) }
-                        if (type == "response.output_item.added") sink.mark()
+                        if (type == "response.output_item.added") { log.end(talk); sink.mark(); log.begin() }
                         talk.step(RtIn.Server(e))
                     }
                 }
@@ -123,11 +132,11 @@ class RtSession(
                         mic = launch(Dispatchers.IO) {
                             source.run { part ->
                                 val go = guard.hear(part, EchoGuard.db(part), sink.outDb, source.headset)
-                                val barged = guard.barged()
+                                val sig = guard.signal()
                                 if (!host.muted()) {
                                     // The voice goes out before the stop it starts: the server has the person's first syllables before the cancel.
                                     go.forEach { socket?.send(RtWire.append(it)) }
-                                    if (barged) inbox.trySend(Box.Tap)
+                                    sig?.let { inbox.trySend(Box.Guard(it)) }
                                 }
                             }
                         }
@@ -135,16 +144,19 @@ class RtSession(
                     // An answer may wait for it, so a tail that fails is an empty one.
                     RtOut.NeedTail -> launch { val t = try { host.tail() } catch (e: CancellationException) { throw e } catch (e: Exception) { "" }; inbox.send(Box.In(RtIn.Tail(t))) }
                     is RtOut.Play -> sink.play(o.pcm)
-                    RtOut.Stop -> sink.stop()
+                    RtOut.Stop -> { sink.stop(); log.event("stop") }
+                    is RtOut.Duck -> { sink.duck(o.on); log.event(if (o.on) "duck" else "restore") }
                     is RtOut.Calls -> launch { inbox.send(Box.In(RtIn.Results(host.run(o.calls)))) }
-                    is RtOut.Saved -> { turns++; host.saved(o.turn) }
+                    is RtOut.Saved -> { turns++; log.end(talk); host.saved(o.turn) }
                     is RtOut.Reheard -> host.reheard(o.key, o.user)
                     is RtOut.Failed -> { socket?.close(1000, null); return@coroutineScope RtEnd.Refused(o.code, 0) }
                 }
+                log.rule(talk)
                 host.changed(talk, sink.playing)
             }
             RtEnd.Closed
         } finally {
+            log.end(talk)
             mic?.cancel(); bound.cancel(); sink.stop()
             socket?.close(1000, null)
             coroutineContext.cancelChildren()
@@ -156,4 +168,30 @@ class RtSession(
         const val OPEN_MS = 15_000L
         val CLIENT: OkHttpClient by lazy { Http.client.newBuilder().pingInterval(20, TimeUnit.SECONDS).build() }
     }
+}
+
+/**
+ * One line per answer in debug builds, under the tag `CabooseRt`: what the guard measured and did, when the answer was turned down, up or
+ * stopped, and the echo rule's scores. Numbers only, never words or sound, so that a log from a real phone can be shared.
+ */
+private class AnswerLog(private val guard: EchoGuard) {
+    private val events = mutableListOf<String>()
+    private val rules = mutableListOf<String>()
+    private var open = false
+    fun begin() { if (!app.caboose.BuildConfig.DEBUG) return; guard.begin(); events.clear(); rules.clear(); open = true }
+    /** The echo rule may judge words after their answer ended: then they get a line of their own. */
+    fun rule(talk: RtTalk) {
+        if (!app.caboose.BuildConfig.DEBUG) return
+        val notes = talk.notes().ifEmpty { return }
+        if (open) rules += notes else write("late rule=${notes.joinToString(";")}")
+    }
+    fun event(what: String) { if (open) events += "$what@${guard.note.ms()}" }
+    fun end(talk: RtTalk) {
+        if (!app.caboose.BuildConfig.DEBUG || !open) return
+        open = false
+        rules += talk.notes()
+        write("answer ${guard.numbers()} events=${events.joinToString(",").ifEmpty { "-" }} rule=${rules.joinToString(";").ifEmpty { "-" }}")
+    }
+    private fun write(line: String) { runCatching { android.util.Log.d(TAG, line) } }
+    companion object { const val TAG = "CabooseRt" }
 }

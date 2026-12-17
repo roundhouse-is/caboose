@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Live as one realtime session: the microphone streams to the model while Live is on and not muted, the model answers with its own voice,
 /// and its calls go through the gate of the chat. When it cannot open, or drops twice, Live goes on in the loop. See docs/design/realtime-voice.md.
@@ -47,6 +48,7 @@ import Foundation
     func interrupt() {
         guard talk != nil else { return }
         _ = talk?.take(.played(ms: audio.playedMs))
+        event("tap")
         apply(talk?.take(.interrupt) ?? [])
         tell()
     }
@@ -104,6 +106,7 @@ import Foundation
         }
         defer {
             // What was answered so far is kept, also when End cut it short.
+            endLog()
             if talk != nil { let played = audio.playedMs; _ = talk?.take(.played(ms: played)); for case .turn(let t) in talk?.close() ?? [] { if let setup = self.setup { chat.realtimeKeep(t, steps: steps, setup) } } }
             bound.cancel(); box.finish(); writing.cancel(); socket.close(); audio.stop(); self.socket = nil; outbox = nil
         }
@@ -111,10 +114,11 @@ import Foundation
             for try await e in events {
                 let type = e["type"]?.text
                 if type == "input_audio_buffer.speech_started" { _ = talk?.take(.played(ms: audio.playedMs)); _ = talk?.take(.sounding(guardian.sounding)) }
-                if type == "response.output_item.added", e["item"]?["type"]?.text == "message" { audio.begin() }
+                if type == "response.output_item.added", e["item"]?["type"]?.text == "message" { endLog(); audio.begin(); beginLog() }
                 guard let out = talk?.take(.server(e)) else { break }
                 if let why = out.lazy.compactMap({ if case .failed(let w) = $0 { w } else { nil } }).first { return .refused(RealtimeFault(status: nil, code: why)) }
                 apply(out)
+                rules()
                 tell()
             }
         } catch let f as RealtimeFault {
@@ -140,9 +144,11 @@ import Foundation
             case .play(let pcm):
                 audio.play(pcm)
                 try? sound?.add((pcm: pcm, rate: Double(Realtime.rate)))
-            case .stop: audio.stop()
+            case .stop: audio.stop(); event("stop")
+            case .duck(let on): audio.duck(on); event(on ? "duck" : "restore")
             case .calls(let calls): Task { await run(calls) }
             case .turn(let t):
+                endLog()
                 if let setup, let e = chat.realtimeKeep(t, steps: steps, setup), !t.key.isEmpty { asked[t.key] = e }
                 steps = []
             case .reheard(let key, let user):
@@ -169,10 +175,50 @@ import Foundation
     private func heard(_ pcm: Data) {
         guard talk?.ready == true else { return }
         let go = guardian.hear(pcm, mic: EchoGuard.db(pcm), out: audio.outDb, headset: audio.headset)
+        let sig = guardian.signal()
         guard !muted() else { return }
-        if guardian.barged() { interrupt() }
+        // The voice goes out before the stop it starts: the server has the person's first syllables before the cancel.
         for p in go { outbox?.yield(Realtime.append(p)) }
+        guard let sig, talk != nil else { return }
+        switch sig {
+        case .open: apply(talk?.take(.loud) ?? [])
+        case .confirm: _ = talk?.take(.played(ms: audio.playedMs)); apply(talk?.take(.confirmed) ?? [])
+        case .close: apply(talk?.take(.quiet) ?? [])
+        }
+        rules()
+        tell()
     }
+
+    // One line per answer in debug builds, in the log under the category `realtime`: what the guard measured and did, when the answer was
+    // turned down, up or stopped, and the echo rule's scores. Numbers only, never words or sound.
+    private var logOpen = false, logEvents: [String] = [], logRules: [String] = []
+    private func beginLog() {
+        #if DEBUG
+        guardian.begin(); logEvents = []; logRules = []; logOpen = true
+        #endif
+    }
+    private func event(_ what: String) {
+        #if DEBUG
+        if logOpen { logEvents.append("\(what)@\(guardian.note.ms)") }
+        #endif
+    }
+    /// The echo rule may judge words after their answer ended: then they get a line of their own.
+    private func rules() {
+        #if DEBUG
+        guard let n = talk?.notes(), !n.isEmpty else { return }
+        if logOpen { logRules += n } else { Self.log.debug("late rule=\(n.joined(separator: ";"), privacy: .public)") }
+        #endif
+    }
+    private func endLog() {
+        #if DEBUG
+        guard logOpen else { return }
+        logOpen = false
+        logRules += talk?.notes() ?? []
+        let line = "answer \(guardian.numbers()) events=\(logEvents.isEmpty ? "-" : logEvents.joined(separator: ",")) rule=\(logRules.isEmpty ? "-" : logRules.joined(separator: ";"))"
+        Self.log.debug("\(line, privacy: .public)")
+        #endif
+    }
+    private static let log = Logger(subsystem: "is.roundhouse.caboose", category: "realtime")
 
     private func tell() {
         guard let talk else { return }

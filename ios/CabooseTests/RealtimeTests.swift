@@ -30,6 +30,7 @@ struct RealtimeTests {
         if let t = e["tail"]?.text { return .tail(t) }
         if e["interrupt"] != nil { return .interrupt }
         if let on = e["sounding"]?.flag { return .sounding(on) }
+        if let g = e["guard"]?.text { return g == "open" ? .loud : g == "confirm" ? .confirmed : .quiet }
         return nil
     }
     static func word(_ e: RealtimeTalk.Effect) -> String? {
@@ -39,6 +40,7 @@ struct RealtimeTests {
         case .tail: "tail"
         case .play(let d): "play \(d.count)"
         case .stop: "stop"
+        case .duck(let on): on ? "duck" : "restore"
         case .calls(let c): "calls " + c.map(\.name).joined(separator: ",")
         case .turn: "turn"
         case .reheard(let key, let user): "reheard \(key): \(user)"
@@ -47,7 +49,7 @@ struct RealtimeTests {
     }
 
     @Test func everyTalkSendsAndSavesAsWritten() throws {
-        #expect(each("talks").count == 40)
+        #expect(each("talks").count == 47)
         for c in each("talks") {
             let name = c["name"]?.text ?? ""
             var talk = RealtimeTalk(Self.config(try #require(c["config"])))
@@ -77,23 +79,33 @@ struct RealtimeTests {
         for e in c["events"]?.items ?? [] { _ = talk.take(try #require(Self.input(e))); #expect(!talk.said.contains("look that up")) }
     }
     @Test func wordsCloseToTheAnswerNearWhereItsSoundWasAreItsEcho() {
-        #expect(each("echo").count == 13)
+        #expect(each("echo").count == 14)
         for c in each("echo") {
             #expect(Realtime.isEcho(c["heard"]?.text ?? "", said: c["said"]?.text ?? "", at: c["at"]?.count ?? 0) == (c["echo"]?.flag ?? false), "\(c["name"]?.text ?? "")")
         }
     }
+    @Test func wordsOverAnAnswerTheGuardLetThroughAreHeldWhenShortOrWeaklyClose() {
+        #expect(each("heard").count == 6)
+        for c in each("heard") {
+            let v = Realtime.heard(c["heard"]?.text ?? "", said: c["said"]?.text ?? "", at: c["at"]?.count ?? 0, over: c["over"]?.flag ?? false)
+            #expect(v.rawValue == c["heard_as"]?.text, "\(c["name"]?.text ?? "")")
+        }
+    }
     @Test func theGuardSendsWhatItsCaseSays() {
-        #expect(each("guard").count == 7)
+        #expect(each("guard").count == 11)
         for c in each("guard") {
-            var g = EchoGuard(), sent = ""
+            var g = EchoGuard(), sent = "", signals: [String] = [], part = 0
             for f in c["frames"]?.items ?? [] {
                 for _ in 0..<(f["n"]?.count ?? 1) {
                     let pcm = Data([1, 0])
                     for p in g.hear(pcm, mic: f["mic"]?.double ?? 0, out: f["out"]?.double ?? 0, headset: f["headset"]?.flag ?? false) { sent += p.first == 1 ? "r" : "s" }
                     sent += "|"
+                    if let s = g.signal() { signals.append("\(s.rawValue) \(part)") }
+                    part += 1
                 }
             }
-            #expect(sent == c["sent"]?.text, "\(c["name"]?.text ?? "")")
+            if let want = c["sent"]?.text { #expect(sent == want, "\(c["name"]?.text ?? "")") }
+            #expect(signals == (c["signals"]?.items ?? []).compactMap(\.text), "\(c["name"]?.text ?? "")")
             #expect(g.turns == (c["turns"]?.flag ?? false), "\(c["name"]?.text ?? "")")
         }
     }

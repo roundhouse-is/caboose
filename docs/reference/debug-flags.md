@@ -30,6 +30,12 @@ In the `full` flavor, debug builds log one line per notification from the phone 
 adb logcat -s CabooseCall
 ```
 
+A realtime Live writes one line per answer under the tag `CabooseRt`, numbers only, never words or sound, so a log from a real phone can be shared. It holds, in ms since the answer began: when the [echo guard](../design/realtime-voice.md#echo-on-the-loudspeaker) opened (`opens`), at which bar in dB (`bars`), whether it heard the person (`confirm`) and when it closed as echo (`closes`); the echo it measured at the start and the end (`echo`), the loudest echo of the last second (`peak`); when the answer was turned down (`duck`), up (`restore`), stopped (`stop`) or tapped (`tap`); and for each held transcript how close it was to the answer, its letters and words, whether the guard had let sound through, and what it was taken for (`rule`). Words judged after their answer ended get a `late rule` line.
+
+```sh
+adb logcat -d -s CabooseRt > caboose-rt.log
+```
+
 ```sh
 adb shell am start -n is.roundhouse.caboose/app.caboose.MainActivity --es rh_drop image_generation,audio,speech
 ```
@@ -61,6 +67,8 @@ Debug builds read these from the launch environment. Release builds do not have 
 | `CABOOSE_EAR_URL` | Load `words.txt` from this address in place of the speech model. The iPhone then hears its words each time |
 | `CABOOSE_ASK` | Asks this in a new chat once the app is connected, as the Shortcut does |
 | `CABOOSE_TEST_HOST` | Start as the app that holds the unit tests: no setting is read, no work is started and notices stay in memory. The test action of the `Caboose` scheme sets it |
+
+Debug builds log the same realtime line per answer to the unified log, subsystem `is.roundhouse.caboose`, category `realtime`, numbers only. Console on a Mac shows it for an iPhone on its cable.
 
 ```sh
 SIMCTL_CHILD_CABOOSE_SERVER_URL="$SERVER_URL" SIMCTL_CHILD_CABOOSE_SERVER_KEY="$SERVER_KEY" xcrun simctl launch booted is.roundhouse.caboose

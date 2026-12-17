@@ -107,34 +107,76 @@ object RtWire {
      * Short words match some word of any answer by chance, so only the words around where the sound was count, and fewer than
      * [ECHO_LETTERS] letters never do: "no" and "yes" stay the person's.
      */
-    fun echo(heard: String, said: String, at: Int): Boolean {
+    fun echo(heard: String, said: String, at: Int): Boolean = closeness(heard, said, at) >= ECHO_SIMILAR
+
+    /** What words heard while an answer sounded are, see [heard]. */
+    enum class Heard { ECHO, MAYBE, PERSON }
+
+    /**
+     * Words that started while an answer sounded. [over]: the guard let the microphone through over that answer, so its sound reached the
+     * server, and words that are short or close to it only weakly may still be its echo: on the owner's phone "…not provided in the
+     * conversation" came back as "In the name.", 0.56 close. They are [Heard.MAYBE], held as echo and never a turn: nothing is cut for
+     * them. A person who says less than a turn over the answer is heard by the guard, or taps.
+     */
+    fun heard(heard: String, said: String, at: Int, over: Boolean): Heard {
+        val c = closeness(heard, said, at)
+        return when {
+            c >= ECHO_SIMILAR -> Heard.ECHO
+            over && (c >= ECHO_WEAK || !aTurn(heard)) -> Heard.MAYBE
+            else -> Heard.PERSON
+        }
+    }
+
+    /** Enough words to stop an answer: [LEAST_WORDS] words, as for a call, and [TURN_LETTERS] letters, more than any echo the owner's phone wrote down. */
+    fun aTurn(heard: String): Boolean = words(heard) >= LEAST_WORDS && letters(heard).length >= TURN_LETTERS
+
+    internal fun words(s: String) = s.split(Regex("\\s+")).count { w -> w.any { it.isLetterOrDigit() } }
+
+    /**
+     * How close [heard] is to the closest run of whole words of [said] near [at], 1 being the same letters. 0 for fewer than
+     * [ECHO_LETTERS] letters or nothing said. The window reaches [ECHO_BACK] characters before [at] and [ECHO_AHEAD] after it, plus the
+     * letters of [heard], since the words of an item run on from where its speech started.
+     */
+    fun closeness(heard: String, said: String, at: Int): Double {
         val p = letters(heard)
-        if (p.length < ECHO_LETTERS || said.isBlank()) return false
-        val from = (at - ECHO_BACK - p.length).coerceAtLeast(0); val to = (at + ECHO_AHEAD).coerceIn(from, said.length)
+        if (p.length < ECHO_LETTERS || said.isBlank()) return 0.0
+        val from = (at - ECHO_BACK - p.length).coerceAtLeast(0); val to = (at + ECHO_AHEAD + p.length).coerceIn(from, said.length)
         // Whole words: the window grows to the word boundaries on both sides.
         var a = from; while (a > 0 && said[a - 1].isLetterOrDigit()) a--
         var b = to; while (b < said.length && said[b].isLetterOrDigit()) b++
         val words = said.substring(a, b).split(Regex("[^\\p{L}\\p{N}]+")).map(::letters).filter(String::isNotEmpty)
+        var best = 0.0
         for (i in words.indices) {
             var run = ""
             for (j in i until words.size) {
                 run += words[j]
-                if (1.0 - distance(p, run).toDouble() / maxOf(p.length, run.length) >= ECHO_SIMILAR) return true
+                best = maxOf(best, 1.0 - distance(p, run).toDouble() / maxOf(p.length, run.length))
                 if (run.length > 2 * p.length) break
             }
         }
-        return false
+        return best
     }
 
     /** At least this close, 1 being the same letters: the owner's echoes were 0.6 to 0.75 close, chance matches near the sound rarer. */
     const val ECHO_SIMILAR = 0.6
+    /**
+     * At least this close, over an answer the guard let through, the words may be its echo. The owner's "In the name." was 0.56; the
+     * person's own words reach it by chance about once in 30 near an answer's sound (measured on invented answers and interjections).
+     */
+    const val ECHO_WEAK = 0.5
     /** Fewer letters than this are never taken for an echo. */
     const val ECHO_LETTERS = 4
-    /** How far before and after the sound's place the words count, in characters: about two seconds and one of speech. */
-    const val ECHO_BACK = 30
+    /** Fewer letters than this over an answer are no turn: the owner's echoes had 4 to 9. */
+    const val TURN_LETTERS = 10
+    /**
+     * How far before and after the sound's place the words count, in characters. Back: about 3 s of speech, since `speech_started`
+     * comes after the server's VAD, the network and the guard's hold, and the answer's words can run ahead of its sound. Ahead: about 1 s,
+     * and the heard words' own length is added.
+     */
+    const val ECHO_BACK = 45
     const val ECHO_AHEAD = 15
 
-    private fun letters(s: String) = buildString { for (ch in s) if (ch.isLetterOrDigit()) append(ch.lowercaseChar()) }
+    internal fun letters(s: String) = buildString { for (ch in s) if (ch.isLetterOrDigit()) append(ch.lowercaseChar()) }
 
     /** Levenshtein distance. */
     private fun distance(a: String, b: String): Int {

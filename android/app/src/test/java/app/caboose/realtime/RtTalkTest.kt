@@ -24,6 +24,7 @@ class RtTalkTest {
         "played_all" in e -> RtIn.PlayedAll
         "interrupt" in e -> RtIn.Interrupt
         "sounding" in e -> RtIn.Sounding(e["sounding"]!!.jsonPrimitive.boolean)
+        "guard" in e -> when (e.s("guard")) { "open" -> RtIn.Loud; "confirm" -> RtIn.Confirmed; else -> RtIn.Quiet }
         "results" in e -> RtIn.Results(e["results"]!!.jsonArray.map { it.jsonObject.let { r -> r.s("call_id") to r.s("output") } })
         else -> RtIn.Tail(e.s("tail"))
     }
@@ -37,7 +38,7 @@ class RtTalkTest {
     private fun like(want: JsonElement, got: JsonObject) = if ("key" in want.jsonObject) got else JsonObject(got - "key")
 
     @Test fun everyTalkSendsAndSavesWhatItsCaseSays() {
-        assertEquals(40, each("talks").size)
+        assertEquals(47, each("talks").size)
         for (case in each("talks")) {
             val name = case.s("name")
             val talk = RtTalk(config(case["config"]!!.jsonObject))
@@ -48,6 +49,7 @@ class RtTalkTest {
                 RtOut.NeedTail -> effects += "tail"
                 is RtOut.Play -> effects += "play ${o.pcm.size}"
                 RtOut.Stop -> effects += "stop"
+                is RtOut.Duck -> effects += if (o.on) "duck" else "restore"
                 is RtOut.Calls -> effects += "calls " + o.calls.joinToString(",") { it.name }
                 is RtOut.Saved -> { effects += "turn"; turns += turnJson(o.turn) }
                 is RtOut.Reheard -> effects += "reheard ${o.key}: ${o.user}"
@@ -114,21 +116,30 @@ class RtTalkTest {
     }
 
     @Test fun wordsCloseToTheAnswerNearWhereItsSoundWasAreItsEcho() {
-        assertEquals(13, each("echo").size)
+        assertEquals(14, each("echo").size)
         for (case in each("echo")) assertEquals(case.s("name"), case["echo"]!!.jsonPrimitive.boolean, RtWire.echo(case.s("heard"), case.s("said"), case["at"]!!.jsonPrimitive.int))
     }
 
+    @Test fun wordsOverAnAnswerTheGuardLetThroughAreHeldWhenShortOrWeaklyClose() {
+        assertEquals(6, each("heard").size)
+        for (case in each("heard")) assertEquals(case.s("name"), case.s("heard_as"),
+            RtWire.heard(case.s("heard"), case.s("said"), case["at"]!!.jsonPrimitive.int, case["over"]!!.jsonPrimitive.boolean).name.lowercase())
+    }
+
     @Test fun theGuardSendsWhatItsCaseSays() {
-        assertEquals(7, each("guard").size)
+        assertEquals(11, each("guard").size)
         for (case in each("guard")) {
-            val g = EchoGuard(); val sent = StringBuilder()
+            val g = EchoGuard(); val sent = StringBuilder(); val signals = mutableListOf<String>(); var part = 0
             for (f in case["frames"]!!.jsonArray.map { it.jsonObject }) repeat(f["n"]?.jsonPrimitive?.int ?: 1) {
                 val pcm = byteArrayOf(1, 0)
                 g.hear(pcm, f["mic"]!!.jsonPrimitive.float, f["out"]!!.jsonPrimitive.float, f["headset"]?.jsonPrimitive?.boolean ?: false)
                     .forEach { sent.append(if (it === pcm || it[0] == 1.toByte()) 'r' else 's') }
                 sent.append('|')
+                g.signal()?.let { signals += "${it.name.lowercase()} $part" }
+                part++
             }
-            assertEquals(case.s("name"), case.s("sent"), sent.toString())
+            if ("sent" in case) assertEquals(case.s("name"), case.s("sent"), sent.toString())
+            assertEquals(case.s("name"), case["signals"]!!.jsonArray.map { it.jsonPrimitive.content }, signals)
             assertEquals(case.s("name"), case["turns"]!!.jsonPrimitive.boolean, g.turns)
         }
     }

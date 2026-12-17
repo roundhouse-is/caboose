@@ -121,7 +121,15 @@ class RtPlayer(private val rate: Int = RtWire.RATE, private val kept: (ByteArray
         val h = head()
         if (h >= written) return -100f
         while (levels.size > 1 && (levels.elementAtOrNull(1)?.first ?: Long.MAX_VALUE) <= h) levels.pollFirst()
-        return levels.peekFirst()?.takeIf { it.first <= h }?.second ?: -100f
+        return levels.peekFirst()?.takeIf { it.first <= h }?.second?.plus(gainDb) ?: -100f
+    }
+    /** The volume of [duck] in dB, 0 at full volume: the guard compares the microphone with what really leaves the loudspeaker. */
+    @Volatile private var gainDb = 0f
+
+    override fun duck(on: Boolean) {
+        val g = if (on) EchoGuard.DUCK else 1f
+        runCatching { track.setVolume(g) }
+        gainDb = (20 * kotlin.math.log10(g.toDouble())).toFloat()
     }
 
     private fun head() = track.playbackHeadPosition.toLong() and 0xffffffffL
@@ -160,6 +168,7 @@ class RtPlayer(private val rate: Int = RtWire.RATE, private val kept: (ByteArray
         generation++; queue.clear()
         runCatching { track.pause(); track.flush(); track.play() }
         written = 0; markAt = 0; level.value = 0f; levels.clear()
+        duck(false)
     }
 
     fun close() { open = false; queue.clear(); writer.interrupt(); runCatching { track.pause(); track.flush(); track.stop() }; track.release() }
