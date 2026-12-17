@@ -88,6 +88,20 @@ td.n{font-family:var(--font-mono);font-size:13px}
 .notice{border:2px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--surface-2);font-size:14px}
 .notice b{display:block;font-size:15px}
 .sp{flex:1}
+.fact{display:grid;grid-template-columns:96px 1fr;gap:2px 10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.35}
+.fact:first-child{border-top:0}
+.fact>span:first-child{font-weight:800;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-2);padding-top:2px}
+.fact .src{display:block;font-size:12px;color:var(--text-2)}
+.flag{border:2px solid var(--accent-text);background:var(--red-bg);border-radius:12px;padding:8px 10px;font-size:14px;line-height:1.35}
+.flag b{display:block;color:var(--text)}
+.flag .src{display:block;font-size:12px;color:var(--text-2)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);border:2px solid var(--edge);border-radius:12px;overflow:hidden}
+.seg span{min-height:48px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;border-left:2px solid var(--edge)}
+.seg span:first-child{border-left:0}
+.seg .on{background:var(--text);color:var(--bg)}
+.chip.tap{min-height:48px;display:inline-flex;align-items:center}
+.chip.on{border-color:var(--text);background:var(--text);color:var(--bg)}
+.mail{border:2px solid var(--edge);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.45;background:var(--surface-2)}
 /* largest text: about twice the letter size */
 .big .phone{min-height:0}
 .big .cap{min-height:0}
@@ -108,6 +122,7 @@ td.n{font-family:var(--font-mono);font-size:13px}
 .big .row .m{flex:1 1 220px}
 .big .sw{width:72px;height:44px;border-radius:22px}.big .sw::after{width:34px;height:34px}.big .sw.on::after{left:34px}
 .big .chip{font-size:24px;min-height:56px}
+.big .chip.tap{min-height:64px}
 .big .mono{font-size:24px}
 .big .paper{font-size:15px;white-space:nowrap;overflow:hidden}
 .big .val .n{font-size:34px}
@@ -120,6 +135,13 @@ td.n{font-family:var(--font-mono);font-size:13px}
 .big .tcard dd{margin:0;font-size:29px}
 .big .tcard b{font-size:31px}
 .big .lamp{width:16px;height:16px}
+.big .fact{grid-template-columns:1fr;font-size:27px}
+.big .fact>span:first-child{font-size:22px}
+.big .fact .src,.big .flag .src{font-size:22px}
+.big .flag,.big .mail{font-size:27px}
+.big .seg{grid-template-columns:1fr}
+.big .seg span{font-size:27px;min-height:64px;border-left:0;border-top:2px solid var(--edge)}
+.big .seg span:first-child{border-top:0}
 .big .sec{flex-direction:column}
 </style>
 </head>
@@ -306,15 +328,16 @@ td.n{font-family:var(--font-mono);font-size:13px}
 
   <!-- 9 people -->
   <section>
-    <div class="cap"><b>9. Your doctors</b>From letters and from what the person adds. "Find a specialist" is a search the person starts: it lists who is near and what the letter's referral names, never which one fits the illness.</div>
+    <div class="cap"><b>9. Your doctors</b>From letters and from what the person adds. A referral a letter names starts <b style="display:inline">Find a dermatologist</b> with the kind filled in. Caboose never chooses the kind from a complaint.</div>
     <div class="phone"><div class="head"><span class="back">&larr;</span>People</div><div class="body">
       <div class="row"><div class="m"><b>Dr A. Rowan, GP</b><span class="d">Oakfield Surgery. Your preferred doctor. 01632 960 410</span></div></div>
       <div class="row"><div class="m"><b>Dr K. Ilves, cardiology</b><span class="d">Riverside Hospital. Letter of 3 Nov 2026</span></div></div>
       <div class="row"><div class="m"><b>Elm Street Pharmacy</b><span class="d">Collects your repeat orders</span></div></div>
       <div class="card"><div class="ch"><span class="st">Your GP's letter asks for</span></div><div class="cb">
         <p>"Referral to a dermatologist for the mole on the left arm."</p>
-        <p class="small">Who is near you, with their own pages. Your GP or the hospital books the referral.</p>
-        <button class="btn" type="button">Find dermatologists near me</button>
+        <p class="small">Caboose looks into each dermatologist near you and shows one card each, with how to book.</p>
+        <button class="btn p" type="button">Find a dermatologist</button>
+        <button class="btn" type="button">Find another kind of doctor</button>
       </div></div>
     </div></div>
   </section>
@@ -381,12 +404,81 @@ td.n{font-family:var(--font-mono);font-size:13px}
     </div></div>
   </section>
 
+  <!-- 13 find a doctor -->
+  <section data-n="13">
+    <div class="cap"><b>13. Find a doctor</b>The kind comes from the referral; the person can change it from a list. Insurance is asked once and kept. The line at the foot says what the server and the search get, and what they never get.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Find a doctor</div><div class="body">
+      <p class="st">Kind of doctor</p>
+      <div class="field" style="color:var(--text)">Dermatology, skin</div>
+      <p class="small">From your GP's referral of 2 Dec. <u>Change</u></p>
+      <p class="st">Near</p>
+      <div class="field" style="color:var(--text)">Home, Musterstadt</div>
+      <p class="st">Your insurance</p>
+      <div class="chips"><span class="chip tap on">Public</span><span class="chip tap">Private</span><span class="chip tap">Self-pay</span></div>
+      <p class="st">Speaks</p>
+      <div class="chips"><span class="chip tap on">German</span><span class="chip tap on">English</span><span class="chip tap">Add</span></div>
+      <p class="st">How deep</p>
+      <div class="seg" role="radiogroup" aria-label="How deep"><span>Quick</span><span class="on">Normal</span><span>Deep</span></div>
+      <p class="small">Up to 6 doctors, about 8 min. Each one checked on its own page, the register and reviews.</p>
+      <button class="btn p" type="button">Start research</button>
+      <p class="small">Your server and your search get the kind, Musterstadt and "public insurance". Never the reason on the referral or your name.</p>
+    </div></div>
+  </section>
+
+  <!-- 14 candidate cards -->
+  <section data-n="14">
+    <div class="cap"><b>14. One card per doctor</b>Nearest first, no stars as a verdict, no "best". Every row says where it comes from and when. Red flags are facts with their source; reviews are what people report, with counts.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Dermatologists</div><div class="body">
+      <div class="sec"><p class="small">6 found near Musterstadt, nearest first</p><span class="more">Soonest first</span></div>
+      <div class="card"><div class="ch"><b>Dr Lena Beispiel</b><span class="small">1.2 km</span></div><div class="cb" style="gap:0">
+        <div class="fact"><span>New</span><span>Takes new patients, wait about 6 weeks<span class="src">Own page, read today</span></span></div>
+        <div class="fact"><span>Insurance</span><span>Public and private<span class="src">116117 register, own page</span></span></div>
+        <div class="fact"><span>Speaks</span><span>German, English<span class="src">116117 register</span></span></div>
+        <div class="fact"><span>Book</span><span>Doctolib, phone Mon to Fri 8 to 11, mail for new patients<span class="src">Own page</span></span></div>
+        <div class="fact"><span>Open</span><span>Open now until 12:00. Closed 24 Dec to 4 Jan<span class="src">Own page</span></span></div>
+        <div class="fact"><span>People</span><span>4.3 of 5 from 61 reviews, 18 this year. Waiting: 4 of 18<span class="src">example-reviews.de, read today</span></span></div>
+        <div class="fact"><span>Flags</span><span>Nothing found against it in 12 pages</span></div>
+        <div class="btns" style="margin-top:8px"><button class="btn" type="button">Keep</button><button class="btn p" type="button">Book</button></div>
+      </div></div>
+      <div class="card"><div class="ch"><b>Dr Jonas Muster</b><span class="small">3.4 km</span></div><div class="cb">
+        <div class="flag"><b>Private and self-pay only</b>"Privatpraxis: nur Privatpatienten und Selbstzahler"<span class="src">Own page, read today. You have public insurance</span></div>
+        <div class="flag"><b>Many recent complaints about waiting</b>9 of 23 reviews this year<span class="src">example-reviews.de, read today</span></div>
+        <p class="small">Not known: languages, new patients.</p>
+        <span class="more">Open the card</span>
+      </div></div>
+    </div></div>
+  </section>
+
+  <!-- 15 book -->
+  <section data-n="15">
+    <div class="cap"><b>15. Book, the practice's way</b>Only the ways the practice names. The mail is written in German with what it says beside it, leaves out the reason unless the person adds it, and asks before it is sent. 116117 shows for public insurance with the code on the referral.</div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Book Dr Beispiel</div><div class="body">
+      <p class="quote">"Termine online über Doctolib oder telefonisch Mo bis Fr 8 bis 11 Uhr. Neue Patienten bitte per E-Mail."</p>
+      <button class="btn" type="button">Open on Doctolib</button>
+      <button class="btn" type="button">Call the practice</button>
+      <p class="small">Phone hours now: open until 11:00. The words to say show large, in German.</p>
+      <div class="card"><div class="ch"><span class="st">Mail, in German</span></div><div class="cb">
+        <div class="mail" lang="de">Guten Tag, ich bin gesetzlich versichert und habe eine Überweisung zur Dermatologie. Ich bin neu in Ihrer Praxis und möchte einen Termin vereinbaren. Ich spreche Deutsch und Englisch. Mit freundlichen Grüßen, Sam Example</div>
+        <p class="small">Says: I have public insurance and a referral to dermatology, I am new to your practice and would like an appointment. I speak German and English.</p>
+        <div class="row"><div class="m"><b>Add the reason from the referral</b><span class="d">Off. Nothing about your health goes in unless you add it.</span></div><span class="sw" role="switch" aria-checked="false" aria-label="Add the reason from the referral"></span></div>
+        <button class="btn p" type="button">Review and send</button>
+      </div></div>
+      <div class="box">
+        <p class="st">Or through 116117</p>
+        <p class="small" style="color:var(--text)">Your referral has the code. 116117 must offer a dermatologist within 4 weeks, but you cannot choose which.</p>
+        <button class="btn" type="button">Book through 116117</button>
+      </div>
+      <button class="btn" type="button">I booked</button>
+    </div></div>
+  </section>
+
   </div>
 </div>
 <script>
 const p=new URLSearchParams(location.search),h=document.documentElement;
 if(p.get('theme')==='light')h.dataset.theme='light';
 if(p.get('text')==='large')document.body.classList.add('big');
+if(p.get('only')){const k=p.get('only').split(',');document.querySelectorAll('.grid>section').forEach((e,i)=>{if(!k.includes(String(i+1)))e.style.display='none'});document.querySelector('.grid').style.gridTemplateColumns='repeat('+k.length+',360px)'}
 document.getElementById('th').onclick=()=>h.dataset.theme=h.dataset.theme==='dark'?'light':'dark';
 document.getElementById('tx').onclick=()=>document.body.classList.toggle('big');
 </script>

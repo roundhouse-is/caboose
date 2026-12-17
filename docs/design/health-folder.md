@@ -1,7 +1,7 @@
 ---
 type: Design
 title: A folder for your health
-description: A discovery for a folder made for one person's medicines, repeat orders, practice, appointments, letters and results, with what Apple Health, Health Connect and the two stores allow, health data law, where medical device rules start, reading lab papers, reading a practice's website politely, how a repeat is ordered by country, what Germany's E-Rezept allows an app, the flows, what stays on the phone, lock, export and delete, options, a phased plan, risks and open questions.
+description: A discovery for a folder made for one person's medicines, repeat orders, practice, appointments, letters and results, with what Apple Health, Health Connect and the two stores allow, health data law, where medical device rules start, reading lab papers, reading a practice's website politely, how a repeat is ordered by country, what Germany's E-Rezept allows an app, finding a doctor with research and a card per candidate, the flows, what stays on the phone, lock, export and delete, options, a phased plan, risks and open questions.
 status: draft
 tags: [design, folder, health, privacy, reminders, regulation]
 ---
@@ -19,10 +19,10 @@ Mock: `design/mocks/health-folder.html`, light and dark, at the normal and the l
 | | What | Why first |
 |---|---|---|
 | Phase 1 | Start by a tap. Papers, letters and mail in. Medicines with the day to order, in Your turn, and the order as a draft the person sends the practice's way. In Germany, then a step to redeem the E-Rezept in the app the person uses. Doctors and the practice. Lock, share as PDF, delete | Solves the owner's real miss, the late repeat order, with what is built: folders, reminders, Your turn, reading a paper. Nothing in it reads or judges a value |
-| Phase 2 | The practice's notices from its own website, once a day. Appointments and check-ups due | One more source, with its own checks. It changes only when a reminder comes, and only earlier |
+| Phase 2 | The practice's notices from its own website, once a day. Appointments and check-ups due. **Find a doctor**: research for a kind of doctor the person names, a card per candidate, booking the practice's way | One more source, with its own checks. It changes only when a reminder comes, and only earlier. Finding a doctor uses research, which is built, and needs no health permission |
 | Phase 3 | Results read from papers, each value confirmed by the person, and a view over time with each lab's own range | The hard part: misread numbers and the line to a medical device. Only after phases 1 and 2 show the reading is trusted |
 | Phase 4 | Health Connect and Apple Health, read only: medicines, results and clinical records where offered | Store declarations and, on Android, a store policy for medical records that Google says is still being written [4] |
-| Not planned | Telling what a value means, flags of its own, which specialist fits a complaint | That is where software becomes a medical device [9][10][12] |
+| Not planned | Telling what a value means, flags of its own, which kind of doctor fits a complaint, ranking doctors by skill | That is where software becomes a medical device [9][10][12] |
 | Not planned | Reading or sending an E-Rezept inside Caboose | German law opens it only to the gematik app, insurers, pharmacies and approved platforms [29] |
 
 ## Who it is for
@@ -177,7 +177,7 @@ At the end one line says what goes where: "Letters and photos you add are read b
 | **The practice** | Its name, the newest notice, how fresh it is | No practice given |
 | **Appointments** | The next one, then check-ups due | None |
 | **Results** | One row per test, with the newest value and the count. Phase 3 | None, or before phase 3 |
-| **People** | The GP, preferred doctors, specialists from letters, the pharmacy | None |
+| **People** | The GP, preferred doctors, specialists from letters, the pharmacy, and **Find a doctor** (phase 2) | None: only **Find a doctor** |
 | **Papers**, **Mails**, Not sure about | As in any folder | As before |
 
 The two sentences on top of other folders are left out. A summary of someone's health written by a model is the first step to an interpretation; the page draws only from entries.
@@ -314,14 +314,157 @@ An appointment comes from a letter or mail, a calendar entry the person picks, o
 
 | | Recommendation |
 |---|---|
-| Who is in it | People named in letters, mails and by hand: GP, preferred doctor, specialists, pharmacy, with what the letter said they are |
+| Who is in it | People named in letters, mails and by hand: GP, preferred doctor, specialists, pharmacy, with what the letter said they are. A doctor found with **Find a doctor** joins when the person taps **Keep** |
 | Preferred doctor | Marked by the person. Used only to show a notice of their absence |
-| Suggesting specialists | Not from a complaint. When a letter names a referral ("to a dermatologist"), **Find dermatologists near me** is a web search the person starts, listing who is near with their own pages, in the order of the search. Phase 5, if at all |
+| Finding one | **Find a doctor**: research the person starts for a kind of doctor they name, one card per candidate, and a booking step that hands over to the practice's own way. See [Finding a doctor](#finding-a-doctor) |
+
+### Finding a doctor
+
+The owner, on 17 December 2026: "would be great if this is agentic - in that it researches each candidate, provides insights, calls out any red flags etc, and also provides insights on how to make an appointment - if email allows me to request a draft in the appropriate language etc. And essentially gives me quick 'card' to assess various options."
+
+The earlier draft offered only a web search from a referral, in search order. This replaces it: Caboose researches each candidate with the machinery of [Deeper, grounded research](deep-research.md) and shows one card per candidate. The line to a medical device stays where it was: **the person names the kind of doctor, Caboose finds and checks practical facts about who offers it.** Finding and booking a practice is on the safe side in the UK guidance, which counts booking and "referral advice (e.g. see your GP)" as not a device [16]; the EU guidance counts communication and simple search as not a device [15]. A card that judged which doctor treats best, or which kind a complaint needs, would leave that side.
+
+#### The flow
+
+```mermaid
+flowchart TD
+    K[The person names the kind: from a referral, or picked from a list] --> S[Start card: kind, where, insurance, languages]
+    S --> P[Plan card of research: candidates and depth. Start]
+    P --> C[Candidates: official register, web search, practice pages]
+    C --> L1[Line per candidate] & L2[Line per candidate] & L3[More lines]
+    subgraph line [Each candidate, as a research line]
+        O[Own website] --> B[Booking page, register entry]
+        B --> R[Reviews where reading is allowed]
+        R --> X[Facts, each with a quote, a source and a date]
+    end
+    L1 & L2 & L3 --> G[Quote check, support check]
+    G --> N[Other side: closed, moved, complaints, only private]
+    N --> CD[One card per candidate, nearest first]
+    CD --> BK[Book: the practice's own way]
+```
+
+| Step | What happens | Holds it |
+|---|---|---|
+| The kind | From a referral a letter names ("Überweisung an Dermatologie"), a doctor the person already has ("another cardiologist"), or picked from a list of kinds, such as GP, dermatologist, eye doctor, dentist, gynaecologist, psychotherapist | Never from a complaint. "My knee hurts, who should I see?" gets: "Caboose does not choose the kind of doctor. Your GP can say. Find a GP?" with **Find a GP** |
+| Where | Near here, or near home, or a town the person types. The search gets the town or postcode, never the exact position | The distance on each card is worked out on the phone from the practice's address |
+| Insurance | In Germany **Gesetzlich (public)**, **Privat (private)**, **Selbst zahlen (self-pay)**; asked once, kept in the folder. In the UK **NHS** or **Private**. Elsewhere not asked | Money, so the person says it once; never guessed |
+| Languages | The app's language and the country's, changed by a tap | |
+| Depth | Quick (3 candidates), Normal (6), Deep (10), as the plan card of research has it | Normal by default |
+| Candidates | The official register first where there is one: the 116117 doctor search in Germany, which comes from the KBV doctor register and lists languages, access and opening hours [49]. Then the web search, and the practice's own page | A practice that is in no register and has no own page is a candidate with a flag, not a dropped one |
+| Each candidate | One line of research: its own website, its register entry, its booking page, reviews where a site allows reading, then the other side: "closed", "moved", "Praxisaufgabe", complaints | Every fact goes through the quote check and the support check of research. A fact without a quote is not on the card |
+| The cards | Nearest first. One tap sorts by the soonest appointment a source states | No order by quality, no "best", no stars as a verdict |
+
+#### The card
+
+One card per candidate, the same rows on each, so they can be laid side by side. Each row is a fact with its source and the day it was read, or says plainly that it is not known.
+
+| Row | Shows | Comes from | Unknown says |
+|---|---|---|---|
+| Who | Name, kind, practice, address. "In the 116117 register" when it is | Register, own page | "Not in the register", a flag only when the practice says it takes public insurance |
+| Distance | "2.1 km in a straight line", and the stop or parking the practice's page names. **Directions** opens the maps app ([Location](location.md)) | Phone, own page | |
+| New patients | "Takes new patients", "No new patients", or the wait the practice states: "about 3 months for new patients" | Own page, booking page | "Not stated on its page or booking site" |
+| Insurance | "Public and private", "Private and self-pay only", for the person's own insurance | Own page first, then the register (it lists doctors of the public system), then a booking page | "Not stated" |
+| Languages | As the practice or the register lists them | Register, own page, booking profile | "Not stated" |
+| How to book | Online (the practice's booking site, such as Doctolib), phone and its hours, web form, mail. Only the ways the practice names | Own page, booking profile | The phone number, which every practice has |
+| How soon | A wait the practice states, or the next free time where a source may be read | Own page | Doctolib's free times are not read (see below): "Free times: open Doctolib to see" |
+| Open | Opening hours and holidays from the practice's own page, with today's state: "Open now until 12:00", "Closed 21 Dec to 3 Jan" | Own page, register | "Hours not found" |
+| Reviews | Per site: "4.4 of 5 from 87 reviews on example-reviews.de, 23 in the last 12 months". Then what people report, by theme, with counts: "Waiting: 9 of the 23 recent reviews mention long waits". Short quotes, never the reviewer's name | Review pages Caboose may read | "No reviews found". Few reviews is a count, not a flag |
+| Red flags | Each a fact with its source, see below | | Nothing to flag says "Nothing found against it in 14 pages read" |
+| Not known | One line that lists what stayed open | | |
+
+**Reviews.** Reviews are opinions: they show as "people report" in the claim states of research, never as a fact about the doctor. Stars are not averaged across sites and are never turned into an order. Themes are practical: waiting, getting through on the phone, time taken, friendliness, language, booking. What reviews say about a diagnosis or a treatment is counted under one theme, "Treatment", with quotes from both sides, and no summary of its own: Caboose does not judge medical skill.
+
+**Red flags.** Facts that make a candidate a poor fit for this person's booking, each with its source:
+
+| Flag | When | Source kind |
+|---|---|---|
+| No new patients | The practice's page or booking site says so | Official |
+| Not for your insurance | "Privatpraxis", "only private patients and self-payers", for a person with public insurance. In Germany a court found Doctolib's public-insurance filter misleading because it still showed self-pay practices [50]; the consumer centre counted 144 of 349 offers as self-pay [51]. So the card trusts the practice's own words and the register, not a booking site's filter | Official, register |
+| Closed or moving | "Praxis geschlossen", a successor named, a register entry gone, a new address | Official, press |
+| Many recent complaints | At least 5 reviews in the last 12 months, and a third of them or more, on one practical theme (waiting, not reachable) | People, with the count |
+| Identity unclear | Name, address or kind differ between sources, no imprint on the own page, or no register entry for a practice that says it takes public insurance | Code compares the sources |
+| Sources disagree | Two checked facts say opposite things, such as "new patients welcome" on the booking site and "no new patients" on the own page | Shown both, as in research |
+
+A flag says what was found, never "avoid". A flag from people's reviews always shows its count beside it.
+
+#### Book
+
+**Book** on a card opens the practice's own ways, as **Order now** does for a repeat ([Ordering a repeat, by country](#ordering-a-repeat-by-country)). Caboose books nothing by itself.
+
+| Way | **Book** does | Caboose never |
+|---|---|---|
+| Online booking (Doctolib, the practice's own) | Opens the profile or booking page in the browser or the booking app, with the words below it to copy: "New patient, referral from my GP, public insurance" | Signs in, picks a time or books |
+| Phone | **Call the practice** opens the phone app. The screen shows the phone hours and whether they are open now, and the words, large, in the practice's language, with the person's own language under them: "Guten Tag, mein Name ist Sam Example. Ich bin gesetzlich versichert und habe eine Überweisung zur Dermatologie. Haben Sie einen Termin für neue Patienten?" | Calls by itself |
+| Mail | Only where the practice's page names an address for appointments: a draft in Caboose's mail (`email_draft`), in the practice's language, with the person's own language beside it. Sending asks first ([ADR 0003](../adr/0003-approvals-are-the-users-to-set.md)) | Guesses an address, or sends without the person's OK |
+| Web form | Opens the form, with the same words to copy | Fills in or sends it, as for orders |
+| 116117, Germany, public insurance | Shown when the referral carries the twelve-digit code: the appointment service must offer a specialist within four weeks, but the person cannot choose the doctor [48]. **Book through 116117** opens its app or site, with the code to copy | Calls or books there |
+
+**Health details.** The words and the mail say only: the name, the insurance kind, "referral from my GP" and the kind of doctor. The reason on the referral ("for the mole on the left arm") is left out, and the draft shows **Add the reason from the referral** as a tap; the person sees the line before it is in. Nothing from the folder's medicines or results goes in. The model writes the mail with a placeholder for the name; the phone fills it in.
+
+**After.** **I booked** asks for the date, or takes it from the practice's confirmation mail when one comes, and adds the appointment to the folder with its evening-before reminder. The candidate becomes a person in **People**. Other cards stay for 30 days, then go; opening them later runs the research again.
+
+#### What may be read
+
+| Source | Rule | Why |
+|---|---|---|
+| The practice's own website | Read, keeping robots rules [23] | The best source of its own facts |
+| 116117 doctor search | Read; its robots rules forbid only an error page [49] | The official register in Germany |
+| Doctolib | Doctor profile pages, when the web search finds them. Never its search, its free times, its booking pages or its filters: its robots rules forbid `/search`, `*availabilities*`, `*/booking/*`, `*insuranceSector=` and `*languages[]=` [52]. Its terms forbid unlawful extraction such as web scraping [53]. One profile page, read once for one person, as research reads any page, is not extraction of the site; whether a profile carries its text without running its scripts is **unknown** and tested in the build | Respect the site's rules; the free times stay on Doctolib, one tap away |
+| Google Maps reviews | Not read. Google's robots rules forbid `/maps/` place pages, and its terms forbid automated access against them [54]. The Places API needs a key and a billing account, and its terms allow keeping only positions [55]. The card offers **Reviews in Maps**, which opens the maps app | Only offer what is there |
+| Other review sites (Jameda and others) | Read only where robots rules allow and a page loads for a plain request. Jameda refused automated reading on 17 December 2026; its terms were not read. **Unknown**, so not counted on until checked | A German court held in 2018 that Jameda was not a neutral intermediary while paid profiles were shown without competitors [56]: a site's listing is not a neutral fact either |
+
+#### What is never done
+
+| Never | Instead |
+|---|---|
+| Choose the kind of doctor from a complaint or symptom | The person names the kind; a GP for the rest |
+| Rank by medical skill, average stars, or mark one "best" | Nearest first, or soonest a source states; facts side by side |
+| Book, call or send by itself | The practice's own way, opened by a tap; a mail asks before it goes |
+| Send health details to a practice without the person's OK | Name, insurance, "referral" and kind only; the reason is a tap |
+| Sign in to a booking site, or read its free times or search | Open it for the person |
+| Keep reviewers' names | Counts, themes and short quotes |
+
+#### What goes where
+
+| Data | Goes to |
+|---|---|
+| The kind, the town or postcode, the insurance kind, the languages | The person's server, to plan and read, and the web search service in the queries ("Dermatologie Köln Ehrenfeld neue Patienten") |
+| Pages read | The person's server, to pull out the facts |
+| The referral's reason, the person's name, medicines, results | Nowhere, unless the person adds the reason to a mail; the name is filled in on the phone |
+| The exact position | Stays on the phone; the distance is worked out there |
+| The practice | Only what the person sends or says |
+
+#### Where it lives
+
+| Place | How |
+|---|---|
+| The health folder, **People** | **Find a doctor**, and on a referral read from a letter, **Find a dermatologist**, with the kind filled in from the letter. Cards and the booked one stay in the folder |
+| A chat | "Find an English-speaking dermatologist near me" runs the same research; the plan card shows the kind the person named. Cards show in the chat; **Keep** puts one in the health folder, or in no folder when there is none. A message that names only a complaint gets the GP line, not a kind |
+
+#### Phase
+
+**Phase 2, with practice notices.** It no longer waits for Health Connect or Apple Health: it uses research, which is built on both apps, the polite reading of practice pages that phase 2 brings, `email_draft`, and `maps_open`. It needs the folder's People part from phase 1, and nothing of results. The chat path can ship in the same step.
+
+#### Edge cases
+
+| Case | What shows |
+|---|---|
+| No web search on the server | **Find a doctor** is hidden. A referral still shows in People |
+| No mailbox | The mail way shows the text to copy, with the address |
+| Location not allowed | The start card asks for a town |
+| No candidates found | "No dermatologists found within 10 km that take public insurance and new patients", with **Search further** and **Any insurance** |
+| A site refuses reading | The row says "Could not read example-reviews.de" and the card counts on what was read |
+| Offline | The cards kept stay, with their read date. **Find a doctor** waits for the network |
+| A country not researched | Insurance is not asked; the rest of the card is the same |
+| Screen reader | A card is read as one: "Dr Lena Beispiel, dermatologist, 2.1 kilometres. Takes new patients. Public and private insurance. Speaks German and English. Book online or by phone. One red flag: many recent complaints about waiting, 9 of 23 reviews." Then the rows |
+| Largest text | The card's rows stack as label and value; the comparison view becomes one card at a time, swiped |
+| Light and dark | Theme colours only. A flag is an outlined row with a word, never only a colour |
 
 ### What stays on the phone
 
 | Data | Stays on the phone | Goes to the person's server | Elsewhere |
 |---|---|---|---|
+| A doctor search | The cards and their sources | The kind, the town, the insurance kind and the pages read, see [What goes where](#what-goes-where) | The web search service gets the queries |
 | Medicines, results, notices, people, reminders | Yes | Only in a chat the person opens with **Ask about this**, or that names the folder | Never |
 | A letter, a photo, a PDF | Yes | Its words, once, when it is read, and its pages to a server that reads pictures | Never |
 | The practice page | Last copy | The page's text, once a day, only when it changed | The practice's site sees the request |
@@ -378,6 +521,9 @@ A health folder never joins a chat's tail by a sender or a number it holds; only
 | A lost or shared phone | Lock, no words on the lock screen or widget, locked backup only |
 | Store rejection | Phases 1 to 3 use no health permission. Phase 4 waits for Google's medical records policy and goes with the health declaration and a privacy page in place |
 | A practice site changes or blocks | Amber freshness, last notices kept, robots rules kept, one page only |
+| A wrong fact on a doctor's card | Every row has its source and read date; facts go through the quote and support checks; sources that disagree show both; **Book** opens the practice's own page, where the person sees it |
+| A red flag that is unfair to a doctor | Only facts with a source, counts beside every flag from reviews, never "avoid", no order by quality, no reviewers' names |
+| A site's terms | Robots rules kept, no Google Maps place pages, no Doctolib search or free times, one page per candidate per run |
 | Legal duty of the publisher | No server, no analytics, delete that deletes, a privacy page in plain words, and a lawyer's reading before store release |
 
 ## Decisions
@@ -389,7 +535,7 @@ The owner accepted these on 17 December 2026.
 | The order is a draft the person sends | Caboose writes the order and opens the practice's way: its app or web form, a phone call with the words ready, or mail only where the practice takes mail. Nothing is sent by Caboose. See [Ordering a repeat, by country](#ordering-a-repeat-by-country) |
 | The lab's H or L as printed, in words | "The lab marked it H". No flag and no colour of Caboose's own |
 | Units from a short fixed table, with the original shown | Only analytes with a published formula. The original value stays beside the converted one, and the point is marked |
-| Specialists only from a referral a letter names | A search the person starts, after phase 4. Never from a complaint or a symptom |
+| Never a kind of doctor from a complaint | The person names the kind. On 17 December the owner widened the search into research with a card per candidate, see [Finding a doctor](#finding-a-doctor); this rule stays |
 | One folder per person | "Your health", or a folder with a parent's name; reminders say whose |
 | No separate encrypted store in phase 1 | The lock on opening, the system's encryption and locked backups. Looked at again with phase 3, when values are kept |
 
@@ -406,6 +552,13 @@ The owner accepted these on 17 December 2026.
 | Read the codes on a printout at all? | No. They are covered on the phone before the page goes to the server, and never kept |
 | Fill a practice's web form for the person? | Not in phase 1. Later only with the rules of browser automation, the person watching and sending it |
 | Should Caboose place the call to the practice? | No. **Call the practice** opens the phone app with the number; the person calls, with the words on screen |
+| Finding a doctor: when? | Phase 2, with practice notices. It needs no health permission and uses research, which is built on both apps |
+| Finding a doctor: may a person pick a kind with no referral? | Yes, from a list of kinds, or by naming it in a chat. Never from a complaint: then the GP line |
+| In what order are the cards? | Nearest first, with one tap for the soonest a source states. Never by stars or skill |
+| Read Doctolib? | Its doctor profile pages only, found by the web search. Not its search, free times or booking, which its robots rules forbid; **Book** opens it |
+| Read Google reviews? | No. Its robots rules and terms forbid it; **Reviews in Maps** opens the maps app |
+| Put the referral's reason in a booking mail? | Only by the person's tap, shown before it is in |
+| Offer 116117 in Germany? | Yes, when the person has public insurance and the referral carries the code: four weeks, but no choice of doctor, said plainly |
 
 ## Sources
 
@@ -457,3 +610,13 @@ The owner accepted these on 17 December 2026.
 | 44 | [ZWP, Doctolib patient requests for all practices](https://www.zwp-online.info/zwpnews/dental-news/branchenmeldungen/patienten-wuschen-sich-mehr-flexibilitat-bei-der-kommunikation-mit-arzten), from search results; prescription requests not named | 21 February 2024 |
 | 45 | Dutch practice pages on praktijkinfo.nl, from search results; the pages refused automated reading | read 17 Dec 2026 |
 | 46 | [gematik, signing in to the E-Rezept app](https://www.das-e-rezept-fuer-deutschland.de/media/erezept/Medien/Dokumente/gematik_E-RezeptApp_Anmeldung.pdf), from search results | undated |
+| 47 | Owner's comment on this page | 17 December 2026 |
+| 48 | [Verbraucherzentrale, a specialist appointment within 4 weeks through 116 117](https://www.verbraucherzentrale.de/wissen/gesundheit-pflege/aerztinnen-und-kliniken/termin-beim-facharzt-nach-4-wochen-so-vermittelt-sie-die-nummer-116-117-12494) | 1 October 2024 |
+| 49 | [KBV, doctor search](https://kbv.de/html/arztsuche.php) and [KV Baden-Württemberg, tips for the doctor search](https://www.kvbawue.de/kvbw/arztsuche/hinweise-zur-arztsuche-fuer-patienten), from search results; `https://www.116117.de/robots.txt` read | read 17 Dec 2026 |
+| 50 | [vzbv, Doctolib misled people with public insurance](https://www.vzbv.de/urteile/arzttermine-doctolib-wegen-irrefuehrung-von-gesetzlich-versicherten-verurteilt), LG Berlin II, 52 O 149/25, not final, appealed | judgment 18 November 2025, page 15 January 2026 |
+| 51 | [Verbraucherzentrale, Doctolib shows paid appointments despite the filter](https://www.verbraucherzentrale.de/wissen/gesundheit-pflege/aerztinnen-und-kliniken/doctolib-zeigt-kassenpatientinnen-trotz-filter-kostenpflichtige-termine-123863) | 6 July 2026 |
+| 52 | `https://www.doctolib.de/robots.txt` | read 17 Dec 2026 |
+| 53 | [Doctolib, terms of use for patients, July 2022](https://media.doctolib.com/image/upload/v1657275000/legal/B2C-CU-Website_App-July-22-DE.pdf), from search results; the current terms were not read in full | July 2022 |
+| 54 | `https://www.google.com/robots.txt`, and [Google Terms of Service](https://policies.google.com/terms) on automated access | effective 30 July 2026, read 17 Dec 2026 |
+| 55 | [Google Maps Platform Service Specific Terms](https://cloud.google.com/maps-platform/terms/maps-service-terms), Places API caching | 16 December 2026 |
+| 56 | BGH, VI ZR 30/17, as reported by [Deutsches Ärzteblatt](https://www.aerzteblatt.de/nachrichten/89328/Bewertungsportal-Jameda-muss-klagende-Aerztin-loeschen), from search results | 20 February 2018 |
