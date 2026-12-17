@@ -58,7 +58,9 @@ import app.caboose.data.*
 import app.caboose.folders.FolderSpot
 import app.caboose.net.*
 import app.caboose.remind.Reminders
+import app.caboose.work.Notif
 import app.caboose.work.Scheduler
+import app.caboose.turns.NoticeAsk
 import app.caboose.surfaces.Plan
 import app.caboose.surfaces.Repeat
 import app.caboose.surfaces.RunTools
@@ -130,9 +132,7 @@ fun TimetableScreen(
         }
         owner.lifecycle.addObserver(o); onDispose { owner.lifecycle.removeObserver(o) }
     }
-    val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    fun ensureNotif() { if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS) }
-    // A run has nobody to ask, so the question comes while the user is here.
+    // A run has nobody to ask, so the calendar question comes while the user is here.
     fun ensureCalendar(tools: Set<String>?) { if (tools != null && CalendarRead.NAME in tools && !CalendarAccess.has(ctx)) CalendarAccess.show(ctx) }
     val now = ZonedDateTime.now()
     val nexts = list.map { Scheduler.nextRun(it, now) }
@@ -213,7 +213,7 @@ fun TimetableScreen(
     Box(Modifier.fillMaxSize()) {
     ListDetail(win, win.split && shown != null, "Timetable", "Run", detail = { shown?.let { a -> key(a.id) { RunPane(a, runs, onOpenChat, { Scheduler.runNow(ctx, a) }, { editingId = a.id }, { pause(a) }, { delete(a) }) } } }) {
     Column(Modifier.fillMaxSize().background(C.bg)) {
-        ScreenBar("Timetable") { IconBtn(Ic.Plus, "New run") { ensureNotif(); sheet = true }; IconBtn(Ic.Gear, "Settings", onClick = onSettings) }
+        ScreenBar("Timetable") { IconBtn(Ic.Plus, "New run") { sheet = true }; IconBtn(Ic.Gear, "Settings", onClick = onSettings) }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             YourTurnSection(
                 board = board,
@@ -286,7 +286,7 @@ fun TimetableScreen(
             }
             }
             ReminderList(futureReminders, anyReminders = reminders.isNotEmpty())
-            PrimaryButton("Describe a new run", Modifier.fillMaxWidth()) { ensureNotif(); sheet = true }
+            PrimaryButton("Describe a new run", Modifier.fillMaxWidth()) { sheet = true }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
                 Lamp(if (exact) C.green else C.amber)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -350,6 +350,8 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
     var drafted by rememberSaveable { mutableStateOf(initial != null) }
     // Android gives a run no position, so the draft has to name the place.
     var placeless by rememberSaveable { mutableStateOf(false) }
+    var askNotices by remember { mutableStateOf(false) }
+    var pendingSave by remember { mutableStateOf(false) }
 
     val kind = if (repeat == "Weekly") Repeat.weekly(day) else repeat.lowercase()
     val onceAt = if (kind == Repeat.ONCE) date.atTime(hour, minute).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() else 0L
@@ -398,6 +400,17 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
         }
     }
 
+    fun commit() {
+        onSave((initial ?: Automation(name = "", prompt = "", kind = kind, hour = hour, minute = minute)).copy(name = name.trim(), prompt = prompt.trim(), kind = kind, hour = hour, minute = minute, onceAt = onceAt,
+            enabled = if (initial == null || (kind == Repeat.ONCE && initial.lastRun > 0 && !initial.enabled)) true else initial.enabled), tools)
+    }
+    val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (pendingSave) { pendingSave = false; commit() } }
+    fun save() {
+        val asked = Manifest.permission.POST_NOTIFICATIONS in app.prefs.value.askedPerms
+        if (initial == null && NoticeAsk.systemQuestion(android.os.Build.VERSION.SDK_INT, Notif.canPost(ctx), asked)) askNotices = true
+        else commit()
+    }
+
     val view = LocalView.current
     LaunchedEffect(dry) { if (dry.isNotEmpty()) { scroll.animateScrollTo(scroll.maxValue); delay(SETTLED_MS); view.announceForAccessibility(dry) } }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
@@ -439,15 +452,26 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
                     }
                 }
             }
-            Spacer(Modifier.height(4.dp))
+            if (askNotices) Spacer(Modifier.height(4.dp))
         }
+            if (askNotices) SuggestionCard(
+                line = NoticeAsk.RUN,
+                button = "Allow",
+                onAccept = {
+                    askNotices = false; pendingSave = true
+                    app.prefs.update { it.copy(askedPerms = it.askedPerms + Manifest.permission.POST_NOTIFICATIONS) }
+                    notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+                },
+                onDecline = {
+                    askNotices = false
+                    app.prefs.update { it.copy(askedPerms = it.askedPerms + Manifest.permission.POST_NOTIFICATIONS) }
+                    commit()
+                },
+            )
             // Always in view, whatever the length of the draft.
-            if (drafted) ButtonPair(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), even = false) {
+            if (drafted && !askNotices) ButtonPair(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), even = false) {
                 OutlineButton(if (dryBusy) "Asking" else "Preview", enabled = prompt.isNotBlank() && !dryBusy) { dryRun() }
-                PrimaryButton(if (initial == null) "Add to timetable" else "Save", enabled = name.isNotBlank() && prompt.isNotBlank() && next != null) {
-                    onSave((initial ?: Automation(name = "", prompt = "", kind = kind, hour = hour, minute = minute)).copy(name = name.trim(), prompt = prompt.trim(), kind = kind, hour = hour, minute = minute, onceAt = onceAt,
-                        enabled = if (initial == null || (kind == Repeat.ONCE && initial.lastRun > 0 && !initial.enabled)) true else initial.enabled), tools)
-                }
+                PrimaryButton(if (initial == null) "Add to timetable" else "Save", enabled = name.isNotBlank() && prompt.isNotBlank() && next != null) { save() }
             }
         }
     }
