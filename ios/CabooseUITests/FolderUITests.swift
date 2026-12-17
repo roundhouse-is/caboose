@@ -331,7 +331,7 @@ final class FolderUITests: ScreenTest {
 
     /// A notice that iOS shows by itself, its tap, and what the person answers on the page.
     func testAFolderRemindsAndTheStepIsDone() throws {
-        app.launchEnvironment["CABOOSE_NOTICE_SECONDS"] = "6"
+        app.launchEnvironment["CABOOSE_NOTICE_SECONDS"] = "12"
         try start()
         find("Keep this folder").tap()
         seen("The screen is late.")
