@@ -1,0 +1,129 @@
+{
+  "titles": [
+    {
+      "why": "short title without ellipsis is kept",
+      "proposed": "Free main accounts with a card for abroad",
+      "question": "Which bank gives me a free account with a card I can use abroad, as my main account?",
+      "want": "Free main accounts with a card for abroad"
+    },
+    {
+      "why": "title over 70 chars falls back to full question without cutting",
+      "proposed": "A comprehensive comparison of every checking account and travel card fee structure across European banks",
+      "question": "Which bank gives me a free account with a card I can use abroad, as my main account in Germany with regular travel?",
+      "want": "Which bank gives me a free account with a card I can use abroad, as my main account in Germany with regular travel?"
+    },
+    {
+      "why": "title with ellipsis falls back to full question",
+      "proposed": "Free main accounts with a card…",
+      "question": "Which bank gives me a free account with a card I can use abroad?",
+      "want": "Which bank gives me a free account with a card I can use abroad?"
+    },
+    {
+      "why": "blank title falls back to full question even past 120 chars",
+      "proposed": "   ",
+      "question": "Which bank gives me a completely free checking account with a debit card I can use abroad without withdrawal fees as my main account in Germany?",
+      "want": "Which bank gives me a completely free checking account with a debit card I can use abroad without withdrawal fees as my main account in Germany?"
+    }
+  ],
+  "tables": [
+    {
+      "why": "two options and two attributes produces table with not found fill",
+      "cols": ["Bank", "Account", "Free if"],
+      "rows": [
+        ["Nordbank", "0 EUR", "700 EUR in"],
+        ["Bluefin Direct", "4.90 EUR", ""]
+      ],
+      "wantTable": true,
+      "wantRows": [
+        ["Nordbank", "0 EUR", "700 EUR in"],
+        ["Bluefin Direct", "4.90 EUR", "not found"]
+      ]
+    },
+    {
+      "why": "single row is not a comparison table",
+      "cols": ["Bank", "Account", "Free if"],
+      "rows": [
+        ["Nordbank", "0 EUR", "700 EUR in"]
+      ],
+      "wantTable": false
+    },
+    {
+      "why": "single attribute column is not a comparison table",
+      "cols": ["Bank", "Account"],
+      "rows": [
+        ["Nordbank", "0 EUR"],
+        ["Kestrel", "0 EUR"]
+      ],
+      "wantTable": false
+    }
+  ],
+  "charts": [
+    {
+      "why": "three rows with checked numeric column in one unit draws bar chart",
+      "cols": ["Bank", "Yearly card fees", "Condition"],
+      "rows": [
+        ["Nordbank", "0 EUR", "700 EUR in"],
+        ["Kestrel", "24 EUR", "Always"],
+        ["Bluefin Direct", "36 EUR", "Always"]
+      ],
+      "wantChart": true,
+      "wantUnit": "EUR",
+      "wantValues": [0.0, 24.0, 36.0]
+    },
+    {
+      "why": "fewer than three rows draws no chart",
+      "cols": ["Bank", "Yearly card fees", "Condition"],
+      "rows": [
+        ["Nordbank", "0 EUR", "700 EUR in"],
+        ["Kestrel", "24 EUR", "Always"]
+      ],
+      "wantChart": false
+    },
+    {
+      "why": "not found cell prevents chart",
+      "cols": ["Bank", "Yearly card fees", "Condition"],
+      "rows": [
+        ["Nordbank", "0 EUR", "700 EUR in"],
+        ["Kestrel", "24 EUR", "Always"],
+        ["Bluefin Direct", "not found", "Always"]
+      ],
+      "wantChart": false
+    },
+    {
+      "why": "mixed units prevent chart",
+      "cols": ["Bank", "Fee", "Condition"],
+      "rows": [
+        ["Nordbank", "0 EUR", "700 EUR in"],
+        ["Kestrel", "24 EUR", "Always"],
+        ["Bluefin Direct", "1.5 %", "Always"]
+      ],
+      "wantChart": false
+    }
+  ],
+  "sentenceChecks": [
+    {
+      "why": "grounded sentence with matching number passes and rewrites claim id to source number",
+      "text": "Nordbank requires 700 EUR incoming each month [C1].",
+      "claims": [
+        {"id": "C1", "sourceN": 1, "text": "Nordbank requires 700 EUR incoming each month.", "quote": "free when 700 EUR arrive monthly"}
+      ],
+      "want": "Nordbank requires 700 EUR incoming each month [1]."
+    },
+    {
+      "why": "sentence citing unknown claim id is dropped",
+      "text": "Nordbank is free [C1]. Kestrel gives 500 EUR bonus [C99].",
+      "claims": [
+        {"id": "C1", "sourceN": 1, "text": "Nordbank is free.", "quote": "Nordbank account is free."}
+      ],
+      "want": "Nordbank is free [1]."
+    },
+    {
+      "why": "sentence with number not in cited claim is dropped",
+      "text": "Nordbank charges 99 EUR per month [C1]. Nordbank is free with 700 EUR incoming [C1].",
+      "claims": [
+        {"id": "C1", "sourceN": 2, "text": "Nordbank is free with 700 EUR incoming.", "quote": "0 EUR per month with 700 EUR incoming"}
+      ],
+      "want": "Nordbank is free with 700 EUR incoming [2]."
+    }
+  ]
+}

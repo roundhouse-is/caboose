@@ -1,0 +1,128 @@
+{
+  "cases": [
+    {
+      "why": "banking card fees: empty page moves line on, unfounded quote dropped, disagreement captured",
+      "question": "Which bank offers a free main account with a card for abroad?",
+      "depth": "normal",
+      "lines": [
+        {"question": "What each account costs", "avenues": [{"kind": "official", "query": "nordbank kestrel monthly fee"}]},
+        {"question": "Card fees abroad", "avenues": [{"kind": "official", "query": "nordbank card fee abroad"}, {"kind": "independent", "query": "nordbank card fee test"}]},
+        {"question": "Missing branch info", "avenues": [{"kind": "official", "query": "bluefin branch hours"}]}
+      ],
+      "searches": {
+        "nordbank kestrel monthly fee": [
+          {"url": "https://nordbank.example/prices", "title": "Nordbank Prices"},
+          {"url": "https://kestrelbank.example/prices", "title": "Kestrel Prices"}
+        ],
+        "nordbank card fee abroad": [
+          {"url": "https://nordbank.example/empty", "title": "Nordbank Promo"},
+          {"url": "https://nordbank.example/card", "title": "Nordbank Card"}
+        ],
+        "nordbank card fee test": [
+          {"url": "https://geldtest.example/cards", "title": "Geldtest Cards"}
+        ],
+        "bluefin branch hours": [
+          {"url": "https://bluefin.example/about", "title": "Bluefin About"}
+        ]
+      },
+      "pages": {
+        "https://nordbank.example/prices": "Nordbank Girokonto costs 0 EUR per month if 700 EUR arrive monthly.",
+        "https://kestrelbank.example/prices": "Kestrel account is 0 EUR per month with no minimum income.",
+        "https://nordbank.example/empty": "Welcome to Nordbank online banking portal.",
+        "https://nordbank.example/card": "Nordbank debit card has 0 EUR fee worldwide in every country.",
+        "https://geldtest.example/cards": "Independent test measured a 1% fee outside the euro area on Nordbank cards.",
+        "https://bluefin.example/about": "Bluefin Direct is an online bank."
+      },
+      "extractions": {
+        "https://nordbank.example/prices": "{\"source_kind\":\"official\",\"page_date\":\"3 Nov 2026\",\"claims\":[{\"claim\":\"Nordbank costs 0 EUR per month with 700 EUR incoming.\",\"quote\":\"0 EUR per month if 700 EUR arrive monthly\",\"kind\":\"fact\"},{\"claim\":\"Nordbank gives 5% interest.\",\"quote\":\"5% annual interest on balances\",\"kind\":\"fact\"}]}",
+        "https://kestrelbank.example/prices": "{\"source_kind\":\"official\",\"page_date\":\"1 Dec 2026\",\"claims\":[{\"claim\":\"Kestrel costs 0 EUR per month without minimum income.\",\"quote\":\"0 EUR per month with no minimum income\",\"kind\":\"fact\"}]}",
+        "https://nordbank.example/empty": "{\"source_kind\":\"official\",\"claims\":[]}",
+        "https://nordbank.example/card": "{\"source_kind\":\"official\",\"page_date\":\"3 Nov 2026\",\"claims\":[{\"claim\":\"Nordbank says its card has 0 EUR fee worldwide.\",\"quote\":\"0 EUR fee worldwide in every country\",\"kind\":\"marketing\"}]}",
+        "https://geldtest.example/cards": "{\"source_kind\":\"independent\",\"page_date\":\"12 Oct 2026\",\"claims\":[{\"claim\":\"Consumer test found a 1% fee outside the euro area.\",\"quote\":\"measured a 1% fee outside the euro area\",\"kind\":\"fact\"}]}",
+        "https://bluefin.example/about": "{\"source_kind\":\"official\",\"claims\":[]}"
+      },
+      "wantAnsweredLines": 2,
+      "wantUnknownLines": 1,
+      "wantCheckedCount": 4,
+      "wantUnfoundedCount": 1,
+      "wantLight": false
+    },
+    {
+      "why": "heat pump in winter: single origin and missing lines trigger light report",
+      "question": "How well do air-source heat pumps work at minus 15 C?",
+      "depth": "quick",
+      "lines": [
+        {"question": "COP at minus 15 C", "avenues": [{"kind": "independent", "query": "heat pump cop -15"}]},
+        {"question": "Defrost penalty", "avenues": [{"kind": "independent", "query": "heat pump defrost loss"}]},
+        {"question": "Installer complaints", "avenues": [{"kind": "people", "query": "heat pump winter forum"}]}
+      ],
+      "searches": {
+        "heat pump cop -15": [{"url": "https://heating.example/cop", "title": "Heating Lab"}],
+        "heat pump defrost loss": [],
+        "heat pump winter forum": []
+      },
+      "pages": {
+        "https://heating.example/cop": "Lab test recorded COP 2.4 at -15 C for modern R290 units."
+      },
+      "extractions": {
+        "https://heating.example/cop": "{\"source_kind\":\"independent\",\"page_date\":\"5 Nov 2026\",\"claims\":[{\"claim\":\"Modern R290 heat pumps reach COP 2.4 at -15 C.\",\"quote\":\"recorded COP 2.4 at -15 C for modern R290 units\",\"kind\":\"fact\"}]}"
+      },
+      "wantAnsweredLines": 1,
+      "wantUnknownLines": 2,
+      "wantCheckedCount": 1,
+      "wantUnfoundedCount": 0,
+      "wantLight": true
+    },
+    {
+      "why": "rail pass: two independent origins answer all lines cleanly",
+      "question": "Does a monthly regional rail pass cover express trains?",
+      "depth": "quick",
+      "lines": [
+        {"question": "Regional vs express validity", "avenues": [{"kind": "official", "query": "rail pass express validity"}, {"kind": "press", "query": "rail pass rules"}]},
+        {"question": "Price per month", "avenues": [{"kind": "official", "query": "rail pass price"}]}
+      ],
+      "searches": {
+        "rail pass express validity": [{"url": "https://rail.example/faq", "title": "Rail FAQ"}],
+        "rail pass rules": [{"url": "https://transitnews.example/pass", "title": "Transit News"}],
+        "rail pass price": [{"url": "https://rail.example/price", "title": "Rail Prices"}]
+      },
+      "pages": {
+        "https://rail.example/faq": "The regional pass is valid on local trains only and excludes long-distance express routes.",
+        "https://transitnews.example/pass": "Commuters must buy separate tickets for intercity express services because the regional pass does not cover them.",
+        "https://rail.example/price": "The monthly regional pass costs 58 EUR."
+      },
+      "extractions": {
+        "https://rail.example/faq": "{\"source_kind\":\"official\",\"page_date\":\"1 Dec 2026\",\"claims\":[{\"claim\":\"Regional pass excludes long-distance express routes.\",\"quote\":\"excludes long-distance express routes\",\"kind\":\"fact\"}]}",
+        "https://transitnews.example/pass": "{\"source_kind\":\"press\",\"page_date\":\"2 Dec 2026\",\"claims\":[{\"claim\":\"Intercity express services are not covered by the regional pass.\",\"quote\":\"regional pass does not cover them\",\"kind\":\"fact\"}]}",
+        "https://rail.example/price": "{\"source_kind\":\"official\",\"page_date\":\"1 Dec 2026\",\"claims\":[{\"claim\":\"Monthly pass price is 58 EUR.\",\"quote\":\"monthly regional pass costs 58 EUR\",\"kind\":\"fact\"}]}"
+      },
+      "wantAnsweredLines": 2,
+      "wantUnknownLines": 0,
+      "wantCheckedCount": 3,
+      "wantUnfoundedCount": 0,
+      "wantLight": false
+    },
+    {
+      "why": "tenancy rule: all quotes fabricated leaves zero checked claims and light report",
+      "question": "What notice period applies to a five-year residential lease?",
+      "depth": "quick",
+      "lines": [
+        {"question": "Statutory notice period", "avenues": [{"kind": "official", "query": "lease notice 5 years"}]}
+      ],
+      "searches": {
+        "lease notice 5 years": [{"url": "https://housing.example/law", "title": "Housing Law"}]
+      },
+      "pages": {
+        "https://housing.example/law": "Residential tenants may end an open-ended lease with three months written notice."
+      },
+      "extractions": {
+        "https://housing.example/law": "{\"source_kind\":\"official\",\"claims\":[{\"claim\":\"Tenants need six months notice.\",\"quote\":\"tenants must give six months notice\",\"kind\":\"fact\"},{\"claim\":\"Landlords need nine months notice.\",\"quote\":\"landlords must give nine months notice\",\"kind\":\"fact\"}]}"
+      },
+      "wantAnsweredLines": 0,
+      "wantUnknownLines": 1,
+      "wantCheckedCount": 0,
+      "wantUnfoundedCount": 2,
+      "wantLight": true
+    }
+  ]
+}

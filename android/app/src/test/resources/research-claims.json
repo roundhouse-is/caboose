@@ -1,0 +1,51 @@
+{
+  "cases": [
+    {
+      "why": "valid extraction inside fences with source kind and page date",
+      "raw": "```json\n{\"source_kind\":\"official\",\"page_date\":\"3 Nov 2026\",\"claims\":[{\"claim\":\"Nordbank charges 0 EUR a month with 700 EUR incoming.\",\"quote\":\"0 EUR per month when 700 EUR come in\",\"kind\":\"fact\",\"date\":\"3 Nov 2026\"},{\"claim\":\"Nordbank says its card works everywhere for free.\",\"quote\":\"Our card is free everywhere you go\",\"kind\":\"marketing\",\"date\":\"\"}]}\n```",
+      "defaultKind": "press",
+      "wantKind": "official",
+      "wantDate": "3 Nov 2026",
+      "want": [
+        {"claim": "Nordbank charges 0 EUR a month with 700 EUR incoming.", "quote": "0 EUR per month when 700 EUR come in", "kind": "fact", "date": "3 Nov 2026"},
+        {"claim": "Nordbank says its card works everywhere for free.", "quote": "Our card is free everywhere you go", "kind": "marketing", "date": ""}
+      ]
+    },
+    {
+      "why": "unknown source kind falls back to default and opinion preserved",
+      "raw": "{\"source_kind\":\"blog\",\"page_date\":\"\",\"claims\":[{\"claim\":\"Some users report card delays in Norway.\",\"quote\":\"My card took three days to clear in Oslo\",\"kind\":\"opinion\",\"date\":\"\"}]}",
+      "defaultKind": "people",
+      "wantKind": "people",
+      "wantDate": "",
+      "want": [
+        {"claim": "Some users report card delays in Norway.", "quote": "My card took three days to clear in Oslo", "kind": "opinion", "date": ""}
+      ]
+    },
+    {
+      "why": "claim missing quote is dropped",
+      "raw": "{\"source_kind\":\"independent\",\"claims\":[{\"claim\":\"No quote here\",\"quote\":\"\",\"kind\":\"fact\"},{\"claim\":\"Valid claim\",\"quote\":\"Annual fee is 12 EUR\",\"kind\":\"fact\"}]}",
+      "defaultKind": "press",
+      "wantKind": "independent",
+      "wantDate": "",
+      "want": [
+        {"claim": "Valid claim", "quote": "Annual fee is 12 EUR", "kind": "fact", "date": ""}
+      ]
+    },
+    {
+      "why": "broken json returns no claims, never a guess",
+      "raw": "{broken json",
+      "defaultKind": "press",
+      "wantKind": "press",
+      "wantDate": "",
+      "want": []
+    },
+    {
+      "why": "plain prose returns no claims",
+      "raw": "The page talks about bank accounts in Germany.",
+      "defaultKind": "press",
+      "wantKind": "press",
+      "wantDate": "",
+      "want": []
+    }
+  ]
+}

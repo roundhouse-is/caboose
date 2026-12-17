@@ -1,0 +1,45 @@
+{
+  "defaults": [
+    {"lines": 0, "want": "quick"},
+    {"lines": 1, "want": "quick"},
+    {"lines": 2, "want": "quick"},
+    {"lines": 3, "want": "normal"},
+    {"lines": 5, "want": "normal"},
+    {"lines": 8, "want": "normal"}
+  ],
+  "depths": [
+    {
+      "key": "quick",
+      "label": "Quick",
+      "maxLines": 3,
+      "avenuesPerLine": 2,
+      "maxPages": 10,
+      "shownMinutes": 3,
+      "hardStopMinutes": 6,
+      "maxTokens": 80000,
+      "shown": "About 3 min, up to 10 pages."
+    },
+    {
+      "key": "normal",
+      "label": "Normal",
+      "maxLines": 5,
+      "avenuesPerLine": 3,
+      "maxPages": 24,
+      "shownMinutes": 8,
+      "hardStopMinutes": 15,
+      "maxTokens": 200000,
+      "shown": "About 8 min, up to 24 pages."
+    },
+    {
+      "key": "deep",
+      "label": "Deep",
+      "maxLines": 8,
+      "avenuesPerLine": 4,
+      "maxPages": 48,
+      "shownMinutes": 20,
+      "hardStopMinutes": 35,
+      "maxTokens": 450000,
+      "shown": "About 20 min, up to 48 pages."
+    }
+  ]
+}

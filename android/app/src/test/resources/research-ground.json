@@ -1,0 +1,84 @@
+{
+  "quotes": [
+    {
+      "why": "exact quote matches",
+      "page": "Nordbank Girokonto is free when at least 700 EUR arrive each month.",
+      "quote": "Nordbank Girokonto is free when at least 700 EUR arrive each month.",
+      "want": true
+    },
+    {
+      "why": "whitespace and newlines normalised",
+      "page": "Nordbank\n  Girokonto   is free\twhen at least\n700 EUR arrive each month.",
+      "quote": "Nordbank Girokonto is free when at least 700 EUR arrive each month.",
+      "want": true
+    },
+    {
+      "why": "smart quotes and dashes normalised",
+      "page": "“Kestrel Bank” charges 2 EUR — per cash withdrawal — outside the euro area, ‘always’.",
+      "quote": "\"Kestrel Bank\" charges 2 EUR - per cash withdrawal - outside the euro area, 'always'.",
+      "want": true
+    },
+    {
+      "why": "hyphenated line breaks joined",
+      "page": "A fee applies to every cash with-\ndrawal made outside Europe.",
+      "quote": "every cash withdrawal made outside Europe",
+      "want": true
+    },
+    {
+      "why": "case insensitive match",
+      "page": "Bluefin Direct charges 4.90 EUR per month for its standard account.",
+      "quote": "bluefin direct charges 4.90 eur per month",
+      "want": true
+    },
+    {
+      "why": "changed number must fail",
+      "page": "Nordbank Girokonto is free when at least 700 EUR arrive each month.",
+      "quote": "free when at least 600 EUR arrive each month",
+      "want": false
+    },
+    {
+      "why": "missing decimal or altered figure must fail",
+      "page": "Bluefin Direct charges 4.90 EUR per month.",
+      "quote": "Bluefin Direct charges 4.50 EUR per month.",
+      "want": false
+    },
+    {
+      "why": "invented quote not on page must fail",
+      "page": "Kestrel Bank offers a current account with mobile banking.",
+      "quote": "Kestrel Bank waives all foreign ATM fees worldwide.",
+      "want": false
+    },
+    {
+      "why": "empty or trivially short quote rejected",
+      "page": "Nordbank fee is 0 EUR.",
+      "quote": "0 EUR",
+      "want": false
+    }
+  ],
+  "origins": [
+    {
+      "why": "same host counts once",
+      "claims": [
+        {"host": "nordbank.example", "quote": "Account is free with 700 EUR monthly income."},
+        {"host": "nordbank.example", "quote": "Card payments in euro cost 0 EUR."}
+      ],
+      "want": 1
+    },
+    {
+      "why": "two hosts with identical quote count as one origin",
+      "claims": [
+        {"host": "nordbank.example", "quote": "Free checking with 700 EUR incoming per month."},
+        {"host": "echo-news.example", "quote": "Free checking with 700 EUR incoming per month."}
+      ],
+      "want": 1
+    },
+    {
+      "why": "two different hosts with distinct quotes count as two origins",
+      "claims": [
+        {"host": "nordbank.example", "quote": "Free checking with 700 EUR incoming per month."},
+        {"host": "geldtest.example", "quote": "Independent check confirms no monthly fee above 700 EUR."}
+      ],
+      "want": 2
+    }
+  ]
+}

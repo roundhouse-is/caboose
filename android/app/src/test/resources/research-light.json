@@ -1,0 +1,88 @@
+{
+  "cases": [
+    {
+      "why": "healthy run is not light",
+      "verdictOrigins": 2,
+      "answeredLines": 3,
+      "totalLines": 5,
+      "extractedClaims": 9,
+      "unfoundedClaims": 2,
+      "planFallback": false,
+      "checkedSupport": 7,
+      "unsureSupport": 2,
+      "wantLight": false
+    },
+    {
+      "why": "fewer than 2 independent origins in verdict is light",
+      "verdictOrigins": 1,
+      "answeredLines": 4,
+      "totalLines": 4,
+      "extractedClaims": 8,
+      "unfoundedClaims": 0,
+      "planFallback": false,
+      "checkedSupport": 8,
+      "unsureSupport": 0,
+      "wantLight": true
+    },
+    {
+      "why": "fewer than half of sub-questions answered is light",
+      "verdictOrigins": 2,
+      "answeredLines": 2,
+      "totalLines": 5,
+      "extractedClaims": 6,
+      "unfoundedClaims": 0,
+      "planFallback": false,
+      "checkedSupport": 6,
+      "unsureSupport": 0,
+      "wantLight": true
+    },
+    {
+      "why": "exactly half of sub-questions answered is not light on that rule",
+      "verdictOrigins": 2,
+      "answeredLines": 2,
+      "totalLines": 4,
+      "extractedClaims": 6,
+      "unfoundedClaims": 2,
+      "planFallback": false,
+      "checkedSupport": 4,
+      "unsureSupport": 2,
+      "wantLight": false
+    },
+    {
+      "why": "more than a third unfounded quotes is light",
+      "verdictOrigins": 3,
+      "answeredLines": 3,
+      "totalLines": 3,
+      "extractedClaims": 8,
+      "unfoundedClaims": 3,
+      "planFallback": false,
+      "checkedSupport": 5,
+      "unsureSupport": 0,
+      "wantLight": true
+    },
+    {
+      "why": "plan fallback to question is light",
+      "verdictOrigins": 2,
+      "answeredLines": 1,
+      "totalLines": 1,
+      "extractedClaims": 4,
+      "unfoundedClaims": 0,
+      "planFallback": true,
+      "checkedSupport": 4,
+      "unsureSupport": 0,
+      "wantLight": true
+    },
+    {
+      "why": "more than half unsure support is light",
+      "verdictOrigins": 2,
+      "answeredLines": 3,
+      "totalLines": 3,
+      "extractedClaims": 6,
+      "unfoundedClaims": 0,
+      "planFallback": false,
+      "checkedSupport": 5,
+      "unsureSupport": 3,
+      "wantLight": true
+    }
+  ]
+}
