@@ -56,13 +56,13 @@ import Testing
             ("# Plan\n* **Pack** light\n1. Go *now*!\n2. Rest:", "Plan.\nPack light.\n1. Go now!\n2. Rest:"),
             ("Read [the guide](https://a.example/x?y=1) at https://www.example.org/a/b?c=d today", "Read the guide at example.org today."),
             ("| Day | Train |\n|---|---|\n| Monday | 7:40 |\n| Tuesday | |", "Day, Train.\nMonday, 7:40.\nTuesday."),
-            ("Run it\n```sh\nrm -r build\n```\n---\nDone \u{1F389}", "Run it.\nDone."),
-            ("Set `snake_case` in a _file_ of yours", "Set snake_case in a file of yours."),
+            ("Run it\n```sh\nrm -r build\n```\n---\nDone \u{1F389}", "Run it.\nA code example is shown on the page.\nDone."),
+            ("Set `snake_case` in a _file_ of yours", "Set in a file of yours.\nA code example is shown on the page."),
             ("A wrapped line\ngoes on", "A wrapped line goes on."),
             ("> He said \"go.\"", "He said \"go.\""),
             ("It is true [1].\n\n## Sources\n1. [A page](https://a.example/b), a.example", "It is true."),
             ("Try these\n\n## Sites\n1. [A page](https://a.example/b)", "Try these.\nSites.\n1. A page."),
-            ("```\ncode\n```", ""), ("***", ""),
+            ("```\ncode\n```", "A code example is shown on the page."), ("***", ""),
         ] { #expect(Speakable.of(text) == said) }
     }
     @Test func nothingIsLostAndNoStretchIsTooLong() {
@@ -139,12 +139,12 @@ import Testing
         #expect(Speech.why(no(400, "voice alba is not registered"), voice: "alba") == "The server does not have the voice alba. Pick another one in Settings.")
         #expect(Speech.why(no(402, "ledger row 7"), voice: "alba") == "You are out of credit on this server.")
         #expect(Speech.why(ServerError.unreachable, voice: "alba") == "Cannot reach the server.")
-        do { _ = try await read("```\nx\n```", e); Issue.record("It was read") } catch { #expect(Speech.why(error, voice: "alba") == "There is nothing to read aloud here.") }
+        do { _ = try await read("***", e); Issue.record("It was read") } catch { #expect(Speech.why(error, voice: "alba") == "There is nothing to read aloud here.") }
     }
     @Test func anAnswerInPiecesLeavesItsCodeOut() {
         var s = Speakable.Stream()
         let said = ["## Steps\n", "Run **this**:\n", "```sh\n", "rm x\n", "```\n", "| Mon | 7:40 |\n", "|---|---|\n", "Done."].map { s.of($0).said }
-        #expect(said == ["Steps.", "Run this:", "", "", "", "Mon, 7:40.", "", "Done."])
+        #expect(said == ["Steps.", "Run this:", "", "A code example is shown on the page.", "", "Mon, 7:40.", "", "Done."])
     }
     @Test func aNumberIsNotSplitWhileItComesIn() {
         func speak(_ pieces: String...) -> [String] {

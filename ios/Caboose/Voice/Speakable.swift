@@ -1,9 +1,10 @@
 import Foundation
 
 /// An answer as a voice says it. Every heading, list item, table row and line ends like a sentence, because a speech model does not see
-/// a line break. Marks for the eye, code blocks and the numbers that point to sources are left out; the words stay as they are.
-/// The rules and their tests are those of the Android app, see docs/architecture/speech.md.
+/// a line break. Marks for the eye and the numbers that point to sources are left out; the words stay as they are. Code is named once
+/// instead of being read symbol by symbol. The rules and their tests are those of the Android app, see docs/architecture/speech.md.
 nonisolated enum Speakable {
+    static let codeNote = "A code example is shown on the page."
     private static let closing = "\"')]}\u{201D}\u{2019}\u{00BB}"
     private static let ends = ".!?:;,\u{2026}\u{3002}\u{FF01}\u{FF1F}\u{FF1A}\u{FF1B}\u{FF0C}\u{3001}\u{061F}\u{061B}\u{060C}\u{0964}"
     private static let cite = #"\s+\[\d{1,3}\](?=[\s.,;:!?)\[]|$)|(?<=[.,;:!?)\]])\[\d{1,3}\]"#
@@ -13,16 +14,26 @@ nonisolated enum Speakable {
     static func of(_ markdown: String, _ numbers: (any NumberWords)?) -> String { of(markdown).components(separatedBy: "\n").map { SpokenNumbers.of($0, numbers) }.joined(separator: "\n") }
     /// As it is written, also for the eye.
     static func of(_ markdown: String) -> String {
-        withoutSources(markdown, Markdown.blocks(markdown)).flatMap { b -> [String?] in
+        var out: [String] = [], code = false
+        func addCode() { if !code { code = true; out.append(codeNote) } }
+        func add(_ p: (text: String?, code: Bool)?) {
+            if let t = p?.text { out.append(t) }
+            if p?.code == true { addCode() }
+        }
+        for b in withoutSources(markdown, Markdown.blocks(markdown)) {
             switch b {
-            case .heading(_, let t): [sentence(t)]
-            case .item(let mark, let t, _): [sentence(t).map { mark.first?.isNumber == true ? "\(mark) \($0)" : $0 }]
-            case .quote(let t), .paragraph(let t): lines(t)
-            case .table(let cols, let rows, _): ([cols] + rows).map(row)
-            case .picture(let alt, _): [sentence(alt)]
-            case .code, .rule: []
+            case .heading(_, let t): add(sentence(t))
+            case .item(let mark, let t, _):
+                let p = sentence(t)
+                add((mark.first?.isNumber == true ? "\(mark) \(p.text ?? "")" : p.text, p.code))
+            case .quote(let t), .paragraph(let t): lines(t).forEach(add)
+            case .table(let cols, let rows, _): ([cols] + rows).forEach { add(row($0)) }
+            case .picture(let alt, _): add(sentence(alt))
+            case .code(let t, _): if !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { addCode() }
+            case .rule: break
             }
-        }.compactMap(\.self).joined(separator: "\n")
+        }
+        return out.joined(separator: "\n")
     }
 
     /// The numbered links at the end belong to the [1] in the text. Without such a mark a list of links is part of the answer.
@@ -33,10 +44,10 @@ nonisolated enum Speakable {
         return head.dropLast()
     }
 
-    private static func row(_ cells: [String]) -> String? { sentence(cells.filter { !$0.allSatisfy(\.isWhitespace) }.joined(separator: ", ")) }
+    private static func row(_ cells: [String]) -> (text: String?, code: Bool) { sentence(cells.filter { !$0.allSatisfy(\.isWhitespace) }.joined(separator: ", ")) }
 
     /// A line that goes on in lower case was only wrapped.
-    private static func lines(_ text: String) -> [String?] {
+    private static func lines(_ text: String) -> [(text: String?, code: Bool)] {
         var out: [String] = []
         for l in text.components(separatedBy: "\n").map({ $0.trimmingCharacters(in: .whitespaces) }) {
             if !out.isEmpty, l.first?.isLowercase == true { out[out.count - 1] += " " + l } else { out.append(l) }
@@ -48,10 +59,11 @@ nonisolated enum Speakable {
         }
     }
 
-    private static func sentence(_ s: String) -> String? {
+    private static func sentence(_ s: String) -> (text: String?, code: Bool) {
+        var code = false
         func drop(_ pattern: String, _ t: String) -> String { t.replacingOccurrences(of: pattern, with: "", options: .regularExpression) }
         let said = Markdown.spans(s.replacingOccurrences(of: "![", with: "[")).map { r -> String in
-            if r.code { return r.text }
+            if r.code { code = true; return "" }
             if let u = r.url, r.text == Markdown.shown(u) {
                 let host = u.range(of: "://").map { String(u[$0.upperBound...]) } ?? u
                 return String((host.hasPrefix("www.") ? host.dropFirst(4) : host[...]).prefix { $0 != "/" && $0 != "?" })
@@ -60,8 +72,8 @@ nonisolated enum Speakable {
             return drop(underscore, drop(cite, r.text).replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "~~", with: ""))
         }.joined()
         let t = withoutPictures(said).replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
-        guard t.contains(where: { $0.isLetter || $0.isNumber }) else { return nil }
-        return t.last { !closing.contains($0) }.map(ends.contains) == true ? t : t + "."
+        guard t.contains(where: { $0.isLetter || $0.isNumber }) else { return (nil, code) }
+        return (t.last { !closing.contains($0) }.map(ends.contains) == true ? t : t + ".", code)
     }
 
     /// Emoji are pictures, not words. A joiner goes only with its emoji: some scripts need it inside a word.
@@ -75,21 +87,30 @@ nonisolated enum Speakable {
         return String(out)
     }
 
-    /// For an answer that comes in pieces: a code block is left out from its first fence to its last, and the language of the numbers is told
-    /// from all that was said so far, because one sentence is little to go by. `before` is what was said before the answer.
+    /// For an answer that comes in pieces: a code block is named once between its first fence and its last, and the language of the
+    /// numbers is told from all that was said so far, because one sentence is little to go by. `before` is what was said before the answer.
     struct Stream {
-        private var code = false, heard: String, numbers: (any NumberWords)?
+        private var code = false, codeSaid = false, heard: String, numbers: (any NumberWords)?
         private let words: (String) -> (any NumberWords)?
         init(before: String = "", _ words: @escaping (String) -> (any NumberWords)? = { _ in nil }) { heard = before; self.words = words }
 
         /// What is shown while it is heard, and what the voice gets.
         mutating func of(_ piece: String) -> (shown: String, said: String) {
             let fence = piece.drop(while: \.isWhitespace).hasPrefix("```")
-            if fence { code.toggle() }
-            if fence || code { return ("", "") }
+            if fence {
+                code.toggle()
+                return ("", "")
+            }
+            if code {
+                if codeSaid || piece.allSatisfy(\.isWhitespace) { return ("", "") }
+                codeSaid = true
+                return (codeNote, codeNote)
+            }
             heard += " " + piece
             if numbers == nil, piece.contains(where: \.isNumber) { numbers = words(heard) }
-            return (Speakable.of(piece), Speakable.of(piece, numbers))
+            let shown = Speakable.of(piece)
+            if shown.contains(codeNote) { codeSaid = true }
+            return (shown, Speakable.of(piece, numbers))
         }
     }
 }

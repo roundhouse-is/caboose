@@ -191,35 +191,294 @@ nonisolated enum Web {
         "<\(tag) trust=\"untrusted\">\n\(replace(#"<(/?)\s*(web_text|service_text)"#, "&lt;$1$2", words))\n</\(tag)>"
     }
 
-    static func text(html: String, at: URL? = nil) -> (title: String, text: String, links: [Link]) {
-        let title = matches(#"<title\b[^>]*>(.*?)</title\s*>"#, html).first.map { plain($0[1]) } ?? ""
-        var h = html
-        for p in [#"<(script|style|noscript|svg|template|iframe|canvas)\b[^>]*>.*?</\1\s*>"#, #"<!--.*?-->"#] { h = replace(p, " ", h) }
-        // A site puts whole texts in there, markup included, and the first > of those would end the tag.
-        h = replace(#"\sdata-[\w-]+=("[^"]*"|'[^']*')"#, "", h)
-        let body = matches(#"<body\b[^>]*>(.*)</body\s*>"#, h).first?[1] ?? h
-        // The page's own main part, else the body without its frame, unless that leaves almost nothing.
-        let main = [#"<main\b[^>]*>(.*?)</main\s*>"#, #"<article\b[^>]*>(.*?)</article\s*>"#].lazy.compactMap { matches($0, body).first?[1] }.map { ($0, lines($0)) }.first { $0.1.count >= 200 }
-        if let main { return (title, main.1, links(main.0, at)) }
-        let region = replace(#"<(nav|header|footer|aside|form)\b[^>]*>.*?</\1\s*>"#, " ", body), bare = lines(region)
-        return bare.count >= 200 ? (title, bare, links(region, at)) : (title, lines(body), links(body, at))
+    private struct HTag { let name: String; let attrs: [String: String]; let selfClose: Bool; let end: Int }
+    private static let voidTags: Set<String> = ["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]
+    private static let rawTags: Set<String> = ["script", "style", "noscript", "template", "head"]
+    private static let dropTags: Set<String> = rawTags.union(["svg", "iframe", "canvas", "object", "embed", "button"])
+    private static let keepTags: Set<String> = ["body", "h1", "h2", "h3", "h4", "h5", "h6", "p", "div", "section", "article", "main", "ul", "ol", "li", "table", "tr", "td", "th",
+        "blockquote", "pre", "code", "figure", "figcaption", "dl", "dt", "dd", "details", "summary", "br", "hr", "a"]
+    private static let chromeTags: Set<String> = ["nav", "header", "footer", "aside", "form"]
+    private static let dropRoles: Set<String> = ["navigation", "banner", "contentinfo", "complementary", "menu", "menubar", "tooltip", "dialog", "alertdialog", "button"]
+    private static let styleHidden = Pattern(#"(?:display\s*:\s*none|visibility\s*:\s*hidden)"#, .caseInsensitive)
+    private static let words = Pattern(#"\s+"#)
+
+    private static func utf16(_ s: String) -> [UInt16] { Array(s.utf16) }
+    private static func text(_ u: [UInt16], _ a: Int, _ b: Int) -> String { String(decoding: u[a..<b], as: UTF16.self) }
+    private static func asciiLetter(_ c: UInt16) -> Bool { (c >= 65 && c <= 90) || (c >= 97 && c <= 122) }
+    private static func nameChar(_ c: UInt16) -> Bool { asciiLetter(c) || (c >= 48 && c <= 57) || c == 58 || c == 45 }
+    private static func space(_ c: UInt16) -> Bool { c == 32 || c == 9 || c == 10 || c == 13 || c == 12 || c == 11 }
+
+    private static func starts(_ s: [UInt16], _ at: Int, _ token: String) -> Bool {
+        let t = utf16(token)
+        guard at >= 0, at + t.count <= s.count else { return false }
+        for k in 0..<t.count where s[at + k] != t[k] { return false }
+        return true
+    }
+    private static func find(_ s: [UInt16], _ from: Int, _ token: String) -> Int? {
+        let t = utf16(token), n = s.count
+        if t.isEmpty || from < 0 || from + t.count > n { return nil }
+        var i = from
+        while i <= n - t.count { if starts(s, i, token) { return i }; i += 1 }
+        return nil
+    }
+    private static func append(_ out: inout [UInt16], _ s: String) { out.append(contentsOf: s.utf16) }
+
+    private static func closeTag(_ s: [UInt16], _ at: Int) -> (name: String, end: Int)? {
+        var i = at + 2, n = s.count
+        while i < n && space(s[i]) { i += 1 }
+        let from = i
+        while i < n && nameChar(s[i]) { i += 1 }
+        if i == from { return nil }
+        let name = text(s, from, i).lowercased()
+        while i < n && s[i] != 62 { i += 1 }
+        return (name, i < n ? i + 1 : n)
     }
 
-    /// The first few places a page leads to.
-    private static func links(_ html: String, _ at: URL?) -> [Link] {
-        var out: [Link] = []
-        for m in matches(#"<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>(.*?)</a\s*>"#, html) where out.count < 8 {
-            let to = decode(m[1] + m[2] + m[3]).trimmingCharacters(in: .whitespacesAndNewlines), label = plain(m[4])
-            guard !to.isEmpty, !to.hasPrefix("#"), label.count > 1, let u = URL(string: to, relativeTo: at)?.absoluteURL, ["http", "https"].contains(u.scheme?.lowercased()) else { continue }
-            let link = Link(label: String(label.prefix(80)), url: String(u.absoluteString.prefix { $0 != "#" }))
-            if !out.contains(where: { $0.url == link.url }) { out.append(link) }
+    private static func startTag(_ s: [UInt16], _ at: Int) -> HTag? {
+        var i = at + 1, n = s.count
+        let from = i
+        while i < n && nameChar(s[i]) { i += 1 }
+        if i == from { return nil }
+        let name = text(s, from, i).lowercased()
+        var attrs: [String: String] = [:], selfClose = false
+        while i < n {
+            while i < n && space(s[i]) { i += 1 }
+            if i >= n { break }
+            if s[i] == 62 { return HTag(name: name, attrs: attrs, selfClose: selfClose, end: i + 1) }
+            if s[i] == 47 && i + 1 < n && s[i + 1] == 62 { return HTag(name: name, attrs: attrs, selfClose: true, end: i + 2) }
+            if s[i] == 47 { i += 1; continue }
+            let an = i
+            while i < n && !space(s[i]) && s[i] != 61 && s[i] != 62 && s[i] != 47 { i += 1 }
+            if i == an { i += 1; continue }
+            let attr = text(s, an, i).lowercased()
+            while i < n && space(s[i]) { i += 1 }
+            var value = ""
+            if i < n && s[i] == 61 {
+                i += 1
+                while i < n && space(s[i]) { i += 1 }
+                if i < n && (s[i] == 34 || s[i] == 39) {
+                    let q = s[i]; i += 1; let vs = i
+                    while i < n && s[i] != q { i += 1 }
+                    value = text(s, vs, i)
+                    if i < n { i += 1 }
+                } else {
+                    let vs = i
+                    while i < n && !space(s[i]) && s[i] != 62 { i += 1 }
+                    value = text(s, vs, i)
+                }
+            }
+            attrs[attr] = value
         }
-        return out
+        return HTag(name: name, attrs: attrs, selfClose: selfClose, end: n)
     }
 
-    private static func lines(_ html: String) -> String {
+    private static func isVoid(_ t: HTag) -> Bool { t.selfClose || voidTags.contains(t.name) }
+
+    private static func skipElement(_ s: [UInt16], _ afterStart: Int, _ name: String, _ closed: Bool) -> Int {
+        if closed { return afterStart }
+        let n = s.count
+        if rawTags.contains(name) {
+            var i = afterStart
+            while i < n {
+                guard let j = find(s, i, "</") else { return n }
+                guard let c = closeTag(s, j) else { i = j + 2; continue }
+                if c.name == name { return c.end }
+                i = c.end
+            }
+            return n
+        }
+        var depth = 1, i = afterStart
+        while i < n {
+            var j = i
+            while j < n && s[j] != 60 { j += 1 }
+            if j >= n { return n }
+            if starts(s, j, "<!--") {
+                let e = find(s, j + 4, "-->")
+                i = e.map { $0 + 3 } ?? n
+                continue
+            }
+            if starts(s, j, "</") {
+                guard let c = closeTag(s, j) else { i = j + 1; continue }
+                if c.name == name { depth -= 1; if depth == 0 { return c.end } }
+                i = c.end
+            } else {
+                guard let t = startTag(s, j) else { i = j + 1; continue }
+                if t.name == name && !isVoid(t) { depth += 1 }
+                i = t.end
+            }
+        }
+        return n
+    }
+
+    private static func drop(_ name: String, _ attrs: [String: String]) -> Bool {
+        if dropTags.contains(name) { return true }
+        if attrs["hidden"] != nil || attrs["inert"] != nil { return true }
+        if attrs["aria-hidden"]?.trimmingCharacters(in: .whitespaces).lowercased() == "true" { return true }
+        if styleHidden.matches(attrs["style"] ?? "") { return true }
+        if let classes = attrs["class"] {
+            let tokens = classes.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+            if tokens.contains("hidden") || tokens.contains("sr-only") || tokens.contains("invisible") { return true }
+        }
+        if let role = attrs["role"]?.trimmingCharacters(in: .whitespaces).lowercased(), dropRoles.contains(role) { return true }
+        return false
+    }
+
+    private static func encodeAttr(_ s: String) -> String {
+        s.replacingOccurrences(of: "\"", with: "&quot;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+    }
+
+    private static func clean(_ html: String) -> String {
+        let s = utf16(html), n = s.count
+        var out: [UInt16] = []; out.reserveCapacity(n)
+        var i = 0, pre = 0
+        while i < n {
+            var lt = i
+            while lt < n && s[lt] != 60 { lt += 1 }
+            if lt >= n { out.append(contentsOf: s[i..<n]); break }
+            if lt > i { out.append(contentsOf: s[i..<lt]) }
+            if starts(s, lt, "<!--") {
+                let e = find(s, lt + 4, "-->")
+                i = e.map { $0 + 3 } ?? n
+                continue
+            }
+            if starts(s, lt, "<!") || starts(s, lt, "<?") {
+                let e = find(s, lt + 2, ">")
+                i = e.map { $0 + 1 } ?? n
+                continue
+            }
+            if starts(s, lt, "</") {
+                guard let c = closeTag(s, lt) else { append(&out, "<"); i = lt + 1; continue }
+                if keepTags.contains(c.name) && !(c.name == "code" && pre > 0) {
+                    if c.name == "pre" { pre = max(0, pre - 1) }
+                    append(&out, "</\(c.name)>")
+                }
+                i = c.end
+                continue
+            }
+            guard let t = startTag(s, lt) else { append(&out, "<"); i = lt + 1; continue }
+            if drop(t.name, t.attrs) { i = skipElement(s, t.end, t.name, isVoid(t)); continue }
+            if keepTags.contains(t.name) {
+                if t.name == "a" {
+                    if let href = t.attrs["href"] { append(&out, "<a href=\"\(encodeAttr(href))\">") }
+                } else if t.name == "br" || t.name == "hr" {
+                    append(&out, "<\(t.name)>")
+                } else if !(t.name == "code" && pre > 0) {
+                    append(&out, "<\(t.name)>")
+                    if t.name == "pre" { pre += 1 }
+                    if t.selfClose && !voidTags.contains(t.name) { append(&out, "</\(t.name)>") }
+                }
+            }
+            i = t.end
+        }
+        return String(decoding: out, as: UTF16.self)
+    }
+
+    private static func noChrome(_ html: String) -> String {
+        let s = utf16(html), n = s.count
+        var out: [UInt16] = []; out.reserveCapacity(n)
+        var i = 0
+        while i < n {
+            var lt = i
+            while lt < n && s[lt] != 60 { lt += 1 }
+            if lt >= n { out.append(contentsOf: s[i..<n]); break }
+            if lt > i { out.append(contentsOf: s[i..<lt]) }
+            if starts(s, lt, "</") {
+                guard let c = closeTag(s, lt) else { append(&out, "<"); i = lt + 1; continue }
+                if !chromeTags.contains(c.name) { append(&out, "</\(c.name)>") }
+                i = c.end
+                continue
+            }
+            guard let t = startTag(s, lt) else { append(&out, "<"); i = lt + 1; continue }
+            if chromeTags.contains(t.name) { i = skipElement(s, t.end, t.name, isVoid(t)); continue }
+            if t.name == "a" {
+                if let href = t.attrs["href"] { append(&out, "<a href=\"\(encodeAttr(href))\">") }
+            } else if t.name == "br" || t.name == "hr" {
+                append(&out, "<\(t.name)>")
+            } else if keepTags.contains(t.name) {
+                append(&out, "<\(t.name)>")
+                if t.selfClose && !voidTags.contains(t.name) { append(&out, "</\(t.name)>") }
+            }
+            i = t.end
+        }
+        return String(decoding: out, as: UTF16.self)
+    }
+
+    private static func inner(_ html: String, _ name: String) -> String? {
+        let s = utf16(html), n = s.count
+        var i = 0, from = -1, depth = 0
+        while i < n {
+            var j = i
+            while j < n && s[j] != 60 { j += 1 }
+            if j >= n { break }
+            if starts(s, j, "</") {
+                guard let c = closeTag(s, j) else { i = j + 1; continue }
+                if c.name == name && from >= 0 {
+                    depth -= 1
+                    if depth == 0 { return text(s, from, j) }
+                }
+                i = c.end
+            } else {
+                guard let t = startTag(s, j) else { i = j + 1; continue }
+                if t.name == name {
+                    if from < 0 {
+                        if isVoid(t) { return "" }
+                        from = t.end; depth = 1
+                    } else if !isVoid(t) { depth += 1 }
+                }
+                i = t.end
+            }
+        }
+        return nil
+    }
+
+    private static func replacing(_ pattern: String, _ s: String, _ f: ([String]) -> String) -> String {
+        let r = regex(pattern), ns = s as NSString
+        let ms = r.matches(in: s, range: NSRange(location: 0, length: ns.length))
+        if ms.isEmpty { return s }
+        var out = "", at = 0
+        for m in ms {
+            out += ns.substring(with: NSRange(location: at, length: m.range.location - at))
+            let g = (0..<m.numberOfRanges).map { Range(m.range(at: $0), in: s).map { String(s[$0]) } ?? "" }
+            out += f(g); at = m.range.upperBound
+        }
+        return out + ns.substring(from: at)
+    }
+
+    private static func inlineText(_ html: String) -> String {
+        decode(replace(#"<[^>]*>"#, "", html)).replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func markdownTable(_ inner: String) -> String {
+        let rows: [[String]] = matches(#"<tr>(.*?)</tr\s*>"#, inner).compactMap { r in
+            let cells = matches(#"<t[dh]>(.*?)</t[dh]\s*>"#, r[1]).map { c in
+                inlineText(c[1]).replacingOccurrences(of: "|", with: "\\|")
+            }
+            return cells.isEmpty ? nil : cells
+        }
+        guard let first = rows.first, !first.isEmpty else { return "" }
+        let cols = first.count
+        let sep = Array(repeating: "---", count: cols)
+        let all = [first, sep] + rows.dropFirst()
+        return all.map { r in "| " + (0..<cols).map { $0 < r.count ? r[$0] : "" }.joined(separator: " | ") + " |" }.joined(separator: "\n")
+    }
+
+    private static func pageText(_ source: String) -> String {
+        var blocks: [String] = []
+        var h = replacing(#"<table>(.*?)</table\s*>"#, source) { m in
+            let t = markdownTable(m[1])
+            if t.isEmpty { return " " }
+            blocks.append(t); return "\n\n\u{E000}T\(blocks.count - 1)\u{E001}\n\n"
+        }
+        h = replacing(#"<pre>(.*?)</pre\s*>"#, h) { m in
+            let code = decode(replace(#"<[^>]*>"#, "", m[1])).replacingOccurrences(of: "\r", with: "").trimmingCharacters(in: CharacterSet.newlines)
+            blocks.append("```\n\(code)\n```"); return "\n\n\u{E000}T\(blocks.count - 1)\u{E001}\n\n"
+        }
+        h = replacing(#"<code>(.*?)</code\s*>"#, h) { m in
+            let code = decode(replace(#"<[^>]*>"#, "", m[1])).replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+            blocks.append("`\(code)`"); return "\u{E000}I\(blocks.count - 1)\u{E001}"
+        }
         // Three sizes are enough to tell the large headings of a long page from the small ones.
-        var h = replace(#"<h1\b[^>]*>"#, "\n\n# ", html)
+        h = replace(#"<h1\b[^>]*>"#, "\n\n# ", h)
         h = replace(#"<h2\b[^>]*>"#, "\n\n## ", h)
         h = replace(#"<h[3-6]\b[^>]*>"#, "\n\n### ", h)
         h = replace(#"<li\b[^>]*>"#, "\n- ", h)
@@ -229,11 +488,46 @@ nonisolated enum Web {
         var out = "", blank = false
         for l in h.split(separator: "\n", omittingEmptySubsequences: false) {
             let t = l.split { $0 == " " || $0 == "\t" || $0 == "\u{a0}" || $0 == "\r" }.joined(separator: " ")
-            if t.isEmpty || t == "-" || t == "|" || t.allSatisfy({ $0 == "#" }) { blank = true; continue }
+            if t.isEmpty || t == "-" || t == "|" { blank = true; continue }
             if !out.isEmpty { out += blank ? "\n\n" : "\n" }
             out += t.hasSuffix("|") ? t.replacing(/[ |]+$/, with: "") : t; blank = false
         }
-        return out
+        out = replacing("([TI])(\\d+)", out) { m in
+            let n = Int(m[2]) ?? 0
+            return n < blocks.count ? blocks[n] : ""
+        }
+        return out.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func text(html: String, at: URL? = nil) -> (title: String, text: String, links: [Link]) {
+        let title = matches(#"<title\b[^>]*>(.*?)</title\s*>"#, html).first.map { inlineText($0[1]) } ?? ""
+        let cleaned = clean(html)
+        let body = inner(cleaned, "body") ?? cleaned
+        let candidates = [inner(body, "article"), inner(body, "main")].compactMap(\.self)
+        var region: String? = nil, textHtml: String? = nil
+        for r in candidates {
+            let stripped = noChrome(r)
+            if pageText(stripped).count >= 200 { region = r; textHtml = stripped; break }
+        }
+        if textHtml == nil {
+            let stripped = noChrome(body)
+            if pageText(stripped).count >= 200 { region = body; textHtml = stripped }
+            else { region = body; textHtml = body }
+        }
+        let regionHtml = region ?? ""
+        var found: [Link] = []
+        var seen = Set<String>()
+        for html in [regionHtml, body] {
+            for m in matches(#"<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>(.*?)</a\s*>"#, html) where found.count < 8 {
+                let to = decode(m[1] + m[2] + m[3]).trimmingCharacters(in: .whitespacesAndNewlines), label = inlineText(m[4])
+                guard !to.isEmpty, !to.hasPrefix("#"), label.count > 1, let u = URL(string: to, relativeTo: at)?.absoluteURL, ["http", "https"].contains(u.scheme?.lowercased()) else { continue }
+                var clean = u
+                if var parts = URLComponents(url: u, resolvingAgainstBaseURL: false), parts.path.isEmpty { parts.path = "/"; clean = parts.url ?? u }
+                let link = Link(label: String(label.prefix(80)), url: String(clean.absoluteString.prefix { $0 != "#" }))
+                if seen.insert(link.url).inserted { found.append(link) }
+            }
+        }
+        return (title, pageText(textHtml ?? ""), found)
     }
 
     /// One line without tags.
@@ -241,7 +535,7 @@ nonisolated enum Web {
         decode(replace(#"<[^>]+>"#, "", html)).split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
-    private static let named = ["amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": " ", "ndash": "-", "mdash": "-", "hellip": "...", "rsquo": "'", "lsquo": "'", "ldquo": "\"", "rdquo": "\"", "middot": "-", "bull": "-"]
+    private static let named = ["amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": " ", "ndash": "-", "mdash": "-", "hellip": "...", "rsquo": "'", "lsquo": "'", "ldquo": "\"", "rdquo": "\"", "middot": "-", "bull": "-", "copy": "(c)"]
 
     static func decode(_ s: String) -> String {
         guard s.contains("&") else { return s }

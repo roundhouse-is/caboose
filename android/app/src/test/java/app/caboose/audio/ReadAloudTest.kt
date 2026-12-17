@@ -44,13 +44,13 @@ class ReadAloudTest {
         assertEquals("Plan.\nPack light.\n1. Go now!\n2. Rest:", said("# Plan\n* **Pack** light\n1. Go *now*!\n2. Rest:"))
         assertEquals("Read the guide at example.org today.", said("Read [the guide](https://a.example/x?y=1) at https://www.example.org/a/b?c=d today"))
         assertEquals("Day, Train.\nMonday, 7:40.\nTuesday.", said("| Day | Train |\n|---|---|\n| Monday | 7:40 |\n| Tuesday | |"))
-        assertEquals("Run it.\nDone.", said("Run it\n```sh\nrm -r build\n```\n---\nDone 🎉"))
-        assertEquals("Set snake_case in a file of yours.", said("Set `snake_case` in a _file_ of yours"))
+        assertEquals("Run it.\nA code example is shown on the page.\nDone.", said("Run it\n```sh\nrm -r build\n```\n---\nDone 🎉"))
+        assertEquals("Set in a file of yours.\nA code example is shown on the page.", said("Set `snake_case` in a _file_ of yours"))
         assertEquals("A wrapped line goes on.", said("A wrapped line\ngoes on"))
         assertEquals("He said \"go.\"", said("> He said \"go.\""))
         assertEquals("It is true.", said("It is true [1].\n\n## Sources\n1. [A page](https://a.example/b), a.example"))
         assertEquals("Try these.\nSites.\n1. A page.", said("Try these\n\n## Sites\n1. [A page](https://a.example/b)"))
-        assertEquals("", said("```\ncode\n```")); assertEquals("", said("***"))
+        assertEquals("A code example is shown on the page.", said("```\ncode\n```")); assertEquals("", said("***"))
     }
 
     @Test fun nothingIsLostAndNoStretchIsTooLong() {
@@ -136,7 +136,7 @@ class ReadAloudTest {
         assertEquals("The server does not have the voice alba. Pick another one in Settings.", ReadAloud.why(RhException("voice alba is not registered", 400), "alba"))
         assertEquals("You are out of credit on this server.", ReadAloud.why(RhException("You are out of credit on this server. It said: ledger row 7", 402), "alba"))
         assertEquals("Cannot reach the server.", ReadAloud.why(Unreachable(IOException()), "alba"))
-        assertEquals("There is nothing to read aloud here.", ReadAloud.why(runCatching { ReadAloud.read("```\nx\n```", "alba", e::say) { } }.exceptionOrNull()!!, "alba"))
+        assertEquals("There is nothing to read aloud here.", ReadAloud.why(runCatching { ReadAloud.read("***", "alba", e::say) { } }.exceptionOrNull()!!, "alba"))
     }
 
     @Test fun aClipHoldsEveryPartAndSaysWhenOneIsMissing() = runBlocking {
@@ -148,7 +148,7 @@ class ReadAloudTest {
     }
     @Test fun anAnswerInPiecesLeavesItsCodeOut() = runBlocking {
         val s = Speakable.Stream()
-        assertEquals(listOf("Steps.", "Run this:", "", "", "", "Mon, 7:40.", "", "Done."), listOf("## Steps\n", "Run **this**:\n", "```sh\n", "rm x\n", "```\n", "| Mon | 7:40 |\n", "|---|---|\n", "Done.").map { s.of(it) })
+        assertEquals(listOf("Steps.", "Run this:", "", "A code example is shown on the page.", "", "Mon, 7:40.", "", "Done."), listOf("## Steps\n", "Run **this**:\n", "```sh\n", "rm x\n", "```\n", "| Mon | 7:40 |\n", "|---|---|\n", "Done.").map { s.of(it) })
     }
 
     @Test fun partsPlayInOrderAndTheNextIsMadeMeanwhile() = runBlocking {

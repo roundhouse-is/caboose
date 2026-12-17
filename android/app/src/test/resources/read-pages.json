@@ -1,0 +1,70 @@
+{
+    "cases": [
+        {
+            "name": "fixture",
+            "file": "read-page-framework.html",
+            "url": "https://example.org/lantern-loop-2/",
+            "title": "Lantern Loop 2.0",
+            "text": "# Lantern Loop 2.0\n\nJune 4, 2026\n\nLantern Loop keeps a whole week on one small board. It gathers opening hours, room bookings and bus times for neighbourhood libraries, so staff and visitors can see the day at a glance without an account.\n\nVersion 2.0 adds offline week plans and a shared display mode. Call `plan.week()` to draw the board, and use the Quiet hours filter to mark closures.\n\n## Plans at a glance\n\n| Plan | Boards | Price |\n| --- | --- | --- |\n| Branch | 1 | Free |\n| Network | 12 | 9 EUR |\n\nFor a custom screen, start with this helper:\n\n```\nboard = plan.week(\"north\")\nprint(board.closures)\n```\n\nEverything else stays on the device.\n\n## Why we built Lantern Loop\n\nLibrary staff asked for a board that still works when the network is down. Each branch keeps its weekly plan as a plain file and publishes when ready.\n\nRead the week plan guide or browse the downloads.",
+            "speaks": "Lantern Loop 2.0.\nLantern Loop 2.0.\nJune 4, 2 0 2 6.\nLantern Loop keeps a whole week on one small board. It gathers opening hours, room bookings and bus times for neighbourhood libraries, so staff and visitors can see the day at a glance without an account.\nVersion 2.0 adds offline week plans and a shared display mode. Call to draw the board, and use the Quiet hours filter to mark closures.\nA code example is shown on the page.\nPlans at a glance.\nPlan, Boards, Price.\nBranch, 1, Free.\nNetwork, 12, 9 EUR.\nFor a custom screen, start with this helper:\nEverything else stays on the device.\nWhy we built Lantern Loop.\nLibrary staff asked for a board that still works when the network is down. Each branch keeps its weekly plan as a plain file and publishes when ready.\nRead the week plan guide or browse the downloads.",
+            "links": [
+                {
+                    "label": "week plan guide",
+                    "url": "https://example.org/docs/week-plan"
+                },
+                {
+                    "label": "downloads",
+                    "url": "https://example.org/download"
+                }
+            ]
+        },
+        {
+            "name": "codeBlock",
+            "html": "<html><head><title>Code page</title></head><body><article><h1>Code</h1><p>Use this function:</p><pre><code>def add(a, b):\n    return a + b</code></pre><p>It adds.</p><p>Inline <code>print(x[0])</code> too.</p></article></body></html>",
+            "title": "Code page",
+            "text": "# Code\n\nUse this function:\n\n```\ndef add(a, b):\n    return a + b\n```\n\nIt adds.\n\nInline `print(x[0])` too.",
+            "speaks": "Code page.\nCode.\nUse this function:\nA code example is shown on the page.\nIt adds.\nInline too.",
+            "links": []
+        },
+        {
+            "name": "scriptInBody",
+            "html": "<html><head><title>Script page</title></head><body><article><p>Before.</p><script>var leaked = \"<b>markup</b>\"; window.x = 1;</script><p>After.</p></article></body></html>",
+            "title": "Script page",
+            "text": "Before.\n\nAfter.",
+            "speaks": "Script page.\nBefore.\nAfter.",
+            "links": []
+        },
+        {
+            "name": "jsonIsland",
+            "html": "<html><head><title>JSON page</title></head><body><article><p>Ready.</p><script type=\"application/json\" id=\"state\">{\"secret\":\"do not read\",\"tags\":[\"<p>x</p>\"]}</script></article></body></html>",
+            "title": "JSON page",
+            "text": "Ready.",
+            "speaks": "JSON page.\nReady.",
+            "links": []
+        },
+        {
+            "name": "hiddenParts",
+            "html": "<html><head><title>Hidden page</title></head><body><article><p>Vis.</p><div hidden><p>Hidden attr</p></div><p style=\"display: none\">Hidden style</p><span aria-hidden=\"true\">Hidden aria</span><span class=\"x hidden\">Hidden class</span><p class=\"a > b\">Markup attr stays.</p></article></body></html>",
+            "title": "Hidden page",
+            "text": "Vis.\n\nMarkup attr stays.",
+            "speaks": "Hidden page.\nVis.\nMarkup attr stays.",
+            "links": []
+        },
+        {
+            "name": "tableRows",
+            "html": "<html><head><title>Fares page</title></head><body><article><h1>Fares</h1><p>Table below has enough words to make the article the region that wins for this case because it is long enough maybe need more words.</p><table><tr><th>Day</th><th>Price</th></tr><tr><td>Monday</td><td>7:40</td></tr><tr><td>Tuesday</td><td>8:00</td></tr></table></article></body></html>",
+            "title": "Fares page",
+            "text": "# Fares\n\nTable below has enough words to make the article the region that wins for this case because it is long enough maybe need more words.\n\n| Day | Price |\n| --- | --- |\n| Monday | 7:40 |\n| Tuesday | 8:00 |",
+            "speaks": "Fares page.\nFares.\nTable below has enough words to make the article the region that wins for this case because it is long enough maybe need more words.\nDay, Price.\nMonday, 7:40.\nTuesday, 8:00.",
+            "links": []
+        },
+        {
+            "name": "articleWins",
+            "html": "<html><head><title>Report page</title></head><body><main><nav>MENU HOME</nav><div>Sidebar junk</div><article><h1>Report</h1><p>The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. </p></article><footer>FOOT</footer></main></body></html>",
+            "title": "Report page",
+            "text": "# Report\n\nThe article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page.",
+            "speaks": "Report page.\nReport.\nThe article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page.",
+            "links": []
+        }
+    ]
+}

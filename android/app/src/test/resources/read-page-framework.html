@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Lantern Loop 2.0</title>
+<meta name="description" content="A small timetable board for neighbourhood libraries.">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Lantern Loop 2.0"}</script>
+<style>
+.lantern-hidden { display: none; }
+/* style leak do not read */
+</style>
+</head>
+<body>
+<nav class="lantern-menu">
+  <p>NAV leak do not read</p>
+  <span>Menu home</span>
+</nav>
+<main>
+  <article class="lantern-article">
+    <div class="[&>div:last-child_.hidden]:flex max-lg:py-3">
+      <h1>Lantern Loop 2.0</h1>
+      <p>June 4, 2026</p>
+      <button type="button" class="copy-link"><span>Copy url to clipboard</span></button>
+      <lantern-download-button hidden>
+        <button type="button" data-download="png"><span>Download PNG</span></button>
+      </lantern-download-button>
+      <a class="hidden lg:block" href="/blog">Back to Blog</a>
+      <lantern-scroll-progress aria-hidden="true" class="fixed top-0">0%</lantern-scroll-progress>
+    </div>
+    <script type="application/json" id="page-state">{"secret":"do not read","tags":["<p>json html leak</p>"]}</script>
+    <script>window.__page = { leaked: "script leak do not read" };</script>
+    <style>.leak { display: none; } /* style leak do not read */</style>
+    <svg viewBox="0 0 20 20"><title>SVG title leak</title><text>SVG text leak</text><path d="M0 0h20v20H0z"/></svg>
+    <template id="card-template"><p>Template leak do not read</p></template>
+    <p>Lantern Loop keeps a whole week on one small board. It gathers opening hours, room bookings and bus times for neighbourhood libraries, so staff and visitors can see the day at a glance without an account.</p>
+    <p>Version 2.0 adds offline week plans and a shared display mode. Call <code>plan.week()</code> to draw the board, and use the <lantern-chip label="quiet">Quiet hours</lantern-chip> filter to mark closures.</p>
+    <h2>Plans at a glance</h2>
+    <table>
+      <tr><th>Plan</th><th>Boards</th><th>Price</th></tr>
+      <tr><td>Branch</td><td>1</td><td>Free</td></tr>
+      <tr><td>Network</td><td>12</td><td>9 EUR</td></tr>
+    </table>
+    <p>For a custom screen, start with this helper:</p>
+    <pre><code>board = plan.week("north")
+print(board.closures)</code></pre>
+    <p>Everything else stays on the device.</p>
+    <h2>Why we built Lantern Loop</h2>
+    <p>Library staff asked for a board that still works when the network is down. Each branch keeps its weekly plan as a plain file and publishes when ready.</p>
+    <p>Read the <a href="/docs/week-plan">week plan guide</a> or browse the <a href="/download">downloads</a>.</p>
+  </article>
+</main>
+<footer>
+  <p>Footer leak do not read</p>
+</footer>
+</body>
+</html>

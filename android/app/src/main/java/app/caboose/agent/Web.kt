@@ -30,12 +30,16 @@ object HtmlText {
     /** [more]: the links after the first few and those of the menus, which are no part of [text]. */
     data class Doc(val title: String, val text: String, val links: List<Link>, val more: List<Link> = emptyList())
 
-    private val drop = Regex("(?is)<(script|style|noscript|svg|template|iframe|canvas)\\b[^>]*>.*?</\\1\\s*>")
-    private val comments = Regex("(?s)<!--.*?-->")
-    /** A site puts whole texts in there, markup included, and the first > of those would end the tag. */
-    private val data = Regex("(?i)\\sdata-[\\w-]+=(\"[^\"]*\"|'[^']*')")
-    private fun bare(html: String) = data.replace(comments.replace(drop.replace(html, " "), " "), "")
-    private val chrome = Regex("(?is)<(nav|header|footer|aside|form)\\b[^>]*>.*?</\\1\\s*>")
+    private data class Tag(val name: String, val attrs: Map<String, String>, val selfClose: Boolean, val end: Int)
+    private val VOID = setOf("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr")
+    private val RAW = setOf("script", "style", "noscript", "template", "head")
+    private val DROP = RAW + setOf("svg", "iframe", "canvas", "object", "embed", "button")
+    private val KEEP = setOf("body", "h1", "h2", "h3", "h4", "h5", "h6", "p", "div", "section", "article", "main", "ul", "ol", "li", "table", "tr", "td", "th",
+        "blockquote", "pre", "code", "figure", "figcaption", "dl", "dt", "dd", "details", "summary", "br", "hr", "a")
+    private val CHROME = setOf("nav", "header", "footer", "aside", "form")
+    private val DROP_ROLE = setOf("navigation", "banner", "contentinfo", "complementary", "menu", "menubar", "tooltip", "dialog", "alertdialog", "button")
+    private val STYLE_HIDDEN = Regex("(?i)(?:display\\s*:\\s*none|visibility\\s*:\\s*hidden)")
+    private val WORDS = Regex("\\s+")
     private val title = Regex("(?is)<title\\b[^>]*>(.*?)</title\\s*>")
     private val anchor = Regex("(?is)<a\\b[^>]*?\\bhref\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))[^>]*>(.*?)</a\\s*>")
     private val block = Regex("(?i)</?(p|div|section|article|main|ul|ol|table|tr|blockquote|pre|figure|figcaption|h[1-6]|dl|dt|dd|details|summary)\\b[^>]*>|<br\\s*/?>|<hr\\s*/?>")
@@ -56,12 +60,232 @@ object HtmlText {
 
     private fun cp(c: Int) = if (c in 1..0x10ffff && c !in 0xd800..0xdfff) String(Character.toChars(c)) else ""
 
-    private fun inner(h: String, name: String): String? {
-        val r = Regex("(?is)<$name\\b[^>]*>(.*?)</$name\\s*>").find(h) ?: return null
-        return r.groupValues[1]
+    private fun closeTag(s: String, at: Int): Pair<String, Int>? {
+        var i = at + 2
+        while (i < s.length && s[i].isWhitespace()) i++
+        val start = i
+        while (i < s.length && (s[i].isLetterOrDigit() || s[i] == ':' || s[i] == '-')) i++
+        if (i == start) return null
+        val name = s.substring(start, i).lowercase()
+        while (i < s.length && s[i] != '>') i++
+        return name to (if (i < s.length) i + 1 else s.length)
     }
 
-    private fun plain(h: String): String {
+    private fun startTag(s: String, at: Int): Tag? {
+        var i = at + 1
+        val start = i
+        while (i < s.length && (s[i].isLetterOrDigit() || s[i] == ':' || s[i] == '-')) i++
+        if (i == start) return null
+        val name = s.substring(start, i).lowercase()
+        val attrs = HashMap<String, String>()
+        var selfClose = false
+        while (i < s.length) {
+            while (i < s.length && s[i].isWhitespace()) i++
+            if (i >= s.length) break
+            if (s[i] == '>') return Tag(name, attrs, selfClose, i + 1)
+            if (s[i] == '/' && i + 1 < s.length && s[i + 1] == '>') return Tag(name, attrs, true, i + 2)
+            if (s[i] == '/') { i++; continue }
+            val an = i
+            while (i < s.length && !s[i].isWhitespace() && s[i] != '=' && s[i] != '>' && s[i] != '/') i++
+            if (i == an) { i++; continue }
+            val attr = s.substring(an, i).lowercase()
+            while (i < s.length && s[i].isWhitespace()) i++
+            var value = ""
+            if (i < s.length && s[i] == '=') {
+                i++
+                while (i < s.length && s[i].isWhitespace()) i++
+                if (i < s.length && (s[i] == '"' || s[i] == '\'')) {
+                    val q = s[i]; i++; val vs = i
+                    while (i < s.length && s[i] != q) i++
+                    value = s.substring(vs, i)
+                    if (i < s.length) i++
+                } else {
+                    val vs = i
+                    while (i < s.length && !s[i].isWhitespace() && s[i] != '>') i++
+                    value = s.substring(vs, i)
+                }
+            }
+            attrs[attr] = value
+        }
+        return Tag(name, attrs, selfClose, s.length)
+    }
+
+    private fun selfClosing(t: Tag) = t.selfClose || t.name in VOID
+
+    private fun skipElement(s: String, afterStart: Int, name: String, closed: Boolean): Int {
+        if (closed) return afterStart
+        if (name in RAW) {
+            var i = afterStart
+            while (i < s.length) {
+                val j = s.indexOf("</", i)
+                if (j < 0) return s.length
+                val c = closeTag(s, j)
+                if (c == null) { i = j + 2; continue }
+                if (c.first == name) return c.second
+                i = c.second
+            }
+            return s.length
+        }
+        var depth = 1
+        var i = afterStart
+        while (i < s.length) {
+            val j = s.indexOf('<', i)
+            if (j < 0) return s.length
+            if (s.startsWith("<!--", j)) {
+                val e = s.indexOf("-->", j + 4)
+                i = if (e < 0) s.length else e + 3
+                continue
+            }
+            if (s.startsWith("</", j)) {
+                val c = closeTag(s, j)
+                if (c == null) { i = j + 1; continue }
+                if (c.first == name) { depth--; if (depth == 0) return c.second }
+                i = c.second
+            } else {
+                val t = startTag(s, j)
+                if (t == null) { i = j + 1; continue }
+                if (t.name == name && !selfClosing(t)) depth++
+                i = t.end
+            }
+        }
+        return s.length
+    }
+
+    private fun drop(name: String, attrs: Map<String, String>): Boolean {
+        if (name in DROP) return true
+        if ("hidden" in attrs || "inert" in attrs) return true
+        if (attrs["aria-hidden"]?.trim()?.equals("true", true) == true) return true
+        if (STYLE_HIDDEN.containsMatchIn(attrs["style"].orEmpty())) return true
+        if (attrs["class"]?.split(WORDS)?.any { it.equals("hidden", true) || it.equals("sr-only", true) || it.equals("invisible", true) } == true) return true
+        if (attrs["role"]?.trim()?.lowercase() in DROP_ROLE) return true
+        return false
+    }
+
+    private fun encodeAttr(s: String) = s.replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;")
+
+    /** Script, styles, templates, JSON islands and hidden parts are gone, and the remaining tags are simple and safe to read. */
+    private fun clean(html: String): String {
+        val out = StringBuilder(html.length)
+        var i = 0
+        var pre = 0
+        while (i < html.length) {
+            val lt = html.indexOf('<', i)
+            if (lt < 0) { out.append(html, i, html.length); break }
+            if (lt > i) out.append(html, i, lt)
+            if (html.startsWith("<!--", lt)) {
+                val e = html.indexOf("-->", lt + 4)
+                i = if (e < 0) html.length else e + 3
+                continue
+            }
+            if (html.startsWith("<!", lt) || html.startsWith("<?", lt)) {
+                val e = html.indexOf('>', lt + 2)
+                i = if (e < 0) html.length else e + 1
+                continue
+            }
+            if (html.startsWith("</", lt)) {
+                val c = closeTag(html, lt)
+                if (c == null) { out.append('<'); i = lt + 1; continue }
+                if (c.first in KEEP && !(c.first == "code" && pre > 0)) {
+                    if (c.first == "pre") pre = (pre - 1).coerceAtLeast(0)
+                    out.append("</").append(c.first).append('>')
+                }
+                i = c.second
+                continue
+            }
+            val t = startTag(html, lt)
+            if (t == null) { out.append('<'); i = lt + 1; continue }
+            if (drop(t.name, t.attrs)) { i = skipElement(html, t.end, t.name, selfClosing(t)); continue }
+            if (t.name in KEEP) {
+                if (t.name == "a") {
+                    val href = t.attrs["href"]
+                    if (href != null) out.append("<a href=\"").append(encodeAttr(href)).append("\">")
+                } else if (t.name == "br" || t.name == "hr") {
+                    out.append('<').append(t.name).append('>')
+                } else if (!(t.name == "code" && pre > 0)) {
+                    out.append('<').append(t.name).append('>')
+                    if (t.name == "pre") pre++
+                    if (t.selfClose && t.name !in VOID) out.append("</").append(t.name).append('>')
+                }
+            }
+            i = t.end
+        }
+        return out.toString()
+    }
+
+    private fun noChrome(html: String): String {
+        val out = StringBuilder(html.length)
+        var i = 0
+        while (i < html.length) {
+            val lt = html.indexOf('<', i)
+            if (lt < 0) { out.append(html, i, html.length); break }
+            if (lt > i) out.append(html, i, lt)
+            if (html.startsWith("</", lt)) {
+                val c = closeTag(html, lt)
+                if (c == null) { out.append('<'); i = lt + 1; continue }
+                if (c.first !in CHROME) out.append("</").append(c.first).append('>')
+                i = c.second
+                continue
+            }
+            val t = startTag(html, lt)
+            if (t == null) { out.append('<'); i = lt + 1; continue }
+            if (t.name in CHROME) { i = skipElement(html, t.end, t.name, selfClosing(t)); continue }
+            if (t.name == "a") {
+                val href = t.attrs["href"]
+                if (href != null) out.append("<a href=\"").append(encodeAttr(href)).append("\">")
+            } else if (t.name == "br" || t.name == "hr") out.append('<').append(t.name).append('>')
+            else if (t.name in KEEP) {
+                out.append('<').append(t.name).append('>')
+                if (t.selfClose && t.name !in VOID) out.append("</").append(t.name).append('>')
+            }
+            i = t.end
+        }
+        return out.toString()
+    }
+
+    private fun inner(h: String, name: String): String? {
+        var i = 0
+        var from = -1
+        var depth = 0
+        while (i < h.length) {
+            val j = h.indexOf('<', i)
+            if (j < 0) break
+            if (h.startsWith("</", j)) {
+                val c = closeTag(h, j)
+                if (c == null) { i = j + 1; continue }
+                if (c.first == name && from >= 0) {
+                    depth--
+                    if (depth == 0) return h.substring(from, j)
+                }
+                i = c.second
+            } else {
+                val t = startTag(h, j)
+                if (t == null) { i = j + 1; continue }
+                if (t.name == name) {
+                    if (from < 0) {
+                        if (selfClosing(t)) return ""
+                        from = t.end; depth = 1
+                    } else if (!selfClosing(t)) depth++
+                }
+                i = t.end
+            }
+        }
+        return null
+    }
+
+    private fun pageText(h0: String): String {
+        val blocks = mutableListOf<String>()
+        var h = Regex("(?is)<table>(.*?)</table\\s*>").replace(h0) { m ->
+            val t = markdownTable(m.groupValues[1])
+            if (t.isEmpty()) " " else { blocks += t; "\n\n\u0000T${blocks.size - 1}\u0000\n\n" }
+        }
+        h = Regex("(?is)<pre>(.*?)</pre\\s*>").replace(h) { m ->
+            val code = decode(tag.replace(m.groupValues[1], "")).replace("\r", "").trim('\n')
+            blocks += "```\n$code\n```"; "\n\n\u0000T${blocks.size - 1}\u0000\n\n"
+        }
+        h = Regex("(?is)<code>(.*?)</code\\s*>").replace(h) { m ->
+            val code = decode(tag.replace(m.groupValues[1], "")).replace(WORDS, " ").trim()
+            blocks += "`$code`"; "\u0000I${blocks.size - 1}\u0000"
+        }
         val withBreaks = h
             .replace(heading) { "\n\n" + "#".repeat(minOf(it.groupValues[1].toInt(), 3)) + " " }
             .replace(li, "\n- ")
@@ -76,26 +300,53 @@ object HtmlText {
             blank = 0
             out.append(l.trimEnd('|', ' '))
         }
-        return out.toString()
+        var result = out.toString()
+        result = Regex("\u0000([TI])(\\d+)\u0000").replace(result) { blocks[it.groupValues[2].toInt()] }
+        return result.trim()
     }
+
+    private fun markdownTable(inner: String): String {
+        val rows = Regex("(?is)<tr>(.*?)</tr\\s*>").findAll(inner).map { r ->
+            Regex("(?is)<t[dh]>(.*?)</t[dh]\\s*>").findAll(r.groupValues[1]).map { c ->
+                decode(tag.replace(c.groupValues[1], "")).replace(WORDS, " ").trim().replace("|", "\\|")
+            }.toList()
+        }.filter { it.isNotEmpty() }.toList()
+        if (rows.isEmpty()) return ""
+        val cols = rows.first().size
+        if (cols == 0) return ""
+        val head = rows.first().map { it }
+        val sep = List(cols) { "---" }
+        return (listOf(head, sep) + rows.drop(1)).joinToString("\n") { r -> "| " + List(cols) { r.getOrElse(it) { "" } }.joinToString(" | ") + " |" }
+    }
+
+    private fun inline(h: String): String = decode(tag.replace(h, "")).replace(WORDS, " ").trim()
 
     /** A whole file as text: title first, nothing taken for the decoration of a web page. */
     fun file(html: String): String {
-        val t = title.find(html)?.let { decode(tag.replace(it.groupValues[1], "")).replace(Regex("\\s+"), " ").trim() }.orEmpty()
-        val cleaned = bare(html)
-        return (if (t.isEmpty()) "" else "# $t\n\n") + plain(inner(cleaned, "body") ?: title.replace(cleaned, " "))
+        val t = title.find(html)?.let { inline(it.groupValues[1]) }.orEmpty()
+        val cleaned = clean(html)
+        return (if (t.isEmpty()) "" else "# $t\n\n") + pageText(inner(cleaned, "body") ?: title.replace(cleaned, " "))
     }
 
     private const val MORE = 400
 
     fun convert(html: String, base: String = "", maxLinks: Int = 8): Doc {
-        val titleText = title.find(html)?.let { decode(tag.replace(it.groupValues[1], "")).replace(Regex("\\s+"), " ").trim() }.orEmpty()
-        val cleaned = bare(html)
+        val titleText = title.find(html)?.let { inline(it.groupValues[1]) }.orEmpty()
+        val cleaned = clean(html)
         val body = inner(cleaned, "body") ?: cleaned
-        // Prefer the page's own main region; drop navigation chrome unless that leaves almost nothing.
-        val region = (inner(body, "main") ?: inner(body, "article"))?.takeIf { plain(it).length >= 200 }
-            ?: chrome.replace(body, " ").takeIf { plain(it).length >= 200 }
-            ?: body
+        val candidates = listOfNotNull(inner(body, "article"), inner(body, "main"))
+        var regionHtml: String? = null
+        var textHtml: String? = null
+        for (r in candidates) {
+            val stripped = noChrome(r)
+            if (pageText(stripped).length >= 200) { regionHtml = r; textHtml = stripped; break }
+        }
+        if (textHtml == null) {
+            val stripped = noChrome(body)
+            if (pageText(stripped).length >= 200) { regionHtml = body; textHtml = stripped }
+            else { regionHtml = body; textHtml = body }
+        }
+        val region = regionHtml.orEmpty()
         val baseUrl = base.toHttpUrlOrNull()
         val seen = linkedSetOf<String>()
         val links = mutableListOf<Link>()
@@ -103,13 +354,13 @@ object HtmlText {
         for (m in anchor.findAll(region) + anchor.findAll(body)) {
             if (more.size >= MORE) break
             val href = decode((m.groupValues[1].ifEmpty { m.groupValues[2] }.ifEmpty { m.groupValues[3] })).trim()
-            val label = decode(tag.replace(m.groupValues[4], "")).replace(Regex("\\s+"), " ").trim()
+            val label = inline(m.groupValues[4])
             if (href.isEmpty() || href.startsWith("#") || label.length < 2) continue
             val abs = (baseUrl?.resolve(href) ?: href.toHttpUrlOrNull())?.takeIf { it.scheme == "http" || it.scheme == "https" } ?: continue
             val u = abs.newBuilder().fragment(null).build().toString()
             if (seen.add(u)) (if (links.size < maxLinks) links else more) += Link(label.take(80), u)
         }
-        return Doc(titleText, plain(region), links, more)
+        return Doc(titleText, pageText(textHtml.orEmpty()), links, more)
     }
 }
 
