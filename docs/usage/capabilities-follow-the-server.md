@@ -12,9 +12,9 @@ Caboose reads the model list of each [server](model-servers.md) and shows only w
 
 | Server has no | Hidden |
 |---|---|
-| image generation model | **Make a picture**, the "Draw" suggestion, the image tool |
+| image generation model | **Make a picture**, the "Draw" suggestion, **Draw an image** in Tools / What Caboose may do, the image tool |
 | speech-to-text model | the dictation microphone on Android, and Live. Both stay when the phone can [listen by itself](voice.md#who-listens), also before the download for it |
-| text-to-speech model | **Make a clip of my words** and the tool for clips. **Read aloud**, **Read answers aloud** in the **+** menu and the Live tab stay when the phone has a [voice of its own](voice.md#who-speaks) |
+| text-to-speech model | **Make a clip of my words** and **Make an audio clip** in Tools / What Caboose may do. **Read aloud**, **Read answers aloud** in the **+** menu, **Read out a page or file** in What Caboose may do and the Live tab stay when the phone has a [voice of its own](voice.md#who-speaks) |
 | anyone who listens, or any voice | the Live tab |
 | a model that can read images, and says so | the Photo and Camera attach options (documents stay, but not scans), and the camera in Live |
 | a model that can call tools, also [in words](#a-model-without-tools) | the web page and research tools, jobs in parts, cards, skills, mail, and **Auto mode**, **Search the web**, **Research a question** and **Do something on this phone** in the **+** menu |

@@ -20,7 +20,7 @@ Everything Caboose connects to lives under **Connections**. On Android, the **To
 | `Not working` | Unreachable online while a fallback still answers where one exists |
 | `Set up` / `Not asked` | Not configured yet (shows a setup button) or a phone permission not yet asked |
 
-The **Connections** heading counts only rows in `Needs you` (`Connections · 2 need you`); `Not working` and `Set up` do not raise the count, and the Tools tab shows no dot. In a chat, the **+** menu always keeps **Connections** as its fixed last row, and a missing search or mail connection is offered at most once per kind per chat (never in a temporary chat, and never again after three **Not now** taps).
+The **Connections** heading counts only rows in `Needs you` (`Connections · 2 need you`); `Not working` and `Set up` do not raise the count, and the Tools tab shows no dot. In a chat, the **+** menu always keeps **Connections** as its fixed last row, and a missing search or mail connection is offered through the quiet suggestion ledger at most once per kind under the newest answer when the chat is idle (at most 1 suggestion a day and 2 a week, dropping to 1 a week after two **No thanks** in a row, never again for a kind after **No thanks**, never in a temporary chat, and off when **Suggestions** in Settings is turned off). When a suggestion is suppressed after a refused search, the plain fault line still appears without a button.
 
 ## Servers
 

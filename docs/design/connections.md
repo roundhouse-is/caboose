@@ -113,21 +113,23 @@ The heading counts only what needs the person: "Connections · 1 needs you". Not
 
 ## Offered in a chat
 
-When a chat could have used a connection that is not set up, one line under the answer offers it. It is a tap, never set up by itself.
+When a chat could have used a connection that is not set up, one quiet suggestion card under the answer offers it through the shared suggestion ledger (`offers.json`, see [One quiet suggestion](onboarding.md#one-quiet-suggestion)). It is a tap, never set up by itself.
 
 | Moment | The line | Opens | How the app knows |
 |---|---|---|---|
-| The built-in search was turned away and only Wikipedia was searched | "The free search was turned away, so only Wikipedia was searched. **Set up a search service**" | Web search | The search said so; today's line "[a refused search is not an empty one](../logs/2026-12/12-a-refused-search-is-not-an-empty-one.md)" gains the button |
+| The built-in search was turned away and only Wikipedia was searched | "The free search was turned away, so only Wikipedia was searched. **Set up a search service**" | Web search | The search said so; today's line "[a refused search is not an empty one](../logs/2026-12/12-a-refused-search-is-not-an-empty-one.md)" gains the button when the suggestion ledger allows a card, or stays as a plain fact line without a button otherwise |
 | A message needs the person's mail and there is no mailbox | "Caboose can look in your mail once a mailbox is added. **Add mail**" | Add mail | The [decision model](../architecture/context-engine.md#which-tools-a-chat-carries) that already asks which missing tools a message needs gets one more question for each kind that is not connected: "Does this message need the person's mail?" A yes is an answer about this message, not a guess from words. Without a decision model nothing is offered, and no words are searched |
 | The same, memory, and Mem is not set up | None | | This phone's memory answered. Nothing failed, so nothing is offered |
 | A service's sign-in ran out | The card that is there today, **Sign in again** | The service | As today |
 
 | Rule | |
 |---|---|
-| Once a chat | One offer for each kind in a chat, and only on the newest answer |
-| Only what can work | Only when the server's models can use tools. Not in a temporary chat |
-| **Not now** | Puts the line away. After three **Not now** for the same kind, it is not offered again; Connections still has it |
-| Prompt | The line is drawn by the app under the answer. Nothing goes into the prompt, so the prefix stays the same |
+| Once per kind | Each kind is offered once on the newest answer after the first completed answer, never twice across chats |
+| Budget and switch | At most 1 suggestion a day and 2 in the last 7 days (1 in 7 days after two **No thanks** in a row). Off when the **Suggestions** switch in Settings is off |
+| Quiet when busy | Never while an answer is being written, an approval waits, research or a run is going, or the message box has text or focus |
+| Only what can work | Only when the server's models can use tools. Never in a temporary chat, Live, a scheduled run, a notice or a widget |
+| **No thanks** | First in the card, before the action. **No thanks** means that kind is never offered again; Connections still has it |
+| Prompt | The card is drawn by the app under the answer. Nothing goes into the prompt prefix or the tool block |
 
 ## Where people look first
 
@@ -160,7 +162,7 @@ When a chat could have used a connection that is not set up, one line under the 
 - Name (17 December 2026): called **Connections**; "Services" stays the name of the MCP group (**Other services**).
 - Settings migration on Android (17 December 2026): Web search and Nowledge Mem move out of Android Settings into Connections, leaving a **Connections** pointer row first in Settings.
 - Server row on Android (17 December 2026): the server stands first in Connections and opens its page as Settings, Models does.
-- Chat offers (17 December 2026): offer a missing connection once per kind per chat on the newest answer, never in a temporary chat, and stop offering that kind after three **Not now**.
+- Chat offers (17 December 2026): moved onto the shared suggestion ledger ([One quiet suggestion](onboarding.md#one-quiet-suggestion)) with **No thanks** first and forever, at most 1 a day and 2 a week (1 a week after two **No thanks** in a row), suppressed while busy or typing or when the Settings **Suggestions** switch is off, and never in a temporary chat.
 - Plus menu (17 December 2026): a fixed last row **Connections** in the chat plus menu on both phones.
 - No tab dot (17 December 2026): no dot on the Tools tab; chats surface problems where needed and the Connections heading counts what needs the user.
 - Unconfigured Memory row (17 December 2026): always shown, reading "On this phone" with **Use Nowledge Mem** when Mem has no address.

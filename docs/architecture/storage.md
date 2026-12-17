@@ -28,7 +28,7 @@ Everything lives on the phone. There is no server component.
 | photos of a message | `files/media/up_*.jpg` | `vision/Photo.kt` turns the pixels upright, limits the long edge to 1280 and writes a new JPEG, so no EXIF is kept. Before 12 December 2026 the pixels were stored as they came and EXIF was lost, so a photo may lie on its side with nothing to tell. `Photo.turn` turns one on request. The preview in the composer uses the same decoder |
 | [letters](letters.md#what-is-kept) and their words | `files/media/letter_*` | Named by the card in the chat and deleted with it. On iPhone one PDF and one file of words among the pictures of the chats |
 | words of attached [documents](documents.md) | `files/media/doc-*.txt` | named by the message they came with, listed in Library. A scan has its `doc-*.pdf` beside it while pages are unread |
-| settings | app preferences | not copied by Android auto-backup (`allowBackup` is off) |
+| settings | app preferences | not copied by Android auto-backup (`allowBackup` is off); `suggestionsOn` and `suggestionLedger` travel in backups so restored phones do not re-offer kinds |
 | keys of [model servers](model-servers.md), backup passphrase | app preferences, sealed | AES-256-GCM under a non-exportable Android Keystore key |
 | Google Drive sign-in, and an upload that was begun | preferences `drive_auth`, sealed | Same key. Never in a backup; see [Drive backup](drive-backup.md) |
 | a packed backup on its way | `no_backup/backup/` | deleted when it arrived, or when its upload cannot go on |
