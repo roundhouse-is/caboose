@@ -1,0 +1,440 @@
+{
+  "about": "Shared rules for Your turn, in one place (docs/design/actions.md). Both apps read this file. Every person, address, company and amount is invented.",
+  "today": "2026-12-17",
+  "boardCases": [
+    {
+      "id": "mock-full-board",
+      "why": "Every kind in design/mocks/actions.html, ordered by group and day, with count only over OK, Overdue and Today.",
+      "items": [
+        {
+          "id": "ok-run",
+          "kind": "run",
+          "title": "Morning mail stopped for your OK",
+          "fromKind": "Run",
+          "fromName": "Morning mail",
+          "at": 1765953000000,
+          "dueDay": "2026-12-17",
+          "dueTime": "07:30"
+        },
+        {
+          "id": "ok-gate",
+          "kind": "approval",
+          "title": "Send a mail to Kestrel Laptops?",
+          "fromKind": "Chat",
+          "fromName": "Laptop repair",
+          "at": 1765951000000
+        },
+        {
+          "id": "later-contract",
+          "kind": "folder_step",
+          "title": "E-sign the flat contract",
+          "fromKind": "Folder",
+          "fromName": "Flat on Elm Street",
+          "at": 1765800000000,
+          "dueDay": "2026-12-31"
+        },
+        {
+          "id": "later-streamly",
+          "kind": "bill",
+          "title": "Pay Streamly invoice, 12.99 EUR",
+          "fromKind": "Bill",
+          "fromName": "Streamly",
+          "at": 1765810000000,
+          "dueDay": "2027-01-04"
+        },
+        {
+          "id": "over-water",
+          "kind": "letter_step",
+          "title": "Pay the water bill, 64.20 EUR",
+          "fromKind": "Letter",
+          "fromName": "Elm Water",
+          "at": 1765700000000,
+          "dueDay": "2026-12-15"
+        },
+        {
+          "id": "today-dentist",
+          "kind": "reminder",
+          "title": "Call the dentist",
+          "fromKind": "Reminder",
+          "fromName": "",
+          "at": 1765950000000,
+          "dueDay": "2026-12-17",
+          "dueTime": "09:00"
+        },
+        {
+          "id": "tom-income",
+          "kind": "folder_step",
+          "title": "Send proof of income to Harbour Insurance",
+          "fromKind": "Folder",
+          "fromName": "Car claim",
+          "at": 1765750000000,
+          "dueDay": "2026-12-18"
+        },
+        {
+          "id": "noday-decide",
+          "kind": "folder_decide",
+          "title": "The workshop says 89 EUR, you wrote 79 EUR",
+          "fromKind": "Folder",
+          "fromName": "Laptop repair",
+          "at": 1765650000000
+        }
+      ],
+      "expect": {
+        "count": 4,
+        "overdueCount": 1,
+        "groups": ["ok", "overdue", "today", "tomorrow", "later", "noday"],
+        "order": [
+          "ok-gate",
+          "ok-run",
+          "over-water",
+          "today-dentist",
+          "tom-income",
+          "later-contract",
+          "later-streamly",
+          "noday-decide"
+        ],
+        "when": {
+          "over-water": "Was due Tue 15 Dec",
+          "today-dentist": "Today 09:00",
+          "tom-income": "Tomorrow",
+          "later-contract": "By Thu 31 Dec"
+        },
+        "overdueIds": ["over-water"]
+      }
+    },
+    {
+      "id": "within-group-order",
+      "why": "Overdue is longest overdue first; Today puts timed before untimed; No day is oldest first.",
+      "items": [
+        {
+          "id": "over-recent",
+          "kind": "folder_step",
+          "title": "Reply to Maple Letting",
+          "fromKind": "Folder",
+          "fromName": "Flat on Elm Street",
+          "at": 1765800000000,
+          "dueDay": "2026-12-16"
+        },
+        {
+          "id": "over-oldest",
+          "kind": "bill",
+          "title": "Pay Elm Power, 48.00 EUR",
+          "fromKind": "Bill",
+          "fromName": "Elm Power",
+          "at": 1765600000000,
+          "dueDay": "2026-12-12"
+        },
+        {
+          "id": "today-notime",
+          "kind": "folder_step",
+          "title": "Check repair quote",
+          "fromKind": "Folder",
+          "fromName": "Laptop repair",
+          "at": 1765700000000,
+          "dueDay": "2026-12-17"
+        },
+        {
+          "id": "today-1400",
+          "kind": "reminder",
+          "title": "Pick up parcel",
+          "fromKind": "Reminder",
+          "fromName": "",
+          "at": 1765710000000,
+          "dueDay": "2026-12-17",
+          "dueTime": "14:00"
+        },
+        {
+          "id": "today-0830",
+          "kind": "reminder",
+          "title": "Meter reading",
+          "fromKind": "Reminder",
+          "fromName": "",
+          "at": 1765720000000,
+          "dueDay": "2026-12-17",
+          "dueTime": "08:30"
+        },
+        {
+          "id": "noday-newer",
+          "kind": "folder_step",
+          "title": "Check repair warranty terms",
+          "fromKind": "Folder",
+          "fromName": "Bike return",
+          "at": 1765900000000
+        },
+        {
+          "id": "noday-older",
+          "kind": "folder_decide",
+          "title": "The letter says 120 EUR, you wrote 110 EUR",
+          "fromKind": "Folder",
+          "fromName": "Bike return",
+          "at": 1765600000000
+        }
+      ],
+      "expect": {
+        "count": 5,
+        "overdueCount": 2,
+        "groups": ["overdue", "today", "noday"],
+        "order": [
+          "over-oldest",
+          "over-recent",
+          "today-0830",
+          "today-1400",
+          "today-notime",
+          "noday-older",
+          "noday-newer"
+        ],
+        "when": {
+          "over-oldest": "Was due Sat 12 Dec",
+          "over-recent": "Was due Wed 16 Dec",
+          "today-0830": "Today 08:30",
+          "today-notime": "Today"
+        },
+        "overdueIds": ["over-oldest", "over-recent"]
+      }
+    },
+    {
+      "id": "exclusions-and-dedupe",
+      "why": "Excludes closed folders, deleted chats, future reminders, snoozed items, non-approval temp chat items, and deduplicates kept letter vs folder step.",
+      "items": [
+        {
+          "id": "keep-letter",
+          "kind": "letter_step",
+          "title": "Send proof of income",
+          "fromKind": "Letter",
+          "fromName": "Oak Council",
+          "folderName": "Housing benefit",
+          "folderId": "f1",
+          "at": 1765800000000,
+          "dueDay": "2026-12-17"
+        },
+        {
+          "id": "dup-folder-step",
+          "kind": "folder_step",
+          "title": "Send proof of income",
+          "fromKind": "Folder",
+          "fromName": "Housing benefit",
+          "folderId": "f1",
+          "at": 1765800000000,
+          "dueDay": "2026-12-17"
+        },
+        {
+          "id": "snoozed-step",
+          "kind": "folder_step",
+          "title": "Sign agreement",
+          "fromKind": "Folder",
+          "fromName": "Gym",
+          "at": 1765800000000,
+          "dueDay": "2026-12-17",
+          "snoozedUntil": "2026-12-18"
+        },
+        {
+          "id": "closed-folder",
+          "kind": "folder_step",
+          "title": "Old repair step",
+          "fromKind": "Folder",
+          "fromName": "Old phone",
+          "at": 1765800000000,
+          "dueDay": "2026-12-16",
+          "excluded": true
+        },
+        {
+          "id": "future-plain-reminder",
+          "kind": "reminder",
+          "title": "Book spring checkup",
+          "fromKind": "Reminder",
+          "fromName": "",
+          "at": 1765800000000,
+          "dueDay": "2026-12-19",
+          "dueTime": "10:00"
+        },
+        {
+          "id": "future-mail-reminder",
+          "kind": "mail_reminder",
+          "title": "Follow up with Oak Bank",
+          "fromKind": "Mail",
+          "fromName": "Oak Bank",
+          "at": 1765800000000,
+          "dueDay": "2026-12-20"
+        },
+        {
+          "id": "today-mail-reminder",
+          "kind": "mail_reminder",
+          "title": "No reply from Elm Garage",
+          "fromKind": "Mail",
+          "fromName": "Elm Garage",
+          "at": 1765850000000,
+          "dueDay": "2026-12-17"
+        },
+        {
+          "id": "temp-chat-ok",
+          "kind": "approval",
+          "title": "Set a 10 minute timer?",
+          "fromKind": "Chat",
+          "fromName": "Temporary chat",
+          "at": 1765952000000
+        }
+      ],
+      "expect": {
+        "count": 3,
+        "overdueCount": 0,
+        "groups": ["ok", "today"],
+        "order": [
+          "temp-chat-ok",
+          "keep-letter",
+          "today-mail-reminder"
+        ],
+        "when": {
+          "keep-letter": "Today",
+          "today-mail-reminder": "Today"
+        },
+        "overdueIds": []
+      }
+    },
+    {
+      "id": "tomorrow-and-noday-give-zero-count",
+      "why": "Tab and widget count only reflect OK, Overdue and Today; empty groups are omitted.",
+      "items": [
+        {
+          "id": "tom-1",
+          "kind": "folder_step",
+          "title": "Send photos",
+          "fromKind": "Folder",
+          "fromName": "Parcel claim",
+          "at": 1765800000000,
+          "dueDay": "2026-12-18"
+        },
+        {
+          "id": "noday-1",
+          "kind": "folder_decide",
+          "title": "The store says 50 EUR, you wrote 40 EUR",
+          "fromKind": "Folder",
+          "fromName": "Parcel claim",
+          "at": 1765810000000
+        }
+      ],
+      "expect": {
+        "count": 0,
+        "overdueCount": 0,
+        "groups": ["tomorrow", "noday"],
+        "order": ["tom-1", "noday-1"],
+        "when": {
+          "tom-1": "Tomorrow"
+        },
+        "overdueIds": []
+      }
+    }
+  ],
+  "morningNotices": [
+    {
+      "id": "gather-three-keep-timed",
+      "why": "Three morning reminders gather into one notice at the earliest time; a timed reminder keeps its own time; a done item is omitted.",
+      "candidates": [
+        {
+          "id": "n-water",
+          "label": "Water bill",
+          "at": "2026-12-17T08:00:00",
+          "overdue": true,
+          "ownTime": false,
+          "done": false
+        },
+        {
+          "id": "n-insurance",
+          "label": "Proof of income for Harbour Insurance",
+          "at": "2026-12-17T09:00:00",
+          "overdue": false,
+          "ownTime": false,
+          "done": false
+        },
+        {
+          "id": "n-folder",
+          "label": "Hand the laptop to Swiftbox",
+          "at": "2026-12-17T09:00:00",
+          "overdue": false,
+          "ownTime": false,
+          "done": false
+        },
+        {
+          "id": "n-done",
+          "label": "Already paid bill",
+          "at": "2026-12-17T07:30:00",
+          "overdue": false,
+          "ownTime": false,
+          "done": true
+        },
+        {
+          "id": "n-dentist",
+          "label": "Call the dentist",
+          "at": "2026-12-17T09:00:00",
+          "overdue": false,
+          "ownTime": true,
+          "done": false
+        }
+      ],
+      "expect": {
+        "gathered": {
+          "title": "3 things for you",
+          "at": "2026-12-17T08:00:00",
+          "count": 3,
+          "lockedTitle": "Reminder",
+          "lockedBody": "Unlock to read it",
+          "includes": [
+            "Water bill, overdue",
+            "Proof of income for Harbour Insurance",
+            "Hand the laptop to Swiftbox"
+          ],
+          "excludes": ["Already paid bill", "Call the dentist"]
+        },
+        "separateIds": ["n-dentist"]
+      }
+    },
+    {
+      "id": "single-morning-not-gathered",
+      "why": "One morning reminder stays a single notice with its own words.",
+      "candidates": [
+        {
+          "id": "n-only",
+          "label": "E-sign the flat contract",
+          "at": "2026-12-17T09:00:00",
+          "overdue": false,
+          "ownTime": false,
+          "done": false
+        }
+      ],
+      "expect": {
+        "gathered": null,
+        "separateIds": ["n-only"]
+      }
+    }
+  ],
+  "widgetCases": [
+    {
+      "count": 0,
+      "overdue": 0,
+      "line": "",
+      "redLamp": false
+    },
+    {
+      "count": 3,
+      "overdue": 0,
+      "line": "Your turn: 3",
+      "redLamp": false
+    },
+    {
+      "count": 4,
+      "overdue": 1,
+      "line": "Your turn: 4, 1 overdue",
+      "redLamp": true
+    }
+  ],
+  "buttons": {
+    "approval": { "primary": "gate", "choices": ["Allow once", "Not now", "Always for this tool"], "forbidden": ["Allow all"], "menu": ["Open the chat"] },
+    "run": { "primary": "Go on", "menu": ["Open the run"] },
+    "folder_step": { "primary": "Done", "menu": ["Later", "Open the folder"] },
+    "letter_step": { "primary": "Done", "menu": ["Later", "Open the letter"] },
+    "bill": { "primary": "Open", "menu": ["Done", "Later"] },
+    "reminder": { "primary": "Done", "menu": ["Later"] },
+    "mail_reminder": { "primary": "Read it", "menu": ["Done", "Later"] },
+    "folder_silence": { "primary": "Read it", "menu": ["Done", "Later"] },
+    "folder_decide": { "primary": "Open", "menu": [] }
+  }
+}
