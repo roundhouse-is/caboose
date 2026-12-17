@@ -263,11 +263,12 @@ class RtSessionTest {
         val host = Host(); val inner = Sink(heard = 40); val sink = object : RtSink by inner { override val outDb = -20f }
         val job = async(Dispatchers.IO) { session(s, host, sink, source = Echo()).run() }
         withTimeout(10_000) { while ("conversation.item.delete" !in s.types()) yield() }
-        job.cancel()
+        // Joined, so the one stop the session makes as it ends has been made, and no other can come after.
+        job.cancelAndJoin()
         assertEquals(0, s.sounds)
         assertEquals("u2", s.got.first { it["type"]!!.jsonPrimitive.content == "conversation.item.delete" }["item_id"]!!.jsonPrimitive.content)
-        // The answer plays on: nothing stopped, truncated or cancelled it.
-        assertEquals(0, inner.stopped)
+        // The answer played on until the end: nothing stopped, truncated or cancelled it.
+        assertEquals(1, inner.stopped)
         assertTrue(s.types().none { it == "conversation.item.truncate" || it == "response.cancel" || it == "response.create" })
         assertTrue(host.saved.isEmpty())
     }
@@ -288,9 +289,10 @@ class RtSessionTest {
         val host = Host(); val inner = Sink(heard = 40); val sink = object : RtSink by inner { override val outDb = -20f }
         val job = async(Dispatchers.IO) { session(s, host, sink, source = Echo(after = inner.first)).run() }
         val turn = withContext(Dispatchers.IO) { host.saved.poll(10, TimeUnit.SECONDS) }
-        job.cancel()
+        // Joined, so the stop the session makes as it ends is counted with the one that cut the answer.
+        job.cancelAndJoin()
         assertTrue("conversation.item.truncate" in s.types() && "response.cancel" in s.types())
-        assertEquals(1, inner.stopped)
+        assertEquals(2, inner.stopped)
         assertTrue(turn!!.cut)
         // The person's voice went out, the echo before it as silence.
         assertTrue(s.sounds >= 4)

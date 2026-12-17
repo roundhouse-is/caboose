@@ -123,8 +123,12 @@ class RtSession(
                         mic = launch(Dispatchers.IO) {
                             source.run { part ->
                                 val go = guard.hear(part, EchoGuard.db(part), sink.outDb, source.headset)
-                                if (guard.barged() && !host.muted()) inbox.trySend(Box.Tap)
-                                if (!host.muted()) go.forEach { socket?.send(RtWire.append(it)) }
+                                val barged = guard.barged()
+                                if (!host.muted()) {
+                                    // The voice goes out before the stop it starts: the server has the person's first syllables before the cancel.
+                                    go.forEach { socket?.send(RtWire.append(it)) }
+                                    if (barged) inbox.trySend(Box.Tap)
+                                }
                             }
                         }
                     }
