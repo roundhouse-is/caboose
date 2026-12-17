@@ -14,10 +14,7 @@ enum class Private { Yes, Unsure, No }
 /** Who judged a message: the decision model, the small chat model where there is none, or only the word list. */
 enum class By { Decision, Small, Words }
 
-data class Judged(val private: Private, val by: By) {
-    /** Only a decision model's word is good enough to reply without the user. The small chat model missed too many private messages when measured. */
-    val mayAutoSend get() = private == Private.No && by == By.Decision
-}
+data class Judged(val private: Private, val by: By)
 
 /** Whether a message, in any language, should get no drafted reply. */
 object PrivacyCheck {

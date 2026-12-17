@@ -7,18 +7,17 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.time.ZoneId
 
-enum class Event { Read, Drafted, SentByYou, SentByCaboose, Cancelled, Dismissed, Expired, NeedsYou, Dropped, Fault }
+enum class Event { Read, Drafted, SentByYou, Cancelled, Dismissed, Expired, NeedsYou, Dropped, Fault }
 
-/** One line of the activity log. It carries no message text, and no draft text: those die with the notification. */
+/** One line of the activity log. It carries no message text, and no draft text. */
 @Serializable
-data class LogEntry(val at: Long, val contact: String, val app: MsgApp, val event: Event, val note: String = "", val layer: String = "", val undoSecs: Int = 0)
+data class LogEntry(val at: Long, val contact: String, val app: MsgApp, val event: Event, val note: String = "", val layer: String = "")
 
 @Serializable
 data class MsgState(
     val on: Boolean = false,
     val consented: Boolean = false,
     val contacts: List<Contact> = emptyList(),
-    val rules: List<Rule> = emptyList(),
     val pausedUntil: Long = 0,
     val retentionDays: Int = 30,
     /** Until then a message from someone new brings up a notification that offers to add them. */
@@ -28,14 +27,10 @@ data class MsgState(
     /** Messages today whose sender Android hid, and nothing else about them. */
     val hiddenDay: String = "",
     val hidden: Int = 0,
-    val counterDay: String = "",
-    val perContact: Map<String, Int> = emptyMap(),
-    val lastAuto: Map<String, Long> = emptyMap(),
-    val undoStreak: Map<String, Int> = emptyMap(),
 )
 
 /**
- * Rules, allowlist, counters and the log. Own file `messages.xml`, left out of every backup, so auto-send is off after a restore.
+ * Allowlist, counts and the log. Own file `messages.xml`, left out of every backup.
  * The log is bounded and the whole store holds no message text.
  */
 class MsgStore(ctx: Context) {
@@ -57,19 +52,6 @@ class MsgStore(ctx: Context) {
 
     fun countHidden(now: Long) = update { s -> val d = today(now); if (s.hiddenDay == d) s.copy(hidden = s.hidden + 1) else s.copy(hiddenDay = d, hidden = 1) }
     fun countIgnored(now: Long) = update { s -> val d = today(now); if (s.ignoredDay == d) s.copy(ignored = s.ignored + 1) else s.copy(ignoredDay = d, ignored = 1) }
-    fun counters(contactId: String, now: Long, recent: List<Long>, replied: Boolean): Counters {
-        val s = state(); val d = today(now)
-        val day = s.counterDay == d
-        return Counters(
-            contactToday = if (day) s.perContact[contactId] ?: 0 else 0,
-            globalToday = if (day) s.perContact.values.sum() else 0,
-            lastAutoAt = s.lastAuto[contactId] ?: 0, recentArrivals = recent, repliedToThis = replied,
-        )
-    }
-    fun countAuto(contactId: String, now: Long) = update { s ->
-        val d = today(now); val base = if (s.counterDay == d) s.perContact else emptyMap()
-        s.copy(counterDay = d, perContact = base + (contactId to (base[contactId] ?: 0) + 1), lastAuto = s.lastAuto + (contactId to now))
-    }
 
     companion object {
         @Volatile private var inst: MsgStore? = null

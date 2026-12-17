@@ -1,13 +1,15 @@
 package app.caboose.messages
 
+import app.caboose.MockWebServer
 import app.caboose.data.one
 import app.caboose.net.Scored
 import app.caboose.net.Word
 import app.caboose.net.scored
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
-import app.caboose.MockWebServer
-import okhttp3.mockwebserver.*
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -18,12 +20,6 @@ class PrivacyTest {
     @Test fun theDecisionModelDecidesWhateverTheWordListSays() {
         assertEquals(Judged(Private.Yes, By.Decision), judge(scored(0.5))); assertEquals(Judged(Private.Unsure, By.Decision), judge(scored(0.3)))
         assertEquals(Judged(Private.No, By.Decision), judge(scored(0.29))); assertEquals(Judged(Private.No, By.Decision), judge(scored(0.1), text = "I paid for the pizza, bank holiday!"))
-    }
-    @Test fun onlyADecisionModelMayClearAMessageForAutoSend() {
-        assertTrue(judge(scored(0.1)).mayAutoSend); assertFalse(judge(scored(0.4)).mayAutoSend)
-        val small = judge(Scored.Missing, Word.No)
-        assertEquals("it still gets a draft", Private.No, small.private); assertFalse(small.mayAutoSend)
-        assertFalse(judge(Scored.Silent).mayAutoSend)
     }
     @Test fun withoutTheApiTheSmallModelDecidesAndOnlyAClearNoIsDrafted() {
         assertEquals(Judged(Private.Yes, By.Small), judge(Scored.Missing, Word.Yes)); assertEquals(Judged(Private.No, By.Small), judge(Scored.Missing, Word.No))
@@ -45,7 +41,7 @@ class PrivacyTest {
     }
 
     @Test fun aDraftThatRepeatsACodeIsThrownAwayAndCountsAsSensitive() = MockWebServer().use { srv ->
-        fun reply(text: String) = MockResponse().setBody("data: {\"choices\":[{\"delta\":{\"content\":${JsonPrimitive("{\"needs_reply\":true,\"sensitive\":false,\"covered\":true,\"confidence\":0.9,\"reply\":\"$text\"}")}}}]}\n\ndata: [DONE]\n\n")
+        fun reply(text: String) = MockResponse().setBody("data: {\"choices\":[{\"delta\":{\"content\":${JsonPrimitive("{\"needs_reply\":true,\"sensitive\":false,\"reply\":\"$text\"}")}}}]}\n\ndata: [DONE]\n\n")
         var text = "Thanks, 482 913"
         srv.dispatcher = object : Dispatcher() { override fun dispatch(request: RecordedRequest) = if (request.path == "/v1/chat/completions") reply(text) else MockResponse().setResponseCode(404) }
         val p = Pending(1, Contact("c", "Sam"), MsgApp.WhatsApp, "k", null, null, code, "", null, 0)

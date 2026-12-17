@@ -64,10 +64,10 @@ internal fun openAccess(ctx: Context) {
     if (!ok) runCatching { ctx.startActivity(Intent(Sys.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
 }
 
-/** Android's page with the switch for exact alarms, for this app. */
+/** Android's page with the switch for exact alarms, for this app. Used by Calls. */
 internal fun openAlarms(ctx: Context) { if (Build.VERSION.SDK_INT >= 31) runCatching { ctx.startActivity(Intent(Sys.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${ctx.packageName}"))) } }
 
-/** Whether Caboose may act at a set time. Read again after coming back from that page. */
+/** Whether Caboose may act at a set time. Read again after coming back from that page. Used by Calls. */
 @Composable
 internal fun canExact(): Boolean {
     val ctx = LocalContext.current
@@ -122,8 +122,8 @@ internal fun HistoryRow(title: String, what: String, time: String, lamp: Color) 
 
 internal typealias Edit = ((MsgState) -> MsgState) -> Unit
 
-/** The pages of this screen. A person or a rule is named by its id behind the colon. */
-private object Page { const val HOME = ""; const val ADD = "add"; const val RULE = "rule"; const val HISTORY = "history"; const val PRIVACY = "privacy"; const val PERSON = "person:" }
+/** The pages of this screen. A person is named by its id behind the colon. */
+private object Page { const val HOME = ""; const val ADD = "add"; const val HISTORY = "history"; const val PRIVACY = "privacy"; const val PERSON = "person:" }
 
 @Composable
 fun MessagesScreen(onBack: () -> Unit) {
@@ -142,16 +142,15 @@ fun MessagesScreen(onBack: () -> Unit) {
     BackHandler(page != Page.HOME || (!st.consented && step > 0)) { back() }
 
     Column(Modifier.fillMaxSize().background(C.bg).navigationBarsPadding().imePadding()) {
-        ScreenBar(when { !st.consented -> "Reply help"; person != null -> person.name; page == Page.ADD -> "Add a person"; page == Page.RULE -> "New rule"; page == Page.HISTORY -> "History"; page == Page.PRIVACY -> "What it reads"; else -> "Reply help" },
+        ScreenBar(when { !st.consented -> "Reply help"; person != null -> person.name; page == Page.ADD -> "Add a person"; page == Page.HISTORY -> "History"; page == Page.PRIVACY -> "What it reads"; else -> "Reply help" },
             leading = { IconBtn(Ic.Back, "Back", onClick = back) })
         // A new page starts at its top.
         key(page, step) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
                 when {
                     !st.consented -> Onboarding(step, granted, { step = it }, back) { edit { it.copy(consented = true, on = true) }; page = Page.ADD }
-                    person != null -> PersonPage(person, st, ::edit) { page = Page.HOME }
+                    person != null -> PersonPage(person, ::edit) { page = Page.HOME }
                     page == Page.ADD -> AddPage(st, granted, ::edit) { page = Page.PERSON + it }
-                    page == Page.RULE -> RulePage(st, ::edit) { page = Page.HOME }
                     page == Page.HISTORY -> HistoryPage(st, log, store, ::edit) { log = store.log() }
                     page == Page.PRIVACY -> { Sees(); Note("You can turn access off at any time, here or in system settings."); OutlineButton("Open system settings", Modifier.fillMaxWidth()) { openAccess(ctx) } }
                     else -> Home(st, log, granted, waiting, ::edit) { page = it }
@@ -167,46 +166,39 @@ private fun Home(st: MsgState, log: List<LogEntry>, granted: Boolean, waiting: L
     val now = System.currentTimeMillis()
     val people = Apps.readable(st.contacts)
     val paused = st.pausedUntil > now
-    val exact = canExact()
     var pausing by remember { mutableStateOf(false) }
-    val stop = { Drafts.all().forEach { it.window?.cancel() } }
 
     Spacer(Modifier.height(8.dp))
-    SwitchRow("Draft replies for me", st.on, when {
+    SwitchRow("Reply help", st.on, when {
         !st.on -> "Off. Caboose is not reading messages."
-        !granted -> "Caboose has no access to notifications, so there are no drafts."
-        paused -> "Paused until ${at(st.pausedUntil, now)}. No drafts."
+        !granted -> "Caboose has no access to notifications."
+        paused -> "Paused until ${at(st.pausedUntil, now)}."
         people.isEmpty() -> "On, but no one is added yet. Caboose reads nothing."
-        else -> "On for ${if (people.size == 1) people.single().name else "${people.size} people"}. Everyone else is ignored."
-    }) { v -> edit { it.copy(on = v, pausedUntil = 0) }; if (!v) stop() }
+        else -> "Quietly watching ${if (people.size == 1) people.single().name else "${people.size} chats"}. No notifications on arrival."
+    }) { v -> edit { it.copy(on = v, pausedUntil = 0) } }
     if (st.on && !granted) PrimaryButton("Turn on access", Modifier.fillMaxWidth().padding(top = 4.dp)) { openAccess(ctx) }
-    if (st.on && granted && !app.caboose.work.Notif.canPost(ctx)) {
-        Note("Notifications are off for Caboose, so a draft cannot show.")
-        OutlineButton("Turn on notifications", Modifier.fillMaxWidth()) { ctx.startActivity(Intent(Sys.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Sys.EXTRA_APP_PACKAGE, ctx.packageName)) }
-    }
     if (st.on && granted) {
         if (paused) OutlineButton("Resume now", Modifier.fillMaxWidth().padding(top = 4.dp)) { edit { it.copy(pausedUntil = 0) } }
-        else if (people.isNotEmpty()) Line("Pause", "Stop drafts for a while") { pausing = true }
+        else if (people.isNotEmpty()) Line("Pause", "Stop reading for a while") { pausing = true }
     }
 
     Group("People") {
-        if (people.isEmpty()) Note("Pick someone who wrote to you. Caboose reads only the people on this list.")
-        people.forEach { c -> Line(c.name, c.apps.joinToString(" and ", transform = Say::app) + ". " + Say.person(c, st.rules, now, exact)) { go(Page.PERSON + c.id) } }
+        if (people.isEmpty()) Note("Pick someone who wrote to you. Caboose reads only the chats on this list.")
+        people.forEach { c -> Line(c.name, c.apps.joinToString(" and ", transform = Say::app) + ". " + Say.person(c)) { go(Page.PERSON + c.id) } }
         Hidden.today(if (st.hiddenDay == MsgStore.day(now)) st.hidden else 0, "message")?.let { Note("$it It does so with numbers that are not in your contacts and with codes.") }
         if (people.isEmpty()) PrimaryButton("Add a person", Modifier.fillMaxWidth().padding(top = 4.dp)) { go(Page.ADD) } else OutlineButton("Add a person", Modifier.fillMaxWidth().padding(top = 4.dp)) { go(Page.ADD) }
     }
     if (waiting.isNotEmpty()) Group("Waiting for you") { waiting.forEach { key(it.id) { Waiting(it) } } }
-    if (people.any { !it.group }) Group("Rules") { RuleList(st, edit) { go(Page.RULE) } }
     Group("More") {
         val day = MsgStore.get(ctx).today(now)
         Line("History", Say.today(log.filter { MsgStore.get(ctx).today(it.at) == day })) { go(Page.HISTORY) }
         Line("What it reads", "And what it never sees") { go(Page.PRIVACY) }
     }
 
-    if (pausing) AlertDialog(onDismissRequest = { pausing = false }, containerColor = C.surface, title = { Text("Pause drafts", style = T.bold, color = C.text) },
+    if (pausing) AlertDialog(onDismissRequest = { pausing = false }, containerColor = C.surface, title = { Text("Pause", style = T.bold, color = C.text) },
         text = {
             Column {
-                fun until(t: Long) { edit { it.copy(pausedUntil = t) }; stop(); pausing = false }
+                fun until(t: Long) { edit { it.copy(pausedUntil = t) }; pausing = false }
                 Line("For 1 hour") { until(System.currentTimeMillis() + 3_600_000L) }
                 Line("Until tomorrow at 7:00") { until(Pause.tomorrow(System.currentTimeMillis())) }
             }
@@ -250,9 +242,8 @@ private fun Onboarding(step: Int, granted: Boolean, go: (Int) -> Unit, cancel: (
     Spacer(Modifier.height(12.dp))
     when (step) {
         0 -> {
-            Text("When someone you add writes to you, Caboose drafts a reply. You press Send.", style = T.body, color = C.text)
-            Note("It never sends by itself unless you turn that on for one person.")
-            Note("Message text goes to your server and nowhere else.")
+            Text("Caboose stays quiet when messages arrive. It posts no notification of its own and sends nothing without you.", style = T.body, color = C.text)
+            Note("You press Send on every reply. Message text goes to your server and nowhere else.")
         }
         1 -> {
             Text("Android has one switch for all notifications. Caboose looks only at the people you add and drops the rest.", style = T.body, color = C.text)
@@ -313,7 +304,7 @@ private fun HistoryPage(st: MsgState, log: List<LogEntry>, store: MsgStore, edit
         Group(d) {
             rows.forEach { e ->
                 HistoryRow("${e.contact}, ${Say.app(e.app)}", Say.event(e), time.format(Date(e.at)),
-                    when (e.event) { Event.Read -> C.edge; Event.Drafted, Event.Expired, Event.Cancelled, Event.Dismissed -> C.amber; Event.SentByYou, Event.SentByCaboose -> C.green; else -> C.accent })
+                    when (e.event) { Event.Read -> C.edge; Event.Drafted, Event.Expired, Event.Cancelled, Event.Dismissed -> C.amber; Event.SentByYou -> C.green; else -> C.accent })
             }
         }
     }

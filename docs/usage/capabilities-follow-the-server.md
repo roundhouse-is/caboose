@@ -20,7 +20,7 @@ Caboose reads the model list of each [server](model-servers.md) and shows only w
 | a model that can call tools, also [in words](#a-model-without-tools) | the web page and research tools, jobs in parts, cards, skills, mail, and **Auto mode**, **Search the web**, **Research a question** and **Do something on this phone** in the **+** menu |
 | a second chat model, on any of your servers | [Ask another model](rich-chat.md#ask-another-model) |
 | an embedding model | nothing. Without it, [a question about an earlier chat](chat.md#asking-about-an-earlier-chat) finds words and not meanings, and so does the search in Library |
-| a decision model | nothing. Without it, words in your message decide which tools of your servers and mail a chat starts with, and the model can still get the others itself. The small chat model answers the other yes-or-no questions, such as whether a message is private. Message replies are then never sent on their own: drafts wait for you |
+| a decision model | nothing. Without it, words in your message decide which tools of your servers and mail a chat starts with, and the model can still get the others itself. The small chat model answers the other yes-or-no questions, such as whether a message is private |
 
 A [ChatGPT plan](model-servers.md#your-chatgpt-plan) has chat models only. So pictures, clips, dictation and Live are gone unless another server or the phone does them, and Settings, Models says once `Pictures and voice need another service.` An earlier chat is found by words and not by meaning.
 

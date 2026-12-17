@@ -10,14 +10,14 @@ import kotlinx.serialization.encodeToString
  * read again from the messaging app's notification, if that is still up.
  */
 @Serializable
-data class Kept(val contactId: String, val name: String, val app: MsgApp, val key: String, val draft: String, val undoSecs: Int = 0) {
+data class Kept(val contactId: String, val name: String, val app: MsgApp, val key: String, val draft: String) {
     fun encode(): String = Json.encodeToString(this)
 
     fun pending(id: Int, contact: Contact?, found: Original?, now: Long) =
-        Pending(id, contact ?: Contact(contactId, name), app, key, found?.reply, null, found?.text.orEmpty(), draft, null, now).also { it.undoSecs = undoSecs }
+        Pending(id, contact ?: Contact(contactId, name), app, key, found?.reply, null, found?.text.orEmpty(), draft, null, now)
 
     companion object {
-        fun of(p: Pending) = Kept(p.contact.id, p.contact.name, p.app, p.key, p.draft, p.undoSecs)
+        fun of(p: Pending) = Kept(p.contact.id, p.contact.name, p.app, p.key, p.draft)
         fun decode(s: String?): Kept? = s?.let { runCatching { Json.decodeFromString<Kept>(it) }.getOrNull() }
     }
 }
@@ -33,14 +33,6 @@ sealed interface Look {
 }
 
 object Restart {
-    const val HELD = "Caboose restarted, so it did not send this by itself."
-
-    /**
-     * The undo window ran out and the process that checked the message is gone, so nothing is sent without a tap.
-     * The draft is offered again, unless the message's notification has gone: then the user has seen it there.
-     */
-    fun offersAgain(look: Look) = look != Look.Gone
-
     fun notSent(name: String, app: String, text: String) =
         "Caboose can no longer reply to $name from here. Open $app and paste it: your text is copied." + if (text.isBlank()) "" else "\n\n$text"
 }

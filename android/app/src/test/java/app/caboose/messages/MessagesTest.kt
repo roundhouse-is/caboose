@@ -1,91 +1,93 @@
 package app.caboose.messages
 
+import app.caboose.MockWebServer
+import app.caboose.data.one
+import okhttp3.mockwebserver.MockResponse
 import org.junit.Assert.*
 import org.junit.Test
 
 class MessagesTest {
-    private val day = "2026-01-05"
     private val t0 = 1_800_000_000_000L
-    private val auto = AutoSend(on = true, instruction = "confirm pickup", dailyCap = 3, quiet = Quiet(22, 7), enabledAt = t0 - Limits.COOLING_MS - 1)
-    private val sam = Contact("c1", "Sam", convId = "conv-1", auto = auto)
-    private val good = Verdict(true, needsReply = true, sensitive = false, covered = true, confidence = 0.9, draft = "Yes, 6 works.")
+    private val sam = Contact("c1", "Sam", convId = "conv-1")
 
-    private fun decide(c: Contact = sam, v: Verdict? = good, ctr: Counters = Counters(), hour: Int = 12, app: MsgApp = MsgApp.WhatsApp,
-                       judged: Boolean = true, reply: Boolean = true, paused: Boolean = false) =
-        Gate.decide(c, app, v, ctr, t0, hour, day, judged, reply, paused)
-
-    // Rule matching
-    @Test fun ruleKeywordMatchesCaseInsensitively() {
-        val r = listOf(Rule("r", "c1", "pickup"))
-        assertEquals(1, Rules.matching(r, "c1", "PickUp at 5?").size)
-        assertEquals(0, Rules.matching(r, "c1", "hello").size)
-        assertEquals(0, Rules.matching(r, "c2", "pickup").size)
-    }
-    @Test fun pausedRuleNeverMatches() = assertEquals(0, Rules.matching(listOf(Rule("r", "c1", paused = true)), "c1", "x").size)
-    @Test fun withRulesOnlyADraftMatchDrafts() {
-        val rules = listOf(Rule("r", "c1", "pickup", RuleAction.Draft))
-        assertEquals(RuleAction.Draft, Rules.action(sam, rules, "pickup?"))
-        assertNull(Rules.action(sam, rules, "hello"))
-        assertEquals(RuleAction.TellMe, Rules.action(sam, listOf(Rule("r", "c1", "", RuleAction.TellMe)), "hello"))
-    }
-    @Test fun noRulesFallsBackToTheContactSwitchAndGroupsNeverDraft() {
-        assertEquals(RuleAction.Draft, Rules.action(sam, emptyList(), "hi"))
-        assertNull(Rules.action(sam.copy(draft = false), emptyList(), "hi"))
-        assertNull(Rules.action(sam.copy(group = true), emptyList(), "hi"))
-    }
+    // Matcher
     @Test fun aNameAloneDoesNotMatchOnceAnIdIsBound() {
         assertNotNull(Matcher.find(listOf(sam), MsgApp.WhatsApp, "sam", "conv-1"))
         assertNull(Matcher.find(listOf(sam), MsgApp.WhatsApp, "Sam", "conv-2"))
         assertNull(Matcher.find(listOf(sam), MsgApp.Sms, "Sam", "conv-1"))
     }
 
-    // Gate
-    @Test fun everythingGoodSendsAfterUndo() = assertEquals(Decision.SendAfterUndo, decide())
-    @Test fun autoOffIsAlwaysAsk() = assertEquals(Decision.Ask, decide(sam.copy(auto = auto.copy(on = false))))
-    @Test fun emptyInstructionIsAsk() = assertEquals(Decision.Ask, decide(sam.copy(auto = auto.copy(instruction = " "))))
-    @Test fun coolingPeriodIsAsk() = assertEquals(Decision.Ask, decide(sam.copy(auto = auto.copy(enabledAt = t0 - 1000))))
-    @Test fun groupAndSmsNeverAutoSend() {
-        assertEquals(Decision.Ask, decide(sam.copy(group = true)))
-        assertEquals(Decision.Ask, decide(app = MsgApp.Sms))
-    }
-    @Test fun gatewayErrorLowConfidenceAndSensitiveAsk() {
-        assertEquals(Decision.Ask, decide(v = null))
-        assertEquals(Decision.Ask, decide(v = Verdict(false)))
-        assertEquals(Decision.Ask, decide(v = good.copy(confidence = 0.5)))
-        assertEquals(Decision.Ask, decide(v = good.copy(sensitive = true)))
-        assertEquals(Decision.Ask, decide(judged = false))
-        assertEquals(Decision.Ask, decide(v = good.copy(covered = false)))
-        assertEquals(Decision.Ask, decide(reply = false))
-    }
-    @Test fun noReplyNeededNotifies() = assertEquals(Decision.Notify, decide(v = good.copy(needsReply = false)))
-    @Test fun pausedDrops() = assertEquals(Decision.Drop, decide(paused = true))
-    @Test fun pausedDayAsks() = assertEquals(Decision.Ask, decide(sam.copy(auto = auto.copy(pausedDay = day))))
-
-    // Caps
-    @Test fun dailyCapPerContactAndGlobal() {
-        assertEquals(Decision.Ask, decide(ctr = Counters(contactToday = 3)))
-        assertEquals(Decision.SendAfterUndo, decide(ctr = Counters(contactToday = 2)))
-        assertEquals(Decision.Ask, decide(ctr = Counters(globalToday = Limits.GLOBAL_DAILY)))
-    }
-    @Test fun twoMinuteGapAndOneReply() {
-        assertEquals(Decision.Ask, decide(ctr = Counters(lastAutoAt = t0 - 60_000)))
-        assertEquals(Decision.SendAfterUndo, decide(ctr = Counters(lastAutoAt = t0 - 121_000)))
-        assertEquals(Decision.Ask, decide(ctr = Counters(repliedToThis = true)))
-    }
-    @Test fun botBurstAsks() {
-        assertTrue(Gate.looksLikeBot(listOf(0, 20_000, 40_000)))
-        assertFalse(Gate.looksLikeBot(listOf(0, 40_000, 90_000)))
-        assertEquals(Decision.Ask, decide(ctr = Counters(recentArrivals = listOf(t0 - 40_000, t0 - 20_000, t0))))
-    }
-    @Test fun tenQuickMessagesNeverExceedTheCap() {
-        var ctr = Counters(); var sent = 0; var now = t0
-        repeat(10) {
-            if (Gate.decide(sam, MsgApp.WhatsApp, good, ctr, now, 12, day, true, true) == Decision.SendAfterUndo) {
-                sent++; ctr = ctr.copy(contactToday = ctr.contactToday + 1, globalToday = ctr.globalToday + 1, lastAutoAt = now)
+    // Quiet arrivals
+    @Test fun anArrivingMessagePostsNothingAndCallsNoServer() = MockWebServer().use { srv ->
+        srv.enqueue(MockResponse().setBody("data: {\"choices\":[{\"delta\":{\"content\":\"{\\\"needs_reply\\\":true,\\\"sensitive\\\":false,\\\"reply\\\":\\\"ok\\\"}\"}}]}\n\ndata: [DONE]\n\n"))
+        val settings = one(srv.url("/").toString(), "k")
+        val unbound = Contact("c-unbound", "Sam", apps = setOf(MsgApp.WhatsApp))
+        val group = Contact("c-group", "Family", convId = "conv-group", apps = setOf(MsgApp.WhatsApp), group = true)
+        val sms = Contact("c-sms", "Kim", convId = "conv-sms", apps = setOf(MsgApp.Sms))
+        val hiddenSam = Contact("c-hidden", "Alex", convId = "conv-hidden", apps = setOf(MsgApp.WhatsApp))
+        var st = MsgState(on = true, consented = true, contacts = listOf(unbound, group, sms, hiddenSam))
+        val logged = mutableListOf<LogEntry>()
+        val offered = mutableListOf<Writer>()
+        val seen = HashSet<String>()
+        var posted = 0
+        var serverCalls = 0
+        val hooks = object : ArrivalHooks {
+            override fun log(entry: LogEntry) { logged += entry }
+            override fun bind(contactId: String, app: MsgApp, convId: String) {
+                st = st.copy(contacts = st.contacts.map { if (it.id == contactId) it.bind(app, convId) else it })
             }
-            now += 5_000
+            override fun countIgnored(now: Long) { st = st.copy(ignored = st.ignored + 1) }
+            override fun countHidden(now: Long) { st = st.copy(hidden = st.hidden + 1) }
+            override fun offer(w: Writer) { offered += w }
+            override fun postNotification(contact: Contact, app: MsgApp, text: String) { posted++ }
+            override suspend fun callServer(contact: Contact, app: MsgApp, text: String) {
+                serverCalls++
+                Drafter.ask(settings, Pending(1, contact, app, "k", null, null, text, "", null, t0))
+            }
         }
-        assertEquals(1, sent)
+
+        Arrival.onMessage(st, Incoming(MsgApp.WhatsApp, "Sam", "conv-wa", "Are you free at 6?", false, "k1", t0), t0, seen::add, { true }, hooks)
+        Arrival.onMessage(st, Incoming(MsgApp.WhatsApp, "Family", "conv-group", "Dinner at 7", true, "k2", t0 + 1), t0 + 1, seen::add, { true }, hooks)
+        Arrival.onMessage(st, Incoming(MsgApp.Sms, "Kim", "conv-sms", "On my way", false, "k3", t0 + 2), t0 + 2, seen::add, { true }, hooks)
+        Arrival.onHidden(st, MsgApp.WhatsApp, "conv-hidden", t0 + 3, "k4", t0 + 3, seen::add, hooks)
+
+        assertEquals(0, posted)
+        assertEquals(0, serverCalls)
+        assertEquals(0, srv.requestCount)
+        assertEquals(0, offered.size)
+        assertEquals(4, logged.size)
+        assertTrue(logged.all { it.event == Event.Read })
+        assertEquals("conv-wa", st.contacts.first { it.id == "c-unbound" }.conv(MsgApp.WhatsApp))
+    }
+
+    @Test fun anUnmatchedMessagePostsNothingAndCallsNoServer() = MockWebServer().use { srv ->
+        val st = MsgState(on = true, consented = true, contacts = listOf(sam))
+        var ignored = 0
+        var posted = 0
+        val hooks = object : ArrivalHooks {
+            override fun log(entry: LogEntry) {}
+            override fun bind(contactId: String, app: MsgApp, convId: String) {}
+            override fun countIgnored(now: Long) { ignored++ }
+            override fun countHidden(now: Long) {}
+            override fun offer(w: Writer) { posted++ }
+            override fun postNotification(contact: Contact, app: MsgApp, text: String) { posted++ }
+        }
+        Arrival.onMessage(st, Incoming(MsgApp.WhatsApp, "Stranger", "conv-other", "Hello", false, "k1", t0), t0, { true }, { true }, hooks)
+        assertEquals(1, ignored)
+        assertEquals(0, posted)
+        assertEquals(0, srv.requestCount)
+    }
+
+    @Test fun autoSendIsRemovedFromModelAndConsent() {
+        assertTrue(Contact::class.java.declaredFields.none { it.name.contains("auto", ignoreCase = true) || it.name == "draft" })
+        assertTrue(MsgState::class.java.declaredFields.none { it.name in setOf("rules", "counterDay", "perContact", "lastAuto", "undoStreak") })
+        assertEquals(listOf("UserTap"), Consent::class.java.declaredClasses.map { it.simpleName })
+        assertTrue(Event.entries.none { it.name.contains("Caboose", ignoreCase = true) })
+        assertTrue(MsgNotif::class.java.declaredFields.none { it.name in setOf("A_UNDO", "A_NOW", "A_FIRE", "A_ANYWAY", "CH_SUMMARY") })
+
+        val legacy = """{"id":"c1","name":"Sam","convId":"conv-1","draft":true,"auto":{"on":true,"instruction":"reply"}}"""
+        val decoded = app.caboose.net.Json.decodeFromString<Contact>(legacy)
+        assertEquals(Contact("c1", "Sam", convId = "conv-1"), decoded)
     }
 
     // Quiet hours
@@ -95,47 +97,22 @@ class MessagesTest {
         assertFalse(Gate.inQuiet(q, 7)); assertFalse(Gate.inQuiet(q, 12)); assertFalse(Gate.inQuiet(null, 3))
         assertTrue(Gate.inQuiet(Quiet(1, 5), 2)); assertFalse(Gate.inQuiet(Quiet(1, 5), 5))
     }
-    @Test fun quietHoursAskInsteadOfSend() = assertEquals(Decision.Ask, decide(hour = 23))
-
-    // Undo window
-    @Test fun undoWindowCountsDownAndFiresOnlyAtZero() {
-        val w = UndoWindow(1000, 30_000)
-        assertEquals(UndoWindow.Tick.Wait, w.tick(30_999)); assertEquals(UndoWindow.Tick.Fire, w.tick(31_000))
-        assertEquals(30, w.remainingSecs(1000)); assertEquals(0, w.remainingSecs(99_000))
-    }
-    @Test fun cancelIsFinal() {
-        val w = UndoWindow(0, 1000); w.cancel()
-        assertEquals(UndoWindow.Tick.Cancelled, w.tick(5000))
-    }
-    @Test fun twoUndosInARowPause() {
-        assertEquals(1 to false, Gate.afterUndo(0)); assertEquals(2 to true, Gate.afterUndo(1))
-    }
 
     // Never send without consent
-    @Test fun outboxSendsOnlyWithConsent() {
+    @Test fun outboxSendsOnlyWithUserTap() {
         var fired = 0
         val box = Outbox { fired++; true }
-        val w = UndoWindow(0, 1000)
-        assertFalse(box.send("hi", Consent.UndoElapsed(w, Decision.SendAfterUndo), 500))   // window still open
-        assertFalse(box.send("hi", Consent.UndoElapsed(w, Decision.Ask), 2000))            // gate no longer says send
-        w.cancel()
-        assertFalse(box.send("hi", Consent.UndoElapsed(w, Decision.SendAfterUndo), 2000))  // cancelled
-        assertEquals(0, fired)
-        assertTrue(box.send("hi", Consent.UserTap, 0)); assertEquals(1, fired)
-        assertTrue(box.send("hi", Consent.UndoElapsed(UndoWindow(0, 1000), Decision.SendAfterUndo), 2000)); assertEquals(2, fired)
+        assertTrue(box.send("hi", Consent.UserTap))
+        assertEquals(1, fired)
     }
+
     @Test fun outboxNeverSendsBlankAndTruncates() {
         val got = mutableListOf<String>()
         val box = Outbox { got += it; true }
-        assertFalse(box.send("  ", Consent.UserTap, 0))
-        box.send("x".repeat(900), Consent.UserTap, 0)
+        assertFalse(box.send("  ", Consent.UserTap))
+        box.send("x".repeat(900), Consent.UserTap)
         assertEquals(Limits.MAX_DRAFT, got.single().length)
     }
-    @Test fun noDecisionBeyondAskSendsAWholeContactFlow() {
-        // A draft from any non-send decision has no consent path except a tap.
-        for (d in listOf(decide(v = null), decide(auto = false))) assertNotEquals(Decision.SendAfterUndo, d)
-    }
-    private fun decide(auto: Boolean) = decide(sam.copy(auto = this.auto.copy(on = auto)))
 
     // Sniffing
     @Test fun codesAndMoneyAreSensitive() {
@@ -148,20 +125,22 @@ class MessagesTest {
 
     // Prompt shape
     @Test fun systemPrefixIsByteStableAndTextOnlyInTheLastTurn() {
-        val a = Prompt.messages("Sam", MsgApp.WhatsApp, "x", "SECRET-ONE").toString()
-        val b = Prompt.messages("Kim", MsgApp.Sms, "", "SECRET-TWO").toString()
+        val a = Prompt.messages("Sam", MsgApp.WhatsApp, "SECRET-ONE", "short").toString()
+        val b = Prompt.messages("Kim", MsgApp.Sms, "SECRET-TWO").toString()
         val sysA = a.substringBefore("},{")
         assertEquals(sysA, b.substringBefore("},{"))
         assertFalse(sysA.contains("SECRET")); assertTrue(a.contains("SECRET-ONE"))
         assertFalse(Prompt.SYSTEM.contains(Regex("\\d{4}-\\d{2}")))
     }
+
     @Test fun unparsableAnswersAreNotOk() {
         assertFalse(Prompt.parse("sure!").ok); assertFalse(Prompt.parse("{\"reply\":\"x\"}").ok); assertFalse(Prompt.parse("{bad").ok)
-        val v = Prompt.parse("Here: {\"needs_reply\":true,\"sensitive\":false,\"covered\":true,\"confidence\":0.8,\"reply\":\"ok\"}")
-        assertTrue(v.ok && v.needsReply && v.covered); assertEquals("ok", v.draft)
+        val v = Prompt.parse("Here: {\"needs_reply\":true,\"sensitive\":false,\"reply\":\"ok\"}")
+        assertTrue(v.ok && v.needsReply && !v.sensitive); assertEquals("ok", v.draft)
     }
+
     @Test fun missingSensitiveFlagCountsAsSensitive() =
-        assertTrue(Prompt.parse("{\"needs_reply\":true,\"confidence\":0.9,\"reply\":\"x\"}").sensitive)
+        assertTrue(Prompt.parse("{\"needs_reply\":true,\"reply\":\"x\"}").sensitive)
 
     // Redaction
     @Test fun scrubRemovesMessageTextFromErrors() {
@@ -178,6 +157,7 @@ class MessagesTest {
         val out = Log.bound(l, now, 30)
         assertEquals(Log.MAX_ENTRIES, out.size); assertTrue(out.none { it.contact == "Old" })
     }
+
     @Test fun rateLimitAllowsSixPerMinute() {
         val r = RateLimit(); assertEquals(6, (0 until 10).count { r.allow(1000L + it) }); assertTrue(r.allow(62_000))
     }

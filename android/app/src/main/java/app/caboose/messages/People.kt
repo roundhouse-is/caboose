@@ -64,36 +64,19 @@ object Pause {
 object Say {
     fun app(a: MsgApp) = if (a == MsgApp.Sms) "SMS" else "WhatsApp"
 
-    fun person(c: Contact, rules: List<Rule>, now: Long, exact: Boolean = true): String = when {
-        c.group -> "No drafts for groups"
-        c.auto.on && MsgApp.WhatsApp in c.apps -> if (!exact) "Drafts only, alarms are not allowed" else if (now - c.auto.enabledAt < Limits.COOLING_MS) "Drafts now, sends from tomorrow" else "Sends without asking"
-        Rules.hasAny(rules, c.id) -> "Drafts by your rules"
-        c.draft -> "Drafts every reply"
-        else -> "No drafts"
-    }
-
-    fun rule(name: String, keyword: String, action: RuleAction) =
-        "When $name writes ${if (keyword.isBlank()) "anything" else "\"${keyword.trim()}\""}, ${if (action == RuleAction.Draft) "draft a reply" else "only tell me"}"
-
-    fun undo(secs: Int) = if (secs < 60) "$secs seconds" else "${secs / 60} minutes"
-
-    /** When auto-send may act, in one breath. Each part is a check in [Gate]. */
-    fun limits(a: AutoSend) = "At most ${if (a.dailyCap == 1) "1 reply" else "${a.dailyCap} replies"} a day. You have ${undo(a.undoSecs)} to stop each one." + (a.quiet?.let { " None from ${it.fromHour}:00 to ${"%02d".format(it.toHour)}:00." } ?: "")
+    fun person(c: Contact): String = if (c.group) "Group, quiet" else "Quiet"
 
     fun event(e: LogEntry): String = when (e.event) {
         Event.Read -> "Read"
-        Event.Drafted -> if (e.undoSecs > 0) "Drafted, to be sent after ${undo(e.undoSecs)}" else "Drafted"
+        Event.Drafted -> "Drafted"
         Event.SentByYou -> "Sent by you"
-        Event.SentByCaboose -> "Sent by Caboose" + if (e.note.isBlank()) "" else ", as you wrote: ${e.note}"
         Event.Cancelled -> "Not sent"
         Event.Dismissed -> "Dismissed"
         Event.Expired -> "Expired"
         Event.NeedsYou -> "Needs you"
         Event.Dropped -> "Dropped"
         Event.Fault -> "No draft"
-    } + if (e.event in plain || e.note.isBlank()) "" else ". ${e.note.replaceFirstChar(Char::uppercase)}"
-    /** Their note is said in the line itself, or is the name of a model. */
-    private val plain = setOf(Event.Drafted, Event.SentByCaboose)
+    } + if (e.event == Event.Drafted || e.note.isBlank()) "" else ". ${e.note.replaceFirstChar(Char::uppercase)}"
 
     /** Newest first. A message that was read and then led to something is one line, not two. */
     fun history(log: List<LogEntry>): List<LogEntry> = log.filterIndexed { i, e ->
@@ -101,7 +84,7 @@ object Say {
     }.asReversed()
 
     fun today(log: List<LogEntry>): String {
-        val drafts = log.count { it.event == Event.Drafted }; val sent = log.count { it.event == Event.SentByYou || it.event == Event.SentByCaboose }
+        val drafts = log.count { it.event == Event.Drafted }; val sent = log.count { it.event == Event.SentByYou }
         return if (drafts + sent == 0) "Nothing today" else "Today: ${if (drafts == 1) "1 draft" else "$drafts drafts"}, $sent sent"
     }
 }

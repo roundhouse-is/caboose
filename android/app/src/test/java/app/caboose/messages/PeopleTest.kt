@@ -16,7 +16,7 @@ class PeopleTest {
     @Test fun oneNameInTwoAppsIsTwoLines() = assertEquals(2, Writers.offer(listOf(w("Kim"), w("Kim", MsgApp.Sms)), emptyList()).size)
     @Test fun choosingFillsInAppKindAndConversation() {
         val c = w("Kim", MsgApp.Sms, "7", group = true).contact()
-        assertEquals(setOf(MsgApp.Sms), c.apps); assertTrue(c.group); assertEquals("7", c.conv(MsgApp.Sms)); assertFalse(c.auto.on)
+        assertEquals(setOf(MsgApp.Sms), c.apps); assertTrue(c.group); assertEquals("7", c.conv(MsgApp.Sms))
     }
     @Test fun aSecondAppJoinsThePersonAndKeepsWhatWasSet() {
         val set = sam.copy(style = "short")
@@ -68,24 +68,15 @@ class PeopleTest {
     }
 
     // what the screens say
-    @Test fun aPersonIsDescribedByWhatReallyHappens() {
-        val now = 10 * Limits.COOLING_MS
-        fun say(c: Contact, rules: List<Rule> = emptyList(), exact: Boolean = true) = Say.person(c, rules, now, exact)
-        val auto = sam.copy(auto = AutoSend(true, "x", enabledAt = 1))
-        assertEquals("Drafts every reply", say(sam)); assertEquals("No drafts", say(sam.copy(draft = false))); assertEquals("No drafts for groups", say(sam.copy(group = true)))
-        assertEquals("Drafts by your rules", say(sam, listOf(Rule("r", "c1")))); assertEquals("Sends without asking", say(auto))
-        assertEquals("Drafts now, sends from tomorrow", say(auto.copy(auto = auto.auto.copy(enabledAt = now - 1000))))
-        assertFalse(say(auto, exact = false).contains("Sends")); assertEquals("Drafts every reply", say(auto.copy(apps = setOf(MsgApp.Sms))))
-    }
-    @Test fun autoSendIsSaidWithItsLimits() {
-        assertEquals("At most 3 replies a day. You have 30 seconds to stop each one. None from 22:00 to 07:00.", Say.limits(AutoSend()))
-        assertEquals("At most 1 reply a day. You have 2 minutes to stop each one.", Say.limits(AutoSend(dailyCap = 1, undoSecs = 120, quiet = null)))
+    @Test fun aPersonIsDescribedAsQuiet() {
+        assertEquals("Quiet", Say.person(sam))
+        assertEquals("Group, quiet", Say.person(sam.copy(group = true)))
     }
     @Test fun historySaysOneLineForAMessageThatWasReadAndDrafted() {
-        fun e(at: Long, who: String, ev: Event, note: String = "", undo: Int = 0) = LogEntry(at, who, MsgApp.Sms, ev, note = note, undoSecs = undo)
-        val log = listOf(e(0, "Sam", Event.Read), e(1_000, "Kim", Event.Read), e(2_000, "Sam", Event.Drafted, "auto"), e(500_000, "Kim", Event.Drafted))
+        fun e(at: Long, who: String, ev: Event, note: String = "") = LogEntry(at, who, MsgApp.Sms, ev, note = note)
+        val log = listOf(e(0, "Sam", Event.Read), e(1_000, "Kim", Event.Read), e(2_000, "Sam", Event.Drafted, "manual"), e(500_000, "Kim", Event.Drafted))
         assertEquals(listOf("Kim" to Event.Drafted, "Sam" to Event.Drafted, "Kim" to Event.Read), Say.history(log).map { it.contact to it.event })
-        assertEquals("Drafted", Say.event(log[2])); assertEquals("Drafted, to be sent after 30 seconds", Say.event(e(1, "Sam", Event.Drafted, "x", 30)))
+        assertEquals("Drafted", Say.event(log[2]))
         assertEquals("Not sent. Cancelled by you", Say.event(e(1, "Sam", Event.Cancelled, "Cancelled by you")))
     }
     @Test fun untilTomorrowIsSevenInTheMorning() {
@@ -97,8 +88,8 @@ class PeopleTest {
 
     // the request
     @Test fun styleGoesInTheUserTurnOnlyWhenSet() {
-        assertFalse(Prompt.user("Sam", MsgApp.Sms, "", "hi").contains("Style"))
-        val m = Prompt.messages("Sam", MsgApp.Sms, "", "hi", "very formal")
+        assertFalse(Prompt.user("Sam", MsgApp.Sms, "hi").contains("Style"))
+        val m = Prompt.messages("Sam", MsgApp.Sms, "hi", "very formal")
         assertTrue(m[1].toString().contains("Style: very formal")); assertFalse(m[0].toString().contains("very formal"))
     }
 }

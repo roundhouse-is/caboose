@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Replies and call-backs on both phones
-description: How Caboose offers a drafted reply or a call-back, always asking first, on Android and iPhone; drafts for each message are superseded by on-demand drafts after the owner's feedback of 17 December 2026. What each platform and Google Play allow, with sources, where a suggestion shows (its notification and the Your turn list), turning it on per app and per person, auto-send as a choice for one person, what iPhone gets instead, privacy, edge cases and open questions.
+description: How Caboose offers a drafted reply or a call-back, always asking first, on Android and iPhone; drafts for each message are superseded by on-demand drafts after the owner's feedback of 17 December 2026, and auto-send is removed. What each platform and Google Play allow, with sources, where a suggestion shows (its notification and the Your turn list), turning it on per app and per person, what iPhone gets instead, privacy, edge cases and open questions.
 status: draft
 tags: [design, messages, calls, iphone, privacy, consent]
 ---
@@ -23,7 +23,8 @@ After using WhatsApp help the owner reported doubled notifications, drafts that 
 | Groups get summaries only | Groups get summaries for a range and drafts on demand |
 | Kept on the phone, open question 1 | The messages the other app showed, for the added chats, 7 days, sealed, not backed up |
 | iPhone Shortcuts automation that drafts every text | Not offered. The share sheet, on demand, stays |
-| Auto-send for one person, call-backs, per-app switches | Unchanged |
+| Call-backs, per-app switches | Unchanged |
+| Auto-send for one person | Removed. Every reply is sent by the person |
 
 The sections below are kept as they were accepted, for the parts that still hold; where they disagree with the table above, the table wins.
 
@@ -32,14 +33,14 @@ The sections below are kept as they were accepted, for the parts that still hold
 
 ## Verdict
 
-**Recommendation: one suggestion, two places, the same three choices.** A drafted reply or a call-back comes as a notification, as today, and also stands in the [Your turn](actions.md) list under **Today** until it is answered, dismissed or a day old. The person turns it on per app with one switch each, and per person by adding them. Nothing is sent without a tap, except for one person whose page says so, on Android, in WhatsApp, inside the limits that exist. iPhone cannot read other apps, so it gets a Shortcuts automation for Messages that the person makes once per person, and the share sheet for every other app. iPhone gets no call-backs and no auto-send.
+**Recommendation: one suggestion, two places, the same choices.** A drafted reply or a call-back comes as a notification, as today, and also stands in the [Your turn](actions.md) list under **Today** until it is answered, dismissed or a day old. The person turns it on per app with one switch each, and per person by adding them. Nothing is sent without a tap. iPhone cannot read other apps, so it gets the share sheet for messages. iPhone gets no call-backs and no auto-send.
 
 | Lever | Where | Default |
 |---|---|---|
 | Reply help on or off | Settings, **Replies and calls** | Off |
 | One switch per app | The **Apps** section of that page | Off for every app |
 | Add a person | **People** on that page | Nobody |
-| What Caboose does for this person | The person's page: **Draft replies**, **After a missed call** (Android `full`), **Send without asking** (Android, WhatsApp) | Drafts and missed calls on once added. Send without asking off |
+| What Caboose does for this person | The person's page: **After a missed call** (Android `full`), **How it should sound** | Missed calls on once added |
 
 Everything else Caboose decides by itself: whether a message gets a draft or a "Needs you", the wording, when a suggestion leaves the list.
 
@@ -53,8 +54,8 @@ A person who gets many short messages from a few people, such as a partner, a pa
 |---|---|---|
 | Reading notifications | `MessageListener`, declared only in the `full` manifest (`android/app/src/full/AndroidManifest.xml`). The `play` build declares none and reads nothing | Not possible |
 | Apps read | `MsgApp` is `WhatsApp` or `Sms` (`messages/Policy.kt`). SMS packages are listed only in `full` (`full/.../messages/SmsApps.kt`); `play` has an empty set | None |
-| Per person | `Contact` with apps, conversation ids, style and `AutoSend` (`messages/People.kt`, `messages/Policy.kt`), on the **Reply help** page (`messages/MessagesUi.kt`, `messages/PersonUi.kt`) | None |
-| Privacy check and draft | `PrivacyCheck` and `Cover` against the server's decision model, then a draft from the chat model (`messages/Privacy.kt`, `messages/Cover.kt`, `messages/Prompt.kt`) | None |
+| Per person | `Contact` with apps, conversation ids and style (`messages/People.kt`, `messages/Policy.kt`), on the **Reply help** page (`messages/MessagesUi.kt`, `messages/PersonUi.kt`) | None |
+| Privacy check and draft | `PrivacyCheck` against the server's decision model, then a draft from the chat model (`messages/Privacy.kt`, `messages/Prompt.kt`) | None |
 | Missed calls | `calls/` in `full` only: `CallRules.kt`, `FollowUps.kt`, `CallSheet.kt`. Text, Call back, Remind me | None |
 | Your turn | `actions/ActionRules.kt` and `Actions/ActionRules.swift` with nine kinds, none of them a reply or a call. [actions.md](actions.md) leaves message drafts out on purpose | Same |
 | Share a message in | `share/ShareSheet.kt` puts shared text in a chat | `ios/Share/ShareController.swift` does the same. No reply flow |
@@ -122,8 +123,6 @@ This changes one line of [actions.md](actions.md#what-counts), which left drafts
 | Leaves the list | The person replies, in Caboose or in the other app (the app's own line comes in, as [today](../architecture/messages.md#flow)); taps **Send**, **Call back** or **Dismiss**; or 24 hours pass. A call-back leaves when the person calls that number |
 | **Send** after the notification is gone | The reply action died with it. The button turns into **Open WhatsApp**, which opens the chat with the draft filled in when the person's number is known, and copies it when not. For SMS, **Open Messages** with `smsto:` |
 | Count | Counts as **Today**, so the tab and the iPhone line show it |
-| The countdown of an auto-send | Not on the list. It lasts seconds and has its own notification with **Undo** |
-| A sent auto-reply | Not on the list. Nothing is left to do. It is in History |
 | Same person writes again | One row per person: the newest message and a new draft replace the old row |
 | Kept | The incoming message and the draft stay on the phone, in app storage, until the row leaves, at most 24 hours. Not in backups, never in a log. See open question 1 |
 
@@ -158,10 +157,9 @@ The person's page holds what Caboose does for them, in this order:
 | Draft replies | A suggestion for each message | On |
 | How it should sound | The person's own words, such as "Short, warm, no emoji" | Empty |
 | After a missed call | A call-back card (Android `full`) | On, when Phone is on |
-| Send without asking | The rules of [Messages, section 8](messages.md#8-auto-send-settings-per-contact): an instruction first, a daily cap, an undo window, quiet at night, 24 hours of drafts first | Off. WhatsApp only. Not on iPhone |
 | Remove | Takes the person off; their rows leave the list | |
 
-**Send without asking** asks once, names the limits, and the line under it always says what is true now, as built. Auto mode for agent tools has no effect here: it is not an agent tool call, as [Calls, section 8](calls.md#8-consent) already says.
+Auto mode for agent tools has no effect here: it is not an agent tool call, as [Calls, section 8](calls.md#8-consent) already says.
 
 ## iPhone
 
@@ -179,7 +177,7 @@ Message from Sam -> the person's automation -> Draft a reply (Caboose, in the ba
 | **Send** | Opens Caboose on the message sheet with Sam and the draft. The person presses Send. The sheet does not say whether it was sent, so the row leaves only on Send in the sheet's result or on **Dismiss** |
 | WhatsApp and others | The share sheet: in the chat app, share the message to Caboose, pick **Draft a reply**. Caboose shows the draft with **Copy** and, when the sender's number is known, **Open WhatsApp** with the text filled in |
 | Calls | Nothing. The page says so once, in **What iPhone cannot do**: "iPhone does not tell apps about missed calls." |
-| Auto-send | Not offered. See open question 3 |
+| Auto-send | Not offered |
 | Focus | Nothing new. iOS already decides per Focus whether Caboose's notifications come |
 
 The automation shows its own notice each time it runs, which iOS requires [12]. Caboose's notification comes after it. The setup page says so, so the person is not surprised by two.
@@ -200,7 +198,7 @@ The automation shows its own notice each time it runs, which iOS requires [12]. 
 
 | Case | What happens |
 |---|---|
-| Server cannot be reached | Android: a "Needs you" with "Your server did not answer, so there is no draft", and **Open chat**. The row waits under Today. iPhone: the same notification. Auto-send never happens |
+| Server cannot be reached | Android: "Your server did not answer, so there is no draft", and **Open chat**. iPhone: the same. |
 | Offline, or the action ran out of time on iPhone | The row says "No draft yet" with **Draft now**, which tries again when the app is open |
 | No model for drafting on the server | **Replies and calls** is not shown, and nothing is read. Missed calls still work, since they need no model; only "Write one for me" goes |
 | Nothing set up | No rows, no count. The Your turn empty line stays as in [actions.md](actions.md#the-empty-list) |
@@ -230,10 +228,10 @@ The automation shows its own notice each time it runs, which iOS requires [12]. 
 
 1. **May the incoming message and the draft stay on the phone for up to 24 hours so a row can wait?** Superseded: see [WhatsApp help, reviewed](whatsapp-review.md#open-questions-for-the-owner), question 1. Recommended yes: app storage only, not in backups or logs. Without it a row could only say "Reply to Sam" and draft again on a tap, a second call to the server.
 2. **Should a waiting reply count on the tab?** Recommended yes, as **Today**. Only people the person added can raise it.
-3. **Auto-send on iPhone through Shortcuts?** Recommended no. Caboose cannot hold an undo window, a cap or a pause there, and a send by Shortcuts is out of its hands.
-4. **Which apps beyond WhatsApp and SMS?** Recommended Signal and Telegram for drafts only, after a check on a phone that their notifications carry a reply action. Auto-send stays WhatsApp.
+3. **Auto-send?** Decided: removed on both Android and iPhone (17 December 2026). Every reply is sent by the person.
+4. **Which apps beyond WhatsApp and SMS?** Recommended Signal and Telegram for drafts on demand only, after a check on a phone that their notifications carry a reply action.
 5. **WhatsApp replies in the `play` build?** Recommended not yet: ask Play support in writing first, as [play-policy](../reference/play-policy.md#checked-and-not-found) says. `full` keeps it all.
-6. **When decisions run on a different server from Chat, may the message go to both?** Recommended yes, with both named on the first-run screen. Without the decision model nothing can be auto-sent.
+6. **When decisions run on a different server from Chat, may the message go to both?** Only when a draft or summary is asked for, with both named on the first-run screen.
 
 ## Sources
 
