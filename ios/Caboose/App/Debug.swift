@@ -491,6 +491,10 @@ enum Debug {
     @MainActor
     static func seedBrowser(_ app: AppModel, router: Router) {
         guard let mode = browserSeed else { return }
+        if mode == "tasks" {
+            seedBrowserTasks(app, router)
+            return
+        }
         if ["readcard", "private", "sites"].contains(mode) {
             seedBrowserGap(app, router, mode)
             return
@@ -541,6 +545,46 @@ enum Debug {
             default:
                 _ = try? await task.open(url.absoluteString)
                 Browser.shared.show(task)
+            }
+        }
+    }
+
+    /// Seeds two browser tasks in two chats: one is reading the timetable, the other waits on a buy approval.
+    @MainActor
+    private static func seedBrowserTasks(_ app: AppModel, _ router: Router) {
+        guard let raw1 = env["CABOOSE_BROWSER_URL"], let url1 = URL(string: raw1),
+              let raw2 = env["CABOOSE_BROWSER_URL2"], let url2 = URL(string: raw2) else { return }
+        let offline = "http://127.0.0.1:1/"
+        app.settings.servers = [ModelServer(id: ModelServer.first, url: offline, name: "Roundhouse")]
+        app.settings.out = false; app.greeting = false
+        app.states.set(offline, list: ModelList(models: [ServerModel(id: "auto", tools: true)], url: offline))
+        app.states.set(offline, link: .ok)
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        Browser.shared.reset()
+        let ctx = app.store.context
+        for c in (try? ctx.fetch(FetchDescriptor<Chat>())) ?? [] { ctx.delete(c) }
+        let chat1 = Chat(title: "Harbour timetable", system: "")
+        let chat2 = Chat(title: "Day pass checkout", system: "")
+        ctx.insert(chat1); ctx.insert(chat2)
+        let user1 = Entry(order: 0, role: .user, text: "Read the platform times.")
+        let user2 = Entry(order: 0, role: .user, text: "Buy the day pass.")
+        ctx.insert(user1); user1.chat = chat1
+        ctx.insert(user2); user2.chat = chat2
+        try? ctx.save()
+        let m1 = router.model(chat1), m2 = router.model(chat2)
+        m1.holdForBrowserSeed(); m2.holdForBrowserSeed()
+        router.open(m1)
+        let t1 = m1.browser(), t2 = m2.browser()
+        if let h = url1.host { t1.store.add(h) }
+        if let h = url2.host { t1.store.add(h) }
+        Task { @MainActor in
+            _ = try? await t1.open(url1.absoluteString)
+            _ = try? await t1.read()
+            _ = try? await t2.open(url2.absoluteString)
+            let snap = await t2.page.snapshot()
+            if let button = snap?.els.first(where: { $0.tag == "button" || $0.type == "submit" }) {
+                Task { @MainActor in _ = try? await t2.click(button.i) }
+                for _ in 0..<100 where t2.approval == nil { try? await Task.sleep(for: .milliseconds(50)) }
             }
         }
     }

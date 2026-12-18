@@ -60,6 +60,18 @@ final class BrowserShotsUITests: ScreenTest {
         }
     }
 
+    private func launchTasks(theme: String, size: String) {
+        let port = URLComponents(string: server.url)?.port ?? 0
+        app.terminate()
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        app.launchEnvironment["CABOOSE_FRESH"] = "1"
+        app.launchEnvironment["CABOOSE_SEED_BROWSER"] = "tasks"
+        app.launchEnvironment["CABOOSE_BROWSER_URL"] = "\(server.url)/browser/read"
+        app.launchEnvironment["CABOOSE_BROWSER_URL2"] = "http://localhost:\(port)/browser/buy"
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        app.launch()
+    }
+
     private func run(theme: String, size: String) {
         XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
         let type = size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"
@@ -89,6 +101,7 @@ final class BrowserShotsUITests: ScreenTest {
             app.launchArguments = ["-UIPreferredContentSizeCategoryName", type]
             app.launchEnvironment["CABOOSE_FRESH"] = "1"
             app.launchEnvironment.removeValue(forKey: "CABOOSE_BROWSER_URL")
+            app.launchEnvironment.removeValue(forKey: "CABOOSE_BROWSER_URL2")
             app.launchEnvironment["CABOOSE_SEED_BROWSER"] = tag
             app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
             app.launch()
@@ -97,6 +110,23 @@ final class BrowserShotsUITests: ScreenTest {
             sleep(2)
             shot("browser-\(size)-\(theme)-\(tag)")
         }
+        // Two tasks in two chats, one reading and one waiting on a buy approval, then the switcher list.
+        launchTasks(theme: theme, size: size)
+        seen("Harbour timetable")
+        seen("1 more browser task")
+        sleep(2)
+        shot("browser-\(size)-\(theme)-tasks")
+        tap("Open")
+        seen("Step 2.")
+        seen("Browser tasks")
+        sleep(2)
+        shot("browser-\(size)-\(theme)-panel-tasks")
+        tap("Browser tasks")
+        seen("Browser tasks")
+        seen("Day pass checkout")
+        seen("Stop all")
+        sleep(1)
+        shot("browser-\(size)-\(theme)-switcher")
     }
 
     func testLightNormal() { run(theme: "light", size: "normal") }
@@ -133,6 +163,28 @@ final class BrowserShotsUITests: ScreenTest {
         seen("Open in browser")
         tap("Copy link")
         seen("Copied")
+    }
+
+    /// The panel switches to another task, and Stop all ends every task.
+    func testSwitcherSwitchesAndStopsAll() {
+        pages()
+        launchTasks(theme: "light", size: "normal")
+        seen("Harbour timetable")
+        seen("1 more browser task")
+        tap("Open")
+        seen("Step 2.")
+        seen("Browser tasks")
+        tap("Browser tasks")
+        seen("Browser tasks")
+        seen("Day pass checkout")
+        app.buttons["Open Day pass checkout"].tap()
+        seen("Buy this on localhost?")
+        seen("Stop Caboose")
+        tap("Browser tasks")
+        seen("Browser tasks")
+        tap("Stop all")
+        seen("Stopped. Nothing more will be done.")
+        XCTAssertFalse(app.buttons["Stop Caboose"].exists)
     }
 
     /// The red Stop on the panel ends the task at once, while the page stays.
