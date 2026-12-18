@@ -38,6 +38,13 @@ fun subtitles(facts: List<MsgFacts>): Map<String, String> =
         rowSubtitle(steps, rows.sumOf { if (it.kind != "image") 0 else if (it.tiles == null) 1 else Tiles.paths(it.tiles).size })
     }.filterValues { it.isNotBlank() }
 
+/** An answer is unseen when it is newer than the last answer seen in that chat. */
+fun isUnseenAnswer(answerId: Long?, seenId: Long?): Boolean = answerId != null && answerId > (seenId ?: 0L)
+
+/** The chats used last, newest first. [used] records opens; [updatedAt] covers new answers in chats nobody opened. */
+fun recentChats(convs: List<Conversation>, used: Map<String, Long>, limit: Int = 6): List<Conversation> =
+    convs.sortedWith(compareByDescending<Conversation> { maxOf(it.updatedAt, used[it.id] ?: 0L) }.thenByDescending { it.id }).take(limit)
+
 /** A generated image or a saved file, for the Files tab and for search. [path] is where it lives on this phone. */
 data class MediaItem(val key: String, val path: String, val name: String, val mime: String, val size: Long, val createdAt: Long, val caption: String = "",
     /** The message it stands in. Blank and 0 for a file of an old backup, which belongs to no chat. */ val chat: String = "", val message: Long = 0) {
@@ -101,10 +108,10 @@ internal fun around(piece: String): String {
  * One search over chats, memory and media. A chat ranks by its title first, then by a hit in its messages
  * ([messageHits], ids from the database); pinned items get a small lift; newer wins a tie.
  */
-fun search(query: String, chats: List<Conversation>, messageHits: Set<String>, memories: List<Memory>, media: List<MediaItem>): SearchResults {
+fun search(query: String, chats: List<Conversation>, messageHits: Set<String>, memories: List<Memory>, media: List<MediaItem>, folderNames: Map<String, String> = emptyMap()): SearchResults {
     val q = query.trim()
     if (q.length < 2) return SearchResults(chats, memories, media)
-    val c = chats.map { it to (matchScore(it.title, q) * 10 + (if (it.id in messageHits) 5 else 0)).let { s -> if (s > 0) s + (if (it.pinned) 3 else 0) else 0 } }
+    val c = chats.map { it to (maxOf(matchScore(it.title, q) * 10, matchScore(folderNames[it.id].orEmpty(), q) * 8) + (if (it.id in messageHits) 5 else 0)).let { s -> if (s > 0) s + (if (it.pinned) 3 else 0) else 0 } }
         .filter { it.second > 0 }.sortedWith(compareByDescending<Pair<Conversation, Int>> { it.second }.thenByDescending { it.first.updatedAt }).map { it.first }
     val m = memories.map { it to matchScore(it.text, q).let { s -> if (s > 0 && it.pinned) s + 3 else s } }
         .filter { it.second > 0 }.sortedWith(compareByDescending<Pair<Memory, Int>> { it.second }.thenByDescending { it.first.createdAt }).map { it.first }

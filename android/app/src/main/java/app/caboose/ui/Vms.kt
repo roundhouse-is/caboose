@@ -334,8 +334,25 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
     val busy: Boolean get() = turn.value.busy
 
+    /** Remembers when a saved chat was opened, for the Recent chats sheet. */
+    private fun useChat(id: String?) {
+        if (id == null) return
+        val now = System.currentTimeMillis()
+        prefs.update { s ->
+            val m = s.chatUsed + (id to now)
+            s.copy(chatUsed = if (m.size <= 50) m else m.entries.sortedByDescending { it.value }.take(50).associate { it.key to it.value })
+        }
+    }
+
+    /** The newest answer in [id] has been seen, so its row shows no dot. */
+    fun see(id: String?, answerId: Long) {
+        if (id == null || answerId <= 0 || temp != null) return
+        prefs.update { s -> if ((s.chatSeen[id] ?: 0L) >= answerId) s else s.copy(chatSeen = s.chatSeen + (id to answerId)) }
+    }
+
     fun open(id: String?) {
         moved = true; pickSkill(null); warmUp.stop()
+        useChat(id)
         // The store is switched before the id, so the message flows never look a saved id up in the temporary database.
         if (convId.value == id && temp == null) { if (id == null) pickAbout(""); return }
         stash(); endTemporary(); convId.value = id; keep["chat"] = id; turn.value = id?.let(Turns::of) ?: Turn(chat = id); quote.value = ""
@@ -580,7 +597,10 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                     mediaPath = added ?: done?.asked?.ifBlank { null }?.let { AnswerTag.by(it, usual) },
                     toolJson = SavedSteps.encode(steps), model = done?.model, cost = cost.total)
                 val mid = s.dao.insert(m)
-                if (m.role == "assistant" && prefs.value.connectedLine) prefs.update { it.copy(connectedLine = false) }
+                if (m.role == "assistant") {
+                    if (prefs.value.connectedLine) prefs.update { it.copy(connectedLine = false) }
+                    if (!s.temp && Turns.seen.value === s.turn) see(id, mid)
+                }
                 if (missingMail && added == null && fault == null && !s.temp) {
                     offerMailMessages.update { it + mid }
                 }
@@ -1573,6 +1593,11 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
 
     /** The next session is a new chat, unless [about] says otherwise. */
     fun end() { loop?.cancel(); clock?.cancel(); look.cameraOff(); speaker.stop(); phase.value = LivePhase.Idle; gate.value?.decide?.complete(false); gate.value = null; convId = null; pendingId = null; realtimeModel.value = ""; into.value = null; savedTurns = 0; ctx.stopService(android.content.Intent(ctx, app.caboose.LiveService::class.java)) }
+    /** A spoken answer was heard, so its saved chat needs no dot. */
+    internal fun seenAnswer(chat: String, answerId: Long) {
+        if (answerId <= 0) return
+        prefs.update { s -> if ((s.chatSeen[chat] ?: 0L) >= answerId) s else s.copy(chatSeen = s.chatSeen + (chat to answerId)) }
+    }
     fun toggleMute() { muted.value = !muted.value }
     fun resolve(allow: Boolean, always: Boolean = false) {
         val g = gate.value
@@ -1702,8 +1727,11 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
             look.finishSend(false)
             // Before the speech ends, and whatever ends the turn: an answer that was cut short by End is kept.
             withContext(NonCancellable) {
-                if (full.isNotBlank()) dao.insert(Message(conversationId = id, role = "assistant", content = full.toString().trim(), createdAt = System.currentTimeMillis(),
-                    toolJson = SavedSteps.encode(steps.value), model = served))
+                if (full.isNotBlank()) {
+                    val answerId = dao.insert(Message(conversationId = id, role = "assistant", content = full.toString().trim(), createdAt = System.currentTimeMillis(),
+                        toolJson = SavedSteps.encode(steps.value), model = served))
+                    if (here?.turn?.temporary != true) seenAnswer(id, answerId)
+                }
                 cards.forEach { dao.insert(Message(conversationId = id, role = "system", content = it.stored ?: UiShow.textCard(it.fallback.orEmpty()), createdAt = System.currentTimeMillis(), kind = "ui")) }
                 docs.forEach { dao.insert(it.row(id, System.currentTimeMillis())) }
                 folders.filter { folder.value == null }.forEach { f -> MadeRows.row(f, id, System.currentTimeMillis())?.let { dao.insert(it) } }

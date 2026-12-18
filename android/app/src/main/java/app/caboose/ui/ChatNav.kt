@@ -1,0 +1,55 @@
+package app.caboose.ui
+
+import androidx.navigation.NavController
+
+/** The navigation of the Chat tab: the list is the root, the open chat is above it, and other tabs keep it as it was left. */
+object ChatNav {
+    const val CHATS = "chats"
+    const val CHAT = "chat"
+
+    fun current(nav: NavController): String = nav.currentDestination?.route ?: CHATS
+
+    private fun has(nav: NavController, route: String) = runCatching { nav.getBackStackEntry(route) }.isSuccess
+
+    /** App start: a new chat over the list. */
+    fun startChat(nav: NavController) {
+        if (current(nav) == CHATS && !has(nav, CHAT)) nav.navigate(CHAT) { launchSingleTop = true }
+    }
+
+    /** Opens a chat over what is there, so back returns to where it came from. Already in a chat, its content changes in place. */
+    fun goChat(nav: NavController) {
+        if (current(nav) != CHAT) nav.navigate(CHAT) { launchSingleTop = true }
+    }
+
+    /** A notice, a widget or Share builds the list under the chat. */
+    fun noticeChat(nav: NavController) {
+        if (!has(nav, CHATS)) nav.navigate(CHATS) { popUpTo(0) { inclusive = true }; launchSingleTop = true }
+        if (current(nav) == CHAT) nav.popBackStack(CHATS, inclusive = false, saveState = false)
+        nav.navigate(CHAT) { popUpTo(CHATS) { inclusive = false }; launchSingleTop = true }
+    }
+
+    /** The list, removing anything above it. */
+    fun toChatList(nav: NavController) {
+        if (current(nav) == CHATS) return
+        if (!nav.popBackStack(CHATS, inclusive = false, saveState = false)) nav.navigate(CHATS) { popUpTo(0) { inclusive = true }; launchSingleTop = true }
+    }
+
+    /** Tapping the Chat tab: from a chat it goes to the list; elsewhere it returns to the chat if that is how the tab was left. */
+    fun toChatTab(nav: NavController) {
+        val cur = current(nav)
+        if (cur == CHAT) { toChatList(nav); return }
+        if (has(nav, CHAT)) { nav.popBackStack(CHAT, inclusive = false, saveState = true); return }
+        toChatList(nav)
+    }
+
+    /** A top-level tab over the Chat tab as it was left: list or open chat. */
+    fun toTab(nav: NavController, route: String) {
+        if (current(nav) == route) return
+        val anchor = if (has(nav, CHAT)) CHAT else CHATS
+        nav.navigate(route) {
+            popUpTo(anchor) { inclusive = false; saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+}

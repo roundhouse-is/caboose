@@ -794,6 +794,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     fun decide(allow: Boolean, always: Boolean = false) { if (listens(ctx)) runCatching { button.requestFocus() }; vm.resolveGate(allow, always) }
     val about by vm.about.collectAsStateWithLifecycle()
     val lastAssistant = messages.lastOrNull { it.role == "assistant" }?.id
+    LaunchedEffect(convId, lastAssistant, temporary) { if (!temporary && lastAssistant != null) vm.see(convId, lastAssistant) }
 
     val win = rememberWin(); val short = win.short; val big = win.bigFont
     Box(Modifier.fillMaxSize().background(C.bg)) {
@@ -802,7 +803,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     // Large text and the keyboard together leave one row above the text box, or nothing is left of the answer.
     val crowded = big && WindowInsets.isImeVisible
     Column(Modifier.fillMaxSize().then(if (squeezed) Modifier.statusBarsPadding() else Modifier).imePadding()) {
-        if (!squeezed) ScreenBar(if (temporary) "Temporary" else title, fit = temporary, calm = true, leading = onLibrary?.let { go -> { IconBtn(Ic.Menu, "Conversations", onClick = go) } }) {
+        if (!squeezed) ScreenBar(if (temporary) "Temporary" else title, fit = temporary, calm = true, leading = onLibrary?.let { go -> { IconBtn(Ic.Back, "Back to chats", onClick = go) } }) {
             if (TempChat.canSwitch(convId, live != null)) IconToggle(Ic.ChatTemp, "Temporary chat", temporary, vm::setTemporary)
             PanelToggle()
             IconBtnLong(Ic.Plus, "New chat", "New temporary chat", vm::newTemporaryChat, vm::newChat)

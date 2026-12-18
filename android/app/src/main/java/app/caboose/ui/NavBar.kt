@@ -1,12 +1,15 @@
 package app.caboose.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -14,17 +17,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
 
 enum class Dest(val route: String, val label: String, val icon: ImageVector) {
     Chat("chat", "Chat", Ic.Chat), Library("library", "Library", Ic.Library), Live("live", "Live", Ic.Mic),
@@ -48,8 +58,9 @@ private fun names(tabs: List<Dest>, slot: Float): Names {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun NavBar(current: String, live: Boolean = true, timetableCount: Int = 0, timetableOverdue: Int = 0, onGo: (Dest) -> Unit) = CappedFont {
+fun NavBar(current: String, live: Boolean = true, timetableCount: Int = 0, timetableOverdue: Int = 0, onRecent: (() -> Unit)? = null, onGo: (Dest) -> Unit) = CappedFont {
     val tabs = remember(live) { Dest.entries.filter { live || it != Dest.Live } }; val big = bigText()
     BoxWithConstraints(Modifier.fillMaxWidth().background(C.bg)) {
         val names = names(tabs, maxWidth.value / tabs.size)
@@ -66,7 +77,40 @@ fun NavBar(current: String, live: Boolean = true, timetableCount: Int = 0, timet
                     val on = d.route == current
                     val badge = if (d == Dest.Timetable) timetableCount else 0
                     val spoken = if (badge > 0) "${d.label}, $badge to do" + (if (timetableOverdue > 0) ", $timetableOverdue overdue" else "") else d.label
-                    val tab = Modifier.weight(1f).fillMaxHeight().semantics { role = Role.Tab; selected = on; contentDescription = spoken }.clickable { onGo(d) }
+                    val recent = d == Dest.Chat && onRecent != null
+                    val dragFired = remember(d) { mutableStateOf(false) }
+                    val threshold = with(LocalDensity.current) { 32.dp.toPx() }
+                    val gesture = if (recent) Modifier
+                        .pointerInput(threshold, onRecent) {
+                            awaitEachGesture {
+                                dragFired.value = false
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                var fired = false
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Main)
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!fired) {
+                                        val up = down.position.y - change.position.y
+                                        val side = abs(change.position.x - down.position.x)
+                                        if (up >= threshold && up > side) {
+                                            fired = true
+                                            dragFired.value = true
+                                            onRecent?.invoke()
+                                        }
+                                    }
+                                    if (fired) change.consume()
+                                    if (!change.pressed) break
+                                }
+                            }
+                        }
+                        .combinedClickable(role = Role.Tab, onLongClickLabel = "Recent chats", onLongClick = { onRecent?.invoke() }) {
+                            if (dragFired.value) dragFired.value = false else onGo(d)
+                        }
+                    else Modifier.clickable { onGo(d) }
+                    val tab = Modifier.weight(1f).fillMaxHeight().then(gesture).semantics {
+                        role = Role.Tab; selected = on; contentDescription = spoken
+                        if (recent) customActions = listOf(CustomAccessibilityAction("Recent chats") { onRecent?.invoke(); true })
+                    }
                     if (d == Dest.Live) Box(tab) {
                         Arch(Modifier.align(Alignment.TopCenter).offset(y = (-12).dp).requiredSize(48.dp, 54.dp).border(4.dp, C.bg, ArchShape), color = C.accent) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

@@ -175,6 +175,10 @@ data class Settings(
     val askedPerms: Set<String> = emptySet(),
     /** Whether browser tasks always start in a private, empty cookie jar. */
     val privateBrowser: Boolean = false,
+    /** The newest assistant message seen in each saved chat. Not in a backup. */
+    val chatSeen: Map<String, Long> = emptyMap(),
+    /** When each saved chat was last opened, for Recent chats. Not in a backup. */
+    val chatUsed: Map<String, Long> = emptyMap(),
 ) {
     val searchKind: app.caboose.agent.SearchKind get() = app.caboose.agent.SearchKind.of(searchBy)
     fun searchLogin(k: app.caboose.agent.SearchKind): SearchLogin = searchLogins[k.id] ?: SearchLogin()
@@ -331,6 +335,8 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         suggestionLedger = runCatching { Json.decodeFromString<app.caboose.suggestions.SuggestionLedger>(sp.getString("suggestionLedger", "").orEmpty()) }.getOrDefault(app.caboose.suggestions.SuggestionLedger()),
         askedPerms = sp.getStringSet("askedPerms", emptySet()).orEmpty().toSet(),
         privateBrowser = sp.getBoolean("privateBrowser", false),
+        chatSeen = runCatching { Json.decodeFromString<Map<String, Long>>(sp.getString("chatSeen", "").orEmpty()) }.getOrDefault(emptyMap()),
+        chatUsed = runCatching { Json.decodeFromString<Map<String, Long>>(sp.getString("chatUsed", "").orEmpty()) }.getOrDefault(emptyMap()),
     )
 
     /** One change at a time: workers write here too, and one that started from older settings must not undo a new key. */
@@ -342,6 +348,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putStringSet("askedPerms", n.askedPerms)
             .putBoolean("privateBrowser", n.privateBrowser)
             .putBoolean("suggestionsOn", n.suggestionsOn).putString("suggestionLedger", Json.encodeToString(n.suggestionLedger))
+            .putString("chatSeen", Json.encodeToString(n.chatSeen)).putString("chatUsed", Json.encodeToString(n.chatUsed))
             .putString("ttsVoice", n.ttsVoice).putFloat("ttsSpeed", n.ttsSpeed).putString("theme", n.theme)
             .putBoolean("phoneSpeaks", n.phoneSpeaks).putBoolean("phoneSpeaksTold", n.phoneSpeaksTold).putBoolean("phoneHears", n.phoneHears).putBoolean("phoneHearsTold", n.phoneHearsTold).putString("phoneVoices", Json.encodeToString(n.phoneVoices)).putString("liveWays", Json.encodeToString(n.liveWays))
             .putString("instructions", n.instructions).putString("language", n.language).putString("saidIn", n.saidIn).putBoolean("speakReplies", n.speakReplies).putBoolean("autoMode", n.autoMode)

@@ -105,6 +105,9 @@ data class MsgFacts(val conversationId: String, val kind: String, val toolJson: 
 /** The newest message of one chat. */
 data class ChatHead(val id: String, val lastId: Long, val lastAt: Long)
 
+/** The newest assistant answer of one chat, for the dot on a chat not yet seen. */
+data class ChatAnswer(val conversationId: String, val answerId: Long)
+
 @Dao
 interface ChatDao {
     @Query("SELECT * FROM conversations ORDER BY pinned DESC, updatedAt DESC")
@@ -150,6 +153,8 @@ interface ChatDao {
 
     @Query("SELECT m.conversationId AS id, MAX(m.id) AS lastId, MAX(m.createdAt) AS lastAt FROM messages m JOIN conversations c ON c.id = m.conversationId GROUP BY m.conversationId")
     suspend fun chatHeads(): List<ChatHead>
+    @Query("SELECT conversationId, MAX(id) AS answerId FROM messages WHERE role = 'assistant' AND kind != 'error' GROUP BY conversationId")
+    fun lastAnswers(): Flow<List<ChatAnswer>>
     @Query("SELECT MAX(id) FROM messages") fun lastMessageId(): Flow<Long?>
 
     /** [q] must already be escaped with [likeEscape]. */
