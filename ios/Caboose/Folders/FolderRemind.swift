@@ -36,6 +36,8 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     var notReceipts: [String] = []
     /// YYYY-MM-DD of the most recent "I ordered" tap in a health folder.
     var healthOrdered = ""
+    /// Ids of papers/mails already read for health medicines and diagnoses.
+    var health: [Int] = []
 
     private static let most = 40
     private static func newest(_ d: [String: String]) -> [String: String] {
@@ -51,6 +53,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         more = try c.get(.more, "")
         receipts = try c.get(.receipts, []); notReceipts = try c.get(.notReceipts, [])
         healthOrdered = try c.get(.healthOrdered, "")
+        health = try c.get(.health, [])
     }
     init(_ text: String) { self = (try? JSONDecoder().decode(Self.self, from: Data(text.utf8))) ?? Self() }
     var text: String { self == Self() ? "" : (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
@@ -68,6 +71,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         var t = self
         t.said = keys(said); t.moved = keys(moved)
         if let d = draft { t.draft = mails[d.mail].map { var d = d; d.mail = $0; return d } }
+        t.health = health.compactMap { mails[$0] }
         return t
     }
 }
@@ -266,7 +270,7 @@ nonisolated struct FolderRemind: Sendable {
                 guard let d = FolderCheck.date(e.value), s.timeline.first(where: { $0.kind == e.kind && $0.sure && $0.at < e.at })?.value != e.value else { return [] }
                 day = d
             case .money: if s.timeline.contains(where: { $0.kind == .money && $0.at < e.at && FolderCheck.amount($0.value) == FolderCheck.amount(e.value) }) { return [] }
-            case .event, .number, .person, .plan, .stage, .item, .expect, .returns, .medicine: return []
+            case .event, .number, .person, .plan, .stage, .item, .expect, .returns, .medicine, .diagnosis: return []
             }
             return nudges(.change, "change:\(e.id)", e, [Stage(name: "", at: Self.awake(Moment(read, s.zone)), end: day.map { Moment($0.plus(days: 1), 0) })])
         }

@@ -70,6 +70,25 @@ nonisolated enum HealthWords {
     static let diagnosesTitle = "Diagnoses"
     static let diagnosesEmpty = "Diagnoses from your letters show here"
 
+    // Slice 3: Reading papers
+    static let checkTheseTitle = "Check these"
+    static let checkTheseIntro = "Read from your papers. Keep what is right."
+    static let keep = "Keep"
+    static let notRight = "Not right"
+    static let markAsChronic = "Mark as chronic"
+    static let notChronic = "Not chronic"
+    static let explainTheLetter = "Explain the letter"
+    static let chronicByYou = "Chronic, marked by you"
+    static func chronicByLetter(_ date: String) -> String { "Chronic, the letter of \(date) says" }
+    static let linkedByYou = "Linked by you"
+    static func linkedInLetter(_ date: String) -> String { "Linked in the letter of \(date)" }
+    static func translationPrefix(_ text: String) -> String { "Translation: \(text)" }
+    static func againFrom(_ name: String, _ date: String) -> String { "\(name) again, from the letter of \(date)" }
+    static func forConditionLine(_ words: String, _ link: String) -> String { "For: \(words). \(link)" }
+    static let medicinesLabel = "Medicines"
+    static let linkConditionTitle = "Link condition"
+    static let noLinkedDiagnoses = "No kept diagnoses yet"
+
     /// Every user-facing string template/constant shown in the app, checked against `never.words`.
     static var allShown: [String] {
         [
@@ -131,6 +150,23 @@ nonisolated enum HealthWords {
             later,
             diagnosesTitle,
             diagnosesEmpty,
+            checkTheseTitle,
+            checkTheseIntro,
+            keep,
+            notRight,
+            markAsChronic,
+            notChronic,
+            explainTheLetter,
+            chronicByYou,
+            chronicByLetter("3 Nov 2026"),
+            linkedByYou,
+            linkedInLetter("3 Nov 2026"),
+            translationPrefix("High blood pressure"),
+            againFrom("Ramipril", "3 Nov 2026"),
+            forConditionLine("Arterielle Hypertonie", linkedInLetter("3 Nov 2026")),
+            medicinesLabel,
+            linkConditionTitle,
+            noLinkedDiagnoses,
         ]
     }
 }

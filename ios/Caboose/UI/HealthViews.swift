@@ -1,5 +1,94 @@
 import SwiftUI
 
+/// The Check these part of a health folder page, hidden when empty.
+struct HealthCheckPart: View {
+    let folder: Folder
+    let state: FolderState
+    let onKeep: (FolderEntry) -> Void
+    let onNotRight: (FolderEntry) -> Void
+    let onOpenPaper: (FolderMail) -> Void
+
+    private var waiting: [FolderEntry] {
+        folder.entries.filter {
+            !$0.gone && ($0.kind == .medicine || $0.kind == .diagnosis) && $0.doubt == .awaits && !$0.confirmed
+        }
+    }
+
+    var body: some View {
+        if !waiting.isEmpty {
+            Stencil(HealthWords.checkTheseTitle)
+                .padding(.top, 24)
+                .accessibilityAddTraits(.isHeader)
+                .plainRow()
+                .listRowSeparator(.hidden)
+
+            Text(HealthWords.checkTheseIntro)
+                .voice(.small, Ink.soft)
+                .padding(.bottom, 4)
+                .plainRow()
+                .listRowSeparator(.hidden)
+
+            ForEach(waiting) { entry in
+                checkRow(entry)
+                    .plainRow()
+            }
+        }
+    }
+
+    private func rowTitle(_ e: FolderEntry) -> String {
+        if e.kind == .medicine {
+            let matchesKept = state.medicines.contains {
+                $0.id != e.id && $0.value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == e.value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            }
+            if matchesKept {
+                return HealthWords.againFrom(e.value, HealthRead.shortDate(Day(e.at, .current)))
+            }
+            let info = HealthOrders.parseInfo(e)
+            let name = [e.value, e.words].filter { !$0.isEmpty }.joined(separator: " ")
+            if info.asNeeded { return "\(name), \(HealthWords.asNeeded.lowercased())" }
+            if let pd = info.perDay {
+                let pdText = pd == floor(pd) ? "\(Int(pd))" : "\(pd)"
+                return "\(name), \(pdText) a day"
+            }
+            return name
+        } else {
+            let info = HealthRead.parseInfo(e)
+            let cert = HealthRead.certaintyText(info.certainty)
+            return [e.value, info.code, cert].filter { !$0.isEmpty }.joined(separator: ", ")
+        }
+    }
+
+    private func checkRow(_ e: FolderEntry) -> some View {
+        let paper = state.mail(e)
+        return VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(rowTitle(e)).voice(.strong)
+                if e.kind == .diagnosis, !e.words.isBlank {
+                    Text(HealthWords.translationPrefix(e.words)).voice(.small, Ink.soft)
+                }
+                if let paper {
+                    Text(FolderWords.subject(paper)).voice(.small, Ink.soft)
+                }
+            }
+            Wrap(gap: 10) {
+                Button(HealthWords.keep) { onKeep(e) }
+                    .buttonStyle(OutlineButton())
+                    .accessibilityLabel("\(HealthWords.keep): \(e.value)")
+                Button(HealthWords.notRight) { onNotRight(e) }
+                    .buttonStyle(OutlineButton())
+                    .accessibilityLabel("\(HealthWords.notRight): \(e.value)")
+                if let paper {
+                    Button(HealthWords.openItsPaper) { onOpenPaper(paper) }
+                        .buttonStyle(WordButton(color: Ink.text))
+                        .accessibilityLabel("\(HealthWords.openItsPaper): \(e.value)")
+                }
+            }
+        }
+        .padding(.vertical, 8)
+        .padding(.trailing, 8)
+    }
+}
+
 /// The Medicines part of a health folder page.
 struct HealthMedicinesPart: View {
     let folder: Folder
@@ -12,6 +101,7 @@ struct HealthMedicinesPart: View {
     let onOrdered: (FolderEntry) -> Void
     let onCollected: (FolderEntry) -> Void
     let onPractice: () -> Void
+    let onLink: (FolderEntry) -> Void
 
     var body: some View {
         let rows = HealthOrders.sorted(state.medicines, region: region)
@@ -84,7 +174,11 @@ struct HealthMedicinesPart: View {
                     if info.stage == "collect", let line = plan.line {
                         Text(line).voice(.small, Ink.soft)
                     }
-                    Text(HealthWords.noConditionLinked).voice(.small, Ink.soft)
+                    if let linkText = linkedText(info) {
+                        Text(linkText).voice(.small, Ink.soft)
+                    } else {
+                        Text(HealthWords.noConditionLinked).voice(.small, Ink.soft)
+                    }
                 }
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
@@ -93,6 +187,12 @@ struct HealthMedicinesPart: View {
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
             .accessibilityLabel(spoken)
+
+            if open, linkedText(info) == nil, !state.diagnoses.isEmpty {
+                Button(HealthWords.linkIt) { onLink(e) }
+                    .buttonStyle(WordButton(color: Ink.text))
+                    .accessibilityLabel("\(HealthWords.linkIt): \(e.value)")
+            }
 
             if open, plan.turnDue != nil {
                 if info.stage == "collect" {
@@ -114,12 +214,179 @@ struct HealthMedicinesPart: View {
         .padding(.vertical, 6)
         .padding(.trailing, 8)
     }
+
+    private func linkedText(_ info: MedicineInfo) -> String? {
+        guard let link = info.links.first,
+              let diag = state.diagnoses.first(where: { $0.id == link.diagnosis }) else { return nil }
+        return HealthWords.forConditionLine(diag.value, HealthRead.linkLine(by: link.by, date: link.day))
+    }
+}
+
+/// The Diagnoses part of a health folder page.
+struct HealthDiagnosesPart: View {
+    let state: FolderState
+    let onTap: (HealthRead.DiagnosisRow) -> Void
+
+    var body: some View {
+        let rows = HealthRead.diagnosisRows(state.diagnoses)
+        Stencil(HealthWords.diagnosesTitle)
+            .padding(.top, 24)
+            .accessibilityAddTraits(.isHeader)
+            .plainRow()
+            .listRowSeparator(.hidden)
+
+        if rows.isEmpty {
+            Text(HealthWords.diagnosesEmpty)
+                .voice(.body, Ink.soft)
+                .padding(.vertical, 8)
+                .plainRow()
+                .listRowSeparator(.hidden)
+        } else {
+            ForEach(rows) { row in
+                diagnosisRow(row)
+                    .plainRow()
+            }
+        }
+    }
+
+    private func linkedMedicines(for row: HealthRead.DiagnosisRow) -> [String] {
+        let ids = Set(row.entries.map(\.id))
+        return state.medicines.filter { med in
+            HealthOrders.parseInfo(med).links.contains { ids.contains($0.diagnosis) }
+        }.map(\.value)
+    }
+
+    private func diagnosisRow(_ row: HealthRead.DiagnosisRow) -> some View {
+        let meds = linkedMedicines(for: row)
+        return Button { onTap(row) } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(row.words).voice(.strong)
+                if !row.translation.isBlank {
+                    Text(HealthWords.translationPrefix(row.translation)).voice(.body, Ink.soft)
+                }
+                if !row.status.isBlank {
+                    Text(row.status).voice(.small, Ink.soft)
+                }
+                if let timeline = row.timeline {
+                    Text(timeline).voice(.small, Ink.soft)
+                }
+                if !meds.isEmpty {
+                    Text("\(HealthWords.medicinesLabel): \(meds.joined(separator: ", "))").voice(.small, Ink.soft)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .padding(.vertical, 8)
+            .padding(.trailing, 8)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Detail sheet for a diagnosis row: chronic toggle (only when not letter-marked), Open its paper, and optional Explain the letter.
+struct DiagnosisDetailSheet: View {
+    let row: HealthRead.DiagnosisRow
+    let sourceMail: FolderMail?
+    let linkedMedicines: [String]
+    let open: Bool
+    let onToggleChronic: () -> Void
+    let onOpenPaper: (FolderMail) -> Void
+    let onExplain: ((FolderMail) -> Void)?
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        SheetPage(title: row.words) {
+            if !row.translation.isBlank {
+                Text(HealthWords.translationPrefix(row.translation)).voice(.body, Ink.soft)
+            }
+            if !row.code.isBlank {
+                Text(row.code).voice(.small, Ink.soft)
+            }
+            if !row.status.isBlank {
+                Text(row.status).voice(.body)
+            }
+            if let timeline = row.timeline {
+                Text(timeline).voice(.small, Ink.soft)
+            }
+            if !linkedMedicines.isEmpty {
+                Text("\(HealthWords.medicinesLabel): \(linkedMedicines.joined(separator: ", "))").voice(.small, Ink.soft)
+            }
+
+            if open, row.chronic != "letter" {
+                Button(row.chronic == "person" ? HealthWords.notChronic : HealthWords.markAsChronic) {
+                    onToggleChronic()
+                    dismiss()
+                }
+                .buttonStyle(OutlineButton())
+            }
+
+            if let sourceMail {
+                Button(HealthWords.openItsPaper) {
+                    dismiss()
+                    onOpenPaper(sourceMail)
+                }
+                .buttonStyle(OutlineButton())
+
+                if let onExplain {
+                    Button(HealthWords.explainTheLetter) {
+                        dismiss()
+                        onExplain(sourceMail)
+                    }
+                    .buttonStyle(MainButton())
+                }
+            }
+        }
+    }
+}
+
+/// Single-choice sheet to link a medicine to a kept diagnosis.
+struct LinkDiagnosisSheet: View {
+    let medicine: FolderEntry
+    let diagnoses: [FolderEntry]
+    let onPick: (FolderEntry) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        SheetPage(title: HealthWords.linkConditionTitle) {
+            if diagnoses.isEmpty {
+                Text(HealthWords.noLinkedDiagnoses).voice(.body, Ink.soft)
+            } else {
+                ForEach(diagnoses) { diag in
+                    Button {
+                        onPick(diag)
+                        dismiss()
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(diag.value).voice(.strong)
+                            if !diag.words.isBlank {
+                                Text(HealthWords.translationPrefix(diag.words)).voice(.small, Ink.soft)
+                            }
+                        }
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .card(Ink.edge)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Button(HealthWords.cancel) { dismiss() }.buttonStyle(OutlineButton())
+        }
+    }
 }
 
 /// The add/edit sheet for a health medicine.
 struct MedicineEditSheet: View {
     let existing: FolderEntry?
     let sourceMail: FolderMail?
+    let linkedLabel: String?
+    let onLink: (() -> Void)?
     let onOpenPaper: ((FolderMail) -> Void)?
     let onDelete: (() -> Void)?
     let onSave: (_ name: String, _ strength: String, _ info: MedicineInfo) -> Void
@@ -139,12 +406,16 @@ struct MedicineEditSheet: View {
     init(
         existing: FolderEntry?,
         sourceMail: FolderMail? = nil,
+        linkedLabel: String? = nil,
+        onLink: (() -> Void)? = nil,
         onOpenPaper: ((FolderMail) -> Void)? = nil,
         onDelete: (() -> Void)? = nil,
         onSave: @escaping (_ name: String, _ strength: String, _ info: MedicineInfo) -> Void
     ) {
         self.existing = existing
         self.sourceMail = sourceMail
+        self.linkedLabel = linkedLabel
+        self.onLink = onLink
         self.onOpenPaper = onOpenPaper
         self.onDelete = onDelete
         self.onSave = onSave
@@ -205,6 +476,16 @@ struct MedicineEditSheet: View {
             if existing != nil && !asNeeded {
                 field(HealthWords.fieldPillCount, HealthWords.hintPillCount, $leftToday)
                     .keyboardType(.numberPad)
+            }
+
+            if existing != nil {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(linkedLabel ?? HealthWords.noConditionLinked).voice(.small, Ink.soft)
+                    if let onLink {
+                        Button(HealthWords.linkIt) { dismiss(); onLink() }
+                            .buttonStyle(WordButton(color: Ink.text))
+                    }
+                }
             }
 
             if let onDelete, existing != nil {

@@ -549,6 +549,185 @@ struct FolderWork {
             try await entries(id, todo.map(\.id), files, progress)
         }
         if open(id)?.said == "" { progress(0, 0); try await say(id) }
+        if open(id)?.isHealth == true { try await readHealth(id) }
+    }
+
+    /// Reads unread health papers and mails once more for medicines and diagnoses, checking every field against the source text.
+    private func readHealth(_ id: UUID) async throws {
+        guard let f = open(id), f.isHealth else { return }
+        let already = Set(f.told.health)
+        let pending = f.mails.filter { $0.place == .inside && !$0.text.isBlank && !already.contains($0.id) }
+        guard !pending.isEmpty else { return }
+
+        let m: FolderModel
+        do { m = try await model() } catch { try Task.checkCancellation(); return }
+        let system = HealthRead.instructions(language)
+
+        for mail in pending {
+            try Task.checkCancellation()
+            let input = MailText.wrap(
+                id: "\(mail.id)",
+                from: mail.isPaper ? "Paper" : mail.sender,
+                subject: mail.subject,
+                date: Day(mail.at, zone).iso,
+                body: String(mail.text.prefix(m.room))
+            )
+            let raw = try await m.ask(system, input)
+            let checked = await Self.beside { HealthCheck.check(raw, page: mail.text) }
+            try Task.checkCancellation()
+
+            guard let f = open(id) else { return }
+            let letterDay = checked.date ?? Day(mail.at, zone)
+            let letterAt = checked.date.map { Moment($0, 720).date(zone) } ?? mail.at
+
+            var existing = f.entries
+            var newEntries: [FolderEntry] = []
+            var diagIdsByCheckedIndex: [Int: Int] = [:]
+
+            for (i, d) in checked.diagnoses.enumerated() {
+                if let had = existing.first(where: { $0.kind == .diagnosis && $0.mail == mail.id && $0.quote == d.quote }) {
+                    diagIdsByCheckedIndex[i] = had.id
+                    continue
+                }
+                var info = DiagnosisInfo()
+                info.code = d.code
+                info.certainty = d.certainty
+                info.side = d.side
+                info.chronic = d.chronic ? "letter" : ""
+                info.chronicQuote = d.chronicQuote
+                info.date = letterDay.iso
+                let entryId = f.numbered()
+                diagIdsByCheckedIndex[i] = entryId
+                let entry = FolderEntry(
+                    id: entryId,
+                    kind: .diagnosis,
+                    words: d.translation,
+                    value: d.words,
+                    quote: d.quote,
+                    mail: mail.id,
+                    at: letterAt,
+                    doubt: .awaits,
+                    confirmed: false,
+                    plan: HealthRead.encode(info)
+                )
+                newEntries.append(entry)
+                existing.append(entry)
+            }
+
+            for med in checked.medicines {
+                if existing.contains(where: { $0.kind == .medicine && $0.mail == mail.id && $0.quote == med.quote }) {
+                    continue
+                }
+                var info = MedicineInfo()
+                info.perDay = med.perDay
+                info.asNeeded = med.asNeeded
+                info.pack = med.pack
+                info.links = med.links.compactMap { diagIdx in
+                    diagIdsByCheckedIndex[diagIdx].map { MedicineLink(diagnosis: $0, by: "letter", day: letterDay.iso) }
+                }
+                let entry = FolderEntry(
+                    id: f.numbered(),
+                    kind: .medicine,
+                    words: med.strength,
+                    value: med.name,
+                    quote: med.quote,
+                    mail: mail.id,
+                    at: letterAt,
+                    doubt: .awaits,
+                    confirmed: false,
+                    plan: HealthOrders.encode(info)
+                )
+                newEntries.append(entry)
+                existing.append(entry)
+            }
+
+            if !newEntries.isEmpty { f.entries += newEntries }
+            var told = f.told
+            if !told.health.contains(mail.id) { told.health.append(mail.id) }
+            f.told = told
+            settle(f)
+        }
+    }
+
+    /// Confirms a waiting health entry. A waiting medicine with the same name as a kept one merges empty fields into the kept medicine.
+    @discardableResult func keepWaiting(_ f: Folder, entryId: Int) -> [FolderEntry] {
+        var all = f.entries
+        guard let idx = all.firstIndex(where: { $0.id == entryId && !$0.gone && $0.doubt == .awaits && !$0.confirmed }) else { return [] }
+        let waiting = all[idx]
+        if waiting.kind == .medicine,
+           let keptIdx = all.firstIndex(where: {
+               $0.id != waiting.id && $0.kind == .medicine && !$0.gone && ($0.doubt != .awaits || $0.confirmed)
+                   && $0.value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == waiting.value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+           }) {
+            let oldKept = all[keptIdx]
+            let oldWaiting = all[idx]
+            var keptInfo = HealthOrders.parseInfo(oldKept)
+            let waitInfo = HealthOrders.parseInfo(oldWaiting)
+            if all[keptIdx].words.isBlank, !waiting.words.isBlank { all[keptIdx].words = waiting.words }
+            if keptInfo.perDay == nil, let pd = waitInfo.perDay { keptInfo.perDay = pd }
+            if keptInfo.pack == nil, let pk = waitInfo.pack { keptInfo.pack = pk }
+            if !keptInfo.asNeeded && waitInfo.asNeeded { keptInfo.asNeeded = true }
+            let haveLinks = Set(keptInfo.links.map(\.diagnosis))
+            for link in waitInfo.links where !haveLinks.contains(link.diagnosis) {
+                keptInfo.links.append(link)
+            }
+            all[keptIdx].plan = HealthOrders.encode(keptInfo)
+            all[idx].fix = .gone
+            all[idx].fixed = now()
+            all[idx].confirmed = false
+            f.entries = all
+            settle(f)
+            return [oldKept, oldWaiting]
+        } else {
+            let old = all[idx]
+            all[idx].confirmed = true
+            f.entries = all
+            settle(f)
+            return [old]
+        }
+    }
+
+    /// Toggles person-marked chronic status on a diagnosis row. Never overwrites a letter's chronic mark.
+    @discardableResult func toggleChronic(_ f: Folder, entryIds: [Int]) -> [FolderEntry] {
+        let idSet = Set(entryIds)
+        var all = f.entries
+        let matchingIndices = all.indices.filter { idSet.contains(all[$0].id) && all[$0].kind == .diagnosis && !all[$0].gone }
+        guard !matchingIndices.isEmpty else { return [] }
+        if matchingIndices.contains(where: { HealthRead.parseInfo(all[$0]).chronic == "letter" }) { return [] }
+        let old = matchingIndices.map { all[$0] }
+        let personIndices = matchingIndices.filter { HealthRead.parseInfo(all[$0]).chronic == "person" }
+        if !personIndices.isEmpty {
+            for i in personIndices {
+                var info = HealthRead.parseInfo(all[i])
+                info.chronic = ""
+                all[i].plan = HealthRead.encode(info)
+            }
+        } else if let newestIdx = matchingIndices.max(by: {
+            let da = HealthRead.parseInfo(all[$0]).date
+            let db = HealthRead.parseInfo(all[$1]).date
+            if da != db { return da < db }
+            return all[$0].id < all[$1].id
+        }) {
+            var info = HealthRead.parseInfo(all[newestIdx])
+            info.chronic = "person"
+            all[newestIdx].plan = HealthRead.encode(info)
+        }
+        f.entries = all
+        settle(f)
+        return old
+    }
+
+    /// Links a medicine to a kept diagnosis with `by: "person"` and today's date.
+    @discardableResult func linkMedicine(_ f: Folder, medicineId: Int, diagnosisId: Int, on: Day) -> [FolderEntry] {
+        var all = f.entries
+        guard let idx = all.firstIndex(where: { $0.id == medicineId && $0.kind == .medicine && !$0.gone }) else { return [] }
+        let old = all[idx]
+        var info = HealthOrders.parseInfo(old)
+        info.links = [MedicineLink(diagnosis: diagnosisId, by: "person", day: on.iso)]
+        all[idx].plan = HealthOrders.encode(info)
+        f.entries = all
+        settle(f)
+        return [old]
     }
     static func unread(_ f: Folder) -> [FolderMail] { let all = f.mails; return all.filter { $0.place == .inside && !$0.read && FolderPapers.ready($0, all) }.reversed() }
 

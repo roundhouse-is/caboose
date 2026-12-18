@@ -66,7 +66,7 @@ import SwiftData
         set { entryData = (try? JSONEncoder().encode(newValue)) ?? entryData; turns += 1 }
     }
     /// Brings marks and replacements in line with all entries, and takes back the sentences, which may say what no longer holds.
-    func settle(_ zone: TimeZone = .current) { entries = FolderState.settle(entries, mails, zone: zone); said = "" }
+    func settle(_ zone: TimeZone = .current) { entries = FolderState.settle(entries, mails, zone: zone); said = isHealth ? Self.none : "" }
     /// `done` is all that the card `letter` says is done now. What it said before and says no more is taken back.
     func letter(_ letter: UUID, done: [FolderEntry]) {
         func same(_ a: FolderEntry, _ b: FolderEntry) -> Bool { a.words == b.words && a.quote == b.quote }
@@ -137,7 +137,7 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
 /// One thing that is known, with the sentence it comes from. Everything on the page is drawn from these. `at` is the time of its mail or
 /// message, which alone decides what is newer.
 nonisolated struct FolderEntry: Codable, Identifiable, Hashable, Sendable {
-    enum Kind: String, Codable { case event, deadline, appointment, step, number, person, money, plan, stage, item, expect, returns, medicine }
+    enum Kind: String, Codable { case event, deadline, appointment, step, number, person, money, plan, stage, item, expect, returns, medicine, diagnosis }
     /// `compare` when it does not agree with its sentence, `new` when a stranger could have asked for it, `asks` when it speaks against a decision
     /// of the person, `awaits` when read from a health paper and waiting for the person's Keep.
     enum Doubt: String, Codable { case compare, new, asks, awaits }

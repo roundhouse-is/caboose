@@ -169,7 +169,7 @@ nonisolated enum FolderRead {
     /// entries, so the same folder gives the same text. Empty when there is nothing.
     static func known(_ all: [FolderEntry]) -> String {
         var seen = Set<String>()
-        let lines = all.filter { $0.kind != .plan && $0.kind != .medicine }.sorted { $0.id < $1.id }.compactMap { e -> String? in
+        let lines = all.filter { $0.kind != .plan && $0.kind != .medicine && $0.kind != .diagnosis }.sorted { $0.id < $1.id }.compactMap { e -> String? in
             let done = e.said && e.label == FolderEntry.done
             let owner: String
             if e.gone { owner = "not so" } else if done { owner = "done" } else if e.mine || e.confirmed { owner = "set" } else if e.current, e.kind == .number || e.kind == .person { owner = "" } else { return nil }

@@ -56,7 +56,9 @@ struct FolderPage: View {
     @State private var editingMedicine: MedicineSheetTarget?
     private struct MedicineSheetTarget: Identifiable { let id = UUID(); let entry: FolderEntry? }
     @State private var orderingMedicine: FolderEntry?
+    @State private var linkingMedicine: FolderEntry?
     @State private var editingPractice = false
+    @State private var selectedDiagnosis: HealthRead.DiagnosisRow?
 
     init(id: UUID) { self.id = id; _found = Query(filter: #Predicate { $0.id == id }) }
     private var folder: Folder? { found.first }
@@ -157,14 +159,47 @@ struct FolderPage: View {
         }
         .sheet(item: $editingMedicine) { target in
             if let folder {
+                let linkedLabel = target.entry.flatMap { e -> String? in
+                    guard let link = HealthOrders.parseInfo(e).links.first,
+                          let diag = state.diagnoses.first(where: { $0.id == link.diagnosis }) else { return nil }
+                    return HealthWords.forConditionLine(diag.value, HealthRead.linkLine(by: link.by, date: link.day))
+                }
                 MedicineEditSheet(
                     existing: target.entry,
                     sourceMail: target.entry.flatMap { state.mail($0) },
+                    linkedLabel: linkedLabel,
+                    onLink: target.entry.flatMap { e in state.diagnoses.isEmpty ? nil : { linkingMedicine = e } },
                     onOpenPaper: { read($0) },
                     onDelete: target.entry.map { e in { takeOut(e, "Taken out") } }
                 ) { name, strength, info in
                     saveMedicine(folder, existing: target.entry, name: name, strength: strength, info: info)
                 }
+            }
+        }
+        .sheet(item: $linkingMedicine) { med in
+            if let folder {
+                LinkDiagnosisSheet(medicine: med, diagnoses: state.diagnoses) { diag in
+                    let old = desk.work.linkMedicine(folder, medicineId: med.id, diagnosisId: diag.id, on: Day(.now, .current))
+                    back = Back(said: "Saved") { desk.word(folder) { $0.undo(folder, entries: old) } }
+                }
+            }
+        }
+        .sheet(item: $selectedDiagnosis) { row in
+            if let folder {
+                let ids = Set(row.entries.map(\.id))
+                let meds = state.medicines.filter { HealthOrders.parseInfo($0).links.contains { ids.contains($0.diagnosis) } }.map(\.value)
+                DiagnosisDetailSheet(
+                    row: row,
+                    sourceMail: state.mail(row.newest),
+                    linkedMedicines: meds,
+                    open: folder.state == .kept,
+                    onToggleChronic: {
+                        let old = desk.work.toggleChronic(folder, entryIds: row.entries.map(\.id))
+                        back = Back(said: "Saved") { desk.word(folder) { $0.undo(folder, entries: old) } }
+                    },
+                    onOpenPaper: { read($0) },
+                    onExplain: nil
+                )
             }
         }
         .sheet(item: $orderingMedicine) { entry in
@@ -426,6 +461,18 @@ struct FolderPage: View {
             }
             if let trip = state.trip { days(trip, tripActs(open)) }
             if f.isHealth {
+                if open {
+                    HealthCheckPart(
+                        folder: f,
+                        state: state,
+                        onKeep: { e in
+                            let old = desk.work.keepWaiting(f, entryId: e.id)
+                            back = Back(said: "Saved") { desk.word(f) { $0.undo(f, entries: old) } }
+                        },
+                        onNotRight: { e in takeOut(e, "Taken out") },
+                        onOpenPaper: { read($0) }
+                    )
+                }
                 HealthMedicinesPart(
                     folder: f,
                     state: state,
@@ -436,11 +483,10 @@ struct FolderPage: View {
                     onOrder: { orderingMedicine = $0 },
                     onOrdered: { markMedicineOrdered(f, $0) },
                     onCollected: { markMedicineCollected(f, $0) },
-                    onPractice: { editingPractice = true }
+                    onPractice: { editingPractice = true },
+                    onLink: { linkingMedicine = $0 }
                 )
-                part(HealthWords.diagnosesTitle) {
-                    Text(HealthWords.diagnosesEmpty).voice(.body, Ink.soft).padding(.vertical, 8).plainRow().listRowSeparator(.hidden)
-                }
+                HealthDiagnosesPart(state: state) { selectedDiagnosis = $0 }
             }
             FolderExpensesView(folder: f, state: state, open: open, onAddExpense: { addRequest = AddRequest(choice: .expense) }) { fixing = $0 }
             if !f.isHealth || !threads.isEmpty || !state.waiting.isEmpty {
@@ -477,6 +523,48 @@ struct FolderPage: View {
                     Pair {
                         if let turn = remind?.open(.turn) { Button("Later") { later(turn) }.buttonStyle(OutlineButton()).accessibilityLabel("Later, remind me tomorrow") }
                         Button("Done") { did(f) }.buttonStyle(OutlineButton()).accessibilityLabel("Done: \(n.words)")
+                    }
+                }
+            } else if f.isHealth, let dueMed = nearestMedicineTurn(f) {
+                healthTurnCard(f, dueMed.entry, dueMed.plan).id(FolderSpot.Part.next)
+            }
+        }
+    }
+    private func nearestMedicineTurn(_ f: Folder) -> (entry: FolderEntry, plan: HealthOrders.OrderPlan)? {
+        let region = HealthRegion.current
+        return HealthOrders.sorted(state.medicines, region: region).compactMap { entry -> (FolderEntry, HealthOrders.OrderPlan)? in
+            let p = HealthOrders.plan(name: entry.value, info: HealthOrders.parseInfo(entry), region: region)
+            return p.turnTitle != nil && p.turnDue != nil ? (entry, p) : nil
+        }.first
+    }
+    private func healthTurnCard(_ f: Folder, _ entry: FolderEntry, _ plan: HealthOrders.OrderPlan) -> some View {
+        let info = HealthOrders.parseInfo(entry)
+        return VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 6) {
+                Stencil("Your turn", Ink.text)
+                Text(plan.turnTitle ?? "").voice(.strong)
+                if let d = plan.turnDue {
+                    let prefix = d < Day(.now, .current) ? "It was due by " : "By "
+                    Text(prefix + d.full).voice(.body)
+                }
+                if let line = plan.line {
+                    Text(line).voice(.small, Ink.soft)
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .card(Ink.amber, fill: Ink.amberFill)
+
+            if f.state == .kept {
+                if info.stage == "collect" {
+                    Button(HealthWords.collected) { markMedicineCollected(f, entry) }
+                        .buttonStyle(OutlineButton())
+                } else {
+                    Pair {
+                        Button(HealthWords.orderNow) { orderingMedicine = entry }
+                            .buttonStyle(MainButton())
+                        Button(HealthWords.iOrdered) { markMedicineOrdered(f, entry) }
+                            .buttonStyle(OutlineButton())
                     }
                 }
             }
