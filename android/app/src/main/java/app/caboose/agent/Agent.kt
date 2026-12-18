@@ -132,10 +132,10 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         if (!warm && conv != null && (action == Action.Main || action == Action.Live)) Router.follow(conv, s.chatModel).let { if (it != conv) { conv = it; dao.upsert(it) } }
         val useModel = pick.model
         val toolsState = if (useTools) Router.tools(ctx, s, useModel) else Tri.No
-        // A model that takes no tools through the interface gets them in words, see ToolProtocol, until that failed too.
-        var protocol = useTools && toolsState == Tri.No && Learned.protocolFails(ctx, s.url, useModel) < ToolProtocol.GIVE_UP
-        HomeStart.before(s.of(ModelJob.Chat), rh, useModel, waits = !warm) { emit(AgentEvent.Working(it)) }
         val list = Catalog.lists.value[s.of(ModelJob.Chat).id]
+        // A model that takes no tools through the interface gets them in words, see ToolProtocol, until that failed too, or a check said no.
+        var protocol = useTools && toolsState == Tri.No && Router.wordsAllowed(list, useModel) && Learned.protocolFails(ctx, s.url, useModel) < ToolProtocol.GIVE_UP
+        HomeStart.before(s.of(ModelJob.Chat), rh, useModel, waits = !warm) { emit(AgentEvent.Working(it)) }
         val home = HomeStart.program(s.of(ModelJob.Chat), useModel) != null
         val prof = list?.models?.firstOrNull { it.id == useModel }
         // The gateway's window when it reports one, else what the last overflow showed. Unknown stays small.
@@ -373,7 +373,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             if (e.code == 400 && sendTools != null && nothing) {
                 toolsDropped = true; sendTools = null
                 // From the first round on, it gets the tools in words.
-                val inWords = msgs.size == baseSize && Learned.protocolFails(ctx, s.url, useModel) < ToolProtocol.GIVE_UP
+                val inWords = msgs.size == baseSize && Router.wordsAllowed(list, useModel) && Learned.protocolFails(ctx, s.url, useModel) < ToolProtocol.GIVE_UP
                 if (inWords) { protocol = true; plain = true; cut = true; sys = engine.system(conversationId, budget, skillBlock) + words(); syncSkills() }
                 if (files.isNotEmpty() && found.steps.isEmpty() && msgs.size == baseSize) { found = look(false); steps += found.steps; emit(AgentEvent.Steps(steps.toList())); rebase() }
                 else if (inWords) rebase()

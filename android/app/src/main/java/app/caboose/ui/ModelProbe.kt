@@ -7,6 +7,9 @@ import app.caboose.data.ModelServer
 import app.caboose.net.Rh
 
 /** When a list gives names but not what each model does, one short message finds which one chats. */
+/** Debug builds set this for the running screenshot; release keeps it false. */
+object ProbePreview { @Volatile var busy: Boolean = false }
+
 object ModelProbe {
     const val WORD = "OK"
 

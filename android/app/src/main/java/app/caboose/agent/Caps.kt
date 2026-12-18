@@ -52,7 +52,11 @@ data class Caps(
         val cardTools = setOf(UiShow.NAME, app.caboose.bills.BillTool.NAME, app.caboose.letters.LetterTool.NAME)
 
         /** For one list, that of the server chats run on. What has no chat of its own (mail, skills, drafts) asks only this. */
-        fun of(models: List<RhModel>, s: Settings): Caps = of(s, if (models.isEmpty()) emptyMap() else mapOf(s.pick(ModelJob.Chat).server to SavedList(models)))
+        fun of(models: List<RhModel>, s: Settings): Caps {
+            val id = s.pick(ModelJob.Chat).server
+            val checks = Catalog.lists.value[id]?.checks?.filterKeys { key -> models.any { it.id == key } }.orEmpty()
+            return of(s, if (models.isEmpty()) emptyMap() else mapOf(id to SavedList(models, checks = checks)))
+        }
 
         /** [phone] is true when the phone has a voice of its own. [ear] says whether it can write down what is said. */
         fun of(s: Settings, lists: Map<String, SavedList> = Catalog.lists.value, phone: Boolean = PhoneVoice.ready, ear: EarCan = PhoneEar.can): Caps {
@@ -65,13 +69,13 @@ data class Caps(
             val sees = Router.vision(s.chatModel, list)
             if (models.isEmpty()) return jobs.copy(vision = sees != Tri.No)
             return jobs.copy(
-                research = models.any { Router.mayTool(it) },
-                tools = models.any { Router.mayTool(it) },
+                research = models.any { Router.mayTool(it, list) },
+                tools = models.any { Router.mayTool(it, list) },
                 vision = sees != Tri.No || models.any { it.id == "vision" && it.modality == "text" },
                 visionKnown = sees != Tri.Unknown || list?.roundhouse != false,
-                drafting = models.any { Router.mayTool(it) },
-                skills = models.any { Router.mayTool(it) },
-                email = models.any { Router.mayTool(it) },
+                drafting = models.any { Router.mayTool(it, list) },
+                skills = models.any { Router.mayTool(it, list) },
+                email = models.any { Router.mayTool(it, list) },
             )
         }
     }

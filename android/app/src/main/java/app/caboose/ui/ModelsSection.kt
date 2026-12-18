@@ -37,6 +37,7 @@ import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Settings
 import app.caboose.net.Rh
+import app.caboose.net.ToolCheck
 import app.caboose.speech.PhoneEar
 import app.caboose.suggestions.SuggestionContext
 import app.caboose.suggestions.SuggestionKind
@@ -116,6 +117,7 @@ fun ColumnScope.ModelsSettings(app: AppVm, onServer: (String) -> Unit) {
             ValueRow(job.label, ServerLogic.shows(job, use, lists), under = ServerLogic.where(s, job), note = if (use == null && job == ModelJob.Decisions) "No model for this is chosen or listed." else ServerLogic.gone(s, job, use).ifEmpty { ServerLogic.onlyChanges(job, use, lists) }) { note = ""; picking = job }
             if (job == ModelJob.Second) Text("Asked when you tap Ask another model.", style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 10.dp))
             if (job == ModelJob.Research) Text("Used for research runs.", style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 10.dp))
+            if (job == ModelJob.Chat) ModelCheckRow(app, s, lists, use)
             if (job == ModelJob.Chat) remember(s, lists) { Router.photos(s) }?.let { Text(it, style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 10.dp)) }
             if (job == ModelJob.Chat) remember(s, lists) { HomeWords.tight(s, lists) }?.let { SelectionContainer { Text(HomeWords.room(it), style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 10.dp)) } }
             if (job == ModelJob.Chat) Spare.asked(s, lists).forEach { (sv, ok) -> SwitchRow("Ask ${sv.name} while your computer is away", ok, "Your chat then goes there.") { on -> app.prefs.update { Spare.set(it, sv, on, lists) } } }
@@ -156,6 +158,39 @@ fun ColumnScope.ModelsSettings(app: AppVm, onServer: (String) -> Unit) {
 /** What a test is doing or why it failed. It is there before it says anything, so TalkBack hears the change. */
 @Composable
 internal fun Spoken(text: String) = Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { if (text.isNotEmpty()) Text(text, style = T.small, color = C.text) }
+
+
+/** One tap measures what the chat model can do, for the settings row and the self-help report. */
+@Composable
+private fun ModelCheckRow(app: AppVm, s: Settings, lists: Map<String, SavedList>, use: app.caboose.agent.Use?) {
+    val model = use?.model.orEmpty().ifEmpty { s.chatModel }
+    if (model.isBlank()) return
+    val sv = use?.server ?: s.of(ModelJob.Chat)
+    val list = lists[sv.id]
+    val check = list?.check(model)
+    val scope = rememberCoroutineScope()
+    var busy by remember(model, sv.id) { mutableStateOf(ProbePreview.busy) }
+    var why by remember(model, sv.id) { mutableStateOf("") }
+    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Sends a few small requests to your server for this model. It costs a few tokens.", style = T.small, color = C.text2)
+        OutlineButton(if (busy) "Checking" else "Check what this model can do", Modifier.fillMaxWidth(), enabled = !busy) {
+            why = ""
+            busy = true
+            scope.launch {
+                try { ToolCheck.checkAndStore(sv, list, model) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { why = e.message ?: "The check did not finish." }
+                finally { busy = false }
+            }
+        }
+        if (why.isNotBlank()) Text(why, style = T.small, color = C.accentText)
+        check?.let { c ->
+            Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                c.lines().forEach { Text(it, style = T.body, color = C.text) }
+            }
+        }
+    }
+}
 
 /**
  * Picks one model, grouped by server. [typeFor] lets a name be typed, [none] names the choice not to use any, and [onMore] leads to the

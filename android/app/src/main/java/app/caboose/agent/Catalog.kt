@@ -43,7 +43,10 @@ data class SavedList(
     val ordered: Boolean = false,
     /** Models that the service keeps for its own app, and until when that counts, see [app.caboose.net.Service.closes]. */
     val closed: Map<String, Long> = emptyMap(),
+    /** What one tap measured for each model, see [ModelCheck]. */
+    val checks: Map<String, ModelCheck> = emptyMap(),
 ) {
+    fun check(id: String): ModelCheck? = checks[id]
     /** Whether the service said that Caboose may not use [id]. */
     fun closed(id: String, now: Long = System.currentTimeMillis()) = now < (closed[id] ?: 0)
 
@@ -60,8 +63,8 @@ data class SavedList(
     fun photos(id: String, now: Long = System.currentTimeMillis()): Tri = if (now < (noPhotos[id] ?: 0)) Tri.No else when (claim(id)) { true -> Tri.Yes; false -> Tri.No; null -> Tri.Unknown }
     private fun claim(id: String) = models.firstOrNull { it.id == id }?.vision
 
-    /** This list in place of [was]. A refusal is kept for as long as the server says the same about the model. */
-    fun after(was: SavedList?) = if (was == null || was.url != url) this else needing(was.models.mapNotNull { m -> m.needsPicture?.let { m.id to it } }.toMap(), over = false).copy(noPhotos = was.noPhotos.filterKeys { was.claim(it) == claim(it) }, room = was.room, closed = was.closed)
+    /** This list in place of [was]. A refusal and a measurement are kept for the models the list still has. */
+    fun after(was: SavedList?) = if (was == null || was.url != url) this else needing(was.models.mapNotNull { m -> m.needsPicture?.let { m.id to it } }.toMap(), over = false).copy(noPhotos = was.noPhotos.filterKeys { was.claim(it) == claim(it) }, room = was.room, closed = was.closed, checks = was.checks.filterKeys { id -> models.any { it.id == id } })
 
     /** False for an image model that is known to need a picture. */
     fun draws(id: String) = models.none { it.id == id && it.needsPicture == true }
@@ -115,6 +118,15 @@ object Catalog {
         val next = list.after(was)
         _lists.update { it + (id to next) }
         if (keep) disk?.edit()?.putString(id, json.encodeToString(SavedList.serializer(), next))?.apply()
+    }
+
+    /** Keeps what a tap measured about [model] on the server [id]. */
+    @Synchronized fun recordCheck(id: String, url: String, model: String, check: ModelCheck) {
+        val was = _lists.value[id]
+        val base = was ?: SavedList(url = url, state = ListState.None)
+        val next = base.copy(url = base.url.ifEmpty { url }, checks = base.checks + (model to check))
+        _lists.update { it + (id to next) }
+        disk?.edit()?.putString(id, json.encodeToString(SavedList.serializer(), next))?.apply()
     }
 
     /** A photo sent to [model] on the server [id] was [refused], or is worth another try. */

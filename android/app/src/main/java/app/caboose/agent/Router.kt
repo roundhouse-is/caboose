@@ -69,30 +69,46 @@ object Router {
     private val agentPools = setOf("auto", "chat", "fast", "haiku", "sonnet", "opus", "coder", "long", "1m", "research", "task", "background", "bonsai", "inkling", "ainow")
     internal val noTools = setOf("embed", "extract", "vision", "ocr", "savant")
 
-    fun tools(ctx: Context, s: Settings, id: String): Tri = toolSupport(Learned.tools(ctx, s.url, id), id, Catalog.lists.value[s.of(ModelJob.Chat).id]?.models.orEmpty())
+    fun tools(ctx: Context, s: Settings, id: String): Tri {
+        val list = Catalog.lists.value[s.of(ModelJob.Chat).id]
+        val measured = list?.check(id)?.let { if (it.tools == ModelCheck.YES) Tri.Yes else Tri.No }
+        return toolSupport(Learned.tools(ctx, s.url, id), id, list?.models.orEmpty(), measured)
+    }
 
-    /** No tools at all: none through the interface, and the model failed to write calls in words, see [ToolProtocol]. */
-    fun toolsOff(ctx: Context, s: Settings, id: String): Boolean = tools(ctx, s, id) == Tri.No && Learned.protocolFails(ctx, s.url, id) >= ToolProtocol.GIVE_UP
+    /** No tools at all: a measured no, or none through the interface and the model failed to write calls in words, see [ToolProtocol]. */
+    fun toolsOff(ctx: Context, s: Settings, id: String): Boolean {
+        val list = Catalog.lists.value[s.of(ModelJob.Chat).id]
+        list?.check(id)?.let { return !it.toolsWork }
+        return tools(ctx, s, id) == Tri.No && Learned.protocolFails(ctx, s.url, id) >= ToolProtocol.GIVE_UP
+    }
 
-    /** A learned answer wins; then what the model list says; then the pool-alias allowlists. */
-    fun toolSupport(learned: Tri, id: String, models: List<RhModel> = Catalog.models): Tri {
+    /** Whether a model whose native tools are no may get the tools in words. A measured no does not get them. */
+    fun wordsAllowed(list: SavedList?, id: String): Boolean = list?.check(id)?.let { it.tools == ModelCheck.TEXT } ?: true
+
+    /** A real request wins; then a measured check; then what the model list says; then the pool-alias allowlists. */
+    fun toolSupport(learned: Tri, id: String, models: List<RhModel> = Catalog.models, measured: Tri? = null): Tri {
         if (learned != Tri.Unknown) return learned
+        if (measured != null) return measured
         val m = models.firstOrNull { it.id == id } ?: return Tri.Unknown
         m.tools?.let { return if (it) Tri.Yes else Tri.No }
         if (m.alias && m.pool) return if (id in noTools) Tri.No else if (id in agentPools) Tri.Yes else Tri.Unknown
         return Tri.Unknown
     }
 
-    /** Pure form of [tools] for the model list: unknown counts as capable, so nothing is hidden on thin evidence. */
-    fun mayTool(m: RhModel): Boolean = when {
-        m.modality != "text" -> false
-        m.tools != null -> m.tools
-        m.alias && m.pool -> m.id !in noTools
-        else -> true
+    /** Pure form of [tools] for the model list: a measurement wins; unknown counts as capable, so nothing is hidden on thin evidence. */
+    fun mayTool(m: RhModel, list: SavedList? = null): Boolean {
+        if (m.modality != "text") return false
+        list?.check(m.id)?.let { return it.toolsWork }
+        return when {
+            m.tools != null -> m.tools
+            m.alias && m.pool -> m.id !in noTools
+            else -> true
+        }
     }
 
-    /** Not known is not a no: the photo is sent, and a refusal is remembered. */
+    /** Not known is not a no: the photo is sent, and a refusal is remembered. A measurement wins over the list's claim. */
     fun vision(id: String, list: SavedList? = Catalog.lists.value[Catalog.chat.value]): Tri {
+        list?.check(id)?.let { return it.vision }
         val m = list?.models?.firstOrNull { it.id == id }
         if (m != null && m.alias && m.pool) return if (id == "vision" || id == "ocr") Tri.Yes else Tri.Unknown
         return list?.photos(id) ?: Tri.Unknown

@@ -52,6 +52,7 @@ import app.caboose.agent.PagesBuild
 import app.caboose.agent.PartsBuild
 import app.caboose.connections.ConnSeed
 import app.caboose.agent.SelfHelpBuild
+import app.caboose.agent.ProbeBuild
 import app.caboose.agent.SelfHelp
 import app.caboose.agent.SelfHelpTail
 import app.caboose.surfaces.Handoff
@@ -150,6 +151,8 @@ class MainActivity : ComponentActivity() {
         var connSeed: String? = null
         var connScreen: String? = null
         var selfHelpSeed: String? = null
+        var probeSeed: String? = null
+        var probeTheme: String? = null
         var messagesChat: String? = null
         var searchSeed: String? = null
         var searchTheme: String? = null
@@ -172,6 +175,9 @@ class MainActivity : ComponentActivity() {
             connSeed = i.getStringExtra("seed_connections")?.takeIf { it.isNotBlank() }
             connScreen = i.getStringExtra("seed_screen")?.takeIf { it.isNotBlank() }
             selfHelpSeed = i.getStringExtra("seed_selfhelp")?.takeIf { it.isNotBlank() }
+            probeSeed = i.getStringExtra("seed_probe")?.takeIf { it.isNotBlank() }
+            probeTheme = i.getStringExtra("seed_probe_theme")?.takeIf { it.isNotBlank() }
+            if (probeSeed != null) ProbeBuild.apply(this, probeSeed!!, probeTheme)
             searchSeed = i.getStringExtra("seed_search")?.takeIf { it.isNotBlank() }
             searchTheme = i.getStringExtra("seed_search_theme")?.takeIf { it.isNotBlank() }
             searchDetail = i.getStringExtra("seed_search_detail")?.takeIf { it.isNotBlank() }
@@ -313,6 +319,7 @@ class MainActivity : ComponentActivity() {
                         SelfHelpBuild.read(this@MainActivity, intent, chat)
                         goChat()
                     } }
+                    probeSeed?.let { mode -> LaunchedEffect(mode) { goSettings("Models") } }
                     messagesChat?.let { id -> LaunchedEffect(id) { chat.open(id); goChat() } }
                     pagesSeed?.let { mode -> LaunchedEffect(mode, pagesTheme) {
                         PagesBuild.apply(this@MainActivity, mode, pagesTheme, chat)

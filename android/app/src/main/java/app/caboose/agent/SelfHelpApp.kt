@@ -146,10 +146,17 @@ object SelfHelpApp {
                     fixes += FixOpt("set_model", "${job.key}:$only", "Use $only for ${job.noun}", asks = true)
                 }
             } else {
-                val says = says(lists[use!!.server.id], model)
-                rows += "$label: $model. The list says: $says."
-                val cardLine = "$model · " + when (lists[use.server.id]?.models?.firstOrNull { it.id == model }?.vision) {
-                    true -> "the list says it takes images"; false -> "the list says it does not take images"; null -> "the list does not say about images"
+                val list = lists[use!!.server.id]
+                val check = list?.check(model)
+                val cardLine = if (check != null) {
+                    rows += "$label: $model. Checked: ${check.summary()}"
+                    "$model · checked: ${check.summary()}"
+                } else {
+                    val says = says(list, model)
+                    rows += "$label: $model. The list says: $says."
+                    "$model · " + when (list?.models?.firstOrNull { it.id == model }?.vision) {
+                        true -> "the list says it takes images"; false -> "the list says it does not take images"; null -> "the list does not say about images"
+                    }
                 }
                 jobs += listOf(label, cardLine)
             }
