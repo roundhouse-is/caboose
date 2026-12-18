@@ -47,7 +47,7 @@ internal object PaperWords {
         p.why == FolderPapers.FULL -> "The papers of this folder take ${FolderPapers.ROOM_MB} MB already, so it stays in its mail."
         p.why == FolderPapers.MANY -> "Its mail has more than ${FolderPapers.PER_MAIL} files, so this one stays there."
         p.file != 0L || (p.paper == FolderMail.BILL || p.paper == FolderMail.DOC) && p.text.isNotBlank() -> null
-        p.added -> "The paper is not on this phone any more. Its words are."
+        p.added -> "The file is no longer on this phone. Caboose still has its words."
         else -> "It is not on this phone yet. Tap Look now while you are online."
     }
 }

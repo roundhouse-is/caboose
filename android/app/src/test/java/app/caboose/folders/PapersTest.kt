@@ -104,6 +104,11 @@ class PapersTest {
         assertNull("its words are what it is", app.caboose.ui.PaperWords.missing(p))
     }
 
+    @Test fun anAddedPaperWithoutItsFileSaysWordsStay() {
+        val p = FolderPapers.added(1, FolderMail.SHARED, "letter.pdf", 5, "Words kept.")
+        assertEquals("The file is no longer on this phone. Caboose still has its words.", app.caboose.ui.PaperWords.missing(p))
+    }
+
     @Test fun aFolderOfPapersOnlyCountsNoMails() {
         assertEquals("1 paper.", app.caboose.ui.ManyWords.facts(emptyList(), 1))
         assertEquals("2 papers.", app.caboose.ui.ManyWords.facts(emptyList(), 2))

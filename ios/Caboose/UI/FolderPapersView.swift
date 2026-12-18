@@ -23,7 +23,7 @@ enum PaperWords {
         default: break
         }
         if p.file != nil || (p.paper == .bill || p.paper == .document) && !p.text.isBlank { return nil }
-        return p.added ? "The paper is not on this iPhone any more. Its words are." : "It is not on this iPhone yet. Tap Look now while you are online."
+        return p.added ? "The file is no longer on this iPhone. Caboose still has its words." : "It is not on this iPhone yet. Tap Look now while you are online."
     }
     static func kind(_ f: PaperFile) -> String { f.kind == PaperFile.pdf ? "PDF" : f.kind == PaperFile.pass ? "Pass" : "Picture" }
     static func size(_ f: PaperFile) -> String { ByteCountFormatter.string(fromByteCount: Int64(f.size), countStyle: .file) }

@@ -179,6 +179,8 @@ import UIKit
         #expect(f.mails.count { $0.paper == .document } == 1 && p.file == nil && p.byPerson && p.subject == "Repair notes" && p.text == words)
         #expect(PaperWords.from(p) == "From your Library, put in on \(FolderWords.day(p.at))" && PaperWords.missing(p) == nil)
         #expect(FolderPapers.ready(p, f.mails), "its words are read like those of a mail")
+        let lostFile = FolderPapers.added(.shared, "letter.pdf", nil, now: .now, text: "Words kept.")
+        #expect(PaperWords.missing(lostFile) == "The file is no longer on this iPhone. Caboose still has its words.")
         w.decide(f, p.id, belongs: false)
         try w.addWords(f.id, .document, "Repair notes", words)
         #expect(f.mails.count { $0.paper == .document && $0.place == .inside } == 1, "taken out, it can come in again")
