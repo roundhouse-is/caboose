@@ -56,6 +56,7 @@ import app.caboose.agent.PagesBuild
 import app.caboose.agent.PartsBuild
 import app.caboose.connections.ConnSeed
 import app.caboose.agent.SelfHelpBuild
+import app.caboose.agent.HealthBuild
 import app.caboose.agent.ProbeBuild
 import app.caboose.agent.SelfHelp
 import app.caboose.agent.SelfHelpTail
@@ -165,6 +166,9 @@ class MainActivity : ComponentActivity() {
         var probeTheme: String? = null
         var messagesChat: String? = null
         var searchSeed: String? = null
+        var healthSeed: String? = null
+        var healthTheme: String? = null
+        var healthRegion: String? = null
         var searchTheme: String? = null
         var searchDetail: String? = null
         var pagesSeed: String? = null
@@ -197,6 +201,13 @@ class MainActivity : ComponentActivity() {
             probeTheme = i.getStringExtra("seed_probe_theme")?.takeIf { it.isNotBlank() }
             if (probeSeed != null) ProbeBuild.apply(this, probeSeed!!, probeTheme)
             searchSeed = i.getStringExtra("seed_search")?.takeIf { it.isNotBlank() }
+            healthSeed = i.getStringExtra("seed_health")?.takeIf { it.isNotBlank() }
+            healthTheme = i.getStringExtra("seed_health_theme")?.takeIf { it.isNotBlank() }
+            healthRegion = i.getStringExtra("seed_health_region")?.takeIf { it.isNotBlank() }
+            if (healthSeed != null) Prefs.get(this).update { st ->
+                val base = if (st.servers.isEmpty()) st.at("http://127.0.0.1:1/", "k").let { at -> at.copy(servers = at.servers.map { it.copy(name = "Roundhouse") }) } else st
+                base.copy(onboarded = true, theme = healthTheme ?: st.theme, saidIn = app.caboose.data.PersonLanguage.name(st.language))
+            }
             searchTheme = i.getStringExtra("seed_search_theme")?.takeIf { it.isNotBlank() }
             searchDetail = i.getStringExtra("seed_search_detail")?.takeIf { it.isNotBlank() }
             pagesSeed = i.getStringExtra("seed_pages")?.takeIf { it.isNotBlank() }
@@ -390,6 +401,11 @@ class MainActivity : ComponentActivity() {
                         OrderBuild.apply(this@MainActivity, mode, orderTheme, chat)
                         goChat()
                     } }
+                    healthSeed?.let { mode -> LaunchedEffect(mode, healthTheme, healthRegion) {
+                        val turn = HealthBuild.read(this@MainActivity, intent, chat)
+                        if (turn) goDest(Dest.Timetable)
+                        else if (mode == "explain") goChat()
+                    } }
                     screenRouteSeed?.let { mode -> LaunchedEffect(mode, screenRouteTheme) {
                         ScreenRouteBuild.apply(this@MainActivity, mode, screenRouteTheme, chat)
                         goChat()
@@ -466,7 +482,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         composable("tools") { ToolsScreen(app, win, goSettings, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }, onSkills = { nav.navigate("skills") }, searchDetail = searchDetailState.value, searchSpike = searchSpikeState.value) }
-                        composable("folder/{id}?at={at}") { e -> val id = e.arguments?.getString("id")?.toLongOrNull() ?: 0; Constrained(win) { key(id) { FolderPage(id, e.arguments?.getString("at").orEmpty(), onAsk = { chat.askFolder(it); goChat() }) { nav.popBackStack() } } } }
+                        composable("folder/{id}?at={at}") { e -> val id = e.arguments?.getString("id")?.toLongOrNull() ?: 0; Constrained(win) { key(id) { FolderPage(id, e.arguments?.getString("at").orEmpty(), onAsk = { chat.askFolder(it); goChat() }, onExplain = { paper, files -> chat.explainPaper(id, paper, files); goChat() }) { nav.popBackStack() } } } }
                         composable("skills") { Constrained(win) { SkillsScreen { nav.popBackStack() } } }
                         composable("settings") { SettingsPanes(win, app, start = settingsAt, onBack = { nav.popBackStack() }, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }, onConnections = { goConnections("") }); LaunchedEffect(Unit) { settingsAt = "" } }
                         composable(SERVER_ROUTE) { e ->
