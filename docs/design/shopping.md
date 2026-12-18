@@ -1,14 +1,14 @@
 ---
 type: Design
 title: Help with shopping
-description: A discovery for shopping help woven into chat, folders, Your turn, the Timetable, research, Connections and quiet suggestions. Orders, each on its own page with its step from the shop's and carrier's mails, tracking link and last day to return. Watching a product for a deal, used and refurbished items near the person, things bought again and again, gifts for occasions, and an evaluation of closed marketplaces such as Kleinanzeigen in the person's own session in the Android browser lane. What each source allows a phone app with no server of its own, how often a watch may look, how a real deal is judged, used-item risks, privacy, options, a phased plan, risks and open questions.
+description: A discovery for shopping help woven into chat, folders, Your turn, the Timetable, research, Connections and quiet suggestions. Orders, each on its own page with its step from the shop's and carrier's mails, tracking link and last day to return. Watching a product for a deal, used and refurbished items near the person, things bought again and again, gifts for occasions, and an evaluation of closed marketplaces such as Kleinanzeigen in the person's own session in the Android browser lane. What each source allows a phone app with no server of its own, how often a watch may look, how a real deal is judged, used-item risks, privacy, options, a phased plan, risks and open questions, and the frozen build spec of phase 1 with orders, watches and the deal notice.
 status: draft
 tags: [design, shopping, folder, orders, timetable, suggestions, sources]
 ---
 
 # Help with shopping
 
-A discovery, not a build spec. The owner wants Caboose to be a good shopping assistant: watch a product for a deal, find used items near the person, notice a deal on what the person buys again and again, and help with gifts for a birthday or Christmas. This page asks where each of those lives in Caboose, what the sources allow an app that has no server of its own, and what stands in the way. Sources were read on 17 December 2026 and are listed at the end. Every person, brand, shop, product and price here is invented.
+A discovery, with the build spec of phase 1 in [Phase 1 build](#phase-1-build). The owner wants Caboose to be a good shopping assistant: watch a product for a deal, find used items near the person, notice a deal on what the person buys again and again, and help with gifts for a birthday or Christmas. This page asks where each of those lives in Caboose, what the sources allow an app that has no server of its own, and what stands in the way. Sources were read on 17 December 2026 and are listed at the end. Every person, brand, shop, product and price here is invented.
 
 Mock: `design/mocks/shopping.html`, light and dark, at the normal and the largest text size.
 
@@ -280,7 +280,7 @@ Nothing goes to a server of ours. The person's server is trusted with private te
 
 ## Orders: what you bought
 
-**Draft, 18 December 2026. Not yet reviewed by the owner.**
+**Draft, 18 December 2026. Its recommended answers were accepted the same day, see [Decisions](#decisions).**
 
 The owner, 18 December 2026, after asking Caboose for the latest on a graphics card order: "these items should appear in the shopping assistant as things I bought, with something like a sub folder with all the relevant details." The answer came from the mail: the order number, the product, the amount and how it was paid, the address it ships to, the shop's status "Packed and ready for dispatch", the carrier with a tracking number and the shop's tracking page. Caboose gave no link to the carrier's tracking page and called the address "Delivered to" while the parcel was still at the shop; that label is a bug of its own (#26). The examples below are invented: a graphics card, a Halden Arc 7700 16 GB, from a shop called Voltwerk, sent by a carrier called Parcelway.
 
@@ -589,7 +589,326 @@ Kleinanzeigen first, then Vinted. On a **test account made for the evaluation**,
 
 ## Decisions
 
-None yet. This page waits for the owner's review.
+**18 December 2026: recommended answers accepted when the owner started the build.**
+
+| Decided | As |
+|---|---|
+| Every row of [Open questions](#open-questions) | Its recommended answer |
+| Every row of [Open questions on orders](#open-questions-on-orders) | Its recommended answer. Orders come before watches in phase 1 |
+| What stays with the owner | The lawyer's written answer and the request to Kleinanzeigen for written consent, both before phase 4c. They cost money or speak in the owner's name |
+| What is built first | [Phase 1 build](#phase-1-build), one worker per app |
+
+## Phase 1 build
+
+The frozen build spec for phase 1, written 18 December 2026. Two workers build it, one for Android and one for the iPhone, from `origin/main`. It covers only what is not built yet. The rest of this page holds where a rule here is silent; where the two differ, this section wins for phase 1. Every name, shop, carrier, product, price and address is invented.
+
+### What phase 1 is
+
+| In phase 1 | Phase 2 and later |
+|---|---|
+| **Your shopping** started by a tap; its page with **Deals**, **Orders** and **Watching** | **Buy again**, **Gift lists**, used and refurbished, eBay, a deal feed |
+| An order page per order: the step with the shop's words, facts, carrier, **Track the parcel**, **I have it**, the last day to return | Model-written sentences on an order page, the invoice part, **Keep track of this** on an order, **Add to calendar**, **It did not come** |
+| Orders from mail: **Find your orders** (60 days), new order mails on each mail look, carrier mails joined by parcel number | A receipt photo as an order, the folder tool's `add` for orders, two years back |
+| **Keep this order in Your shopping?** under a chat answer that read an order mail | An order card in the chat with **Track the parcel** |
+| Your turn: **Parcel from Voltwerk today**, **Last day to return**, **A deal** | **Ask Voltwerk about your order**, customs, pick up by, **Still want this?** after 6 months |
+| **Add a watch** in the folder from a pasted link, read by code once a day with robots rules and a conditional request | A watch from the share sheet, from a chat ("watch this for me", needs a tool), from a product name, at several shops |
+| The price, delivery and a stated earlier price read by code from the page's structured data | The model reading a page without structured data; the shop's stated 30-day lowest price, which pages print as words |
+| Verdicts **Under your mark** and **The lowest Caboose has seen**, a red flag for a discount from a list price | **Cheaper per pair than last time**, alert mails matched to watches |
+| One deal notice a day at most, never 22:00 to 7:00 | **Check this listing** |
+
+Slices land in order. Each slice is whole on its own: tests, screens, docs. A worker short of time stops after a finished slice and says which.
+
+### Slice 1: Your shopping, started by a tap
+
+**What the person gets.** One shopping folder, started with one tap, that holds everything below and can be closed like any folder.
+
+| Screen | Exact words and rules |
+|---|---|
+| New folder, step 1 | Under the three examples, one button **Your shopping**, with the note "Orders, deliveries and prices you watch". With Your shopping already there the button reads **Open Your shopping** and opens it. The tap makes the folder at once, named "Your shopping", state kept, with no step 2 or 3, and opens its page |
+| Your shopping, top | The name, then one line about mail, only with a mailbox: "New order and shipping mails are read by your server until you close Your shopping." |
+| Parts, in this order | **A deal came in today** (slice 6), **Orders** (slices 2 to 4), **Watching** (slice 5), then the folder's usual parts (Papers, Mails, Timeline). A part with nothing in it is left out, except as below |
+| Empty, with a mailbox and a server | One card: "Find your orders in your mail?" **Find them** and **No**. Shown once; **No** never shows it again |
+| Empty, without a mailbox | "Add a watch to hear when a price drops." and **Add a watch**. No Orders part, no word about mail |
+| Library | One row "Your shopping", as any folder. Order pages are not rows of their own |
+| Menu | Rename, **Close Your shopping**, Delete, as for any folder. Closing stops the mail reading for orders and the watch checks |
+
+**Data, Android.** Room version 23, migration 22 to 23 in `app.caboose.shop.MIGRATION_22_23`. The 21 to 22 step belongs to the health build, see [Building beside health](#building-beside-health). No column is added to `folders`. All tables below are in this one migration; later slices only use them.
+
+| Table | Columns |
+|---|---|
+| `shop_pages` | `folderId` INTEGER PRIMARY KEY NOT NULL, foreign key to `folders.id` ON DELETE CASCADE; `role` TEXT NOT NULL (`shopping` or `order`); `parentId` INTEGER NOT NULL (0 for `shopping`, the shopping folder for `order`); `number` TEXT NOT NULL (the order number, sign by sign); `shop` TEXT NOT NULL (the shop's sender domain); `findAsked` INTEGER NOT NULL (0 not yet, 1 yes, 2 no); `paused` INTEGER NOT NULL (Pause all watches); `receivedAt` INTEGER NOT NULL (I have it, 0 for not); `keepingAt` INTEGER NOT NULL (Keeping it, 0 for not); `foundAt` INTEGER NOT NULL (a new order from mail, for the "New" line, 0 once seen). Index on `parentId` |
+| `shop_watches` | `id` INTEGER PRIMARY KEY AUTOINCREMENT; `folderId` INTEGER NOT NULL, foreign key to `folders.id` ON DELETE CASCADE; `url`, `host`, `title`, `currency` TEXT NOT NULL; `markCents` INTEGER NOT NULL (-1 for none); `state` TEXT NOT NULL (`on`, `stopped`, `bought`); `createdAt`, `checkedAt` INTEGER NOT NULL; `etag`, `modified` TEXT NOT NULL; `fault` TEXT NOT NULL (blank, `robots`, `noprice`, `answered`); `faultSince` INTEGER NOT NULL. Index on `folderId` |
+| `shop_prices` | `id` INTEGER PRIMARY KEY AUTOINCREMENT; `watchId` INTEGER NOT NULL, foreign key to `shop_watches.id` ON DELETE CASCADE; `at`, `cents`, `deliveryCents` (-1 not stated), `listCents` (-1 none) INTEGER NOT NULL; `currency`, `source` (`page`, `same`, `person`) TEXT NOT NULL. Index on `watchId` |
+| `shop_deals` | `id` INTEGER PRIMARY KEY AUTOINCREMENT; `watchId` INTEGER NOT NULL, foreign key to `shop_watches.id` ON DELETE CASCADE; `priceId`, `cents`, `at`, `toldAt`, `lookedAt`, `laterUntil` (epoch day, 0 none), `gone` INTEGER NOT NULL; `verdict` TEXT NOT NULL (`mark`, `lowest`). Index on `watchId` |
+| `shop_robots` | `host` TEXT PRIMARY KEY NOT NULL; `status`, `at` INTEGER NOT NULL; `body` TEXT NOT NULL |
+
+`MigrationTest` gets `theShopTablesAreTheOnesRoomExpects`, as for bills. The shopping rows join the locked backup beside folders, as one nullable field (`shop`) in `BackupCodec`, empty in an unlocked backup, as bills are.
+
+**Data, iPhone.** SwiftData has no numbered steps: new `@Model` classes are a lightweight change. Add `ShopPage`, `ShopWatch` and `ShopDeal`, appended at the end of `Store.schema`. They hold the same fields as above, with folder ids as `UUID`; a watch keeps its prices as a JSON `Data` array (`priceData`), as `Folder` keeps its entries, and the robots cache lives in `UserDefaults` under `shop.robots.<host>`. They join the locked backup the way folders do.
+
+**Hidden.** Nothing here needs a model. The **Find them** card needs a mailbox and a server whose model list is known to have a chat model; while the list has not loaded it shows.
+
+### Slice 2: An order page, and orders from mail
+
+**What the person gets.** Each order as its own page inside Your shopping, with where it stands and every fact from its mails, and the orders of the last 60 days found with one tap.
+
+**The order page is a folder.** Each order is a `Folder` row (state kept) with a `shop_pages` row, role `order`, `parentId` the shopping folder, `number` the order number. The folder engine does the rest as for any folder: its key is the shop's sender and the order number, so the shop's later mails fit by number; the person's word wins; a later mail strikes an older value through. Its name is "<Shop>: <first item>", for example "Voltwerk: Halden Arc 7700 16 GB".
+
+**Reading an order mail.** For an order page, the engine's reading request is replaced by one order reading, `OrderRead`, in `app.caboose.shop` and `Shop/OrderRead.swift`. It is a model request without tools, a fixed system text and the mail as data, like `FolderRead`. It answers JSON:
+
+```json
+{"kind": "order|payment|dispatch|carrier|return|refund|cancel|none",
+ "order": "", "shop": "", "step": "ordered|paid|packed|carrier|out|delivered|failed|cancelled|return_sent|refunded|none",
+ "words": "", "items": [{"name": "", "qty": 1, "amount": "549.00 EUR"}], "paid": {"amount": "", "method": ""},
+ "expected": {"from": "", "to": ""}, "return": {"days": 0, "from": "delivery|order|", "none": false},
+ "carrier": "", "parcel": "", "asks": "money|customs|card|address|signin|"}
+```
+
+The app keeps a field only when it can be checked against the mail: `order`, `parcel` and each amount must stand in the mail sign by sign (`FolderCheck.has`); `words` must be a quote found in the mail; a day must parse. Anything else is dropped. When the mail prints a status line, `OrderMail.of` (built for #26) gives the shop's words and they win over `words`. The address is `OrderMail.of(...).address`. Each kept field is a `FolderEntry` with its quote and the mail as source:
+
+| Entry kind | Holds |
+|---|---|
+| `number`, label `order` / `tracking` / `address` | Order number; parcel number with `value` the number and `who` the carrier; the address as the mail writes it |
+| `stage` | `value` the step key, `quote` the shop's own words |
+| `item` | `words` the name, `value` the amount, `label` the quantity |
+| `money`, label `paid` | Amount with delivery, and the method as the mail prints it, never more of a card number than it prints |
+| `expect` | `value` the first day, `due` the last day |
+| `returns` | `value` the days, `label` `delivery`, `order` or `none` |
+
+A mail with `asks` set moves no step and makes no Your turn row: its entries get `doubt = NEW` and the page shows **New. Check it** in red words with "Your order with Voltwerk asks for nothing more. Check on Parcelway's own page." Its links are never buttons.
+
+**The step.** A pure function `OrderStep.of(stages, receivedAt)`:
+
+| Seen | Shown |
+|---|---|
+| Stages from mails, by mail time | The furthest of Ordered, Paid, Packed, With the carrier, Out for delivery, Delivered. A later mail with an earlier step joins the timeline only |
+| `failed` | Shown as the mail says it, with its words, above the furthest step |
+| `cancelled`, `return_sent`, `refunded` | **Cancelled**, **Return sent**, **Refunded 554.90 €, Voltwerk's mail of Thu 7 Jan**. These end the list |
+| `receivedAt` set | **Received**, "You said so, Fri 18 Dec". It wins for good |
+| `delivered` from a carrier mail, no `receivedAt` | **Delivered, Parcelway says** |
+
+**The order part,** on top of the order's folder page, above the engine's Timeline, Papers and Mails. The engine's summary, numbers and people parts are not shown on an order page.
+
+| Line | Example | Rule |
+|---|---|---|
+| Where it stands | "Packed at Voltwerk, not yet with Parcelway. Voltwerk expects delivery between Mon 21 and Wed 23 Dec." | Two sentences by the app from the entries, `OrderWords.of`. No model in phase 1 |
+| The step | **Packed**, then "Packed and ready for dispatch" in quotes, then "Voltwerk's mail, Thu 17 Dec 14:02" and **Open the mail** | Newest mail that states a step |
+| The steps | Ordered, Paid, Packed, With the carrier, Out for delivery, Delivered, as a list; reached ones with day and source, the rest grey with "not yet" | |
+| Buttons | **Track the parcel** (only with a link, see below; "Track parcel 1 of 2" for several), **I have it** (until received) | |
+| Shop | "Voltwerk, voltwerk.example" | |
+| Order number | "VW-418833", tap copies | |
+| Ordered | "Tue 15 Dec" | |
+| Items | "Halden Arc 7700 16 GB graphics card, 1, 549.00 €" | One line each |
+| Paid | "554.90 € with delivery, card ending 4417, Tue 15 Dec" | |
+| Ships to | The address as written. The label is **Ships to** until a carrier's mail says delivered or the person taps **I have it**, then **Delivered to** | The #26 rule |
+| Carrier | "Parcelway, parcel number PW 0148 2271 9935", tap copies | No carrier yet: "Voltwerk has not named a carrier yet" |
+| Expected | "Mon 21 to Wed 23 Dec, Voltwerk's words" | None: "No delivery day given yet" |
+| Return | "30 days from the day it arrives, Voltwerk's order mail", then "Return until Fri 22 Jan" with **Keeping it** | See slice 4 |
+| A new order | "New: Voltwerk order, from a mail of 15 Dec" with **Not an order** | While `foundAt` is set and the page not yet opened |
+
+Details are label and value. At the largest text the label stands above its value, the buttons stack, numbers wrap at any sign.
+
+**The tracking link,** `TrackLink.of(mailLinks, senderDomains, carrier, parcel)`: first a link from a mail of this order whose host is, or is under, the sender domain of a mail of this order that passed the sender check (the shop's or the carrier's own), and that holds the parcel number or the order number, spaces taken out of both; else the `Tracking` table from #26 for the carrier and parcel number; else none, and no button. Never a shortened link or a third site. The model never writes a link.
+
+**Find your orders.** **Find them** on the empty card, or once on the folder after the first kept order: "Find your other orders in your mail?" **Find them** and **No**.
+
+| Step | Rule |
+|---|---|
+| Candidates | Mails of the last 60 days from the mailboxes, found with the folder engine's mail search. Search words only narrow what is read; `OrderRead`'s `kind` decides what is an order. At most 200 mails read |
+| Groups | One order per shop sender and order number. A carrier mail joins by parcel number (below) |
+| Start card | "4 orders, 13 mails", a row per order (shop, first item, ordered day), the sure ones ticked, a mail with `asks` or a failed sender check apart under "Not sure about". The mail line of slice 1. **Keep these** and **Not now** |
+| Kept | Each ticked order becomes an order page; a receipt "4 orders kept" with **Undo** |
+
+**Carrier mails.** `OrderFit.carrier(mail, orders)`: a mail whose sender domain is a `Tracking` carrier host, or the domain of a carrier link an order's shop mail gave, joins the order whose parcel number stands in it sign by sign. It goes in with `byPerson = true` and `why = "parcel"`, so the engine's sender rule does not move it back; the person can still take it out. Any other carrier mail waits under "Not sure about" and moves no step.
+
+**Hidden.** No mailbox: no **Find them**, no mail line. No server: order pages read from the phone; new mails wait and the page shows "Mail checked today at 18:10", amber after a day, as every folder.
+
+### Slice 3: New order mails, and keeping an order from a chat
+
+**New mail.** After each pass of the folder mail look (`FolderWatch.pass` on Android, the same job on the iPhone), `ShopLook` runs once for an open Your shopping: the mails since its last look go through slice 2's candidate step. A mail with a known order number goes to that page (the engine already does this); a carrier mail joins by parcel number; a new order number from a shop makes a new order page by itself, with the "New" line and **Not an order**. **Not an order** removes the page with its entries and keeps a receipt with **Undo**. The shopping folder itself has no mail look of its own: `FolderWatch` skips a folder whose `shop_pages.role` is `shopping`.
+
+**From a chat.** Under an answer whose turn opened a mail (`FolderOffer.seen`), the app reads the newest opened mail with `OrderRead`. When `kind` is not `none` and it has an order number from one shop, one line is drawn by the app in place of the usual folder offer:
+
+| State | Line and buttons |
+|---|---|
+| Not kept | "Keep this order in Your shopping?" **Keep it** and **No**. Under it, only when Your shopping is not yet started, the mail line of slice 1 |
+| Already kept | "In Your shopping" and **Open the order** |
+| After **Keep it** | Your shopping is started when it is not there, the order page made from the mails of this chat with that number, a receipt "Kept in Your shopping" with **Undo** |
+
+**No** hides the line for this chat. Nothing is added to the prompt: the line is the app's, under the answer, never sent to the model.
+
+### Slice 4: Your turn and the last day to return
+
+**What the person gets.** The day a parcel comes and the last day to send something back, in Your turn, so a return is never missed.
+
+**The last day,** `ReturnDay.of(returns, arrived, region, today)`:
+
+| Case | Last day and source |
+|---|---|
+| A `returns` entry with days from delivery, arrived known | Arrived plus the days. "Voltwerk's order mail" |
+| From the order day | Ordered plus the days |
+| Nothing stated, the phone's region in the EU, no `none` | 14 days counted from the day after it arrived. "The law, 14 days" |
+| `none` | No day. "Voltwerk says it cannot be returned" |
+| Arrived unknown | No day. "30 days from the day it arrives" or "14 days from the day it arrives, the law" |
+| Outside the EU, or not known | No day, no line |
+
+Arrived is the day of `receivedAt`, else the day of a carrier's delivered mail.
+
+**Rows,** three new kinds in `ActionRules` on both apps, with cases added to `actions.json`:
+
+| Kind | Title | When | Group | Buttons | Counted | Locked-phone words |
+|---|---|---|---|---|---|---|
+| `parcel_today` | "Parcel from Voltwerk today", with the carrier's window when a mail gives one | A mail names today as the delivery day, not received | **Today** | **I have it**, **Track** (with a link) | No, and no notice of its own | "A parcel today" |
+| `return_day` | "Last day to return: Halden Arc 7700, Fri 22 Jan" | From three days before the last day until it, no **Keeping it** | By its day | **Keeping it**, **Return it** | Yes, in the morning notice | "A day to return something" |
+| `deal` | "A deal: Tern NV2 2 TB" | Slice 6 | **Today** | **Look**, **Later** | Yes | "A deal from your watches" |
+
+`parcel_today` is the first kind in Today that the count leaves out; the widget count follows the same rule. **Keeping it** sets `keepingAt` and ends the row for good, also from the order page. **Return it** opens the shop's return page when a mail of the order links one on the shop's domain, else a new chat with the order page attached and the words "Help me return this" in the composer, not sent.
+
+### Slice 5: Watches
+
+**What the person gets.** A price watched once a day on a shop page they chose, with the price Caboose saw each day.
+
+**Add a watch,** on Your shopping, in **Watching** and on the empty card:
+
+| Step | Words |
+|---|---|
+| The sheet | "Link to the product page" (a field), "Tell me when it costs" (a field, optional, in the phone's currency) with the note "Leave empty to hear when it is the lowest Caboose has seen". **Read the page** |
+| Reading | "Reading the page..." The robots rules first, then the page, as below |
+| Draft | "A watch", **Draft**. Title from the page. "Today: 104.90 € at bytehaus.example", "Delivery: 4.90 €" or "Delivery not stated on the page". "Tell me when: it costs 90 € or less with delivery" or "Tell me when: it is the lowest Caboose has seen". "Where Caboose looks: this page, once a day". "Until: you stop it". **Watch it** and **Cancel** |
+| Robots forbid it | "Its site asks apps not to read it. Caboose cannot watch this page." Only **Close** |
+| No price by code | "Caboose cannot read a price on this page yet." Only **Close** |
+| Not a web page, or no answer | "Could not open this page." Only **Close** |
+
+A watch is made only by **Watch it**. The first price is its first record row.
+
+**The check,** `ShopCheck`, one job for all watches, never a Timetable run:
+
+| Rule | Detail |
+|---|---|
+| When | Android: unique periodic work `shop-watch`, 24 hours, needs a network, first run at a random minute between 07:00 and 10:00. iPhone: a `BGAppRefreshTask` `is.roundhouse.caboose.shop`, added to `BGTaskSchedulerPermittedIdentifiers`, asked for the next morning after each run. Both: when Your shopping opens and a watch was last checked more than 12 hours ago |
+| Who it says it is | The app's own agent (`Rh.agent` / `WebSearch.AGENT` on Android, `Web.appAgent` on the iPhone), never the browser-like one. Robots group token `Caboose` |
+| Robots | `Robots.allows(body, status, path)`, RFC 9309: the group for `Caboose`, else `*`; the longest match wins, `Allow` wins a tie; `$` and `*` as the RFC says. A 4xx is allowed, a 5xx or no answer is "not now" and the watch is not read today. Cached a day per host |
+| The request | `If-None-Match` with the kept ETag and `If-Modified-Since` with the kept date. A 304 adds a record row with `source = same` and the last price, and reads nothing. Redirects and the address check as `Web.page` does |
+| The price | `PriceRead.of(html)` by code, no model: JSON-LD `Product` with `offers` (`Offer`, or `AggregateOffer` `lowPrice`), `price` and `priceCurrency`; `shippingDetails.shippingRate.value` for delivery; a `priceSpecification` of type `ListPrice` or `StrikethroughPrice` as `listCents`; else microdata `itemprop="price"` with `content`. Several products on the page: the one whose `url` or `@id` is the page, else none |
+| Faults | No price: `fault = noprice`, the watch shows "Could not find the price on this page since Tue 22 Dec" in amber, the last price kept. Robots: "Its site asks apps not to read it. Not checked." An answer of 4xx or 5xx: "The shop's page did not answer since Tue 22 Dec", amber. A fault clears on the next good read |
+| Kept | The rule, each price with its time and source, ETag and date. Nothing else from the page |
+
+**Watching,** on Your shopping: a row per watch that is on: the title, "84.90 € now. You said 90 €" or "84.90 € now", "Checked 07:15" or the fault line. A tap opens the watch's card (slice 6's deal card without a verdict line when there is none). Menu and long press: **Stop watching**. Under the list **Pause all watches**, which sets `paused`, and then reads **Watch again**. A stopped watch leaves the list and keeps its record.
+
+**Bought it,** on a watch's card: sets the watch `bought`, keeps its record, and makes an order page with the person as source: "You said you bought it at bytehaus.example for 84.90 €." A later order mail with that shop fills the rest by slice 3; a differing value asks **Keep mine** or **Take theirs**, as every folder.
+
+**Hidden.** A watch needs no model and no mailbox, so **Add a watch** shows without either. Without a network the check waits for one.
+
+### Slice 6: The verdict and the one notice a day
+
+**What the person gets.** Word of a real deal, judged by facts, at most once a day.
+
+**The verdict,** `Verdict.of(record, mark, now)`, the newest price against the rest of the record:
+
+| Verdict | When | Words |
+|---|---|---|
+| `mark` | The price with delivery at or under the mark. Delivery not stated: the price alone | "Under your 90 €." and, without delivery, "Delivery not stated on the page." |
+| `lowest` | No mark hit, at least 7 days of record, and lower than every earlier price | "The lowest Caboose has seen since it began watching on Thu 3 Dec." |
+| none | Fewer than 7 days and no mark hit, or not lower | Price and source only |
+| Red flag, never a deal | A `listCents` on the page | "The discount is from a list price, not from an earlier price at this shop." When Caboose's record holds a price at or under today's: "Not lower than before. Caboose saw 239 € here on Sat 28 Nov." |
+
+A verdict makes a `shop_deals` row only when that watch never had a deal at that price; the same price is never told twice. The deal is `gone` when the next check finds the price higher.
+
+**The deal card,** opened from **Look**, the notice, a deal row or a watch:
+
+| Line | Example |
+|---|---|
+| Price | "84.90 €", "with delivery, Pixelmarkt" |
+| Verdict | As above, in words, never "great deal" |
+| History | Chart of the record, a line from Caboose's checks, as the existing line chart. Read as its points in words for the screen reader |
+| Checked | "pixelmarkt.example, 07:15" |
+| Buttons | **Open the shop**, **Bought it**, **Keep watching**, **Stop watching** |
+
+**Open the shop** opens the page in the person's browser. Nothing is put in a basket. **Keep watching** closes the card and sets `lookedAt`.
+
+**The notice,** `DealNotice.plan(deals, lastNoticeDay, now)`:
+
+| Rule | Detail |
+|---|---|
+| How many | At most one a day for all watches, kept as `shop.noticeDay` in `Prefs` / `UserDefaults` |
+| Words | "A deal from your watches" for one, "2 deals from your watches" for more; the body names the first product. Locked phone: "A deal from your watches", no product, in the same way as the morning notice |
+| When | At once, unless between 22:00 and 7:00, then at 7:00 |
+| Where | A channel "Deals from your watches" on Android. Notices off: the deal waits in Your turn and in the folder |
+| Tap | Opens Your shopping at the deal |
+
+### Tools and the prompt
+
+Phase 1 changes no system prompt, no tool and no tool description. `OrderRead` is a separate request with its own fixed system text, the mail as data, and no tools, as `FolderRead`. The keep line is drawn by the app under an answer and never sent to the model. A chat about an order sees the order page only through what the existing folder tool returns, as a tool result at the tail. Nothing with a date or a changing list is added anywhere before the newest user message.
+
+### What asks first
+
+| Act | Asks |
+|---|---|
+| Start Your shopping, keep an order, **Keep these**, **I have it**, **Keeping it**, **Not an order**, **Bought it**, **Stop watching**, **Pause all watches** | No: changes to Caboose's own pages. A receipt with **Undo** where something is added or taken out |
+| Read order mails from now on | Once, by the mail line on the start, the empty card or the keep line |
+| A watch reading a shop's page each day | **Watch it** on the draft is the person's yes |
+| **Track the parcel**, **Open the shop**, **Open the mail**, **Return it** | The person's own tap opens a link or a chat. Nothing is sent |
+| A deal notice | The phone's notification permission, as for every notice |
+
+Nothing in phase 1 sends a message, pays, or changes a connected service, so no approval card is new.
+
+### Tests that must fail first
+
+Shared vectors in `android/app/src/test/resources/shopping.json`, read by `ShopTest` on Android (`javaClass.getResource("/shopping.json")`) and `ShopTests` on the iPhone (`vectors("shopping")`, which finds the file because `ios/project.yml` bundles that folder into the test target). **The vectors are given with this spec and frozen**: both workers use them as they are, and a change is a commit of its own that says why. Each section's `about` line names the function and its rules. All invented: shops on `.example` domains, carriers from the #26 table or on `.example` domains. Each case has `name` and its inputs and expected outputs.
+
+| Section | Covers |
+|---|---|
+| `orderReads` | A mail text and a model answer to the accepted entries: an order number not in the mail dropped, a quote not in the mail dropped, `asks` gives `NEW` and no `stage`, a status line wins |
+| `steps` | Stages and `receivedAt` to the shown step: no going back, failed shown, received wins, a carrier's delivered |
+| `words` | Entries to the two sentences |
+| `track` | Links, sender domains, carrier and parcel to the button URL or none: own domain, `Tracking` table, a shortened link refused, a third site refused |
+| `carrier` | Sender, text and orders' parcel numbers to the order or none |
+| `returns` | Entries, arrived, region and today to the last day and its source, or none |
+| `robots` | Body, status and path to allowed, refused or not now, after RFC 9309 |
+| `offers` | Small invented HTML to cents, currency, delivery and list price, or none: JSON-LD, `AggregateOffer`, microdata, several products, none |
+| `verdicts` | A record and a mark to the verdict and its words, the red flag, never twice the same price |
+| `notices` | Deals, the last notice day and now to send now, hold until 07:00, or not today |
+
+`actions.json` has a new array `shopBoardCases`, in the shape of `boardCases`, for `parcel_today` (in Today, not counted), `return_day` and `deal`, with `shopButtons` and `shopLocked` beside it for their buttons and locked-phone words. A new array keeps the other app's existing test untouched while only one side is built. Also, on Android with `app.caboose.MockWebServer`, on the iPhone with its URL protocol stub: a second check sends `If-None-Match` and a 304 adds a `same` row without reading; robots is fetched once a day per host; a 503 robots means not now. No test reaches the real web. One Compose test and one iPhone UI test: tap **Your shopping** on step 1 and see the page; open the seeded order page and see **Track the parcel** and **I have it** at the largest text size.
+
+Each test is seen failing before the code that makes it pass, and once more by breaking the code on purpose.
+
+### Debug seeds
+
+| Android extra `seed_shop` / iPhone `CABOOSE_SEED_SHOP` | Seeds and opens |
+|---|---|
+| `start` | New folder, step 1, with **Your shopping** |
+| `empty` | Your shopping, empty, a mailbox and a server, the **Find them** card |
+| `find` | The start card "3 orders, 9 mails" |
+| `folder` | Your shopping with a deal today, three orders and two watches |
+| `order` | The Voltwerk order page: Halden Arc 7700 16 GB, packed, Parcelway PW 0148 2271 9935 with a tracking link on `parcelway.example`, expected Mon 21 to Wed 23 Dec |
+| `delivered` | A Fjellbrook order of merino socks, delivered, "Return until" three days ahead |
+| `chat` | A chat answer about the Voltwerk order with **Keep this order in Your shopping?** |
+| `draft` | **Add a watch** with the draft for "Tern NV2 2 TB" at bytehaus.example, 104.90 € |
+| `deal` | The deal card for Tern NV2 2 TB, 84.90 € with delivery at Pixelmarkt, 15 days of record |
+| `turn` | Your turn with the three new rows |
+
+The look is set with `seed_shop_theme` / `CABOOSE_SEED_THEME` (`light` or `dark`). Both go into `docs/reference/debug-flags.md`. Seeds are debug only; the release build carries a stub, as for the order seed.
+
+### Acceptance screenshots
+
+Every seed above, each in light and dark, at the normal and the largest text size, plus the deal notice on a locked phone (`deal`, Android only, the notice shade). At the largest size nothing is cut, labels stand above values, buttons stack and are 48 dp or 44 pt high, and text stands on solid theme surfaces.
+
+### Docs
+
+`docs/usage/` gets a page "Your shopping" (orders, tracking, returns, watches, the notice, what is never done), listed in its index. The worker who lands first writes it; the second adds its app's differences. Each worker adds a log entry under `docs/logs/2026-12/`.
+
+### Building beside health
+
+The health folder ([A folder for your health](health-folder.md)) is built at the same time, in other worktrees.
+
+| Shared | Rule |
+|---|---|
+| Room versions on Android | Main is at 21. Health takes 21 to 22 (version 22). Shopping takes 22 to 23 (version 23). Until health has landed, the shopping branch carries a `Migration(21, 22)` that runs nothing, with a comment that it holds the number for health, so its own build and tests run. Health lands first; on rebase the stand-in is dropped for health's. If shopping is ready first, it waits, or the lead renumbers before landing. Never two branches on main with the same number |
+| The folder kind | Shopping adds no column to `folders` and does not read a kind column. Its pages are known by `shop_pages`. A kind column that health adds is not used by shopping in phase 1 |
+| New folder, step 1 | Shopping adds one button under the examples. With **Your health** there, **Your shopping** comes after it |
+| The iPhone store | Shopping appends its classes at the end of `Store.schema`; on a conflict both stay |
+| Other shared files | Each with the smallest hook: `Db.kt` (entities, version, migration lines), the Library folder list (order pages left out), the folder page (the shop and order parts on top), the folder reading (`OrderRead` for an order page), `FolderWatch` (skip the shopping folder, run `ShopLook`), the backup codec (one field), `ActionRules` and `actions.json` (three kinds), `docs/reference/debug-flags.md` (rows). New code lives in `app.caboose.shop` and `ios/Caboose/Shop/` |
 
 ## Open questions
 

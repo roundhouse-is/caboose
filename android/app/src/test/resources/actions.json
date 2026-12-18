@@ -461,5 +461,112 @@
     "folder_silence": { "primary": "Read it", "menu": ["Done", "Later"] },
     "folder_decide": { "primary": "Open", "menu": [] },
     "reply_draft": { "primary": "Open", "menu": ["Dismiss"] }
+  },
+  "shopBoardCases": [
+    {
+      "id": "shop-rows",
+      "why": "A parcel today is in Today but not counted; a deal is counted; a return row stands by its day. Today is the file's today, 2026-12-17.",
+      "items": [
+        {
+          "id": "parcel",
+          "kind": "parcel_today",
+          "title": "Parcel from Voltwerk today",
+          "fromKind": "Order",
+          "fromName": "Voltwerk: Halden Arc 7700 16 GB",
+          "at": 1765953000000,
+          "dueDay": "2026-12-17",
+          "dueTime": "10:00"
+        },
+        {
+          "id": "deal",
+          "kind": "deal",
+          "title": "A deal: Tern NV2 2 TB",
+          "fromKind": "Watch",
+          "fromName": "Tern NV2 2 TB",
+          "at": 1765951000000,
+          "dueDay": "2026-12-17"
+        },
+        {
+          "id": "return",
+          "kind": "return_day",
+          "title": "Last day to return: Merino socks, Sun 20 Dec",
+          "fromKind": "Order",
+          "fromName": "Fjellbrook: Merino socks",
+          "at": 1765800000000,
+          "dueDay": "2026-12-20"
+        }
+      ],
+      "expect": {
+        "count": 1,
+        "overdueCount": 0,
+        "groups": [
+          "today",
+          "later"
+        ],
+        "order": [
+          "parcel",
+          "deal",
+          "return"
+        ],
+        "when": {
+          "parcel": "Today 10:00",
+          "return": "By Sun 20 Dec"
+        },
+        "overdueIds": []
+      }
+    },
+    {
+      "id": "parcel-alone",
+      "why": "A parcel today alone makes no count and no red lamp.",
+      "items": [
+        {
+          "id": "parcel",
+          "kind": "parcel_today",
+          "title": "Parcel from Voltwerk today",
+          "fromKind": "Order",
+          "fromName": "Voltwerk: Halden Arc 7700 16 GB",
+          "at": 1765953000000,
+          "dueDay": "2026-12-17"
+        }
+      ],
+      "expect": {
+        "count": 0,
+        "overdueCount": 0,
+        "groups": [
+          "today"
+        ],
+        "order": [
+          "parcel"
+        ],
+        "when": {},
+        "overdueIds": []
+      }
+    }
+  ],
+  "shopButtons": {
+    "parcel_today": {
+      "primary": "I have it",
+      "menu": [
+        "Track"
+      ],
+      "note": "Track only when the order has a tracking link"
+    },
+    "return_day": {
+      "primary": "Keeping it",
+      "menu": [
+        "Return it"
+      ]
+    },
+    "deal": {
+      "primary": "Look",
+      "menu": [
+        "Later"
+      ]
+    }
+  },
+  "shopLocked": {
+    "parcel_today": "A parcel today",
+    "return_day": "A day to return something",
+    "deal": "A deal from your watches"
   }
 }

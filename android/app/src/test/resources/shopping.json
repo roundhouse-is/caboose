@@ -1,0 +1,1628 @@
+{
+ "about": "Shared rules for phase 1 of Your shopping (docs/design/shopping.md, Phase 1 build). Both apps read this file. Frozen with the spec: change it only in a commit of its own that says why. Every shop, carrier, person, product and price is invented; .example domains are never opened. Days are YYYY-MM-DD, times local YYYY-MM-DDTHH:MM, money in cents. Day words are as ActionRules.dayText: 'Fri 18 Dec'. Euro amounts are shown as '84.90 €', whole euros as '90 €'.",
+ "orderReads": {
+  "about": "OrderRead.accept(text, sender, sentAt, answer): the entries kept from a model answer. Compare 'kept' as a set of kind, label, value, plus 'due', 'who' and 'quote' where given. 'dropped' names the answer fields refused: order, parcel, amounts (items, paid) not standing in the mail sign by sign (FolderCheck.has), a step whose words are not a quote of the mail ('step'). A status line read by OrderMail.of gives the stage's quote. kind none keeps nothing. 'asks' set: every kept entry gets doubt new and no stage is kept.",
+  "cases": [
+   {
+    "name": "a full order mail",
+    "sender": "orders@voltwerk.example",
+    "sentAt": "2026-12-15T09:12",
+    "text": "Hello,\nThank you for your order at Voltwerk.\nOrder number: VW-418833\nOrder date: 15 Dec 2026\n\nHalden Arc 7700 16 GB graphics card, 1 x 549.00 EUR\nDelivery: 5.90 EUR\nTotal paid: 554.90 EUR with card ending 4417\n\nExpected delivery: Mon 21 Dec to Wed 23 Dec\nYou can return items within 30 days from the day they arrive.\n\nDelivery address:\nAlex Example\n1 Sample Street\n12345 Exampletown\n",
+    "answer": {
+     "kind": "order",
+     "order": "VW-418833",
+     "shop": "Voltwerk",
+     "step": "ordered",
+     "words": "Thank you for your order at Voltwerk.",
+     "items": [
+      {
+       "name": "Halden Arc 7700 16 GB graphics card",
+       "qty": 1,
+       "amount": "549.00 EUR"
+      }
+     ],
+     "paid": {
+      "amount": "554.90 EUR",
+      "method": "card ending 4417"
+     },
+     "expected": {
+      "from": "2026-12-21",
+      "to": "2026-12-23"
+     },
+     "return": {
+      "days": 30,
+      "from": "delivery",
+      "none": false
+     },
+     "carrier": "",
+     "parcel": "",
+     "asks": ""
+    },
+    "expect": {
+     "kept": [
+      {
+       "kind": "number",
+       "label": "order",
+       "value": "VW-418833"
+      },
+      {
+       "kind": "stage",
+       "label": "",
+       "value": "ordered",
+       "quote": "Thank you for your order at Voltwerk."
+      },
+      {
+       "kind": "item",
+       "label": "1",
+       "value": "549.00 EUR",
+       "words": "Halden Arc 7700 16 GB graphics card"
+      },
+      {
+       "kind": "money",
+       "label": "paid",
+       "value": "554.90 EUR",
+       "words": "card ending 4417"
+      },
+      {
+       "kind": "expect",
+       "label": "",
+       "value": "2026-12-21",
+       "due": "2026-12-23"
+      },
+      {
+       "kind": "returns",
+       "label": "delivery",
+       "value": "30"
+      },
+      {
+       "kind": "number",
+       "label": "address",
+       "value": "Alex Example, 1 Sample Street, 12345 Exampletown"
+      }
+     ],
+     "dropped": [],
+     "doubt": ""
+    }
+   },
+   {
+    "name": "an order number not in the mail is dropped",
+    "sender": "orders@voltwerk.example",
+    "sentAt": "2026-12-15T09:20",
+    "text": "Your order VW-418833 has been paid.\nPayment received: 554.90 EUR\n",
+    "answer": {
+     "kind": "payment",
+     "order": "VW-418883",
+     "shop": "Voltwerk",
+     "step": "paid",
+     "words": "Your order VW-418833 has been paid.",
+     "items": [],
+     "paid": {
+      "amount": "554.90 EUR",
+      "method": ""
+     },
+     "expected": {
+      "from": "",
+      "to": ""
+     },
+     "return": {
+      "days": 0,
+      "from": "",
+      "none": false
+     },
+     "carrier": "",
+     "parcel": "",
+     "asks": ""
+    },
+    "expect": {
+     "kept": [
+      {
+       "kind": "stage",
+       "label": "",
+       "value": "paid",
+       "quote": "Your order VW-418833 has been paid."
+      },
+      {
+       "kind": "money",
+       "label": "paid",
+       "value": "554.90 EUR",
+       "words": ""
+      }
+     ],
+     "dropped": [
+      "order"
+     ],
+     "doubt": ""
+    }
+   },
+   {
+    "name": "a step whose words are not in the mail is dropped",
+    "sender": "news@parcelway.example",
+    "sentAt": "2026-12-17T14:02",
+    "text": "Your parcel is on its way with Parcelway.\nParcel number: PW 0148 2271 9935\n",
+    "answer": {
+     "kind": "carrier",
+     "order": "",
+     "shop": "Voltwerk",
+     "step": "carrier",
+     "words": "Shipped today",
+     "items": [],
+     "paid": {
+      "amount": "",
+      "method": ""
+     },
+     "expected": {
+      "from": "",
+      "to": ""
+     },
+     "return": {
+      "days": 0,
+      "from": "",
+      "none": false
+     },
+     "carrier": "Parcelway",
+     "parcel": "PW 0148 2271 9935",
+     "asks": ""
+    },
+    "expect": {
+     "kept": [
+      {
+       "kind": "number",
+       "label": "tracking",
+       "value": "PW 0148 2271 9935",
+       "who": "Parcelway"
+      }
+     ],
+     "dropped": [
+      "step"
+     ],
+     "doubt": ""
+    }
+   },
+   {
+    "name": "a parcel number not sign by sign is dropped",
+    "sender": "news@parcelway.example",
+    "sentAt": "2026-12-17T14:02",
+    "text": "Your parcel is on its way with Parcelway.\nParcel number: PW 0148 2271 9935\n",
+    "answer": {
+     "kind": "carrier",
+     "order": "",
+     "shop": "",
+     "step": "carrier",
+     "words": "Your parcel is on its way with Parcelway.",
+     "items": [],
+     "paid": {
+      "amount": "",
+      "method": ""
+     },
+     "expected": {
+      "from": "",
+      "to": ""
+     },
+     "return": {
+      "days": 0,
+      "from": "",
+      "none": false
+     },
+     "carrier": "Parcelway",
+     "parcel": "PW 0148 2271 9953",
+     "asks": ""
+    },
+    "expect": {
+     "kept": [
+      {
+       "kind": "stage",
+       "label": "",
+       "value": "carrier",
+       "quote": "Your parcel is on its way with Parcelway."
+      }
+     ],
+     "dropped": [
+      "parcel"
+     ],
+     "doubt": ""
+    }
+   },
+   {
+    "name": "an amount not in the mail is dropped",
+    "sender": "orders@voltwerk.example",
+    "sentAt": "2026-12-15T09:20",
+    "text": "Your order VW-418833 has been paid.\nPayment received: 554.90 EUR\n",
+    "answer": {
+     "kind": "payment",
+     "order": "VW-418833",
+     "shop": "",
+     "step": "paid",
+     "words": "Your order VW-418833 has been paid.",
+     "items": [],
+     "paid": {
+      "amount": "555.90 EUR",
+      "method": ""
+     },
+     "expected": {
+      "from": "",
+      "to": ""
+     },
+     "return": {
+      "days": 0,
+      "from": "",
+      "none": false
+     },
+     "carrier": "",
+     "parcel": "",
+     "asks": ""
+    },
+    "expect": {
+     "kept": [
+      {
+       "kind": "number",
+       "label": "order",
+       "value": "VW-418833"
+      },
+      {
+       "kind": "stage",
+       "label": "",
+       "value": "paid",
+       "quote": "Your order VW-418833 has been paid."
+      }
+     ],
+     "dropped": [
+      "paid"
+     ],
+     "doubt": ""
+    }
+   },
+   {
+    "name": "a status line gives the shop's words",
+    "sender": "orders@voltwerk.example",
+    "sentAt": "2026-12-17T14:02",
+    "text": "Order VW-418833\nStatus: Packed and ready for dispatch\nWe are preparing your order.\n",
+    "answer": {
+     "kind": "dispatch",
+     "order": "VW-418833",
+     "shop": "",
+     "step": "packed",
+     "words": "We are preparing your order.",
+     "items": [],
+     "paid": {
+      "amount": "",
+      "method": ""
+     },
+     "expected": {
+      "from": "",
+      "to": ""
+     },
+     "return": {
+      "days": 0,
+      "from": "",
+      "none": false
+     },
+     "carrier": "",
+     "parcel": "",
+     "asks": ""
+    },
+    "expect": {
+     "kept": [
+      {
+       "kind": "number",
+       "label": "order",
+       "value": "VW-418833"
+      },
+      {
+       "kind": "stage",
+       "label": "",
+       "value": "packed",
+       "quote": "Packed and ready for dispatch"
+      }
+     ],
+     "dropped": [],
+     "doubt": ""
+    }
+   },
+   {
+    "name": "a mail that asks for money moves no step",
+    "sender": "notice@parcel-help.example",
+    "sentAt": "2026-12-18T08:01",
+    "text": "Your parcel PW 0148 2271 9935 is held.\nPay the customs fee of 1.99 EUR here: https://pay.parcel-help.example/x\n",
+    "answer": {
+     "kind": "carrier",
+     "order": "",
+     "shop": "",
+     "step": "failed",
+     "words": "Your parcel PW 0148 2271 9935 is held.",
+     "items": [],
+     "paid": {
+      "amount": "",
+      "method": ""
+     },
+     "expected": {
+      "from": "",
+      "to": ""
+     },
+     "return": {
+      "days": 0,
+      "from": "",
+      "none": false
+     },
+     "carrier": "Parcelway",
+     "parcel": "PW 0148 2271 9935",
+     "asks": "customs"
+    },
+    "expect": {
+     "kept": [
+      {
+       "kind": "number",
+       "label": "tracking",
+       "value": "PW 0148 2271 9935",
+       "who": "Parcelway"
+      }
+     ],
+     "dropped": [],
+     "doubt": "new"
+    }
+   },
+   {
+    "name": "kind none keeps nothing",
+    "sender": "news@voltwerk.example",
+    "sentAt": "2026-12-16T10:00",
+    "text": "Our winter sale starts today. Graphics cards from 199.00 EUR.\n",
+    "answer": {
+     "kind": "none",
+     "order": "",
+     "shop": "",
+     "step": "none",
+     "words": "",
+     "items": [],
+     "paid": {
+      "amount": "",
+      "method": ""
+     },
+     "expected": {
+      "from": "",
+      "to": ""
+     },
+     "return": {
+      "days": 0,
+      "from": "",
+      "none": false
+     },
+     "carrier": "",
+     "parcel": "",
+     "asks": ""
+    },
+    "expect": {
+     "kept": [],
+     "dropped": [],
+     "doubt": ""
+    }
+   }
+  ]
+ },
+ "steps": {
+  "about": "OrderStep.of(stages, receivedAt, shop, carrier): the step shown on an order page. 'reached' lists the steps of the six-step list that a mail stated, in list order. 'line' is the source line under the step where the case gives one.",
+  "cases": [
+   {
+    "name": "a later mail with an earlier step does not go back",
+    "shop": "Voltwerk",
+    "carrier": "Parcelway",
+    "receivedAt": null,
+    "stages": [
+     {
+      "step": "ordered",
+      "at": "2026-12-15T09:12",
+      "from": "shop",
+      "words": "Thank you for your order at Voltwerk."
+     },
+     {
+      "step": "carrier",
+      "at": "2026-12-17T14:02",
+      "from": "carrier",
+      "words": "Your parcel is on its way with Parcelway."
+     },
+     {
+      "step": "packed",
+      "at": "2026-12-18T08:00",
+      "from": "shop",
+      "words": "Packed and ready for dispatch"
+     }
+    ],
+    "expect": {
+     "step": "carrier",
+     "label": "With the carrier",
+     "words": "Your parcel is on its way with Parcelway.",
+     "reached": [
+      "ordered",
+      "packed",
+      "carrier"
+     ]
+    }
+   },
+   {
+    "name": "a failure is shown as the mail says it",
+    "shop": "Voltwerk",
+    "carrier": "Parcelway",
+    "receivedAt": null,
+    "stages": [
+     {
+      "step": "ordered",
+      "at": "2026-12-15T09:12",
+      "from": "shop",
+      "words": "Thank you for your order at Voltwerk."
+     },
+     {
+      "step": "carrier",
+      "at": "2026-12-17T14:02",
+      "from": "carrier",
+      "words": "Your parcel is on its way with Parcelway."
+     },
+     {
+      "step": "failed",
+      "at": "2026-12-21T16:40",
+      "from": "carrier",
+      "words": "Delivery failed"
+     }
+    ],
+    "expect": {
+     "step": "failed",
+     "label": "Delivery failed",
+     "words": "Delivery failed",
+     "furthest": "carrier",
+     "reached": [
+      "ordered",
+      "carrier"
+     ]
+    }
+   },
+   {
+    "name": "the person's I have it wins for good",
+    "shop": "Voltwerk",
+    "carrier": "Parcelway",
+    "receivedAt": "2026-12-18T10:00",
+    "stages": [
+     {
+      "step": "carrier",
+      "at": "2026-12-17T14:02",
+      "from": "carrier",
+      "words": "Your parcel is on its way with Parcelway."
+     },
+     {
+      "step": "delivered",
+      "at": "2026-12-19T11:00",
+      "from": "carrier",
+      "words": "Your parcel was delivered."
+     }
+    ],
+    "expect": {
+     "step": "received",
+     "label": "Received",
+     "line": "You said so, Fri 18 Dec",
+     "reached": [
+      "carrier",
+      "delivered"
+     ]
+    }
+   },
+   {
+    "name": "delivered by the carrier's word",
+    "shop": "Voltwerk",
+    "carrier": "Parcelway",
+    "receivedAt": null,
+    "stages": [
+     {
+      "step": "delivered",
+      "at": "2026-12-21T11:00",
+      "from": "carrier",
+      "words": "Your parcel was delivered."
+     }
+    ],
+    "expect": {
+     "step": "delivered",
+     "label": "Delivered, Parcelway says",
+     "words": "Your parcel was delivered.",
+     "reached": [
+      "delivered"
+     ]
+    }
+   },
+   {
+    "name": "delivered by the shop's word",
+    "shop": "Voltwerk",
+    "carrier": "",
+    "receivedAt": null,
+    "stages": [
+     {
+      "step": "delivered",
+      "at": "2026-12-21T11:00",
+      "from": "shop",
+      "words": "Your order was delivered."
+     }
+    ],
+    "expect": {
+     "step": "delivered",
+     "label": "Delivered",
+     "words": "Your order was delivered.",
+     "reached": [
+      "delivered"
+     ]
+    }
+   },
+   {
+    "name": "a refund ends the list",
+    "shop": "Voltwerk",
+    "carrier": "Parcelway",
+    "receivedAt": null,
+    "stages": [
+     {
+      "step": "ordered",
+      "at": "2026-12-15T09:12",
+      "from": "shop",
+      "words": "Thank you for your order at Voltwerk."
+     },
+     {
+      "step": "refunded",
+      "at": "2027-01-07T09:00",
+      "from": "shop",
+      "words": "We have refunded 554.90 EUR.",
+      "amount": "554.90 EUR"
+     }
+    ],
+    "expect": {
+     "step": "refunded",
+     "label": "Refunded 554.90 €, Voltwerk's mail of Thu 7 Jan",
+     "words": "We have refunded 554.90 EUR.",
+     "reached": [
+      "ordered"
+     ]
+    }
+   },
+   {
+    "name": "a cancel ends the list",
+    "shop": "Voltwerk",
+    "carrier": "",
+    "receivedAt": null,
+    "stages": [
+     {
+      "step": "ordered",
+      "at": "2026-12-15T09:12",
+      "from": "shop",
+      "words": "Thank you for your order at Voltwerk."
+     },
+     {
+      "step": "cancelled",
+      "at": "2026-12-16T09:00",
+      "from": "shop",
+      "words": "Your order was cancelled."
+     }
+    ],
+    "expect": {
+     "step": "cancelled",
+     "label": "Cancelled",
+     "words": "Your order was cancelled.",
+     "reached": [
+      "ordered"
+     ]
+    }
+   }
+  ]
+ },
+ "words": {
+  "about": "OrderWords.of(shop, carrier, step, stageAt, expected, arrived, lastReturnDay): the two sentences on top of an order page, written by the app. 'expected.by' is who said the day. Days in one month read 'Mon 21 and Wed 23 Dec', across months 'Thu 31 Dec and Mon 4 Jan'.",
+  "cases": [
+   {
+    "name": "packed with a carrier named and a span",
+    "shop": "Voltwerk",
+    "carrier": "Parcelway",
+    "step": "packed",
+    "stageAt": "2026-12-17T14:02",
+    "expected": {
+     "from": "2026-12-21",
+     "to": "2026-12-23",
+     "by": "Voltwerk"
+    },
+    "arrived": null,
+    "lastReturnDay": null,
+    "expect": "Packed at Voltwerk, not yet with Parcelway. Voltwerk expects delivery between Mon 21 and Wed 23 Dec."
+   },
+   {
+    "name": "ordered with no carrier and no day",
+    "shop": "Voltwerk",
+    "carrier": "",
+    "step": "ordered",
+    "stageAt": "2026-12-15T09:12",
+    "expected": null,
+    "arrived": null,
+    "lastReturnDay": null,
+    "expect": "Ordered at Voltwerk. No delivery day given yet."
+   },
+   {
+    "name": "with the carrier and one day",
+    "shop": "Voltwerk",
+    "carrier": "Parcelway",
+    "step": "carrier",
+    "stageAt": "2026-12-17T14:02",
+    "expected": {
+     "from": "2026-12-22",
+     "to": "2026-12-22",
+     "by": "Parcelway"
+    },
+    "arrived": null,
+    "lastReturnDay": null,
+    "expect": "With Parcelway since Thu 17 Dec. Parcelway expects it Tue 22 Dec."
+   },
+   {
+    "name": "a span across months",
+    "shop": "Voltwerk",
+    "carrier": "Parcelway",
+    "step": "packed",
+    "stageAt": "2026-12-29T10:00",
+    "expected": {
+     "from": "2026-12-31",
+     "to": "2027-01-04",
+     "by": "Voltwerk"
+    },
+    "arrived": null,
+    "lastReturnDay": null,
+    "expect": "Packed at Voltwerk, not yet with Parcelway. Voltwerk expects delivery between Thu 31 Dec and Mon 4 Jan."
+   },
+   {
+    "name": "delivered with a return day",
+    "shop": "Voltwerk",
+    "carrier": "Parcelway",
+    "step": "delivered",
+    "stageAt": "2026-12-21T11:00",
+    "expected": null,
+    "arrived": "2026-12-21",
+    "lastReturnDay": "2027-01-20",
+    "expect": "Delivered on Mon 21 Dec, Parcelway says. Return until Wed 20 Jan."
+   },
+   {
+    "name": "received by the person's word",
+    "shop": "Voltwerk",
+    "carrier": "Parcelway",
+    "step": "received",
+    "stageAt": "2026-12-18T10:00",
+    "expected": null,
+    "arrived": "2026-12-18",
+    "lastReturnDay": "2027-01-17",
+    "expect": "Received on Fri 18 Dec. Return until Sun 17 Jan."
+   },
+   {
+    "name": "cancelled is one sentence",
+    "shop": "Voltwerk",
+    "carrier": "",
+    "step": "cancelled",
+    "stageAt": "2026-12-18T09:00",
+    "expected": null,
+    "arrived": null,
+    "lastReturnDay": null,
+    "expect": "Cancelled by Voltwerk on Fri 18 Dec."
+   }
+  ]
+ },
+ "track": {
+  "about": "TrackLink.of(links, senderDomains, carrier, parcel, order): the Track the parcel link. First a mail link whose host is a sender domain or under one, and that holds the parcel number or the order number (spaces taken out of both before comparing); then the Tracking table of #26 for carrier and parcel; else none. 'source' is mail, table or empty.",
+  "cases": [
+   {
+    "name": "the carrier's own link",
+    "links": [
+     "https://parcelway.example/track?parcel=PW014822719935"
+    ],
+    "senderDomains": [
+     "voltwerk.example",
+     "parcelway.example"
+    ],
+    "carrier": "Parcelway",
+    "parcel": "PW 0148 2271 9935",
+    "order": "VW-418833",
+    "expect": {
+     "url": "https://parcelway.example/track?parcel=PW014822719935",
+     "source": "mail"
+    }
+   },
+   {
+    "name": "the shop's own link under its domain",
+    "links": [
+     "https://www.voltwerk.example/orders/VW-418833/track"
+    ],
+    "senderDomains": [
+     "voltwerk.example"
+    ],
+    "carrier": "",
+    "parcel": "",
+    "order": "VW-418833",
+    "expect": {
+     "url": "https://www.voltwerk.example/orders/VW-418833/track",
+     "source": "mail"
+    }
+   },
+   {
+    "name": "the table when the mail has no link",
+    "links": [],
+    "senderDomains": [
+     "fjellbrook.example"
+    ],
+    "carrier": "DPD",
+    "parcel": "01234567890123",
+    "order": "FB-20931",
+    "expect": {
+     "url": "https://tracking.dpd.de/status/en_US/parcel/01234567890123",
+     "source": "table"
+    }
+   },
+   {
+    "name": "a third site is never the button",
+    "links": [
+     "https://track-anything.example/01234567890123"
+    ],
+    "senderDomains": [
+     "fjellbrook.example"
+    ],
+    "carrier": "DPD",
+    "parcel": "01234567890123",
+    "order": "FB-20931",
+    "expect": {
+     "url": "https://tracking.dpd.de/status/en_US/parcel/01234567890123",
+     "source": "table"
+    }
+   },
+   {
+    "name": "a shortened link is refused",
+    "links": [
+     "https://bit.example/3xAmpl"
+    ],
+    "senderDomains": [
+     "voltwerk.example",
+     "parcelway.example"
+    ],
+    "carrier": "Parcelway",
+    "parcel": "PW 0148 2271 9935",
+    "order": "VW-418833",
+    "expect": {
+     "url": "",
+     "source": ""
+    }
+   },
+   {
+    "name": "a look-alike host is refused",
+    "links": [
+     "https://parcelway.example-track.example/PW014822719935"
+    ],
+    "senderDomains": [
+     "parcelway.example"
+    ],
+    "carrier": "Parcelway",
+    "parcel": "PW 0148 2271 9935",
+    "order": "VW-418833",
+    "expect": {
+     "url": "",
+     "source": ""
+    }
+   },
+   {
+    "name": "an own link without a number is not a tracking link",
+    "links": [
+     "https://voltwerk.example/"
+    ],
+    "senderDomains": [
+     "voltwerk.example"
+    ],
+    "carrier": "DPD",
+    "parcel": "01234567890123",
+    "order": "VW-418833",
+    "expect": {
+     "url": "https://tracking.dpd.de/status/en_US/parcel/01234567890123",
+     "source": "table"
+    }
+   },
+   {
+    "name": "nothing known, no button",
+    "links": [],
+    "senderDomains": [
+     "voltwerk.example"
+    ],
+    "carrier": "",
+    "parcel": "",
+    "order": "VW-418833",
+    "expect": {
+     "url": "",
+     "source": ""
+    }
+   }
+  ]
+ },
+ "carrier": {
+  "about": "OrderFit.carrier(sender, text, orders): the order a carrier mail joins, or empty. The sender's domain must be a Tracking carrier host or a domain in the order's carrierDomains (equal or under it), and the order's parcel number must stand in the text sign by sign.",
+  "orders": [
+   {
+    "id": "vw",
+    "parcel": "PW 0148 2271 9935",
+    "carrierDomains": [
+     "parcelway.example"
+    ]
+   },
+   {
+    "id": "fb",
+    "parcel": "01234567890123",
+    "carrierDomains": []
+   }
+  ],
+  "cases": [
+   {
+    "name": "the carrier named by the shop",
+    "sender": "news@parcelway.example",
+    "text": "Parcel PW 0148 2271 9935 arrives tomorrow.",
+    "expect": "vw"
+   },
+   {
+    "name": "a carrier of the table",
+    "sender": "noreply@dpd.de",
+    "text": "Your parcel 01234567890123 is out for delivery.",
+    "expect": "fb"
+   },
+   {
+    "name": "a carrier with a parcel no order has",
+    "sender": "noreply@dpd.de",
+    "text": "Your parcel 09876543210987 is out for delivery.",
+    "expect": ""
+   },
+   {
+    "name": "a stranger naming a known parcel",
+    "sender": "info@parcel-notice.example",
+    "text": "Parcel PW 0148 2271 9935 is held.",
+    "expect": ""
+   },
+   {
+    "name": "the number written another way does not join",
+    "sender": "news@parcelway.example",
+    "text": "Parcel PW014822719935 arrives tomorrow.",
+    "expect": ""
+   }
+  ]
+ },
+ "returns": {
+  "about": "ReturnDay.of(returns, ordered, arrived, region, today, keeping): the last day to return, its source, the line on the order page, and whether the Your turn row shows (from three days before the last day until it, not after Keeping it). The legal 14 days end 14 days after the day it arrived. EU means the 27 member states by ISO code.",
+  "cases": [
+   {
+    "name": "stated days from delivery",
+    "shop": "Voltwerk",
+    "returns": {
+     "days": 30,
+     "from": "delivery",
+     "none": false
+    },
+    "ordered": "2026-12-15",
+    "arrived": "2026-12-18",
+    "region": "DE",
+    "today": "2026-12-20",
+    "keeping": false,
+    "expect": {
+     "lastDay": "2027-01-17",
+     "source": "Voltwerk's order mail",
+     "line": "Return until Sun 17 Jan",
+     "row": false
+    }
+   },
+   {
+    "name": "stated days from the order",
+    "shop": "Voltwerk",
+    "returns": {
+     "days": 30,
+     "from": "order",
+     "none": false
+    },
+    "ordered": "2026-12-15",
+    "arrived": null,
+    "region": "DE",
+    "today": "2027-01-11",
+    "keeping": false,
+    "expect": {
+     "lastDay": "2027-01-14",
+     "source": "Voltwerk's order mail",
+     "line": "Return until Thu 14 Jan",
+     "row": true
+    }
+   },
+   {
+    "name": "the law in the EU when nothing is stated",
+    "shop": "Voltwerk",
+    "returns": null,
+    "ordered": "2026-12-15",
+    "arrived": "2026-12-21",
+    "region": "DE",
+    "today": "2027-01-01",
+    "keeping": false,
+    "expect": {
+     "lastDay": "2027-01-04",
+     "source": "The law, 14 days",
+     "line": "Return until Mon 4 Jan",
+     "row": true
+    }
+   },
+   {
+    "name": "the row waits until three days before",
+    "shop": "Voltwerk",
+    "returns": null,
+    "ordered": "2026-12-15",
+    "arrived": "2026-12-21",
+    "region": "DE",
+    "today": "2026-12-31",
+    "keeping": false,
+    "expect": {
+     "lastDay": "2027-01-04",
+     "source": "The law, 14 days",
+     "line": "Return until Mon 4 Jan",
+     "row": false
+    }
+   },
+   {
+    "name": "keeping it ends the row",
+    "shop": "Voltwerk",
+    "returns": null,
+    "ordered": "2026-12-15",
+    "arrived": "2026-12-21",
+    "region": "DE",
+    "today": "2027-01-02",
+    "keeping": true,
+    "expect": {
+     "lastDay": "2027-01-04",
+     "source": "The law, 14 days",
+     "line": "Return until Mon 4 Jan",
+     "row": false
+    }
+   },
+   {
+    "name": "the shop says no return",
+    "shop": "Voltwerk",
+    "returns": {
+     "days": 0,
+     "from": "",
+     "none": true
+    },
+    "ordered": "2026-12-15",
+    "arrived": "2026-12-21",
+    "region": "DE",
+    "today": "2026-12-22",
+    "keeping": false,
+    "expect": {
+     "lastDay": "",
+     "source": "",
+     "line": "Voltwerk says it cannot be returned",
+     "row": false
+    }
+   },
+   {
+    "name": "stated, not yet arrived",
+    "shop": "Voltwerk",
+    "returns": {
+     "days": 30,
+     "from": "delivery",
+     "none": false
+    },
+    "ordered": "2026-12-15",
+    "arrived": null,
+    "region": "DE",
+    "today": "2026-12-18",
+    "keeping": false,
+    "expect": {
+     "lastDay": "",
+     "source": "Voltwerk's order mail",
+     "line": "30 days from the day it arrives",
+     "row": false
+    }
+   },
+   {
+    "name": "the law, not yet arrived",
+    "shop": "Voltwerk",
+    "returns": null,
+    "ordered": "2026-12-15",
+    "arrived": null,
+    "region": "FR",
+    "today": "2026-12-18",
+    "keeping": false,
+    "expect": {
+     "lastDay": "",
+     "source": "The law, 14 days",
+     "line": "14 days from the day it arrives, the law",
+     "row": false
+    }
+   },
+   {
+    "name": "outside the EU nothing is said",
+    "shop": "Voltwerk",
+    "returns": null,
+    "ordered": "2026-12-15",
+    "arrived": "2026-12-21",
+    "region": "US",
+    "today": "2027-01-02",
+    "keeping": false,
+    "expect": {
+     "lastDay": "",
+     "source": "",
+     "line": "",
+     "row": false
+    }
+   }
+  ]
+ },
+ "robots": {
+  "about": "Robots.allows(body, status, path) for the token Caboose, after RFC 9309. path includes the query. Answers: allowed, refused or notnow. A 4xx is allowed, a 5xx or no answer (status 0) is notnow.",
+  "cases": [
+   {
+    "name": "no robots file",
+    "status": 404,
+    "body": "",
+    "path": "/p/tern-nv2-2tb",
+    "expect": "allowed"
+   },
+   {
+    "name": "a forbidden robots file still counts as none",
+    "status": 403,
+    "body": "",
+    "path": "/p/tern-nv2-2tb",
+    "expect": "allowed"
+   },
+   {
+    "name": "a server error is not now",
+    "status": 503,
+    "body": "",
+    "path": "/p/tern-nv2-2tb",
+    "expect": "notnow"
+   },
+   {
+    "name": "no answer is not now",
+    "status": 0,
+    "body": "",
+    "path": "/p/tern-nv2-2tb",
+    "expect": "notnow"
+   },
+   {
+    "name": "a disallowed folder",
+    "status": 200,
+    "body": "User-agent: *\nDisallow: /p/\n",
+    "path": "/p/tern-nv2-2tb",
+    "expect": "refused"
+   },
+   {
+    "name": "an empty disallow allows all",
+    "status": 200,
+    "body": "User-agent: *\nDisallow:\n",
+    "path": "/p/tern-nv2-2tb",
+    "expect": "allowed"
+   },
+   {
+    "name": "the Caboose group wins over the star",
+    "status": 200,
+    "body": "User-agent: *\nDisallow: /\n\nUser-agent: Caboose\nAllow: /\n",
+    "path": "/p/tern-nv2-2tb",
+    "expect": "allowed"
+   },
+   {
+    "name": "the group token is matched without case",
+    "status": 200,
+    "body": "user-agent: caboose\ndisallow: /cart\n",
+    "path": "/cart/1",
+    "expect": "refused"
+   },
+   {
+    "name": "outside the disallowed path",
+    "status": 200,
+    "body": "user-agent: caboose\ndisallow: /cart\n",
+    "path": "/p/1",
+    "expect": "allowed"
+   },
+   {
+    "name": "a group with two agents",
+    "status": 200,
+    "body": "User-agent: Otherbot\nUser-agent: Caboose\nDisallow: /search\n",
+    "path": "/search?q=ssd",
+    "expect": "refused"
+   },
+   {
+    "name": "the longest match wins",
+    "status": 200,
+    "body": "User-agent: *\nDisallow: /p/\nAllow: /p/tern\n",
+    "path": "/p/tern-nv2-2tb",
+    "expect": "allowed"
+   },
+   {
+    "name": "allow wins a tie",
+    "status": 200,
+    "body": "User-agent: *\nDisallow: /p\nAllow: /p\n",
+    "path": "/p/tern-nv2-2tb",
+    "expect": "allowed"
+   },
+   {
+    "name": "a star and an end mark",
+    "status": 200,
+    "body": "User-agent: *\nDisallow: /*.php$\n",
+    "path": "/p/item.php",
+    "expect": "refused"
+   },
+   {
+    "name": "the end mark does not match more",
+    "status": 200,
+    "body": "User-agent: *\nDisallow: /*.php$\n",
+    "path": "/p/item.php?x=1",
+    "expect": "allowed"
+   }
+  ]
+ },
+ "offers": {
+  "about": "PriceRead.of(html, pageUrl): the price by code from structured data, or null. cents and deliveryCents and listCents are integers, -1 when not stated.",
+  "cases": [
+   {
+    "name": "an offer with delivery",
+    "pageUrl": "https://bytehaus.example/p/tern-nv2-2tb",
+    "html": "<html><head><script type=\"application/ld+json\">{\"@context\":\"https://schema.org\",\"@type\":\"Product\",\"name\":\"Tern NV2 2 TB\",\"offers\":{\"@type\":\"Offer\",\"price\":\"104.90\",\"priceCurrency\":\"EUR\",\"shippingDetails\":{\"@type\":\"OfferShippingDetails\",\"shippingRate\":{\"@type\":\"MonetaryAmount\",\"value\":\"4.90\",\"currency\":\"EUR\"}}}}</script></head><body>Tern NV2 2 TB</body></html>",
+    "expect": {
+     "cents": 10490,
+     "currency": "EUR",
+     "deliveryCents": 490,
+     "listCents": -1
+    }
+   },
+   {
+    "name": "a number price and free delivery",
+    "pageUrl": "https://pixelmarkt.example/tern-nv2",
+    "html": "<script type=\"application/ld+json\">{\"@type\":\"Product\",\"name\":\"Tern NV2 2 TB\",\"offers\":{\"@type\":\"Offer\",\"price\":84.9,\"priceCurrency\":\"EUR\",\"shippingDetails\":{\"shippingRate\":{\"value\":0,\"currency\":\"EUR\"}}}}</script>",
+    "expect": {
+     "cents": 8490,
+     "currency": "EUR",
+     "deliveryCents": 0,
+     "listCents": -1
+    }
+   },
+   {
+    "name": "an aggregate offer",
+    "pageUrl": "https://bytehaus.example/p/lumen-p5",
+    "html": "<script type=\"application/ld+json\">{\"@type\":\"Product\",\"name\":\"Lumen P5 1 TB\",\"offers\":{\"@type\":\"AggregateOffer\",\"lowPrice\":\"52.00\",\"highPrice\":\"61.00\",\"priceCurrency\":\"EUR\"}}</script>",
+    "expect": {
+     "cents": 5200,
+     "currency": "EUR",
+     "deliveryCents": -1,
+     "listCents": -1
+    }
+   },
+   {
+    "name": "a list price beside the price",
+    "pageUrl": "https://gipfelwerk.example/arete-m",
+    "html": "<script type=\"application/ld+json\">{\"@type\":\"Product\",\"name\":\"Northpeak Arete jacket\",\"offers\":{\"@type\":\"Offer\",\"price\":\"249.00\",\"priceCurrency\":\"EUR\",\"priceSpecification\":[{\"@type\":\"UnitPriceSpecification\",\"priceType\":\"https://schema.org/ListPrice\",\"price\":\"415.00\",\"priceCurrency\":\"EUR\"}]}}</script>",
+    "expect": {
+     "cents": 24900,
+     "currency": "EUR",
+     "deliveryCents": -1,
+     "listCents": 41500
+    }
+   },
+   {
+    "name": "a strikethrough price in short form",
+    "pageUrl": "https://gipfelwerk.example/arete-l",
+    "html": "<script type=\"application/ld+json\">{\"@type\":\"Product\",\"offers\":{\"@type\":\"Offer\",\"price\":\"259.00\",\"priceCurrency\":\"EUR\",\"priceSpecification\":{\"@type\":\"UnitPriceSpecification\",\"priceType\":\"StrikethroughPrice\",\"price\":\"299.00\",\"priceCurrency\":\"EUR\"}}}</script>",
+    "expect": {
+     "cents": 25900,
+     "currency": "EUR",
+     "deliveryCents": -1,
+     "listCents": 29900
+    }
+   },
+   {
+    "name": "microdata",
+    "pageUrl": "https://fjellbrook.example/socks-3",
+    "html": "<div itemscope itemtype=\"https://schema.org/Product\"><span itemprop=\"name\">Merino socks, 3 pairs</span><div itemprop=\"offers\" itemscope itemtype=\"https://schema.org/Offer\"><meta itemprop=\"price\" content=\"59.90\"><meta itemprop=\"priceCurrency\" content=\"EUR\"></div></div>",
+    "expect": {
+     "cents": 5990,
+     "currency": "EUR",
+     "deliveryCents": -1,
+     "listCents": -1
+    }
+   },
+   {
+    "name": "several products, the one of this page",
+    "pageUrl": "https://bytehaus.example/p/tern-nv2-2tb",
+    "html": "<script type=\"application/ld+json\">{\"@graph\":[{\"@type\":\"Product\",\"url\":\"https://bytehaus.example/p/lumen-p5\",\"offers\":{\"@type\":\"Offer\",\"price\":\"52.00\",\"priceCurrency\":\"EUR\"}},{\"@type\":\"Product\",\"url\":\"https://bytehaus.example/p/tern-nv2-2tb\",\"offers\":{\"@type\":\"Offer\",\"price\":\"99.90\",\"priceCurrency\":\"EUR\"}}]}</script>",
+    "expect": {
+     "cents": 9990,
+     "currency": "EUR",
+     "deliveryCents": -1,
+     "listCents": -1
+    }
+   },
+   {
+    "name": "several products, none of this page",
+    "pageUrl": "https://bytehaus.example/c/ssd",
+    "html": "<script type=\"application/ld+json\">[{\"@type\":\"Product\",\"url\":\"https://bytehaus.example/p/lumen-p5\",\"offers\":{\"@type\":\"Offer\",\"price\":\"52.00\",\"priceCurrency\":\"EUR\"}},{\"@type\":\"Product\",\"url\":\"https://bytehaus.example/p/tern-nv2-2tb\",\"offers\":{\"@type\":\"Offer\",\"price\":\"99.90\",\"priceCurrency\":\"EUR\"}}]</script>",
+    "expect": null
+   },
+   {
+    "name": "a price only in words",
+    "pageUrl": "https://bytehaus.example/p/tern-nv2-2tb",
+    "html": "<html><body><h1>Tern NV2 2 TB</h1><p>Price: 104.90 EUR</p></body></html>",
+    "expect": null
+   }
+  ]
+ },
+ "verdicts": {
+  "about": "Verdict.of(record, markCents, listCents, toldCents): the newest record row against the earlier ones. A row's total is cents plus deliveryCents when that is stated. Days of record: newest day minus the first day, at least 7 for lowest. lowest needs a total lower than every earlier total. deal is false when a deal at the same total was told before. flag is the red-flag line or empty; the earlier price it names is the lowest earlier total at or under today's, the earliest of equal ones.",
+  "cases": [
+   {
+    "name": "under the mark with delivery",
+    "markCents": 9000,
+    "listCents": -1,
+    "toldCents": [],
+    "record": [
+     {
+      "day": "2026-12-15",
+      "cents": 9990,
+      "deliveryCents": 490
+     },
+     {
+      "day": "2026-12-18",
+      "cents": 8000,
+      "deliveryCents": 490
+     }
+    ],
+    "expect": {
+     "verdict": "mark",
+     "words": "Under your 90 €.",
+     "deal": true,
+     "flag": ""
+    }
+   },
+   {
+    "name": "under the mark, delivery not stated",
+    "markCents": 9000,
+    "listCents": -1,
+    "toldCents": [],
+    "record": [
+     {
+      "day": "2026-12-15",
+      "cents": 9990,
+      "deliveryCents": -1
+     },
+     {
+      "day": "2026-12-18",
+      "cents": 8800,
+      "deliveryCents": -1
+     }
+    ],
+    "expect": {
+     "verdict": "mark",
+     "words": "Under your 90 €. Delivery not stated on the page.",
+     "deal": true,
+     "flag": ""
+    }
+   },
+   {
+    "name": "delivery takes it over the mark",
+    "markCents": 9000,
+    "listCents": -1,
+    "toldCents": [],
+    "record": [
+     {
+      "day": "2026-12-15",
+      "cents": 9990,
+      "deliveryCents": 490
+     },
+     {
+      "day": "2026-12-18",
+      "cents": 8800,
+      "deliveryCents": 490
+     }
+    ],
+    "expect": {
+     "verdict": "",
+     "words": "",
+     "deal": false,
+     "flag": ""
+    }
+   },
+   {
+    "name": "the lowest after a week",
+    "markCents": -1,
+    "listCents": -1,
+    "toldCents": [],
+    "record": [
+     {
+      "day": "2026-12-03",
+      "cents": 10490,
+      "deliveryCents": 0
+     },
+     {
+      "day": "2026-12-06",
+      "cents": 9990,
+      "deliveryCents": 0
+     },
+     {
+      "day": "2026-12-11",
+      "cents": 9990,
+      "deliveryCents": 0
+     },
+     {
+      "day": "2026-12-18",
+      "cents": 8490,
+      "deliveryCents": 0
+     }
+    ],
+    "expect": {
+     "verdict": "lowest",
+     "words": "The lowest Caboose has seen since it began watching on Thu 3 Dec.",
+     "deal": true,
+     "flag": ""
+    }
+   },
+   {
+    "name": "too short a record",
+    "markCents": -1,
+    "listCents": -1,
+    "toldCents": [],
+    "record": [
+     {
+      "day": "2026-12-13",
+      "cents": 10490,
+      "deliveryCents": 0
+     },
+     {
+      "day": "2026-12-18",
+      "cents": 8490,
+      "deliveryCents": 0
+     }
+    ],
+    "expect": {
+     "verdict": "",
+     "words": "",
+     "deal": false,
+     "flag": ""
+    }
+   },
+   {
+    "name": "equal to an earlier low is not lower",
+    "markCents": -1,
+    "listCents": -1,
+    "toldCents": [],
+    "record": [
+     {
+      "day": "2026-12-03",
+      "cents": 8490,
+      "deliveryCents": 0
+     },
+     {
+      "day": "2026-12-10",
+      "cents": 9990,
+      "deliveryCents": 0
+     },
+     {
+      "day": "2026-12-18",
+      "cents": 8490,
+      "deliveryCents": 0
+     }
+    ],
+    "expect": {
+     "verdict": "",
+     "words": "",
+     "deal": false,
+     "flag": ""
+    }
+   },
+   {
+    "name": "the same price is never told twice",
+    "markCents": 9000,
+    "listCents": -1,
+    "toldCents": [
+     8490
+    ],
+    "record": [
+     {
+      "day": "2026-12-16",
+      "cents": 8000,
+      "deliveryCents": 490
+     },
+     {
+      "day": "2026-12-17",
+      "cents": 9990,
+      "deliveryCents": 490
+     },
+     {
+      "day": "2026-12-18",
+      "cents": 8000,
+      "deliveryCents": 490
+     }
+    ],
+    "expect": {
+     "verdict": "mark",
+     "words": "Under your 90 €.",
+     "deal": false,
+     "flag": ""
+    }
+   },
+   {
+    "name": "a list price discount that is not lower",
+    "markCents": 22000,
+    "listCents": 41500,
+    "toldCents": [],
+    "record": [
+     {
+      "day": "2026-10-01",
+      "cents": 28900,
+      "deliveryCents": -1
+     },
+     {
+      "day": "2026-11-28",
+      "cents": 23900,
+      "deliveryCents": -1
+     },
+     {
+      "day": "2026-12-18",
+      "cents": 24900,
+      "deliveryCents": -1
+     }
+    ],
+    "expect": {
+     "verdict": "",
+     "words": "",
+     "deal": false,
+     "flag": "The discount is from a list price, not from an earlier price at this shop. Not lower than before. Caboose saw 239 € here on Sat 28 Nov."
+    }
+   },
+   {
+    "name": "a list price discount that is lower",
+    "markCents": -1,
+    "listCents": 41500,
+    "toldCents": [],
+    "record": [
+     {
+      "day": "2026-12-01",
+      "cents": 27900,
+      "deliveryCents": -1
+     },
+     {
+      "day": "2026-12-18",
+      "cents": 24900,
+      "deliveryCents": -1
+     }
+    ],
+    "expect": {
+     "verdict": "lowest",
+     "words": "The lowest Caboose has seen since it began watching on Tue 1 Dec.",
+     "deal": true,
+     "flag": "The discount is from a list price, not from an earlier price at this shop."
+    }
+   }
+  ]
+ },
+ "notices": {
+  "about": "DealNotice.plan(deals, lastNoticeDay, now): one notice a day at most, none from 22:00 up to 07:00. send is now, at (with the time) or none. The body names the first deal by its time found.",
+  "cases": [
+   {
+    "name": "one deal in the day",
+    "deals": [
+     {
+      "title": "Tern NV2 2 TB",
+      "foundAt": "2026-12-18T09:12"
+     }
+    ],
+    "lastNoticeDay": "2026-12-17",
+    "now": "2026-12-18T09:12",
+    "expect": {
+     "send": "now",
+     "at": "2026-12-18T09:12",
+     "title": "A deal from your watches",
+     "body": "Tern NV2 2 TB",
+     "lockedTitle": "A deal from your watches",
+     "lockedBody": "Unlock to see it"
+    }
+   },
+   {
+    "name": "two deals gathered",
+    "deals": [
+     {
+      "title": "Tern NV2 2 TB",
+      "foundAt": "2026-12-18T07:15"
+     },
+     {
+      "title": "Northpeak Arete jacket",
+      "foundAt": "2026-12-18T07:20"
+     }
+    ],
+    "lastNoticeDay": "2026-12-17",
+    "now": "2026-12-18T07:20",
+    "expect": {
+     "send": "now",
+     "at": "2026-12-18T07:20",
+     "title": "2 deals from your watches",
+     "body": "Tern NV2 2 TB",
+     "lockedTitle": "A deal from your watches",
+     "lockedBody": "Unlock to see it"
+    }
+   },
+   {
+    "name": "found at night waits until seven",
+    "deals": [
+     {
+      "title": "Tern NV2 2 TB",
+      "foundAt": "2026-12-17T23:10"
+     }
+    ],
+    "lastNoticeDay": "2026-12-17",
+    "now": "2026-12-17T23:10",
+    "expect": {
+     "send": "at",
+     "at": "2026-12-18T07:00",
+     "title": "A deal from your watches",
+     "body": "Tern NV2 2 TB",
+     "lockedTitle": "A deal from your watches",
+     "lockedBody": "Unlock to see it"
+    }
+   },
+   {
+    "name": "ten o'clock at night is quiet",
+    "deals": [
+     {
+      "title": "Tern NV2 2 TB",
+      "foundAt": "2026-12-18T22:00"
+     }
+    ],
+    "lastNoticeDay": "2026-12-17",
+    "now": "2026-12-18T22:00",
+    "expect": {
+     "send": "at",
+     "at": "2026-12-19T07:00",
+     "title": "A deal from your watches",
+     "body": "Tern NV2 2 TB",
+     "lockedTitle": "A deal from your watches",
+     "lockedBody": "Unlock to see it"
+    }
+   },
+   {
+    "name": "just before seven waits for seven",
+    "deals": [
+     {
+      "title": "Tern NV2 2 TB",
+      "foundAt": "2026-12-18T06:59"
+     }
+    ],
+    "lastNoticeDay": "2026-12-17",
+    "now": "2026-12-18T06:59",
+    "expect": {
+     "send": "at",
+     "at": "2026-12-18T07:00",
+     "title": "A deal from your watches",
+     "body": "Tern NV2 2 TB",
+     "lockedTitle": "A deal from your watches",
+     "lockedBody": "Unlock to see it"
+    }
+   },
+   {
+    "name": "seven is not quiet",
+    "deals": [
+     {
+      "title": "Tern NV2 2 TB",
+      "foundAt": "2026-12-18T07:00"
+     }
+    ],
+    "lastNoticeDay": "2026-12-17",
+    "now": "2026-12-18T07:00",
+    "expect": {
+     "send": "now",
+     "at": "2026-12-18T07:00",
+     "title": "A deal from your watches",
+     "body": "Tern NV2 2 TB",
+     "lockedTitle": "A deal from your watches",
+     "lockedBody": "Unlock to see it"
+    }
+   },
+   {
+    "name": "one notice a day",
+    "deals": [
+     {
+      "title": "Northpeak Arete jacket",
+      "foundAt": "2026-12-18T15:00"
+     }
+    ],
+    "lastNoticeDay": "2026-12-18",
+    "now": "2026-12-18T15:00",
+    "expect": {
+     "send": "none"
+    }
+   }
+  ]
+ }
+}
