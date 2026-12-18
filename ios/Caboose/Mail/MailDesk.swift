@@ -129,7 +129,12 @@ struct MailDesk {
         found.note(m.parsed.text, now: now())
         if !a.text("attachment").isEmpty { return try await file(a, id, b, m, room) }
         let links = m.parsed.links.compactMap { l in URLComponents(string: l).flatMap { c in c.host.map { $0 + c.path } } }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.prefix(20)
-        let extra = ["to: \(MailText.header(m.to))"] + (links.isEmpty ? [] : ["links:"] + links.map { "- \($0)" }) + (m.parsed.attachments.isEmpty ? [] : ["attachments:"] + files(m).map { "- \($0.name) (\($0.file.size) bytes)" })
+        let order = MailOrder.block(m.parsed.text)
+        let tracked = Tracking.links(m.parsed.text, m.parsed.links).map { "- \($0.carrier) \($0.number): \($0.url)" }
+        let extra = ["to: \(MailText.header(m.to))"] + (links.isEmpty ? [] : ["links:"] + links.map { "- \($0)" })
+            + (order.isEmpty ? [] : order.components(separatedBy: "\n"))
+            + (tracked.isEmpty ? [] : ["tracking:"] + tracked)
+            + (m.parsed.attachments.isEmpty ? [] : ["attachments:"] + files(m).map { "- \($0.name) (\($0.file.size) bytes)" })
         return (MailText.suspicious(m.subject, m.parsed.text) ? MailText.actsOne + "\n" : "")
             + wrapped(b, id.all, m, body: MailText.body(m.parsed.text), extra: extra.joined(separator: "\n"))
     }

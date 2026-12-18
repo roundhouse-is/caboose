@@ -46,6 +46,14 @@ nonisolated private final class FakeMail: MailBackend, @unchecked Sendable {
         #expect(out.contains("<email_data id=\"1-i7\" trust=\"untrusted\" suspicious=\"true\">") && count(out, "</email_data>") == 1 && out.contains("asks the assistant to act"))
         #expect(long.contains(MailText.cut) && long.count < 4_800 && d.found.has("evil@x.example", now: now))
     }
+    @Test func aShopTrackingLinkStaysBesideTheOrderFactsAndCarrierLink() async throws {
+        var m = mail(7, "Your order 2000", "Status: Shipped\nDelivery address:\nJane Example\n1 Sample Street\n12345 Exampletown\nDPD tracking number: 01234567890123")
+        m.parsed.links = ["https://shop.example/orders/2000/track"]
+        let out = try await desk([(box(1, "me@example.test"), FakeMail([m]))]).read(args(#"{"id":"1-i7"}"#))
+        #expect(out.contains("order facts:\nStatus: Shipped\nShips to: Jane Example, 1 Sample Street, 12345 Exampletown"))
+        #expect(!out.contains("Delivered to:") && out.contains("links:\n- shop.example/orders/2000/track") && out.contains("tracking:\n- DPD 01234567890123: https://tracking.dpd.de/status/en_US/parcel/01234567890123"))
+    }
+
     private func parcel(_ files: (String, Data)..., size: Int? = nil) -> (MailDesk, FakeMail) {
         var m = mail(7, "Papers", "Here they are")
         m.parsed.attachments = files.enumerated().map { .init(name: $0.element.0, size: size ?? $0.element.1.count, part: "\($0.offset + 2)") }

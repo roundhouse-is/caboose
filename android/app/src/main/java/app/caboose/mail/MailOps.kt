@@ -98,6 +98,10 @@ class MailOps(
         val extra = buildString {
             append("to: ").append(MailText.header(f.to)).append('\n')
             if (hosts.isNotEmpty()) append("links:\n").append(hosts.joinToString("\n") { "- $it" }).append('\n')
+            OrderMail.block(f.parsed.text).takeIf { it.isNotEmpty() }?.let { append(it).append('\n') }
+            Tracking.links(f.parsed.text, f.parsed.links).takeIf { it.isNotEmpty() }?.let { links ->
+                append("tracking:\n").append(links.joinToString("\n") { "- ${it.carrier} ${it.number}: ${it.url}" }).append('\n')
+            }
             if (f.files.isNotEmpty()) append("attachments:\n").append(f.files.mapIndexed { i, x -> "- ${i + 1}: ${MailText.header(x.name)} (${MailFiles.size(x.bytes)})" }.joinToString("\n"))
             else if (f.parsed.attachments.isNotEmpty()) append("attachments:\n").append(f.parsed.attachments.joinToString("\n") { "- ${it.name}" })
         }

@@ -1,0 +1,60 @@
+{
+ "about": "Invented order and shipping mails for the order facts and carrier tracking links both apps build. Nobody in them exists and no link is opened.",
+ "orders": [
+  {
+   "name": "shipped order with DPD and shop tracking",
+   "text": "Hello,\nOrder number: 2000\nStatus: Shipped\nDelivery address:\nJane Example\n1 Sample Street\n12345 Exampletown\nShop tracking: https://shop.example/orders/2000/track\nDPD tracking number: 01234567890123\n",
+   "links": ["https://shop.example/orders/2000/track"],
+   "status": "Shipped",
+   "address": "Jane Example, 1 Sample Street, 12345 Exampletown",
+   "delivered": false,
+   "tracking": [{"carrier": "DPD", "number": "01234567890123", "url": "https://tracking.dpd.de/status/en_US/parcel/01234567890123"}]
+  },
+  {
+   "name": "address alone is never delivered to",
+   "text": "Thank you for your order.\nShipping address: Jane Example, 1 Sample Street, 12345 Exampletown\nYour parcel is not yet delivered.",
+   "links": [],
+   "status": "",
+   "address": "Jane Example, 1 Sample Street, 12345 Exampletown",
+   "delivered": false,
+   "tracking": []
+  },
+  {
+   "name": "a stated delivered status allows delivered to",
+   "text": "Status: Delivered\nShipping address: Jane Example, 1 Sample Street, 12345 Exampletown",
+   "links": [],
+   "status": "Delivered",
+   "address": "Jane Example, 1 Sample Street, 12345 Exampletown",
+   "delivered": true,
+   "tracking": []
+  },
+  {
+   "name": "not an order mail",
+   "text": "Hello, see you on Friday.",
+   "links": [],
+   "status": "",
+   "address": "",
+   "delivered": false,
+   "tracking": []
+  },
+  {
+   "name": "German mail with Hermes",
+   "text": "Sendungsstatus: Unterwegs\nLieferadresse: Musterweg 2, 10115 Berlin\nHermes Sendungsnummer: 12345678901234",
+   "links": [],
+   "status": "Unterwegs",
+   "address": "Musterweg 2, 10115 Berlin",
+   "delivered": false,
+   "tracking": [{"carrier": "Hermes", "number": "12345678901234", "url": "https://www.myhermes.de/empfangen/sendungsverfolgung/sendungsinformation/#12345678901234"}]
+  }
+ ],
+ "tracking": [
+  {"name": "DPD", "text": "Your DPD tracking number is 01234567890123.", "links": [], "carrier": "DPD", "number": "01234567890123", "url": "https://tracking.dpd.de/status/en_US/parcel/01234567890123"},
+  {"name": "DHL", "text": "DHL tracking: 123456789012", "links": [], "carrier": "DHL", "number": "123456789012", "url": "https://www.dhl.com/global-en/home/tracking.html?tracking-id=123456789012"},
+  {"name": "Hermes", "text": "Hermes parcel 12345678901234", "links": [], "carrier": "Hermes", "number": "12345678901234", "url": "https://www.myhermes.de/empfangen/sendungsverfolgung/sendungsinformation/#12345678901234"},
+  {"name": "GLS", "text": "GLS tracking number 1234567890", "links": [], "carrier": "GLS", "number": "1234567890", "url": "https://gls-group.eu/EU/en/parcel-tracking?match=1234567890"},
+  {"name": "UPS", "text": "UPS tracking 1Z9999999999999999", "links": [], "carrier": "UPS", "number": "1Z9999999999999999", "url": "https://www.ups.com/track?tracknum=1Z9999999999999999"},
+  {"name": "Deutsche Post", "text": "Deutsche Post Einschreiben R123456789DE", "links": [], "carrier": "Deutsche Post", "number": "R123456789DE", "url": "https://www.deutschepost.de/sendung/simpleQuery.html?locale=de_DE&form.barcode=R123456789DE"},
+  {"name": "FedEx", "text": "FedEx tracking number 123456789012", "links": [], "carrier": "FedEx", "number": "123456789012", "url": "https://www.fedex.com/fedextrack/?trknbr=123456789012"},
+  {"name": "carrier link without the number in words", "text": "Track here: https://www.dhl.com/global-en/home/tracking.html?tracking-id=123456789012", "links": [], "carrier": "DHL", "number": "123456789012", "url": "https://www.dhl.com/global-en/home/tracking.html?tracking-id=123456789012"}
+ ]
+}
