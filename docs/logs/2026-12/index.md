@@ -17,3 +17,4 @@ Entries from December 2026.
 - [Private tasks, read card and signed-in sites on iPhone](18-ios-browser-private-and-read-card.md)
 - [Plain tool labels in iPhone browser steps](18-browser-step-plain-labels.md)
 - [Several browser tasks and the switcher on iPhone](18-ios-browser-tasks.md)
+- [Orders in the shopping folder](18-shopping-orders.md)

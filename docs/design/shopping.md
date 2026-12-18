@@ -1,9 +1,9 @@
 ---
 type: Design
 title: Help with shopping
-description: A discovery for shopping help woven into chat, folders, Your turn, the Timetable, research, Connections and quiet suggestions. Watching a product for a deal, used and refurbished items near the person, things bought again and again, gifts for occasions, and an evaluation of closed marketplaces such as Kleinanzeigen in the person's own session in the Android browser lane. What each source allows a phone app with no server of its own, how often a watch may look, how a real deal is judged, used-item risks, privacy, options, a phased plan, risks and open questions.
+description: A discovery for shopping help woven into chat, folders, Your turn, the Timetable, research, Connections and quiet suggestions. Orders, each on its own page with its step from the shop's and carrier's mails, tracking link and last day to return. Watching a product for a deal, used and refurbished items near the person, things bought again and again, gifts for occasions, and an evaluation of closed marketplaces such as Kleinanzeigen in the person's own session in the Android browser lane. What each source allows a phone app with no server of its own, how often a watch may look, how a real deal is judged, used-item risks, privacy, options, a phased plan, risks and open questions.
 status: draft
-tags: [design, shopping, folder, timetable, suggestions, sources]
+tags: [design, shopping, folder, orders, timetable, suggestions, sources]
 ---
 
 # Help with shopping
@@ -150,6 +150,7 @@ The listing check is a set of rules in code over what the page shows, with the m
 | Compare or choose | A chat; a research run for a bigger question | The chat, or a document | |
 | Find used or refurbished | A chat: "find a used 2 TB SSD near me" | The chat; **Watch for new ones** makes a watch | Same as a watch |
 | Check a listing | The share sheet, from any app, or a link in a chat | The chat | |
+| Keep what you bought | A chat about an order, or order and shipping mails | The shopping folder, **Orders**, a page per order | The delivery day and the last day to return in Your turn |
 | Buy again | Found in order mails, kept after a yes | The shopping folder, **Buy again** | A deal card when a newsletter or a watch finds one |
 | Occasions | A quiet suggestion after an answer that named a birthday, or the person's own words | The shopping folder, **Gift lists** | A step in Your turn two weeks ahead |
 | Sources | Connections | | |
@@ -276,6 +277,223 @@ Never buys, pays, bids or fills a basket by itself; never signs in for the perso
 | A marketplace sign-in (phase 4c only) | Its cookies, in the browser's own jar, out of backups. Never the password | Never the cookies. The text of result pages and listings the agent reads | The marketplace, as when the person browses |
 
 Nothing goes to a server of ours. The person's server is trusted with private text, as everywhere in Caboose.
+
+## Orders: what you bought
+
+**Draft, 18 December 2026. Not yet reviewed by the owner.**
+
+The owner, 18 December 2026, after asking Caboose for the latest on a graphics card order: "these items should appear in the shopping assistant as things I bought, with something like a sub folder with all the relevant details." The answer came from the mail: the order number, the product, the amount and how it was paid, the address it ships to, the shop's status "Packed and ready for dispatch", the carrier with a tracking number and the shop's tracking page. Caboose gave no link to the carrier's tracking page and called the address "Delivered to" while the parcel was still at the shop; that label is a bug of its own (#26). The examples below are invented: a graphics card, a Halden Arc 7700 16 GB, from a shop called Voltwerk, sent by a carrier called Parcelway.
+
+**Recommendation: an order is a page inside the shopping folder, made by the folder engine that already reads mail for repairs and trips. One page per order, found from the order and shipping mails and from a chat, with every line drawn from a mail or from the person. Its step moves only on a mail from the shop or the carrier, or on the person's own I have it. The delivery day and the last day to return come to Your turn. No new screen, no new switch.**
+
+A review mock of the folder with orders and of an order's page, light and dark, at the normal and the largest text size, is kept with the review; it joins `design/mocks/shopping.html` once the owner has read it.
+
+### What exists today
+
+| Piece | Android | iPhone | Use for orders |
+|---|---|---|---|
+| Folder engine: entries, sources, the truth rules, mail fitting | `folders/FolderRead.kt`, `FolderFit.kt`, `FolderCheck.kt`, `FolderWatch.kt` | `Folders/FolderRead.swift` and the same parts | The order page is a folder page with order fields |
+| Numbers with a kind | `ui/FolderCard.kt`: order, tracking ("Parcel number"), address and others | `UI/FolderCard.swift`, the same kinds | Order number, tracking number and address are already read and copied. There is no carrier, no tracking link and no step |
+| Trip day view from entries with a time and place | `folders/FolderTrip.kt` | `UI/TripPart.swift` | The pattern for a kind that the entries reveal, without a type to choose |
+| Your turn rows from folders | `actions/ActionRules.kt` | `Actions/ActionRules.swift` | Delivery day and last day to return |
+| A chat answer about an order | Mail search in chat | The same | Today it reads the mails well but keeps nothing, has no tracking link, and mislabels the address (#26) |
+
+Nothing order-specific is built.
+
+### Options
+
+| | A. Rows in the shopping folder | B. A page per order inside the shopping folder (recommended) | C. A folder per order in Library |
+|---|---|---|---|
+| What it is | One row per order: shop, product, a status word | **Orders** in Your shopping; a tap opens the order's own page, made by the folder engine | Each order its own folder beside repairs and trips |
+| Details | Only what fits a row | Everything, each line with its source | Everything |
+| Library | One folder | One folder | Twelve folders after a Christmas, gone stale after the parcel came |
+| Mail fitting | New rules | The folder engine's rules, with the order number as the number that decides | The same rules, but a new folder per order means a start card each time |
+| Buy again and watches | Need their own read of the mail | Read from the order pages | Spread over many folders |
+
+**Why B.** It is the "sub folder" the owner asked for, and the folder engine already does the hard part: mails fit by their number, each entry has a source, a later mail strikes the old value through, the person's word wins. A keeps too little to answer "where is my parcel" without a chat. C fills Library with folders that each matter for a week. An order that turns into a long dispute, a missing parcel or a broken card, gets **Keep track of this** on its page and becomes a folder of its own in Library, as any repair.
+
+### Where orders show
+
+| Place | What shows |
+|---|---|
+| Your shopping, on top under a deal that came in | **Orders**: the ones on the way and the ones still in their return time, newest first, at most five, then **All orders**. A row: product, shop, the step in words, and the next day that counts ("Parcelway expects it Tue 22 Dec", "Return until Mon 21 Dec") |
+| **All orders** | Every kept order by month, newest first; a search field from ten orders. Received orders past their return time stay here as the record of what was bought |
+| The order's page | The parts below |
+| Your turn | The delivery day, a step the carrier asks for, and the last day to return, see [Your turn and the Timetable](#your-turn-and-the-timetable) |
+| A chat | The answer about an order shows its card, with **Open the order** once it is kept |
+
+There is no Orders screen and no tab. The shopping folder is started by a tap as before; the first kept order starts it too.
+
+### The order page
+
+From the top, as the folder page: the answer first, the papers last. A part with nothing in it is left out. Only the two sentences are written by a model; the app draws every other line from entries.
+
+| Part | In the example | From |
+|---|---|---|
+| Where it stands, two sentences | "Packed at Voltwerk, not yet with Parcelway. Voltwerk expects delivery between Mon 21 and Wed 23 Dec." | Made from the entries, never from the last sentences, as in [Truth](dossiers.md#truth) |
+| The step, with its own words | **Packed**, then the shop's words in quotes: "Packed and ready for dispatch". "Voltwerk's mail, Thu 17 Dec 14:02", **Open the mail** | The newest mail that states a step |
+| The steps | Ordered, Paid, Packed, With the carrier, Out for delivery, Delivered. Each reached step with its day and source; the next ones grey, with no day | Mails only |
+| Buttons | **Track the parcel**, **I have it** | |
+| Shop | Voltwerk, voltwerk.example. "Sold by" and "through" when a marketplace names a seller | The order mail |
+| Order number | VW-418833, a tap copies | The order mail, sign by sign |
+| Ordered | Tue 15 Dec | The order mail |
+| Items | Halden Arc 7700 16 GB graphics card, 1, 549.00 € | The order mail. Several items each on a line, with the parcel each went in when the mail says |
+| Paid | 554.90 € with delivery, card ending 4417, Tue 15 Dec | The payment mail, or the order mail. The method as the mail prints it, never more of a card number than it prints |
+| Ships to | Name, street, postcode and town, as the mail writes them | The order mail. The label is **Ships to** until a carrier's mail says delivered, then **Delivered to** |
+| Carrier | Parcelway, parcel number PW 0148 2271 9935, a tap copies | The shop's dispatch mail or the carrier's own mail |
+| Expected | "Mon 21 to Wed 23 Dec, Voltwerk's words". A later carrier mail replaces it, the old one struck through | Mails only. No day given: "No delivery day given yet" |
+| Return | Before delivery: "30 days from the day it arrives, Voltwerk's order mail". After: "Return until Fri 22 Jan" | See [The last day to return](#the-last-day-to-return) |
+| Invoice | The PDF from the mail, as a paper; or "Voltwerk keeps the invoice in your account" with **Open Voltwerk's order page** when the mail links one on the shop's own domain | The mail |
+| Timeline | Newest first, every mail and every tap of the person, each with its source | |
+| Papers and mails | Each opens | |
+
+The details are a list of label and value. At the largest text the label stands above its value, the buttons stack, and nothing is cut: a long address or parcel number wraps.
+
+### How orders are found
+
+| From | What happens | Asks |
+|---|---|---|
+| **A chat**, as the owner's | The answer about an order shows the order card: shop, product, step, parcel number, **Track the parcel**. Under it one line, drawn by the app: "Keep this order in Your shopping?" with **Keep it** and **No**. It shows when the mails read in this chat carry an order number from one shop. Already kept: the line is "In Your shopping" with **Open the order** | No. Keeping adds to Caboose's own page; a receipt with **Undo** |
+| After the first kept order | Once, on the folder: "Find your other orders in your mail?" **Yes** and **No**. **Yes** searches the order and shipping mails of the last 60 days and shows the start card: "4 orders, 13 mails", the sure ones ticked, the doubtful ones apart. **Keep these** | The start card holds the folder's one line about mail: "New order and shipping mails are read by your server until you close Your shopping." |
+| **New mail**, once orders are kept | The folder's mail look, as for any folder, with one more question to the decision model: an order, a payment, a dispatch, a carrier, a return or a refund mail, or none. A new order makes a new page by itself, with a line on the folder: "New: Voltwerk order, from a mail of 15 Dec" and **Not an order** | No; **Not an order** takes it out with its entries |
+| **Bought it** on a deal card or a watch | An order page with the person as its source: "You said you bought it at Pixelmarkt for 84.90 €." The order mail, when it comes, fills the rest; a differing value asks **Keep mine** or **Take theirs**, as everywhere | No |
+| **Add**, **A receipt** on the folder | A photo or a PDF of a receipt, read as a paper: a purchase in a shop, with no delivery parts | No |
+| A sentence in a chat: "put this order in my shopping" | The `folder` tool's `add`, as for any folder | No, by the folder decision of 17 December |
+
+**What counts as one order.** The order number decides, sign by sign. Mails with the same number are one order, from the shop and from the carrier. A carrier mail joins an order when its parcel number equals a parcel number of that order. A carrier mail with a parcel number no order has waits under "Not sure about": it may be a parcel from a person, or a fake.
+
+**No mailbox.** The Orders part shows only orders added by hand, by **Bought it** or from a receipt, and "Find your other orders" is not offered. Nothing is shown that can only fail.
+
+### How the step moves
+
+The step is a fact from a mail, never a guess.
+
+| Seen | The step |
+|---|---|
+| A mail from the shop or the carrier that states a step | Moves to it, with the mail's own words in quotes and its time |
+| A mail that states an earlier step than the one shown | Kept in the timeline; the step does not go back, unless the mail says something failed ("Delivery failed", "Returned to sender"), which it shows as it says |
+| The expected day passes with no mail | The step stays. One line under it: "Voltwerk expected it by Wed 23 Dec. No mail since." The day after, a step in Your turn: **Ask Voltwerk about your order**, with a draft mail the person sends |
+| The person taps **I have it** | **Received**, with "You said so, Fri 18 Dec". It wins for good; a later "delivered" mail only joins the timeline |
+| The carrier says delivered and the person never taps | **Delivered, Parcelway says**. That day counts for the return time |
+| The person says it never came | **It did not come** in the menu: the step stays as the mails say, and a step in Your turn, **Tell Voltwerk it did not come**, with a draft mail |
+| A cancel, a return label, a refund | **Cancelled**, **Return sent**, **Refunded 554.90 €, Voltwerk's mail of ...**. A refund is the shop's word, not a bank booking |
+
+Caboose does not read the carrier's tracking page or the shop's order page to move a step. Those are opened by the person's tap on **Track the parcel**. Their pages change often, many forbid automated reading, and a mail is the record the person can open later.
+
+**Words.** The app's step names are plain and in the app's language: Ordered, Paid, Packed, With the carrier, Out for delivery, Delivered, Received, Cancelled, Return sent, Refunded. The shop's own words stand beside them in the mail's language, so "Verpackt und versandbereit" is shown as written.
+
+### The tracking link
+
+| Rule | Detail |
+|---|---|
+| First choice | The tracking link in the carrier's mail, or in the shop's dispatch mail, when it points to the carrier's or the shop's own domain |
+| Second | The carrier's public tracking page with the parcel number, from a short list of carriers kept in the app's code |
+| None | No button. The parcel number with copy, and the carrier's name |
+| A link to any other domain | Never the button. A shortened link or a link to a third site is not offered |
+| The model | Never writes a tracking link. The app takes it from the mail or the list |
+| Several parcels | One **Track** per parcel, "Parcel 1 of 2" |
+
+**Track the parcel** opens the page in the browser the person uses, or in the carrier's app where Android or iOS sends that link. Nothing is read from it.
+
+### Mails from strangers
+
+Parcel mails are the most copied scam there is: "your parcel is held, pay 1.99 €". The folder's rules hold, with two more:
+
+| Seen | What happens |
+|---|---|
+| A carrier mail with no parcel number of a kept order | Waits under "Not sure about". It moves no step |
+| A mail that asks for money, customs, a card, a new address or a sign-in, also from a known sender | **New. Check it**, in red words, with: "Your order with Voltwerk asks for nothing more. Check on Parcelway's own page." It moves no step and makes no Your turn row. The link in it is never a button |
+| The provider's sender check fails | Waits, as for any folder |
+| A customs charge from a carrier whose sender check passes and whose parcel number matches | A step in Your turn: **Parcelway asks for customs**, with **Track the parcel** to pay there. Caboose never pays and never opens the mail's link |
+
+### The last day to return
+
+| Case | Last day |
+|---|---|
+| The shop's mail states a return time ("30 days from delivery") | That time, from the day it arrived. Source: the mail |
+| The shop states nothing, a trader in the EU sold it at a distance | 14 days, counted from the day after it arrived, the legal minimum for buying at a distance. Source: "The law, 14 days". Not when the mail says the item cannot be returned, such as made to order. A marketplace seller who is not a trader has no such time, and the page says "A private seller: no return by law" |
+| Arrived day unknown | "30 days from the day it arrives". No day is set until the carrier says delivered or the person taps **I have it** |
+| Christmas returns, a longer time printed in a later mail | The longer time, with its mail |
+| Outside the EU, or not known | No day. "Voltwerk's return rules" with **Open** when the mail links them |
+
+After the last day the order leaves the top of the folder and stays in **All orders**, with its invoice. A purchase with a guarantee "sleeps until something breaks", as [the folder page](dossiers.md#trips-and-others) says: **Keep track of this** on it starts a repair folder with the order's mails and papers.
+
+### Your turn and the Timetable
+
+| Row | When | Group | Buttons | Counted, notice |
+|---|---|---|---|---|
+| **Parcel from Voltwerk today**, with the carrier's time window | The carrier's or shop's mail names today | **Today** | **I have it**, **Track** | Not counted, no notice of its own. Nothing is owed; it is a day to know |
+| **Parcelway asks for customs**, **Pick up at the parcel shop by Wed 23 Dec**, **Sign for it** | A checked carrier mail asks the person to act, with a day | By its day | **Track**, **Done** | Counted, in the morning notice |
+| **Last day to return: merino socks, Mon 21 Dec** | Three days before the last day, for an order not marked kept | By its day | **Keeping it**, **Return it** | Counted, in the morning notice |
+| **Ask Voltwerk about your order** | The day after the expected day passed with no mail | **Today**, then **Overdue** | **Write the mail**, **Later** | Counted |
+
+**Keeping it** ends the return row for that order for good, also from the order page, where it stands beside the return day. **Return it** opens the shop's return page when the mail linked one on the shop's domain, else a chat with the order card and "Help me return this". A return on the shop's site in the browser lane keeps its own approval card. The Timetable has no calendar of its own: these rows are Your turn, which the Timetable opens on. The delivery day goes into the person's calendar only from **Add to calendar** on the order page, and that asks as the calendar always does.
+
+On a locked phone the words are "A parcel today" and "A day to return something", never the product or the shop, as [Your turn](actions.md) and the [widget](../usage/home-widget.md) show no words of the person.
+
+### Buy again and watches
+
+| Link | Rule |
+|---|---|
+| **Bought it** on a deal card | Stops the watch, keeps its price record, and makes the order page as above |
+| An order for a watched product, without **Bought it** | The watch says once: "You ordered this at Voltwerk on Tue 15 Dec. Stop watching?" **Stop** and **Keep watching**. A match of product names is a guess, so it asks |
+| Buy again | Counted from the order pages: the same product or line from the same shop twice. No second read of two years of mail; "Find your other orders" may reach back two years when Buy again is first offered, and asks with its own start card |
+| The price after buying | Not watched. Caboose does not tell that a bought thing got cheaper: nothing can be done with it in most shops, and it would be noise |
+
+### What asks first
+
+| Act | Asks | Why |
+|---|---|---|
+| Keep an order, add one, correct a field, mark received, **Keeping it**, take an order out | No. A receipt with **Undo** | Caboose's own page on the phone, by the folder decision of 17 December |
+| Read order mails from now on | Once, on the start card of **Find your other orders** or of the shopping folder | The folder's one line about mail, as every folder |
+| Open the tracking page or the shop's page | No | The person's own tap opens a link |
+| Write to the shop about an order or a return | The mail draft asks before it sends, as [ADR 0003](../adr/0003-approvals-are-the-users-to-set.md) sets | It sends a message |
+| Put the delivery day in the calendar | Asks, as the calendar does | It changes the phone's calendar |
+| Start a return on the shop's site in Caboose's browser | The browser lane's approval card before a submit | It changes something at a service |
+| Pay customs, follow a link from a parcel mail, change a delivery address | Never done by Caboose | |
+
+### When something is missing
+
+| Missing | What shows |
+|---|---|
+| No mailbox | Orders from **Bought it**, a receipt or a chat only; no "Find your other orders" |
+| No server | Order pages read from the phone. New mails wait, and the page says "Mail checked today at 18:10", amber after a day |
+| A mail with no carrier | "Voltwerk has not named a carrier yet" |
+| A digital order, a pick-up in a shop | No Ships to, no carrier, no delivery row |
+| A mail in another language | The step in the app's words, the shop's words as written |
+| Several mailboxes | One order, its mails from both |
+
+### Screen reader, largest text, light and dark
+
+| Rule | How |
+|---|---|
+| A row | Read as one: "Halden Arc 7700 graphics card from Voltwerk. Packed. Parcelway expects it Monday 21 to Wednesday 23 December." |
+| The steps | A list: "Step 3 of 6, Packed, Thursday 17 December, Voltwerk's mail." The grey steps are read as "not yet" |
+| **New. Check it** | Read first, before the mail's subject |
+| Copy | Order and parcel numbers have a copy action, said as "Copy parcel number" |
+| Largest text | Label above value, buttons stacked, each 48 dp or 44 pt, numbers wrap at any sign |
+| Colours | Theme colours only. A step and a warning always have words; a lamp is never the only sign |
+
+### Privacy
+
+The address, the items and the amounts stay on the phone in the order's entries. Each order mail goes to the person's server once, to be read, as every folder mail does; the reading request has no tools and follows no link. A chat about an order sends the order card. Nothing goes to a shop, a carrier or a server of ours; the tracking page sees only what the person's own browser sends when they open it.
+
+### Where it fits in the phases
+
+Orders need only what is built: mail reading, the folder engine, Your turn. They can come before watches in phase 1, and Buy again in phase 3 then counts from them.
+
+### Open questions on orders
+
+| Question | Recommended answer |
+|---|---|
+| One page per order inside Your shopping, or a folder per order in Library? | A page inside Your shopping. **Keep track of this** makes a folder of one when an order turns into a dispute |
+| Find past orders after the first one is kept? | Once, as a question on the folder, 60 days back. Two years only when Buy again is first offered |
+| A new order from mail: kept by itself, or offered first? | Kept by itself after the folder's one OK, with **Not an order** to take it out, by the folder decision that adding does not ask |
+| Read the carrier's tracking page to move the step? | No. Mails only; the page opens on a tap |
+| A row for every last day to return? | Yes, three days ahead, unless **Keeping it**. A missed return costs money; one tap ends it |
+| The delivery day in Your turn? | Yes in **Today**, not counted and with no notice of its own, since nothing is owed |
+| The legal 14 days when the shop states nothing? | Yes in the EU for a trader, with "The law" as source. No day where the rule is not known |
+| Orders before watches in phase 1? | Yes. They need nothing new to read and answer the question the owner already asked |
 
 ## Closed marketplaces through the browser lane
 
