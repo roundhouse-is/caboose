@@ -193,13 +193,15 @@ Euro area banks must compare name and account since 9 October 2025, others in th
 - "Caboose keeps the payee, account, amount, due date and what you said about paying, to warn you when an account changes. They stay on your phone and in a backup that you locked, until you delete the chat or delete them in Library."
 - Camera: "and for bills you scan".
 
-## Questions for the owner
+## Decisions
 
-| Question | Recommendation |
+Decided by the owner on 18 December 2026.
+
+| Question | Decision |
 |---|---|
-| Which bank app and which country do you use yourself? | Start with the euro code, Switzerland and Slovakia, and test your own bank app first |
-| May Caboose keep a list of payees and accounts on the phone? | Yes. Without it, a changed account cannot be noticed |
-| Should we ask Gini for access, which would give one tap on iPhone too? | No. It is a contract, and bill details would go through another company |
+| Which bank apps and countries to test first? | Two German bank apps first, one of them a Sparkasse, then one bank app in Australia and one in New Zealand, which the owner can reach. The euro code comes first |
+| May Caboose keep a list of payees and accounts on the phone? | Yes. When a bill's payee is not saved yet, Caboose asks once whether to keep it |
+| Should we ask Gini for access? | Not yet. Only if the feature takes off and people ask for it |
 
 ## Sources
 
