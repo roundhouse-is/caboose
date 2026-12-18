@@ -20,3 +20,4 @@ Entries from December 2026.
 - [Orders in the shopping folder](18-shopping-orders.md)
 - [Order questions stay out of unrelated folders](18-order-question-folders-mail-facts.md)
 - [Design for moving between chats](18-design-for-moving-between-chats.md)
+- [Owner decisions on moving between chats](18-owner-decisions-on-moving-between-chats.md)
