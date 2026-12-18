@@ -511,6 +511,56 @@ object ActionsStore {
             }
         }
 
+        // The last day to return and open deals join the morning notice when they are due.
+        val shopMorning = db.shop()
+        fun dateOfMorning(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().toString()
+        for (page in shopMorning.allOrderPagesOnce()) {
+            val folder = keptFolders[page.folderId] ?: continue
+            if (page.parentId != 0L && keptFolders[page.parentId]?.state != Folder.KEPT) continue
+            val entries = entriesByFolder[page.folderId].orEmpty().filter { !it.gone }
+            val shop = folder.name.substringBefore(":").trim().ifBlank { folder.name }
+            val stageEntries = entries.filter { it.kind == "stage" }.sortedBy { it.at }
+            val returnsEntry = entries.filter { it.kind == "returns" }.maxByOrNull { it.at }
+            val returns = returnsEntry?.let { app.caboose.shop.ReturnDay.Returns(it.value.toIntOrNull() ?: 0, if (it.label == "order") "order" else "delivery", it.label == "none") }
+            val ordered = stageEntries.firstOrNull { it.value == "ordered" } ?: stageEntries.minByOrNull { it.at }
+            val delivered = stageEntries.lastOrNull { it.value == "delivered" }
+            val arrived = if (page.receivedAt > 0) dateOfMorning(page.receivedAt) else delivered?.let { dateOfMorning(it.at) }
+            val region = java.util.Locale.getDefault().country
+            val ret = app.caboose.shop.ReturnDay.of(returns, ordered?.let { dateOfMorning(it.at) } ?: dateOfMorning(folder.createdAt), arrived, region, today.toString(), page.keepingAt > 0, shop)
+            if (ret.row) {
+                val item = entries.filter { it.kind == "item" }.minByOrNull { it.id }?.words?.ifBlank { null } ?: folder.name.substringAfter(": ", folder.name)
+                val id = "shop:return:${folder.id}"
+                val lastDay = LocalDate.parse(ret.lastDay)
+                out += MorningCandidate(
+                    id = id,
+                    label = "Last day to return: $item, ${app.caboose.shop.ShopText.day(ret.lastDay)}",
+                    at = lastDay.atTime(9, 0),
+                    overdue = lastDay < today,
+                    ownTime = false,
+                    done = false,
+                    snoozedUntil = LaterStore.get(ctx, id, today),
+                )
+            }
+        }
+        val watchByMorning = shopMorning.allWatchesOnce().associateBy { it.id }
+        for (d in shopMorning.openDealsOnce()) {
+            val w = watchByMorning[d.watchId] ?: continue
+            if (w.state != app.caboose.shop.ShopWatch.ON || d.lookedAt > 0) continue
+            val sf = keptFolders[w.folderId] ?: continue
+            if (sf.state != Folder.KEPT) continue
+            val id = "shop:deal:${d.id}"
+            val later = if (d.laterUntil > today.toEpochDay()) LocalDate.ofEpochDay(d.laterUntil) else null
+            out += MorningCandidate(
+                id = id,
+                label = "A deal: ${w.title}",
+                at = Instant.ofEpochMilli(d.at).atZone(zone).toLocalDateTime(),
+                overdue = false,
+                ownTime = false,
+                done = false,
+                snoozedUntil = later,
+            )
+        }
+
         val ownedReminders = HashSet<Long>()
         for (m in db.dao().ofKind(LetterNote.KIND)) {
             val note = LetterNote.of(m) ?: continue
