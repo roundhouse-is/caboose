@@ -23,6 +23,7 @@ The open app loads the list. A worker, the notification listener and the mail se
 | `vision` | input modalities | Pool aliases are unknown except `vision` and `ocr`. |
 | `pool` | gateway block | Tells the app that an alias can be served by several models. |
 | `decision` | `roundhouse.caps.decision` | A decision model. Without a stated kind it is not offered for chat. Asked by the sensor. |
+| `check` | Settings, **Check what this model can do** | What one tap measured for tools, JSON and photos. Stored with the list and used over the list's claim or a pool alias promise. |
 
 Other servers say the same things in fields of their own; `ModelRow` in `net/ModelList.kt` (`ModelList.swift` on iPhone) is the one place that knows them, and both apps are held to the recorded lists under `src/test/resources/servers/`. A list in the shape of [models.dev](https://models.dev), as OpenCode sends it, is read so:
 
@@ -52,6 +53,9 @@ OpenCode's documentation says its chat completions path translates for every tex
 
 | Evidence | Result |
 |---|---|
+| A check from Settings: the model called the probe tool | Yes, until checked again |
+| A check from Settings: it wrote the probe call as text | Yes, and its tools go [in words](tool-calling.md#the-text-protocol) |
+| A check from Settings: it refused the tool request or did not call the tool | No; tools and the features that ride on them are hidden until checked again |
 | A streamed tool call from this model | Yes for 7 days |
 | A 400 with no output when tools were sent | No for 24 hours; the turn is retried without tools |
 | `roundhouse.caps.tools` | What it says |
@@ -61,6 +65,8 @@ OpenCode's documentation says its chat completions path translates for every tex
 | Anything else | Unknown, treated as yes with a smaller tool cap |
 
 When the answer for the chat model is no, it gets its tools in words, see [tool calling for any model](tool-calling.md#the-text-protocol). Only when that failed twice does a line above the text box say: "This model can't use tools here, so mail, folders and the phone are off. Pick another model in Settings." It is never shown on a guess. Where the list states that the server holds answers to a schema, the tools go in [strict mode](tool-calling.md#strict-mode).
+
+A check from Settings wins over what the list says and over a pool alias promise. A later real turn that shows otherwise still wins, and a check that found no tool call hides tools and the features that need them (invariant 2). For photos, a photo probe that was refused hides photos for that model, and a check that found it reads them offers photos; when the list says it does not read photos, the check sends no photo and reports the server's answer.
 
 A model that writes a call as text instead of through the tool interface, as `name(key="value")`, as JSON with a name and arguments, in `<tool_call>` or `<function=...>` tags or in DeepSeek's DSML markup, is not shown that text as an answer (`TextCalls`). When the text holds nothing else and names a tool of the turn, the call runs as if it had come through the interface, with the same approvals. A name that is close but not the same, such as `search_emails`, is read by the decision model, never by a list of words. Otherwise the model is told once that nothing ran, and a second such answer is replaced by a line that says so.
 
@@ -73,6 +79,7 @@ Caboose never takes a name, a size, a price or a window as a sign of how clever,
 | What the person chose | The chat model, the model of a job in Settings |
 | What the server states as a fact | Tools, photos, the window, the price, that it runs there, and the job of an alias that a Roundhouse declares |
 | What a real request showed | A refused photo, a tool call that came, the seconds until the first words |
+| What a manual check measured | Tools, JSON answers and photos from **Check what this model can do** in Settings |
 
 When a person chose nothing, `Jobs.fallback` takes the name the server states (its router or default), else the model used last on that server, else the first one in the order the server lists. That last step is no ranking: it only makes the same model come every time.
 

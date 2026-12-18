@@ -25,6 +25,24 @@ Some image models only change a picture and cannot draw from words. Where the se
 
 Tap a job to pick its model. With one server no server name appears anywhere. With two or more, a job that runs on another server than chats shows its name, and errors say which server they mean.
 
+## Check what this model can do
+
+Settings, Models, under the chat model row has **Check what this model can do**. The line above the button says that it sends a few small requests to your server for this model and costs a few tokens.
+
+One tap sends a tool call it must make, a JSON answer and a photo when the list offers one. Each is a separate request, so an open chat's prompt and its cache stay as they were. The check never runs by itself. It shows plain results:
+
+| Result | Means |
+|---|---|
+| `Uses tools: yes` | It called the probe tool through the tool interface |
+| `Uses tools: yes, it writes calls as text` | It wrote the call in its answer, so its tools go [in words](../architecture/tool-calling.md#the-text-protocol) |
+| `Uses tools: no, it refused the tool request` or `Uses tools: no, it did not call the tool` | Tools and the features that need them are hidden for this model until you check again |
+| `Reads photos: yes` | It answered about the probe photo |
+| `Reads photos: no, the server says it does not` | The list says it takes no photos, so no photo was sent |
+| `Reads photos: no, it refused the photo` | It refused the probe photo, and pictures in chat are hidden for it |
+| `Answers in JSON: yes` or `Answers in JSON: no` | It did or did not answer with the JSON asked for |
+
+The measured result is kept with the server's list. What the check measured wins over what the list says and over a pool alias promise, and `app_status` and the self-help **Models** report explain from it. A later real chat that shows otherwise still wins.
+
 ## Give a job its own server
 
 1. Settings, Models, tap the job, then **Server and path**. For second opinions it says **Another server**.
