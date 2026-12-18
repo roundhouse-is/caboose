@@ -1,14 +1,14 @@
 ---
 type: Usage
 title: Library
-description: Where chats, memory, documents, pictures and files are kept, how to open the chat something came from, how to share or delete it, and how to turn a photo that lies on its side.
+description: Where memory, documents, pictures and files are kept, how to open the chat something came from, how to share or delete it, and how to turn a photo that lies on its side.
 status: stable
 tags: [library, files, documents, search]
 ---
 
 # Library
 
-This page is about Android, and [On iPhone](#on-iphone) says what is different there. Library has three parts: **History** for your [chats](chat.md#history), **Memory** for what Caboose remembers and the payees of your [bills](pay-a-bill.md#what-caboose-remembers), and **Files**. Your [folders](folders.md) stand above the chats, with **New folder** to [start one](folders.md#start-one). On a wide screen the chats are in the list at the side, see [larger screens](adaptive-layouts.md).
+This page is about Android, and [On iPhone](#on-iphone) says what is different there. Library has two parts: **Memory** for what Caboose remembers and the payees of your [bills](pay-a-bill.md#what-caboose-remembers), and **Files**. Your [chats](chat.md#chats) are in the **Chat** tab, under **Chats**, with your [folders](folders.md) above them. On a wide screen the chats are in the list at the side, see [larger screens](adaptive-layouts.md).
 
 ## Files
 
@@ -44,8 +44,8 @@ In a chat, tap a photo or a picture and then **Delete**. For a picture that Cabo
 
 Type two letters or more. Chats are found by their name and by what was said, documents by their name and their words, memory by its words, and files by their name. A document that is found only by its words shows the place.
 
-If your server has a model that compares texts by meaning, **Similar** stands below that. It has up to two chats, two documents or files and two memories that fit although they use other words, or another language: "electricity bill" finds a letter about your "Stromabschlag". It also looks at the start of attached files. Some of it may not fit, as these are only the closest ones. New things are included a few minutes later. Without such a model, or with **Look in past chats** switched off, you see only what has your words.
+If your server has a model that compares texts by meaning, **Similar** stands below that. It has up to two documents or files and two memories that fit although they use other words, or another language: "electricity bill" finds a letter about your "Stromabschlag". It also looks at the start of attached files. Some of it may not fit, as these are only the closest ones. New things are included a few minutes later. Without such a model, or with **Look in past chats** switched off, you see only what has your words.
 
-On iPhone the search is above your chats and works the same way. It also finds attached files by their words, and pictures by what was said with them. Without such a model it finds words only. The switch is **Search past chats** in Settings, **What Caboose may do**.
+Search on the **Chats** screen finds chats by title, messages and folder name, as well as documents. On iPhone the search is above your chats and works the same way. It also finds attached files by their words, and pictures by what was said with them. Without such a model it finds words only. The switch is **Search past chats** in Settings, **What Caboose may do**.
 
 You can also ask in a chat, such as "what did the report say about the rent". Caboose [looks in past chats](chat.md) and in your documents.

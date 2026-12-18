@@ -10,7 +10,7 @@ tags: [design, ux, navigation, chat, history, android, ios, accessibility]
 
 **Recommendation: option A, the list under the chat.** On Android the Chat tab becomes two levels deep: a list of chats at the bottom, and the open chat above it. The app still opens on a new chat, but back from any chat leads to the list, with the predictive back preview showing the list, and only back from the list leaves Caboose. The chat bar's menu icon becomes an arrow to **Chats**. The list moves out of Library into the Chat tab, and Library keeps Memory and Files. This is what the iPhone app already does, so both apps end up with one model.
 
-**Decided by the owner on 18 December 2026:** the app keeps opening on a new chat, the tab keeps its name, back on the list leaves without a second press, a temporary chat stays as a row in the list, and an empty new chat shows no recent chats. See [decisions](#decisions). Proposed since: a swipe up from the Chat tab for recent chats on Android, one rule for back in Live, no sub-chats, and folders and pins as the only groups.
+**Decided by the owner on 18 December 2026:** the app keeps opening on a new chat, the tab keeps its name, back on the list leaves without a second press, a temporary chat stays as a row in the list, and an empty new chat shows no recent chats. See [decisions](#decisions). Also decided that day, all as recommended: a swipe up or a long press on the Chat tab for recent chats on Android, one rule for back in Live, a dot on a row for an answer not yet seen, no sub-chats, and folders and pins as the only groups. See [open questions](#open-questions).
 
 A mock of the recommended flow, light and dark, at the normal and the largest text size, was made for review and is not in the repository yet.
 
@@ -293,7 +293,9 @@ Taken by the owner on 18 December 2026, from the mock.
 
 ## Open questions
 
-| Question | Recommended answer |
+Decided by the owner on 18 December 2026, all as recommended.
+
+| Question | Decision |
 |---|---|
 | A swipe up or a long press on the Chat tab for recent chats? | Yes, on Android, after option A, as in [a swipe up for recent chats](#a-swipe-up-for-recent-chats). Nothing new on iPhone |
 | What should back do in Live? | One rule for both ways: a sheet closes first, a waiting question is never answered, otherwise back ends the talk like End, as in [back in Live](#back-in-live) |

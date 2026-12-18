@@ -27,12 +27,12 @@ In a temporary chat the bubble is filled, the header reads "Temporary", and a no
 
 | Thing | In a temporary chat |
 |---|---|
-| Messages and the title | Held in memory only. No entry in Library or search. |
+| Messages and the title | Held in memory only. No row in Chats, Library or search. |
 | Nowledge Mem | Not read, not written. No Working Memory in the prompt, no matching memories on a message, and no Mem tools. |
 | Your other chats | Not read. The tool **Look in past chats** is not offered, and in an ordinary chat it never finds a temporary one. |
 | Local memory | Not read, not written. The tools **Save to memory** and **Search memory** are not offered, and the prompt does not mention them. The [parts of a job](chat.md#a-job-in-parts) cannot search memory either. |
 | Messages waiting for the gateway | Held in memory with the chat, and gone with it. They never join the saved queue. |
-| Photos, the words of files, pages of a PDF and generated images or audio | Kept in a cache folder of this chat, which is removed when the chat closes or at the next start (a hard kill leaves them until then). They are not in Library or in a backup. Saving an image to Pictures is not offered; Share still is. The same holds for a PDF or a text file of the chat: it is made for the app you share it with and goes with the chat. |
+| Photos, the words of files, pages of a PDF and generated images or audio | Kept in a cache folder of this chat, which is removed when the chat closes or at the next start (a hard kill leaves them until then). They are not in Chats, Library or a backup. Saving an image to Pictures is not offered; Share still is. The same holds for a PDF or a text file of the chat: it is made for the app you share it with and goes with the chat. |
 | Usage notes | The Settings line for the last turn is not updated, and the tool-choice notes of the optional decision model are held in memory. |
 | Backups | Nothing from the chat is in them. |
 | Notifications | None holds a name or a word of the chat. When you [leave during an answer](chat.md#leaving-while-an-answer-is-written) you see "Answer ready" or "Caboose needs your OK" and nothing else. There are also the Stop and "Caboose needs you" notices while the browser or [screen control](screen-control.md) runs, and the one you tap to finish a phone action when Caboose is not on the screen. |
@@ -59,8 +59,9 @@ In a temporary chat on Android, the in-app browser runs as a private task with n
 
 | Event | Result |
 |---|---|
-| Plain new chat, or opening a chat from Library | The temporary chat is closed and deleted. An answer on its way is stopped, and so is Live in this chat. |
-| Closing the app from recents, or backing out of it | Deleted. |
+| Back to Chats, or the arrow to Chats | The temporary chat stays in memory as one dashed row on top of Chats, "Temporary chat, not saved", until another chat opens. An empty temporary chat adds no row. |
+| Plain new chat, or opening another chat from Chats, Library, Timetable or a folder | The temporary chat is closed and deleted. An answer on its way is stopped, and so is Live in this chat. |
+| Closing the app from recents, or backing out of Chats | Deleted. |
 | The app process is killed, for example by low memory | Gone. The messages were never on disk, so they cannot come back, and the app reopens on an ordinary empty chat. |
 | Pressing Home | The chat stays open until Android ends the process. An answer on its way is finished. |
 

@@ -22,14 +22,14 @@ A landscape phone is wide but short, so it gets the rail, never the sidebar. Liv
 
 | Screen | List | Beside it |
 |---|---|---|
-| Library | Chats, memory and files | The chat or image you pick. Picking does not leave Library, except for a document: that opens beside its chat |
+| Library | Memory and files | The image or file you pick. Picking does not leave Library; a document opens beside its chat |
 | Timetable | The board | The run you pick: its next five times, prompt, last 20 runs and actions. Until you pick one, the run that fires next |
 | Tools | Connections (`Server`, `Web search`, `Memory`, `Mail`, `Other services`, `This phone`), Skills and tool groups | The connection or tool group you pick |
 | Settings | The sections, starting with the Connections pointer row that opens Tools | The section you pick |
 
 On a phone Settings opens on that list, with the state of each section on its row, such as `Connected` or `Off`. A red lamp marks a section that needs you. Tap one to open it and use Back to return. About, the last one, holds the version, what your server offers and the figures of the last answer.
 
-With the sidebar your chats are listed there, so Library shows only Memory and Files. Each chat in the sidebar has a menu to pin or delete it. A deleted chat leaves the list at once, and **Undo** brings it back for a few seconds. Search in Library still finds chats.
+With the sidebar your chats are listed beside the chat, so back from a chat leaves the app and the **Recent chats** sheet is not offered. Library keeps Memory and Files at every width; the phone **Chat** tab has the chat list above the chat. Each chat in the sidebar has a menu to pin or delete it. A deleted chat leaves the list at once, and **Undo** brings it back for a few seconds. Search in Chats finds chats and documents.
 
 At a font size over 130% two panes need half as much room again. Below that the app shows one screen at a time so text is not squeezed.
 
@@ -67,7 +67,7 @@ In Live only its own two shortcuts work, so a key press cannot end the call. Ent
 
 ## Large text and TalkBack
 
-- Text in screens follows the system font size, up to 200%. Rows grow in height, and names and notes take as many lines as they need. Headings stop growing at 130%. A chat title has one line, and two with large text. It ends in dots when that is not enough. The whole title is in Library, and beside the sidebar on the row of the open chat.
+- Text in screens follows the system font size, up to 200%. Rows grow in height, and names and notes take as many lines as they need. Headings stop growing at 130%. A chat title has one line, and two with large text. It ends in dots when that is not enough. The whole title is in Chats, and beside the sidebar on the row of the open chat.
 - The answer gets about half of a small phone, and a little less while **Auto on** stands above the text box. Answers start at the edge, and with the keyboard open a small phone hides the title.
 - With large text and the keyboard open there is one row above the text box, so that the answer keeps three lines or more: **Auto on**, and **Offline** when the server cannot be reached. A tap on **Offline** tries again. **Aloud on** and the whole notice are back when the keyboard closes. On a small phone the card of an attached file shows only its name.
 - A passing message, such as "Deleted" with **Undo**, stands above the text box and the switches that are on, and above the keyboard. With large text its button is below the words. A very long one can be scrolled.

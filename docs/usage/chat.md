@@ -22,7 +22,7 @@ A gated tool shows an amber card that takes focus when it appears. Open approval
 
 The first time a chat needs Python to calculate, the same kind of card offers the download and says how big it is. It comes in auto mode too. **Not now** lets Caboose go on without it. Settings, **Python** removes it again.
 
-**Auto mode** grants every approval. Press **+** to turn it on. While it is on, an amber button that says "Auto on" stands above the text box, and one tap on it turns it off. **Read answers aloud** is there too and shows as "Aloud on". Auto mode applies to all chats and stays on until you turn it off. In Live the card is a bottom sheet, and dismissing it means Not now.
+**Auto mode** grants every approval. Press **+** to turn it on. While it is on, an amber button that says "Auto on" stands above the text box, and one tap on it turns it off. **Read answers aloud** is there too and shows as "Aloud on". Auto mode applies to all chats and stays on until you turn it off. In Live the card is a bottom sheet. Back closes the sheet and leaves the question waiting; **Not now** answers no.
 
 ## Ask about a web page
 
@@ -315,11 +315,17 @@ The first time, iOS asks for the camera. After "Don't Allow" a line says that th
 
 ## Header
 
-The header holds the chat list, the title, New chat and the Settings gear. A chat with no messages also has the [temporary chat](temporary-chat.md) button. The gear is in the same corner on Chat, Library, Timetable and Tools. Every chat uses the chat model that is set in Settings.
+On Android the header has an arrow to **Chats**, the title, New chat and the Settings gear. The arrow is named "Back to chats" for a screen reader and goes back to the chat list or the folder or page the chat came from. A chat with no messages also has the [temporary chat](temporary-chat.md) button. The gear is in the same corner on Chat, Library, Timetable and Tools. Every chat uses the chat model that is set in Settings.
 
-## History
+## Chats
 
-Library lists your chats, newest first, with the pinned ones on top. Under a title is the time and what the chat did, such as "Set an alarm". The button at the end of a row, or a long press on the row, opens **Pin chat** and **Delete chat**. Deleting does not ask: a message offers **Undo** for a few seconds. The rest of [Library](library.md) holds memory, documents and files.
+On Android the **Chat** tab has two levels: the chat list, titled **Chats**, and the open chat above it. The app opens on a new chat; back from any chat slides in the list, with the system's predictive back preview, and only back from the list leaves Caboose. The row of the chat just left is marked and takes focus. Tap **Chat** in the bottom bar while in a chat to go to the list; from another tab the Chat tab returns to the chat or list it was left on. A chat opened from Library, Timetable, a folder or an answer goes back where it came from; a folder's **Ask about this** chat goes back to the folder, and a notice, widget or Share opens a chat with the list under it.
+
+**Chats** lists your chats newest first, with the pinned ones on top. Under a title is the time and what the chat did, such as "Set an alarm", and the folder's name when the chat is about a folder. A dot marks an answer you have not seen yet, and the amber lamp marks a chat that is writing now. The button at the end of a row, or a long press on the row, opens **Pin chat** and **Delete chat**. Deleting does not ask: a message offers **Undo** for a few seconds. Search at the top finds titles, messages, folders and documents. **New chat** is at the top right and the folders shelf stands above the chats. An empty new chat adds no row and keeps your draft. A temporary chat with messages stays as one dashed row on top until another chat opens.
+
+On Android a drag up of at least 32 dp that starts on the **Chat** tab, a long press on that tab, or its **Recent chats** screen reader action opens a sheet with the six chats used last, the open one marked, then **Search chats** and **All chats**. The sheet opens to full height and scrolls at the largest text. There is no sheet beside the sidebar or on the rail.
+
+On iPhone **Chats** is the root, a chat is pushed over it, and the standard back button and edge swipe return to the list with the row just left marked. A temporary chat stays as a dashed row until another chat opens. [Library](library.md) on Android keeps Memory and Files.
 
 ## Which model answers
 
@@ -338,7 +344,9 @@ There are two ways in, and the first line of the screen says where your words go
 
 The microphone in the text box is a third thing: it writes down what you say, for you to read and send. The sound wave is there once a chat has a message, or when it is temporary, while no answer is being written. When Live ends, the chat is where you left it. A long chat is made shorter while you begin to speak, so that the first answer does not wait for it. A card cannot be spoken: when an answer is only a card, Caboose says that it is in the chat.
 
-The top line reads ON AIR with the timer, MUTED in amber, or MIC OFF after a microphone error, with the reason and **Try again**. A phone cue marks listening, thinking and speaking. The last three tool calls show as a slim track under the caption. Where both ways of talking can run, a chip says which one is in use, see below. Ending a session in a chat of its own confirms "Transcript saved". With a vision model the camera button shows a preview and a Look button: see [Look in Live](live-vision.md).
+The top line reads ON AIR with the timer, MUTED in amber, or MIC OFF after a microphone error, with the reason and **Try again**. A phone cue marks listening, thinking and speaking. The last three tool calls show as a slim track under the caption. Where both ways of talking can run, a chip says which one is in use, see below.
+
+Back in Live follows one rule for both ways. An open sheet, such as the voice choice or camera question, closes first and the talk goes on. A question waiting for your OK closes its sheet and stays unanswered: back is never a yes or a no. Otherwise back ends the talk like **End**, turns the camera off and keeps the words said so far. A talk opened in a chat returns to that chat; a talk opened from the **Live** tab, the icon menu or the widget lands on **Chats** with the saved talk's row marked on top, in place of a "Transcript saved" notice. With a vision model the camera button shows a preview and a Look button: see [Look in Live](live-vision.md).
 
 | Action | Effect |
 |---|---|
