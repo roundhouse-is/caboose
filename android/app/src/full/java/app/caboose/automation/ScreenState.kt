@@ -11,7 +11,13 @@ data class Choice(val id: String, val label: String, val main: Boolean = false)
 /** A card the app draws over the other app. Every word comes from the real call and the real screen, never from the agent. */
 data class ScreenCard(val title: String, val app: String, val lines: List<String>, val consequence: String, val choices: List<Choice>)
 
-data class ScreenStep(val verb: String, val target: String, val state: String = "running", val ms: Long = 0)
+data class ScreenStep(val verb: String, val target: String, val state: String = "running", val ms: Long = 0) {
+    fun label(): String = when {
+        verb.isBlank() -> target
+        target.isBlank() -> verb
+        else -> "$verb: $target"
+    }
+}
 
 enum class RouteKind(val tag: String) { Direct("DIRECT ROUTE"), Fallback("USED THE SCREEN"), Screen("USED THE SCREEN") }
 data class ScreenRoute(val kind: RouteKind, val line: String)
@@ -24,7 +30,15 @@ data class ScreenUi(
     /** When the user last chose on a card, in `SystemClock.uptimeMillis()`. */
     val choseAt: Long = 0,
     val route: ScreenRoute? = null,
+    val chat: String = "",
 ) {
+    fun showCard(chatId: String = ""): Boolean =
+        mode.active || (mode == ScreenMode.Done && route?.kind == RouteKind.Direct && (chat.isEmpty() || chatId.isEmpty() || chat == chatId))
+
+    val cardDone: Boolean get() = mode == ScreenMode.Done || (route?.kind == RouteKind.Direct && trace.lastOrNull()?.state == "done")
+    val cardTag: String get() = if (cardDone) ScreenMode.Done.tag else mode.tag
+    val showStop: Boolean get() = mode.active && !cardDone
+
     /** The last line of a task says what did and did not happen. */
     fun endLine(): String {
         val did = if (sent.isEmpty()) "Nothing was sent." else "Already done: " + sent.joinToString(", ") + "."
@@ -46,10 +60,10 @@ enum class Ending(val text: String) {
 }
 
 sealed interface ScreenEvent {
-    data class Begin(val at: Long) : ScreenEvent
+    data class Begin(val at: Long, val chat: String = "") : ScreenEvent
     data class Using(val app: String) : ScreenEvent
     data class Step(val verb: String, val target: String) : ScreenEvent
-    data class StepEnd(val state: String, val ms: Long = 0, val target: String? = null) : ScreenEvent
+    data class StepEnd(val state: String, val ms: Long = 0, val target: String? = null, val verb: String? = null) : ScreenEvent
     data class Route(val route: ScreenRoute) : ScreenEvent
     data class Ask(val card: ScreenCard) : ScreenEvent
     data object Answered : ScreenEvent
@@ -76,10 +90,10 @@ private const val MAX_TRACE = 60
 fun ScreenUi.on(e: ScreenEvent): ScreenUi {
     fun end(m: ScreenMode, left: String) = if (!mode.active) this else copy(mode = m, card = null, attention = null, question = false, trace = trace.map { if (it.state == "running") it.copy(state = left) else it })
     return when (e) {
-        is ScreenEvent.Begin -> if (mode.active) this else ScreenUi(ScreenMode.Running, startedAt = e.at)
+        is ScreenEvent.Begin -> if (mode.active) this else ScreenUi(ScreenMode.Running, startedAt = e.at, chat = e.chat)
         is ScreenEvent.Using -> copy(app = e.app)
         is ScreenEvent.Step -> if (mode != ScreenMode.Running) this else copy(step = step + 1, trace = (trace + ScreenStep(e.verb, e.target)).takeLast(MAX_TRACE))
-        is ScreenEvent.StepEnd -> copy(trace = trace.mapIndexed { i, s -> if (i == trace.lastIndex && s.state == "running") s.copy(state = e.state, ms = e.ms, target = e.target ?: s.target) else s })
+        is ScreenEvent.StepEnd -> copy(trace = trace.mapIndexed { i, s -> if (i == trace.lastIndex && s.state == "running") s.copy(verb = e.verb ?: s.verb, state = e.state, ms = e.ms, target = e.target ?: s.target) else s })
         is ScreenEvent.Route -> if (mode.active) copy(route = e.route) else this
         is ScreenEvent.Ask -> if (mode == ScreenMode.Running) copy(mode = ScreenMode.Waiting, card = e.card) else this
         ScreenEvent.Answered -> if (mode == ScreenMode.Waiting) copy(mode = ScreenMode.Running, card = null) else this

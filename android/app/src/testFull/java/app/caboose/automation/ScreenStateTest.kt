@@ -73,4 +73,51 @@ class ScreenStateTest {
         assertEquals("Opened Maps at 12 Harbour Road", u.route?.line)
         assertEquals(ScreenStep("Direct route", "Opened Maps at 12 Harbour Road", "done", 120), u.trace.single())
     }
+
+    @Test fun finishedDirectRouteCardIsDoneWithNoStopAndScopedToChat() {
+        val active = run(
+            ScreenEvent.Begin(5, chat = "c1"),
+            ScreenEvent.Step("Direct route", "Maps at 12 Harbour Road"),
+            ScreenEvent.Route(ScreenRoute(RouteKind.Direct, "Opened Maps at 12 Harbour Road")),
+            ScreenEvent.StepEnd("done", 120, target = "Opened Maps at 12 Harbour Road"),
+        )
+        assertTrue(active.cardDone)
+        assertEquals("DONE", active.cardTag)
+        assertFalse(active.showStop)
+
+        val finished = active.on(ScreenEvent.Finish)
+        assertEquals(ScreenMode.Done, finished.mode)
+        assertTrue(finished.showCard("c1"))
+        assertFalse(finished.showCard("other"))
+        assertEquals("DONE", finished.cardTag)
+        assertFalse(finished.showStop)
+
+        val gated = run(
+            ScreenEvent.Begin(5, chat = "c1"),
+            ScreenEvent.Step("Direct route", "Dial +49305550199"),
+            ScreenEvent.Ask(card),
+        )
+        assertFalse(gated.cardDone)
+        assertEquals("NEEDS OK", gated.cardTag)
+        assertTrue(gated.showStop)
+
+        val screenDone = run(
+            ScreenEvent.Begin(5, chat = "c1"),
+            ScreenEvent.Step("Open", "Maps"),
+            ScreenEvent.Route(ScreenRoute(RouteKind.Screen, "Used the screen.")),
+            ScreenEvent.StepEnd("done", 200),
+            ScreenEvent.Finish,
+        )
+        assertFalse(screenDone.showCard("c1"))
+    }
+
+    @Test fun stepEndCanReplaceVerbAndStepLabelOmitsBlankSide() {
+        val u = run(
+            begin,
+            ScreenEvent.Step("Direct route", "Maps at 12 Harbour Road"),
+            ScreenEvent.StepEnd("done", 90, target = "", verb = "No app opens this directly"),
+        )
+        assertEquals("No app opens this directly", u.trace.single().label())
+        assertEquals("Used the screen: Open Maps", ScreenStep("Used the screen", "Open Maps").label())
+    }
 }

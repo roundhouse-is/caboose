@@ -326,10 +326,17 @@ class ScreenEngineTest {
         assertEquals(RouteKind.Direct, eng.ui.value.route?.kind)
         assertEquals("Opened Maps at 12 Harbour Road", eng.ui.value.route?.line)
         assertEquals(ScreenStep("Direct route", "Opened Maps at 12 Harbour Road", "done", 0), eng.ui.value.trace.single())
+        assertTrue(eng.ui.value.cardDone)
+        assertEquals("DONE", eng.ui.value.cardTag)
+        assertFalse(eng.ui.value.showStop)
         fails("Use action open") { act(ScreenCall("read")) }
         eng.answered("")
     }.also {
         assertEquals(listOf(Ending.Answer), phone.endings)
+        assertEquals(ScreenMode.Done, eng.ui.value.mode)
+        assertTrue(eng.ui.value.showCard())
+        assertEquals("DONE", eng.ui.value.cardTag)
+        assertFalse(eng.ui.value.showStop)
     }
 
     @Test fun directSendRouteAsksOnceThenHonorsTrustAndAuto() = turn {
@@ -378,8 +385,8 @@ class ScreenEngineTest {
         assertTrue(out.contains("Alice"))
         assertEquals(RouteKind.Fallback, eng.ui.value.route?.kind)
         assertTrue(eng.ui.value.route!!.line.startsWith("Used the screen"))
-        assertEquals(listOf("Direct route", "Used the screen"), eng.ui.value.trace.map { it.verb })
-        assertEquals(listOf("no route", "done"), eng.ui.value.trace.map { it.state })
+        assertEquals(listOf("No app opens this directly", "Used the screen: Open Chat"), eng.ui.value.trace.map { it.label() })
+        assertEquals(listOf("done", "done"), eng.ui.value.trace.map { it.state })
     }
 
     @Test fun failedDirectLaunchFallsBackToScreen() = turn {
@@ -388,12 +395,14 @@ class ScreenEngineTest {
         val out = act(ScreenCall("open", app = "Chat", route = "url", target = "https://example.org"))
         assertTrue(out.startsWith("Direct route failed. Used the screen: opened Chat."))
         assertEquals(RouteKind.Fallback, eng.ui.value.route?.kind)
+        assertEquals(listOf("Direct route failed", "Used the screen: Open Chat"), eng.ui.value.trace.map { it.label() })
         assertEquals(listOf("failed", "done"), eng.ui.value.trace.map { it.state })
     }
 
     @Test fun directRouteWithoutAppFailsCleanlyWhenNoHandlerResolves() = turn {
         fails("No installed app") { act(ScreenCall("open", route = "maps", target = "12 Harbour Road")) }
-        assertEquals("no route", eng.ui.value.trace.single().state)
+        assertEquals("failed", eng.ui.value.trace.single().state)
+        assertEquals("No app opens this directly", eng.ui.value.trace.single().label())
         assertTrue(phone.did.isEmpty())
     }
 }

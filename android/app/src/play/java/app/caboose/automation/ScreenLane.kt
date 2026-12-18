@@ -23,5 +23,5 @@ object ScreenLane {
     fun SettingsRow() {}
 
     @Composable
-    fun TaskCard() {}
+    fun TaskCard(@Suppress("UNUSED_PARAMETER") chat: String? = null) {}
 }

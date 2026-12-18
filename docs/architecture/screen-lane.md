@@ -43,7 +43,7 @@ When `action` is `open` with a `route` (`link`, `maps`, `url`, `dial`, `mail`, `
 | Opening a view (`maps`, `url`, custom `link`) runs without asking; communication schemes passed under `route="link"` upgrade to their gated kind (`dial`, `mail`, `message`). | `DirectKind`, `ScreenIntents.parse` |
 | Sending, dialing, sharing, alarms, timers, and calendar inserts ask with the screen-lane card (`Not now`, `Always in this app`, `Allow once`) and honour per-app `trusted` and auto mode (ADR 0003). Declining stops the step without falling back. | `ScreenEngine.tryDirect`, `ScreenIntents.card` |
 | The trace card (`ScreenLane.TaskCard`) and saved tool step (`ScreenLane.stepTitle`) show which route ran, such as `"Opened Maps at 12 Harbour Road"` vs `"Used the screen"`. | `ScreenRoute`, `ScreenLane` |
-| When no allowed handler resolves or launching the intent fails and `app` was named, the trace records `"no route"` or `"failed"` and falls back to `openScreen`. | `ScreenEngine.tryDirect`, `ScreenEngine.openScreen` |
+| When no allowed handler resolves or launching the intent fails and `app` was named, the trace records `"No app opens this directly"` (as a done step) or `"Direct route failed"` and falls back to `openScreen`. | `ScreenEngine.tryDirect`, `ScreenEngine.openScreen` |
 
 ## Reading a screen
 

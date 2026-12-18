@@ -52,12 +52,13 @@ object ScreenRouteBuild {
         if (mode == "direct") {
             engine.debugSeed(
                 ScreenUi(
-                    mode = ScreenMode.Running,
+                    mode = ScreenMode.Done,
                     app = "Maps",
                     step = 1,
                     route = ScreenRoute(RouteKind.Direct, "Opened Maps at 12 Harbour Road"),
                     trace = listOf(ScreenStep("Direct route", "Opened Maps at 12 Harbour Road", "done", 180L)),
                     startedAt = now,
+                    chat = seeded,
                 ),
             )
         } else {
@@ -68,11 +69,12 @@ object ScreenRouteBuild {
                     step = 3,
                     route = ScreenRoute(RouteKind.Fallback, "Used the screen. No direct route resolved."),
                     trace = listOf(
-                        ScreenStep("Direct route", "Maps at 12 Harbour Road", "no route", 90L),
+                        ScreenStep("No app opens this directly", "", "done", 90L),
                         ScreenStep("Used the screen", "Open Maps", "done", 850L),
                         ScreenStep("Tap", "Search here", "running", 0L),
                     ),
                     startedAt = now,
+                    chat = seeded,
                 ),
             )
             chat.turn.value.live.value = LiveTurn(

@@ -105,39 +105,40 @@ object ScreenLane {
     /** The task as the chat shows it: state, steps and a Stop. The steps also stay in the thread as tool steps. */
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
-    fun TaskCard() {
+    fun TaskCard(chat: String? = null) {
         val ctx = LocalContext.current
         val engine = remember { ScreenHub.engine(ctx) }
         val ui by engine.ui.collectAsState()
-        if (!ui.mode.active) return
+        if (!ui.showCard(chat.orEmpty())) return
         var now by remember { mutableStateOf(System.currentTimeMillis()) }
-        LaunchedEffect(ui.startedAt) { while (true) { now = System.currentTimeMillis(); delay(LANE_TICK_MS) } }
+        LaunchedEffect(ui.startedAt, ui.cardDone) { if (!ui.cardDone) while (true) { now = System.currentTimeMillis(); delay(LANE_TICK_MS) } }
         var open by remember { mutableStateOf(false) }
         // The text gives way and scrolls, so that Stop and the box below stay whole on a small screen with large text.
         val win = rememberWin()
         val high = LocalConfiguration.current.screenHeightDp.dp * if (win.bigFont) 0.62f else 0.5f
         val direct = ui.route?.kind == RouteKind.Direct
-        val directDone = direct && ui.trace.lastOrNull()?.state == "done"
-        val lamp = if (directDone) C.green else C.amber
-        val border = if (directDone) C.green else C.amber
+        val done = ui.cardDone
+        val tag = ui.cardTag
+        val lamp = if (done) C.green else C.amber
+        val border = if (done) C.green else C.amber
         Panel(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).heightIn(max = high), border = border) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val headerText = if (direct) "Direct route" else "Using ${ui.app.ifBlank { "an app" }}"
-                    val spoken = if (direct) "${ui.route?.line.orEmpty()}. ${ui.mode.tag}" else "Using ${ui.app}. ${ui.mode.tag}"
+                    val spoken = if (direct) "${ui.route?.line.orEmpty()}. $tag" else "Using ${ui.app}. $tag"
                     Row(
                         Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite; contentDescription = spoken },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Lamp(lamp, pulse = !directDone && ui.mode == ScreenMode.Running)
+                        Lamp(lamp, pulse = !done && ui.mode == ScreenMode.Running)
                         FlowRow(
                             Modifier.weight(1f),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Stencil(headerText, color = C.text)
-                            Stencil(ui.mode.tag)
+                            Stencil(tag)
                         }
                     }
                     when (ui.route?.kind) {
@@ -158,16 +159,18 @@ object ScreenLane {
                         Track {
                             ui.trace.takeLast(if (open) 12 else 3).forEach { s ->
                                 TrackStop(when (s.state) { "running" -> C.amber; "done" -> C.green; "failed" -> C.accent; else -> C.text3 }) {
-                                    Text("${s.verb}: ${s.target}".take(140) + "  " + if (s.ms > 0) "%.1fs".format(s.ms / 1000f) else s.state, style = T.mono, color = C.text2)
+                                    Text(s.label().take(140) + "  " + if (s.ms > 0) "%.1fs".format(s.ms / 1000f) else s.state, style = T.mono, color = C.text2)
                                 }
                             }
                         }
                         if (ui.trace.size > 3) TextAction(if (open) "Hide steps" else "Show steps") { open = !open }
                     }
                 }
-                ButtonPair {
-                    if (ui.mode == ScreenMode.Yours) OutlineButton("Hand back") { engine.handBack() }
-                    PrimaryButton("Stop", spoken = "Stop Caboose") { engine.stop(toApp = false) }
+                if (ui.showStop) {
+                    ButtonPair {
+                        if (ui.mode == ScreenMode.Yours) OutlineButton("Hand back") { engine.handBack() }
+                        PrimaryButton("Stop", spoken = "Stop Caboose") { engine.stop(toApp = false) }
+                    }
                 }
             }
         }

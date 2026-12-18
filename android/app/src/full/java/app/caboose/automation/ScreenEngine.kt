@@ -166,7 +166,7 @@ class ScreenEngine(
         signal = CompletableDeferred(); pending = null; task = t; target = null
         allowed.clear(); shown.clear(); next = 1; handled = null; still = 0; answered = false; directUsed = false
         if (!dev.showStop()) throw RhException("The stop button could not be shown, so nothing was started.")
-        on(ScreenEvent.Begin(now()))
+        on(ScreenEvent.Begin(now(), t.chat))
         owner = job
         job.invokeOnCompletion { finish(job, it is CancellationException) }
     }
@@ -242,8 +242,11 @@ class ScreenEngine(
             throw e
         }
         if (picked == null) {
-            on(ScreenEvent.StepEnd("no route", now() - t0))
-            if (preferredApp.isBlank()) throw RhException("No installed app could handle that direct route.")
+            if (preferredApp.isBlank()) {
+                on(ScreenEvent.StepEnd("failed", now() - t0, verb = "No app opens this directly", target = ""))
+                throw RhException("No installed app could handle that direct route.")
+            }
+            on(ScreenEvent.StepEnd("done", now() - t0, verb = "No app opens this directly", target = ""))
             return openScreen(preferredApp, "No direct route resolved")
         }
         if (req.kind.asks && !auto() && ScreenRules.rule(book.data.value, picked.pkg)?.trusted != true) {
@@ -266,7 +269,7 @@ class ScreenEngine(
         }
         clear()
         if (!dev.startDirect(req, picked.pkg)) {
-            on(ScreenEvent.StepEnd("failed", now() - t0))
+            on(ScreenEvent.StepEnd("failed", now() - t0, verb = "Direct route failed", target = ""))
             if (preferredApp.isBlank()) throw RhException("${picked.label} could not open that direct route.")
             return openScreen(preferredApp, "Direct route failed")
         }
