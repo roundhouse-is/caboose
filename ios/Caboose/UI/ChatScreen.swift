@@ -344,6 +344,7 @@ struct ChatScreen: View {
             if !chat.streaming.isEmpty { MarkdownView(text: CalendarText.shown(chat.streaming)) }
             ForEach(chat.cards, id: \.self) { CardView(kept: $0) }
             ForEach(chat.papers, id: \.key) { d in DocumentCard(name: d.name, line: d.line, busy: d.busy) { chat.reading = .init(doc: d.doc, key: d.key) } }
+            if let task = chat.browserTask, task.everUsed { BrowserCard(task: task) }
             if let a = chat.approval { ApprovalCard(approval: a) { chat.resolve($0) } }
             if let drawing = chat.drawing {
                 working(drawing)

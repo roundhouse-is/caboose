@@ -1,0 +1,405 @@
+import Foundation
+import Observation
+
+/// The browser of one chat: a page of its own, driven by the browser tools. It works without being on the screen. Stop, takeover and the
+/// answer to a question are plain methods that the panel calls; nothing the page or the model says can reach them.
+@Observable final class BrowserTask: Identifiable {
+    let id = UUID()
+    @ObservationIgnored private var pageStore: BrowserPage?
+    @ObservationIgnored private var privateTask = false
+    var page: BrowserPage {
+        if let p = pageStore { return p }
+        let p = BrowserPage(dataStore: privateTask ? .nonPersistent() : BrowserJar.store)
+        p.task = self
+        pageStore = p
+        return p
+    }
+    @ObservationIgnored let store: BrowserStore
+
+    var mode: Mode = .idle
+    var url = ""
+    var title = ""
+    var step = 0
+    var trace: [TraceStep] = []
+    var approval: BrowserApproval?
+    var turn: YourTurn?
+    var drawn = false
+    var everUsed = false
+    var blockedNote: String?
+    @ObservationIgnored var decide: ([Question], JSON, Double) async -> Scored = { _, _, _ in .missing }
+    @ObservationIgnored var autoMode: () -> Bool = { false }
+    @ObservationIgnored var available: () -> Bool = { true }
+
+    @ObservationIgnored private(set) var snap: Snapshot?
+    private let handOver = HandOver()
+    private var oneShot = Set<String>()
+    var driving = false
+    private var pendingAsk: CheckedContinuation<String, Never>?
+    private var pendingHandBack: CheckedContinuation<Bool, Never>?
+    private var locked = false
+    @ObservationIgnored private var judgeStore: ControlJudge?
+    private var judge: ControlJudge {
+        if let j = judgeStore { return j }
+        let j = ControlJudge { [weak self] c in
+            guard let self else { return nil }
+            return await ControlJudge.ask(self.decide, c)
+        }
+        judgeStore = j
+        return j
+    }
+
+    init(store: BrowserStore = .shared) {
+        self.store = store
+    }
+
+    var host: String { URLComponents(string: url)?.host?.lowercased() ?? "" }
+    var active: Bool { mode.active }
+    var from: String { url.hasPrefix("http") ? url : "" }
+
+    func hostOf(_ raw: String) -> String { URLComponents(string: raw)?.host?.lowercased() ?? raw }
+
+    func allows(_ raw: String) -> Bool {
+        let h = hostOf(raw)
+        return oneShot.contains(h) || SiteList.allows(store.sites, h)
+    }
+
+    // MARK: Lifecycle
+
+    /// A reply starts to use the browser. This also ends an earlier Stop for the next message.
+    func begin() {
+        mode = .running
+        step = 0; trace = []; approval = nil; turn = nil; blockedNote = nil
+        handOver.reset()
+        driving = true
+    }
+
+    /// The reply is over. An open card goes, and the page is kept while the panel shows it.
+    func finish() {
+        if mode.active {
+            mode = .idle; approval = nil; turn = nil
+            trace = trace.map { $0.state == "running" ? TraceStep(verb: $0.verb, target: $0.target, state: "stopped") : $0 }
+        }
+        driving = false
+        resumeAsk(BrowserTask.no)
+        resumeHandBack(false)
+        if !active { pageStore?.stop() }
+        // A page that nobody is looking at leaves the window until the panel or the next step brings it back.
+        if Browser.shared.shown !== self {
+            if privateTask {
+                pageStore?.discard()
+                pageStore = nil
+            } else {
+                pageStore?.web.removeFromSuperview()
+            }
+        }
+    }
+
+    /// Ends the page for good. For a chat that is closed and for tests.
+    func closePage() {
+        stop()
+        if let p = pageStore {
+            p.stop()
+            p.web.removeFromSuperview()
+            p.web.navigationDelegate = nil
+            p.web.uiDelegate = nil
+        }
+        pageStore = nil
+    }
+
+    func stop() {
+        driving = false
+        mode = .stopped
+        approval = nil
+        turn = nil
+        trace = trace.map { $0.state == "running" ? TraceStep(verb: $0.verb, target: $0.target, state: "stopped") : $0 }
+        resumeAsk(BrowserTask.no)
+        resumeHandBack(false)
+        page.stop()
+    }
+
+    func takeOver() {
+        if mode == .running { driving = false; mode = .yours; turn = nil }
+    }
+
+    func handBack() {
+        guard mode == .yours else { return }
+        mode = .running
+        turn = nil
+        driving = true
+        resumeHandBack(true)
+    }
+
+    /// The person closed the page. If they had only touched it, the agent goes on. A question still waits.
+    func closed() {
+        if turn == nil { handBack() }
+    }
+
+    /// [to] is the question that was on the card, so a tap that comes late never answers the next one.
+    func answer(_ to: BrowserApproval, _ r: String) {
+        guard approval?.id == to.id, let c = pendingAsk else { return }
+        pendingAsk = nil
+        approval = nil
+        c.resume(returning: r)
+    }
+
+    private func resumeAsk(_ r: String) {
+        let c = pendingAsk
+        pendingAsk = nil
+        c?.resume(returning: r)
+    }
+    private func resumeHandBack(_ ok: Bool) {
+        let c = pendingHandBack
+        pendingHandBack = nil
+        c?.resume(returning: ok)
+    }
+
+    /// The page stopped working. The next step says so instead of hanging.
+    func pageDied() {
+        snap = nil
+        drawn = false
+        blockedNote = "The page stopped working and was closed. Open it again with browser_open and look."
+    }
+
+    // MARK: Agent operations
+
+    private func need() throws {
+        if mode == .stopped { throw ToolFault("The user stopped the browser. Do not use it again in this reply.") }
+    }
+
+    private func ensureDriving() async throws {
+        try need()
+        if mode == .yours {
+            let ok = await awaitHandBack()
+            try need()
+            if !ok { throw ToolFault("The user took the page over and has not handed it back. Tell them what is left to do, and stop.") }
+        }
+    }
+
+    private func awaitHandBack() async -> Bool {
+        if mode != .yours { return mode != .stopped }
+        return await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in pendingHandBack = c }
+    }
+
+    private func step(_ verb: String, _ target: String) {
+        step += 1
+        trace.append(TraceStep(verb: verb, target: target, state: "running"))
+        if trace.count > 20 { trace.removeFirst(trace.count - 20) }
+    }
+
+    private func done(_ state: String) {
+        if let last = trace.indices.last, trace[last].state == "running" {
+            trace[last].state = state
+        }
+    }
+
+    /// Until the page has finished loading and stays where it is, for at most `limit`.
+    private func settle(_ limit: Duration = .seconds(3)) async {
+        let clock = ContinuousClock(), end = clock.now + limit
+        var last = "", same = 0
+        while clock.now < end {
+            try? await Task.sleep(for: .milliseconds(120))
+            if mode == .stopped { return }
+            let now = await page.js("document.readyState+' '+location.href")
+            if now == last, now.contains("complete") { same += 1; if same >= 2 { return } } else { same = 0 }
+            last = now
+        }
+    }
+
+    private func load(_ target: URL) async throws {
+        blockedNote = nil
+        url = target.absoluteString
+        snap = nil
+        driving = true
+        let ok = await page.load(target)
+        try need()
+        if !ok { throw ToolFault("The page did not open.") }
+        drawn = true
+        await settle()
+    }
+
+    /// Opens [raw] and returns the fenced page. Sites not on the list are asked about first.
+    func open(_ raw: String, private privateMode: Bool = false) async throws -> String {
+        try need()
+        everUsed = true
+        if privateMode, pageStore == nil { privateTask = true }
+        let target = try BrowserUrl.check(raw)
+        let h = target.host?.lowercased() ?? ""
+        step("Open", h)
+        if !allows(target.absoluteString) {
+            let r: String
+            if autoMode() { r = BrowserTask.once } else {
+                r = await ask(BrowserApproval(title: "OPEN A SITE", host: h, lines: ["Open \(h) in the browser?"],
+                    consequence: "Caboose reads the page and can use it. It asks again before it buys, sends, posts or deletes.", act: nil, always: true))
+            }
+            try need()
+            if r == BrowserTask.no { done("declined"); throw ToolFault("The user declined to open \(h).") }
+            if r == BrowserTask.always { store.add(h) } else { oneShot.insert(h) }
+        }
+        try await load(target)
+        if mode == .stopped { throw ToolFault("The user stopped the browser. Nothing more was done.") }
+        let out = try await readNow(mail: false)
+        done("done")
+        return (blockedNote.map { "Blocked: \($0)\n" } ?? "") + out
+    }
+
+    func read(mail: Bool = false) async throws -> String {
+        try need()
+        everUsed = true
+        try await ensureDriving()
+        guard !url.isEmpty else { throw ToolFault("No page is open. Use browser_open first.") }
+        step("Read page", host)
+        let out = try await readNow(mail: mail)
+        done("done")
+        return (blockedNote.map { "Blocked: \($0)\n" } ?? "") + out
+    }
+
+    private func look() async throws -> Snapshot {
+        guard let s = await page.snapshot() else { throw ToolFault("The page could not be read.") }
+        return s
+    }
+
+    private func keep(_ s: Snapshot) {
+        snap = s
+        if !s.url.isEmpty { url = s.url }
+        title = s.title
+    }
+
+    /// Reads the page for the agent. A page with something only the user can do is handed to them first and read again after.
+    private func readNow(mail: Bool) async throws -> String {
+        var note = ""
+        var gave = false
+        while true {
+            try need()
+            let s = try await look()
+            let t = s.turn
+            let h = hostOf(s.url)
+            switch handOver.meet(t, host: h, mail: mail) {
+            case .go:
+                keep(s)
+                return note + (t.map(HandOver.still) ?? "") + PageText.wrap(s.url, s.title, s.text, s.els)
+            case .mail:
+                keep(s)
+                return note + HandOver.mail + PageText.wrap(s.url, s.title, s.text, s.els)
+            case .stop:
+                guard let t else { continue }
+                if t == .captcha, !gave {
+                    gave = true
+                    try? await Task.sleep(for: .seconds(3))
+                } else {
+                    try await yours(t)
+                    handOver.done(t, h)
+                    note = HandOver.after(t)
+                }
+            }
+        }
+    }
+
+    /// Stops for something only the user can do, and comes back when they tap Continue or Hand back.
+    private func yours(_ t: YourTurn) async throws {
+        driving = false
+        snap = nil
+        mode = .yours
+        turn = t
+        let ok = await awaitHandBack()
+        try need()
+        if !ok { throw ToolFault("The user took the page over and has not handed it back. Tell them what is left to do, and stop.") }
+        driving = true
+    }
+
+    private func ask(_ card: BrowserApproval) async -> String {
+        if mode == .stopped { return BrowserTask.no }
+        mode = .waiting
+        approval = card
+        let r = await withTaskCancellationHandler {
+            await withCheckedContinuation { (c: CheckedContinuation<String, Never>) in pendingAsk = c }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.answer(card, BrowserTask.no) }
+        }
+        if approval?.id == card.id { approval = nil }
+        if mode != .stopped { mode = .running }
+        return r
+    }
+
+    func click(_ index: Int, mail: Bool = false) async throws -> String {
+        try need()
+        everUsed = true
+        try await ensureDriving()
+        guard !url.isEmpty else { throw ToolFault("No page is open. Use browser_open first.") }
+        guard let shown = snap?.els.first(where: { $0.i == index }) else {
+            throw ToolFault("Read the page first, then use an element number from it.")
+        }
+        guard var now = await page.described(index), BrowserPolicy.fingerprint(now) == BrowserPolicy.fingerprint(shown) else {
+            throw ToolFault("The page changed. Read it again.")
+        }
+        let label = label(now)
+        step("Click", label)
+        let free = store.trusted(host) || autoMode()
+        let act = free ? nil : await PageControl.act(judge, now, host: host, title: title) { [page] script in await page.js(script) }
+        if act == nil, let again = await page.described(index), BrowserPolicy.fingerprint(again) != BrowserPolicy.fingerprint(now) {
+            throw ToolFault("The page changed. Read it again.")
+        }
+        if let act {
+            var tries = 0
+            while true {
+                let form = PageText.clean(now.formText).replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+                var lines = ["Button: \(label)"]
+                if now.form { lines.append("Form: " + String(form.prefix(160))) }
+                let card = BrowserApproval(title: act.tag + " - NEEDS YOUR OK", host: host, lines: lines, consequence: act.consequence, act: act, always: true)
+                let r = await ask(card)
+                try need()
+                if r == BrowserTask.no { done("declined"); throw ToolFault("The user declined. Do not try to do this another way.") }
+                if r == BrowserTask.always { store.trust(host) }
+                guard let again = await page.described(index), BrowserPolicy.fingerprint(again) == BrowserPolicy.fingerprint(now) else {
+                    tries += 1
+                    guard tries < 2, let again = await page.described(index) else {
+                        done("cancelled"); throw ToolFault("The page changed while waiting, so the approval was cancelled. Read it again.")
+                    }
+                    now = again
+                    continue
+                }
+                break
+            }
+        }
+        _ = await page.js(PageJs.ring(index))
+        try? await Task.sleep(for: .milliseconds(400))
+        try need()
+        if await page.js(PageJs.click(index)) == "missing" { throw ToolFault("The page changed. Read it again.") }
+        try? await Task.sleep(for: .milliseconds(150))
+        await settle()
+        try need()
+        let out = try await readNow(mail: mail)
+        done("done")
+        return "Clicked [\(index)].\n" + (blockedNote.map { "Blocked: \($0)\n" } ?? "") + out
+    }
+
+    func type(_ index: Int, _ text: String, mail: Bool = false) async throws -> String {
+        try need()
+        everUsed = true
+        try await ensureDriving()
+        guard !url.isEmpty else { throw ToolFault("No page is open. Use browser_open first.") }
+        guard let shown = snap?.els.first(where: { $0.i == index }) else {
+            throw ToolFault("Read the page first, then use an element number from it.")
+        }
+        guard BrowserPolicy.mayType(shown) else {
+            throw ToolFault("That field is for the user. Passwords, codes and card details are never typed by Caboose. Ask the user to take over.")
+        }
+        guard let now = await page.described(index), BrowserPolicy.fingerprint(now) == BrowserPolicy.fingerprint(shown), BrowserPolicy.mayType(now) else {
+            throw ToolFault("The page changed. Read it again.")
+        }
+        step("Type", "\"" + String(text.prefix(60)) + "\" into " + label(now))
+        _ = await page.js(PageJs.ring(index))
+        try? await Task.sleep(for: .milliseconds(400))
+        try need()
+        if await page.js(PageJs.type(index, text)) == "missing" { throw ToolFault("The page changed. Read it again.") }
+        done("done")
+        return "Typed \(text.count) characters into [\(index)]."
+    }
+
+    private func label(_ e: El) -> String {
+        let line = PageText.line(e)
+        guard let r = line.range(of: ": ") else { return line }
+        return String(line[r.upperBound...])
+    }
+
+    static let once = "once", always = "always", no = "no"
+}

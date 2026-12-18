@@ -135,7 +135,7 @@ private fun StateStrip(ui: BrowserUi) {
     val tag = if (ui.privateTask) "Private · $baseTag" else baseTag
     val copy = when (ui.mode) {
         Mode.Idle -> if (ui.privateTask) PRIVATE_PANEL_IDLE else "The answer is in the chat."
-        Mode.Running -> "Working. Step ${ui.step}."
+        Mode.Running -> "Step ${ui.step}."
         Mode.Waiting -> "Needs your OK."
         else -> ui.doing()
     }

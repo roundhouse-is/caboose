@@ -35,6 +35,8 @@ import SwiftData
     @ObservationIgnored private var spokenTurn = false
     /// The server has read the question of this turn.
     @ObservationIgnored var reached: (() -> Void)?
+    /// The browser of the reply that uses the browser. Kept while the chat is open, so the panel can show its page.
+    private(set) var browserTask: BrowserTask?
 
     private(set) var work: Task<Void, Never>?
     private(set) var streaming = ""
@@ -373,9 +375,29 @@ import SwiftData
     }
 
     /// `wishes` is false where the app does not look for what the question needs. `again` are the documents of the answer that this one replaces.
+    /// The browser task of the reply, made on the first browser tool call.
+    func browser() -> BrowserTask {
+        let fresh = browserTask == nil
+        if fresh {
+            let t = BrowserTask()
+            t.decide = { [weak self] q, s, seconds in
+                guard let self else { return .missing }
+                return await self.app.decide(q, s, seconds: seconds)
+            }
+            t.autoMode = { [weak self] in self?.app.settings.autoMode ?? false }
+            t.available = { [weak self] in self?.app.caps.tools ?? false }
+            Browser.shared.adopt(t)
+            browserTask = t
+        }
+        let t = browserTask!
+        if fresh || t.mode == .idle || t.mode == .stopped { t.begin() }
+        return t
+    }
+
     private func start(_ mode: Mode, another: String? = nil, at: ModelServer? = nil, wishes: Bool = true, again: [UUID] = [], spoken: Bool = false) {
         // What was deleted is not sent again.
         removal.finish()
+        browserTask?.begin()
         app.warm.answer(in: id)
         spokenTurn = spoken
         streaming = ""; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; thought = ""; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil; readBills = []; readLetters = []; slips = []
@@ -400,6 +422,7 @@ import SwiftData
             try? store.context.save()
             flush?.cancel(); flush = nil
             streaming = ""; full = ""; steps = []; cards = []; papers = []; drawing = nil; drawNote = nil; asking = nil; askingAt = nil; waitsFor = nil
+            browserTask?.finish()
             work = nil; seeing = nil; spokenTurn = false
             stopped = Task.isCancelled
             if !held { finished += 1 }
@@ -573,6 +596,7 @@ import SwiftData
                             }
                             return r
                         }, billedSearch: app.settings.search.billed, userText: question)
+                    c.browser = { [unowned self] in self.browser() }
                     let provider = on ?? app.settings.of(.chat), serverList = app.states[provider.url].list
                     let short = serverList?.helper ?? model
                     let helperModel = serverList?.models.first { $0.id == short }?.tools == false ? model : short
@@ -1227,5 +1251,9 @@ import SwiftData
     }
 
     /// A temporary chat is gone with this.
-    func close() { talking?.finish(); resolve(.stopped); stop(); store.discard() }
+    func close() {
+        talking?.finish(); resolve(.stopped); stop(); store.discard()
+        browserTask?.finish()
+        if let t = browserTask, Browser.shared.shown !== t { Browser.shared.drop(t) }
+    }
 }

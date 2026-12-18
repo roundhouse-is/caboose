@@ -216,6 +216,7 @@ enum Debug {
     static var searchSeed: String? { env["CABOOSE_SEARCH_SEED"].flatMap { $0.isEmpty ? nil : $0 } }
     static var pagesSeed: String? { env["CABOOSE_SEED_PAGES"].flatMap { $0.isEmpty ? nil : $0 } }
     static var partsSeed: String? { env["CABOOSE_SEED_PARTS"].flatMap { $0.isEmpty ? nil : $0 } }
+    static var browserSeed: String? { env["CABOOSE_SEED_BROWSER"].flatMap { $0.isEmpty ? nil : $0 } }
 
     /// Seeds invented web search states for screenshots (`CABOOSE_SEARCH_SEED=free|key|service|source|none`).
     @MainActor
@@ -481,6 +482,51 @@ enum Debug {
             let model = router.model(chat)
             model.place = answer.id
             router.open(model)
+        }
+    }
+
+    /// Seeds the visible browser panel for screenshots (`CABOOSE_SEED_BROWSER=read|send|signin`) against a local fixture URL.
+    @MainActor
+    static func seedBrowser(_ app: AppModel, router: Router) {
+        guard let mode = browserSeed, let raw = env["CABOOSE_BROWSER_URL"], let url = URL(string: raw) else { return }
+        let offline = "http://127.0.0.1:1/"
+        app.settings.servers = [ModelServer(id: ModelServer.first, url: offline, name: "Roundhouse")]
+        app.settings.out = false; app.greeting = false
+        app.states.set(offline, list: ModelList(models: [ServerModel(id: "auto", tools: true)], url: offline))
+        app.states.set(offline, link: .ok)
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        let ctx = app.store.context
+        for c in (try? ctx.fetch(FetchDescriptor<Chat>())) ?? [] { ctx.delete(c) }
+        let chat = Chat(title: mode == "signin" ? "Sign in to the ticket page" : mode == "send" ? "Booking note" : "Harbour timetable", system: "")
+        ctx.insert(chat)
+        let ask = mode == "signin" ? "Sign in to the ticket page." : mode == "send" ? "Send the booking note to the station." : "Read the platform times."
+        let user = Entry(order: 0, role: .user, text: ask); ctx.insert(user); user.chat = chat
+        try? ctx.save()
+        let model = router.model(chat)
+        router.open(model)
+        let task = model.browser()
+        if let h = url.host { task.store.add(h) }
+        Task { @MainActor in
+            switch mode {
+            case "send":
+                _ = try? await task.open(url.absoluteString)
+                let snap = await task.page.snapshot()
+                if let input = snap?.els.first(where: { $0.tag == "input" && $0.type != "hidden" && $0.type != "submit" }) {
+                    _ = try? await task.type(input.i, "Table for two at 19:00")
+                }
+                if let button = snap?.els.first(where: { $0.tag == "button" || $0.type == "submit" }) {
+                    Task { @MainActor in _ = try? await task.click(button.i) }
+                    for _ in 0..<100 where task.approval == nil { try? await Task.sleep(for: .milliseconds(50)) }
+                }
+                Browser.shared.show(task)
+            case "signin":
+                Task { @MainActor in _ = try? await task.open(url.absoluteString) }
+                for _ in 0..<200 where task.mode != .yours { try? await Task.sleep(for: .milliseconds(50)) }
+                Browser.shared.show(task)
+            default:
+                _ = try? await task.open(url.absoluteString)
+                Browser.shared.show(task)
+            }
         }
     }
 

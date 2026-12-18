@@ -1,0 +1,139 @@
+import Foundation
+import SwiftUI
+import UIKit
+import WebKit
+
+/// One page in the agent's browser. The view is a WKWebView with its own persistent store, so the agent keeps the sign-ins the person makes
+/// in the panel. It is shown in the panel and works while the panel is closed.
+final class BrowserPage: NSObject {
+    let web: WKWebView
+    private let dataStore: WKWebsiteDataStore
+    weak var task: BrowserTask?
+    private var waiting: CheckedContinuation<Bool, Never>?
+    private var timer: Task<Void, Never>?
+
+    init(dataStore: WKWebsiteDataStore = BrowserJar.store) {
+        self.dataStore = dataStore
+        BrowserJar.prepare()
+        let c = WKWebViewConfiguration()
+        c.websiteDataStore = dataStore
+        c.mediaTypesRequiringUserActionForPlayback = .all
+        c.preferences.javaScriptCanOpenWindowsAutomatically = false
+        let still = "Object.defineProperty(Navigator.prototype, 'geolocation', { get: () => undefined });"
+        c.userContentController.addUserScript(WKUserScript(source: still, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+        web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: c)
+        super.init()
+        web.customUserAgent = Web.agent
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        web.allowsLinkPreview = false
+    }
+
+    /// WebKit draws and runs pages best in a window. The page sits behind what the app shows until the panel brings it forward.
+    func ensureInWindow() {
+        guard web.window == nil, let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
+        window.insertSubview(web, at: 0)
+    }
+
+    /// Loads [url] and comes back when the page finished, failed or 20 seconds passed.
+    func load(_ url: URL, timeout: Duration = .seconds(20)) async -> Bool {
+        ensureInWindow()
+        return await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
+            waiting = c
+            timer?.cancel()
+            timer = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: timeout)
+                guard !Task.isCancelled else { return }
+                self?.finish(false)
+            }
+            web.load(URLRequest(url: url, timeoutInterval: 20))
+        }
+    }
+
+    func stop() {
+        web.stopLoading()
+        finish(false)
+    }
+
+    /// Leaves nothing behind for a private task.
+    func discard() {
+        web.stopLoading()
+        web.navigationDelegate = nil
+        web.uiDelegate = nil
+        web.removeFromSuperview()
+        let dataStore = dataStore
+        Task { await dataStore.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) }
+    }
+
+    private func finish(_ ok: Bool) {
+        timer?.cancel(); timer = nil
+        let c = waiting; waiting = nil
+        c?.resume(returning: ok)
+    }
+
+    /// Runs a script of `PageJs` and returns what it says as a string. WebKit callbacks all arrive on the main actor.
+    func js(_ code: String) async -> String {
+        ensureInWindow()
+        do {
+            let value = try await web.callAsyncJavaScript("return " + code, arguments: [:], contentWorld: .defaultClient)
+            return value as? String ?? "null"
+        } catch { return "null" }
+    }
+
+    func snapshot() async -> Snapshot? { Snapshots.parse(await js(PageJs.list)) }
+    func described(_ i: Int) async -> El? { Snapshots.parseEl(await js(PageJs.describe(i))) }
+}
+
+extension BrowserPage: WKNavigationDelegate, WKUIDelegate {
+    func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction) async -> WKNavigationActionPolicy {
+        guard let task, let url = a.request.url else { return .cancel }
+        let scheme = url.scheme?.lowercased() ?? ""
+        guard ["http", "https"].contains(scheme) else { return .cancel }
+        guard a.targetFrame?.isMainFrame != false else { return .allow }
+        // A server redirect is followed without a question, also to another site. Links and forms stay on the allowed list.
+        if task.driving, a.navigationType == .linkActivated || a.navigationType == .formSubmitted {
+            if !task.allows(url.host ?? "") {
+                task.blockedNote = "\(url.host ?? "") is not on your list. Open it with browser_open to ask."
+                return .cancel
+            }
+        }
+        return .allow
+    }
+
+    func webView(_ w: WKWebView, decidePolicyFor r: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        r.isForMainFrame && !r.canShowMIMEType ? .cancel : .allow
+    }
+
+    func webView(_ w: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? { nil }
+    func webView(_ w: WKWebView, didFinish navigation: WKNavigation!) { finish(true) }
+    func webView(_ w: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if (error as NSError).code == NSURLErrorCancelled { return }
+        finish(false)
+    }
+    func webView(_ w: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if (error as NSError).code == NSURLErrorCancelled { return }
+        finish(false)
+    }
+    func webViewWebContentProcessDidTerminate(_ w: WKWebView) {
+        task?.pageDied()
+        finish(false)
+    }
+    func webView(_ w: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) {
+        decisionHandler(.deny)
+    }
+    func webView(_ w: WKWebView, requestDeviceOrientationAndMotionPermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) {
+        decisionHandler(.deny)
+    }
+}
+
+/// Puts the task's web view into SwiftUI, keeping its scroll and page when the panel opens again.
+struct BrowserWebView: UIViewRepresentable {
+    let task: BrowserTask
+
+    func makeUIView(context: Context) -> WKWebView {
+        task.page.web
+    }
+    func updateUIView(_ web: WKWebView, context: Context) {
+        web.isUserInteractionEnabled = task.mode == .yours
+    }
+}
