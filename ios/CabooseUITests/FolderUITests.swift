@@ -323,7 +323,13 @@ final class FolderUITests: ScreenTest {
     /// Looks for something that is further down.
     private func reach(_ words: String) {
         let it = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
-        for _ in 0..<30 { if it.exists, it.isHittable, it.frame.midY < app.frame.height * 0.8 { return }; app.swipeUp(velocity: .slow) }
+        for _ in 0..<30 {
+            if it.exists {
+                let f = it.frame
+                if f.width > 0, f.height > 0, f.midX.isFinite, f.midY.isFinite, f.midY > 0, f.midY < app.frame.height * 0.8, it.isHittable { return }
+            }
+            app.swipeUp(velocity: .slow)
+        }
         // The end of the page cannot come higher.
         XCTAssert(it.exists && it.isHittable, "\(words) is not on the screen")
     }
