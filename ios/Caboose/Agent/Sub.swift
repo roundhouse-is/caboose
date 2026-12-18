@@ -336,8 +336,8 @@ nonisolated enum PartTask {
 /// marks it as reading only.
 @MainActor enum PartTools {
     static let open = ["web_search", "web_fetch", "memory_search", MemTools.search, "calendar_read", PastChats.name, MailTools.search, MailTools.read, SkillTool.name, CodeRun.name]
-    /// The browser asks by itself; the iPhone has no browser tools.
-    static let browse: [String] = []
+    /// The browser tools. The iPhone parts do not drive a page; the chat does.
+    static let browse: [String] = ["browser_open", "browser_read", "browser_click", "browser_type"]
     /// They act, spend, ask, need the screen, or say something that is not kept: where the person is, or a code.
     static let closed: Set<String> = [
         "memory_save", MemTools.save, "image_generate", Clip.name, ReadOut.name, "calendar_add", "reminder_add", "alarm_set", "timer_set",

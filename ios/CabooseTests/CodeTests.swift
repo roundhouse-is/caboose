@@ -138,7 +138,7 @@ import UIKit
         #expect(short.contains(#""description":"Run JavaScript for sums and for tables in files; it cannot draw a chart""#) && !short.contains("python"))
         // With mailboxes it is asked for by name there. Without them it is in every chat.
         let small = ToolKit(Tools.all.filter { !MailTools.names.contains($0.name) }, Budget.of(window: 8_192)).tools.map(\.name)
-        #expect(small.suffix(5) == [CodeRun.name, "bill_read", LetterTool.name, Clip.name, ReadOut.name], "\(small.suffix(5))")
+        #expect(small.suffix(5) == ["browser_click", "browser_type", "trip_follow", Delegate.name, Research.name], "\(small)")
         let k = ToolKit(Tools.all, Budget.of(window: 8_192)), spec = k.next()
         #expect(k.find(CodeRun.name) == nil && spec.last?.encoded.contains(MoreTools.name) == true && k.takes(CodeRun.name))
     }

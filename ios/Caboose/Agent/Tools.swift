@@ -101,6 +101,8 @@ struct ToolContext {
     var attended = true
     /// Runs a skill for a part: read only, no draft.
     var skillHelper: @MainActor (Arguments) async -> String = { _ in "error: skills are not available here." }
+    /// The browser task of the reply that uses the browser, made when a browser tool is called.
+    var browser: @MainActor () -> BrowserTask? = { nil }
 }
 
 /// What a sound is made of: the source of `read_out`, or the words of `clip_make`.
@@ -256,7 +258,7 @@ enum Tools {
         },
         // It gives the model words and nothing else: no skill allows a tool or answers a question for the user.
         Tool(name: SkillTool.name, label: "Use skills", icon: "list.bullet.clipboard", description: SkillTool.description, usual: .auto, levels: [.auto, .off], parameters: [], ask: { $0.text("name") }, schema: SkillTool.schema) { a, c in await c.skill(a) },
-    ] + MailTools.all + [NearTool.tool,
+    ] + BrowserTools.all + MailTools.all + [NearTool.tool,
         Tool(name: Delegate.name, label: "Work on several tasks at once", icon: "square.split.2x2", description: Delegate.description, usual: .auto, parameters: [],
              ask: { a in Delegate.tasks(a).enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n") }, schema: Delegate.schema) { a, c in try await Delegate.run(a, c) },
         Tool(name: Research.name, label: "Research a question", icon: "text.magnifyingglass", description: "Research a question on the web: searches, reads sources, returns a cited report. Slow and costly; use only when asked to research.", usual: .ask,

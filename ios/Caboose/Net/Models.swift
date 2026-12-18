@@ -49,6 +49,7 @@ nonisolated struct Caps: Equatable {
         case Clip.name: speak
         case ReadOut.name: aloud
         case "web_fetch", "delegate", Research.name: research
+        case "browser_open", "browser_read", "browser_click", "browser_type": research
         default: true
         }
     }

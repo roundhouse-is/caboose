@@ -320,7 +320,8 @@ struct Agent {
         let open = (plan?.open ?? 0) > 0
         let selfRead = selfGate != nil && selfGate?.asks != true
         let forceAsk = selfGate?.evenInAuto == true
-        if open || ((level(tool) == .ask || tool.name == SelfHelp.changeName) && !selfRead), !tool.plans {
+        // browser_open asks for the site itself on the browser card, so the chat does not ask for the tool first.
+        if open || (tool.name != BrowserTools.openName && (level(tool) == .ask || tool.name == SelfHelp.changeName) && !selfRead), !tool.plans {
             if autoMode(), !always, !forceAsk, !open { step.decision = .auto } else {
                 step.state = .waiting; show(step)
                 switch await ask(Approval(step: step, summary: question, plan: plan)) {
