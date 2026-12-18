@@ -107,7 +107,7 @@ struct FolderPage: View {
     }
 
     var body: some View {
-        Group {
+        let base = Group {
             if isHealthLocked, let folder {
                 lockedGate(folder)
             } else {
@@ -137,105 +137,113 @@ struct FolderPage: View {
             }
         }
         .sheet(item: $writes) { n in if let folder { FolderMailSheet(folder: folder, about: n) { back = Back(said: $0, undo: nil) } } }
-        .sheet(isPresented: Binding(get: { app.shop.findResult != nil }, set: { if !$0 { app.shop.findResult = nil } })) {
-            if let res = app.shop.findResult {
-                ShopFindSheet(result: res) { picked in
-                    let undo = app.shop.keepFoundOrders(picked)
-                    let n = picked.count
-                    back = Back(said: n == 1 ? "1 order kept" : "\(n) orders kept", undo: undo)
-                } onDismiss: {
-                    app.shop.dismissFindOrders()
-                }
+        healthSheets(shopSheets(base))
+            .safeAreaInset(edge: .bottom) { if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }) } }
+            .onAppear(perform: appeared)
+            .onDisappear {
+                if let folder, folder.locked { app.healthLock.noteLeft(folder.id) }
             }
-        }
-        .navigationDestination(isPresented: $showAllOrders) {
-            if let folder { ShopAllOrdersView(parentId: folder.id) }
-        }
-        .sheet(isPresented: $showAddWatch) {
-            AddWatchSheet { draft in
-                _ = app.shop.addWatch(from: draft)
-            }
-        }
-        #if DEBUG
-        .sheet(isPresented: Binding(get: { app.shop.seedWatchDraft != nil && shopPage?.isShopping == true }, set: { if !$0 { app.shop.seedWatchDraft = nil } })) {
-            if let draft = app.shop.seedWatchDraft {
-                AddWatchSheet(initialDraft: draft) { d in
-                    _ = app.shop.addWatch(from: d)
-                }
-            }
-        }
-        #endif
-        .sheet(item: $openCard) { item in
-            DealCardSheet(
-                watch: item.watch,
-                deal: item.deal,
-                onBought: {
-                    let created = app.shop.boughtWatch(item.watch)
-                    router.path.append(.folder(created.id))
-                },
-                onKeepWatching: {
-                    if let d = item.deal { app.shop.markDealLooked(d) }
-                },
-                onStopWatching: {
-                    app.shop.stopWatch(item.watch)
-                }
-            )
-        }
-        .sheet(item: $editingMedicine) { medicineSheet($0) }
-        .sheet(item: $linkingMedicine) { linkSheet($0) }
-        .sheet(item: $selectedDiagnosis) { diagnosisSheet($0) }
-        .sheet(item: $orderingMedicine) { orderSheet($0) }
-        .sheet(isPresented: $editingPractice) { practiceSheet }
-        .safeAreaInset(edge: .bottom) { if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }) } }
-        .onAppear {
-            if let folder, folder.locked {
-                if app.healthLock.isLocked(folder) {
-                    #if DEBUG
-                    let skipPrompt = Debug.healthSeed == "locked-page"
-                    #else
-                    let skipPrompt = false
-                    #endif
-                    if !promptedLock && !skipPrompt {
-                        promptedLock = true
-                        Task { _ = await app.healthLock.unlock(folder.id) }
+            .onChange(of: folder?.turns, initial: true) { show() }
+            .onChange(of: phase, initial: true) { if phase == .active { desk.look(id); Task { await ask() } } }
+            .onChange(of: Moves(told: folder?.toldText, state: folder?.state, checked: folder?.checked, runs: desk.busy[id]?.runs, phase: phase), initial: true) { look() }
+            .task(id: back?.id) { if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil } }
+    }
+    private func shopSheets<V: View>(_ content: V) -> some View {
+        content
+            .sheet(isPresented: Binding(get: { app.shop.findResult != nil }, set: { if !$0 { app.shop.findResult = nil } })) {
+                if let res = app.shop.findResult {
+                    ShopFindSheet(result: res) { picked in
+                        let undo = app.shop.keepFoundOrders(picked)
+                        let n = picked.count
+                        back = Back(said: n == 1 ? "1 order kept" : "\(n) orders kept", undo: undo)
+                    } onDismiss: {
+                        app.shop.dismissFindOrders()
                     }
-                } else {
-                    app.healthLock.noteActive(folder.id)
+                }
+            }
+            .navigationDestination(isPresented: $showAllOrders) {
+                if let folder { ShopAllOrdersView(parentId: folder.id) }
+            }
+            .sheet(isPresented: $showAddWatch) {
+                AddWatchSheet { draft in
+                    _ = app.shop.addWatch(from: draft)
                 }
             }
             #if DEBUG
-            if let folder, let sheet = Debug.healthOpenSheet {
-                Debug.healthOpenSheet = nil
-                let target = HealthOrders.sorted(FolderState(folder.mails, folder.entries).medicines, region: HealthRegion.current).first
-                if sheet == "order", let target {
-                    Task {
-                        try? await Task.sleep(for: .milliseconds(350))
-                        orderingMedicine = target
-                    }
-                } else if sheet == "medicine", let target {
-                    Task {
-                        try? await Task.sleep(for: .milliseconds(350))
-                        editingMedicine = MedicineSheetTarget(entry: target)
+            .sheet(isPresented: Binding(get: { app.shop.seedWatchDraft != nil && shopPage?.isShopping == true }, set: { if !$0 { app.shop.seedWatchDraft = nil } })) {
+                if let draft = app.shop.seedWatchDraft {
+                    AddWatchSheet(initialDraft: draft) { d in
+                        _ = app.shop.addWatch(from: d)
                     }
                 }
             }
             #endif
-            if let n = desk.notes.removeValue(forKey: id) { back = Back(said: n, undo: nil) }
-            if app.folders.addPaper == id { app.folders.addPaper = nil; addRequest = AddRequest(choice: .photo) }
-            if let dealId = router.spotDeal, shopPage?.isShopping == true {
-                router.spotDeal = nil
-                if let deal = app.store.shopDeal(dealId), let watch = app.store.shopWatch(deal.watchId) {
-                    openCard = OpenShopCard(watch: watch, deal: deal)
+            .sheet(item: $openCard) { item in
+                DealCardSheet(
+                    watch: item.watch,
+                    deal: item.deal,
+                    onBought: {
+                        let created = app.shop.boughtWatch(item.watch)
+                        router.path.append(.folder(created.id))
+                    },
+                    onKeepWatching: {
+                        if let d = item.deal { app.shop.markDealLooked(d) }
+                    },
+                    onStopWatching: {
+                        app.shop.stopWatch(item.watch)
+                    }
+                )
+            }
+    }
+    private func healthSheets<V: View>(_ content: V) -> some View {
+        content
+            .sheet(item: $editingMedicine) { medicineSheet($0) }
+            .sheet(item: $linkingMedicine) { linkSheet($0) }
+            .sheet(item: $selectedDiagnosis) { diagnosisSheet($0) }
+            .sheet(item: $orderingMedicine) { orderSheet($0) }
+            .sheet(isPresented: $editingPractice) { practiceSheet }
+    }
+    private func appeared() {
+        if let folder, folder.locked {
+            if app.healthLock.isLocked(folder) {
+                #if DEBUG
+                let skipPrompt = Debug.healthSeed == "locked-page"
+                #else
+                let skipPrompt = false
+                #endif
+                if !promptedLock && !skipPrompt {
+                    promptedLock = true
+                    Task { _ = await app.healthLock.unlock(folder.id) }
+                }
+            } else {
+                app.healthLock.noteActive(folder.id)
+            }
+        }
+        #if DEBUG
+        if let folder, let sheet = Debug.healthOpenSheet {
+            Debug.healthOpenSheet = nil
+            let target = HealthOrders.sorted(FolderState(folder.mails, folder.entries).medicines, region: HealthRegion.current).first
+            if sheet == "order", let target {
+                Task {
+                    try? await Task.sleep(for: .milliseconds(350))
+                    orderingMedicine = target
+                }
+            } else if sheet == "medicine", let target {
+                Task {
+                    try? await Task.sleep(for: .milliseconds(350))
+                    editingMedicine = MedicineSheetTarget(entry: target)
                 }
             }
         }
-        .onDisappear {
-            if let folder, folder.locked { app.healthLock.noteLeft(folder.id) }
+        #endif
+        if let n = desk.notes.removeValue(forKey: id) { back = Back(said: n, undo: nil) }
+        if app.folders.addPaper == id { app.folders.addPaper = nil; addRequest = AddRequest(choice: .photo) }
+        if let dealId = router.spotDeal, shopPage?.isShopping == true {
+            router.spotDeal = nil
+            if let deal = app.store.shopDeal(dealId), let watch = app.store.shopWatch(deal.watchId) {
+                openCard = OpenShopCard(watch: watch, deal: deal)
+            }
         }
-        .onChange(of: folder?.turns, initial: true) { show() }
-        .onChange(of: phase, initial: true) { if phase == .active { desk.look(id); Task { await ask() } } }
-        .onChange(of: Moves(told: folder?.toldText, state: folder?.state, checked: folder?.checked, runs: desk.busy[id]?.runs, phase: phase), initial: true) { look() }
-        .task(id: back?.id) { if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil } }
     }
     @ViewBuilder private func medicineSheet(_ target: MedicineSheetTarget) -> some View {
         if let folder {
