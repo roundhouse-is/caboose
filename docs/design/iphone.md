@@ -57,6 +57,7 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | What tools found stays in the chat for the next question, with a new paragraph after a tool | The same | Built |
 | What was said in past chats is found by words, by meaning and by time, with the way to the chat | The same | Built |
 | A long web page in parts, with its headings and a search in it | The same. A page that its scripts draw is [loaded unseen](../architecture/browser-lane.md#on-iphone) and read too | Built |
+| The browser that the agent uses with the user's sign-ins | [The same](../usage/browser.md) in WKWebView, with its own cookie jar kept out of backups. You sign in yourself in the panel; Settings has no site list yet | Built |
 | Summary of a long chat, a window that is learned from a refusal | The same [rules](../architecture/context-engine.md#on-iphone) | Built |
 | Messages that wait for the server | The same, see [my own computer on iPhone](iphone-home-computer.md#the-message-that-waits) | Built |
 | Another server that stands in while one's own computer is away | [The same question](../usage/own-computer.md#on-iphone), asked once | Built |
@@ -80,7 +81,6 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | Reply help in other chat apps, the private message check before a reply | No app reads the notifications of another. The share sheet is the way in |
 | Calls: a card after a missed call, notes for a caller | No app sees calls |
 | SMS that Caboose sends by itself | iOS sends only what the user sends from its own sheet |
-| The browser that the agent uses with the user's sign-ins | Possible in a web view, but a second browser without the passwords of Safari. Connected services do the same job better |
 | Widget with a text field, skill icons on the home screen | Widgets have no text field. Siri, Shortcuts and a button in a widget do this |
 | A permanent notice while work goes on | iOS has no such service. A Live Activity is the nearest thing |
 | Rail, sidebar, two panes, shortcuts for a keyboard | The app is for iPhone. They are for an iPad version |

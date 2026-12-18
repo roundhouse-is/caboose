@@ -7,6 +7,7 @@
 - [Connections](connections.md) - Everything Caboose connects to: servers, search, Nowledge Mem, mail, other services, phone permissions and tool levels.
 - [Web search](web-search.md) - The free search chain, rests, your own keyed service, the source line, faults and what leaves the phone.
 - [Reading a web page and its pictures](page-reading.md) - The phone reader and its browser first, free readers after a public refusal with their rests, and pictures described by the vision model, spoken once and shown in answers.
+- [The agent's browser](browser.md) - The browser panel the person can watch, approvals before sends and purchases, signing in yourself, and stop.
 - [Calendar](calendar.md) - Ask what is on or when you are free, allow it, choose the calendars, and use it in a scheduled run.
 - [Location](location.md) - Ask where you are, what is near, how far or how to get there, follow a trip, allow it, and see where your position goes.
 - [Mail](email.md) - Connect one or several mailboxes with a Google or Microsoft sign-in or an app password, the mail tools, approvals, rules and what is kept.

@@ -199,16 +199,20 @@ The WebView has its own data directory (`app_webview_browser`), which keeps its 
 
 ## On iPhone
 
-The agent has a visible browser in the iPhone app, driven through WKWebView, with the same four tools and approval gates as Android. `DrawnPage` (`ios/Caboose/Page/`) still reads a page without a word in its markup in an unseen view, and its view is reused where it fits.
+The agent has a visible browser in the iPhone app, driven through WKWebView, with the same four tools and approval gates as Android. `DrawnPage` (`ios/Caboose/Page/`) still reads a page without a word in its markup in an unseen view with its own store in memory; the agent's browser uses a separate persistent store and shows its page in the panel.
 
 | Android | iPhone (WKWebView) |
 |---|---|
-| Private WebView data directory (`app_webview_browser`), excluded from backups | A persistent `WKWebsiteDataStore` for the agent's own sign-ins, its folder excluded from backups |
-| DOM read by injected JavaScript returning text, numbered elements and frames | The same injected script in a user script world, returning the same snapshot shape |
-| Clicks and typing by script on `data-cab-i` elements | The same script and element numbers; password fields are never read or typed |
-| `BrowserPanel` over the app with state strip, trace, Take over and Stop | A full-screen panel over chat with the same controls; the person watches and signs in there |
-| `ControlJudge` and `BrowserPolicy` gates before submit, buy, post, send or delete | The same judge and word-list fallback; reading, scrolling and navigation stay free |
-| Four fixed tools, hidden without a tool-capable model | The same names, descriptions and parameters from shared vectors, hidden without a tool-capable model |
+| Private WebView data directory (`app_webview_browser`), excluded from backups | A named persistent `WKWebsiteDataStore` for the agent's own sign-ins. `Library/WebKit` and `Library/Cookies` are marked excluded from backup before the first load |
+| DOM read by injected JavaScript returning text, numbered elements and frames | The same snapshot script run by `evaluate` in the page, with the same `data-cab-i` element numbers, text cap of 8,000 characters and 60 listed controls |
+| Clicks and typing by script on `data-cab-i` elements | The same script and element numbers. Password, code and card fields are blanked in the snapshot and refused by `BrowserPolicy.mayType` |
+| `BrowserPanel` over the app with state strip, trace, Take over and Stop | A full-screen panel with the same state strip, trace, Take over, Hand back, Continue and red STOP. Touching the page pauses the agent; the web view takes input only when it is your turn or takeover |
+| `ControlJudge` and `BrowserPolicy` gates before submit, buy, post, send or delete | The same decision question, six choices, cache key with digits ignored, and word-list fallback. Sensitive controls ask with Not now, Allow once and Always for this site; a changed fingerprint cancels and asks again once |
+| Four fixed tools, hidden without a tool-capable model | The same names, labels, descriptions and parameters, checked against `browser-tools.json` by both apps, and hidden by `Caps.offers` when no tool-capable model is there |
+
+The browser task belongs to the reply that first calls a browser tool. A new site asks before opening unless it is on the list or auto mode is on. Reading, links and fields are free. A page with a password, code, card or captcha stops as the user's turn, with the panel interactive; the person signs in themselves and taps Continue. Stop answers a pending card or hand-back as no, marks the running trace stopped, stops the load and keeps the page open. The panel never opens by itself: the chat shows a card with Open and Stop while a reply uses the browser.
+
+The page text is fenced with the same notice and `<untrusted_page>` markers as Android. The chat step keeps the tool result whole, and debug logs carry no page text or typed values. `CABOOSE_SEED_BROWSER` and `CABOOSE_BROWSER_URL` open the panel on invented local fixtures for screenshots.
 
 A page without a word in its markup is still read: `DrawnPage` (`ios/Caboose/Page/`) loads it in a web view that nobody sees, reads the words and leaves the page. `Web.page` calls it, so `web_fetch` and [research](research-and-subagents.md#on-iphone) both have it, and what it returns is marked as untrusted text and kept for 30 minutes like any other page.
 
@@ -230,7 +234,10 @@ A page without a word in its markup is still read: `DrawnPage` (`ios/Caboose/Pag
 
 - Screenshots and the red target ring beyond a 400 ms outline on the element.
 - A listing of every host that holds cookies: Android does not expose one, so Settings lists the allowed sites only.
+- On iPhone: the Settings list of signed-in sites with Sign out and Clear all, several browser tasks side by side and browser parts of a delegated job. The panel's trace shows the last three steps and the chat card has Open and Stop.
 
 ## Tests
 
 `QuietReadTest` covers when a page is only read, when the browser comes, and the buttons. `BrowserPrivateAndReadCardTest` covers empty private jars, fail-closed Multi-Profile checks, teardown on finish/stop, crash sweep, the `browser_open` `private` schema, and read card states and buttons. `HandOverTest` covers what counts as the user's turn and when it is asked again, `BrowserStateTest` whose task it is, Stop, the cookie folder and the backup rules, `BrowserDeskTest` the places, the sites and the order. The page script, the panel and the notification need a device.
+
+On iPhone, `BrowserTests` serves invented local HTML from the test stand-in and covers reading with numbered elements and the untrusted fence, link navigation, a form that sends and asks first, decline, a password field left to the person and never typed, Stop during a turn and during an approval, the action word list, page fencing, and the persistent jar kept out of backups. `BrowserToolTests` runs `browser-tools.json` for the four tools' names, labels, descriptions, parameters and model offerings, including hidden without a tool-capable model. `BrowserShotsUITests` checks the panel and its Stop button and takes the review screenshots.
