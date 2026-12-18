@@ -13,6 +13,14 @@ final class BrowserPage: NSObject {
     private var navigation: WKNavigation?
     private var timer: Task<Void, Never>?
     private(set) var lastLoadError: String?
+    private(set) var lastLoadCallbacks: [String] = []
+
+    /// Short reason and callback trail of the last load, with no URL or page content.
+    var loadDiagnostic: String {
+        let reason = lastLoadError ?? "none"
+        let seen = lastLoadCallbacks.isEmpty ? "none" : lastLoadCallbacks.joined(separator: ",")
+        return "\(reason); callbacks: \(seen)"
+    }
 
     init(dataStore: WKWebsiteDataStore = BrowserJar.store) {
         self.dataStore = dataStore
@@ -42,6 +50,9 @@ final class BrowserPage: NSObject {
         ensureInWindow()
         finish(false, reason: "superseded")
         lastLoadError = nil
+        lastLoadCallbacks = []
+        if web.window == nil { lastLoadCallbacks.append("no-window") }
+        let secs = max(1.0, Double(timeout.components.seconds) + Double(timeout.components.attoseconds) / 1e18)
         return await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
             waiting = c
             timer?.cancel()
@@ -50,7 +61,7 @@ final class BrowserPage: NSObject {
                 guard !Task.isCancelled else { return }
                 self?.finish(false, reason: "timeout")
             }
-            if let nav = web.load(URLRequest(url: url, timeoutInterval: 20)) {
+            if let nav = web.load(URLRequest(url: url, timeoutInterval: secs)) {
                 navigation = nav
             } else {
                 finish(false, reason: "load-nil")
@@ -105,50 +116,81 @@ final class BrowserPage: NSObject {
 
 extension BrowserPage: WKNavigationDelegate, WKUIDelegate {
     func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction) async -> WKNavigationActionPolicy {
-        guard let task, let url = a.request.url else { return .cancel }
+        guard let task, let url = a.request.url else {
+            lastLoadCallbacks.append("action:cancel(no-task)")
+            return .cancel
+        }
         let scheme = url.scheme?.lowercased() ?? ""
-        guard ["http", "https"].contains(scheme) else { return .cancel }
-        guard a.targetFrame?.isMainFrame != false else { return .allow }
+        guard ["http", "https"].contains(scheme) else {
+            lastLoadCallbacks.append("action:cancel(scheme)")
+            return .cancel
+        }
+        guard a.targetFrame?.isMainFrame != false else {
+            lastLoadCallbacks.append("action:allow")
+            return .allow
+        }
         // A server redirect is followed without a question, also to another site. Links and forms stay on the allowed list.
         if task.driving, a.navigationType == .linkActivated || a.navigationType == .formSubmitted {
             let host = url.host ?? ""
             if !task.allows(host) {
                 task.blockedNote = "\(host) is not on your list. Open it with browser_open to ask."
+                lastLoadCallbacks.append("action:cancel(host)")
                 return .cancel
             }
             if !Browser.shared.desk.take(task, BrowserDesk.site(host)) {
                 task.blockedNote = "another task is using \(host). Open it with browser_open to wait for it."
+                lastLoadCallbacks.append("action:cancel(desk)")
                 return .cancel
             }
         }
+        lastLoadCallbacks.append("action:allow")
         return .allow
     }
 
     func webView(_ w: WKWebView, decidePolicyFor r: WKNavigationResponse) async -> WKNavigationResponsePolicy {
-        r.isForMainFrame && !r.canShowMIMEType ? .cancel : .allow
+        let status = (r.response as? HTTPURLResponse)?.statusCode ?? 0
+        let allow = !(r.isForMainFrame && !r.canShowMIMEType)
+        lastLoadCallbacks.append(allow ? "response:allow(\(status))" : "response:cancel(\(status))")
+        return allow ? .allow : .cancel
     }
 
     func webView(_ w: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? { nil }
     func webView(_ w: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         if waiting != nil, self.navigation == nil, let navigation { self.navigation = navigation }
+        if let active = self.navigation, let navigation, navigation !== active { return }
+        lastLoadCallbacks.append("start")
+    }
+    func webView(_ w: WKWebView, didCommit navigation: WKNavigation!) {
+        if let active = self.navigation, let navigation, navigation !== active { return }
+        lastLoadCallbacks.append("commit")
     }
     func webView(_ w: WKWebView, didFinish navigation: WKNavigation!) {
         if let active = self.navigation, let navigation, navigation !== active { return }
+        lastLoadCallbacks.append("finish")
         finish(true)
     }
     func webView(_ w: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         if let active = self.navigation, let navigation, navigation !== active { return }
         let e = error as NSError
-        if e.code == NSURLErrorCancelled { return }
+        if e.code == NSURLErrorCancelled {
+            lastLoadCallbacks.append("fail-cancelled")
+            return
+        }
+        lastLoadCallbacks.append("fail(\(e.domain):\(e.code))")
         finish(false, reason: "fail \(e.domain) \(e.code)")
     }
     func webView(_ w: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         if let active = self.navigation, let navigation, navigation !== active { return }
         let e = error as NSError
-        if e.code == NSURLErrorCancelled { return }
+        if e.code == NSURLErrorCancelled {
+            lastLoadCallbacks.append("provisional-cancelled")
+            return
+        }
+        lastLoadCallbacks.append("provisional(\(e.domain):\(e.code))")
         finish(false, reason: "provisional \(e.domain) \(e.code)")
     }
     func webViewWebContentProcessDidTerminate(_ w: WKWebView) {
+        lastLoadCallbacks.append("terminated")
         task?.pageDied()
         finish(false, reason: "terminated")
     }

@@ -307,7 +307,7 @@ import Observation
         driving = true
         let ok = await page.load(target)
         try need()
-        if !ok { throw ToolFault("The page did not open.") }
+        if !ok { throw ToolFault("The page did not open (\(page.loadDiagnostic)).") }
         drawn = true
         await settle()
     }

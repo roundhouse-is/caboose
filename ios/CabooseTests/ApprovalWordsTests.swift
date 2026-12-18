@@ -3,8 +3,13 @@ import Testing
 @testable import Caboose
 
 /// Plain-words browser approval cards checked against shared `browser-approvals.json` vectors and live local fixtures.
-@MainActor struct ApprovalWordsTests {
-    private func store() -> BrowserStore {
+/// Serialized and shares one warmed page because this suite shares `Browser.shared.desk` and `BrowserJar.store`, and runs
+/// first among WebKit suites on a freshly booted simulator where cold WebContent bootstrap can stall initial loads.
+@MainActor @Suite(.serialized) struct ApprovalWordsTests {
+    private static var sharedTask: BrowserTask?
+    private static var warmed = false
+
+    private static func makeStore() -> BrowserStore {
         let d = UserDefaults(suiteName: "approval-words-\(UUID().uuidString)")!
         let s = BrowserStore(defaults: d)
         s.add("127.0.0.1")
@@ -15,8 +20,22 @@ import Testing
         s.on(path) { _ in .init(type: "text/html; charset=utf-8", pieces: [Data(body.utf8)]) }
     }
 
-    private func task(_ s: StandIn) -> BrowserTask {
-        let t = BrowserTask(store: store())
+    private func readyTask(_ s: StandIn) async throws -> BrowserTask {
+        let t = Self.sharedTask ?? BrowserTask(store: Self.makeStore())
+        Self.sharedTask = t
+        if !Self.warmed {
+            fixture(s, "/warm", "<title>Warm</title><body><p>Ready</p></body>")
+            let warmURL = URL(string: "\(s.url)/warm")!
+            t.begin()
+            var ok = await t.page.load(warmURL)
+            if !ok {
+                ok = await t.page.load(warmURL)
+            }
+            if !ok {
+                throw ToolFault("Warmup page did not open (\(t.page.loadDiagnostic)).")
+            }
+            Self.warmed = true
+        }
         t.begin()
         return t
     }
@@ -106,12 +125,12 @@ import Testing
     @Test func plainButtonOutsideFormAsksWithQuotedButtonAndSite() async throws {
         let s = try StandIn()
         fixture(s, "/book", "<title>Rooms</title><body><button type='submit'>Book now</button></body>")
-        let t = task(s)
-        defer { t.closePage() }
+        let t = try await readyTask(s)
+        defer { t.finish() }
         _ = try await t.open("\(s.url)/book")
         let pressing = Task { @MainActor in try await t.click(0) }
         defer { pressing.cancel() }
-        try await until { t.approval != nil }
+        try await until(within: .seconds(10)) { t.approval != nil }
         let card = try #require(t.approval)
         #expect(card.title == "SUBMIT A FORM - NEEDS YOUR OK")
         #expect(card.lines == ["Press \"Book now\" on 127.0.0.1?"])
@@ -128,12 +147,12 @@ import Testing
         <form action="/paid" method="post"><div>1 x Day pass, Line 4</div><div>Total 9.50 EUR</div>
         <button type="submit">Place order</button></form></body>
         """)
-        let t = task(s)
-        defer { t.closePage() }
+        let t = try await readyTask(s)
+        defer { t.finish() }
         _ = try await t.open("\(s.url)/buy")
         let buying = Task { @MainActor in try await t.click(0) }
         defer { buying.cancel() }
-        try await until { t.approval != nil }
+        try await until(within: .seconds(10)) { t.approval != nil }
         let card = try #require(t.approval)
         #expect(card.title == "BUY - NEEDS YOUR OK")
         #expect(card.lines == ["Buy this on 127.0.0.1?", "1 x Day pass, Line 4 · Total 9.50 EUR"])
@@ -151,12 +170,20 @@ import Testing
         <label for="pw">Password</label><input id="pw" type="password" name="password" value="invented-pass-99">
         <button type="submit">Send message</button></form></body>
         """)
-        let t = task(s)
-        defer { t.closePage() }
-        let opening = Task { @MainActor in try await t.open("\(s.url)/secret-send") }
+        let t = try await readyTask(s)
+        defer { t.finish() }
+        var openError: Error?
+        let opening = Task { @MainActor in
+            do { return try await t.open("\(s.url)/secret-send") }
+            catch { openError = error; changed(); throw error }
+        }
         defer { opening.cancel() }
-        try await until { t.mode == .yours && t.turn == .signIn }
-        try #require(t.mode == .yours && t.turn == .signIn)
+        try await until(within: .seconds(25)) { openError != nil || (t.mode == .yours && t.turn == .signIn) }
+        if let openError { throw openError }
+        try #require(
+            t.mode == .yours && t.turn == .signIn,
+            "mode=\(t.mode) turn=\(String(describing: t.turn)) wait=\(String(describing: t.wait)) load=\(t.page.loadDiagnostic)"
+        )
         t.handBack()
         _ = try await opening.value
 
@@ -164,7 +191,7 @@ import Testing
         let btn = try #require(snap.els.first { $0.tag == "button" })
         let clicking = Task { @MainActor in try await t.click(btn.i) }
         defer { clicking.cancel() }
-        try await until { t.approval != nil }
+        try await until(within: .seconds(10)) { t.approval != nil }
         let card = try #require(t.approval)
         #expect(card.title == "SEND - NEEDS YOUR OK")
         #expect(card.lines == ["Send this on 127.0.0.1?", "The email: \"alex@rooms.example\""])

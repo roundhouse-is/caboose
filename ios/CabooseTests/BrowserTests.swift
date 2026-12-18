@@ -4,7 +4,8 @@ import WebKit
 @testable import Caboose
 
 /// The visible browser on the iPhone, against local invented pages served by the test stand-in. No real site is reached.
-@MainActor struct BrowserTests {
+/// Serialized because tests share `Browser.shared.desk` on `127.0.0.1` and `BrowserJar.store`.
+@MainActor @Suite(.serialized) struct BrowserTests {
     private func store() -> BrowserStore {
         let d = UserDefaults(suiteName: "browser-\(UUID().uuidString)")!
         let s = BrowserStore(defaults: d)
@@ -103,10 +104,18 @@ import WebKit
         fixture(s, "/home", "<title>Home</title><body><p>Welcome to your account.</p></body>")
         let t = task(s)
         defer { t.closePage() }
-        let opening = Task { @MainActor in try await t.open("\(s.url)/login") }
+        var openError: Error?
+        let opening = Task { @MainActor in
+            do { return try await t.open("\(s.url)/login") }
+            catch { openError = error; changed(); throw error }
+        }
         defer { opening.cancel() }
-        try await until { t.mode == .yours && t.turn == .signIn }
-        try #require(t.mode == .yours && t.turn == .signIn)
+        try await until(within: .seconds(25)) { openError != nil || (t.mode == .yours && t.turn == .signIn) }
+        if let openError { throw openError }
+        try #require(
+            t.mode == .yours && t.turn == .signIn,
+            "mode=\(t.mode) turn=\(String(describing: t.turn)) wait=\(String(describing: t.wait)) load=\(t.page.loadDiagnostic)"
+        )
         #expect(t.turn?.title == "YOUR TURN: SIGN IN")
         let current = await t.page.snapshot()
         let live = try #require(current)
@@ -127,10 +136,18 @@ import WebKit
         fixture(s, "/login", "<title>Sign in</title><body><form><input type='password' name='pw'><button>Sign in</button></form></body>")
         let t = task(s)
         defer { t.closePage() }
-        let opening = Task { @MainActor in try await t.open("\(s.url)/login") }
+        var openError: Error?
+        let opening = Task { @MainActor in
+            do { return try await t.open("\(s.url)/login") }
+            catch { openError = error; changed(); throw error }
+        }
         defer { opening.cancel() }
-        try await until { t.mode == .yours }
-        try #require(t.mode == .yours)
+        try await until(within: .seconds(25)) { openError != nil || t.mode == .yours }
+        if let openError { throw openError }
+        try #require(
+            t.mode == .yours,
+            "mode=\(t.mode) turn=\(String(describing: t.turn)) wait=\(String(describing: t.wait)) load=\(t.page.loadDiagnostic)"
+        )
         t.stop()
         let stopped = await #expect(throws: ToolFault.self) { _ = try await opening.value }
         defer { withExtendedLifetime(s) {} }
@@ -253,6 +270,15 @@ import WebKit
         p2.discard()
         let ended = try await done("discard ends load", within: .seconds(3)) { await stuck.value }
         #expect(ended == false)
+        #expect(p2.lastLoadError == "discarded")
+        #expect(p2.loadDiagnostic.contains("discarded") && p2.loadDiagnostic.contains("callbacks:"))
+
+        s.on("/silent") { _ in .init(pieces: [], silent: true) }
+        let t3 = task(s)
+        defer { t3.closePage() }
+        let fault = await #expect(throws: ToolFault.self) { _ = try await t3.open("\(s.url)/silent") }
+        let desc = fault?.errorDescription ?? ""
+        #expect(desc.hasPrefix("The page did not open (") && desc.contains("callbacks:"), "FAULT:\(desc)")
         withExtendedLifetime(s) {}
     }
 }
