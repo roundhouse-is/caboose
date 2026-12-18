@@ -166,10 +166,10 @@ struct PaperGroupLine: View {
         line {
             PaperMark(file: g.file, large: type.isAccessibilitySize) { pages = $0 }
             VStack(alignment: .leading, spacing: 3) {
-                Text(ManyWords.title(g)).voice(.strong)
-                if !detail.isEmpty { Text(detail).voice(.small, Ink.soft) }
-                Text(ManyWords.from(g)).voice(.small, Ink.soft)
-                if let gone { Text(gone).voice(.small, Ink.amberText) }
+                Text(ManyWords.title(g)).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                if !detail.isEmpty { Text(detail).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                Text(ManyWords.from(g)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                if let gone { Text(gone).voice(.small, Ink.amberText).fixedSize(horizontal: false, vertical: true) }
             }
             .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -438,7 +438,7 @@ struct NewFolderPage: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "cross.case").font(.body).foregroundStyle(Ink.text).accessibilityHidden(true)
-                Text(existing == nil ? HealthWords.yourHealth : HealthWords.openYourHealth).voice(.strong).frame(maxWidth: .infinity, alignment: .leading)
+                Text(existing == nil ? HealthWords.yourHealth : HealthWords.openYourHealth).voice(.strong).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true)
             }
             .padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
@@ -456,11 +456,11 @@ struct NewFolderPage: View {
     private var healthStartCard: some View {
         let hasLock = app.healthLock.canUseDeviceLock
         return VStack(alignment: .leading, spacing: 12) {
-            Display(HealthWords.yourHealth, 30).accessibilityAddTraits(.isHeader)
+            Display(HealthWords.yourHealth, 30).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             Text(HealthWords.startBody).voice(.body).fixedSize(horizontal: false, vertical: true)
             Text(HealthWords.startServerLine(healthServerName)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
             Rule()
-            Text(HealthWords.lockQuestion).voice(.strong)
+            Text(HealthWords.lockQuestion).voice(.strong).fixedSize(horizontal: false, vertical: true)
             if hasLock {
                 Pair {
                     if lockHealth {

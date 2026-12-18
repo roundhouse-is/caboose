@@ -344,10 +344,10 @@ private struct FolderLines: View {
     let folder: Folder, line: String
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(folder.locked ? HealthWords.lockedRow(folder.shown) : folder.shown).voice(.strong)
+            Text(folder.locked ? HealthWords.lockedRow(folder.shown) : folder.shown).voice(.strong).fixedSize(horizontal: false, vertical: true)
             if !folder.locked {
-                Text(line).voice(.small, Ink.soft)
-                if folder.state == .kept, folder.fresh > 0 { HStack(spacing: 8) { Lamp(color: Ink.amber); Text(FolderWords.news(folder.fresh)).voice(.smallStrong) } }
+                Text(line).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                if folder.state == .kept, folder.fresh > 0 { HStack(spacing: 8) { Lamp(color: Ink.amber); Text(FolderWords.news(folder.fresh)).voice(.smallStrong).fixedSize(horizontal: false, vertical: true) } }
             }
         }
         .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)

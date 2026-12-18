@@ -1,3 +1,4 @@
+import Vision
 import XCTest
 
 /// On-screen tests for the health folder, phase 1 + lock.
@@ -81,5 +82,34 @@ final class HealthUITests: ScreenTest {
         seen("Your health, locked")
         seen("Unlock")
         XCTAssertFalse(app.staticTexts["Ramipril"].exists)
+    }
+
+    func testYourTurnDateWrapsWithoutTruncationAtLargestText() async throws {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        launchSeed("page")
+        seen("Your turn")
+
+        let title = app.staticTexts["Order Ramipril"].firstMatch
+        let date = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "By ")).firstMatch
+        XCTAssert(title.waitForExistence(timeout: patience), "Order Ramipril is not on the screen")
+        XCTAssert(date.waitForExistence(timeout: patience), "Your turn date is not on the screen")
+
+        XCTAssertGreaterThan(
+            date.frame.height,
+            title.frame.height * 1.4,
+            "date did not wrap (date height \(date.frame.height), title height \(title.frame.height), label '\(date.label)')"
+        )
+
+        let shot = date.screenshot().image
+        let cgImage = try XCTUnwrap(shot.cgImage, "missing screenshot cgImage")
+        let request = RecognizeTextRequest()
+        let observations = try await request.perform(on: cgImage)
+        let rendered = observations.compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+        XCTAssertFalse(rendered.contains("..."), "date truncated in pixels: \(rendered)")
+        XCTAssertFalse(rendered.contains("…"), "date truncated in pixels: \(rendered)")
+        let words = date.label.split(whereSeparator: \.isWhitespace).map(String.init)
+        for tail in words.suffix(2) {
+            XCTAssertTrue(rendered.contains(tail), "rendered date '\(rendered)' missing '\(tail)' from '\(date.label)'")
+        }
     }
 }

@@ -116,6 +116,7 @@ struct ChatScreen: View {
             Text(HealthWords.lockedChatHint)
                 .voice(.body)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             Button(HealthWords.unlock) {
                 Task { _ = await app.healthLock.unlock(f.id) }
             }

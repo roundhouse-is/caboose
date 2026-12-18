@@ -352,10 +352,13 @@ struct FolderPage: View {
                 .accessibilityHidden(true)
             Text(HealthWords.lockedRow(f.shown))
                 .voice(.title)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Text(HealthWords.lockedFolderHint)
                 .voice(.body, Ink.soft)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             Button(HealthWords.unlock) {
                 Task { _ = await app.healthLock.unlock(f.id) }
             }
@@ -367,7 +370,7 @@ struct FolderPage: View {
         .grounded()
     }
     private func title(_ f: Folder) -> some View {
-        VStack(alignment: .leading, spacing: 10) { Text(f.shown).voice(.title).accessibilityAddTraits(.isHeader); Rule(heavy: true) }.padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(Self.top)
+        VStack(alignment: .leading, spacing: 10) { Text(f.shown).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader); Rule(heavy: true) }.padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(Self.top)
     }
 
     // MARK: What can be done
@@ -485,8 +488,8 @@ struct FolderPage: View {
     @ViewBuilder private func gone(_ f: Folder) -> some View {
         title(f)
         VStack(alignment: .leading, spacing: 12) {
-            Text("This folder is deleted, with its copies of the mails. The mails in your mailbox and your chats stay.").voice(.body)
-            Text("You can undo it until you leave this page.").voice(.small, Ink.soft)
+            Text("This folder is deleted, with its copies of the mails. The mails in your mailbox and your chats stay.").voice(.body).fixedSize(horizontal: false, vertical: true)
+            Text("You can undo it until you leave this page.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
             Button("Undo") { desk.undo(f) }.buttonStyle(MainButton())
         }
         .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
@@ -655,15 +658,20 @@ struct FolderPage: View {
         return VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 6) {
                 Stencil("Your turn", Ink.text)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(plan.turnTitle ?? "").voice(.strong)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let d = plan.turnDue {
                     let prefix = d < Day(.now, .current) ? "It was due by " : "By "
                     Text(prefix + d.full).voice(.body)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if let line = plan.line {
                     Text(line).voice(.small, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .multilineTextAlignment(.leading)
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .card(Ink.amber, fill: Ink.amberFill)
@@ -701,19 +709,19 @@ struct FolderPage: View {
     }
     private func closed(_ f: Folder) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("This folder is closed. It looks for no new mails.").voice(.body)
+            Text("This folder is closed. It looks for no new mails.").voice(.body).fixedSize(horizontal: false, vertical: true)
             Button("Open again") { desk.open(f) }.buttonStyle(OutlineButton())
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
         .onAppear { AccessibilityNotification.Announcement("This folder is closed. It looks for no new mails.").post() }
     }
     private func busy(_ b: FolderDesk.Busy) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text(FolderWords.busy(b)).voice(.small, Ink.soft) }.accessibilityElement(children: .combine)
+        HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text(FolderWords.busy(b)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }.accessibilityElement(children: .combine)
     }
     private func fault(_ f: Folder, _ b: FolderDesk.Busy) -> some View {
         let why = b.mail ? "\(b.fault) New mails may be missing here." : b.fault
         return VStack(alignment: .leading, spacing: 4) {
-            Text(why).voice(.body)
+            Text(why).voice(.body).fixedSize(horizontal: false, vertical: true)
             Button("Try again") { desk.look(f.id, asked: true) }.buttonStyle(WordButton(color: Ink.text))
         }
         .padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber, fill: Ink.amberFill)
@@ -723,9 +731,9 @@ struct FolderPage: View {
         let source = n.entry.flatMap { $0.said ? nil : $0 }
         return Button { source.map(read) } label: {
             VStack(alignment: .leading, spacing: 6) {
-                Stencil(n.yours ? "Your turn" : "Their turn", n.yours ? Ink.text : Ink.soft)
-                Text(n.words).voice(.strong)
-                if let d = n.by { Text((d < Day(.now, .current) ? "It was due by " : "By ") + d.full).voice(.body) }
+                Stencil(n.yours ? "Your turn" : "Their turn", n.yours ? Ink.text : Ink.soft).fixedSize(horizontal: false, vertical: true)
+                Text(n.words).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                if let d = n.by { Text((d < Day(.now, .current) ? "It was due by " : "By ") + d.full).voice(.body).fixedSize(horizontal: false, vertical: true) }
             }
             .multilineTextAlignment(.leading).padding(14).frame(maxWidth: .infinity, alignment: .leading)
             .card(n.yours ? Ink.amber : Ink.edge, fill: n.yours ? Ink.amberFill : Ink.surface).contentShape(.rect)
@@ -736,7 +744,7 @@ struct FolderPage: View {
     private func checked(_ f: Folder) -> some View {
         let old = f.state == .kept && Date.now.timeIntervalSince(f.checked) > 86_400
         return Wrap(gap: 14) {
-            Text(FolderWords.checked(f.checked)).voice(.small, old ? Ink.amberText : Ink.soft).frame(minHeight: 44)
+            Text(FolderWords.checked(f.checked)).voice(.small, old ? Ink.amberText : Ink.soft).fixedSize(horizontal: false, vertical: true).frame(minHeight: 44)
             if f.state == .kept, desk.busy[f.id]?.runs != true { Button("Look now") { desk.look(f.id, asked: true) }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("Look for new mails now") }
         }
     }

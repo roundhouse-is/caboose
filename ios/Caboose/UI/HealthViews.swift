@@ -17,6 +17,7 @@ struct HealthCheckPart: View {
     var body: some View {
         if !waiting.isEmpty {
             Stencil(HealthWords.checkTheseTitle)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 24)
                 .accessibilityAddTraits(.isHeader)
                 .plainRow()
@@ -24,6 +25,7 @@ struct HealthCheckPart: View {
 
             Text(HealthWords.checkTheseIntro)
                 .voice(.small, Ink.soft)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, 4)
                 .plainRow()
                 .listRowSeparator(.hidden)
@@ -63,13 +65,17 @@ struct HealthCheckPart: View {
         return VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(rowTitle(e)).voice(.strong)
+                    .fixedSize(horizontal: false, vertical: true)
                 if e.kind == .diagnosis, !e.words.isBlank {
                     Text(HealthWords.translationPrefix(e.words)).voice(.small, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if let paper {
                     Text(FolderWords.subject(paper)).voice(.small, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .multilineTextAlignment(.leading)
             Wrap(gap: 10) {
                 Button(HealthWords.keep) { onKeep(e) }
                     .buttonStyle(OutlineButton())
@@ -106,6 +112,7 @@ struct HealthMedicinesPart: View {
     var body: some View {
         let rows = HealthOrders.sorted(state.medicines, region: region)
         Stencil(HealthWords.medicinesTitle)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 24)
             .accessibilityAddTraits(.isHeader)
             .plainRow()
@@ -114,6 +121,7 @@ struct HealthMedicinesPart: View {
         if rows.isEmpty {
             Text(HealthWords.medicinesEmpty)
                 .voice(.body, Ink.soft)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, 8)
                 .plainRow()
                 .listRowSeparator(.hidden)
@@ -139,7 +147,7 @@ struct HealthMedicinesPart: View {
 
         if let p = HealthOrders.practice(in: folder.entries) {
             Button(action: onPractice) {
-                HStack(spacing: 12) {
+                HStack(alignment: .top, spacing: 12) {
                     Image(systemName: "phone")
                         .font(.body)
                         .foregroundStyle(Ink.soft)
@@ -147,6 +155,7 @@ struct HealthMedicinesPart: View {
                     Text(HealthWords.yourPracticeRow(p.entry.value, p.phone))
                         .voice(.body)
                         .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.vertical, 10)
@@ -170,14 +179,19 @@ struct HealthMedicinesPart: View {
             Button { if open { onEdit(e) } } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).voice(.strong)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(subtitle).voice(.body, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
                     if info.stage == "collect", let line = plan.line {
                         Text(line).voice(.small, Ink.soft)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     if let linkText = linkedText(info) {
                         Text(linkText).voice(.small, Ink.soft)
+                            .fixedSize(horizontal: false, vertical: true)
                     } else {
                         Text(HealthWords.noConditionLinked).voice(.small, Ink.soft)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .multilineTextAlignment(.leading)
@@ -230,6 +244,7 @@ struct HealthDiagnosesPart: View {
     var body: some View {
         let rows = HealthRead.diagnosisRows(state.diagnoses)
         Stencil(HealthWords.diagnosesTitle)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 24)
             .accessibilityAddTraits(.isHeader)
             .plainRow()
@@ -239,6 +254,7 @@ struct HealthDiagnosesPart: View {
         if rows.isEmpty {
             Text(HealthWords.diagnosesEmpty)
                 .voice(.body, Ink.soft)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, 8)
                 .plainRow()
                 .listRowSeparator(.hidden)
@@ -262,17 +278,22 @@ struct HealthDiagnosesPart: View {
         return Button { onTap(row) } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text(row.words).voice(.strong)
+                    .fixedSize(horizontal: false, vertical: true)
                 if !row.translation.isBlank {
                     Text(HealthWords.translationPrefix(row.translation)).voice(.body, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if !row.status.isBlank {
                     Text(row.status).voice(.small, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if let timeline = row.timeline {
                     Text(timeline).voice(.small, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if !meds.isEmpty {
                     Text("\(HealthWords.medicinesLabel): \(meds.joined(separator: ", "))").voice(.small, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .multilineTextAlignment(.leading)
@@ -302,18 +323,23 @@ struct DiagnosisDetailSheet: View {
         SheetPage(title: row.words) {
             if !row.translation.isBlank {
                 Text(HealthWords.translationPrefix(row.translation)).voice(.body, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if !row.code.isBlank {
                 Text(row.code).voice(.small, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if !row.status.isBlank {
                 Text(row.status).voice(.body)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if let timeline = row.timeline {
                 Text(timeline).voice(.small, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if !linkedMedicines.isEmpty {
                 Text("\(HealthWords.medicinesLabel): \(linkedMedicines.joined(separator: ", "))").voice(.small, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if open, row.chronic != "letter" {
@@ -355,6 +381,7 @@ struct LinkDiagnosisSheet: View {
         SheetPage(title: HealthWords.linkConditionTitle) {
             if diagnoses.isEmpty {
                 Text(HealthWords.noLinkedDiagnoses).voice(.body, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
                 ForEach(diagnoses) { diag in
                     Button {
@@ -363,8 +390,10 @@ struct LinkDiagnosisSheet: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(diag.value).voice(.strong)
+                                .fixedSize(horizontal: false, vertical: true)
                             if !diag.words.isBlank {
                                 Text(HealthWords.translationPrefix(diag.words)).voice(.small, Ink.soft)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         .multilineTextAlignment(.leading)
@@ -394,6 +423,7 @@ struct ExplainCallCard: View {
         let rows = HealthWords.callCard(region: region)
         VStack(alignment: .leading, spacing: 12) {
             Stencil(HealthWords.whomToCall, Ink.text)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
 
             VStack(alignment: .leading, spacing: 10) {
@@ -435,6 +465,7 @@ struct ExplainCallCard: View {
                 } else {
                     Text(phone)
                         .voice(.strong)
+                        .fixedSize(horizontal: false, vertical: true)
                         .accessibilityLabel("\(row.label), \(phone)")
                 }
             }
@@ -505,6 +536,7 @@ struct MedicineEditSheet: View {
             if let sourceLine {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(sourceLine).voice(.small, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
                     if let sourceMail, let onOpenPaper {
                         Button(HealthWords.openItsPaper) { dismiss(); onOpenPaper(sourceMail) }
                             .buttonStyle(WordButton(color: Ink.text))
@@ -520,6 +552,7 @@ struct MedicineEditSheet: View {
             }
             Toggle(isOn: $asNeeded) {
                 Text(HealthWords.fieldAsNeeded).voice(.body)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .tint(Ink.green)
             .frame(minHeight: 48)
@@ -542,6 +575,7 @@ struct MedicineEditSheet: View {
             if existing != nil {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(linkedLabel ?? HealthWords.noConditionLinked).voice(.small, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
                     if let onLink {
                         Button(HealthWords.linkIt) { dismiss(); onLink() }
                             .buttonStyle(WordButton(color: Ink.text))
@@ -566,6 +600,7 @@ struct MedicineEditSheet: View {
     private func field(_ title: String, _ hint: String, _ value: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).voice(.smallStrong)
+                .fixedSize(horizontal: false, vertical: true)
             TextField(title, text: value, prompt: Text(hint).foregroundStyle(Ink.faint))
                 .voice(.body)
                 .padding(.horizontal, 12)
@@ -626,6 +661,7 @@ struct PracticeEditSheet: View {
         SheetPage(title: HealthWords.addYourPractice) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(HealthWords.fieldPracticeName).voice(.smallStrong)
+                    .fixedSize(horizontal: false, vertical: true)
                 TextField(HealthWords.fieldPracticeName, text: $name, prompt: Text("Praxis Beispiel").foregroundStyle(Ink.faint))
                     .voice(.body)
                     .padding(.horizontal, 12)
@@ -636,6 +672,7 @@ struct PracticeEditSheet: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(HealthWords.fieldPracticePhone).voice(.smallStrong)
+                    .fixedSize(horizontal: false, vertical: true)
                 TextField(HealthWords.fieldPracticePhone, text: $phone, prompt: Text("0221 5550100").foregroundStyle(Ink.faint))
                     .voice(.body)
                     .keyboardType(.phonePad)

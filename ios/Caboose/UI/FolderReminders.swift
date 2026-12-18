@@ -9,7 +9,7 @@ struct FolderOpen: View {
     var body: some View {
         if let n = remind.open(.appointment) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(remind.words(n)).voice(.strong)
+                Text(remind.words(n)).voice(.strong).fixedSize(horizontal: false, vertical: true)
                 if remind.canMove(n) { Button("Later") { later(n) }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("Later, remind me tomorrow") }
             }
             .folderPanel()
@@ -17,8 +17,8 @@ struct FolderOpen: View {
         if let quiet {
             let ready = remind.ready(quiet), to = FolderFollow.answered(folder.mails).flatMap { app.mail[$0.box] }.map(app.mail.works) == true
             VStack(alignment: .leading, spacing: 10) {
-                Text(remind.quiet).voice(.lead)
-                if to { Text(ready ? "A mail that asks for news is ready." : "Your server can write a mail that asks for news.").voice(.body) }
+                Text(remind.quiet).voice(.lead).fixedSize(horizontal: false, vertical: true)
+                if to { Text(ready ? "A mail that asks for news is ready." : "Your server can write a mail that asks for news.").voice(.body).fixedSize(horizontal: false, vertical: true) }
                 Pair {
                     Button("Later") { later(quiet) }.buttonStyle(OutlineButton()).accessibilityLabel("Later, remind me tomorrow")
                     if to { Button(ready ? "Read it" : "Write a mail", action: write).buttonStyle(MainButton()) }
@@ -35,7 +35,7 @@ struct FolderNotices: View {
     let over: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("May Caboose show you a notice when something in this folder is due?").voice(.body)
+            Text("May Caboose show you a notice when something in this folder is due?").voice(.body).fixedSize(horizontal: false, vertical: true)
             Pair {
                 Button("No thanks", action: over).buttonStyle(OutlineButton())
                 Button("Allow notices") { Task { await Bell.ask(); over() } }.buttonStyle(MainButton())
@@ -56,17 +56,17 @@ struct FolderSwitch: View {
         VStack(alignment: .leading, spacing: 4) {
             Toggle(isOn: Binding { !off } set: { app.folders.work.turn(folder, reminders: $0) }) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Reminders").voice(.strong)
-                    Text(off ? "Caboose says nothing about this folder by itself." : next + (remind.booked ? "At most one a day, and one more when a booking changes on its last day. None at night." : "At most one a day, and none at night.")).voice(.small, Ink.soft)
+                    Text("Reminders").voice(.strong).fixedSize(horizontal: false, vertical: true)
+                    Text(off ? "Caboose says nothing about this folder by itself." : next + (remind.booked ? "At most one a day, and one more when a booking changes on its last day. None at night." : "At most one a day, and none at night.")).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .tint(Ink.green).frame(minHeight: 48)
             if !off, !shows {
                 if leave == .denied {
-                    Text("iOS hides the notices of Caboose, so reminders only show here.").voice(.small, Ink.soft)
+                    Text("iOS hides the notices of Caboose, so reminders only show here.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                     OpenSettings().buttonStyle(WordButton(color: Ink.text))
                 } else {
-                    Text("iOS shows no notices of Caboose yet, so reminders only show here.").voice(.small, Ink.soft)
+                    Text("iOS shows no notices of Caboose yet, so reminders only show here.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                     Button("Allow notices") { Task { await Bell.ask(); asked() } }.buttonStyle(WordButton(color: Ink.text))
                 }
             }
