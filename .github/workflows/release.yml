@@ -239,6 +239,11 @@ jobs:
               grep -h -i -E 'https://|"(title|detail|code)" :|status ?code|error|fail|denied|forbidden|agreement|unauthor' "$logs"/*.log \
                 | grep -v -i -E 'authenticationkey|bearer|authorization|token|cookie' \
                 | sed -E 's/[A-Za-z0-9_+/=.-]{40,}/ID/g; s/\?[^ "]*//g' | cut -c1-300 | tail -n 80
+              # The requests just before each refusal: which call Apple turned down.
+              grep -h -B 40 -E 'NOT_AUTHORIZED|"status" : "40[13]"' "$logs"/*.log \
+                | grep -E 'Sending request|Received response|https://|"status"|"code"|"title"|"detail"|HTTP|Method|method' \
+                | grep -v -i -E 'authenticationkey|bearer|authorization|token|cookie' \
+                | sed -E 's/[A-Za-z0-9_+/=.-]{40,}/ID/g; s/\?[^ "]*//g' | cut -c1-300 | tail -n 60
             done
             return 1
           }
