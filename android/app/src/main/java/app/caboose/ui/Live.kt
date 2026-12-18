@@ -103,6 +103,14 @@ private fun Turntable(level: Float, phase: LivePhase, muted: Boolean, still: Boo
     }
 }
 
+/** What back does in Live: an open sheet closes first, a waiting question is never answered, else the talk ends. */
+internal enum class LiveBack { Sheet, Question, End }
+internal fun liveBackAction(sheetOpen: Boolean, questionWaiting: Boolean): LiveBack = when {
+    sheetOpen -> LiveBack.Sheet
+    questionWaiting -> LiveBack.Question
+    else -> LiveBack.End
+}
+
 /** The line that says which chat the words go to. */
 internal fun liveWhere(open: Boolean, temporary: Boolean = false, title: String = ""): String = when { !open -> "New chat"; temporary -> "In your temporary chat"; title.isBlank() -> "In this chat"; else -> "In the chat: $title" }
 
@@ -120,7 +128,7 @@ private fun hapticFor(phase: LivePhase): Int? = when (phase) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 /** [look] is false when the server has no model that reads images: the camera controls are then not drawn at all. */
-fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can listen. */ onService: () -> Unit, onSaved: () -> Unit, onEnd: (here: Boolean) -> Unit) {
+fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can listen. */ onService: () -> Unit, onEnd: (here: Boolean, /** The saved talk's chat, when Live was its own. */ savedChat: String?) -> Unit) {
     val ctx = LocalContext.current
     val lookUi = rememberLookUi(vm.look)
     LaunchedEffect(look) { if (!look) vm.look.cameraOff() }
@@ -197,14 +205,22 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
         if (earless) return@LaunchedEffect
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) begin() else perm.launch(Manifest.permission.RECORD_AUDIO)
     }
+    // A question waits in its sheet until the person answers. Back closes the sheet and never answers it.
+    var hiddenGate by remember { mutableStateOf<GateReq?>(null) }
     fun finish() {
         // In an open chat the words are there to see.
-        val here = vm.into.value != null; val saved = vm.savedTurns > 0 && !here
+        val here = vm.into.value != null
+        val savedChat = if (!here && vm.savedTurns > 0) vm.chat else null
         vm.end()
-        if (saved) onSaved()
-        onEnd(here)
+        onEnd(here, savedChat)
     }
-    androidx.activity.compose.BackHandler { finish() }
+    androidx.activity.compose.BackHandler {
+        when (liveBackAction(sheetOpen = choosing || lookUi.sheet, questionWaiting = gate != null)) {
+            LiveBack.Sheet -> { if (choosing) choosing = false; if (lookUi.sheet) lookUi.sheet = false }
+            LiveBack.Question -> hiddenGate = gate
+            LiveBack.End -> finish()
+        }
+    }
 
     val short = rememberWin().short; val big = androidx.compose.ui.platform.LocalConfiguration.current.fontScale
     val failed = phase == LivePhase.Error
@@ -291,7 +307,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
                 }
             }
             folder?.let { f -> CompositionLocalProvider(LocalC provides DarkC) { Column(Modifier.padding(top = 14.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                TalkFolder(f.content, { vm.undoNote(f) }) { to -> val place = to ?: vm.chat?.let { Place.Chat(it) }; val here = vm.into.value != null; vm.end(); onEnd(here); if (place != null) Links.wanted.value = place }
+                TalkFolder(f.content, { vm.undoNote(f) }) { to -> val place = to ?: vm.chat?.let { Place.Chat(it) }; val here = vm.into.value != null; val savedChat = if (!here && vm.savedTurns > 0) vm.chat else null; vm.end(); onEnd(here, savedChat); if (place != null) Links.wanted.value = place }
             } } }
             CompositionLocalProvider(LocalC provides DarkC) { PageButtons(steps, "", Modifier.padding(top = 14.dp)) }
             if (look) lookUi.Receipt()
@@ -302,10 +318,11 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
         }
         if (look) lookUi.Sheet()
         if (choosing) LiveWaySheet(way, names, { choosing = false }) { vm.drive.pick(it); choosing = false }
-        gate?.let { g ->
-            ModalBottomSheet(onDismissRequest = { vm.resolve(false) }, containerColor = Coal950, contentColor = DarkC.text) {
+        val waiting = gate?.takeIf { it !== hiddenGate }
+        if (waiting != null) {
+            ModalBottomSheet(onDismissRequest = { hiddenGate = waiting }, containerColor = Coal950, contentColor = DarkC.text) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
-                    CompositionLocalProvider(LocalC provides DarkC) { GateCard(g, { vm.resolve(true) }, { vm.resolve(false) }, { vm.resolve(true, always = true) }) }
+                    CompositionLocalProvider(LocalC provides DarkC) { GateCard(waiting, { vm.resolve(true) }, { vm.resolve(false) }, { vm.resolve(true, always = true) }) }
                 }
             }
         }

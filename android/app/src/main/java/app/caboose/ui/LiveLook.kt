@@ -231,7 +231,7 @@ fun LookUi.Receipt() {
 @Composable
 fun LookUi.Sheet() {
     if (!sheet) return
-    ModalBottomSheet(onDismissRequest = { decline() }, containerColor = Coal950, contentColor = Paper) {
+    ModalBottomSheet(onDismissRequest = { sheet = false }, containerColor = Coal950, contentColor = Paper) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("SHOW CABOOSE WHAT YOU SEE", style = T.display(Adaptive.headingSp(26, androidx.compose.ui.platform.LocalConfiguration.current.fontScale)), color = Paper)
             Text("The camera shows a preview on this phone. A picture goes to your server only when you tap Look, or each time you speak if you turn that on. Nothing is sent in the background. You can turn the camera off at any time.", style = T.body, color = Dim)

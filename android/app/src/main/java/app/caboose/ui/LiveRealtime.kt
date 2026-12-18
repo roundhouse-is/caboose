@@ -133,7 +133,10 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
         val now = System.currentTimeMillis()
         val row = dao.insert(Message(conversationId = id, role = "user", content = t.user, createdAt = now))
         if (t.key.isNotEmpty()) userRows[t.key] = row
-        if (t.assistant.isNotBlank()) dao.insert(Message(conversationId = id, role = "assistant", content = t.assistant, createdAt = now, toolJson = SavedSteps.encode(turnSteps.toList())))
+        if (t.assistant.isNotBlank()) {
+            val answerId = dao.insert(Message(conversationId = id, role = "assistant", content = t.assistant, createdAt = now, toolJson = SavedSteps.encode(turnSteps.toList())))
+            if (!temporary) vm.seenAnswer(id, answerId)
+        }
         dao.conversation(id)?.let { dao.upsert(it.copy(updatedAt = now)) }
         vm.savedTurns++
         turnSteps.clear()
