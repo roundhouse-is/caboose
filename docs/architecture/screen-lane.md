@@ -11,14 +11,17 @@ tags: [automation, safety, tools, flavors]
 In the `full` flavor the agent can open another installed app, read its screen and act on its controls. Android offers no direct way to control apps such as Chrome or Firefox, so the one route is an accessibility service that the user switches on in Android. The `play` flavor has none of this: see [Build flavors](build-flavors.md). The design is in [Browser and automation](../design/browser-and-automation.md); this page describes what the code does. It follows the same rules as the [in-app browser lane](browser-lane.md).
 
 ```
-chat turn -> screen tool -> ScreenEngine -> ScreenDevice (ScreenService) -> app in front
+chat turn -> screen tool -> ScreenEngine -> direct route (ScreenIntents + PackageManager)
+                               |             | (no route / failed, when app named)
+                               |             v
+                               |          ScreenDevice (ScreenService) -> app in front
                                |
                                +-> ScreenUi state -> overlay, notification, task card in chat
 ```
 
 ## The tool
 
-One tool, `screen`, with an `action`: `open`, `read`, `tap`, `type`, `enter`, `scroll`, `back`. Its text is fixed. Every action returns the new screen, so a separate read is seldom needed.
+One tool, `screen`, with an `action`: `open`, `read`, `tap`, `type`, `enter`, `scroll`, `back`, and fixed optional fields `app`, `route`, `target`, `subject`, `time`, `element`, `text`, `direction`. Its text and schema are compile-time constants (Invariant 1): no installed app list enters the prompt or tool block. Every screen action returns the new screen, so a separate read is seldom needed.
 
 | Rule | How |
 |---|---|
@@ -28,6 +31,19 @@ One tool, `screen`, with an `action`: `open`, `read`, `tap`, `type`, `enter`, `s
 | It joins like a built-in tool | A chat it exists for carries it from the start on a large window, else when a message needs it or after **Do something on this phone**, see [which tools a chat carries](context-engine.md#which-tools-a-chat-carries). `ScreenTool.intent` holds the words used when no decision model answers. The words live in `src/full`, so `play` does not carry them. |
 | A task may take more rounds | Once the tool is used, a turn may run up to 30 rounds, fewer on a small window: half the window divided by the size of one screen. |
 | It needs a model that can call tools | The same capability check as the other phone tools. |
+
+## Direct routes first
+
+When `action` is `open` with a `route` (`link`, `maps`, `url`, `dial`, `mail`, `message`, `alarm`, `timer`, `calendar`, `share`) or a URI `target`, `ScreenEngine` tries a direct Android intent or deep link via `ScreenIntents` before opening `app` on screen.
+
+| Rule | Where |
+|---|---|
+| Resolution uses Android `PackageManager` (`queryIntentActivities` exported activities and `resolveActivity`) only, never a hardcoded list of app names. | `ServiceDevice.resolve`, `ScreenIntents.pick` |
+| Caboose itself, `ScreenPolicy.blocked` packages, and apps marked *Off* are filtered out. Dangerous URI schemes (`file`, `content`, `intent`, `javascript`, `data`, `android-app`, `blob`, `about`) are rejected. | `ScreenIntents.parse`, `ScreenIntents.pick` |
+| Opening a view (`maps`, `url`, custom `link`) runs without asking; communication schemes passed under `route="link"` upgrade to their gated kind (`dial`, `mail`, `message`). | `DirectKind`, `ScreenIntents.parse` |
+| Sending, dialing, sharing, alarms, timers, and calendar inserts ask with the screen-lane card (`Not now`, `Always in this app`, `Allow once`) and honour per-app `trusted` and auto mode (ADR 0003). Declining stops the step without falling back. | `ScreenEngine.tryDirect`, `ScreenIntents.card` |
+| The trace card (`ScreenLane.TaskCard`) and saved tool step (`ScreenLane.stepTitle`) show which route ran, such as `"Opened Maps at 12 Harbour Road"` vs `"Used the screen"`. | `ScreenRoute`, `ScreenLane` |
+| When no allowed handler resolves or launching the intent fails and `app` was named, the trace records `"no route"` or `"failed"` and falls back to `openScreen`. | `ScreenEngine.tryDirect`, `ScreenEngine.openScreen` |
 
 ## Reading a screen
 
@@ -80,6 +96,5 @@ The allow-list and the chat ids are in `screen_lane.json` in the no-backup folde
 ## Not built
 
 - Small screen captures in the trace, and the ring on the element about to be used.
-- Intents and deep links as a first route. The tool's text tells the model to prefer a direct tool or the browser.
 - Controls that expose nothing to accessibility, such as games and canvas pages. There is no tapping by position.
 - *Enter* on Android 10. Android added the action in version 11.

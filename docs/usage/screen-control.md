@@ -36,7 +36,13 @@ Settings, Caboose itself, password managers, code apps, banking and wallet apps 
 
 ## While it works
 
-Ask in chat, for example "open Maps and find the next bakery". A red **STOP** button sits over the other app from the first step to the last.
+Ask in chat, for example "open Maps and find the next bakery". When another app offers a direct link or Android action (such as opening a place in Maps, opening a URL, dialing, composing a mail or message, setting an alarm or timer, adding a calendar event, or sharing text), Caboose tries that direct route first using what your phone has installed, and falls back to driving the app on screen if no direct route fits or works.
+
+- **Direct views** (a place in Maps, a web address, or an app link) open without an approval card.
+- **Direct actions** (dialing, composing mail or messages, sharing text, setting an alarm or timer, or adding a calendar event) show an approval card first, with **Not now**, **Always in this app**, and **Allow once**. Auto mode grants them when turned on.
+- **Trace**: the task card and saved step say which route ran, such as **Opened Maps at 12 Harbour Road** for a direct route or **Used the screen** when Caboose drove the app on screen.
+
+When screen control drives an app on screen, a red **STOP** button sits over the other app from the first step to the last.
 
 | You do | It does |
 |---|---|

@@ -10,3 +10,4 @@ Entries from December 2026.
 - [Kagi OAuth sign-in and live spike](18-kagi-sign-in-spike.md)
 - [Parts on iPhone](18-ios-delegate-parts.md)
 - [Manual tool-probe check in Settings](18-tool-probe-in-settings.md)
+- [Intents and deep links as first route in screen control](18-screen-intents-direct-routes.md)
