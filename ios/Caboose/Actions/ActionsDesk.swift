@@ -282,6 +282,64 @@ final class ActionsDesk {
             ))
         }
 
+        let region = Locale.current.region?.identifier ?? ""
+        for (folder, page) in store.orderPages() where folder.state == .kept {
+            let state = FolderState(folder.mails, folder.entries, zone: zone)
+            let summary = OrderSummary.build(folder: folder, page: page, state: state, zone: zone)
+            if page.receivedAt == nil, !OrderStep.terminal.contains(summary.step.step),
+               let exp = summary.expected, exp.from <= today, today <= exp.to {
+                let trackUrl = summary.parcels.first(where: { !$0.track.url.isEmpty })?.track.url ?? ""
+                out.append(ActionInput(
+                    id: "shop:parcel:\(folder.id.uuidString)",
+                    kind: .parcelToday,
+                    title: "Parcel from \(summary.shopName) today",
+                    fromKind: "Order",
+                    fromName: folder.shown,
+                    at: Int64((summary.step.stageAt ?? folder.created).timeIntervalSince1970 * 1000),
+                    dueDay: today,
+                    target: .shopParcel(folderId: folder.id, trackUrl: trackUrl)
+                ))
+            }
+            let ret = ReturnDay.of(
+                shop: summary.shopName,
+                returns: ReturnDay.Spec.from(summary.returnsEntry),
+                ordered: summary.orderedDay,
+                arrived: summary.arrivedDay,
+                region: region,
+                today: today,
+                keeping: page.keepingAt != nil
+            )
+            if ret.row, let lastDay = ret.lastDay {
+                let product = summary.firstItemName.isEmpty ? folder.shown : summary.firstItemName
+                out.append(ActionInput(
+                    id: "shop:return:\(folder.id.uuidString)",
+                    kind: .returnDay,
+                    title: "Last day to return: \(product), \(ActionRules.dayText(lastDay))",
+                    fromKind: "Order",
+                    fromName: folder.shown,
+                    at: Int64((summary.step.stageAt ?? folder.created).timeIntervalSince1970 * 1000),
+                    dueDay: lastDay,
+                    target: .shopReturn(folderId: folder.id, returnUrl: summary.returnUrl)
+                ))
+            }
+        }
+
+        let watchesById = Dictionary(uniqueKeysWithValues: store.allShopWatches.map { ($0.id, $0) })
+        for deal in store.allShopDeals where !deal.gone && deal.lookedAt == nil {
+            if !deal.laterUntil.isEmpty, deal.laterUntil > today.iso { continue }
+            guard let watch = watchesById[deal.watchId], watch.isOn else { continue }
+            out.append(ActionInput(
+                id: "shop:deal:\(deal.id.uuidString)",
+                kind: .deal,
+                title: "A deal: \(watch.title)",
+                fromKind: "Watch",
+                fromName: watch.title,
+                at: Int64(deal.at.timeIntervalSince1970 * 1000),
+                dueDay: today,
+                target: .shopDeal(watchId: watch.id, dealId: deal.id)
+            ))
+        }
+
         return out
     }
 
@@ -399,6 +457,54 @@ final class ActionsDesk {
         guard case .replyDraft(let id, _) = row.input.target else { return }
         RequestedDraftStore.shared.remove(id)
         bump()
+    }
+
+    func markOrderReceived(_ row: ActionRow, store: Store) -> (() -> Void)? {
+        guard case .shopParcel(let fid, _) = row.input.target,
+              let page = store.shopPage(for: fid) else { return nil }
+        let prev = page.receivedAt
+        page.receivedAt = .now
+        try? store.context.save()
+        bump()
+        return { [weak self] in
+            if let p = store.shopPage(for: fid) {
+                p.receivedAt = prev
+                try? store.context.save()
+            }
+            self?.bump()
+        }
+    }
+
+    func markOrderKeeping(_ row: ActionRow, store: Store) -> (() -> Void)? {
+        guard case .shopReturn(let fid, _) = row.input.target,
+              let page = store.shopPage(for: fid) else { return nil }
+        let prev = page.keepingAt
+        page.keepingAt = .now
+        try? store.context.save()
+        bump()
+        return { [weak self] in
+            if let p = store.shopPage(for: fid) {
+                p.keepingAt = prev
+                try? store.context.save()
+            }
+            self?.bump()
+        }
+    }
+
+    func snoozeDeal(_ row: ActionRow, store: Store, today: Day = Day(.now, .current)) -> (() -> Void)? {
+        guard case .shopDeal(_, let dealId) = row.input.target,
+              let deal = store.shopDeal(dealId) else { return nil }
+        let prev = deal.laterUntil
+        deal.laterUntil = today.plus(days: 1).iso
+        try? store.context.save()
+        bump()
+        return { [weak self] in
+            if let d = store.shopDeal(dealId) {
+                d.laterUntil = prev
+                try? store.context.save()
+            }
+            self?.bump()
+        }
     }
 
     @discardableResult

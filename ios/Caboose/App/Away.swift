@@ -193,7 +193,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
         if near { MainActor.assumeIsolated { Router.arrived() } }
         // What only changed in a folder is in the list and calls nobody.
         if n.request.identifier.hasPrefix(FolderBell.front) { return done(n.request.content.sound == nil ? [.list] : [.banner, .list, .sound]) }
-        done(near || n.request.identifier.hasPrefix(BillBell.front) || n.request.identifier.hasPrefix(LetterBell.front) || n.request.identifier.hasPrefix(MorningBell.front) || n.request.identifier.hasPrefix(RunBell.front) && n.request.trigger == nil ? [.banner, .list, .sound] : [])
+        done(near || n.request.identifier.hasPrefix(BillBell.front) || n.request.identifier.hasPrefix(LetterBell.front) || n.request.identifier.hasPrefix(MorningBell.front) || n.request.identifier.hasPrefix("shopreturn:") || n.request.identifier.hasPrefix(RunBell.front) && n.request.trigger == nil ? [.banner, .list, .sound] : [])
     }
     /// iOS calls this on the main thread and wants its answer there, which the form with `async` does not do.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {

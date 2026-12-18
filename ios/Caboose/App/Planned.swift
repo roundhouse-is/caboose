@@ -59,7 +59,7 @@ enum PlannedNotices {
     private static func once() async {
         // What iOS has not said in time is looked at again at the next change.
         guard let now = await center.settings(), let all = Router.notices(FolderBell.Leave(now)), let there = await center.pending() else { return }
-        let mine = there.filter { r in [RunBell.front, BillBell.front, LetterBell.front, FolderBell.front, MorningBell.front].contains { r.identifier.hasPrefix($0) } }
+        let mine = there.filter { r in [RunBell.front, BillBell.front, LetterBell.front, FolderBell.front, MorningBell.front, "shopreturn:"].contains { r.identifier.hasPrefix($0) } }
         // A place alert has no time and keeps its place.
         let pick = nearest(all.map { ($0.id, $0.at) }, taken: there.count - mine.count)
         center.drop(pending: mine.map(\.identifier).filter { !pick.contains($0) })

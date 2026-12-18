@@ -323,4 +323,35 @@ import Testing
         app.shop.chatOffers.dismiss(chatId: chatId)
         #expect(app.shop.chatOffers.offer(for: chatId, answerId: answerId) == nil)
     }
+
+    // MARK: Slice 4 vectors (returns)
+
+    @Test func returnDaysMatchSharedVectors() throws {
+        let doc = try vectors("shopping")
+        let cases = try #require(doc["returns"]?["cases"]?.items)
+        for c in cases {
+            let name = c["name"]?.text ?? ""
+            let shop = c["shop"]?.text ?? ""
+            let returns: ReturnDay.Spec? = c["returns"].flatMap { rj in
+                guard rj.fields != nil else { return nil }
+                return ReturnDay.Spec(
+                    days: rj["days"]?.count ?? 0,
+                    from: rj["from"]?.text ?? "",
+                    none: rj["none"]?.flag ?? false
+                )
+            }
+            let ordered = c["ordered"]?.text.flatMap(Day.init)
+            let arrived = c["arrived"]?.text.flatMap(Day.init)
+            let region = c["region"]?.text ?? ""
+            let today = try #require(c["today"]?.text.flatMap(Day.init))
+            let keeping = c["keeping"]?.flag ?? false
+
+            let got = ReturnDay.of(shop: shop, returns: returns, ordered: ordered, arrived: arrived, region: region, today: today, keeping: keeping)
+            let exp = try #require(c["expect"])
+            #expect((got.lastDay?.iso ?? "") == (exp["lastDay"]?.text ?? ""), Comment(rawValue: "\(name): lastDay"))
+            #expect(got.source == (exp["source"]?.text ?? ""), Comment(rawValue: "\(name): source"))
+            #expect(got.line == (exp["line"]?.text ?? ""), Comment(rawValue: "\(name): line '\(got.line)'"))
+            #expect(got.row == (exp["row"]?.flag ?? false), Comment(rawValue: "\(name): row"))
+        }
+    }
 }

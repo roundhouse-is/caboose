@@ -120,6 +120,13 @@ extension ChatModel: Hashable {
         guard let r = current else { return }
         if chat == BackupPhone.notice { r.tellsBackups = true; r.granted += 1; return }
         if chat.hasPrefix(MorningBell.front) { r.path = [.timetable]; r.granted += 1; return }
+        if chat.hasPrefix("shopreturn:") {
+            let parts = chat.split(separator: ":")
+            if parts.count >= 2, let id = UUID(uuidString: String(parts[1])), r.open(folder: id, at: nil) {
+                r.granted += 1
+            }
+            return
+        }
         if chat.hasPrefix(BillBell.front) {
             guard let id = UUID(uuidString: String(chat.dropFirst(BillBell.front.count))), let c = try? r.app.store.context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.id == id })).first?.chat, c != r.deleted else { return }
             r.open(c, at: id); r.granted += 1
@@ -168,7 +175,35 @@ extension ChatModel: Hashable {
             let label = title.isEmpty || title == "Folder" ? body : "\(title): \(body)"
             return MorningBell.wrap(p, label: label.isEmpty ? "Folder reminder" : label)
         }
-        return runs + MorningBell.gather(bills + letters + folders, named: leave.named)
+        let region = Locale.current.region?.identifier ?? ""
+        let returns: [MorningBell.SourceItem] = a.store.orderPages().compactMap { f, page -> MorningBell.SourceItem? in
+            guard f.state == .kept, page.keepingAt == nil else { return nil }
+            let summary = OrderSummary.build(folder: f, page: page, state: FolderState(f.mails, f.entries))
+            let ret = ReturnDay.of(
+                shop: summary.shopName,
+                returns: ReturnDay.Spec.from(summary.returnsEntry),
+                ordered: summary.orderedDay,
+                arrived: summary.arrivedDay,
+                region: region,
+                today: today,
+                keeping: false
+            )
+            guard let lastDay = ret.lastDay else { return nil }
+            let remindDay = max(today, lastDay.plus(days: -3))
+            guard remindDay <= lastDay else { return nil }
+            let at = Moment(remindDay, 9 * 60).date(.current)
+            guard at > now else { return nil }
+            let product = summary.firstItemName.isEmpty ? f.shown : summary.firstItemName
+            let label = "Last day to return: \(product), \(ActionRules.dayText(lastDay))"
+            let content = UNMutableNotificationContent()
+            content.title = leave.named ? label : (ActionRules.lockedText(.returnDay) ?? "A day to return something")
+            content.body = NoticeText.plain(leave.named ? "Return until \(ActionRules.dayText(lastDay))" : MorningNotice.lockedBody)
+            content.sound = .default
+            content.categoryIdentifier = MorningBell.kind
+            let planned = Planned(id: "shopreturn:\(f.id.uuidString):\(remindDay.iso)", at: at, content: content)
+            return MorningBell.wrap(planned, label: label)
+        }
+        return runs + MorningBell.gather(bills + letters + folders + returns, named: leave.named)
     }
     static func planned(_ ids: Set<String>) { current?.app.folders.planned(ids) }
     /// The folders that may say something by themselves.
@@ -291,6 +326,8 @@ extension ChatModel: Hashable {
     }
     /// Where the page of a folder goes to, once.
     var spot: FolderSpot?
+    /// A watch deal card to open when landing in Your shopping.
+    var spotDeal: UUID?
     /// False when there is no such chat any more.
     func open(ref: String) -> Bool {
         guard let c = app.store.chat(ref), c != deleted else { return false }

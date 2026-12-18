@@ -82,7 +82,19 @@ struct ShopFolderPart: View {
                     let summary = OrderSummary.build(folder: f, page: p, state: FolderState(f.mails, f.entries))
                     let sub = [summary.shopName, summary.step.label].filter { !$0.isEmpty }.joined(separator: " · ")
                     let dayLine: String = {
-                        if let exp = summary.expected, !summary.isDeliveredOrReceived {
+                        if summary.isDeliveredOrReceived {
+                            let ret = ReturnDay.of(
+                                shop: summary.shopName,
+                                returns: ReturnDay.Spec.from(summary.returnsEntry),
+                                ordered: summary.orderedDay,
+                                arrived: summary.arrivedDay,
+                                region: Locale.current.region?.identifier ?? "",
+                                today: Day(.now, .current),
+                                keeping: p.keepingAt != nil
+                            )
+                            return ret.lastDay != nil && p.keepingAt == nil ? ret.line : ""
+                        }
+                        if let exp = summary.expected {
                             return "\(exp.by) expects it \(OrderWords.spanText(exp.from, exp.to))"
                         }
                         return ""

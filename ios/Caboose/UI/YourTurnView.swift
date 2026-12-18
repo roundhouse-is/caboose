@@ -15,6 +15,7 @@ struct YourTurnSection: View {
 
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         let allRows = board.rows
@@ -110,7 +111,9 @@ struct YourTurnSection: View {
                 onOpen: { open(row) },
                 onPrimary: { primary(row) },
                 onDone: { runDone(row) },
-                onLater: { runLater(row) }
+                onLater: { runLater(row) },
+                onTrack: { runTrack(row) },
+                onReturn: { runReturn(row) }
             )
         }
     }
@@ -122,6 +125,20 @@ struct YourTurnSection: View {
             router.actions.sync(board: router.actionsBoard())
         case .folderStep, .letterStep:
             runDone(row)
+        case .parcelToday:
+            if let undo = router.actions.markOrderReceived(row, store: app.store) {
+                app.shop.bump()
+                onUndo("Marked received") { undo(); app.shop.bump() }
+            }
+            router.actions.sync(board: router.actionsBoard())
+        case .returnDay:
+            if let undo = router.actions.markOrderKeeping(row, store: app.store) {
+                app.shop.bump()
+                onUndo("Keeping it") { undo(); app.shop.bump() }
+            }
+            router.actions.sync(board: router.actionsBoard())
+        case .deal:
+            open(row)
         case .bill, .folderDecide, .folderSilence:
             open(row)
         case .approval, .reminder, .mailReminder, .replyDraft:
@@ -137,10 +154,33 @@ struct YourTurnSection: View {
     }
 
     private func runLater(_ row: ActionRow) {
-        if let undo = router.actions.later(row, store: app.store, folders: app.folders) {
+        if row.kind == .deal {
+            if let undo = router.actions.snoozeDeal(row, store: app.store) {
+                app.shop.bump()
+                onUndo("Moved to tomorrow") { undo(); app.shop.bump() }
+            }
+        } else if let undo = router.actions.later(row, store: app.store, folders: app.folders) {
             onUndo("Moved to tomorrow", undo)
         }
         router.actions.sync(board: router.actionsBoard())
+    }
+
+    private func runTrack(_ row: ActionRow) {
+        if case .shopParcel(_, let urlString) = row.input.target, let url = URL(string: urlString), !urlString.isEmpty {
+            openURL(url)
+        }
+    }
+
+    private func runReturn(_ row: ActionRow) {
+        guard case .shopReturn(let folderId, let returnUrl) = row.input.target else { return }
+        if !returnUrl.isEmpty, let url = URL(string: returnUrl) {
+            openURL(url)
+            return
+        }
+        let c = ChatModel(app)
+        c.about = folderId
+        c.draft = "Help me return this"
+        router.open(c)
     }
 
     private func open(_ row: ActionRow) {
@@ -161,6 +201,13 @@ struct YourTurnSection: View {
             if let c = try? app.store.context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.id == entryId })).first?.chat {
                 router.open(c, at: entryId)
             }
+        case .shopParcel(let fid, _), .shopReturn(let fid, _):
+            _ = router.open(folder: fid, at: nil)
+        case .shopDeal(_, let dealId):
+            if let shopping = app.store.shoppingFolder()?.0 {
+                router.spotDeal = dealId
+                _ = router.open(folder: shopping.id, at: nil)
+            }
         case .replyDraft:
             break
         case .plain, .none:
@@ -176,6 +223,8 @@ private struct YourTurnRowCard: View {
     let onPrimary: () -> Void
     let onDone: () -> Void
     let onLater: () -> Void
+    let onTrack: () -> Void
+    let onReturn: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -231,6 +280,12 @@ private struct YourTurnRowCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(ActionRules.rowSpoken(row))
         .contextMenu {
+            if row.menu.contains("Track") {
+                Button("Track", systemImage: "shippingbox", action: onTrack)
+            }
+            if row.menu.contains("Return it") {
+                Button("Return it", systemImage: "arrow.uturn.left", action: onReturn)
+            }
             if row.menu.contains("Done") {
                 Button("Done", systemImage: "checkmark", action: onDone)
             }

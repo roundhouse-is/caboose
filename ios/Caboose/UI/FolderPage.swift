@@ -261,6 +261,17 @@ struct FolderPage: View {
             .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
         } else if let sp, sp.isOrder {
             if f.state == .closed { closed(f).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
+            let summary = OrderSummary.build(folder: f, page: sp, state: state)
+            let ret = ReturnDay.of(
+                shop: summary.shopName,
+                returns: ReturnDay.Spec.from(summary.returnsEntry),
+                ordered: summary.orderedDay,
+                arrived: summary.arrivedDay,
+                region: Locale.current.region?.identifier ?? "",
+                today: Day(.now, .current),
+                keeping: sp.keepingAt != nil
+            )
+            let retInfo: (line: String, source: String, lastDay: Day?)? = ret.line.isEmpty ? nil : (ret.line, ret.source, ret.lastDay)
             ShopOrderPart(
                 folder: f,
                 page: sp,
@@ -270,7 +281,14 @@ struct FolderPage: View {
                 onNotAnOrder: {
                     let undo = app.shop.removeOrder(f)
                     back = Back(said: "Removed order", undo: undo)
-                }
+                },
+                onOpenReturnChat: { orderFolder in
+                    let c = ChatModel(app)
+                    c.about = orderFolder.id
+                    c.draft = "Help me return this"
+                    router.open(c)
+                },
+                returnInfo: retInfo
             )
             .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
         } else {

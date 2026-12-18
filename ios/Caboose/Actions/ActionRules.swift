@@ -11,6 +11,9 @@ nonisolated enum ActionKind: String, CaseIterable, Sendable {
     case reminder
     case mailReminder = "mail_reminder"
     case replyDraft = "reply_draft"
+    case parcelToday = "parcel_today"
+    case returnDay = "return_day"
+    case deal
 }
 
 nonisolated enum ActionGroup: String, CaseIterable, Sendable {
@@ -42,6 +45,9 @@ nonisolated enum ActionTarget: Equatable, Sendable {
     case letterStep(entryId: UUID, itemIndex: Int, folderId: UUID?)
     case billPay(entryId: UUID)
     case replyDraft(draftId: String, chatId: UUID?)
+    case shopParcel(folderId: UUID, trackUrl: String)
+    case shopReturn(folderId: UUID, returnUrl: String)
+    case shopDeal(watchId: UUID, dealId: UUID)
     case plain(id: String)
     case none
 }
@@ -149,6 +155,10 @@ nonisolated enum ActionRules {
 
         let classified = active.map { item -> ActionRow in
             let g = groupOf(item, today: today)
+            var menu = menuFor(item.kind)
+            if item.kind == .parcelToday, case .shopParcel(_, let url) = item.target, url.isEmpty {
+                menu.removeAll { $0 == "Track" }
+            }
             return ActionRow(
                 id: item.id,
                 kind: item.kind,
@@ -158,7 +168,7 @@ nonisolated enum ActionRules {
                 fromText: fromLabel(item),
                 overdue: g == .overdue,
                 button: item.primaryButton.isEmpty ? defaultButton(item.kind) : item.primaryButton,
-                menu: menuFor(item.kind),
+                menu: menu,
                 input: item,
             )
         }
@@ -169,14 +179,18 @@ nonisolated enum ActionRules {
             return rows.isEmpty ? nil : ActionSection(group: g, rows: rows)
         }
 
-        let count = sections.filter { $0.group == .ok || $0.group == .overdue || $0.group == .today }.reduce(0) { $0 + $1.rows.count }
+        let count = sections
+            .filter { $0.group == .ok || $0.group == .overdue || $0.group == .today }
+            .flatMap(\.rows)
+            .filter { $0.kind != .parcelToday }
+            .count
         let overdueCount = byGroup[.overdue]?.count ?? 0
         return ActionBoard(sections: sections, count: count, overdueCount: overdueCount)
     }
 
     private static func groupOf(_ item: ActionInput, today: Day) -> ActionGroup {
         if item.kind == .approval || item.kind == .run { return .ok }
-        if item.kind == .replyDraft { return .today }
+        if item.kind == .replyDraft || item.kind == .parcelToday || item.kind == .deal { return .today }
         guard let d = item.dueDay else { return .noday }
         if d < today { return .overdue }
         if d == today { return .today }
@@ -227,6 +241,9 @@ nonisolated enum ActionRules {
         case .bill, .folderDecide: "Open"
         case .mailReminder, .folderSilence: "Read it"
         case .replyDraft: "Open"
+        case .parcelToday: "I have it"
+        case .returnDay: "Keeping it"
+        case .deal: "Look"
         }
     }
 
@@ -240,6 +257,18 @@ nonisolated enum ActionRules {
         case .reminder: ["Later"]
         case .folderDecide: []
         case .replyDraft: ["Dismiss"]
+        case .parcelToday: ["Track"]
+        case .returnDay: ["Return it"]
+        case .deal: ["Later"]
+        }
+    }
+
+    static func lockedText(_ kind: ActionKind) -> String? {
+        switch kind {
+        case .parcelToday: "A parcel today"
+        case .returnDay: "A day to return something"
+        case .deal: "A deal from your watches"
+        default: nil
         }
     }
 
