@@ -9,6 +9,7 @@ struct ShopFolderPart: View {
     var onAddWatch: () -> Void = {}
     var onOpenOrder: (UUID) -> Void = { _ in }
     var onAllOrders: () -> Void = {}
+    var onOpenWatch: (ShopWatch) -> Void = { _ in }
 
     @Environment(AppModel.self) private var app
 
@@ -67,6 +68,85 @@ struct ShopFolderPart: View {
 
             if !orders.isEmpty {
                 ordersSection
+            }
+
+            if !watches.isEmpty || (open && (!orders.isEmpty || hasMailbox)) {
+                watchingSection
+            }
+        }
+        .task {
+            await app.shop.checkWatchesIfStale()
+        }
+    }
+
+    private var watchingSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Stencil("Watching", Ink.soft).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if open {
+                    Button("Add a watch", action: onAddWatch)
+                        .buttonStyle(WordButton(color: Ink.text))
+                        .frame(minHeight: 44)
+                }
+            }
+            if !watches.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(watches.enumerated()), id: \.element.id) { idx, w in
+                        if idx > 0 { Rule() }
+                        watchRow(w)
+                    }
+                }
+                .card(Ink.edge)
+            }
+            if open && !watches.isEmpty {
+                Button(page.paused ? "Watch again" : "Pause all watches") {
+                    app.shop.togglePauseWatches()
+                }
+                .buttonStyle(OutlineButton())
+            }
+        }
+    }
+
+    private func watchRow(_ w: ShopWatch) -> some View {
+        let priceLine: String = {
+            guard let latest = w.latestPrice else { return "No price yet" }
+            let now = "\(ShopMoney.euro(latest.totalCents)) now"
+            if w.markCents >= 0 {
+                return "\(now). You said \(ShopMoney.euro(w.markCents))"
+            }
+            return now
+        }()
+        let faultLine = ShopCheck.faultText(w)
+        let statusLine: String = {
+            if !faultLine.isEmpty { return faultLine }
+            guard let at = w.checkedAt else { return "Not checked yet" }
+            return "Checked \(ActionRules.timeText(Moment(at, .current).minute))"
+        }()
+        return Button { onOpenWatch(w) } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(w.title)
+                    .voice(.strong)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(priceLine)
+                    .voice(.small, Ink.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(statusLine)
+                    .voice(.small, faultLine.isEmpty ? Ink.soft : Ink.amberText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .multilineTextAlignment(.leading)
+            .padding(14)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .contextMenu {
+            if open {
+                Button("Stop watching", systemImage: "stop.circle") {
+                    app.shop.stopWatch(w)
+                }
             }
         }
     }

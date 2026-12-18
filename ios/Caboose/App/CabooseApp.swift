@@ -220,6 +220,7 @@ extension ChatModel: Hashable {
     static var timetable: Timetable? { current.flatMap { $0.app.ready ? $0.timetable : nil } }
     static var backups: Backups? { current?.app.backups }
     static var mem: MemSync? { current?.app.mem.sync }
+    static var shop: ShopDesk? { current?.app.shop }
     /// The page about backups, opened from the notice about them.
     var tellsBackups = false
     /// A place alert has rung.
@@ -465,6 +466,7 @@ struct CabooseApp: App {
         RunWake.register { Router.timetable }
         RunWake.take([BackupPhone.weekly]) { Router.backups }
         RunWake.take([MemSync.wake]) { Router.mem }
+        RunWake.take([ShopCheck.wakeId]) { Router.shop }
     }
 
     var body: some Scene {

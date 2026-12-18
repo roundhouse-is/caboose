@@ -44,6 +44,7 @@ struct FolderPage: View {
     @State private var adding: TripAdd?
     private struct TripAdd: Identifiable { let id = UUID(), stops: [Stop] }
     @State private var showAllOrders = false
+    @State private var showAddWatch = false
     @State private var addRequest: AddRequest?
     private struct AddRequest: Identifiable { let id = UUID(); let choice: FolderAddChoice; var day: Day? = nil }
 
@@ -113,6 +114,11 @@ struct FolderPage: View {
         }
         .navigationDestination(isPresented: $showAllOrders) {
             if let folder { ShopAllOrdersView(parentId: folder.id) }
+        }
+        .sheet(isPresented: $showAddWatch) {
+            AddWatchSheet { draft in
+                _ = app.shop.addWatch(from: draft)
+            }
         }
         .safeAreaInset(edge: .bottom) { if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }) } }
         .onAppear {
@@ -255,6 +261,7 @@ struct FolderPage: View {
                 page: sp,
                 open: open,
                 onFindOrders: { Task { await app.shop.findOrders() } },
+                onAddWatch: { showAddWatch = true },
                 onOpenOrder: { router.path.append(.folder($0)) },
                 onAllOrders: { showAllOrders = true }
             )

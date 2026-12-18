@@ -2,12 +2,15 @@ import Foundation
 import SwiftData
 
 /// Owns the shopping folder lifecycle, orders, watches, deals, and background look hooks.
-@Observable final class ShopDesk {
+@Observable final class ShopDesk: Woken {
     static let shoppingName = "Your shopping"
 
     @ObservationIgnored unowned let app: AppModel
     @ObservationIgnored private(set) lazy var chatOffers = ShopOrderOffers()
+    @ObservationIgnored lazy var checker = ShopCheck(defaults: app.defaults)
+    @ObservationIgnored private var wakeTask: Task<Void, Never>?
     var revision = 0
+    var skipAutoCheck = false
 
     init(_ app: AppModel) {
         self.app = app
@@ -338,5 +341,129 @@ import SwiftData
         page.findAsked = 2
         try? app.store.context.save()
         bump()
+    }
+
+    // MARK: Watches
+
+    @discardableResult
+    func addWatch(from draft: AddWatchSheet.Draft, now: Date = .now) -> ShopWatch {
+        let shopping = openOrCreateShopping()
+        let cur = draft.offer.currency.isEmpty ? "EUR" : draft.offer.currency
+        let watch = ShopWatch(
+            folderId: shopping.id,
+            url: draft.url,
+            host: draft.host,
+            title: draft.title,
+            currency: cur,
+            markCents: draft.markCents,
+            state: "on",
+            createdAt: now,
+            checkedAt: now
+        )
+        watch.prices = [ShopPrice(
+            id: 1,
+            at: now,
+            cents: draft.offer.cents,
+            deliveryCents: draft.offer.deliveryCents,
+            listCents: draft.offer.listCents,
+            currency: cur,
+            source: "page"
+        )]
+        app.store.context.insert(watch)
+        try? app.store.context.save()
+        ShopCheck.scheduleNext(now: now)
+        bump()
+        return watch
+    }
+
+    func stopWatch(_ watch: ShopWatch) {
+        watch.state = "stopped"
+        try? app.store.context.save()
+        bump()
+    }
+
+    func togglePauseWatches() {
+        guard let (_, page) = app.store.shoppingFolder() else { return }
+        page.paused.toggle()
+        try? app.store.context.save()
+        if !page.paused {
+            ShopCheck.scheduleNext()
+        }
+        bump()
+    }
+
+    /// Marks a watch as bought and creates an order page with the person as source.
+    @discardableResult
+    func boughtWatch(_ watch: ShopWatch, now: Date = .now) -> Folder {
+        watch.state = "bought"
+        let shopping = openOrCreateShopping()
+        let latest = watch.latestPrice
+        let priceText = latest.map { ShopMoney.euro($0.totalCents) } ?? ""
+        let note = priceText.isEmpty
+            ? "You said you bought it at \(watch.host)."
+            : "You said you bought it at \(watch.host) for \(priceText)."
+        var entries: [FolderEntry] = [
+            FolderEntry(id: 1, kind: .item, label: "1", words: watch.title, value: priceText, quote: note, mail: 0, at: now, doubt: nil, fix: .mine, fixed: now),
+            FolderEntry(id: 2, kind: .stage, label: "", value: "ordered", quote: note, mail: 0, at: now, doubt: nil, fix: .mine, fixed: now),
+        ]
+        if let latest {
+            entries.append(FolderEntry(id: 3, kind: .money, label: "paid", words: note, value: "\(latest.totalCents / 100).\(String(format: "%02d", abs(latest.totalCents % 100))) \(latest.currency)", quote: note, mail: 0, at: now, doubt: nil, fix: .mine, fixed: now))
+        }
+        let shopName = watch.host.split(separator: ".").first.map { String($0).capitalized } ?? watch.host
+        let folder = createOrderFolder(
+            shoppingId: shopping.id,
+            shopName: shopName,
+            shopDomain: watch.host,
+            orderNumber: "",
+            firstItem: watch.title,
+            mails: [],
+            entries: entries,
+            foundAt: nil
+        )
+        try? app.store.context.save()
+        bump()
+        return folder
+    }
+
+    func checkWatchesIfStale(now: Date = .now) async {
+        guard !skipAutoCheck else { return }
+        guard let (folder, page) = app.store.shoppingFolder(), folder.state == .kept, !page.paused else { return }
+        let stale = app.store.shopWatches(for: folder.id).filter { w in
+            guard w.isOn else { return false }
+            guard let last = w.checkedAt else { return true }
+            return now.timeIntervalSince(last) > ShopCheck.staleSeconds
+        }
+        guard !stale.isEmpty else { return }
+        await checkWatches(stale, now: now)
+    }
+
+    func checkAllWatches(now: Date = .now) async {
+        guard let (folder, page) = app.store.shoppingFolder(), folder.state == .kept, !page.paused else { return }
+        let active = app.store.shopWatches(for: folder.id).filter(\.isOn)
+        guard !active.isEmpty else { return }
+        await checkWatches(active, now: now)
+        ShopCheck.scheduleNext(now: now)
+    }
+
+    func checkWatches(_ watches: [ShopWatch], now: Date = .now, zone: TimeZone = .current) async {
+        for watch in watches where !Task.isCancelled {
+            _ = await checker.check(watch, now: now, zone: zone)
+        }
+        try? app.store.context.save()
+        bump()
+    }
+
+    // MARK: Woken
+
+    func serve() async {
+        let task = Task { await checkAllWatches() }
+        wakeTask = task
+        await task.value
+        wakeTask = nil
+    }
+
+    func timeUp() {
+        wakeTask?.cancel()
+        wakeTask = nil
     }
 }

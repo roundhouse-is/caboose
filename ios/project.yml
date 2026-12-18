@@ -61,7 +61,7 @@ targets:
         NSLocationWhenInUseUsageDescription: Caboose looks up where you are when a question needs it, and sends it to your server for the answer. The approximate place is enough for most questions. When you ask to be told near a place, iOS watches for it on this iPhone, and that needs the precise one.
         NSAlarmKitUsageDescription: Caboose sets the alarms and timers you approve.
         # What goes on after Caboose is left, one name for each, the weekly backup, the chats for Nowledge Mem, and the two ways in which iOS starts a scheduled run.
-        BGTaskSchedulerPermittedIdentifiers: [is.roundhouse.caboose.answer.*, is.roundhouse.caboose.research.*, is.roundhouse.caboose.backup.*, is.roundhouse.caboose.weekly, is.roundhouse.caboose.timetable, is.roundhouse.caboose.timetable.long, is.roundhouse.caboose.mem]
+        BGTaskSchedulerPermittedIdentifiers: [is.roundhouse.caboose.answer.*, is.roundhouse.caboose.research.*, is.roundhouse.caboose.backup.*, is.roundhouse.caboose.weekly, is.roundhouse.caboose.timetable, is.roundhouse.caboose.timetable.long, is.roundhouse.caboose.mem, is.roundhouse.caboose.shop]
         UIBackgroundModes: [fetch, processing, audio]
         ITSAppUsesNonExemptEncryption: false
         # From CABOOSE_GOOGLE_CLIENT, by the Makefile. Without it there is no Google Drive.

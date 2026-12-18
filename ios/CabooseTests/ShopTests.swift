@@ -354,4 +354,165 @@ import Testing
             #expect(got.row == (exp["row"]?.flag ?? false), Comment(rawValue: "\(name): row"))
         }
     }
+
+    // MARK: Slice 5 vectors (robots, offers) & URLProtocol stub tests
+
+    @Test func robotsMatchSharedVectors() throws {
+        let doc = try vectors("shopping")
+        let cases = try #require(doc["robots"]?["cases"]?.items)
+        for c in cases {
+            let name = c["name"]?.text ?? ""
+            let status = c["status"]?.count ?? 0
+            let body = c["body"]?.text ?? ""
+            let path = c["path"]?.text ?? "/"
+            let got = Robots.allows(body: body, status: status, path: path)
+            #expect(got.rawValue == (c["expect"]?.text ?? ""), Comment(rawValue: "\(name): got \(got.rawValue)"))
+        }
+    }
+
+    @Test func offersMatchSharedVectors() throws {
+        let doc = try vectors("shopping")
+        let cases = try #require(doc["offers"]?["cases"]?.items)
+        for c in cases {
+            let name = c["name"]?.text ?? ""
+            let pageUrl = c["pageUrl"]?.text ?? ""
+            let html = c["html"]?.text ?? ""
+            let got = PriceRead.of(html: html, pageUrl: pageUrl)
+            let exp = c["expect"]
+            if exp == nil || exp?.fields == nil {
+                #expect(got == nil, Comment(rawValue: "\(name): expected nil, got \(String(describing: got))"))
+            } else {
+                let offer = try #require(got, Comment(rawValue: "\(name): expected offer"))
+                #expect(offer.cents == (exp?["cents"]?.count ?? -1), Comment(rawValue: "\(name): cents"))
+                #expect(offer.currency == (exp?["currency"]?.text ?? ""), Comment(rawValue: "\(name): currency"))
+                #expect(offer.deliveryCents == (exp?["deliveryCents"]?.count ?? -1), Comment(rawValue: "\(name): deliveryCents"))
+                #expect(offer.listCents == (exp?["listCents"]?.count ?? -1), Comment(rawValue: "\(name): listCents"))
+            }
+        }
+    }
+
+    private func makeStubSession(_ handler: @escaping @Sendable (URLRequest) -> (Int, [String: String], Data)) -> URLSession {
+        ShopURLStub.handler = handler
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.protocolClasses = [ShopURLStub.self]
+        return URLSession(configuration: cfg)
+    }
+
+    @Test func checkSendsIfNoneMatchAndHandles304WithoutReadingBody() async throws {
+        let (app, defaults) = try makeApp()
+        let shopping = app.shop.openOrCreateShopping()
+        let watch = ShopWatch(
+            folderId: shopping.id,
+            url: "https://bytehaus.example/p/tern-nv2-2tb",
+            host: "bytehaus.example",
+            title: "Tern NV2 2 TB",
+            currency: "EUR",
+            markCents: 9000
+        )
+        app.store.context.insert(watch)
+        try app.store.context.save()
+
+        let box = ShopStubLog()
+        let html = #"<script type="application/ld+json">{"@type":"Product","name":"Tern NV2 2 TB","offers":{"@type":"Offer","price":"104.90","priceCurrency":"EUR","shippingDetails":{"shippingRate":{"value":"4.90","currency":"EUR"}}}}</script>"#
+        let session1 = makeStubSession { req in
+            box.record(req)
+            if req.url?.path == "/robots.txt" {
+                return (200, ["Content-Type": "text/plain"], Data("User-agent: *\nDisallow:\n".utf8))
+            }
+            return (200, ["Content-Type": "text/html", "ETag": "\"v1\"", "Last-Modified": "Fri, 18 Dec 2026 07:00:00 GMT"], Data(html.utf8))
+        }
+        let checker = ShopCheck(session: session1, defaults: defaults)
+        let now1 = try localDate("2026-12-18T07:15")
+        await checker.check(watch, now: now1, zone: TimeZone(identifier: "UTC")!)
+        #expect(watch.prices.count == 1)
+        #expect(watch.prices[0].cents == 10490)
+        #expect(watch.prices[0].source == "page")
+        #expect(watch.etag == "\"v1\"")
+
+        // Second check on same day: robots should be cached (no /robots.txt call), If-None-Match sent, 304 -> source "same".
+        let reqCountBefore = box.requests.count
+        let session2 = makeStubSession { req in
+            box.record(req)
+            return (304, [:], Data("SHOULD NOT READ".utf8))
+        }
+        let checker2 = ShopCheck(session: session2, defaults: defaults)
+        let now2 = try localDate("2026-12-18T19:30")
+        await checker2.check(watch, now: now2, zone: TimeZone(identifier: "UTC")!)
+
+        let secondBatch = Array(box.requests.dropFirst(reqCountBefore))
+        #expect(secondBatch.count == 1)
+        #expect(secondBatch[0].url?.path == "/p/tern-nv2-2tb")
+        #expect(secondBatch[0].value(forHTTPHeaderField: "If-None-Match") == "\"v1\"")
+        #expect(secondBatch[0].value(forHTTPHeaderField: "User-Agent") == Web.appAgent)
+        #expect(watch.prices.count == 2)
+        #expect(watch.prices[1].cents == 10490)
+        #expect(watch.prices[1].deliveryCents == 490)
+        #expect(watch.prices[1].source == "same")
+        #expect(watch.fault.isEmpty)
+    }
+
+    @Test func robotsFetchedOncePerDayPerHostAnd503SkipsProductPage() async throws {
+        let (app, defaults) = try makeApp()
+        let shopping = app.shop.openOrCreateShopping()
+        let w1 = ShopWatch(folderId: shopping.id, url: "https://pixelmarkt.example/a", host: "pixelmarkt.example", title: "A")
+        let w2 = ShopWatch(folderId: shopping.id, url: "https://pixelmarkt.example/b", host: "pixelmarkt.example", title: "B")
+        let w503 = ShopWatch(folderId: shopping.id, url: "https://downshop.example/item", host: "downshop.example", title: "Down")
+        app.store.context.insert(w1)
+        app.store.context.insert(w2)
+        app.store.context.insert(w503)
+        try app.store.context.save()
+
+        let box = ShopStubLog()
+        let html = #"<script type="application/ld+json">{"@type":"Product","offers":{"@type":"Offer","price":"50.00","priceCurrency":"EUR"}}</script>"#
+        let session = makeStubSession { req in
+            box.record(req)
+            let host = req.url?.host ?? ""
+            if host == "downshop.example" && req.url?.path == "/robots.txt" {
+                return (503, [:], Data())
+            }
+            if req.url?.path == "/robots.txt" {
+                return (200, [:], Data("User-agent: *\nDisallow:\n".utf8))
+            }
+            return (200, ["Content-Type": "text/html"], Data(html.utf8))
+        }
+        let checker = ShopCheck(session: session, defaults: defaults)
+        let now = try localDate("2026-12-18T08:00")
+        let utc = TimeZone(identifier: "UTC")!
+
+        await checker.check(w1, now: now, zone: utc)
+        await checker.check(w2, now: now, zone: utc)
+        await checker.check(w503, now: now, zone: utc)
+
+        let pixelRobots = box.requests.filter { $0.url?.host == "pixelmarkt.example" && $0.url?.path == "/robots.txt" }
+        #expect(pixelRobots.count == 1)
+        let downProduct = box.requests.filter { $0.url?.host == "downshop.example" && $0.url?.path == "/item" }
+        #expect(downProduct.isEmpty)
+        #expect(w503.prices.isEmpty)
+    }
+}
+
+private nonisolated final class ShopStubLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [URLRequest] = []
+    var requests: [URLRequest] { lock.withLock { storage } }
+    func record(_ req: URLRequest) { lock.withLock { storage.append(req) } }
+}
+
+private nonisolated final class ShopURLStub: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var handler: (@Sendable (URLRequest) -> (Int, [String: String], Data))?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let h = Self.handler
+        let (status, headers, data) = h?(request) ?? (404, [:], Data())
+        let url = request.url ?? URL(string: "https://invalid.example/")!
+        let resp = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
+        client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+        if !data.isEmpty { client?.urlProtocol(self, didLoad: data) }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }
