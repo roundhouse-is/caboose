@@ -5,8 +5,15 @@ import app.caboose.data.SearchLogin
 import app.caboose.data.SearchRest
 import app.caboose.data.Settings
 import app.caboose.net.Http
+import app.caboose.net.KagiAuth
+import app.caboose.net.KagiSignIn
+import app.caboose.net.KagiSpike
+import app.caboose.net.KagiSpikeReport
+import app.caboose.net.McpBearer
 import app.caboose.net.McpClient
+import app.caboose.net.NeedsSignInException
 import app.caboose.net.RhException
+import app.caboose.net.SpikeRowState
 import app.caboose.net.whole
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +65,7 @@ enum class SearchKind(
     Wikipedia("wikipedia", "Wikipedia", needsKey = false, billed = false, keeps = "Wikimedia does not keep searches as a search company."),
     Brave("brave", "Brave", "https://api.search.brave.com", keyPage = "https://api-dashboard.search.brave.com/app/keys", keeps = "Brave keeps searches for up to 90 days."),
     Mojeek("mojeek", "Mojeek", "https://api.mojeek.com", keyPage = "https://www.mojeek.com/services/search/web-search-api/", keeps = "Mojeek never uses searches for training, up to 90 days for faults."),
-    Kagi("kagi", "Kagi", "https://kagi.com/api/v1", keeps = "Kagi bills each search to your account."),
+    Kagi("kagi", "Kagi", "https://kagi.com/api/v1", keyPage = KagiAuth.KEY_PAGE, keeps = "Kagi bills each search to your account."),
     Staan("staan", "Staan", "https://api.staan.ai/v2", keeps = "Staan bills each search to your account."),
     Searxng("searxng", "SearXNG", needsKey = false, billed = false, keeps = "Your own instance keeps what its settings say.");
 
@@ -228,13 +235,20 @@ internal object SearchNormal {
 }
 
 /** One way to ask each service. Formats, read in December 2026: help.kagi.com/kagi/api, docs.tavily.com, docs.staan.ai, docs.searxng.org. */
-class SearchProvider(val kind: SearchKind, val login: SearchLogin, private val http: OkHttpClient = client) {
+class SearchProvider(
+    val kind: SearchKind,
+    val login: SearchLogin,
+    private val http: OkHttpClient = client,
+    private val bearer: McpBearer? = null,
+    private val kagiMcpUrl: String = "",
+) {
     private val baseText = login.url.ifBlank { kind.base }.trim().trimEnd('/')
     private val base: HttpUrl? = baseText.toHttpUrlOrNull()
     private val key = login.key.trim()
 
     suspend fun hits(query: String, language: String = ""): List<Builtins.Hit> {
         val q = query.trim().take(MAX_QUERY)
+        if (kind == SearchKind.Kagi && key.isEmpty() && bearer != null) return kagiMcp(q)
         if (kind.needsKey && key.isEmpty()) throw SearchFault("it needs a key", kind = SearchFaultKind.Other)
         if (key.any { it.code !in 33..126 }) throw SearchFault("the key has characters that cannot be sent", kind = SearchFaultKind.Other)
         if (kind == SearchKind.DuckDuckGo) return duck(q)
@@ -286,6 +300,50 @@ class SearchProvider(val kind: SearchKind, val login: SearchLogin, private val h
         }
     } catch (e: IOException) { throw if (offline(e)) SearchFault("it could not be reached", kind = SearchFaultKind.Offline, offline = true) else SearchFault("it could not be reached", kind = SearchFaultKind.Fault) }
 
+    private suspend fun kagiMcp(q: String): List<Builtins.Hit> {
+        val url = kagiMcpUrl.ifBlank { KagiAuth.mcpUrl() }
+        if (!url.startsWith("http://") && !url.startsWith("https://")) throw SearchFault("its address is not valid", kind = SearchFaultKind.Other)
+        val auth = bearer ?: throw SearchFault("it needs a key", kind = SearchFaultKind.Other)
+        return try {
+            val client = McpClient(url, "", auth = auth, http = http)
+            val choice = mcpChoice(SearchKind.Kagi, client)
+            val args = buildJsonObject {
+                if (choice.array) put(choice.field, buildJsonArray { add(q) }) else put(choice.field, q)
+                if (choice.props.isEmpty() || "limit" in choice.props) put("limit", MAX)
+            }
+            val text = client.call(choice.tool, args)
+            val (hits, metaNote) = parseKagiMcp(text)
+            KagiSpike.record(KagiSpikeReport.MCP_SEARCH, SpikeRowState.Passed, 200, "hits=${hits.size}${if (metaNote.isNotEmpty()) ";$metaNote" else ""}")
+            hits
+        } catch (e: SearchFault) {
+            throw e
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: InterruptedIOException) {
+            KagiSpike.record(KagiSpikeReport.MCP_SEARCH, SpikeRowState.Failed, note = "timeout")
+            throw SearchFault("it did not answer in time", kind = SearchFaultKind.Fault)
+        } catch (e: RhException) {
+            if (e.code == 401) {
+                KagiSpike.record(KagiSpikeReport.MCP_SEARCH, SpikeRowState.Failed, e.code, "sign_in_ended")
+                throw SearchFault("Kagi signed out", refused = true, kind = SearchFaultKind.KeyRefused)
+            }
+            if (e.code == 429 || e.code == 402) {
+                KagiSpike.record(KagiSpikeReport.ERROR_SHAPE, SpikeRowState.Passed, e.code, "kagi_limit")
+                throw SearchFault(
+                    "Kagi took no more searches. Your limit at Kagi may be reached, or Kagi needs a card on file: Settings, API, Billing.",
+                    kind = SearchFaultKind.Quota,
+                )
+            }
+            KagiSpike.record(KagiSpikeReport.MCP_SEARCH, SpikeRowState.Failed, e.code.takeIf { it > 0 }, "mcp_error")
+            throw statusFault(kind, e.code, null, e.message.orEmpty(), hasKey = true)
+                ?: SearchFault("its answer could not be read", kind = SearchFaultKind.Fault)
+        } catch (e: IOException) {
+            if (offline(e)) throw SearchFault("it could not be reached", kind = SearchFaultKind.Offline, offline = true)
+            KagiSpike.record(KagiSpikeReport.MCP_SEARCH, SpikeRowState.Failed, note = "io_error")
+            throw SearchFault("it could not be reached", kind = SearchFaultKind.Fault)
+        }
+    }
+
     private suspend fun mcp(q: String): List<Builtins.Hit> {
         val url = baseText.ifBlank { kind.base }
         if (!url.startsWith("http://") && !url.startsWith("https://")) throw SearchFault("its address is not valid", kind = SearchFaultKind.Other)
@@ -320,15 +378,18 @@ class SearchProvider(val kind: SearchKind, val login: SearchLogin, private val h
         mcpCache[kind.id]?.takeIf { it.day == today }?.let { return it }
         val tools = client.tools()
         val tool = when (kind) {
+            SearchKind.Kagi -> tools.firstOrNull { it.name == KagiAuth.SEARCH_TOOL } ?: tools.firstOrNull { it.name.contains("search") }
             SearchKind.Exa -> tools.firstOrNull { it.name == "web_search_exa" } ?: tools.firstOrNull { it.name.contains("search") }
             else -> tools.firstOrNull { it.name == "web_search" } ?: tools.firstOrNull { it.name.contains("search") }
         } ?: throw SearchFault("its answer could not be read", kind = SearchFaultKind.Fault)
         val props = tool.schema["properties"]?.jsonObject ?: buildJsonObject { }
         val names = props.keys
-        val field = listOf("query", "objective", "q", "search_queries").firstOrNull { it in names }
+        val field = listOf("queries", "query", "objective", "q", "search_queries").let { preferred ->
+            if (kind == SearchKind.Kagi) preferred else listOf("query", "objective", "q", "search_queries")
+        }.firstOrNull { it in names }
             ?: (tool.schema["required"]?.jsonArray?.firstOrNull()?.jsonPrimitive?.contentOrNull?.takeIf { it in names })
             ?: names.firstOrNull { (props[it] as? JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull == "string" }
-            ?: "query"
+            ?: if (kind == SearchKind.Kagi) "queries" else "query"
         val array = (props[field] as? JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull == "array"
         return McpPick(today, tool.name, field, array, names).also { mcpCache[kind.id] = it }
     }
@@ -479,6 +540,92 @@ class SearchProvider(val kind: SearchKind, val login: SearchLogin, private val h
             }
             return SearchNormal.hits(kind.label, rows)
         }
+
+        /** Reads JSON or structured text returned by Kagi's `kagi_search_fetch` MCP tool. Returns hits and safe key metadata. */
+        internal fun parseKagiMcp(text: String): Pair<List<Builtins.Hit>, String> {
+            var raw = text.trim()
+            repeat(3) {
+                val o = runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return@repeat
+                val c = o["content"] as? JsonArray
+                if (c != null) {
+                    val pieces = c.mapNotNull { (it as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull }
+                    if (pieces.isNotEmpty()) { raw = pieces.joinToString("\n"); return@repeat }
+                }
+                val r = o["result"] as? JsonObject
+                if (r != null) { raw = r.toString(); return@repeat }
+            }
+            val rootObj = runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+            if (rootObj != null) {
+                val metaKeys = buildList {
+                    if ("meta" in rootObj) add("meta")
+                    (rootObj["meta"] as? JsonObject)?.keys?.filter { it in setOf("api_balance", "balance", "cost", "node", "ms") }?.forEach { add("meta.$it") }
+                    if ("balance" in rootObj) add("balance")
+                    if ("cost" in rootObj) add("cost")
+                }.distinct().joinToString(",")
+                fun arrAt(vararg path: String): JsonArray? = path.fold<String, JsonElement?>(rootObj) { n, k -> (n as? JsonObject)?.get(k) } as? JsonArray
+                val list = arrAt("data", "search") ?: arrAt("results") ?: arrAt("web_results") ?: arrAt("search_results") ?: arrAt("items") ?: arrAt("data")
+                if (list != null) {
+                    fun str(e: JsonObject, vararg keys: String): String = keys.firstNotNullOfOrNull { k ->
+                        val v = e[k] ?: return@firstNotNullOfOrNull null
+                        when (v) {
+                            is JsonPrimitive -> v.contentOrNull
+                            is JsonArray -> v.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.joinToString(" ")
+                            else -> null
+                        }?.takeIf { it.isNotBlank() }
+                    }.orEmpty()
+                    val rows = list.mapNotNull { it as? JsonObject }.map { e ->
+                        SearchNormal.Row(
+                            title = str(e, "title", "name"),
+                            url = str(e, "url", "link"),
+                            snippet = str(e, "snippet", "text", "content", "description", "excerpt"),
+                            date = str(e, "published", "published_date", "publishedDate", "publish_date", "date", "age"),
+                        )
+                    }
+                    return SearchNormal.hits(SearchKind.Kagi.label, rows) to metaKeys
+                }
+            }
+            val rootArr = runCatching { Json.parseToJsonElement(raw) as? JsonArray }.getOrNull()
+            if (rootArr != null) {
+                val rows = rootArr.mapNotNull { it as? JsonObject }.map { e ->
+                    SearchNormal.Row(
+                        title = (e["title"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                        url = (e["url"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                        snippet = (e["snippet"] as? JsonPrimitive)?.contentOrNull
+                            ?: (e["text"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                        date = (e["published"] as? JsonPrimitive)?.contentOrNull
+                            ?: (e["date"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                    )
+                }
+                return SearchNormal.hits(SearchKind.Kagi.label, rows) to "array"
+            }
+            // Kagi's MCP server may also return text blocks containing markdown links or URLs.
+            val hits = parseKagiTextBlocks(raw)
+            if (hits.isNotEmpty()) return hits to "text"
+            if (raw.contains("no results", ignoreCase = true) || raw.isBlank()) return emptyList<Builtins.Hit>() to "empty"
+            throw SearchFault("its answer could not be read")
+        }
+
+        private fun parseKagiTextBlocks(raw: String): List<Builtins.Hit> {
+            val urlRegex = Regex("""https?://[^\s)>\]]+""")
+            val mdLink = Regex("""\[([^\]]+)\]\((https?://[^)\s]+)\)""")
+            val blocks = raw.split(Regex("""\n\s*\n+""")).map { it.trim() }.filter { it.isNotEmpty() }
+            val rows = mutableListOf<SearchNormal.Row>()
+            for (block in blocks) {
+                val md = mdLink.find(block)
+                val url = md?.groupValues?.get(2) ?: urlRegex.find(block)?.value ?: continue
+                val lines = block.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                val title = md?.groupValues?.get(1)
+                    ?: lines.firstOrNull { !it.startsWith("http") && !it.startsWith("URL:", true) }
+                        ?.replace(Regex("""^\d+[.)]\s*"""), "")
+                        ?.removePrefix("Title:")?.trim()
+                    ?: url
+                val snip = lines.filter { !it.contains(url) && !it.contains(title) }
+                    .joinToString(" ")
+                    .removePrefix("Snippet:").trim()
+                rows += SearchNormal.Row(title = title, url = url, snippet = snip)
+            }
+            return SearchNormal.hits(SearchKind.Kagi.label, rows)
+        }
     }
 }
 
@@ -488,6 +635,8 @@ class Searching(
     private val save: (Map<String, SearchRest>, Map<String, Long>) -> Unit = { _, _ -> },
     private val now: () -> Long = System::currentTimeMillis,
     private val call: (suspend (SearchKind, SearchLogin, String, String) -> List<Builtins.Hit>)? = null,
+    private val kagiBearer: McpBearer? = null,
+    private val kagiMcpUrl: String = "",
 ) {
     @Volatile var failure: String? = null
     @Volatile var trace: SearchTrace? = null
@@ -498,7 +647,8 @@ class Searching(
 
     private suspend fun ask(k: SearchKind, q: String, language: String): List<Builtins.Hit> {
         val login = s.searchLogin(k)
-        return call?.invoke(k, login, q, language) ?: SearchProvider(k, login).hits(q, language)
+        return call?.invoke(k, login, q, language)
+            ?: SearchProvider(k, login, bearer = if (k == SearchKind.Kagi) kagiBearer else null, kagiMcpUrl = kagiMcpUrl).hits(q, language)
     }
 
     suspend fun hits(q: String): List<Builtins.Hit> {
@@ -666,6 +816,7 @@ class Searching(
     }
 
     companion object {
-        fun of(s: Settings, save: (Map<String, SearchRest>, Map<String, Long>) -> Unit = { _, _ -> }, now: () -> Long = System::currentTimeMillis): Searching = Searching(s, save, now)
+        fun of(s: Settings, save: (Map<String, SearchRest>, Map<String, Long>) -> Unit = { _, _ -> }, now: () -> Long = System::currentTimeMillis): Searching =
+            Searching(s, save, now, kagiBearer = KagiSignIn.bearerIfSignedIn())
     }
 }

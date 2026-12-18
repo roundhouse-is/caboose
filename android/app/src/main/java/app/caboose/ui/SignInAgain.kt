@@ -9,9 +9,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.agent.SearchKind
 import app.caboose.data.AppDb
 import app.caboose.data.McpServer
+import app.caboose.data.Prefs
+import app.caboose.data.Settings
 import app.caboose.net.BeginResult
+import app.caboose.net.KagiBuild
+import app.caboose.net.KagiSignIn
 import app.caboose.net.McpAuth
 import kotlinx.coroutines.launch
 
@@ -24,9 +29,20 @@ internal fun signedOut(servers: List<McpServer>, lost: Set<String>, key: (String
 fun SignInAgain(say: (String) -> Unit) {
     val ctx = LocalContext.current
     val auth = remember { McpAuth.get(ctx) }
+    val kagi = remember { KagiSignIn.controller(ctx) }
+    val settings by remember { Prefs.get(ctx).flow }.collectAsStateWithLifecycle(Settings())
+    val kagiLost by kagi.lost.collectAsStateWithLifecycle()
     val servers by remember { AppDb.get(ctx).dao().servers() }.collectAsStateWithLifecycle(emptyList())
     val lost by auth.lost.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    if (KagiBuild.signInEnabled && kagiLost && settings.searchKind == SearchKind.Kagi) {
+        Row(Modifier.fillMaxWidth().background(C.amberBg).padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Lamp(C.amber)
+            Text("Kagi signed out. Sign in again.", style = T.small, color = C.text, modifier = Modifier.weight(1f))
+            TextAction("Sign in again") { KagiSignIn.begin(ctx) }
+            IconBtn(Ic.Close, "Dismiss", C.text2) { KagiSignIn.dismissLost(ctx) }
+        }
+    }
     signedOut(servers, lost, auth::key).forEach { s ->
         key(s.id) {
             var busy by remember { mutableStateOf(false) }

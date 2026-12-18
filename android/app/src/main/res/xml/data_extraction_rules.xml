@@ -13,6 +13,7 @@
         <exclude domain="sharedpref" path="drive_auth.xml" />
         <exclude domain="sharedpref" path="model_sign_in.xml" />
         <exclude domain="sharedpref" path="chatgpt_auth.xml" />
+        <exclude domain="sharedpref" path="kagi_auth.xml" />
         <exclude domain="sharedpref" path="mem_sync.xml" />
         <exclude domain="sharedpref" path="browser_sites.xml" />
         <exclude domain="root" path="app_webview" />
@@ -31,6 +32,7 @@
         <exclude domain="sharedpref" path="drive_auth.xml" />
         <exclude domain="sharedpref" path="model_sign_in.xml" />
         <exclude domain="sharedpref" path="chatgpt_auth.xml" />
+        <exclude domain="sharedpref" path="kagi_auth.xml" />
         <exclude domain="sharedpref" path="mem_sync.xml" />
         <exclude domain="sharedpref" path="browser_sites.xml" />
         <exclude domain="root" path="app_webview" />

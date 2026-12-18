@@ -326,7 +326,12 @@ fun ResearchCard(
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(ResearchJob.estimate(depth, historyMinutes).first + " It goes on if you leave the app.", style = T.small, color = C.text2)
                         if (j.priceNote.isNotBlank()) Text(j.priceNote, style = T.mono, color = C.text2)
-                        if (j.paidBy.isNotBlank()) Text("Searches with ${j.paidBy}, on your key. ${lines.size} lines.", style = T.small, color = C.text2)
+                        if (j.paidBy == app.caboose.agent.SearchKind.Kagi.label) {
+                            val est = (lines.size.coerceAtLeast(1) * depth.avenuesPerLine) + 1
+                            Text(app.caboose.net.KagiPrice.planLine(est), style = T.small, color = C.text2)
+                        } else if (j.paidBy.isNotBlank()) {
+                            Text("Searches with ${j.paidBy}, on your key. ${lines.size} lines.", style = T.small, color = C.text2)
+                        }
                     }
                     if (needsNotices && noticeLine.isNotBlank()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(noticeLine, style = T.small, color = C.text2, modifier = Modifier.weight(1f))

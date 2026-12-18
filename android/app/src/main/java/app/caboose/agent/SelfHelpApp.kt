@@ -168,12 +168,14 @@ object SelfHelpApp {
     }
 
     private suspend fun search(ctx: Context): SelfHelpState {
-        val s = Prefs.get(ctx).value; val kind = s.searchKind; val login = s.searchLogin(kind); val hasKey = !kind.needsKey || login.key.isNotEmpty()
+        val s = Prefs.get(ctx).value; val kind = s.searchKind; val login = s.searchLogin(kind)
+        val kagiSignedIn = kind == SearchKind.Kagi && app.caboose.net.KagiSignIn.isSignedIn()
+        val hasKey = !kind.needsKey || login.key.isNotEmpty() || kagiSignedIn
         val st = SearchHub.status.value; val book = SelfHelpFaults.of(ctx)
         val now = System.currentTimeMillis()
         val builtinRec = book.get("search", "builtin")
         val rec = if (kind == SearchKind.BuiltIn) builtinRec else book.get("search", kind.id)
-        val chosen = "Chosen: ${kind.label}. " + if (kind == SearchKind.BuiltIn) "No account needed." else if (!kind.needsKey) "Key: not needed." else if (hasKey) "Key: saved on this phone." else "Key: missing."
+        val chosen = "Chosen: ${kind.label}. " + if (kind == SearchKind.BuiltIn) "No account needed." else if (!kind.needsKey) "Key: not needed." else if (kagiSignedIn && login.key.isEmpty()) "Signed in on this phone." else if (hasKey) "Key: saved on this phone." else "Key: missing."
         val rows = mutableListOf(chosen)
         val extra = if (kind != SearchKind.BuiltIn && kind.billed) "Credit is added on the ${kind.label} website." else ""
         if (kind.needsKey && !hasKey) {
@@ -389,9 +391,10 @@ object SelfHelpApp {
                     done("search", "Checked the free search chain: it answers.")
                 } else {
                     val login = s.searchLogin(kind)
-                    if (kind.needsKey && login.key.isEmpty()) return "Error: ${kind.label} needs its key on the Web search screen."
+                    val kagiBearer = if (kind == SearchKind.Kagi && login.key.isEmpty()) app.caboose.net.KagiSignIn.bearerIfSignedIn() else null
+                    if (kind.needsKey && login.key.isEmpty() && kagiBearer == null) return "Error: ${kind.label} needs its key on the Web search screen."
                     try {
-                        val n = app.caboose.agent.SearchProvider(kind, login).hits("railway turntable").size
+                        val n = app.caboose.agent.SearchProvider(kind, login, bearer = kagiBearer).hits("railway turntable").size
                         SearchHub.record(app.caboose.connections.SearchStatusKind.Ok)
                         book.clear("search", kind.id)
                         done("search", "Checked ${kind.label}: it answers" + if (n == 0) " with no results for the test." else ".")

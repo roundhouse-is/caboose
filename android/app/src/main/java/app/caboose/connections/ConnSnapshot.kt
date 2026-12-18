@@ -74,7 +74,7 @@ object ConnSnapshot {
 
         if (ConnGroup.WebSearch in groups) {
             val kind = s.searchKind
-            val hasKey = !kind.needsKey || s.searchLogin(kind).key.isNotEmpty()
+            val hasKey = !kind.needsKey || s.searchLogin(kind).key.isNotEmpty() || (kind == SearchKind.Kagi && app.caboose.net.KagiSignIn.isSignedIn())
             out += ConnRules.searchRow(
                 kind = kind,
                 hasKey = hasKey,

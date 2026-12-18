@@ -41,6 +41,7 @@ import app.caboose.browser.BrowserPanelHost
 import app.caboose.data.Prefs
 import app.caboose.documents.DocWrite
 import app.caboose.net.ChatGptSignIn
+import app.caboose.net.KagiSignIn
 import app.caboose.net.ModelSignIn
 import app.caboose.net.Service as ModelService
 import app.caboose.net.ServiceBuild
@@ -73,6 +74,7 @@ class CabooseApp : Application() {
         app.caboose.browser.BrowserStore.prepareJar()
         Notif.channels(this)
         ServiceBuild.attach(this)
+        app.caboose.net.KagiSignIn.attach(this)
         app.caboose.net.ChatGptSignIn.attach(this)
         app.caboose.turns.Away.attach(this)
         app.caboose.agent.Catalog.attach(this, Prefs.get(this).value.servers)
@@ -201,6 +203,7 @@ class MainActivity : ComponentActivity() {
                 val chat: ChatVm = viewModel()
                 val live: LiveVm = viewModel()
                 val searchDetailState = remember { mutableStateOf("") }
+                val searchSpikeState = remember { mutableStateOf(false) }
                 val nav = rememberNavController()
                 val back by nav.currentBackStackEntryAsState()
                 val route = back?.destination?.route ?: "chat"
@@ -313,7 +316,12 @@ class MainActivity : ComponentActivity() {
                         SearchBuild.apply(this@MainActivity, mode, searchTheme, chat)
                         if (mode == "source") goChat()
                         else {
-                            searchDetailState.value = if (mode == "service") searchDetail ?: "brave" else ""
+                            searchDetailState.value = when (mode) {
+                                "service" -> searchDetail ?: "brave"
+                                "kagi_before", "kagi_signed_in", "kagi_family", "kagi_spike" -> "kagi"
+                                else -> ""
+                            }
+                            searchSpikeState.value = mode == "kagi_spike"
                             Links.wanted.value = Place.Connections("search")
                             goDest(Dest.Tools)
                         }
@@ -360,7 +368,7 @@ class MainActivity : ComponentActivity() {
                                 onGoOnRun = { _, conv -> if (conv != null) { chat.goOnRun(conv); goChat() } },
                             )
                         }
-                        composable("tools") { ToolsScreen(app, win, goSettings, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }, onSkills = { nav.navigate("skills") }, searchDetail = searchDetailState.value) }
+                        composable("tools") { ToolsScreen(app, win, goSettings, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }, onSkills = { nav.navigate("skills") }, searchDetail = searchDetailState.value, searchSpike = searchSpikeState.value) }
                         composable("folder/{id}?at={at}") { e -> val id = e.arguments?.getString("id")?.toLongOrNull() ?: 0; Constrained(win) { key(id) { FolderPage(id, e.arguments?.getString("at").orEmpty(), onAsk = { chat.askFolder(it); goChat() }) { nav.popBackStack() } } } }
                         composable("skills") { Constrained(win) { SkillsScreen { nav.popBackStack() } } }
                         composable("settings") { SettingsPanes(win, app, start = settingsAt, onBack = { nav.popBackStack() }, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }, onConnections = { goConnections("") }); LaunchedEffect(Unit) { settingsAt = "" } }
@@ -376,6 +384,7 @@ class MainActivity : ComponentActivity() {
                     // Android closed the app behind the browser: the sign-in goes on where it was.
                     LaunchedEffect(Unit) { ModelSignIn.resume(this@MainActivity); if ((ModelSignIn.status.value as? ModelSignIn.Status.Waiting)?.again == true) nav.navigate("server/" + SERVICE_PAGE + ModelService.OpenRouter.id) }
                     LaunchedEffect(Unit) { ChatGptSignIn.resume(this@MainActivity); (ChatGptSignIn.status.value as? ChatGptSignIn.Status.Waiting)?.takeIf { it.again }?.let { nav.navigate("server/" + chatGptPage(it.server)) } }
+                    LaunchedEffect(Unit) { if (KagiSignIn.resume(this@MainActivity)) { searchDetailState.value = "kagi"; Links.wanted.value = Place.Connections("search"); goDest(Dest.Tools) } }
                     LaunchedEffect(caps.live, route) { if (!caps.live && route == "live") nav.navigate("chat") { popUpTo("chat") { inclusive = true } } }
                     if (chrome && win.nav == NavKind.Bar && !imeUp) NavBar(route, live = caps.live, timetableCount = actions.count, timetableOverdue = actions.overdueCount) { d -> goDest(d) }
                     }

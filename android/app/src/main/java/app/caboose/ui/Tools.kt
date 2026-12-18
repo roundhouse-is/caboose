@@ -81,7 +81,7 @@ private fun openPhoneAppSettings(ctx: Context) {
 }
 
 @Composable
-fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (String) -> Unit = { onSettings("Models") }, onSkills: () -> Unit = {}, searchDetail: String = "") {
+fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (String) -> Unit = { onSettings("Models") }, onSkills: () -> Unit = {}, searchDetail: String = "", searchSpike: Boolean = false) {
     val ctx = LocalContext.current
     val activity = ctx as? Activity
     val dao = remember { AppDb.get(ctx).dao() }
@@ -172,7 +172,7 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
             Column(Modifier.fillMaxSize().background(C.bg)) {
                 ScreenBar(searchTitle, leading = if (win.split) null else ({ IconBtn(Ic.Back, "Back", onClick = closePane) })) { if (win.split) IconBtn(Ic.Close, "Close Web search", onClick = closePane) }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SearchSettings(app.prefs, s, initialDetail = if (searchDetail.isNotBlank()) SearchKind.of(searchDetail) else null) { searchTitle = it }
+                    SearchSettings(app.prefs, s, initialDetail = if (searchDetail.isNotBlank()) SearchKind.of(searchDetail) else null, initialSpike = searchSpike) { searchTitle = it }
                 }
             }
         })

@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.*
 import app.caboose.connections.SearchStatusKind
+import app.caboose.net.KagiBuild
+import app.caboose.net.KagiSignIn
 import app.caboose.data.Prefs
 import app.caboose.data.SearchLogin
 import app.caboose.data.SearchRest
@@ -161,11 +163,14 @@ private fun SectionTitle(text: String) = Stencil(text, C.text3, Modifier.padding
 /** Picking the free chain takes effect at once. A service with a key does so once its login is saved. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SearchSettings(prefs: Prefs, s: Settings, initialDetail: SearchKind? = null, onTitle: (String) -> Unit = {}) {
+fun SearchSettings(prefs: Prefs, s: Settings, initialDetail: SearchKind? = null, initialSpike: Boolean = false, onTitle: (String) -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val status by SearchHub.status.collectAsStateWithLifecycle()
     val problem by SearchHub.problem.collectAsStateWithLifecycle()
+    val kagiSession by remember { KagiSignIn.controller(ctx) }.session.collectAsStateWithLifecycle()
+    val kagiLost by remember { KagiSignIn.controller(ctx) }.lost.collectAsStateWithLifecycle()
+    val kagiSignedIn = kagiSession?.signedIn == true
     val now = remember(s.searchRests, s.searchLast) { System.currentTimeMillis() }
     var detail by remember { mutableStateOf<SearchKind?>(initialDetail) }
     var addKeyFor by remember { mutableStateOf<SearchKind?>(null) }
@@ -178,8 +183,13 @@ fun SearchSettings(prefs: Prefs, s: Settings, initialDetail: SearchKind? = null,
     val own = s.searchKind
     if (detail != null) {
         val k = detail!!
-        if (addKeyFor == k) KeyEntry(k, s, prefs, onBack = { addKeyFor = null }, onSaved = { detail = null; addKeyFor = null })
-        else ServicePage(k, s, prefs, scope, onAddKey = { addKeyFor = k }, onRemove = { detail = null; addKeyFor = null })
+        if (k == SearchKind.Kagi) {
+            KagiSearchPage(s, prefs, initialKeyEntry = addKeyFor == k, initialSpike = initialSpike, onBack = { detail = null; addKeyFor = null }, onTitle = onTitle)
+        } else if (addKeyFor == k) {
+            KeyEntry(k, s, prefs, onBack = { addKeyFor = null }, onSaved = { detail = null; addKeyFor = null })
+        } else {
+            ServicePage(k, s, prefs, scope, onAddKey = { addKeyFor = k }, onRemove = { detail = null; addKeyFor = null })
+        }
         return
     }
 
@@ -202,13 +212,17 @@ fun SearchSettings(prefs: Prefs, s: Settings, initialDetail: SearchKind? = null,
         SectionTitle("Your own")
         val login = s.searchLogin(own)
         val last = s.searchLast[own.id]
+        val hasLogin = login.key.isNotEmpty() || (own == SearchKind.Kagi && kagiSignedIn)
         val line = when {
-            own.needsKey && login.key.isEmpty() -> "${own.label} needs a key."
+            own == SearchKind.Kagi && kagiLost -> "Sign in again."
+            own == SearchKind.Kagi && !hasLogin -> if (KagiBuild.signInEnabled) "Sign in again" else "Kagi needs a key."
+            own.needsKey && !hasLogin -> "${own.label} needs a key."
             status.state == SearchStatusKind.KeyRefused -> "Did not accept the key."
             else -> if (last != null) "Answered last, ${ago(last, now)}" else "In use, first"
         }
         val lamp = when {
-            own.needsKey && login.key.isEmpty() -> C.accent
+            own == SearchKind.Kagi && kagiLost -> C.accent
+            own.needsKey && !hasLogin -> C.accent
             status.state == SearchStatusKind.KeyRefused -> C.accent
             else -> C.green
         }
@@ -251,9 +265,11 @@ fun SearchSettings(prefs: Prefs, s: Settings, initialDetail: SearchKind? = null,
 
     SectionTitle("With your own account")
     SearchKind.ownChoices.filter { it != own }.forEach { k ->
-        val has = s.searchLogin(k).key.isNotEmpty()
+        val hasKey = s.searchLogin(k).key.isNotEmpty()
+        val hasKagi = k == SearchKind.Kagi && kagiSignedIn
         SearchRow(null, k.label, when {
-            has -> "Key saved. Not in use."
+            hasKagi -> "Signed in. Not in use."
+            hasKey -> "Key saved. Not in use."
             else -> costLine(k)
         }) { openDetail(k) }
     }
@@ -263,7 +279,7 @@ fun SearchSettings(prefs: Prefs, s: Settings, initialDetail: SearchKind? = null,
 
 private fun costLine(k: SearchKind): String = when (k) {
     SearchKind.Brave -> "$5 of searches a month, then billed by Brave"
-    SearchKind.Kagi -> "About 1.2 cents a search, billed by Kagi"
+    SearchKind.Kagi -> if (KagiBuild.signInEnabled) "With your Kagi account. Kagi bills about 1.2 cents a search, apart from your plan." else "About 1.2 cents a search, billed by Kagi"
     SearchKind.Mojeek -> "About 0.2 pence a search. Keeps no searches for training."
     SearchKind.Searxng -> "Free. One you run."
     SearchKind.Staan -> "Billed per search by Staan"
