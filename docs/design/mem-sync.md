@@ -19,8 +19,8 @@ A discovery, not a build spec. Today Caboose sends chats to [Nowledge Mem](../ar
 | 1 | Folder facts as memories, per folder, with a space | Build first. The owner's case, and the facts are already checked one by one against their sentence |
 | 2 | Chats of a folder follow the folder | Build with 1. Today a chat opened with **Ask about this** on a folder goes to Mem like any other chat when chat sync is on, so a health chat can reach Mem while its folder never does |
 | 3 | A document kept in Mem as a Library source | Next. One action on a document, whole text, updated with each version |
-| 4 | The phone's own memories moved to Mem once | Next. Small; today they are left behind when Mem is turned on |
-| 5 | A paper (letter, PDF) sent to Mem's Library | Later, one paper at a time by a tap. Never with the folder switch |
+| 4 | The phone's own memories kept in Mem | Next. One switch, on or off; while on, every new, changed or deleted memory follows. Today they are left behind when Mem is turned on |
+| 5 | A paper (letter, PDF) kept in Mem's Library | Later, a switch per paper that stays in step. Never with the folder switch |
 | Not planned | Folder facts read back from Mem, Timetable runs, files and pictures, contacts, a model choosing what is sensitive or what to send | See [What never goes](#what-never-goes) |
 
 ## What Caboose holds, and what reaches Mem today
@@ -202,11 +202,11 @@ A document's menu gets **Keep in your Mem**, shown while Mem is on. The text goe
 
 ### The phone's memories (rank 4)
 
-When Mem is turned on and the phone has memories, the Mem page shows one line once: "This phone has 12 memories. **Copy them to your Mem**". Each goes as a memory with no type, so Mem gives it one [1]; Caboose does not guess. The phone's list stays, so turning Mem off later finds it as it was.
+The Mem page gets one switch, **Keep your memories in your Mem**, off until the person turns it on, with the same kind of line: "Sends the 12 memories on this phone to your Mem at mem.example.com, space Personal, and keeps them in step." It is a sync, not a copy: while it is on, a memory added, changed or deleted on the phone is added, changed or deleted in Mem, the same rules as folder facts. Turning it off stops sending and asks whether to keep or remove what is in Mem, like a folder. Each goes as a memory with no type, so Mem gives it one [1]; Caboose does not guess. The phone's list stays, so turning Mem off later finds it as it was.
 
 ### Papers (rank 5)
 
-Later, a paper's menu gets **Send to your Mem**: the file to Mem's Library in the folder's space, one tap each. Deleting the paper or the folder deletes the source. Not with the folder switch, because a whole letter carries far more than the facts the person saw on the page.
+Later, a paper's menu gets **Keep in your Mem**, a switch per paper: the file goes to Mem's Library in the folder's space and stays in step while it is on; a newer scan replaces it. Deleting the paper or the folder deletes the source. Not with the folder switch, because a whole letter carries far more than the facts the person saw on the page.
 
 ### What is hidden when something is missing
 
@@ -245,8 +245,8 @@ The state is one more value in the preferences file `mem_sync`: folder ids, thei
 |---|---|---|
 | 1 | Chats of a folder follow the folder; folder facts and summary to Mem with the switch, space and line; changes, deletion, edits in Mem, retry search | Yes, together, with a stand-in Mem for tests that holds invented memories |
 | 2 | Documents to the Library | Yes |
-| 3 | The phone's memories copied once | Yes |
-| 4 | A paper to the Library by a tap | After the health folder's phase 1 |
+| 3 | The phone's memories kept in step, on or off | Yes |
+| 4 | A paper kept in the Library, a switch per paper | After the health folder's phase 1 |
 
 ## Open questions
 
