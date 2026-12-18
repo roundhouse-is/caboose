@@ -5,6 +5,7 @@ import Network
 import SwiftData
 import UIKit
 import UserNotifications
+import WebKit
 
 /// What a debug build takes from its launch environment. A release build has none of this. The names are in docs/reference/debug-flags.md.
 enum Debug {
@@ -485,10 +486,16 @@ enum Debug {
         }
     }
 
-    /// Seeds the visible browser panel for screenshots (`CABOOSE_SEED_BROWSER=read|send|buy|signin`) against a local fixture URL.
+    /// Seeds the visible browser panel for screenshots (`CABOOSE_SEED_BROWSER=read|send|buy|signin`) against a local fixture URL, and the
+    /// read card, private task and signed-in sites list with `readcard`, `private` and `sites`.
     @MainActor
     static func seedBrowser(_ app: AppModel, router: Router) {
-        guard let mode = browserSeed, let raw = env["CABOOSE_BROWSER_URL"], let url = URL(string: raw) else { return }
+        guard let mode = browserSeed else { return }
+        if ["readcard", "private", "sites"].contains(mode) {
+            seedBrowserGap(app, router, mode)
+            return
+        }
+        guard let raw = env["CABOOSE_BROWSER_URL"], let url = URL(string: raw) else { return }
         let offline = "http://127.0.0.1:1/"
         app.settings.servers = [ModelServer(id: ModelServer.first, url: offline, name: "Roundhouse")]
         app.settings.out = false; app.greeting = false
@@ -534,6 +541,55 @@ enum Debug {
             default:
                 _ = try? await task.open(url.absoluteString)
                 Browser.shared.show(task)
+            }
+        }
+    }
+
+    @MainActor
+    private static func seedBrowserGap(_ app: AppModel, _ router: Router, _ mode: String) {
+        let offline = "http://127.0.0.1:1/"
+        app.settings.servers = [ModelServer(id: ModelServer.first, url: offline, name: "Roundhouse")]
+        app.settings.out = false; app.greeting = false
+        app.states.set(offline, list: ModelList(models: [ServerModel(id: "auto", tools: true)], url: offline))
+        app.states.set(offline, link: .ok)
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        let ctx = app.store.context
+        for c in (try? ctx.fetch(FetchDescriptor<Chat>())) ?? [] { ctx.delete(c) }
+        switch mode {
+        case "readcard":
+            let chat = Chat(title: "Line 4 fares", system: "")
+            ctx.insert(chat)
+            let user = Entry(order: 0, role: .user, text: "Check the Line 4 fares on example.org")
+            ctx.insert(user); user.chat = chat
+            let card = ReadPageCard(
+                url: "https://example.org/line-4/fares",
+                host: "example.org",
+                title: "Departures and fares, Line 4",
+                words: 2310,
+                excerpt: "Day pass is 9.50. Evening pass is 6.00.\nTrains run every 15 minutes from Harbour Gate."
+            )
+            let answer = Entry(order: 1, role: .assistant, text: "Day pass is 9.50, and an evening pass is 6.00.")
+            answer.steps = [Step(id: "seed-read-card", tool: "browser_open", arguments: #"{"url":"https://example.org/line-4/fares"}"#, state: .done, result: "Read only: Departures and fares, Line 4", seconds: 0.42, readPage: card)]
+            ctx.insert(answer); answer.chat = chat
+            try? ctx.save()
+            router.open(router.model(chat))
+        case "private":
+            let chat = Chat(title: "Private room search", system: "")
+            ctx.insert(chat)
+            try? ctx.save()
+            let model = router.model(chat)
+            model.startPrivateSeed()
+            router.open(model)
+        default:
+            Task { @MainActor in
+                BrowserJar.prepare()
+                for host in ["fares.example", "tickets.example"] {
+                    if let cookie = HTTPCookie(properties: [.domain: host, .path: "/", .name: "session", .value: "invented", .secure: "TRUE", .expires: Date.now.addingTimeInterval(3600)]) {
+                        await BrowserJar.store.httpCookieStore.setCookie(cookie)
+                    }
+                }
+                router.settingsFocus = .browser
+                router.showSettings = true
             }
         }
     }

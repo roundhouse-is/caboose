@@ -83,6 +83,19 @@ final class BrowserShotsUITests: ScreenTest {
             sleep(2)
             shot("browser-\(size)-\(theme)-\(tag)")
         }
+        let cards: [(String, String)] = [("readcard", "Departures and fares, Line 4"), ("private", "No saved sign-ins. Nothing is kept after."), ("sites", "fares.example")]
+        for (tag, ready) in cards {
+            app.terminate()
+            app.launchArguments = ["-UIPreferredContentSizeCategoryName", type]
+            app.launchEnvironment["CABOOSE_FRESH"] = "1"
+            app.launchEnvironment.removeValue(forKey: "CABOOSE_BROWSER_URL")
+            app.launchEnvironment["CABOOSE_SEED_BROWSER"] = tag
+            app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+            app.launch()
+            seen(ready)
+            sleep(2)
+            shot("browser-\(size)-\(theme)-\(tag)")
+        }
     }
 
     func testLightNormal() { run(theme: "light", size: "normal") }
@@ -105,6 +118,18 @@ final class BrowserShotsUITests: ScreenTest {
         XCTAssertTrue(allow.exists && allow.isHittable, "Allow once is not reachable")
         allow.tap()
         XCTAssertTrue(allow.waitForNonExistence(timeout: patience))
+    }
+
+    /// Copy link on the read card copies the address and says so.
+    func testReadCardCopyLink() {
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        app.launchEnvironment["CABOOSE_FRESH"] = "1"
+        app.launchEnvironment["CABOOSE_SEED_BROWSER"] = "readcard"
+        app.launch()
+        seen("Departures and fares, Line 4")
+        seen("Open in browser")
+        tap("Copy link")
+        seen("Copied")
     }
 
     /// The red Stop on the panel ends the task at once, while the page stays.
