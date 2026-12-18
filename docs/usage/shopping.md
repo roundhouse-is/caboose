@@ -1,70 +1,95 @@
 ---
 type: Guide
 title: Your shopping
-description: Keep orders, parcel tracking, return days and daily price watches together in one folder.
+description: Orders, tracking, returns, watched prices and the one deal notice of the day.
 status: stable
-tags: [shopping, orders, folders, watches]
+tags: [shopping, orders, watches, folders]
 ---
 
 # Your shopping
 
-**Your shopping** is a folder you start by a tap. It tracks what you bought from your mail, tells you when a parcel is due or a return window is closing, and watches product pages you pick for price drops.
+**Your shopping** is one folder that holds your orders and the product pages you watch. It tracks what you bought from your mail, tells you when a parcel is due or a return window is closing, watches product pages you pick for price drops, and gives at most one deal notice a day.
 
 ## Start it
 
-Open **New folder** (over your chats on iPhone) and tap **Your shopping**. You can also keep an order straight from a chat answer that read an order mail by tapping **Keep it** under **Keep this order in Your shopping?**
+Open **New folder** (over your chats on iPhone) and tap **Your shopping** under the examples. You can also keep an order straight from a chat answer that read an order mail by tapping **Keep it** under **Keep this order in Your shopping?**
 
-Nothing is scanned until you start it. With a [mailbox](email.md) connected, Caboose reads new order and shipping mails for your open **Your shopping** folder until you close it. On an empty folder with mail connected, **Find them** searches the last 60 days (at most 200 mails) and shows the orders it found for you to tick and keep.
+The tap makes the folder at once and opens its page. Once it exists, the button reads **Open Your shopping**. In Library it is one row, like any other folder, and can be closed or deleted there.
 
-## Orders and tracking
+With a [mailbox](email.md) connected, one line at the top says that new order and shipping mails are read by your server until you close Your shopping. Closing it stops the mail reading for orders and the watch checks. Orders are pages inside it, not rows of their own in Library.
 
-Each order is its own page inside **Your shopping**. Every line comes from a mail or from you:
+Nothing is scanned until you start it. With a mailbox connected, Caboose reads new order and shipping mails for your open **Your shopping** folder until you close it. On an empty folder with mail connected, **Find them** searches the last 60 days (at most 200 mails) and shows the orders it found for you to tick and keep.
 
-- **Where it stands**: two plain sentences written by the app from the order's checked entries.
-- **Steps**: Ordered, Paid, Packed, With the carrier, Out for delivery and Delivered. A later mail with an earlier step does not move the order backward. A delivery failure, cancel, return or refund is shown as the mail states it.
-- **Track the parcel**: shown only when the mail gives a link on the shop's or carrier's own domain holding the parcel or order number, or when the carrier is in the built-in carrier table. Shortened links and third-party tracking sites are refused.
-- **I have it**: marks the order received for good. The address label switches from **Ships to** to **Delivered to** once a carrier says delivered or you tap **I have it**.
-- **Warnings**: a mail that asks for money, customs fees, a card, an address or a sign-in moves no step and shows **New. Check it** in red words.
+## Orders
 
-Orders created automatically from new mail carry a **New** line with **Not an order** and **Undo**. Tap **All orders** to see every order, including older ones past their return window.
+**Orders** lists the orders on the way and the ones still in their return time, newest first, up to five, with **All orders** for the rest. Each row names the product, the shop, the step and the next day that counts. Past orders stay in **All orders** as a record of what was bought.
 
-## Returns and Your turn
+An order is found from its order and shipping mails, or from a chat. A shop's order number decides what is one order, sign by sign: mails with the same number belong together, and a carrier's mail joins the order whose parcel number it names. A carrier mail whose parcel number matches no order waits under **Not sure about**. A mail that asks for money, customs, a card, a new address or a sign-in is marked **New. Check it**, moves no step and never turns its links into buttons.
 
-For each order, Caboose works out the last day to return:
+Orders created automatically from new mail carry a **New** line with **Not an order** and **Undo**.
 
-- When the order mail states return days (from delivery or from the order date), Caboose uses that number and names the mail as source.
-- When nothing is stated and the phone's region is in the EU, Caboose shows the legal 14 days from the day after arrival.
-- When a shop states no return, Caboose says so and adds no return row.
-- Outside the EU with nothing stated, nothing is added.
+The first kept order offers once to look for other orders in your mail of the last 60 days. **Find them** reads at most 200 mails and shows a start card with the orders and their mails, the sure ones ticked and the doubtful ones apart. **Keep these** makes their pages, with a receipt and **Undo**. **No** never asks again. Without a mailbox those parts do not show.
 
-Three row kinds appear in **Your turn**:
+### The order page
+
+An order page has the answer first, then the facts, each line from a mail or from you:
+
+| Part | What it shows |
+|---|---|
+| Where it stands | Two sentences made by the app from the entries |
+| The step | The app's step in plain words, the shop's own words in quotes, the mail it came from and **Open the mail** |
+| The steps | Ordered, Paid, Packed, With the carrier, Out for delivery, Delivered. Reached steps name their mail with its day and time; skipped steps before the latest reached one say "no mail about it" and later steps say "not yet" |
+| Buttons | **Track the parcel** when there is a safe link, and **I have it** until received |
+| Shop and order number | The shop, its domain, and the order number, which a tap copies |
+| Ordered and items | The order day and each item with its quantity and amount |
+| Paid | The amount with delivery, the method as the mail prints it, and the day |
+| Ships to or Delivered to | The address as the mail writes it. It says **Delivered to** only after a carrier's mail says delivered or you tap **I have it** |
+| Carrier | The carrier and parcel number, which a tap copies. Without one it says the shop has not named a carrier yet |
+| Expected | The expected days, with whose words they are. A later carrier mail replaces the old one |
+| Return | The last day to return, or how long after arrival |
+| Timeline, papers and mails | Every mail and every entry, newest first, each opening its source |
+
+The step moves only on a mail from the shop or the carrier. A mail that states an earlier step joins the timeline and does not move the step back. A failure is shown as the mail says it. **Cancelled**, **Return sent** and **Refunded** end the list. **I have it** makes the step **Received** for good, and later delivered mails only join the timeline. A carrier's delivered mail shows **Delivered**, with the carrier named.
+
+### Tracking
+
+**Track the parcel** opens the carrier's or shop's own page in your browser or its app. It uses a link from one of the order's mails on the shop's or carrier's own domain that holds the parcel or order number, or else the carrier's public tracking page from the app's short list. A shortened link or a link to any other site is never offered. The model never writes a tracking link. Without a safe link there is no button, only the parcel number to copy.
+
+### The last day to return
+
+The last day comes from the shop's mail when it states a return time. Counted from delivery when it says so, or from the order day. When a trader in the EU states nothing, the legal 14 days count from the day after arrival, with **The law, 14 days** as the source. A shop that says the item cannot be returned sets no day. Outside the EU, or when the region is not known, no day is set. Until the parcel arrives, the page says how long after arrival the return runs.
+
+Three days before the last day a row **Last day to return** appears in Your turn, until the last day. **Keeping it** ends that row for good, also from the order page. **Return it** opens the shop's return page when its mail links one on the shop's own domain; otherwise it opens a new chat with the order attached and "Help me return this" in the composer, not sent.
+
+## Watches
+
+**Add a watch** on Your shopping or in **Watching** takes a pasted link to a product page and an optional price mark. **Read the page** checks the site's robots rules first, then reads the page once with the app's own agent. A draft shows the title, today's price, delivery when stated, the mark or "the lowest Caboose has seen", that the page is looked at once a day, and that it runs until stopped. **Watch it** makes the watch and records the first price.
+
+A page whose robots rules forbid it is not watched, and the draft says so. A page with no price in its structured data says Caboose cannot read a price there yet. A page that does not answer says it could not be opened.
+
+Watches identify themselves as Caboose, never as a browser. The check runs once a day in the morning, and when Your shopping opens after more than 12 hours. It sends **If-None-Match** and **If-Modified-Since** when known. A 304 adds a record row with the same price and reads nothing. Robots rules are cached for a day per host; a server error or no answer means not now. The price, delivery and a stated list price come from the page's structured data by code, never from a model. The page's HTML is not kept, only the price with its time and source, the ETag and the date.
+
+**Watching** lists each watch that is on, with its latest price, a mark when set, and when it was checked. A fault is shown in amber with the day it began, while the last price stays. A tap opens the card; **Stop watching** is in the menu and on a long press. **Pause all watches** pauses every watch until **Watch again**. A stopped watch leaves the list and keeps its record. **Bought it** stops it, keeps the record, and makes an order page with you as its source.
+
+## Deals and the notice
+
+A deal is judged by facts, in this order: your mark with delivery included, then Caboose's own record. **Under your mark** means the price with delivery is at or below your mark. **The lowest Caboose has seen** needs at least seven days of record and a price lower than every earlier one. A discount from a list price is flagged as not being a reduction from an earlier price at the shop, and Caboose names the earlier price it saw when that was at or under today's. The same price at the same shop is never told twice. The card shows the price, the verdict, a line chart of Caboose's checks with its price scale and **Caboose's daily checks** as source, when it was checked, and **Open the shop**, **Bought it**, **Keep watching** and **Stop watching**. Nothing is put in a basket.
+
+A deal found today shows under **A deal came in today** on Your shopping and as a row **A deal** in Your turn. There is at most one notice a day for all watches, with "A deal from your watches" or "2 deals from your watches", and the body names the first product. Nothing is sent between 22:00 and 7:00: a deal found then waits until 7:00. On a locked phone the notice says "A deal from your watches" and "Unlock to see it", with no product. With notices off, deals wait in Your turn and in the folder.
+
+## In Your turn
 
 | Row | When | Actions | Counted |
 |---|---|---|---|
-| Parcel today | A mail names today as the delivery day and the order is not received | **I have it**, **Track** (when a tracking link exists) | No |
-| Last day to return | From three days before the last day until it, unless you tapped **Keeping it** | **Keeping it**, **Return it** (opens the shop's return link or a draft chat) | Yes, in the morning notice |
-| A deal | A watched product hits your price or a new lowest price | **Look**, **Later** | Yes |
+| **Parcel from Voltwerk today** | A mail names today as the delivery day and the parcel is not received | **I have it** and **Track** when there is a link | No, and no notice of its own |
+| **Last day to return** | From three days before the last day until it, unless **Keeping it** | **Keeping it**, **Return it** (opens the shop's return link or a draft chat) | Yes, in the morning notice |
+| **A deal** | A deal that is not looked at and not later | **Look**, **Later** | Yes |
 
-## Price watches and deals
+On a locked phone the rows say "A parcel today", "A day to return something" and "A deal from your watches", never the product or shop.
 
-Tap **Add a watch** in **Your shopping** and paste a product page link, with an optional target price. Caboose reads the site's `robots.txt` rules first, fetches the page, and reads the price by code from structured data (JSON-LD or microdata). No model is used. A watch is saved only when you tap **Watch it** on the draft card.
+## What is never done
 
-- Watches identify themselves as Caboose, never as a browser.
-- `robots.txt` is cached once a day per host. A site that forbids Caboose is not checked and shows **Its site asks apps not to read it. Not checked.**
-- Subsequent checks send `If-None-Match` and `If-Modified-Since`. A `304` answer records `same` without reading the page body.
-- When a page has no readable price or does not answer, the last price stays and the row shows an amber note with the date since it failed.
-- A deal fires when the total price (including delivery when stated) is at or under your target, or after at least 7 days of record when it is strictly lower than every earlier price. The same price is never told twice.
-- A discount based only on a list or strikethrough price shows a red-flag note instead of claiming a drop from the shop's earlier price.
-
-Tap a watch or deal row to open the deal card with its price history chart, **Open the shop**, **Bought it** (moves the item into Orders with you as source), **Keep watching** and **Stop watching**.
-
-## The deal notice
-
-At most one deal notice is sent per day across all watches. Between 22:00 and 07:00 it waits until 07:00. On a locked phone it reads **A deal from your watches** with **Unlock to see it**, never the product name. With notifications turned off, deals still wait in **Your shopping** and **Your turn**.
-
-## What Caboose never does
-
-Caboose never buys, pays, bids or fills a basket; never signs in or stores a shop password; never messages a seller without your approval; never uses a discount code; never adds affiliate links; and never ignores `robots.txt` rules or pretends to be a browser when checking watches.
+Caboose never buys, pays, bids or fills a basket. It never signs in for you and never keeps a password. It never writes to a seller without your OK, never uses a discount code, never shares your address with a seller, and never adds affiliate links or takes money from a shop for showing it. It never reads a shop or carrier page in the background by code whose terms or robots rules forbid it; it does not read the carrier's tracking page to move a step. Tracking and shop pages open only on your tap. No check sends your watches or prices to your server or to a shop; the shop sees only the page request your watch makes. Watches, prices, orders and their entries stay on the phone, and in a locked backup as folders do.
 
 ## On iPhone
 
