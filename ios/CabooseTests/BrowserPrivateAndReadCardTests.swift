@@ -4,7 +4,7 @@ import WebKit
 @testable import Caboose
 
 /// Private tasks, the read card in chat and the signed-in site list, with invented local pages and cookies only.
-@MainActor struct BrowserPrivateAndReadCardTests {
+@Suite(.serialized) @MainActor struct BrowserPrivateAndReadCardTests {
     private func store() -> BrowserStore {
         let d = UserDefaults(suiteName: "browser-private-\(UUID().uuidString)")!
         let s = BrowserStore(defaults: d)
@@ -46,27 +46,32 @@ import WebKit
             .expires: Date.now.addingTimeInterval(3600)
         ]))
         await setCookie(saved)
-        defer { Task { await jar.signOut("127.0.0.1") } }
+        do {
+            let t = BrowserTask(store: jar, privateTask: true)
+            t.begin()
+            let out = try await t.open("\(s.url)/private")
+            let page = t.page
+            #expect(t.privateTask && !page.isPersistent)
+            #expect(out.contains("cookie=session=private") && !out.contains("saved=1"), "OUT:\(out)")
+            #expect(PrivateWords.card == "No saved sign-ins. Nothing is kept after.")
+            #expect(PrivateWords.panelIdle == "Nothing is kept when you close this.")
 
-        let t = BrowserTask(store: jar, privateTask: true)
-        t.begin()
-        let out = try await t.open("\(s.url)/private")
-        defer { withExtendedLifetime(s) {} }
-        let page = t.page
-        #expect(t.privateTask && !page.isPersistent)
-        #expect(out.contains("cookie=session=private") && !out.contains("saved=1"), "OUT:\(out)")
-        #expect(PrivateWords.card == "No saved sign-ins. Nothing is kept after.")
-        #expect(PrivateWords.panelIdle == "Nothing is kept when you close this.")
-
-        _ = await wait { await !page.cookieNames().isEmpty }
-        t.finish()
-        #expect(t.url.isEmpty)
-        let cleared = await wait { await page.cookieNames().isEmpty }
-        let left = await page.cookieNames()
-        #expect(cleared, "private page kept cookies: \(left)")
-        let persistent = await allCookies()
-        #expect(!persistent.contains { $0.name == "session" && $0.domain == "127.0.0.1" })
-        #expect(persistent.contains { $0.name == "saved" && $0.value == "1" })
+            _ = await wait { await !page.cookieNames().isEmpty }
+            t.finish()
+            #expect(t.url.isEmpty)
+            let cleared = await wait { await page.cookieNames().isEmpty }
+            let left = await page.cookieNames()
+            #expect(cleared, "private page kept cookies: \(left)")
+            let persistent = await allCookies()
+            #expect(!persistent.contains { $0.name == "session" && $0.domain == "127.0.0.1" })
+            #expect(persistent.contains { $0.name == "saved" && $0.value == "1" })
+        } catch {
+            await jar.signOut("127.0.0.1")
+            withExtendedLifetime(s) {}
+            throw error
+        }
+        await jar.signOut("127.0.0.1")
+        withExtendedLifetime(s) {}
     }
 
     @Test func quietReadRecordsCardAndOpensPrivatelyWithoutSavedSignIns() async throws {
@@ -187,24 +192,31 @@ import WebKit
             ]))
             await setCookie(cookie)
         }
-        defer { Task { await jar.signOut("alpha.example"); await jar.signOut("beta.example") } }
-        let listed = await wait {
-            let names = await jar.signedInSites()
-            return names.contains("alpha.example") && names.contains("beta.example")
+        do {
+            let listed = await wait {
+                let names = await jar.signedInSites()
+                return names.contains("alpha.example") && names.contains("beta.example")
+            }
+            let initial = await jar.signedInSites()
+            #expect(listed, "cookies were not listed: \(initial)")
+
+            await jar.signOut("alpha.example")
+            let gone = await wait { await !jar.signedInSites().contains("alpha.example") }
+            let afterOne = await jar.signedInSites()
+            #expect(gone && afterOne.contains("beta.example"), "after signing out one: \(afterOne)")
+            let betaHas = await jar.hasCookies("beta.example")
+            let alphaHas = await jar.hasCookies("alpha.example")
+            #expect(betaHas && !alphaHas)
+
+            await jar.clearAll()
+            let cleared = await wait { await jar.signedInSites().isEmpty }
+            #expect(cleared)
+        } catch {
+            await jar.signOut("alpha.example")
+            await jar.signOut("beta.example")
+            throw error
         }
-        let initial = await jar.signedInSites()
-        #expect(listed, "cookies were not listed: \(initial)")
-
         await jar.signOut("alpha.example")
-        let gone = await wait { await !jar.signedInSites().contains("alpha.example") }
-        let afterOne = await jar.signedInSites()
-        #expect(gone && afterOne.contains("beta.example"), "after signing out one: \(afterOne)")
-        let betaHas = await jar.hasCookies("beta.example")
-        let alphaHas = await jar.hasCookies("alpha.example")
-        #expect(betaHas && !alphaHas)
-
-        await jar.clearAll()
-        let cleared = await wait { await jar.signedInSites().isEmpty }
-        #expect(cleared)
+        await jar.signOut("beta.example")
     }
 }

@@ -52,6 +52,7 @@ nonisolated final class StandIn: @unchecked Sendable {
     private var list = StandIn.models
     private var own: [String: @Sendable (Request) -> Reply] = [:]
     private var held: [String: [@Sendable () -> Void]] = [:]
+    private var open: [ObjectIdentifier: NWConnection] = [:]
     private var away = false
     /// Takes over a connection that asks for a realtime session, see `RealtimeStandIn`.
     var realtime: RealtimeStandIn? { get { lock.withLock { talks } } set { lock.withLock { talks = newValue } } }
@@ -64,10 +65,19 @@ nonisolated final class StandIn: @unchecked Sendable {
     init(_ replies: Reply..., models: String = StandIn.models) throws {
         self.replies = replies; list = models
         listener = try NWListener(using: .tcp, on: .any)
-        listener.newConnectionHandler = { [weak self] c in guard let self, !lock.withLock({ away }) else { return c.cancel() }; c.start(queue: queue); read(c, Data()) }
+        listener.newConnectionHandler = { [weak self] c in
+            guard let self, !lock.withLock({ away }) else { return c.cancel() }
+            track(c); c.start(queue: queue); read(c, Data())
+        }
         try listener.open(on: queue)
     }
-    deinit { listener.cancel() }
+    deinit {
+        listener.cancel()
+        let active = lock.withLock { let all = Array(open.values); open.removeAll(); return all }
+        active.forEach { $0.cancel() }
+    }
+    private func track(_ c: NWConnection) { lock.withLock { open[ObjectIdentifier(c)] = c } }
+    private func close(_ c: NWConnection) { lock.withLock { _ = open.removeValue(forKey: ObjectIdentifier(c)) }; c.cancel() }
     func add(_ reply: Reply...) { lock.withLock { replies += reply } }
     /// Answers `/v1/models` with this list from now on.
     func models(_ body: String) { lock.withLock { list = body } }
@@ -84,22 +94,23 @@ nonisolated final class StandIn: @unchecked Sendable {
     func release(_ path: String) { lock.withLock { held.removeValue(forKey: path) ?? [] }.forEach { queue.async(execute: $0) } }
 
     private func read(_ c: NWConnection, _ had: Data) {
-        c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { [weak self] data, _, end, _ in
-            guard let self else { return }
+        c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { [weak self] data, _, end, error in
+            guard let self else { c.cancel(); return }
+            if error != nil { close(c); return }
             var all = had
             if let data { all.append(data) }
-            guard let head = all.range(of: Data("\r\n\r\n".utf8)) else { if !end { read(c, all) }; return }
+            guard let head = all.range(of: Data("\r\n\r\n".utf8)) else { if end { close(c) } else { read(c, all) }; return }
             let lines = String(decoding: all[..<head.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
             let headers = Dictionary(lines.dropFirst().compactMap { l in l.firstIndex(of: ":").map { (l[..<$0].lowercased(), l[l.index(after: $0)...].trimmingCharacters(in: .whitespaces)) } }, uniquingKeysWith: { a, _ in a })
             let body = all[head.upperBound...]
-            guard body.count >= Int(headers["content-length"] ?? "0") ?? 0 else { if !end { read(c, all) }; return }
+            guard body.count >= Int(headers["content-length"] ?? "0") ?? 0 else { if end { close(c) } else { read(c, all) }; return }
             let first = lines[0].split(separator: " ").map(String.init)
             let request = Request(method: first.first ?? "", path: first.dropFirst().first ?? "", headers: headers, body: String(decoding: body, as: UTF8.self), bytes: Data(body))
             if request.path.hasPrefix("/v1/realtime"), headers["upgrade"]?.lowercased() == "websocket", let talks = realtime {
-                lock.withLock { kept.append(request) }
+                lock.withLock { kept.append(request); _ = open.removeValue(forKey: ObjectIdentifier(c)) }
                 return talks.serve(c, request, queue)
             }
-            let go: @Sendable () -> Void = { [weak self] in guard let self else { return }; send(answer(request), c) }
+            let go: @Sendable () -> Void = { [weak self] in guard let self else { c.cancel(); return }; send(answer(request), c) }
             if lock.withLock({ held[request.path]?.append(go) != nil }) { Self.tell() } else { go() }
         }
     }
@@ -127,17 +138,40 @@ nonisolated final class StandIn: @unchecked Sendable {
         }
     }
 
+    /// Drains until the peer closes its write side after our FIN so `cancel()` does not send a TCP RST while the peer reads.
+    private func drain(_ c: NWConnection) {
+        c.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] _, _, end, error in
+            guard let self else { c.cancel(); return }
+            if end || error != nil { close(c) } else { drain(c) }
+        }
+    }
+
     private func send(_ r: Reply, _ c: NWConnection) {
-        if r.silent { return c.cancel() }
+        if r.silent { close(c); return }
         let size = r.drops ? "Transfer-Encoding: chunked" : "Content-Length: \(r.pieces.reduce(0) { $0 + $1.count })"
-        c.send(content: Data("HTTP/1.1 \(r.code) X\r\nContent-Type: \(r.type)\r\n\(size)\r\n\(r.headers.map { "\($0): \($1)\r\n" }.joined())Connection: close\r\n\r\n".utf8), completion: .contentProcessed { _ in })
-        let end = { c.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in c.cancel() }) }
-        if r.pieces.isEmpty { return end() }
+        let head = Data("HTTP/1.1 \(r.code) X\r\nContent-Type: \(r.type)\r\n\(size)\r\n\(r.headers.map { "\($0): \($1)\r\n" }.joined())Connection: close\r\n\r\n".utf8)
+        let finish: @Sendable () -> Void = { [weak self] in
+            c.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { [weak self] _ in
+                guard let self else { c.cancel(); return }
+                drain(c)
+            })
+        }
+        if !r.drops, r.gap == 0 {
+            let payload = head + r.pieces.reduce(Data(), +)
+            c.send(content: payload, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { [weak self] _ in
+                guard let self else { c.cancel(); return }
+                drain(c)
+            })
+            return
+        }
+        c.send(content: head, completion: .contentProcessed { _ in })
+        if r.pieces.isEmpty { finish(); return }
         // A gap is the pace of a slow server, which is what such a test is about. The end goes with the last piece.
         for (i, p) in r.pieces.enumerated() {
             queue.asyncAfter(deadline: .now() + r.gap * Double(i)) {
                 let body = r.drops ? Data("\(String(p.count, radix: 16))\r\n".utf8) + p + Data("\r\n".utf8) : p
-                c.send(content: body, completion: .contentProcessed { _ in }); if i == r.pieces.count - 1 { end() }
+                c.send(content: body, completion: .contentProcessed { _ in })
+                if i == r.pieces.count - 1 { finish() }
             }
         }
     }

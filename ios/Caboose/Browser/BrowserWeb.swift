@@ -10,7 +10,9 @@ final class BrowserPage: NSObject {
     let dataStore: WKWebsiteDataStore
     weak var task: BrowserTask?
     private var waiting: CheckedContinuation<Bool, Never>?
+    private var navigation: WKNavigation?
     private var timer: Task<Void, Never>?
+    private(set) var lastLoadError: String?
 
     init(dataStore: WKWebsiteDataStore = BrowserJar.store) {
         self.dataStore = dataStore
@@ -38,26 +40,33 @@ final class BrowserPage: NSObject {
     /// Loads [url] and comes back when the page finished, failed or 20 seconds passed.
     func load(_ url: URL, timeout: Duration = .seconds(20)) async -> Bool {
         ensureInWindow()
+        finish(false, reason: "superseded")
+        lastLoadError = nil
         return await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
             waiting = c
             timer?.cancel()
             timer = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: timeout)
                 guard !Task.isCancelled else { return }
-                self?.finish(false)
+                self?.finish(false, reason: "timeout")
             }
-            web.load(URLRequest(url: url, timeoutInterval: 20))
+            if let nav = web.load(URLRequest(url: url, timeoutInterval: 20)) {
+                navigation = nav
+            } else {
+                finish(false, reason: "load-nil")
+            }
         }
     }
 
     func stop() {
         web.stopLoading()
-        finish(false)
+        finish(false, reason: "stopped")
     }
 
     /// Leaves nothing behind for a private task.
     func discard() {
         web.stopLoading()
+        finish(false, reason: "discarded")
         web.navigationDelegate = nil
         web.uiDelegate = nil
         web.removeFromSuperview()
@@ -73,8 +82,10 @@ final class BrowserPage: NSObject {
         return records.map(\.displayName).filter { !$0.isEmpty }.sorted()
     }
 
-    private func finish(_ ok: Bool) {
+    private func finish(_ ok: Bool, reason: String? = nil) {
         timer?.cancel(); timer = nil
+        navigation = nil
+        if !ok, let reason { lastLoadError = reason }
         let c = waiting; waiting = nil
         c?.resume(returning: ok)
     }
@@ -118,18 +129,28 @@ extension BrowserPage: WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ w: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? { nil }
-    func webView(_ w: WKWebView, didFinish navigation: WKNavigation!) { finish(true) }
+    func webView(_ w: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        if waiting != nil, self.navigation == nil, let navigation { self.navigation = navigation }
+    }
+    func webView(_ w: WKWebView, didFinish navigation: WKNavigation!) {
+        if let active = self.navigation, let navigation, navigation !== active { return }
+        finish(true)
+    }
     func webView(_ w: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        if (error as NSError).code == NSURLErrorCancelled { return }
-        finish(false)
+        if let active = self.navigation, let navigation, navigation !== active { return }
+        let e = error as NSError
+        if e.code == NSURLErrorCancelled { return }
+        finish(false, reason: "fail \(e.domain) \(e.code)")
     }
     func webView(_ w: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        if (error as NSError).code == NSURLErrorCancelled { return }
-        finish(false)
+        if let active = self.navigation, let navigation, navigation !== active { return }
+        let e = error as NSError
+        if e.code == NSURLErrorCancelled { return }
+        finish(false, reason: "provisional \(e.domain) \(e.code)")
     }
     func webViewWebContentProcessDidTerminate(_ w: WKWebView) {
         task?.pageDied()
-        finish(false)
+        finish(false, reason: "terminated")
     }
     func webView(_ w: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) {
         decisionHandler(.deny)

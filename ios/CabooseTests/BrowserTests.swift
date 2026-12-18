@@ -62,6 +62,7 @@ import WebKit
         let typed = try await t.type(0, "Hello from the panel")
         #expect(typed == "Typed 20 characters into [0].")
         let sending = Task { @MainActor in try await t.click(1) }
+        defer { sending.cancel() }
         try await until { t.approval != nil }
         let card = try #require(t.approval)
         #expect(card.title == "SEND - NEEDS YOUR OK" && card.act == .send && card.host == "127.0.0.1")
@@ -84,6 +85,7 @@ import WebKit
         defer { t.closePage() }
         _ = try await t.open("\(s.url)/form")
         let sending = Task { @MainActor in try await t.click(0) }
+        defer { sending.cancel() }
         try await until { t.approval != nil }
         t.answer(try #require(t.approval), BrowserTask.no)
         let failed = await #expect(throws: ToolFault.self) { _ = try await sending.value }
@@ -102,7 +104,9 @@ import WebKit
         let t = task(s)
         defer { t.closePage() }
         let opening = Task { @MainActor in try await t.open("\(s.url)/login") }
+        defer { opening.cancel() }
         try await until { t.mode == .yours && t.turn == .signIn }
+        try #require(t.mode == .yours && t.turn == .signIn)
         #expect(t.turn?.title == "YOUR TURN: SIGN IN")
         let current = await t.page.snapshot()
         let live = try #require(current)
@@ -124,7 +128,9 @@ import WebKit
         let t = task(s)
         defer { t.closePage() }
         let opening = Task { @MainActor in try await t.open("\(s.url)/login") }
+        defer { opening.cancel() }
         try await until { t.mode == .yours }
+        try #require(t.mode == .yours)
         t.stop()
         let stopped = await #expect(throws: ToolFault.self) { _ = try await opening.value }
         defer { withExtendedLifetime(s) {} }
@@ -141,6 +147,7 @@ import WebKit
         defer { t.closePage() }
         _ = try await t.open("\(s.url)/form")
         let sending = Task { @MainActor in try await t.click(0) }
+        defer { sending.cancel() }
         try await until { t.approval != nil }
         t.stop()
         _ = await #expect(throws: ToolFault.self) { _ = try await sending.value }
@@ -181,5 +188,71 @@ import WebKit
         #expect(s.trusted("www.example.org:443") && s.trusted("a.www.example.org") && !s.trusted("pay.example.org"))
         s.untrust("www.example.org")
         #expect(!s.trusted("www.example.org"))
+    }
+
+    @Test func standInDeliversResponseCleanlyWithoutResetWhenClientSendsFollowUp() async throws {
+        let s = try StandIn()
+        fixture(s, "/book", "<title>Rooms</title><body><button type='submit'>Book now</button></body>")
+        let port = try #require(URL(string: s.url)?.port)
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        #expect(fd >= 0)
+        defer { close(fd) }
+        var addr = sockaddr_in()
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = UInt16(port).bigEndian
+        addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let rc = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        #expect(rc == 0)
+        let first = "GET /book HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: keep-alive\r\n\r\n"
+        _ = first.withCString { Darwin.send(fd, $0, strlen($0), 0) }
+        try await Task.sleep(for: .milliseconds(10))
+        let second = "GET /next HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
+        _ = second.withCString { Darwin.send(fd, $0, strlen($0), 0) }
+        try await Task.sleep(for: .milliseconds(25))
+        var buf = [UInt8](repeating: 0, count: 4096)
+        var got = Data()
+        var err: Int32 = 0
+        while true {
+            let n = recv(fd, &buf, buf.count, 0)
+            if n > 0 { got.append(contentsOf: buf[0..<n]) }
+            else if n == 0 { break }
+            else { err = errno; break }
+        }
+        let reply = String(decoding: got, as: UTF8.self)
+        #expect(err == 0, "unexpected socket error \(err)")
+        #expect(reply.contains("200") && reply.contains("Book now"))
+        withExtendedLifetime(s) {}
+    }
+
+    @Test func browserPageIgnoresStaleNavigationFailureAndDiscardEndsWaitingLoad() async throws {
+        let s = try StandIn()
+        s.hold("/slow")
+        fixture(s, "/slow", "<title>Slow</title><body><p>Slow</p></body>")
+        fixture(s, "/book", "<title>Rooms</title><body><button type='submit'>Book now</button></body>")
+        defer { s.release("/slow") }
+
+        let t = task(s)
+        defer { t.closePage() }
+        let p = t.page
+        let stale = p.web.load(URLRequest(url: URL(string: "\(s.url)/slow")!))
+        let loading = Task { @MainActor in await p.load(URL(string: "\(s.url)/book")!) }
+        await Task.yield()
+        p.webView(p.web, didFailProvisionalNavigation: stale, withError: URLError(.networkConnectionLost))
+        #expect(await loading.value == true)
+
+        let t2 = task(s)
+        defer { t2.closePage() }
+        let p2 = t2.page
+        let stuck = Task { @MainActor in await p2.load(URL(string: "\(s.url)/slow")!, timeout: .seconds(20)) }
+        try await until { s.waiting("/slow") == 1 }
+        p2.discard()
+        let ended = try await done("discard ends load", within: .seconds(3)) { await stuck.value }
+        #expect(ended == false)
+        withExtendedLifetime(s) {}
     }
 }

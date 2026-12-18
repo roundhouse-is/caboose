@@ -110,6 +110,7 @@ import Testing
         defer { t.closePage() }
         _ = try await t.open("\(s.url)/book")
         let pressing = Task { @MainActor in try await t.click(0) }
+        defer { pressing.cancel() }
         try await until { t.approval != nil }
         let card = try #require(t.approval)
         #expect(card.title == "SUBMIT A FORM - NEEDS YOUR OK")
@@ -131,6 +132,7 @@ import Testing
         defer { t.closePage() }
         _ = try await t.open("\(s.url)/buy")
         let buying = Task { @MainActor in try await t.click(0) }
+        defer { buying.cancel() }
         try await until { t.approval != nil }
         let card = try #require(t.approval)
         #expect(card.title == "BUY - NEEDS YOUR OK")
@@ -152,13 +154,16 @@ import Testing
         let t = task(s)
         defer { t.closePage() }
         let opening = Task { @MainActor in try await t.open("\(s.url)/secret-send") }
+        defer { opening.cancel() }
         try await until { t.mode == .yours && t.turn == .signIn }
+        try #require(t.mode == .yours && t.turn == .signIn)
         t.handBack()
         _ = try await opening.value
 
         let snap = try #require(await t.page.snapshot())
         let btn = try #require(snap.els.first { $0.tag == "button" })
         let clicking = Task { @MainActor in try await t.click(btn.i) }
+        defer { clicking.cancel() }
         try await until { t.approval != nil }
         let card = try #require(t.approval)
         #expect(card.title == "SEND - NEEDS YOUR OK")
