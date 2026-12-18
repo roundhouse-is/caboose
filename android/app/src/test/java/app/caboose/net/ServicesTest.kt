@@ -36,13 +36,23 @@ class ServicesTest {
         val g = ModelServer("g", plan("gemini").api); assertEquals("/v1beta/openai/chat/completions", g.path(ModelJob.Chat)); assertEquals("/v1beta/openai/models", g.listPath)
         val o = ModelServer("o", "https://studio.example.net"); assertEquals("/v1/images/generations", o.path(ModelJob.Images)); assertEquals("/v1/images/edits", o.edits); assertEquals("/v1/models", o.listPath)
     }
-    @Test fun aJobTheServiceDoesNotDocumentIsHidden() {
+    @Test fun aMammouthServerOffersItsImageModelsAndHidesWhatItAnswers404To() {
         val m = ModelServer("m", plan("mammouth").api, key = "k")
         val names = SavedList(listOf("mammouth-recommended", "some-image-model").map { RhModel(it, "text", it, false) }, ListState.Names)
-        assertEquals(listOf(ModelJob.Chat, ModelJob.Second, ModelJob.Research), ModelJob.entries.filter { ServerLogic.can(m, names, it) })
-        val s = Settings(servers = listOf(m)); assertNull("also before the list has loaded", Jobs.use(s, ModelJob.Images, emptyMap()))
+        assertEquals(listOf(ModelJob.Chat, ModelJob.Images, ModelJob.Second, ModelJob.Research), ModelJob.entries.filter { ServerLogic.can(m, names, it) })
+        val s = Settings(servers = listOf(m))
+        assertNotNull("an image model is offered before the list has loaded", Jobs.use(s, ModelJob.Images, emptyMap()))
+        listOf(ModelJob.Stt, ModelJob.Tts, ModelJob.Decisions).forEach { assertNull("$it answers 404", Jobs.use(s, it, emptyMap())) }
         assertNotNull("other servers hide nothing then", Jobs.use(one("https://studio.example.net"), ModelJob.Images, emptyMap()))
         assertEquals("mammouth-recommended", ServerLogic.modelOn(Settings(), m, names, ModelJob.Chat))
+
+        val list = parseList("""{"data":[{"id":"mammouth-recommended","mode":"chat"},{"id":"gpt-image-2","mode":"image_generation"}]}""")!!
+            .copy(url = m.url)
+        val lists = mapOf(m.id to list)
+        assertTrue(ServerLogic.can(m, list, ModelJob.Images))
+        assertEquals(listOf("gpt-image-2"), ServerLogic.options(m, list, ModelJob.Images))
+        assertEquals("gpt-image-2", Jobs.use(s, ModelJob.Images, lists)?.model)
+        assertNull("speech is not listed", Jobs.use(s, ModelJob.Stt, lists))
     }
 
     @Test fun theFirstSignInIsForEverything() {

@@ -63,6 +63,34 @@ struct KnownServerTests {
         ]
         for (id, k) in want { #expect(kind(#"{"id":"\#(id)"}"#) == k, "\(id)") }
     }
+    /// The modes of Mammouth's list, in the shape LiteLLM sends. The cases are shared with Android.
+    @Test func mammouthModesSetKindWiresAndContext() throws {
+        let o = try vectors("models"), got = try #require(ModelList.parse(Data(o.encoded.utf8), url: "http://x"))
+        let rows = Dictionary(uniqueKeysWithValues: got.models.map { ($0.id, $0) })
+        let want: [String: (String, [String]?, Int)] = [
+            "inv-mammouth-chat": ("text", nil, 1_047_576),
+            "inv-mammouth-completion": ("text", nil, 131_072),
+            "inv-mammouth-responses": ("text", [Wire.responses], 272_000),
+            "inv-mammouth-image": ("image_generation", nil, 65_536),
+            "gemini-3-pro-image-preview": ("image_generation", nil, 32_768),
+            "inv-mammouth-embedding": ("embedding", nil, 8_192),
+            "inv-mammouth-transcribe": ("audio", nil, 32_768),
+            "inv-mammouth-speech": ("speech", nil, 4_096),
+            "inv-mammouth-rerank": ("rerank", nil, 8_192),
+            "inv-mammouth-moderation": ("safety", nil, 8_192),
+            "inv-mammouth-nomode": ("text", nil, 32_768),
+            "gpt-image-9": ("text", nil, 32_768),
+            "inv-mammouth-context-first": ("text", nil, 4_096),
+        ]
+        for (id, w) in want {
+            let r = try #require(rows[id]), name = Comment(rawValue: id)
+            #expect(r.kind == w.0, name)
+            #expect(r.wires == w.1, name)
+            #expect(r.window == w.2, name)
+        }
+        let responses = try #require(rows["inv-mammouth-responses"])
+        #expect(Wire.spoken(responses.wires) && Wire.onlyResponses(responses.wires))
+    }
     /// Written before a model said whether it is loaded.
     @Test func aListThatAnOlderVersionSavedStillLoads() throws {
         let old = #"{"models":[{"id":"auto","kind":"text","alias":true,"window":60000,"vision":true,"decision":false}],"kinds":true,"roundhouse":true,"url":"http://x"}"#

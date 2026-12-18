@@ -11,5 +11,18 @@
 {"id":"small-judge","object":"model","owned_by":"roundhouse","modality":"text","name":"Small Judge","context_length":6826,"supported_parameters":["max_tokens"],"roundhouse":{"kind":"model","runs":"local","caps":{"tools":false,"vision":true,"decision":true}}},
 {"id":"paint","object":"model","owned_by":"roundhouse","modality":"image_generation","name":"Paint"},
 {"id":"hear","object":"model","owned_by":"roundhouse","modality":"audio","name":"Hear"},
-{"id":"speak","object":"model","owned_by":"roundhouse","modality":"speech","name":"Speak"}
+{"id":"speak","object":"model","owned_by":"roundhouse","modality":"speech","name":"Speak"},
+{"id":"inv-mammouth-chat","object":"model","owned_by":"openai","mode":"chat","max_input_tokens":1047576,"max_output_tokens":32768},
+{"id":"inv-mammouth-completion","object":"model","owned_by":"openai","mode":"completion","max_input_tokens":131072,"max_output_tokens":8192},
+{"id":"inv-mammouth-responses","object":"model","owned_by":"openai","mode":"responses","max_input_tokens":272000,"max_output_tokens":128000},
+{"id":"inv-mammouth-image","object":"model","owned_by":"openai","mode":"image_generation","max_input_tokens":65536,"max_output_tokens":32768},
+{"id":"gemini-3-pro-image-preview","object":"model","owned_by":"openai","mode":"image_generation","max_input_tokens":32768,"max_output_tokens":8192},
+{"id":"inv-mammouth-embedding","object":"model","owned_by":"openai","mode":"embedding","max_input_tokens":8192,"max_output_tokens":null},
+{"id":"inv-mammouth-transcribe","object":"model","owned_by":"openai","mode":"audio_transcription","max_input_tokens":32768,"max_output_tokens":4096},
+{"id":"inv-mammouth-speech","object":"model","owned_by":"openai","mode":"audio_speech","max_input_tokens":4096,"max_output_tokens":4096},
+{"id":"inv-mammouth-rerank","object":"model","owned_by":"openai","mode":"rerank","max_input_tokens":8192,"max_output_tokens":null},
+{"id":"inv-mammouth-moderation","object":"model","owned_by":"openai","mode":"moderation","max_input_tokens":8192,"max_output_tokens":null},
+{"id":"inv-mammouth-nomode","object":"model","owned_by":"openai","max_input_tokens":32768,"max_output_tokens":4096},
+{"id":"gpt-image-9","object":"model","owned_by":"openai","mode":"chat","max_input_tokens":32768,"max_output_tokens":4096},
+{"id":"inv-mammouth-context-first","object":"model","owned_by":"openai","mode":"chat","context_length":4096,"max_input_tokens":1047576,"max_output_tokens":4096}
 ]}

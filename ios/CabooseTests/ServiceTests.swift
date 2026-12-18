@@ -27,11 +27,14 @@ struct ServiceTests {
         #expect(Service.plans.filter { $0.plan?.page == nil }.map(\.id) == ["mammouth", "opencode-go"])
         for s in Service.plans { #expect(s.plan?.page.map { $0.scheme == "https" && !$0.path.contains("billing") && !$0.path.contains("credits") } ?? true) }
     }
-    @Test func aJobTheServiceDoesNotDocumentIsHidden() throws {
+    @Test func aMammouthServerOffersItsImageModelsAndHidesWhatItAnswers404To() throws {
         let m = try plan("mammouth")
-        #expect(Caps.of(nil, chatModel: "x", service: m) == Caps(images: false, hear: false, speak: false), "also before the list has come")
+        #expect(Caps.of(nil, chatModel: "x", service: m) == Caps(images: true, hear: false, speak: false), "also before the list has come")
         let l = ModelList(models: [ServerModel(id: "mammouth-recommended"), ServerModel(id: "x", kind: "image_generation")], url: m.api)
-        #expect(Job.kinds.filter { !l.models(for: $0).isEmpty } == [.chat])
+        #expect(Job.kinds.filter { !l.models(for: $0).isEmpty } == [.chat, .images])
+        for job in [Job.hear, .speak] { #expect(l.models(for: job).isEmpty, "\(job) answers 404") }
+        let parsed = try #require(ModelList.parse(Data(#"{"data":[{"id":"mammouth-recommended","mode":"chat"},{"id":"gpt-image-2","mode":"image_generation"}]}"#.utf8), url: m.api))
+        #expect(parsed.models(for: .images).map(\.id) == ["gpt-image-2"])
     }
 
     // MARK: Sign-in

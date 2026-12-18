@@ -48,7 +48,7 @@ class KnownServersTest {
         val plan = ModelServer("m", Service.of("mammouth")!!.api, key = "k"); val other = ModelServer("o", "http://o")
         fun offers(sv: ModelServer, job: ModelJob) = app.caboose.ui.ServerLogic.options(sv, l, job)
         assertEquals(118, all.size); assertEquals("no chat model is lost, and the order stays", all.filter { it !in no }, offers(plan, ModelJob.Chat)); assertEquals(all - no, offers(other, ModelJob.Chat))
-        assertEquals("it documents no path for pictures", emptyList<String>(), offers(plan, ModelJob.Images))
+        assertEquals("it offers pictures too", offers(other, ModelJob.Images), offers(plan, ModelJob.Images))
         offers(other, ModelJob.Images).let { i -> assertEquals(all.toSet(), i.toSet()); assertEquals(all.filter { it.startsWith("gpt-image") }, i.take(5)) }
         assertEquals("a name chosen before stays chosen", "gpt-image-2", Jobs.use(one("http://x", chatModel = "gpt-image-2"), ModelJob.Chat, mapOf("first" to l))!!.let { it.model + it.gone })
         fun kind(row: String) = parseList("""{"data":[$row]}""")!!.models.single().modality

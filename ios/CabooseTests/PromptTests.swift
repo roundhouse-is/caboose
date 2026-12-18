@@ -118,7 +118,7 @@ struct PromptTests {
     @Test func modelListIsReadAsOnAndroid() throws {
         let list = try #require(ModelList.parse(Data(vector("models", "json").utf8)))
         #expect(list.roundhouse && list.kinds)
-        #expect(list.models(for: .images).map(\.id) == ["paint"] && list.models(for: .hear).map(\.id) == ["hear"] && list.models(for: .speak).map(\.id) == ["speak"])
+        #expect(list.models(for: .images).map(\.id) == ["gemini-3-pro-image-preview", "inv-mammouth-image", "paint"] && list.models(for: .hear).map(\.id) == ["hear", "inv-mammouth-transcribe"] && list.models(for: .speak).map(\.id) == ["inv-mammouth-speech", "speak"])
         let auto = try #require(list.models.first { $0.id == "auto" })
         #expect(auto.window == 60_000 && auto.vision == true && auto.tools == nil && auto.alias)
         #expect(list.models.first { $0.id == "plain-notools" }?.tools == false)

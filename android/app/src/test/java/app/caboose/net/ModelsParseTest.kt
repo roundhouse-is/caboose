@@ -55,4 +55,29 @@ class ModelsParseTest {
         val m = parseModels("""{"data":[{"id":"decision","roundhouse":{"caps":{"decision":true}}},{"id":"both","modality":"text","roundhouse":{"caps":{"decision":true}}},{"id":"plain"}]}""")
         assertEquals(listOf("both", "plain"), m.filter { it.modality == "text" }.map { it.id }); assertEquals(listOf("decision", "both"), m.filter { it.decision }.map { it.id })
     }
+    @Test fun mammouthModesSetKindWiresAndContext() {
+        val want = mapOf(
+            "inv-mammouth-chat" to Triple("text", null, 1_047_576),
+            "inv-mammouth-completion" to Triple("text", null, 131_072),
+            "inv-mammouth-responses" to Triple("text", listOf(Wire.RESPONSES), 272_000),
+            "inv-mammouth-image" to Triple("image_generation", null, 65_536),
+            "gemini-3-pro-image-preview" to Triple("image_generation", null, 32_768),
+            "inv-mammouth-embedding" to Triple("embedding", null, 8_192),
+            "inv-mammouth-transcribe" to Triple("audio", null, 32_768),
+            "inv-mammouth-speech" to Triple("speech", null, 4_096),
+            "inv-mammouth-rerank" to Triple("rerank", null, 8_192),
+            "inv-mammouth-moderation" to Triple("safety", null, 8_192),
+            "inv-mammouth-nomode" to Triple("text", null, 32_768),
+            "gpt-image-9" to Triple("text", null, 32_768),
+            "inv-mammouth-context-first" to Triple("text", null, 4_096),
+        )
+        want.forEach { (id, w) ->
+            val r = m.getValue(id)
+            assertEquals("$id kind", w.first, r.modality)
+            assertEquals("$id wires", w.second, r.wires)
+            assertEquals("$id ctx", w.third, r.ctx)
+        }
+        val responses = m.getValue("inv-mammouth-responses")
+        assertTrue(Wire.spoken(responses.wires)); assertTrue(Wire.onlyResponses(responses.wires))
+    }
 }
