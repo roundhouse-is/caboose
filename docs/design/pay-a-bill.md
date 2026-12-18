@@ -1,14 +1,14 @@
 ---
 type: Design
 title: Pay a bill
-description: How a scanned or shared bill becomes a filled-in transfer in the person's own bank app, what each country and bank accepts, the checks, the screens with their words, the first version and the sources.
+description: How a scanned or shared bill becomes a filled-in transfer in the person's own bank app, what each country and bank accepts, Australia, New Zealand and India in detail, what works without Gini, the checks, the screens with their words, the first version and the sources.
 status: draft
 tags: [design, bills, payments, qr, share]
 ---
 
 # Pay a bill
 
-Scan a bill, check one card, tap once, and the bank app shows the transfer filled in. The Android app has the first version: [Pay a bill](../usage/pay-a-bill.md) says how it works and [Bills](../architecture/bills.md) how it is built. The iPhone app has nothing of it yet. Sources were read on 14 December 2026.
+Scan a bill, check one card, tap once, and the bank app shows the transfer filled in. Both apps have the first version: [Pay a bill](../usage/pay-a-bill.md) and [Pay a bill on iPhone](../usage/bills-on-iphone.md) say how it works and [Bills](../architecture/bills.md) how it is built. Sources were read on 14 December 2026.
 
 **Caboose never pays.** It reads a bill and hands the details over. It has no bank sign-in, sends no order and never sees an account. The bank's own app asks for the final OK.
 
@@ -42,12 +42,13 @@ No payment link works in every country. The closest thing is **sharing the bill 
 | Netherlands | iDEAL code, rarely EPC. The acceptgiro ended in June 2023 [21] | The iDEAL or Tikkie link as it is, else copying | Follows the link | Link: likely. EPC: differs by bank |
 | Slovenia, Croatia | UPN QR, HUB3 barcode | The payment picture, same contents | Scans or copies | Scanning: likely [22][23]. Pictures and sharing: not found |
 | Hungary | qvik code, sealed and paid once | The qvik link as it is. Caboose cannot make one [24] | Approves | Sure |
-| India | UPI code | `upi://pay` as it stands on the bill | Picks the app, enters the PIN | Likely. Codes from pictures have limits, for example 2,000 rupees for unverified shops [25] |
+| India | UPI code | The code's text byte for byte, signature included. On iPhone the code as a picture | Picks the app, enters the PIN | Android opens the UPI apps with the link, and NPCI asks every app to take it: sure [54]. Codes from pictures have limits, for example 2,000 rupees for unverified shops: likely [25][56] |
 | Brazil | Pix code, boleto | The whole Pix code, copied | Pastes it at "Pix Copia e Cola", which the rules of the central bank ask of every app [26] | Likely |
 | Singapore, Thailand | PayNow, PromptPay | The same code as a picture | Opens it from the gallery | Singapore: likely, the state explains it [27]. Thailand: not found |
 | Sweden, Norway, Denmark | Giro number with OCR, KID or FI line | Copying | Scans the paper in the bank app or Vipps | Vipps scans bills: sure [28]. A way in for Swish or MobilePay from a bill: not found |
 | United Kingdom | Sort code, account, reference | Copying | Types or pastes | No public code for bills found. Request to Pay is a service between companies and banks [29] |
-| Australia | BPAY biller code and reference | Copying | Pastes | A way in from another app: not found |
+| Australia | BPAY box with biller code and reference. Sometimes a PayID. PayTo is set up by the biller, not from the bill | Biller code, reference and amount, each to copy, in the order the bank app asks for them | Opens BPAY, adds a new biller, pastes each field, picks the account and the day | Copying: sure [37]. A link, a shared picture or a code for BPAY: not found. CommBank's photo-a-bill of 2016 [39] is gone from its guide of 2025 [38] |
+| New Zealand | Account number, then Particulars, Code and Reference | Payee name, account, amount and the three fields, each to copy | Pays someone new, pastes, sees the name check | Copying: sure [48]. A code for bills, a link or a shared picture: not found. QR payments go through accredited open banking providers [50] |
 | United States, Canada | Account number at the biller | The biller's own payment page, copying | Pays there | No bank code for bills found |
 
 ## Reading
@@ -61,7 +62,7 @@ No payment link works in every country. The closest thing is **sharing the bill 
 
 | Field | Rule | Cannot be confirmed when |
 |---|---|---|
-| Account | Length for its country, then modulo 97 (ISO 13616) | The sum is wrong. It is then not handed over |
+| Account | Length for its country, then modulo 97 (ISO 13616). New Zealand: the sum of [Inland Revenue](#new-zealand) | The sum is wrong. It is then not handed over |
 | Reference | RF: modulo 97 (ISO 11649). Swiss: modulo 10. Others: exact text | There is no check digit |
 | Amount | One currency, two decimals, same as in the code | It comes only from words |
 | Due date | A real date, not more than a year away | It is written as "14 days" |
@@ -101,6 +102,83 @@ Some German bills still print a BezahlCode beside the GiroCode. It holds a link,
 **The payment picture** solves "the code is on the phone that has to scan it". Caboose draws it from the checked fields: the code on top, the same details in clear print below. An app that looks for codes and an app that reads words both find what they need. A code from the bill keeps its exact contents. Without one, an EPC code is made, only for euros and an IBAN: error level M, at most 331 bytes, a reference or a text, never both [4]. If the bank app refuses the picture, the original bill is offered.
 
 An EPC code has no field for the due date, so the card says it.
+
+## Australia, New Zealand and India
+
+Neither Australia nor New Zealand has a public code for bills, a link that opens a bank app with a payment, or a bank app found that takes a shared picture. So Caboose hands over the fields to copy, one tap each, in the order the bank app asks for them. Sources were read on 18 December 2026.
+
+### Australia
+
+| On the bill | Fields, in the order the bank app asks | Check | What the person does |
+|---|---|---|---|
+| BPAY box: "Biller Code", "Ref" or "Customer Reference Number" | Biller code, reference, payee name as the nickname, amount. The due date stays on the card | Biller code: digits, no published check found. Reference: digits only, 2 to 20, its last digit a check digit by a rule each biller picks [40][41] | Pay, BPAY, the plus for a new biller, pastes, then the account and Pay Now or Pay Later [37] |
+| PayID: a phone number, an email or an ABN | PayID, payee name, amount, reference | Exact text | Pays someone by PayID [38] |
+| PayTo | Nothing. The biller sends an agreement, and the person approves it in the bank app [44] | | Approves or declines it there |
+
+The rule of the reference is not printed on the bill. Westpac's default is Mod 10 version 5 [40]. MOD10V01 is the Luhn sum by libraries, not by BPAY: likely [42]. A reference that fails one rule may pass another, so the reference is always marked **Compare** and never refused.
+
+An NPP QR code standard exists since 2019 [43]. No bank app that scans it from a bill was found, and no public specification of a BPAY code. CommBank's app read BPAY details from a photo in 2016 [39]. Its guide of 2025 says to type them [38].
+
+### New Zealand
+
+| On the bill | Fields, in the order the bank app asks | Check | What the person does |
+|---|---|---|---|
+| Account number `BB-bbbb-AAAAAAA-SS` or `-SSS`: bank, branch, base, suffix | Payee name, account number, amount, then Particulars, Code and Reference for the payee | The sum of Inland Revenue (below). Each of the three fields at most 12 characters [47] | Pays someone new, pastes, then sees the name check, which warns and does not block [49]. A council or utility registered with Payments NZ is picked by name instead [49][48] |
+
+The account sum [45]: pad bank, branch, base and suffix to 2, 4, 8 and 4 digits. The bank picks the weights: `08` D, `25` F, `31` X, which always passes, the other listed banks A, or B when the base is 00990000 or more. Example 3 of the specification uses G for `26`. Multiply each digit by its weight and add. For E and G add the two digits of each product, twice. The sum divided by 11, or by 10 for F and G, leaves nothing. Branches are in the register of Payments NZ, which changes monthly [46]. A wrong sum is not handed over, like an IBAN.
+
+ASB's scanner reads only codes that ASB made, to approve a payment consent [48]. QR payments in shops go through accredited open banking providers [50].
+
+### India
+
+A UPI code holds a link, `upi://pay?pa=...&pn=...&am=...&cu=INR`, from the UPI linking specification of NPCI, version 1.6 of November 2017, the newest public one found [53].
+
+| Field | Says | Rule [53] |
+|---|---|---|
+| `pa` | Payee address (VPA) | Required |
+| `pn` | Payee name | Required |
+| `am` | Amount | Without it the person types the amount |
+| `cu` | Currency | Only `INR` |
+| `tr` | Bill or order number | Required for shops |
+| `tn` | Note | |
+| `mc` | Merchant category | Passed on as it is |
+| `mode`, `orgid`, `sign` | How the link came, who made it, its signature | `sign` is last. A wrong signature is refused, a missing one warned about |
+
+| Phone | Way | How sure |
+|---|---|---|
+| Android | The link as a view intent with no app named. The system asks which UPI app [54][55] | Sure |
+| iPhone | Which app takes `upi://` is undefined when several claim it [57]. Each app has its own scheme, such as `gpay://upi/pay` [58]. So Caboose shows the code from the bill large, and the person scans it with the camera or the UPI app | Sure for the rule, likely for the camera [10] |
+
+NPCI's specification names apps like Caboose: a utility may scan a code and launch the link [53]. Rules for codes from pictures: 2,000 rupees for shops that are not verified, none for international payments since April 2025 [56][25]: likely, the circulars did not open.
+
+**Caboose never builds a UPI link from a VPA printed on a bill.** A built link has no signature, so the UPI app warns, it counts as an unverified intent that may be refused, and a misread or planted VPA goes straight to payment [53][56]. Such a VPA is shown as text to copy, marked **Compare**.
+
+### Test vectors
+
+| Kind | Sample | Result |
+|---|---|---|
+| New Zealand, algorithm A | `01-902-0068389-00` [45] | Right |
+| New Zealand, algorithm D | `08-6523-1954512-001` [45] | Right |
+| New Zealand, algorithm G | `26-2600-0320871-032` [45] | Right |
+| New Zealand, misread | `01-902-0068388-00` | Wrong |
+| Luhn, as MOD10V01 | `79927398713` [51], and `79927398710` | Right, wrong |
+| A biller code in print | `75556`, the Australian Taxation Office [52] | Digits |
+| UPI | `gpay://upi/pay?pa=merchant%40pspbank&pn=MyNameHere&tr=15330175804633937&tn=Test%20deposit%2015330175804633937%20DH0490&am=5000&cu=INR&mc=621` with `gpay://` made `upi://` [58] | Read, handed over unchanged |
+
+## Without Gini
+
+Gini Pay Connect opens a German bank app with the transfer filled in, on iPhone too, because each bank app registers a link with Gini under contract [62]. What open standards give without a contract:
+
+| Way | Today | Needs | How sure |
+|---|---|---|---|
+| EPC code in a shared picture | What Caboose does. Sparkasse and ING take an upload or a photo in the app [13][59]. DKB takes a share [1] | Nothing | Sure |
+| SEPA Request-to-Pay | Rulebook 4.0 in force since 5 October 2025. Three participants and four providers in June 2026, for shops, invoices and collections. No German bank offering it to consumers found [60] | Joining the scheme as a participant, with homologation and its interfaces. A licence is not required, but a phone app cannot send a request to its own user outside the scheme | Sure for the state, likely for joining |
+| Payment initiation under PSD2 | A licensed service [32], in Germany a permit of BaFin [61] | Its own licence or a licensed provider | Sure |
+| Bank links or URL schemes with transfer fields | None documented by Sparkasse, Volksbank, DKB, ING, N26, Commerzbank or Deutsche Bank. Gini's route is the bank's link registered with Gini [62] | A contract with each bank or with Gini | Not found |
+| `bank://` of BezahlCode | [Dead in practice](#links-of-the-form-bank) | | Likely |
+| Android intent filters for EPC content | No German bank app found that declares one. Gini's SDK tells bank apps to take shared pictures and PDFs [62]. The Czech library opens apps with a SPAYD type, EPC is future work [18] | | Not found |
+
+**Verdict.** With no contract and no licence: the payment picture, the original bill shared or opened in the bank app, and copying. With a licensed partner: payment initiation, or Gini's links. To watch: SEPA Request-to-Pay reaching consumers through the EPC directory and the providers planned for 2027 [60], Wero, whose request to pay is between people only today [63], PSD3 and the payment services regulation, adopted by Parliament on 15 December 2026 [64], and any German bank that documents a share target.
 
 ## Screens
 
@@ -158,7 +236,7 @@ Euro area banks must compare name and account since 9 October 2025, others in th
 
 ## Build
 
-**First version**: EPC, BezahlCode, Swiss and payme codes, and [bills with only words](#bills-without-a-code), as a PDF or a photo. Payment picture, payme link, copying, "Did you pay it?", reminder, account changed, code against print. Built on Android, open on iPhone. It needs no server for a bill with a code.
+**First version**: EPC, BezahlCode, Swiss and payme codes, and [bills with only words](#bills-without-a-code), as a PDF or a photo. Payment picture, payme link, copying, "Did you pay it?", reminder, account changed, code against print. Built on both phones. It needs no server for a bill with a code.
 
 **Decided on 14 December 2026**: bills without a code belong to the first version, and Caboose keeps a list of payees and accounts on the phone. Germany and the euro code come first. N26 read the payment picture on a real phone.
 
@@ -245,5 +323,33 @@ Decided by the owner on 18 December 2026.
 | 34 | [Google Play, financial features declaration](https://support.google.com/googleplay/android-developer/answer/13849271) | undated |
 | 35 | [Apple, App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) | read |
 | 36 | [SIX, QR-bill guidelines 2.3](https://www.six-group.com/dam/download/banking-services/standardization/qr-bill/ig-qr-bill-v2.3-en.pdf) | 20 November 2023 |
+| 37 | [CommBank, how do I make a BPAY payment?](https://www.commbank.com.au/support/how-do-i-make-a-bpay-payment.html) | undated |
+| 38 | [CommBank, how to use the CommBank app](https://www.commbank.com.au/content/dam/commbank-assets/support/docs/how-to-use-CommBank-app.pdf) | file of January 2025 |
+| 39 | [CommBank, bill pay with your mobile phone camera](https://www.commbank.com.au/guidance/newsroom/bill-pay-with-mobile-phone-camera-201606.html) | 1 June 2016 |
+| 40 | [Westpac, BPAY questions](https://www.westpac.com.au/business-banking/merchants-and-payments/manage/merchant-guides/bpay-faqs/) | undated |
+| 41 | [Australian Payments Plus, BPAY CRN generator](https://www.auspayplus.com.au/solutions/bpay-crn-generator), and [BPAY questions](https://www.bpay.com.au/?p=980) for 2 to 20 digits | undated, the second an excerpt |
+| 42 | [Tcl wiki, BPAY](https://wiki.tcl-lang.org/page/bpay) and the [bpay package](https://npmjs.com/package/bpay) | undated, excerpt |
+| 43 | [Australian Payments Plus, NPP QR code standard](https://www.auspayplus.com.au/npp-qr-code-standard-gives-innovators-access-to-the-benefits-of-real-time-data-rich-payments) | 3 June 2019 |
+| 44 | [Australian Payments Plus, PayTo questions](https://www.auspayplus.com.au/solutions/payto-faqs) | undated, excerpt |
+| 45 | [Inland Revenue, payroll calculations and business rules 2027 to 2028, version 0.8, section 6](https://www.ird.govt.nz/-/media/project/ir/home/documents/digital-service-providers/software-providers/payroll-calculations-business-rules-specifications/payroll-calculations-and-business-rules-specification.pdf) | 9 December 2026 |
+| 46 | [Payments NZ, bank branch register](https://www.paymentsnz.co.nz/resources/industry-registers/bank-branch-register/) | monthly |
+| 47 | [ANZ, payments using ISO 20022 in New Zealand](https://www.anz.com/content/dam/anzcom/documents/pdf/corporate/transactive/resources/payment-using-iso20022-new-zealand.pdf) | undated, excerpt |
+| 48 | ASB, [code and reference fields](https://www.asb.co.nz/help/what-information-goes-in-code-and-reference-fields.html), [pay someone](https://www.asb.co.nz/how-to/mobile-pay-someone.html), [a QR code for a payment consent](https://www.asb.co.nz/help/using-a-qr-code-to-set-up-an-ongoing-payment-consent.html) | undated, excerpts |
+| 49 | [Kiwibank, Confirmation of Payee](https://kiwibank.co.nz/personal-banking/accounts/payments/confirmation-of-payee) | undated, excerpt |
+| 50 | [Commerce Commission, changes in the payment system](https://www.comcom.govt.nz/assets/Uploads/Retail-Payment-System-Changes-in-payments-system-9-October-2025.pdf) | 9 October 2025, excerpt |
+| 51 | [Luhn algorithm](https://en.wikipedia.org/wiki/Luhn_algorithm) | read |
+| 52 | [Australian Taxation Office, pay with BPAY](https://www.ato.gov.au/individuals-and-families/paying-the-ato/how-to-pay/pay-with-bpay) | undated, excerpt |
+| 53 | [NPCI, UPI linking specifications 1.6, draft](https://www.labnol.org/files/linking.pdf), a copy | November 2017 |
+| 54 | [Google, Google Pay for in-app payments on Android, India](https://developers.google.com/pay/india/api/android/in-app-payments) | undated |
+| 55 | [Android, QR scanner with UPI support](https://developer.android.com/about/versions/13/features/qrscanner) | undated |
+| 56 | [TaxGuru on the NPCI circulars OC 76 and OC 76A](https://taxguru.in/finance/npci-circular-revision-transaction-limits-upi-merchants.html) | undated, excerpt |
+| 57 | [Apple, defining a custom URL scheme](https://developer.apple.com/documentation/xcode/defining-a-custom-url-scheme-for-your-app) | undated |
+| 58 | [Google, Google Pay for in-app payments on iOS, India](https://developers.google.com/pay/india/api/ios/in-app-payments) | undated |
+| 59 | [ING, photo transfer](https://www.ing.de/wissen/fotoueberweisung/) | undated, excerpt |
+| 60 | [EPC, status of payment schemes, ERPB/2026/003](https://www.ecb.europa.eu/paym/groups/erpb/shared/pdf/25th-ERPB%20meeting%20on%2018%20June%202026/Status_update_on_payment_and_payment-related_schemes.pdf), and [taking part](https://www.europeanpaymentscouncil.eu/what-we-do/be-involved) | 18 June 2026; the second undated, excerpt |
+| 61 | [BaFin, payment services and PSD2](https://bafin.de/EN/Aufsicht/ZahlungsdienstePSD2/ZahlungsdienstePSD2_node_en.html) | 24 July 2020, excerpt |
+| 62 | Gini, [Pay Connect](https://gini.atlassian.net/wiki/x/6ACb) and [open with](https://gini.atlassian.net/wiki/x/n4AgAQ) | undated, excerpts |
+| 63 | [Sparkasse, Wero](https://www.sparkasse.de/wero) | undated, excerpt |
+| 64 | [Stibbe on PSD3 and the PSR](https://www.stibbe.com/publications-and-insights/what-changes-now-that-the-european-parliament-has-adopted-psd3-and-the-psr) | December 2026, excerpt |
 
 The platform rules are from Android's [Intent](https://developer.android.com/reference/android/content/Intent) and [package visibility](https://developer.android.com/training/package-visibility/declaring) pages and Apple's [universalLinksOnly](https://developer.apple.com/documentation/uikit/uiapplication/openexternalurloptionskey/universallinksonly) page.
