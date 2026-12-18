@@ -66,6 +66,24 @@ object Listen {
         }.also { jobs[path] = it }
     }
 
+    fun start(file: File, chunks: List<suspend () -> String>, maker: SpeechMaker<Pair<ByteArray, Int>>, numbers: NumberWords? = null, why: (Throwable) -> String, done: (Boolean) -> Unit = {}): Job {
+        val path = file.path
+        val wavFile = AudioStore.making(path).also { it.parentFile?.mkdirs(); it.writeBytes(ByteArray(0)) }
+        failed.update { it - path }; making.update { it + (path to 0L) }
+        return scope.launch {
+            val wav = GrowingWav(wavFile)
+            var whole = false
+            try { whole = ReadAloud.keepChunks(chunks, maker, wav, numbers) { n -> making.update { if (path in it) it + (path to n) else it } } }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { if (wav.bytes == 0L) failed.update { it + (path to why(e)) } }
+            finally {
+                if (wav.bytes > 0L) withContext(NonCancellable) { AudioStore.seal(path) }
+                making.update { it - path }; jobs.remove(path)
+            }
+            done(whole)
+        }.also { jobs[path] = it }
+    }
+
     /** Stops making [path], what is made stays. */
     fun cancel(path: String) { jobs.remove(path)?.cancel() }
 

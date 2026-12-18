@@ -191,6 +191,9 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
             self.searchProblem = nil
             return WebFound(hits: out.hits, wikipedia: out.wikipedia)
         }
+        let pageHost = AppPageHost(self)
+        PageReading.host = pageHost
+        page = { try await PageReading.read($0, pageHost) }
     }
 
     private func runSearch(_ q: String) async -> SearchOutcome {

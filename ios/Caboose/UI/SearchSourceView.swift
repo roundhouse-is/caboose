@@ -8,6 +8,7 @@ struct SearchSourceLine: View {
     @State private var askKey = false
 
     private var searches: [Step] { steps.filter { $0.tool == "web_search" || $0.tool == "web.search" } }
+    private var readNote: String { steps.compactMap(\.readNote).first { !$0.isEmpty } ?? "" }
     private var sources: [SearchSource] { searches.flatMap { $0.sources ?? [] } }
     private var note: String { searches.compactMap { $0.searchNote }.first { !$0.isEmpty } ?? "" }
     private var problem: SearchProblem? { searches.compactMap { $0.searchProblem }.first }
@@ -22,6 +23,12 @@ struct SearchSourceLine: View {
                 }
             ))
             .sheet(isPresented: $askKey) { NavigationStack { SearchView() } }
+        } else if searches.isEmpty, !readNote.isEmpty {
+            HStack(spacing: 8) {
+                Image(systemName: "globe").font(.subheadline).foregroundStyle(Ink.soft).accessibilityHidden(true)
+                Text(readNote).voice(.smallStrong, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }.frame(minHeight: 48)
         } else if !src.isEmpty || !note.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 Button { open.toggle() } label: {

@@ -88,7 +88,14 @@ private fun hostOf(url: String): String = Uri.parse(url).host?.removePrefix("www
 @Composable
 internal fun SearchSourceLine(steps: List<ToolStep>, onRetryNow: (() -> Unit)? = null, onSettings: (() -> Unit)? = null) {
     val searches = remember(steps) { steps.filter { it.name == "web_search" || it.name == "web.search" } }
-    if (searches.isEmpty()) return
+    val read = remember(steps) { steps.firstOrNull { it.readNote.isNotBlank() }?.readNote.orEmpty() }
+    if (searches.isEmpty()) {
+        if (read.isBlank()) return
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(read, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text2)
+        }
+        return
+    }
     val sources = remember(searches) { searches.flatMap { it.sources } }
     val note = searches.firstOrNull { it.searchNote.isNotBlank() }?.searchNote.orEmpty()
     val problem = searches.firstNotNullOfOrNull { it.searchProblem }

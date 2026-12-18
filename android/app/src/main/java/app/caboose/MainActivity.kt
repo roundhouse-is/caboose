@@ -47,6 +47,7 @@ import app.caboose.net.ServiceBuild
 import app.caboose.ui.*
 import app.caboose.agent.ResearchSeed
 import app.caboose.agent.SearchBuild
+import app.caboose.agent.PagesBuild
 import app.caboose.connections.ConnSeed
 import app.caboose.agent.SelfHelpBuild
 import app.caboose.agent.SelfHelp
@@ -75,6 +76,8 @@ class CabooseApp : Application() {
         app.caboose.net.ChatGptSignIn.attach(this)
         app.caboose.turns.Away.attach(this)
         app.caboose.agent.Catalog.attach(this, Prefs.get(this).value.servers)
+        app.caboose.agent.PageReading.install(this)
+        app.caboose.browser.PageBrowser.attach(this)
         app.caboose.speech.PhoneVoice.attach(this)
         app.caboose.speech.PhoneEar.attach(this)
         app.caboose.agent.ToolNames.attach(getSharedPreferences("tool_titles", MODE_PRIVATE))
@@ -148,6 +151,8 @@ class MainActivity : ComponentActivity() {
         var searchSeed: String? = null
         var searchTheme: String? = null
         var searchDetail: String? = null
+        var pagesSeed: String? = null
+        var pagesTheme: String? = null
         var calendarScreen: String? = null
         if (BuildConfig.DEBUG) intent?.let { i ->
             app.caboose.drive.DriveBuild.read(this, i)
@@ -165,7 +170,10 @@ class MainActivity : ComponentActivity() {
             searchSeed = i.getStringExtra("seed_search")?.takeIf { it.isNotBlank() }
             searchTheme = i.getStringExtra("seed_search_theme")?.takeIf { it.isNotBlank() }
             searchDetail = i.getStringExtra("seed_search_detail")?.takeIf { it.isNotBlank() }
+            pagesSeed = i.getStringExtra("seed_pages")?.takeIf { it.isNotBlank() }
+            pagesTheme = i.getStringExtra("seed_pages_theme")?.takeIf { it.isNotBlank() }
             if (searchSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
+            if (pagesSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             CalendarSeed.read(this, i)
             if (CalendarSeed.active) calendarScreen = i.getStringExtra("seed_calendar_screen")?.takeIf { it.isNotBlank() } ?: "tools"
             if (connSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
@@ -297,6 +305,10 @@ class MainActivity : ComponentActivity() {
                         goChat()
                     } }
                     messagesChat?.let { id -> LaunchedEffect(id) { chat.open(id); goChat() } }
+                    pagesSeed?.let { mode -> LaunchedEffect(mode, pagesTheme) {
+                        PagesBuild.apply(this@MainActivity, mode, pagesTheme, chat)
+                        goChat()
+                    } }
                     searchSeed?.let { mode -> LaunchedEffect(mode, searchTheme, searchDetail) {
                         SearchBuild.apply(this@MainActivity, mode, searchTheme, chat)
                         if (mode == "source") goChat()

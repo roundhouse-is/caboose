@@ -270,7 +270,10 @@ struct MarkdownView: View {
     @ViewBuilder private func row(_ b: Block, box n: Int) -> some View {
         switch b {
         case .paragraph(let t): line(t)
-        case .picture(let alt, let src): if let page { DocumentPicture(alt: alt, src: src, store: page.store, load: page.load) } else { line(Markdown.said(alt, src)) }
+        case .picture(let alt, let src):
+            if let page { DocumentPicture(alt: alt, src: src, store: page.store, load: page.load) }
+            else if PageReading.picture(src) != nil { AnswerPicture(alt: alt, src: src) }
+            else { line(Markdown.said(alt, src)) }
         case .heading(let n, let t):
             line(t, size * (n == 1 ? page == nil ? 1.25 : 1.45 : 1.1), strong: true)
                 .fixedSize(horizontal: false, vertical: true)

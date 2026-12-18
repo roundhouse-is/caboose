@@ -1,0 +1,366 @@
+import Foundation
+import UIKit
+
+/// The server has no model that looks at pictures, or the list has not said yet.
+nonisolated enum VisionAvail: String, Sendable { case yes, no, unknown }
+
+/// What a model that looks at pictures answered for one picture.
+nonisolated struct PictureLook: Equatable, Sendable {
+    var kind: String, say: String, detail: String
+    var skip: Bool { kind.lowercased() == "skip" }
+}
+
+/// One picture that is kept in memory for the chat answer that shows it.
+@MainActor struct KeptPicture {
+    var address: String, host: String, kind: String, say: String, detail: String, jpeg: Data, at: Date
+}
+
+/// Where the words of a web page come from, and where its pictures go. See docs/design/page-reading.md.
+@MainActor protocol PageReadingHost: AnyObject {
+    var settings: Settings { get }
+    func saveRests(_ rests: [String: SearchRest], _ last: [String: Date])
+    var now: Date { get }
+    func caps() -> Caps
+    func looker() -> String
+    func look(_ model: String, _ system: String, _ user: String, _ jpeg: Data) async throws -> String
+    func refusedPhoto(_ model: String)
+    func image(_ url: String) async -> Data?
+    func prepareImage(_ data: Data) async -> Data?
+    func kagiSignedIn() -> Bool
+    func kagiRead(_ url: String) async -> String?
+    func freeRead(_ kind: SearchKind, _ url: String) async -> String?
+    func phone(_ url: String) async throws -> Web.Page
+    func browser(_ url: String) async throws -> Web.Page?
+    func isPublic(_ url: String) -> Bool
+}
+
+extension PageReadingHost {
+    func saveRests(_ rests: [String: SearchRest], _ last: [String: Date]) {}
+    func caps() -> Caps { Caps() }
+    func looker() -> String { "" }
+    func refusedPhoto(_ model: String) {}
+    func prepareImage(_ data: Data) async -> Data? {
+        guard data.count <= PagePictures.maxBytes, let image = await Pictures.loadData(data, 1_280) else { return nil }
+        return image.jpegData(compressionQuality: 0.85)
+    }
+    func kagiSignedIn() -> Bool { PageReading.KagiExtract.signedIn(settings) }
+    func kagiRead(_ url: String) async -> String? { await PageReading.KagiExtract.read(url, settings) }
+    func freeRead(_ kind: SearchKind, _ url: String) async -> String? {
+        let l = PageReading.login(kind, settings)
+        return try? await PageReaders.read(kind, url: l.url, key: l.key, target: url)
+    }
+    func browser(_ url: String) async throws -> Web.Page? { nil }
+    func isPublic(_ url: String) -> Bool { PageReading.isPublic(url) }
+}
+
+extension PageReadingHost {
+    var now: Date { .now }
+}
+
+@MainActor enum PageReading {
+    nonisolated static let kagiLine = "Read through Kagi · about 0.4 cents"
+    nonisolated static let noVisionTail = "No model on this server looks at pictures, so only their captions are given."
+    nonisolated static let morePictures = "Ask to see more of the pictures"
+    nonisolated static let lookSystem = "Look at one picture from a web page. Answer in JSON: kind (chart, diagram, photo, screenshot, table, map, other, skip), say (one sentence, at most 25 words, in the language of the page, that starts by naming the kind, for a listener), detail (up to 80 words for a reader: what it shows, axis and units, the values the picture states). Give only numbers that the picture shows. skip for a picture that adds nothing to the text."
+
+    static var host: PageReadingHost?
+
+    /// A Kagi person. Its MCP sign-in is not built yet (docs/design/kagi-search.md), so this hook stays closed until it is.
+    nonisolated enum KagiExtract {
+        static let label = "Kagi"
+        static func signedIn(_ s: Settings) -> Bool { false }
+        /// When the Kagi MCP sign-in exists, call its `kagi_extract` tool here with the sign-in's token.
+        static func read(_ url: String, _ s: Settings) async -> String? { nil }
+    }
+
+    static func login(_ k: SearchKind, _ s: Settings) -> (url: String, key: String) {
+        if let app = (host as? AppPageHost)?.app { return app.searchLogin(k) }
+        return (s.searchURLs[k.rawValue] ?? "", Keychain.read(k.rawValue, in: .search) ?? "")
+    }
+
+    private static var kept: [String: KeptPicture] = [:]
+    private static let keepAge: TimeInterval = 1_800
+
+    static func picture(_ url: String) -> KeptPicture? {
+        guard let p = kept[url], Date.now.timeIntervalSince(p.at) < keepAge else { return nil }
+        return p
+    }
+    static func forgetPictures() { kept = [:] }
+    static func keepPicture(_ p: KeptPicture) {
+        kept[p.address] = p
+        if kept.count > 60 { kept = kept.filter { Date.now.timeIntervalSince($0.value.at) < keepAge } }
+    }
+
+    nonisolated static func isPublic(_ raw: String) -> Bool {
+        guard let c = URLComponents(string: raw), ["http", "https"].contains(c.scheme?.lowercased()), c.user == nil, c.password == nil, let rawHost = c.host else { return false }
+        let host = rawHost.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        if host.isEmpty || host.contains(":") || host.hasPrefix("[") || host.hasSuffix("]") { return false }
+        if !host.contains(".") { return false }
+        let labels = host.split(separator: ".").map(String.init)
+        if labels.allSatisfy({ Int($0) != nil || $0.lowercased().hasPrefix("0x") }) { return false }
+        if host == "localhost" || host.hasSuffix(".localhost") || host.hasSuffix(".local") || host.hasSuffix(".home") || host.hasSuffix(".lan") || host.hasSuffix(".internal") || host.hasSuffix(".home.arpa") { return false }
+        guard let tld = labels.last, tld.count >= 2, !tld.allSatisfy(\.isNumber) else { return false }
+        return true
+    }
+
+    nonisolated static func hasLongToken(_ raw: String) -> Bool {
+        guard let c = URLComponents(string: raw) else { return false }
+        return (c.queryItems ?? []).contains { ($0.value ?? "").count >= 24 }
+    }
+
+    nonisolated static func withoutQuery(_ raw: String) -> String? {
+        guard hasLongToken(raw), var c = URLComponents(string: raw) else { return nil }
+        c.query = nil; c.queryItems = nil
+        let s = c.string ?? raw
+        return s == raw ? nil : s
+    }
+
+    nonisolated static func sourceLine(_ readBy: String) -> String {
+        if readBy.isEmpty { return "" }
+        if readBy == KagiExtract.label { return kagiLine }
+        return "Read through \(readBy)"
+    }
+
+    nonisolated static func readers() -> [SearchKind] {
+        SearchTable.order.filter { $0 == .parallel || $0 == .firecrawl || $0 == .exa }
+    }
+
+    nonisolated static func restOf(_ f: SearchFault, _ now: Date) -> SearchRest {
+        switch f.kind {
+        case .rateLimited: return SearchRest(until: now.addingTimeInterval(Double(max(1, f.retryAfter ?? 60))), reason: "too_many")
+        case .quota: return SearchRest(until: now.addingTimeInterval(900), reason: "no_more")
+        case .turnedAway: return SearchRest(until: now.addingTimeInterval(900), reason: "turned_away")
+        case .offline: return SearchRest(until: now, reason: "fault")
+        default: return SearchRest(until: now.addingTimeInterval(900), reason: "fault")
+        }
+    }
+
+    nonisolated static func titleOf(_ raw: String, _ url: String) -> String {
+        let first = raw.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.first { $0.hasPrefix("# ") }
+        if let first { return String(first.dropFirst(2)).trimmingCharacters(in: .whitespaces).prefix(200).description }
+        return URL(string: url)?.host() ?? ""
+    }
+
+    static func read(_ url: String, _ h: PageReadingHost? = nil) async throws -> Web.Page {
+        guard let host = h ?? host else { return try await Web.page(url) }
+        var refusal: PageAnswered?
+        var emptyPage: Web.Page?
+        do {
+            let p = try await host.phone(url)
+            if Web.hasWords(p.text) || p.cut { return p }
+            emptyPage = p
+        } catch let e as PageAnswered where [401, 403, 429, 503].contains(e.status) {
+            refusal = e
+        } catch let e as PageAnswered {
+            throw e
+        } catch let e as ToolFault where (e.errorDescription ?? "").contains("could not be reached") {
+            throw ToolFault("There is no site at this address, or the phone has no connection.")
+        }
+        if let drawn = try? await host.browser(url), Web.hasWords(drawn.text) || drawn.cut { return drawn }
+        if refusal == nil, let emptyPage, isSignIn(emptyPage) { return emptyPage }
+        if !host.isPublic(url) {
+            if let refusal { throw refusal }
+            return emptyPage ?? Web.Page(url: url, text: "")
+        }
+        if let clean = withoutQuery(url) {
+            if let p = try? await host.phone(clean), Web.hasWords(p.text) || p.cut { return p }
+            throw PageUnread()
+        }
+        let s = host.settings, now = host.now
+        var rests = s.searchRests.filter { $0.value.until > now }
+        var last = s.searchLast
+        if host.kagiSignedIn() {
+            if let text = await host.kagiRead(url), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return Web.Page(url: url, title: titleOf(text, url), text: text.trimmingCharacters(in: .whitespacesAndNewlines), readBy: KagiExtract.label)
+            }
+        }
+        for kind in readers() {
+            if s.searchOff.contains(kind.id) { continue }
+            if let r = rests[kind.id], r.until > now { continue }
+            do {
+                guard let text = await host.freeRead(kind, url), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    throw SearchFault(why: "its answer had no words", kind: .fault)
+                }
+                rests[kind.id] = nil; last[kind.id] = .now
+                host.saveRests(rests, last)
+                return Web.Page(url: url, title: titleOf(text, url), text: text.trimmingCharacters(in: .whitespacesAndNewlines), readBy: kind.label)
+            } catch is CancellationError { throw CancellationError()
+            } catch {
+                let f = (error as? SearchFault) ?? SearchFault(why: "it gave an error", kind: .fault)
+                if f.offline { throw ToolFault("The web cannot be reached from this iPhone right now. Check the connection.") }
+                rests[kind.id] = restOf(f, now)
+                host.saveRests(rests, last)
+            }
+        }
+        throw PageUnread()
+    }
+
+    nonisolated private static func isSignIn(_ p: Web.Page) -> Bool { false }
+
+    // MARK: Pictures
+
+    nonisolated static func visionAvail(_ caps: Caps) -> VisionAvail {
+        if caps.visionKnown && !caps.vision { return .no }
+        if caps.visionKnown && caps.vision { return .yes }
+        return .unknown
+    }
+
+    nonisolated static func parseLook(_ raw: String) -> PictureLook? {
+        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix("```json") { text.removeFirst(7) }
+        if text.hasPrefix("```") { text.removeFirst(3) }
+        if text.hasSuffix("```") { text.removeLast(3) }
+        guard let a = text.firstIndex(of: "{"), let b = text.lastIndex(of: "}"), a < b else { return nil }
+        guard let o = JSON.parse(String(text[a...b])) else { return nil }
+        let kind = (o["kind"]?.text ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+        return PictureLook(kind: kind.isEmpty ? "other" : kind, say: o["say"]?.text ?? "", detail: o["detail"]?.text ?? "")
+    }
+
+    nonisolated static func lookPrompt(_ title: String, _ picture: Web.Picture, _ before: String) -> String {
+        let t = title.trimmingCharacters(in: .whitespaces)
+        let words = before.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        return "Page: \(t.isEmpty ? "Untitled" : t)\nCaption: \(picture.caption.isEmpty ? "none" : picture.caption)\nAlt text: \(picture.alt.isEmpty ? "none" : picture.alt)\nText before it: \(String(words.suffix(300)))"
+    }
+
+    nonisolated static func toolLine(_ index: Int, _ picture: Web.Picture, _ look: PictureLook?) -> String {
+        if let look, look.skip { return "" }
+        let cap = picture.caption.isEmpty ? "none" : picture.caption
+        if let look, !look.skip {
+            var d = (look.detail.isEmpty ? look.say : look.detail).trimmingCharacters(in: .whitespaces)
+            if !d.hasSuffix(".") && !d.hasSuffix("!") && !d.hasSuffix("?") { d += "." }
+            return "[Picture \(index), a \(look.kind), described by your server: \(d) Caption on the page: \(cap). Address: \(picture.address)]"
+        }
+        let words = picture.words.isEmpty ? "a picture" : picture.words
+        return "[Picture \(index), \(words). Address: \(picture.address)]"
+    }
+
+    nonisolated static func cardLine(_ kinds: [String], _ total: Int, _ avail: VisionAvail, _ looked: Int) -> String {
+        if total <= 0 { return "" }
+        if avail == .no { return "\(total) \(total == 1 ? "picture" : "pictures") not described: your server has no model that looks at pictures" }
+        if looked <= 0 { return "" }
+        if !kinds.isEmpty && kinds.allSatisfy({ $0 == "chart" }) { return "\(looked) \(looked == 1 ? "chart" : "charts") described by your server" }
+        return "\(looked) \(looked == 1 ? "picture" : "pictures") described by your server"
+    }
+
+    nonisolated static func noVisionLine(_ count: Int) -> String {
+        "This page has \(count) \(count == 1 ? "picture" : "pictures"). \(noVisionTail)"
+    }
+
+    nonisolated static func chosen(_ pictures: [Web.Picture], _ text: String, _ parts: Set<Int>?) -> [Web.Picture] {
+        if pictures.isEmpty { return [] }
+        func rank(_ p: Web.Picture) -> Int { p.figure ? 2 : (!p.caption.isEmpty ? 1 : 0) }
+        func ordered(_ list: [Web.Picture]) -> [Web.Picture] {
+            list.enumerated().sorted { a, b in rank(a.element) == rank(b.element) ? a.offset < b.offset : rank(a.element) > rank(b.element) }.map(\.element)
+        }
+        if parts == nil || parts!.isEmpty || (parts!.count == 1 && parts!.first == 0) { return Array(ordered(pictures).prefix(PagePictures.limit)) }
+        let pages = LongText(text, size: 1_000).parts
+        var out: [Web.Picture] = []
+        for part in parts!.sorted() {
+            if part < 0 || part >= pages.count { continue }
+            let partText = pages[part].replacingOccurrences(of: " ", with: "")
+            let inPart = pictures.filter { partText.contains("](\($0.address.replacingOccurrences(of: " ", with: "")))") }
+            let use = (inPart.isEmpty && part == parts!.min()) ? pictures : inPart
+            for p in ordered(use).prefix(PagePictures.limit) where !out.contains(where: { $0.address == p.address }) { out.append(p) }
+        }
+        return out
+    }
+
+    private nonisolated static func textBefore(_ text: String, _ address: String) -> String {
+        guard let r = text.range(of: "](\(address))") else { return "" }
+        let prefix = String(text[..<r.lowerBound])
+        return String(prefix.suffix(300))
+    }
+
+    static func lookOne(_ host: PageReadingHost, _ page: Web.Page, _ pic: Web.Picture, _ model: String) async -> PictureLook? {
+        if let c = picture(pic.address) { return PictureLook(kind: c.kind, say: c.say, detail: c.detail) }
+        guard let bytes = await host.image(pic.address), let jpeg = await host.prepareImage(bytes) else { return nil }
+        let prompt = lookPrompt(page.title, pic, textBefore(page.text, pic.address))
+        let raw: String
+        do { raw = try await host.look(model, lookSystem, prompt, jpeg) } catch is CancellationError { return nil } catch let e as ServerError where PhotoRefusal.told(e) {
+            host.refusedPhoto(model); return nil
+        } catch { return nil }
+        guard let look = parseLook(raw) else { return nil }
+        if !look.skip {
+            let h = URL(string: pic.address)?.host()?.replacingOccurrences(of: "www.", with: "") ?? ""
+            keepPicture(KeptPicture(address: pic.address, host: h, kind: look.kind, say: look.say, detail: look.detail, jpeg: jpeg, at: .now))
+        }
+        return look
+    }
+}
+
+/// A page that turned the phone away, and every reader that could have helped failed too.
+nonisolated struct PageUnread: Error, Told {
+    var errorDescription: String? { "This page turned the phone away, and Kagi and the free readers could not read it either. It may need your sign-in." }
+}
+
+@MainActor enum PagePictures {
+    nonisolated static let limit = 6, atOnce = 3, longEdge = 1_280
+    nonisolated static let maxBytes = 8_000_000, bound: TimeInterval = 30
+
+    nonisolated private static let md = try! NSRegularExpression(pattern: #"(?m)^\s*!\[[^\]]*\]\(([^\s)]+)\)\s*$"#)
+
+    nonisolated static func modelText(_ text: String, _ pictures: [Web.Picture], _ looks: [String: PictureLook], _ described: Set<String>) -> String {
+        let ns = text as NSString
+        let ms = md.matches(in: text, range: NSRange(location: 0, length: ns.length))
+        var edits: [(NSRange, String)] = []
+        for (idx, m) in ms.enumerated() {
+            let addr = ns.substring(with: m.range(at: 1))
+            guard let pic = pictures.first(where: { $0.address == addr }) else { continue }
+            let look = looks[addr]
+            let line: String
+            if let look, look.skip { line = "" }
+            else { line = PageReading.toolLine(idx + 1, pic, described.contains(addr) ? look : nil) }
+            edits.append((m.range, line))
+        }
+        var out = text
+        for (range, line) in edits.reversed() { out = (out as NSString).replacingCharacters(in: range, with: line) }
+        return out.replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    nonisolated static func speech(_ picture: Web.Picture, _ look: PictureLook?) -> String {
+        if let look {
+            if look.skip { return "" }
+            if !look.say.isEmpty { return look.say }
+            if !look.detail.isEmpty { return look.detail }
+        }
+        let words = picture.words
+        if words.isEmpty { return "" }
+        return "A picture, with the caption: \(words.hasSuffix(".") ? String(words.dropLast()) : words)."
+    }
+}
+
+/// The app's host for page reading. Installed once by AppModel.
+@MainActor final class AppPageHost: PageReadingHost {
+    weak var app: AppModel?
+    init(_ app: AppModel) { self.app = app }
+    var settings: Settings { app?.settings ?? Settings() }
+    func saveRests(_ rests: [String: SearchRest], _ last: [String: Date]) { app?.settings.searchRests = rests; app?.settings.searchLast = last }
+    func caps() -> Caps {
+        guard let app else { return Caps() }
+        var c = app.caps
+        if !c.vision, let v = app.list?.models.first(where: { $0.id == "vision" && $0.kind == Job.chat.kind && $0.vision != false }) { _ = v; c.vision = true; c.visionKnown = true }
+        return c
+    }
+    func looker() -> String {
+        guard let app else { return "" }
+        let chat = app.model(.chat)
+        if app.caps.vision { return chat }
+        if let l = app.list, l.models.contains(where: { $0.id == "vision" && $0.kind == Job.chat.kind && $0.vision != false }) { return "vision" }
+        return chat
+    }
+    func look(_ model: String, _ system: String, _ user: String, _ jpeg: Data) async throws -> String {
+        guard let app else { return "" }
+        let msgs = [Prompt.message(.system, system), Prompt.userPhotos(user, [jpeg.base64EncodedString()])]
+        var said = ""
+        for try await e in app.server.chat(ChatRequest(model: model, messages: msgs, session: "page-picture", maxOut: 600)) { said.collect(e) }
+        return said.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    func refusedPhoto(_ model: String) { app?.refusedPhoto(model) }
+    func image(_ url: String) async -> Data? { try? await WebPicture.fetch(url, most: PagePictures.maxBytes) }
+    func phone(_ url: String) async throws -> Web.Page { try await Web.page(url) }
+}
+
+/// A loaded picture as an image at most this many pixels on its long side.
+nonisolated extension Pictures {
+    static func loadData(_ data: Data, _ most: CGFloat) async -> UIImage? { small(data, most) }
+}

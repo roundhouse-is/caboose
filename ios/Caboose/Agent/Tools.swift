@@ -25,6 +25,8 @@ nonisolated struct Step: Codable, Identifiable, Equatable {
     var sources: [SearchSource]?
     /// The source line when it is not just the service and count, such as a fallback or only Wikipedia.
     var searchNote: String?
+    /// Who read a page when it was not the phone: "Read through Parallel", or Kagi with its price.
+    var readNote: String?
     /// Words for the fault card when no service answered.
     var searchProblem: SearchProblem?
 }
@@ -39,6 +41,8 @@ struct ToolContext {
     var search: @MainActor (String) async throws -> String
     /// What the last search answered with, and the fault card when nothing did.
     var searchNotice: @MainActor () -> (SearchTrace?, SearchProblem?) = { (nil, nil) }
+    /// The source line when a reader other than the phone read a page.
+    var onRead: @MainActor (String) -> Void = { _ in }
     /// Agent attaches the trace to the step that ran the search.
     var onSearch: @MainActor (SearchTrace?, SearchProblem?) -> Void = { _, _ in }
     /// Characters of one read of a page.
@@ -154,7 +158,7 @@ enum Tools {
         },
         Tool(name: WebPages.name, label: "Read a web page", icon: "doc.text", description: "Open and read a web page as text, without asking. A long page comes in parts: use search to find a place in it.", usual: .auto,
              parameters: [("url", "Full https address", true), ("search", "Words to find on a long page, in its language", false), ("parts", "Parts to read, like 5 or 3-9", false)],
-             ask: { a in "Read \(a.text("url"))" + (a.text("search").isEmpty ? "" : "\nLook for \"\(a.text("search"))\"") }) { a, c in try await WebPages.read(a.text("url"), search: a.text("search"), parts: a.text("parts"), room: c.room) },
+             ask: { a in "Read \(a.text("url"))" + (a.text("search").isEmpty ? "" : "\nLook for \"\(a.text("search"))\"") }) { a, c in try await WebPages.read(a.text("url"), search: a.text("search"), parts: a.text("parts"), room: c.room, onRead: { c.onRead($0) }) },
         Tool(name: "memory_save", label: "Save to memory", icon: "bookmark", description: "Remember a lasting fact or preference about the user. Keep it to one short sentence.", usual: .auto,
              parameters: [("text", "The fact to remember", true)], ask: { "Remember: \($0.text("text"))" }) { a, c in
             let t = a.text("text")

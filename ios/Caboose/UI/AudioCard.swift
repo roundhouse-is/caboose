@@ -22,6 +22,12 @@ struct AudioCard: View {
             .padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .leading, spacing: 10) {
                 Text(note.title).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                if let line = note.pictures, !line.isEmpty {
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "photo").font(.caption).foregroundStyle(Ink.soft).accessibilityHidden(true)
+                        Text(line).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 if note.failed, making == nil { gone(ReadOut.failed) }
                 else if !stored { gone(ReadOut.missing) }
                 else { controls }

@@ -23,33 +23,88 @@ enum WebPages {
         return b.steps(of: b.pageChars)
     }
 
-    static func read(_ address: String, search: String, parts: String, room: Int) async throws -> String {
+    static func read(_ address: String, search: String, parts: String, room: Int, host: PageReadingHost? = nil, onRead: (String) -> Void = { _ in }) async throws -> String {
         let url = String(address.prefix { $0 != "#" })
         // Without a place to look for, the page is wanted as it is now.
-        if !(search + parts).isEmpty, let had = seen.last(where: { $0.url == url && $0.at > .now - 1_800 }) { return await show(had.page, search, parts, room) }
-        let p = try await Web.page(url)
+        if !(search + parts).isEmpty, let had = seen.last(where: { $0.url == url && $0.at > .now - 1_800 }) {
+            if !had.page.readBy.isEmpty { onRead(PageReading.sourceLine(had.page.readBy)) }
+            return await withLooks(had.page, search, parts, room, host: host)
+        }
+        let p = try await PageReading.read(url, host)
         keep(url, p)
-        return await show(p, search, parts, room)
+        if !p.readBy.isEmpty { onRead(PageReading.sourceLine(p.readBy)) }
+        return await withLooks(p, search, parts, room, host: host)
     }
 
-    @concurrent nonisolated static func show(_ p: Web.Page, _ search: String, _ parts: String, _ room: Int) async -> String {
-        if p.text.isEmpty, !p.cut { return Web.render(p) + whyEmpty(p) + "\n\nThis page has no text of its own." }
-        let whole = Web.render(p)
-        if !p.cut, whole.utf16.count <= room { return whole }
+    @MainActor private static func withLooks(_ p: Web.Page, _ search: String, _ parts: String, _ room: Int, host h: PageReadingHost?) async -> String {
+        let host = h ?? PageReading.host
+        let caps = host?.caps() ?? Caps()
+        let avail = PageReading.visionAvail(caps)
+        let selected: Set<Int>? = !search.isEmpty || !parts.isEmpty || p.cut ? selectedParts(p, search, parts) : nil
+        let picks = PageReading.chosen(p.pictures, p.text, selected)
+        var looks: [String: PictureLook] = [:]
+        var described = Set<String>()
+        if !picks.isEmpty, avail != .no, let host {
+            let model = host.looker()
+            let start = Date.now
+            let use = Array(picks.prefix(PagePictures.limit))
+            var i = 0
+            while i < use.count, Date.now.timeIntervalSince(start) < PagePictures.bound {
+                let batch = Array(use[i..<min(i + PagePictures.atOnce, use.count)])
+                var tasks: [Task<(String, PictureLook?), Never>] = []
+                for pic in batch {
+                    tasks.append(Task { @MainActor in (pic.address, await PageReading.lookOne(host, p, pic, model)) })
+                }
+                for t in tasks {
+                    let (addr, look) = await t.value
+                    guard let look else { continue }
+                    looks[addr] = look
+                    if !look.skip { described.insert(addr) }
+                }
+                i += PagePictures.atOnce
+            }
+        }
+        let effective: VisionAvail = (avail == .no || (avail == .unknown && !picks.isEmpty && described.isEmpty)) ? .no : avail
+        return await show(p, search, parts, room, looks: looks, described: described, vision: effective, chosen: picks.count)
+    }
+
+    nonisolated private static func selectedParts(_ p: Web.Page, _ search: String, _ parts: String) -> Set<Int> {
         let t = LongText(p.text, more: p.cut, size: part)
-        let head = (p.title.isEmpty ? "" : "Title: \(p.title.prefix(200))\n") + "URL: \(p.url)\n\n", left = room - head.utf16.count
         if !search.isEmpty {
             let hits = WordSearch.find(t.parts, search, 12).map(\.part).reduce(into: [Int]()) { if !$0.contains($1) { $0.append($1) } }
-            guard let best = hits.first else { return head + "Nothing found for these words. Try other words in the language of the page, or read parts of it. It has \(t.total)." + headings(t, 0, room / 2) }
+            if hits.isEmpty { return [] }
+            return Set(([hits[0], hits[0] + 1] + hits.dropFirst()).filter { t.parts.indices.contains($0) })
+        }
+        if !parts.isEmpty { return Set(t.numbers(parts).map { $0 - 1 }) }
+        return []
+    }
+
+    @concurrent nonisolated static func show(_ p: Web.Page, _ search: String, _ parts: String, _ room: Int, looks: [String: PictureLook] = [:], described: Set<String> = [], vision: VisionAvail = .unknown, chosen: Int? = nil) async -> String {
+        let chosenCount = chosen ?? p.pictures.count
+        let shownText = p.text.contains("![") ? PagePictures.modelText(p.text, p.pictures, looks, described) : p.text
+        let page = Web.Page(url: p.url, title: p.title, text: shownText, links: p.links, cut: p.cut, why: p.why, pictures: p.pictures, readBy: p.readBy)
+        let note: String
+        if p.pictures.isEmpty { note = "" }
+        else if vision == .no { note = "\n\n" + PageReading.noVisionLine(chosenCount > 0 ? chosenCount : p.pictures.count) }
+        else if p.pictures.count > PagePictures.limit || (chosenCount > 0 && p.pictures.count > chosenCount) { note = "\n\n\(PageReading.morePictures)." }
+        else { note = "" }
+        if page.text.isEmpty, !page.cut { return Web.render(page) + whyEmpty(page) + "\n\nThis page has no text of its own." + note }
+        let whole = Web.render(page)
+        if !page.cut, whole.utf16.count <= room { return whole + note }
+        let t = LongText(page.text, more: page.cut, size: part)
+        let head = (page.title.isEmpty ? "" : "Title: \(page.title.prefix(200))\n") + "URL: \(page.url)\n\n", left = room - head.utf16.count
+        if !search.isEmpty {
+            let hits = WordSearch.find(t.parts, search, 12).map(\.part).reduce(into: [Int]()) { if !$0.contains($1) { $0.append($1) } }
+            guard let best = hits.first else { return head + "Nothing found for these words. Try other words in the language of the page, or read parts of it. It has \(t.total)." + headings(t, 0, room / 2) + note }
             // What follows the best place belongs to it more often than the next best place does.
-            return head + fill(t, [best, best + 1] + hits.dropFirst(), min(room, found) - head.utf16.count)
+            return head + fill(t, [best, best + 1] + hits.dropFirst(), min(room, found) - head.utf16.count) + note
         }
         if !parts.isEmpty {
             let want = t.numbers(parts)
-            return want.isEmpty ? "Error: this page has parts 1 to \(t.parts.count)." : head + fill(t, want.map { $0 - 1 }, left)
+            return want.isEmpty ? "Error: this page has parts 1 to \(t.parts.count)." : head + fill(t, want.map { $0 - 1 }, left) + note
         }
-        let links = Web.links(p), extra = links.utf16.count <= room / 5 ? links : ""
-        return head + fill(t, Array(t.parts.indices), left - extra.utf16.count, ahead: room / 5) + extra
+        let links = Web.links(page), extra = links.utf16.count <= room / 5 ? links : ""
+        return head + fill(t, Array(t.parts.indices), left - extra.utf16.count, ahead: room / 5) + extra + note
     }
 
     /// Only a debug build tells the model why a page drawn by its scripts gave nothing, so that a test that fails names it.

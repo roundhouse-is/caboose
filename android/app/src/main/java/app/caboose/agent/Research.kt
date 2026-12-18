@@ -143,7 +143,7 @@ object Research {
         plannedLines: List<PlanLine>? = null,
         planFallbackInit: Boolean = false,
         search: suspend (String) -> List<Builtins.Hit> = WebSearch::hits,
-        fetch: suspend (String) -> Web.Page = Web::page,
+        fetch: suspend (String) -> Web.Page = { PageReading.read(it) },
         told: () -> List<String> = { emptyList() },
         decide: (suspend (String, String) -> SupportVerdict)? = null,
     ): Report = coroutineScope {

@@ -82,8 +82,10 @@ nonisolated struct AudioNote: Codable, Equatable {
     var seconds = 0.0
     /// Nothing could be made.
     var failed = false
+    /// What the read-out card says about the pictures of a page, once.
+    var pictures: String? = nil
 
-    init(title: String, source: String = "", words: String = "", answer: UUID? = nil) { self.title = title; self.source = source; self.words = words; self.answer = answer }
+    init(title: String, source: String = "", words: String = "", answer: UUID? = nil, pictures: String? = nil) { self.title = title; self.source = source; self.words = words; self.answer = answer; self.pictures = pictures }
     init?(_ text: String) {
         guard let n = try? JSONDecoder().decode(AudioNote.self, from: Data(text.utf8)) else { return nil }
         self = n

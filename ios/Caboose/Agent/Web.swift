@@ -18,6 +18,13 @@ nonisolated struct ToolFault: Told {
     init(_ m: String, settings: Bool = false) { errorDescription = m; self.settings = settings }
 }
 
+/// The page answered with a refusal or another status that is not a page to read.
+nonisolated struct PageAnswered: Error, Told {
+    let status: Int
+    let page: Web.Page?
+    var errorDescription: String? { "The page could not be opened (\(status))." }
+}
+
 /// Web search without an account, and reading of a page. Both go from the phone straight to the site and not through the server.
 nonisolated enum Web {
     static let agent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1"
@@ -134,9 +141,14 @@ nonisolated enum Web {
     // MARK: Pages
 
     struct Link: Equatable, Sendable { let label: String, url: String }
+    /// One picture of the main part, in page order. `alt` is the image's alt text, `caption` its figure caption.
+    struct Picture: Equatable, Sendable {
+        let address: String, alt: String, caption: String, figure: Bool
+        var words: String { (caption.isEmpty ? alt : caption).trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
     /// `cut` is set when the page went on after what was read.
     /// `why` says why a page drawn by its scripts gave no words, for a debug build.
-    struct Page: Equatable, Sendable { var url: String, title = "", text: String, links: [Link] = [], cut = false, why = "" }
+    struct Page: Equatable, Sendable { var url: String, title = "", text: String, links: [Link] = [], cut = false, why = "", pictures: [Picture] = [], readBy = "" }
 
     /// Takes any http or https address, also one in the home network: the phone is the user's own. `WebPages` is the tool around it. A page
     /// without a word in its markup is opened by `DrawnPage`.
@@ -148,7 +160,7 @@ nonisolated enum Web {
         r.setValue(agent, forHTTPHeaderField: "User-Agent")
         r.setValue("text/html,text/plain;q=0.9,*/*;q=0.5", forHTTPHeaderField: "Accept")
         let (data, resp) = try await fetch(r)
-        guard (200..<300).contains(resp.statusCode) else { throw ToolFault("The page could not be opened (\(resp.statusCode)).") }
+        guard (200..<300).contains(resp.statusCode) else { throw PageAnswered(status: resp.statusCode, page: nil) }
         let type = resp.mimeType?.lowercased() ?? "text/plain"
         guard type.hasPrefix("text/") || type.contains("html") || type.contains("json") || type.contains("xml") else { throw ToolFault("That address holds no text to read (\(type)).") }
         let latin = resp.textEncodingName?.lowercased().hasPrefix("iso-8859") == true, read = data.prefix(most)
@@ -156,13 +168,20 @@ nonisolated enum Web {
         let at = resp.url?.absoluteString ?? address, cut = data.count > most
         guard type.contains("html") else { return Page(url: at, text: raw.trimmingCharacters(in: .whitespacesAndNewlines), cut: cut) }
         let page = await Web.read(html: raw, at: resp.url ?? url, cut: cut)
-        guard page.text.isEmpty, !cut else { return page }
+        guard !Web.hasWords(page.text), !cut else { return page }
         let drawn = try await DrawnPage.shared.read(resp.url ?? url, most: most)
         return drawn.page ?? Page(url: page.url, title: page.title, text: page.text, links: page.links, cut: page.cut, why: drawn.why)
     }
     @concurrent static func read(html: String, at: URL, cut: Bool) async -> Page {
         let t = text(html: html, at: at)
-        return Page(url: at.absoluteString, title: t.title, text: t.text, links: t.links, cut: cut)
+        return Page(url: at.absoluteString, title: t.title, text: t.text, links: t.links, cut: cut, pictures: t.pictures)
+    }
+
+    /// Letters or digits outside markdown picture lines, so a page with only unlabelled pictures still counts as no words.
+    nonisolated static func hasWords(_ text: String) -> Bool {
+        text.components(separatedBy: "\n").contains { line in
+            line.range(of: #"^\s*!\[[^\]]*\]\([^\s)]+\)\s*$"#, options: .regularExpression) == nil && line.contains { $0.isLetter || $0.isNumber }
+        }
     }
 
     /// The whole page.
@@ -196,7 +215,7 @@ nonisolated enum Web {
     private static let rawTags: Set<String> = ["script", "style", "noscript", "template", "head"]
     private static let dropTags: Set<String> = rawTags.union(["svg", "iframe", "canvas", "object", "embed", "button"])
     private static let keepTags: Set<String> = ["body", "h1", "h2", "h3", "h4", "h5", "h6", "p", "div", "section", "article", "main", "ul", "ol", "li", "table", "tr", "td", "th",
-        "blockquote", "pre", "code", "figure", "figcaption", "dl", "dt", "dd", "details", "summary", "br", "hr", "a"]
+        "blockquote", "pre", "code", "figure", "figcaption", "dl", "dt", "dd", "details", "summary", "br", "hr", "a", "nav", "header", "footer", "aside", "form"]
     private static let chromeTags: Set<String> = ["nav", "header", "footer", "aside", "form"]
     private static let dropRoles: Set<String> = ["navigation", "banner", "contentinfo", "complementary", "menu", "menubar", "tooltip", "dialog", "alertdialog", "button"]
     private static let styleHidden = Pattern(#"(?:display\s*:\s*none|visibility\s*:\s*hidden)"#, .caseInsensitive)
@@ -327,6 +346,65 @@ nonisolated enum Web {
         s.replacingOccurrences(of: "\"", with: "&quot;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
     }
 
+    private static func imgMarkup(_ attrs: [String: String]) -> String {
+        "<img src=\"\(encodeAttr(attrs["src"] ?? ""))\" alt=\"\(encodeAttr(attrs["alt"] ?? ""))\">"
+    }
+
+    private static func imageSrc(_ attrs: [String: String]) -> String {
+        let set = attrs["srcset"] ?? ""
+        if !set.trimmingCharacters(in: .whitespaces).isEmpty {
+            var best: String? = nil, bestGap = Int.max
+            for part in set.split(separator: ",") {
+                let bits = part.trimmingCharacters(in: .whitespaces).split(whereSeparator: \.isWhitespace).map(String.init)
+                guard let url = bits.first, !url.isEmpty else { continue }
+                if let w = bits.dropFirst().first(where: { $0.lowercased().hasSuffix("w") }).flatMap({ Int($0.dropLast()) }) {
+                    let gap = abs(w - 1024)
+                    if gap < bestGap { bestGap = gap; best = url }
+                } else if best == nil { best = url }
+            }
+            if let best { return best }
+        }
+        if let lazy = attrs["data-src"], !lazy.trimmingCharacters(in: .whitespaces).isEmpty { return lazy }
+        return attrs["src"] ?? ""
+    }
+
+    private static func sizePx(_ v: String?) -> Int? {
+        guard let v else { return nil }
+        let t = v.trimmingCharacters(in: .whitespaces).lowercased().replacingOccurrences(of: "px", with: "").trimmingCharacters(in: .whitespaces)
+        return Int(t)
+    }
+
+    private static func imageTag(_ attrs: [String: String]) -> String? {
+        let role = attrs["role"]?.trimmingCharacters(in: .whitespaces).lowercased()
+        if role == "presentation" || role == "none" { return nil }
+        let altPresent = attrs["alt"] != nil
+        let alt = decode(attrs["alt"] ?? "").trimmingCharacters(in: .whitespaces)
+        if altPresent && alt.isEmpty { return nil }
+        if let w = sizePx(attrs["width"]), w < 120 { return nil }
+        if let h = sizePx(attrs["height"]), h < 120 { return nil }
+        let src = decode(imageSrc(attrs)).trimmingCharacters(in: .whitespaces)
+        if src.isEmpty || src.lowercased().hasPrefix("data:") { return nil }
+        let path = src.split(whereSeparator: { $0 == "?" || $0 == "#" }).first.map(String.init)?.lowercased() ?? ""
+        if path.hasSuffix(".svg") || path.hasSuffix(".ico") { return nil }
+        return imgMarkup(["src": src, "alt": alt])
+    }
+
+    private static func tinySvg(_ attrs: [String: String]) -> Bool {
+        if let w = sizePx(attrs["width"]), w < 120 { return true }
+        if let h = sizePx(attrs["height"]), h < 120 { return true }
+        let vb = (attrs["viewbox"] ?? "").trimmingCharacters(in: .whitespaces).split(whereSeparator: { $0 == " " || $0 == "," || $0 == "\t" }).compactMap { Double($0) }
+        return vb.count == 4 && (vb[2] < 120 || vb[3] < 120)
+    }
+
+    private static func svgCaption(_ inner: String, _ attrs: [String: String]) -> String? {
+        let label = decode(attrs["aria-label"] ?? "").trimmingCharacters(in: .whitespaces)
+        if !label.isEmpty { return label }
+        if tinySvg(attrs) { return nil }
+        guard let t = matches(#"(?is)<title\b[^>]*>(.*?)</title\s*>"#, inner).first.map({ $0[1] }) else { return nil }
+        let cap = decode(replace(#"<[^>]*>"#, "", t)).replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        return cap.isEmpty ? nil : cap
+    }
+
     private static func clean(_ html: String) -> String {
         let s = utf16(html), n = s.count
         var out: [UInt16] = []; out.reserveCapacity(n)
@@ -356,6 +434,16 @@ nonisolated enum Web {
                 continue
             }
             guard let t = startTag(s, lt) else { append(&out, "<"); i = lt + 1; continue }
+            if t.name == "img" {
+                if !drop(t.name, t.attrs), let tag = imageTag(t.attrs) { append(&out, tag) }
+                i = t.end; continue
+            }
+            if t.name == "svg" {
+                let end = isVoid(t) ? t.end : skipElement(s, t.end, t.name, false)
+                let inner = text(s, t.end, min(end, n))
+                if let cap = svgCaption(inner, t.attrs) { append(&out, "<figcaption>\(encodeAttr(cap))</figcaption>") }
+                i = end; continue
+            }
             if drop(t.name, t.attrs) { i = skipElement(s, t.end, t.name, isVoid(t)); continue }
             if keepTags.contains(t.name) {
                 if t.name == "a" {
@@ -389,6 +477,7 @@ nonisolated enum Web {
                 continue
             }
             guard let t = startTag(s, lt) else { append(&out, "<"); i = lt + 1; continue }
+            if t.name == "img" { append(&out, imgMarkup(t.attrs)); i = t.end; continue }
             if chromeTags.contains(t.name) { i = skipElement(s, t.end, t.name, isVoid(t)); continue }
             if t.name == "a" {
                 if let href = t.attrs["href"] { append(&out, "<a href=\"\(encodeAttr(href))\">") }
@@ -462,9 +551,31 @@ nonisolated enum Web {
         return all.map { r in "| " + (0..<cols).map { $0 < r.count ? r[$0] : "" }.joined(separator: " | ") + " |" }.joined(separator: "\n")
     }
 
-    private static func pageText(_ source: String) -> String {
+    private static func pageText(_ source: String) -> String { var pics: [Picture] = []; return pageText(source, base: nil, pics: &pics) }
+
+    private static func pageText(_ source: String, base: URL?, pics: inout [Picture]) -> String {
         var blocks: [String] = []
-        var h = replacing(#"<table>(.*?)</table\s*>"#, source) { m in
+        let imgRx = #"(?is)<img\s+src="([^"]*)"\s+alt="([^"]*)">"#
+        func picture(_ src: String, _ alt: String, _ caption: String, _ figure: Bool) -> String {
+            let abs = base.flatMap { URL(string: src, relativeTo: $0)?.absoluteURL.absoluteString } ?? src
+            if pics.contains(where: { $0.address == abs }) { return " " }
+            pics.append(Picture(address: abs, alt: alt, caption: caption, figure: figure))
+            return "\n\n\u{E000}P\(pics.count - 1)\u{E001}\n\n"
+        }
+        var h = source
+        if !pics.isEmpty || true {
+            h = replacing(#"(?is)<figure\b[^>]*>(.*?)</figure\s*>"#, source) { m in
+                let inner = m[1]
+                let cap = matches(#"(?is)<figcaption[^>]*>(.*?)</figcaption\s*>"#, inner).first.map { decode(replace(#"<[^>]*>"#, "", $0[1])).replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces) } ?? ""
+                guard let im = matches(imgRx, inner).first else { return "\n\n" + (cap.isEmpty ? inner : cap) + "\n\n" }
+                let alt = decode(im[2]).trimmingCharacters(in: .whitespaces)
+                let to = picture(decode(im[1]).trimmingCharacters(in: .whitespaces), alt, cap, true)
+                if to == " " { return cap.isEmpty ? " " : "\n\n\(cap)\n\n" }
+                return to
+            }
+            h = replacing(imgRx, h) { m in picture(decode(m[1]).trimmingCharacters(in: .whitespaces), decode(m[2]).trimmingCharacters(in: .whitespaces), "", false) }
+        }
+        h = replacing(#"<table>(.*?)</table\s*>"#, h) { m in
             let t = markdownTable(m[1])
             if t.isEmpty { return " " }
             blocks.append(t); return "\n\n\u{E000}T\(blocks.count - 1)\u{E001}\n\n"
@@ -477,7 +588,6 @@ nonisolated enum Web {
             let code = decode(replace(#"<[^>]*>"#, "", m[1])).replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
             blocks.append("`\(code)`"); return "\u{E000}I\(blocks.count - 1)\u{E001}"
         }
-        // Three sizes are enough to tell the large headings of a long page from the small ones.
         h = replace(#"<h1\b[^>]*>"#, "\n\n# ", h)
         h = replace(#"<h2\b[^>]*>"#, "\n\n## ", h)
         h = replace(#"<h[3-6]\b[^>]*>"#, "\n\n### ", h)
@@ -492,14 +602,19 @@ nonisolated enum Web {
             if !out.isEmpty { out += blank ? "\n\n" : "\n" }
             out += t.hasSuffix("|") ? t.replacing(/[ |]+$/, with: "") : t; blank = false
         }
-        out = replacing("([TI])(\\d+)", out) { m in
+        out = replacing("\u{E000}([TIP])(\\d+)\u{E001}", out) { m in
             let n = Int(m[2]) ?? 0
+            if m[1] == "P" {
+                guard n < pics.count else { return "" }
+                let p = pics[n]
+                return "![" + p.words.replacingOccurrences(of: "]", with: ")") + "](" + p.address + ")"
+            }
             return n < blocks.count ? blocks[n] : ""
         }
         return out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    static func text(html: String, at: URL? = nil) -> (title: String, text: String, links: [Link]) {
+    static func text(html: String, at: URL? = nil) -> (title: String, text: String, links: [Link], pictures: [Picture]) {
         let title = matches(#"<title\b[^>]*>(.*?)</title\s*>"#, html).first.map { inlineText($0[1]) } ?? ""
         let cleaned = clean(html)
         let body = inner(cleaned, "body") ?? cleaned
@@ -511,8 +626,8 @@ nonisolated enum Web {
         }
         if textHtml == nil {
             let stripped = noChrome(body)
-            if pageText(stripped).count >= 200 { region = body; textHtml = stripped }
-            else { region = body; textHtml = body }
+            region = body
+            textHtml = (!pageText(stripped).isEmpty || pageText(body).isEmpty) ? stripped : body
         }
         let regionHtml = region ?? ""
         var found: [Link] = []
@@ -527,7 +642,9 @@ nonisolated enum Web {
                 if seen.insert(link.url).inserted { found.append(link) }
             }
         }
-        return (title, pageText(textHtml ?? ""), found)
+        var pics: [Picture] = []
+        let bodyText = pageText(textHtml ?? "", base: at, pics: &pics)
+        return (title, bodyText, found, pics)
     }
 
     /// One line without tags.

@@ -324,6 +324,9 @@ struct CabooseApp: App {
         if Debug.searchSeed != nil {
             Debug.seedSearch(app, router: router)
         }
+        if Debug.pagesSeed != nil {
+            Debug.seedPages(app, router: router)
+        }
         #endif
         _router = State(initialValue: router)
         Self.wakes()
@@ -363,7 +366,7 @@ struct RootView: View {
                 }
                 .onAppear {
                     #if DEBUG
-                    let seededScreen = Debug.seedScreen != nil || Debug.mailAddSeed != nil || Debug.selfHelpSeed != nil || Debug.messagesSeed != nil || Debug.searchSeed != nil || Debug.calendarSeed != nil
+                    let seededScreen = Debug.seedScreen != nil || Debug.mailAddSeed != nil || Debug.selfHelpSeed != nil || Debug.messagesSeed != nil || Debug.searchSeed != nil || Debug.calendarSeed != nil || Debug.pagesSeed != nil
                     #else
                     let seededScreen = false
                     #endif
@@ -374,7 +377,7 @@ struct RootView: View {
         }
         .task {
             #if DEBUG
-            if Debug.researchSeed == nil && Debug.connSeed == nil && Debug.mailAddSeed == nil && Debug.selfHelpSeed == nil && Debug.messagesSeed == nil && Debug.searchSeed == nil && Debug.calendarSeed == nil {
+            if Debug.researchSeed == nil && Debug.connSeed == nil && Debug.mailAddSeed == nil && Debug.selfHelpSeed == nil && Debug.messagesSeed == nil && Debug.searchSeed == nil && Debug.calendarSeed == nil && Debug.pagesSeed == nil {
                 if !app.ready { await Debug.connect(app); Debug.search(app) }
                 Debug.seed(app, router: router)
                 if Debug.seedScreen == nil { await app.refresh() }
@@ -399,7 +402,12 @@ struct RootView: View {
             if now == .active { if let c = router.now { router.timetable.opened(c) }; Task { await router.timetable.wake() } }
             if now == .active, app.link == .ok { app.research.wake() }
             if now == .active { Task { await app.backups.wake() }; app.mem.wake(); Task { await app.folders.pass(); router.timetable.plan() } }
-            if now == .active, app.link != .unknown { Task { await app.refresh(quiet: true) } }
+            #if DEBUG
+            let seededPages = Debug.pagesSeed != nil
+            #else
+            let seededPages = false
+            #endif
+            if now == .active, app.link != .unknown, !seededPages { Task { await app.refresh(quiet: true) } }
             if now == .background { router.removal.finish(); router.now?.removal.finish() }
             if now == .background, router.answers, NoticeTiming.offer(leftDuringAnswer: true, alreadyAnswered: false) { app.noticeOffer = true }
         }

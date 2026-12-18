@@ -82,6 +82,77 @@ import Foundation
         return try first.get()
     }
 
+
+    /// Makes the sound of chunks that are resolved as the voice reaches them, so a picture look can run ahead of its place.
+    func makeChunks(_ e: Entry, _ store: Store, chunks: [() async -> String], numbers: (any NumberWords)?, maker: SpeechMaker<Sound>, plays: Bool, speed: Double) async throws -> (seconds: Double, whole: Bool) {
+        guard var note = e.audio else { throw Speech.nothing }
+        stop(e.id)
+        if let old = Self.url(note, store) { try? FileManager.default.removeItem(at: old) }
+        note.file = "read_\(UUID().uuidString.lowercased()).wav"; note.seconds = 0; note.failed = false
+        e.audio = note
+        let wave = try GrowingWave(Self.url(note, store)!)
+        let id = e.id, file = note.file, small = Self.folder(store).appending(path: (file as NSString).deletingPathExtension + ".m4a")
+        making[id] = 0
+        let (news, tell) = AsyncStream<Result<(Double, Bool), Error>>.makeStream()
+        func save(_ seconds: Double, failed: Bool = false) {
+            guard var n = e.audio, n.file == file else { return }
+            n.seconds = seconds; n.failed = failed; e.audio = n
+            try? store.context.save()
+        }
+        work[id] = Task { [weak self] in
+            var told = false, whole = false, first = true, made = false
+            defer {
+                self?.making[id] = nil; self?.work[id] = nil
+                if !store.temporary { AudioFiles.trim(keep: [file, small.lastPathComponent]) }
+                self?.player.grew(id)
+            }
+            do {
+                for chunk in chunks {
+                    let spoken = Speakable.of(await chunk(), numbers)
+                    if spoken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
+                    made = true
+                    let parts = Speech.parts(spoken, first: first ? min(Speech.first, Speech.part) : nil)
+                    first = false
+                    for p in parts {
+                        for s in try await maker.make(p) { try wave.add(s) }
+                        try Task.checkCancellation()
+                        guard wave.bytes > 0 else { continue }
+                        self?.making[id] = wave.seconds; save(wave.seconds)
+                        if plays, !told {
+                            told = true
+                            self?.play(e, store, speed: speed)
+                            tell.yield(.success((wave.seconds, true)))
+                        }
+                        self?.player.grew(id)
+                    }
+                }
+                if !made { throw Speech.nothing }
+                try maker.check()
+                whole = maker.whole
+            } catch {
+                if !Task.isCancelled, wave.bytes == 0 { save(0, failed: true) }
+                if !told, wave.bytes == 0 { told = true; tell.yield(.failure(error)) }
+            }
+            if !told { tell.yield(wave.bytes > 0 ? .success((wave.seconds, whole)) : .failure(Speech.nothing)) }
+            tell.finish()
+            guard wave.bytes > 0, !Task.isCancelled else { return }
+            do {
+                try await AudioFiles.compress(wave.url, to: small)
+                guard !Task.isCancelled, var n = e.audio, n.file == file else { throw CancellationError() }
+                n.file = small.lastPathComponent; e.audio = n
+                try? store.context.save()
+                self?.player.moved(id, to: small)
+                try? FileManager.default.removeItem(at: wave.url)
+            } catch { try? FileManager.default.removeItem(at: small) }
+        }
+        let first: Result<(Double, Bool), Error>? = await withTaskCancellationHandler {
+            for await r in news { return r }
+            return nil
+        } onCancel: { Task { @MainActor in self.stop(id) } }
+        guard let first else { throw CancellationError() }
+        return try first.get()
+    }
+
     /// The speed of Read aloud until somebody picks another on a card.
     @ObservationIgnored private var sped = false
     func faster(_ s: Double) { sped = true; player.faster(s) }

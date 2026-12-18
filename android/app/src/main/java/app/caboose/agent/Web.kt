@@ -28,14 +28,19 @@ object Ssrf {
 object HtmlText {
     data class Link(val label: String, val url: String)
     /** [more]: the links after the first few and those of the menus, which are no part of [text]. */
-    data class Doc(val title: String, val text: String, val links: List<Link>, val more: List<Link> = emptyList())
+    data class Doc(val title: String, val text: String, val links: List<Link>, val more: List<Link> = emptyList(),
+        val pictures: List<Picture> = emptyList())
+    /** One picture of the main part, in page order. [alt] is the image's alt text, [caption] its figure caption. */
+    data class Picture(val address: String, val alt: String, val caption: String, val figure: Boolean) {
+        val words get() = caption.ifBlank { alt }.trim()
+    }
 
     private data class Tag(val name: String, val attrs: Map<String, String>, val selfClose: Boolean, val end: Int)
     private val VOID = setOf("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr")
     private val RAW = setOf("script", "style", "noscript", "template", "head")
     private val DROP = RAW + setOf("svg", "iframe", "canvas", "object", "embed", "button")
     private val KEEP = setOf("body", "h1", "h2", "h3", "h4", "h5", "h6", "p", "div", "section", "article", "main", "ul", "ol", "li", "table", "tr", "td", "th",
-        "blockquote", "pre", "code", "figure", "figcaption", "dl", "dt", "dd", "details", "summary", "br", "hr", "a")
+        "blockquote", "pre", "code", "figure", "figcaption", "dl", "dt", "dd", "details", "summary", "br", "hr", "a", "nav", "header", "footer", "aside", "form")
     private val CHROME = setOf("nav", "header", "footer", "aside", "form")
     private val DROP_ROLE = setOf("navigation", "banner", "contentinfo", "complementary", "menu", "menubar", "tooltip", "dialog", "alertdialog", "button")
     private val STYLE_HIDDEN = Regex("(?i)(?:display\\s*:\\s*none|visibility\\s*:\\s*hidden)")
@@ -163,6 +168,58 @@ object HtmlText {
 
     private fun encodeAttr(s: String) = s.replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;")
 
+    private fun imgMarkup(attrs: Map<String, String>) = "<img src=\"" + encodeAttr(attrs["src"].orEmpty()) + "\" alt=\"" + encodeAttr(attrs["alt"].orEmpty()) + "\">"
+
+    /** The address nearest 1024 px wide, else the lazy one, else src. */
+    private fun imageSrc(attrs: Map<String, String>): String {
+        val set = attrs["srcset"].orEmpty()
+        if (set.isNotBlank()) {
+            var best: String? = null; var bestGap = Int.MAX_VALUE
+            for (part in set.split(',')) {
+                val bits = part.trim().split(Regex("\\s+"))
+                val url = bits.firstOrNull().orEmpty()
+                if (url.isEmpty()) continue
+                val w = bits.drop(1).firstOrNull { it.endsWith("w", true) }?.dropLast(1)?.toIntOrNull()
+                if (w != null) { val gap = kotlin.math.abs(w - 1024); if (gap < bestGap) { bestGap = gap; best = url } }
+                else if (best == null) best = url
+            }
+            best?.let { return it }
+        }
+        return attrs["data-src"]?.takeIf { it.isNotBlank() } ?: attrs["src"].orEmpty()
+    }
+
+    private fun sizePx(v: String?): Int? = v?.trim()?.lowercase()?.removeSuffix("px")?.trim()?.toIntOrNull()
+
+    private fun imageTag(attrs: Map<String, String>): String? {
+        val role = attrs["role"]?.trim()?.lowercase()
+        if (role == "presentation" || role == "none") return null
+        val altPresent = "alt" in attrs
+        val alt = decode(attrs["alt"].orEmpty()).trim()
+        if (altPresent && alt.isEmpty()) return null
+        val w = sizePx(attrs["width"]); val h = sizePx(attrs["height"])
+        if (w != null && w < 120 || h != null && h < 120) return null
+        val src = decode(imageSrc(attrs)).trim()
+        if (src.isEmpty() || src.startsWith("data:", true)) return null
+        val path = src.substringBefore('?').substringBefore('#').lowercase()
+        if (path.endsWith(".svg") || path.endsWith(".ico")) return null
+        return imgMarkup(mapOf("src" to src, "alt" to alt))
+    }
+
+    private fun tinySvg(attrs: Map<String, String>): Boolean {
+        val w = sizePx(attrs["width"]); val h = sizePx(attrs["height"])
+        if (w != null && w < 120 || h != null && h < 120) return true
+        val vb = attrs["viewbox"]?.trim()?.split(Regex("[\\s,]+"))?.mapNotNull { it.toFloatOrNull() }
+        return vb != null && vb.size == 4 && (vb[2] < 120 || vb[3] < 120)
+    }
+
+    private fun svgCaption(inner: String, attrs: Map<String, String>): String? {
+        val label = decode(attrs["aria-label"].orEmpty()).trim()
+        if (label.isNotEmpty()) return label
+        if (tinySvg(attrs)) return null
+        val t = Regex("(?is)<title\\b[^>]*>(.*?)</title\\s*>").find(inner)?.groupValues?.get(1) ?: return null
+        return decode(tag.replace(t, "")).replace(WORDS, " ").trim().takeIf { it.isNotEmpty() }
+    }
+
     /** Script, styles, templates, JSON islands and hidden parts are gone, and the remaining tags are simple and safe to read. */
     private fun clean(html: String): String {
         val out = StringBuilder(html.length)
@@ -194,6 +251,16 @@ object HtmlText {
             }
             val t = startTag(html, lt)
             if (t == null) { out.append('<'); i = lt + 1; continue }
+            if (t.name == "img") {
+                if (!drop(t.name, t.attrs)) imageTag(t.attrs)?.let { out.append(it) }
+                i = t.end; continue
+            }
+            if (t.name == "svg") {
+                val end = if (selfClosing(t)) t.end else skipElement(html, t.end, t.name, false)
+                val inner = html.substring(t.end.coerceAtMost(html.length), end.coerceAtMost(html.length))
+                svgCaption(inner, t.attrs)?.let { out.append("<figcaption>").append(encodeAttr(it)).append("</figcaption>") }
+                i = end; continue
+            }
             if (drop(t.name, t.attrs)) { i = skipElement(html, t.end, t.name, selfClosing(t)); continue }
             if (t.name in KEEP) {
                 if (t.name == "a") {
@@ -228,6 +295,7 @@ object HtmlText {
             }
             val t = startTag(html, lt)
             if (t == null) { out.append('<'); i = lt + 1; continue }
+            if (t.name == "img") { out.append(imgMarkup(t.attrs)); i = t.end; continue }
             if (t.name in CHROME) { i = skipElement(html, t.end, t.name, selfClosing(t)); continue }
             if (t.name == "a") {
                 val href = t.attrs["href"]
@@ -272,9 +340,31 @@ object HtmlText {
         return null
     }
 
-    private fun pageText(h0: String): String {
+    private fun pageText(h0: String, base: HttpUrl? = null, pics: MutableList<Picture>? = null): String {
         val blocks = mutableListOf<String>()
-        var h = Regex("(?is)<table>(.*?)</table\\s*>").replace(h0) { m ->
+        fun picture(src: String, alt: String, caption: String, figure: Boolean): String {
+            val list = pics ?: return ""
+            val abs = (base?.resolve(src) ?: src.toHttpUrlOrNull())?.toString() ?: src
+            if (list.any { it.address == abs }) return " "
+            list += Picture(abs, alt, caption, figure)
+            return "\n\n\u0000P${list.size - 1}\u0000\n\n"
+        }
+        val imgRx = Regex("(?is)<img\\s+src=\"([^\"]*)\"\\s+alt=\"([^\"]*)\">")
+        // A figure with a picture takes the caption as the picture's words.
+        var h = if (pics == null) h0 else Regex("(?is)<figure\\b[^>]*>(.*?)</figure\\s*>").replace(h0) { m ->
+            val inner = m.groupValues[1]
+            val im = imgRx.find(inner)
+            val cap = Regex("(?is)<figcaption[^>]*>(.*?)</figcaption\\s*>").find(inner)?.groupValues?.get(1)
+                ?.let { decode(tag.replace(it, "")).replace(WORDS, " ").trim() }.orEmpty()
+            if (im == null) "\n\n" + (cap.takeIf { it.isNotEmpty() } ?: inner) + "\n\n"
+            else {
+                val alt = decode(im.groupValues[2]).trim()
+                val to = picture(decode(im.groupValues[1]).trim(), alt, cap, true)
+                if (to == " ") (if (cap.isEmpty()) " " else "\n\n$cap\n\n") else to
+            }
+        }
+        if (pics != null) h = imgRx.replace(h) { m -> picture(decode(m.groupValues[1]).trim(), decode(m.groupValues[2]).trim(), "", false) }
+        h = Regex("(?is)<table>(.*?)</table\\s*>").replace(h) { m ->
             val t = markdownTable(m.groupValues[1])
             if (t.isEmpty()) " " else { blocks += t; "\n\n\u0000T${blocks.size - 1}\u0000\n\n" }
         }
@@ -301,7 +391,12 @@ object HtmlText {
             out.append(l.trimEnd('|', ' '))
         }
         var result = out.toString()
-        result = Regex("\u0000([TI])(\\d+)\u0000").replace(result) { blocks[it.groupValues[2].toInt()] }
+        result = Regex("\u0000([TIP])(\\d+)\u0000").replace(result) { m ->
+            val n = m.groupValues[2].toInt()
+            if (m.groupValues[1] == "P") pics?.getOrNull(n)?.let { p ->
+                "![" + p.words.replace("]", ")") + "](" + p.address + ")"
+            } ?: "" else blocks.getOrElse(n) { "" }
+        }
         return result.trim()
     }
 
@@ -343,11 +438,13 @@ object HtmlText {
         }
         if (textHtml == null) {
             val stripped = noChrome(body)
-            if (pageText(stripped).length >= 200) { regionHtml = body; textHtml = stripped }
-            else { regionHtml = body; textHtml = body }
+            regionHtml = body
+            textHtml = if (pageText(stripped).isNotBlank() || pageText(body).isBlank()) stripped else body
         }
         val region = regionHtml.orEmpty()
         val baseUrl = base.toHttpUrlOrNull()
+        val pictures = mutableListOf<Picture>()
+        val bodyText = pageText(textHtml.orEmpty(), baseUrl, pictures)
         val seen = linkedSetOf<String>()
         val links = mutableListOf<Link>()
         val more = mutableListOf<Link>()
@@ -360,7 +457,7 @@ object HtmlText {
             val u = abs.newBuilder().fragment(null).build().toString()
             if (seen.add(u)) (if (links.size < maxLinks) links else more) += Link(label.take(80), u)
         }
-        return Doc(titleText, pageText(textHtml.orEmpty()), links, more)
+        return Doc(titleText, bodyText, links, more, pictures)
     }
 }
 
@@ -382,7 +479,10 @@ object Web {
     data class Page(val url: String, val title: String, val text: String, val links: List<HtmlText.Link>, val cut: Boolean,
         /** Little more than a password field. Read from the markup, so it holds in every language. */
         val signIn: Boolean = false,
-        val more: List<HtmlText.Link> = emptyList()) { val every get() = links + more }
+        val more: List<HtmlText.Link> = emptyList(),
+        val pictures: List<HtmlText.Picture> = emptyList(),
+        /** Who read it when it was not the phone: Kagi, Parallel, Firecrawl or Exa. */
+        val readBy: String = "") { val every get() = links + more }
     private val password = Regex("(?i)<input\\b[^>]*\\btype\\s*=\\s*[\"']?password\\b")
     /** A longer text is a page of its own with a sign-in beside it. */
     private const val SIGN_IN_CHARS = 1_500
@@ -415,7 +515,7 @@ object Web {
                 val (bytes, cut) = withContext(Dispatchers.IO) { readCapped(body.source()) }
                 val raw = String(bytes, type?.charset(Charsets.UTF_8) ?: Charsets.UTF_8)
                 val doc = if (isHtml) HtmlText.convert(raw, url.toString()) else HtmlText.Doc("", (if (sub.contains("json")) Forecast.read(raw) else null) ?: raw.trim(), emptyList())
-                Page(url.toString(), doc.title, doc.text, doc.links, cut, signIn = isHtml && doc.text.length < SIGN_IN_CHARS && password.containsMatchIn(raw), more = doc.more)
+                Page(url.toString(), doc.title, doc.text, doc.links, cut, signIn = isHtml && doc.text.length < SIGN_IN_CHARS && password.containsMatchIn(raw), more = doc.more, pictures = doc.pictures)
                     .also { if (!r.isSuccessful) throw PageAnswered(r.code, it) }
             }?.let { return it }
         }
@@ -436,6 +536,9 @@ object Web {
         while (buf.size < most) { if (src.read(buf, minOf(8192L, most - buf.size)) < 0) return buf.readByteArray() to false }
         return buf.readByteArray() to !src.exhausted()
     }
+
+    /** Letters or digits outside markdown picture lines, so a page with only unlabelled pictures still counts as no words. */
+    fun hasWords(text: String): Boolean = text.lines().filterNot { Regex("^\\s*!\\[[^\\]]*\\]\\([^\\s)]+\\)\\s*$").containsMatchIn(it) }.any { l -> l.any { it.isLetterOrDigit() } }
 
     /** The whole page. */
     fun render(p: Page): String = ((if (p.title.isNotBlank()) "Title: ${p.title}\n" else "") + "URL: ${p.url}\n\n" + p.text + links(p)).trimEnd()

@@ -138,6 +138,25 @@ object ReadAloud {
         return maker.skipped == 0
     }
 
+    /**
+     * Reads chunks one after another into the same file. A chunk is made when the voice reaches it, so a picture's look
+     * starts ahead of its place and is used only if it is ready then.
+     */
+    suspend fun keepChunks(chunks: List<suspend () -> String>, maker: SpeechMaker<Pair<ByteArray, Int>>, wav: GrowingWav, numbers: NumberWords? = null, made: (Long) -> Unit = {}): Boolean {
+        var first = true; var any = false
+        for (chunk in chunks) {
+            val spoken = Speakable.of(chunk(), numbers)
+            if (spoken.isBlank()) continue
+            any = true
+            val parts = parts(spoken, PART, if (first) minOf(FIRST, PART) else PART)
+            first = false
+            run(parts, maker::make) { sounds -> sounds.forEach { (pcm, rate) -> wav.add(pcm, rate) }; made(wav.bytes) }
+        }
+        if (!any) throw NoWords()
+        maker.check()
+        return maker.skipped == 0
+    }
+
     class Clip(val sound: Pair<ByteArray, Int>, val whole: Boolean)
 
     /** One clip of 16-bit PCM and its rate. Nobody waits for a first part here, so there are fewer and larger ones. */

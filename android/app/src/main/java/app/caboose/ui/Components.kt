@@ -395,7 +395,7 @@ internal class PageStyle(val firstBox: Int = 0, val onTick: ((Int) -> Unit)? = n
                 }
                 is Block.Table -> TableBlock(b) { line(it) }
                 is Block.Note -> Text(buildAnnotatedString { append(b.mark + " "); append(line(b.text)) }, style = T.small, color = C.text2, modifier = stop(b.text))
-                is Block.Picture -> if (page != null) page.picture(b) else Text(line(if (b.src.startsWith("http")) "[${b.alt}](${b.src})" else b.alt), style = T.body, color = color, modifier = stop(b.alt))
+                is Block.Picture -> if (page != null) page.picture(b) else AnswerPicture(b) { Text(line(if (b.src.startsWith("http")) "[${b.alt}](${b.src})" else b.alt), style = T.body, color = color, modifier = stop(b.alt)) }
                 Block.Rule -> Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(C.line))
                 is Block.Para -> Text(line(b.text), style = T.body, color = color, modifier = stop(b.text))
             }

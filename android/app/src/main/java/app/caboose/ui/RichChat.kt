@@ -480,6 +480,12 @@ private fun AudioClip(m: Message, making: Boolean, chat: String?, files: () -> F
         if (own) Box(Modifier.widthIn(max = 320.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp, 14.dp, 2.dp, 14.dp)).background(C.inv).padding(horizontal = 16.dp, vertical = 12.dp)) { Text(m.content, style = T.body, color = C.onInv) }
         Column(Modifier.widthIn(max = 360.dp).fillMaxWidth().clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (read) Text(m.content, style = T.bold, color = C.text, maxLines = upTo(3), overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (read) remember(m.made) { app.caboose.agent.ReadOut.cardLine(m) }.takeIf { it.isNotBlank() }?.let { line ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
+                    Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(Ic.Image), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(C.text2), modifier = Modifier.padding(top = 2.dp).size(iconSize(16)))
+                    Text(line, style = T.small, color = C.text2)
+                }
+            }
             when {
                 (path == AudioStore.MAKING && making) || (read && empty && path in made) -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.amber, pulse = true); Stencil("Making audio", C.text); LinearProgressIndicator(Modifier.weight(1f), color = C.accent) }
                 failed -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.accent); Text(failedOnes[path] ?: "Could not make audio.", style = T.small, color = C.text, modifier = Modifier.weight(1f)); TextAction("Try again", onClick = onRemake) }

@@ -212,6 +212,7 @@ enum Debug {
     static var selfHelpSeed: String? { env["CABOOSE_SEED_SELFHELP"].flatMap { $0.isEmpty ? nil : $0 } }
     static var messagesSeed: String? { env["CABOOSE_SEED_MESSAGES"].flatMap { $0.isEmpty ? nil : $0 } }
     static var searchSeed: String? { env["CABOOSE_SEARCH_SEED"].flatMap { $0.isEmpty ? nil : $0 } }
+    static var pagesSeed: String? { env["CABOOSE_SEED_PAGES"].flatMap { $0.isEmpty ? nil : $0 } }
 
     /// Seeds invented web search states for screenshots (`CABOOSE_SEARCH_SEED=free|key|service|source|none`).
     @MainActor
@@ -344,6 +345,67 @@ enum Debug {
     private nonisolated static func wellState() -> SelfHelpState {
         SelfHelpState(part: "search", title: "Web search", subject: "Kagi", status: "Working", tone: "green", why: "Last search 09:40.",
                       rows: ["Chosen: Kagi. Key: saved on this phone.", "Last search: today 09:40, it answered."], screen: "search", screenTitle: "Web search")
+    }
+
+    /// Seeds invented page-reading states for screenshots (`CABOOSE_SEED_PAGES=readout|chart|novision`).
+    @MainActor
+    static func seedPages(_ app: AppModel, router: Router) {
+        guard let mode = pagesSeed else { return }
+        app.settings.servers = [ModelServer(id: ModelServer.first, url: "", name: "Roundhouse")]
+        app.settings.out = false; app.greeting = false
+        app.states.set("", link: .ok)
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        let ctx = app.store.context
+        let now = Date.now
+        let title = mode == "novision" ? "Solar in 2026" : "Lumen 3 news"
+        let chat = Chat(title: title, system: "")
+        ctx.insert(chat)
+        var n = 0
+        func add(_ role: Turn.Role, _ kind: Entry.Kind = .text, _ text: String) -> Entry {
+            let e = Entry(order: n, role: role, kind: kind, text: text); n += 1; ctx.insert(e); e.chat = chat; e.created = now.addingTimeInterval(Double(-60 + n * 10)); return e
+        }
+        if mode == "readout" {
+            _ = add(.user, .text, "Read this to me example.com/blog/lumen-3")
+            _ = add(.assistant, .text, "Playing it now.")
+            let e = add(.assistant, .audio, "")
+            try? FileManager.default.createDirectory(at: AudioFiles.saved, withIntermediateDirectories: true)
+            let name = "seed_pages_readout.wav"
+            try? Wave.wav(Data(count: 8_000 * 2 * 100), rate: 8_000).write(to: AudioFiles.saved.appending(path: name))
+            var note = AudioNote(title: "Lumen 3 is here", source: "https://example.com/blog/lumen-3", pictures: "2 charts described by your server")
+            note.file = name; note.seconds = 100
+            e.audio = note
+        } else if mode == "chart" {
+            _ = add(.user, .text, "Is it really better than the others? example.com/blog/lumen-3")
+            let chart = "https://example.com/blog/lumen-3/chart.png"
+            _ = add(.assistant, .text, "On the one test the page charts, yes: Lumen 3 scores 61 on TaskBench, ahead of Orbit 2 at 54. The text itself gives no numbers; they come from the chart.\n\n![TaskBench, higher is better](\(chart))\n\nThe page does not say how the test was run, so treat it as the maker's own claim.")
+            PageReading.keepPicture(KeptPicture(address: chart, host: "example.com", kind: "chart", say: "A chart shows Lumen 3 ahead of four other open models on TaskBench, 61 to 54.", detail: "Bars compare Lumen 3 and four other open models on TaskBench. Lumen 3 scores 61, the next best 54.", jpeg: chartJPEG(), at: now))
+        } else {
+            _ = add(.user, .text, "What does this say about rooftop solar? example.com/energy/solar-2026")
+            _ = add(.assistant, .text, "Rooftop systems grew fastest in homes with a battery, the page says.\n\nThe page has 3 charts that I cannot see, since no model on your server looks at pictures. Their captions say: \"Installed rooftop solar by year\" and \"Share of homes with a battery\".")
+        }
+        try? ctx.save()
+        router.open(router.model(chat))
+    }
+
+    @MainActor private static func chartJPEG() -> Data {
+        let size = CGSize(width: 1000, height: 600), format = UIGraphicsImageRendererFormat()
+        format.scale = 1; format.opaque = true
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            UIColor(red: 246/255, green: 243/255, blue: 234/255, alpha: 1).setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+            let ink = UIColor(red: 20/255, green: 20/255, blue: 18/255, alpha: 1)
+            let soft = UIColor(red: 85/255, green: 85/255, blue: 76/255, alpha: 1)
+            ("TaskBench, higher is better" as NSString).draw(at: CGPoint(x: 50, y: 42), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 36), .foregroundColor: ink])
+            let rows: [(String, Int)] = [("Lumen 3", 61), ("Orbit 2", 54), ("Fennel L", 49), ("Quill 8", 41), ("Kite 4", 37)]
+            for (i, row) in rows.enumerated() {
+                let y = CGFloat(140 + i * 85)
+                (row.0 as NSString).draw(at: CGPoint(x: 50, y: y), withAttributes: [.font: UIFont.systemFont(ofSize: 30), .foregroundColor: soft])
+                (row.0 == "Lumen 3" ? UIColor(red: 192/255, green: 42/255, blue: 20/255, alpha: 1) : UIColor(red: 120/255, green: 118/255, blue: 104/255, alpha: 1)).setFill()
+                ctx.fill(CGRect(x: 280, y: y + 2, width: CGFloat(row.1 * 9), height: 36))
+                ("\(row.1)" as NSString).draw(at: CGPoint(x: 280 + CGFloat(row.1 * 9) + 18, y: y), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 36), .foregroundColor: ink])
+            }
+        }
+        return image.jpegData(compressionQuality: 0.9) ?? Data()
     }
 
     @MainActor

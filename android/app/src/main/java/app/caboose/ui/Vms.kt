@@ -1250,7 +1250,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 val w = if (answer != null) ReadOut.words(answer) else ReadOut.words(ReadOut.of(m!!)!!, env)
                 val f = ReadOut.file(env)
                 m?.mediaPath?.takeIf { it.startsWith("/") }?.let { Listen.cancel(it); if (Listen.now.value?.path == it) Listen.stop(ctx); File(it).delete(); AudioStore.making(it).delete() }
-                val row = m?.copy(mediaPath = f.path, content = w.title, made = ReadOut.note(w.source)) ?: Message(conversationId = chat, role = "assistant", content = w.title, createdAt = System.currentTimeMillis(), kind = "audio", mediaPath = f.path, made = ReadOut.note(w.source))
+                val row = m?.copy(mediaPath = f.path, content = w.title, made = ReadOut.note(w.source, w.cardLine)) ?: Message(conversationId = chat, role = "assistant", content = w.title, createdAt = System.currentTimeMillis(), kind = "audio", mediaPath = f.path, made = ReadOut.note(w.source, w.cardLine))
                 ReadOut.begin(env, w, f, chat.takeIf { !s.temp })
                 if (m != null) s.dao.update(row) else { s.dao.insert(row); touch(s.dao, chat) }
             } catch (e: CancellationException) { throw e

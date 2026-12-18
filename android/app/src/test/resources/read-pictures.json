@@ -1,0 +1,104 @@
+{
+  "pages": [
+    {
+      "name": "emptyAlt",
+      "html": "<p>Words about the chart.</p><img src=\"a.png\" alt=\"\">",
+      "title": "",
+      "text": "Words about the chart.",
+      "pictures": []
+    },
+    {
+      "name": "iconBySize",
+      "html": "<p>Words beside a menu icon.</p><img src=\"x.png\" width=\"24\" height=\"24\" alt=\"menu\">",
+      "title": "",
+      "text": "Words beside a menu icon.",
+      "pictures": []
+    },
+    {
+      "name": "lazy",
+      "html": "<p>Sales were strong.</p><img data-src=\"c.webp\" alt=\"Sales by year\">",
+      "title": "",
+      "text": "Sales were strong.\n\n![Sales by year](c.webp)",
+      "pictures": [{"address": "c.webp", "alt": "Sales by year", "caption": "", "figure": false}]
+    },
+    {
+      "name": "srcset",
+      "html": "<img srcset=\"a-400.png 400w, b-768.png 768w, c-1600.png 1600w\" alt=\"Graph\">",
+      "title": "",
+      "text": "![Graph](b-768.png)",
+      "pictures": [{"address": "b-768.png", "alt": "Graph", "caption": "", "figure": false}]
+    },
+    {
+      "name": "figureCaption",
+      "html": "<figure><img src=\"c.png\"><figcaption>Prices, 2026</figcaption></figure>",
+      "title": "",
+      "text": "![Prices, 2026](c.png)",
+      "pictures": [{"address": "c.png", "alt": "", "caption": "Prices, 2026", "figure": true}]
+    },
+    {
+      "name": "repeat",
+      "html": "<p>One chart.</p><img src=\"a.png\" alt=\"Chart\"><img src=\"a.png\" alt=\"Chart again\">",
+      "title": "",
+      "text": "One chart.\n\n![Chart](a.png)",
+      "pictures": [{"address": "a.png", "alt": "Chart", "caption": "", "figure": false}]
+    },
+    {
+      "name": "inTheMenu",
+      "html": "<nav><img src=\"logo.png\" alt=\"Home\"></nav><p>Body words.</p>",
+      "title": "",
+      "text": "Body words.",
+      "pictures": []
+    },
+    {
+      "name": "inlineSvg",
+      "html": "<p>Chart below.</p><svg aria-label=\"Rainfall by month\"><rect width=\"10\" height=\"10\"/></svg>",
+      "title": "",
+      "text": "Chart below.\n\nRainfall by month",
+      "pictures": []
+    },
+    {
+      "name": "presentation",
+      "html": "<p>Words.</p><img src=\"deco.png\" role=\"presentation\" alt=\"Line\"><img src=\"hidden.png\" aria-hidden=\"true\" alt=\"Hidden\"><img src=\"icon.svg\" alt=\"Logo\"><img src=\"data:image/png;base64,AAAA\" alt=\"Pixel\">",
+      "title": "",
+      "text": "Words.",
+      "pictures": []
+    }
+  ],
+  "looks": [
+    {
+      "name": "described",
+      "kind": "chart",
+      "say": "A chart shows Nano ahead of four other models on one test, 61 to 54.",
+      "detail": "Bars compare Nano and four others; Nano scores 61, the next best 54.",
+      "picture": {"address": "https://example.com/nano.png", "alt": "", "caption": "", "figure": false},
+      "tool": "[Picture 1, a chart, described by your server: Bars compare Nano and four others; Nano scores 61, the next best 54. Caption on the page: none. Address: https://example.com/nano.png]",
+      "speech": "A chart shows Nano ahead of four other models on one test, 61 to 54."
+    },
+    {
+      "name": "skip",
+      "kind": "skip",
+      "say": "",
+      "detail": "",
+      "picture": {"address": "https://example.com/stock.png", "alt": "A laptop", "caption": "", "figure": false},
+      "tool": "",
+      "speech": ""
+    }
+  ],
+  "speech": [
+    {"look": null, "picture": {"address": "https://example.com/solar.png", "alt": "", "caption": "Installed solar power by country", "figure": true}, "said": "A picture, with the caption: Installed solar power by country."},
+    {"look": null, "picture": {"address": "https://example.com/plain.png", "alt": "", "caption": "", "figure": false}, "said": ""}
+  ],
+  "cards": [
+    {"kinds": ["chart", "chart"], "total": 2, "avail": "yes", "looked": 2, "line": "2 charts described by your server"},
+    {"kinds": [], "total": 8, "avail": "no", "looked": 0, "line": "8 pictures not described: your server has no model that looks at pictures"}
+  ],
+  "fallback": [
+    {"name": "publicRefusalKagi", "url": "https://example.com/news", "phone": "refuse", "kagi": true, "off": [], "rests": {}, "free": {}, "called": ["kagi"], "readBy": "Kagi", "source": "Read through Kagi · about 0.4 cents"},
+    {"name": "publicRefusalFreeOrder", "url": "https://example.com/news", "phone": "refuse", "kagi": false, "off": [], "rests": {}, "free": {"parallel": "fault", "firecrawl": "ok"}, "called": ["parallel", "firecrawl"], "readBy": "Firecrawl", "source": "Read through Firecrawl"},
+    {"name": "restsAndOff", "url": "https://example.com/news", "phone": "refuse", "kagi": false, "off": ["firecrawl"], "rests": {"parallel": 60000}, "free": {"exa": "ok"}, "called": ["exa"], "readBy": "Exa", "source": "Read through Exa"},
+    {"name": "allFail", "url": "https://example.com/news", "phone": "refuse", "kagi": false, "off": [], "rests": {}, "free": {"parallel": "fault", "firecrawl": "fault", "exa": "fault"}, "called": ["parallel", "firecrawl", "exa"], "readBy": "", "source": ""},
+    {"name": "privateRefusal", "url": "http://192.168.1.20/page", "phone": "refuse", "kagi": true, "off": [], "rests": {}, "free": {}, "called": [], "readBy": "", "source": ""},
+    {"name": "noWordsPublic", "url": "https://example.com/drawn", "phone": "empty", "kagi": false, "off": [], "rests": {}, "free": {"parallel": "ok"}, "called": ["parallel"], "readBy": "Parallel", "source": "Read through Parallel"},
+    {"name": "browserFirst", "url": "https://example.com/drawn", "phone": "empty", "browser": true, "kagi": false, "off": [], "rests": {}, "free": {"parallel": "ok"}, "called": [], "readBy": "", "source": ""}
+  ]
+}

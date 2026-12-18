@@ -6,6 +6,13 @@ import app.caboose.docs.DocText
 import app.caboose.docs.DocTool
 import app.caboose.net.RhException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -45,7 +52,7 @@ object WebPages {
     fun rounds(tool: String, args: String, b: Budget) = if (tool == NAME && further.containsMatchIn(args) && absent.keys.none { "\"$it\"" in args }) stepRounds(b.ctx, DocTool.cap(b), DocTool.cap(b)) else 0
     private val further = Regex("\"(search|parts)\"\\s*:")
 
-    suspend fun read(a: JsonObject, room: Int): String {
+    suspend fun read(a: JsonObject, room: Int, env: ToolEnv? = null): String {
         fun s(k: String) = (a[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
         val url = s("url").substringBefore('#'); val search = s("search"); val parts = s("parts")
         if (isAbsent(url)) return "Error: $AGAIN"
@@ -54,12 +61,50 @@ object WebPages {
             if (e.page != null) return missing(e, url, search, room)
             throw if (e.status in shut) RhException("${e.message} $BROWSER") else e
         }
-        return show(p, search, parts, room)
+        if (env != null && p.readBy.isNotBlank()) env.step { it.copy(readNote = PageReading.sourceLine(p.readBy)) }
+        val host = PageReading.host
+        val h = host
+        val caps = h?.caps ?: Caps.of(app.caboose.data.Settings())
+        val avail = PageReading.visionAvail(caps)
+        val selected = if (search.isNotEmpty() || parts.isNotEmpty() || p.cut) selectedParts(p, search, parts) else null
+        val picks = PageReading.chosen(p.pictures, p.text, selected)
+        val looks = ConcurrentHashMap<String, PictureLook>()
+        val described = ConcurrentHashMap.newKeySet<String>()
+        if (picks.isNotEmpty() && avail != VisionAvail.No && h != null) {
+            val model = h.looker()
+            val sem = Semaphore(PagePictures.AT_ONCE)
+            withTimeoutOrNull(PagePictures.BOUND_MS) {
+                coroutineScope {
+                    picks.take(PagePictures.LIMIT).map { pic ->
+                        async {
+                            sem.withPermit {
+                                val look = PageReading.lookOne(h, p, pic, model) ?: return@withPermit
+                                looks[pic.address] = look
+                                if (!look.skip) described += pic.address
+                            }
+                        }
+                    }.awaitAll()
+                }
+            }
+        }
+        val effective = if (avail == VisionAvail.No || (avail == VisionAvail.Unknown && picks.isNotEmpty() && described.isEmpty())) VisionAvail.No else avail
+        return show(p, search, parts, room, looks, described, effective, picks.size)
+    }
+
+    private fun selectedParts(p: Web.Page, search: String, parts: String): Set<Int> {
+        val d = DocText.ofLines(p.text, p.cut, PART)
+        if (search.isNotEmpty()) {
+            val hits = DocSearch.find(d, search, 12).map { it.page }.distinct()
+            if (hits.isEmpty()) return emptySet()
+            return (listOf(hits[0], hits[0] + 1) + hits.drop(1)).filter { it in d.pages.indices }.toSet()
+        }
+        if (parts.isNotEmpty()) return DocTool.pages(parts, d.pages.size).map { it - 1 }.toSet()
+        return emptySet()
     }
 
     /** The page as it is now. It stays for the passages a model asks for next. */
     internal suspend fun page(url: String): Web.Page = url.substringBefore('#').let { u ->
-        try { Web.page(u).also { keep(u, it) } } catch (e: java.net.UnknownHostException) { throw RhException("There is no site at this address, or the phone has no connection.") }
+        try { PageReading.read(u).also { keep(u, it) } } catch (e: java.net.UnknownHostException) { throw RhException("There is no site at this address, or the phone has no connection.") }
     }
 
     /**
@@ -81,24 +126,33 @@ object WebPages {
     private const val AGAIN = "You opened this address before, and it does not exist. Do not open it again. Open another one that you were shown, or say what you could not find. Never give a number or a fact that no page showed you."
     private const val GUESS = "This address does not exist, so do not try others like it."
 
-    internal fun show(p: Web.Page, search: String, parts: String, room: Int): String {
-        if (p.text.isBlank() && !p.cut) return Web.render(p) + "\n\nThis page has no text of its own. $BROWSER"
+    internal fun show(p: Web.Page, search: String, parts: String, room: Int, looks: Map<String, PictureLook> = emptyMap(),
+                       described: Set<String> = emptySet(), vision: VisionAvail = VisionAvail.Unknown, chosen: Int = p.pictures.size): String {
+        val shownText = if ("![" in p.text) PagePictures.modelText(p.text, p.pictures, looks, described) else p.text
+        val page = p.copy(text = shownText)
+        val note = when {
+            p.pictures.isEmpty() -> ""
+            vision == VisionAvail.No -> "\n\n" + PageReading.noVisionLine(if (chosen > 0) chosen else p.pictures.size)
+            p.pictures.size > PagePictures.LIMIT || (chosen > 0 && p.pictures.size > chosen) -> "\n\n${PageReading.MORE_PICTURES}."
+            else -> ""
+        }
+        if (page.text.isBlank() && !page.cut) return Web.render(page) + "\n\nThis page has no text of its own. $BROWSER" + note
         val words = SiteLinks.words(search)
-        Web.render(p).let { if (!p.cut && it.length <= room) return it + more(p, words, minOf(room / 5, room - it.length - 40)) }
-        val d = DocText.ofLines(p.text, p.cut, PART)
-        val head = (if (p.title.isBlank()) "" else "Title: ${p.title.take(200)}\n") + "URL: ${p.url}\n\n"
+        Web.render(page).let { if (!page.cut && it.length <= room) return it + note + more(p, words, minOf(room / 5, room - it.length - 40)) }
+        val d = DocText.ofLines(page.text, page.cut, PART)
+        val head = (if (page.title.isBlank()) "" else "Title: ${page.title.take(200)}\n") + "URL: ${page.url}\n\n"
         if (search.isNotEmpty()) {
             val hits = DocSearch.find(d, search, 12).map { it.page }.distinct()
-            if (hits.isEmpty()) return head + "Nothing found for these words. Try other words in the language of the page, or read parts of it. It has ${d.total}." + headings(d, 0, room / 2) + fitting(p, words, room / 5)
+            if (hits.isEmpty()) return head + "Nothing found for these words. Try other words in the language of the page, or read parts of it. It has ${d.total}." + headings(d, 0, room / 2) + fitting(p, words, room / 5) + note
             // What follows the best place belongs to it more often than the next best place does.
-            return head + fill(d, listOf(hits[0], hits[0] + 1) + hits.drop(1), minOf(room, FOUND) - head.length).let { it + fitting(p, words, minOf(room / 5, room - head.length - it.length)) }
+            return head + fill(d, listOf(hits[0], hits[0] + 1) + hits.drop(1), minOf(room, FOUND) - head.length).let { it + fitting(p, words, minOf(room / 5, room - head.length - it.length)) + note }
         }
         if (parts.isNotEmpty()) {
             val want = DocTool.pages(parts, d.pages.size).ifEmpty { return "Error: this page has parts 1 to ${d.pages.size}." }
-            return head + fill(d, want.map { it - 1 }, room - head.length)
+            return head + fill(d, want.map { it - 1 }, room - head.length) + note
         }
         val links = Web.links(p).takeIf { it.length <= room / 5 }.orEmpty().let { it + more(p, words, room / 5 - it.length) }
-        return head + fill(d, d.pages.indices.toList(), room - head.length - links.length, room / 5) + links
+        return head + fill(d, d.pages.indices.toList(), room - head.length - links.length, room / 5) + links + note
     }
 
     private const val LINKS = "More links of this page:"

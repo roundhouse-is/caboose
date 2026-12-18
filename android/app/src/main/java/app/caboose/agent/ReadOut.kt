@@ -10,6 +10,14 @@ import app.caboose.docs.DocTool
 import app.caboose.net.RhException
 import app.caboose.speech.WhoSpeaks
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
@@ -61,16 +69,69 @@ object ReadOut {
     fun keep(src: Source): String = when (src) { is Source.Page -> src.url; is Source.Doc -> src.name; is Source.Answer -> "$ANSWER:${src.id}" }
 
     /** What the message of a reading keeps in [Message.made]. */
-    @Serializable data class Note(val read: String)
+    @Serializable data class Note(val read: String, val pictures: String = "")
     private val json = Json { ignoreUnknownKeys = true }
-    fun note(src: Source) = json.encodeToString(Note.serializer(), Note(keep(src)))
+    fun note(src: Source, pictures: String = "") = json.encodeToString(Note.serializer(), Note(keep(src), pictures))
     fun of(m: Message): Source? = m.made?.takeIf { m.kind == "audio" && it.startsWith("{\"read\"") }?.let { runCatching { json.decodeFromString(Note.serializer(), it) }.getOrNull() }?.let { source(it.read) }
+    fun cardLine(m: Message): String = m.made?.takeIf { m.kind == "audio" && it.startsWith("{\"read\"") }?.let { runCatching { json.decodeFromString(Note.serializer(), it) }.getOrNull() }?.pictures.orEmpty()
+
+    class PictureGate(val picture: HtmlText.Picture, val look: Deferred<PictureLook?>)
 
     /** The words to read and what to call them. */
-    class Words(val title: String, val text: String, val source: Source)
+    class Words(val title: String, val text: String, val source: Source, val page: Web.Page? = null, val gates: List<PictureGate> = emptyList(), val cardLine: String = "")
 
-    /** A page as words: its title, then the text of its main part. */
-    fun words(p: Web.Page): Words = Words(p.title.ifBlank { p.url.toHttpUrlOrNull()?.host ?: p.url }, ((if (p.title.isBlank()) "" else "# ${p.title}\n\n") + p.text).trim(), Source.Page(p.url))
+    private val lookScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** A page as words: its title, then the text of its main part. Its pictures begin to be looked at ahead of the voice. */
+    fun words(p: Web.Page, env: ToolEnv? = null): Words {
+        val host = PageReading.host
+        val caps = host?.caps ?: env?.prefs?.value?.let { Caps.of(it) } ?: Caps()
+        val avail = PageReading.visionAvail(caps)
+        val picks = PageReading.chosen(p.pictures, p.text, null)
+        val gates = mutableListOf<PictureGate>()
+        if (picks.isNotEmpty() && avail != VisionAvail.No && host != null) {
+            val model = host.looker()
+            val sem = Semaphore(PagePictures.AT_ONCE)
+            for (pic in picks.take(PagePictures.LIMIT)) {
+                val d = CompletableDeferred<PictureLook?>()
+                gates += PictureGate(pic, d)
+                lookScope.launch { sem.withPermit { d.complete(PageReading.lookOne(host, p, pic, model)) } }
+            }
+        }
+        val line = when {
+            p.pictures.isEmpty() -> ""
+            avail == VisionAvail.No -> PageReading.cardLine(emptyList(), p.pictures.size, VisionAvail.No)
+            gates.isNotEmpty() -> "${gates.size} ${if (gates.size == 1) "picture" else "pictures"} described by your server"
+            else -> ""
+        }
+        return Words(p.title.ifBlank { p.url.toHttpUrlOrNull()?.host ?: p.url }, ((if (p.title.isBlank()) "" else "# ${p.title}\n\n") + p.text).trim(), Source.Page(p.url), p, gates, line)
+    }
+
+    /** The chunks the voice reads: words as they stand, and one picture at its place. */
+    fun chunks(w: Words): List<suspend () -> String> {
+        val p = w.page ?: return listOf { w.text }
+        if (p.pictures.isEmpty()) return listOf { w.text }
+        val gates = w.gates.associateBy { it.picture.address }
+        val pics = p.pictures.associateBy { it.address }
+        val md = Regex("^\\s*!\\[[^\\]]*\\]\\(([^\\s)]+)\\)\\s*$")
+        val out = mutableListOf<suspend () -> String>()
+        val words = StringBuilder()
+        fun flush() { if (words.isNotEmpty()) { val t = words.toString().trim(); words.clear(); if (t.isNotEmpty()) out += { t } } }
+        for (line in w.text.lines()) {
+            val m = md.matchEntire(line)
+            val addr = m?.groupValues?.get(1)
+            val pic = addr?.let { pics[it] }
+            if (addr == null || pic == null) { words.append(line).append('\n'); continue }
+            flush()
+            val gate = gates[addr]
+            if (gate != null) out += {
+                val look = if (gate.look.isCompleted) runCatching { gate.look.getCompleted() }.getOrNull() else null
+                PagePictures.speech(pic, look)
+            } else out += { PagePictures.speech(pic, null) }
+        }
+        flush()
+        return out
+    }
 
     /** The newest answer with words of [history], or the one with [id]. */
     fun answer(history: List<Message>, id: Long = 0): Message? =
@@ -82,11 +143,11 @@ object ReadOut {
     fun title(text: String): String = Speakable.of(text.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()).replace(Regex("\\s+"), " ").trim().trimEnd('.', ':').let { if (it.length > 60) it.take(60).substringBeforeLast(' ') + "..." else it }.ifBlank { "Answer" }
 
     /** The words of the page at [url], fetched now. */
-    suspend fun page(url: String): Words = try { words(WebPages.page(url)) } catch (e: PageAnswered) { throw RhException("The page answered ${e.status}. It may want a sign-in or a browser.") }
-        .also { if (it.text.isBlank()) throw RhException("That page has no words to read.") }
+    suspend fun page(url: String, env: ToolEnv? = null): Words = try { words(WebPages.page(url), env) } catch (e: PageAnswered) { throw RhException("The page answered ${e.status}. It may want a sign-in or a browser.") }
+        .also { if (Speakable.of(it.text).isBlank()) throw RhException("That page has no words to read.") }
 
     suspend fun words(src: Source, env: ToolEnv): Words = when (src) {
-        is Source.Page -> page(src.url)
+        is Source.Page -> page(src.url, env)
         is Source.Doc -> {
             val w = DocTool.whole(src.name, env)
             Words(w.name, w.text, Source.Doc(w.name))
@@ -109,7 +170,13 @@ object ReadOut {
         val language = IcuNumbers.language(env.ctx, words.take(LANGUAGE))
         val spoken = Speakable.of(w.text, if (w.text.any { it.isDigit() }) language?.let { IcuNumbers.of(it) } else null)
         val maker = WhoSpeaks.maker(env.prefs, { language })
-        Listen.start(f, spoken, maker, { ReadAloud.why(it, env.prefs.value.ttsVoice) }) { if (env.tempDir == null) AudioStore.trim(env.ctx) }
+        if (w.page?.pictures?.isNotEmpty() == true) {
+            val chunks = chunks(w)
+            val nums = if (w.text.any { it.isDigit() }) language?.let { IcuNumbers.of(it) } else null
+            Listen.start(f, chunks, maker, nums, { ReadAloud.why(it, env.prefs.value.ttsVoice) }) { if (env.tempDir == null) AudioStore.trim(env.ctx) }
+        } else {
+            Listen.start(f, spoken, maker, { ReadAloud.why(it, env.prefs.value.ttsVoice) }) { if (env.tempDir == null) AudioStore.trim(env.ctx) }
+        }
         Listen.play(env.ctx, f.path, w.title, chat)
     }
     private const val LANGUAGE = 2_000
