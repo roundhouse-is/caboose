@@ -156,4 +156,18 @@ import Testing
         #expect(r.path.isEmpty)
         #expect(r.lastLeft == .chat(savedId))
     }
+
+    @Test func rowDotScalesWithTitleAndCentresOnFirstLine() {
+        let normalCap = Face.capHeight(Voice.strong.size, 700)
+        let largeCap = Face.capHeight(53, 700)
+        #expect(normalCap > 0 && largeCap > normalCap * 2.5)
+
+        let normal = ChatListRules.rowDotMetrics(fontSize: Voice.strong.size, capHeight: normalCap)
+        let large = ChatListRules.rowDotMetrics(fontSize: 53, capHeight: largeCap)
+        #expect(normal.size == 9 && normal.spacing == 8)
+        #expect(large.size > normal.size * 2.5 && large.size < largeCap)
+        #expect(large.spacing == 16)
+        #expect(abs(normal.baselineLift - normalCap / 2) < 0.01)
+        #expect(abs(large.baselineLift - largeCap / 2) < 0.01)
+    }
 }

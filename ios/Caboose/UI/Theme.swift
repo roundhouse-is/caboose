@@ -47,6 +47,11 @@ enum Face {
     static func words(_ size: CGFloat) -> UIFont {
         make("a", archivo, size, [axis("wght"): 400, axis("wdth"): 100], false) ?? .systemFont(ofSize: size)
     }
+    /// Cap height of Archivo at the given point size and weight.
+    static func capHeight(_ size: CGFloat, _ weight: Int = 700) -> CGFloat {
+        make("a", archivo, size, [axis("wght"): weight, axis("wdth"): 100], false).map { CTFontGetCapHeight($0) }
+            ?? UIFont.systemFont(ofSize: size, weight: weight > 500 ? .bold : .regular).capHeight
+    }
     private static func make(_ kind: String, _ base: CTFontDescriptor?, _ size: CGFloat, _ axes: [NSNumber: Int], _ slant: Bool) -> CTFont? {
         guard let base else { return nil }
         let id = "\(kind)\(size)\(axes.values.sorted())\(slant)"

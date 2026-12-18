@@ -20,6 +20,13 @@ enum ChatListRules {
             return false
         }
     }
+
+    /// Status dot diameter, spacing and upward lift from the first text baseline for a chat row title.
+    static func rowDotMetrics(fontSize: CGFloat, capHeight: CGFloat) -> (size: CGFloat, spacing: CGFloat, baselineLift: CGFloat) {
+        let size = max(9, (fontSize * (9.0 / Voice.strong.size)).rounded())
+        let spacing = min(16, max(8, (fontSize * (8.0 / Voice.strong.size)).rounded()))
+        return (size, spacing, capHeight / 2)
+    }
 }
 
 /// The history. It is the root of the app, under the open chat.
@@ -179,14 +186,7 @@ struct ChatsView: View {
         let writing = temp.busy
         return Button { router.openTemporary() } label: {
             VStack(alignment: .leading, spacing: 3) {
-                if writing {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Lamp(color: Ink.amber, pulse: true, size: 8)
-                        Text("Temporary chat").voice(.strong).lineLimit(3).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
-                    }
-                } else {
-                    Text("Temporary chat").voice(.strong).lineLimit(3).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
-                }
+                ChatRowTitle(title: "Temporary chat", dot: writing ? Ink.amber : nil, pulse: writing)
                 Text(writing ? "Writing an answer" : "Not saved. Gone when you open another chat").voice(.small, Ink.soft).lineLimit(4).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
             }
             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
@@ -223,19 +223,7 @@ struct ChatsView: View {
         return HStack(spacing: 4) {
             Button { router.open(c) } label: {
                 VStack(alignment: .leading, spacing: 4) {
-                    if writing {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Lamp(color: Ink.amber, pulse: true, size: 8)
-                            Text(c.title).voice(.strong).lineLimit(3).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
-                        }
-                    } else if unseen {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Lamp(color: Ink.red, pulse: false, size: 8)
-                            Text(c.title).voice(.strong).lineLimit(3).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
-                        }
-                    } else {
-                        Text(c.title).voice(.strong).lineLimit(3).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
-                    }
+                    ChatRowTitle(title: c.title, dot: writing ? Ink.amber : unseen ? Ink.red : nil, pulse: writing)
                     Text(writing ? "Writing an answer" : unseen ? "An answer is ready" : detail(c)).voice(.small, writing || unseen ? Ink.soft : Ink.faint).lineLimit(3).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
                     if let folderName {
                         Text(folderName).voice(.label, Ink.soft).lineLimit(2).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
@@ -294,6 +282,30 @@ struct ChatsView: View {
 
 extension View {
     func plainRow() -> some View { listRowBackground(Ink.ground).listRowSeparatorTint(Ink.line).listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 8)) }
+}
+
+/// Row title with an optional status dot scaled to the title font and centred on its first line.
+private struct ChatRowTitle: View {
+    let title: String
+    var dot: Color?
+    var pulse = false
+    @ScaledMetric(relativeTo: .body) private var titleSize = Voice.strong.size
+
+    var body: some View {
+        let titleText = Text(title).voice(.strong).lineLimit(3).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+        if let dot {
+            let metrics = ChatListRules.rowDotMetrics(fontSize: titleSize, capHeight: Face.capHeight(titleSize, 700))
+            HStack(alignment: .firstTextBaseline, spacing: metrics.spacing) {
+                Lamp(color: dot, pulse: pulse, size: metrics.size)
+                    .alignmentGuide(.firstTextBaseline) { d in
+                        d[VerticalAlignment.center] + metrics.baselineLift
+                    }
+                titleText
+            }
+        } else {
+            titleText
+        }
+    }
 }
 
 /// Everything Caboose remembers. It can be added to and deleted here.
