@@ -39,7 +39,7 @@ xcrun simctl spawn booted defaults write com.apple.Accessibility ReduceMotionEna
 
 `MCPTests.anAnswerInAStreamIsTakenWhileItIsStillOpen` failed once with "The server sent no reply." and passed in every run since, 60 of them in a row. The cause is not known. If it fails again, look for it and do not just run it again.
 
-`make check` does not run these, because it has to pass on Linux. Run `make ios/test` when you change `ios/` or a file in `android/app/src/test/resources`.
+`make check` does not run these, because it has to pass on Linux. Run the full `CabooseTests` target (`make ios/test`) on a Mac before landing a change to `ios/` or a file in `android/app/src/test/resources`; that covers `PhoneEngineTests` and the live WebKit suites (`WebKitPageTests`, `ApprovalWordsWebKitTests`, `BrowserWebKitTests`, `BrowserPrivateAndReadCardWebKitTests` and `BrowserTasksWebKitTests`) that GitHub skips on push.
 
 A build without a signature has no Keychain. The make targets put `ios/Simulator.entitlements` into the program for this reason. Xcode does the same by itself when it signs a simulator build.
 
