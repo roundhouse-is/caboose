@@ -837,20 +837,23 @@ enum Debug {
         }
     }
 
-    /// Seeds an invented server and a measured check for the probe screenshots (`CABOOSE_SEED_PROBE=before|running|done`).
+    /// Seeds an invented server and a measured check for the probe screenshots (`CABOOSE_SEED_PROBE=before|running|done|mammouth`).
     @MainActor
     static func seedProbe(app: AppModel, router: Router) {
         guard let mode = probeSeed else { return }
-        let url = "http://127.0.0.1:1"
-        app.settings.servers = [ModelServer(id: ModelServer.first, url: url, name: "Roundhouse")]
+        let mammouth = mode == "mammouth", service = Service.of("mammouth")!
+        let url = mammouth ? service.api : "http://127.0.0.1:1"
+        app.settings.servers = [ModelServer(id: ModelServer.first, url: url, name: mammouth ? service.name : "Roundhouse")]
         app.settings.out = false
-        app.settings.jobs["chat"] = JobPick(server: ModelServer.first, model: "lantern-call")
+        app.settings.jobs["chat"] = JobPick(server: ModelServer.first, model: mammouth ? "mammouth-chat" : "lantern-call")
+        if mammouth { app.settings.jobs["images"] = JobPick(server: ModelServer.first, model: "gpt-image-2") }
         app.greeting = false
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
         var row = ServerModel(id: "lantern-call")
         row.title = "Lantern Call"; row.tools = false; row.vision = false
-        var list = ModelList(models: [row], url: url)
-        if mode == "done" {
+        let rows = mammouth ? [ServerModel(id: "mammouth-chat"), ServerModel(id: "gpt-image-2", kind: "image_generation")] : [row]
+        var list = ModelList(models: rows, url: url)
+        if !mammouth && mode == "done" {
             list.checks = ["lantern-call": ModelCheck(tools: ModelCheck.yes, json: true, photo: ModelCheck.serverNo)]
         }
         app.states.set(url, list: list)
