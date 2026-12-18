@@ -478,10 +478,10 @@ class MainActivity : ComponentActivity() {
                             Constrained(win) { when { id.startsWith(ADD_SERVER) -> AddServerScreen(app, id, back, open); id.startsWith(SERVICE_PAGE) -> ServiceScreen(app, id.removePrefix(SERVICE_PAGE), back, on); id.startsWith(JOB_PAGE) -> JobScreen(app, id.removePrefix(JOB_PAGE), back, on); else -> ServerScreen(app, id, back, open) } }
                         }
                     }
-                    // App start opens on a new chat over Chats, unless Android restored the screen it was on.
+                    // App start opens on a new chat over Chats before the first frame is drawn, so an early back gesture previews Chats.
                     var started by rememberSaveable { mutableStateOf(false) }
-                    LaunchedEffect(back, settings.onboarded) {
-                        if (settings.onboarded && !started && back != null) {
+                    SideEffect {
+                        if (!started && nav.currentDestination != null) {
                             started = true
                             if (!sidebar) ChatNav.startChat(nav)
                         }
