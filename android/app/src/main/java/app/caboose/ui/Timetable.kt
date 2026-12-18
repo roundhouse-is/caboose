@@ -47,6 +47,7 @@ import app.caboose.actions.ActionBoard
 import app.caboose.messages.MessagesActivity
 import app.caboose.actions.ActionKind
 import app.caboose.actions.ActionRow
+import app.caboose.shop.ShopDesk
 import app.caboose.actions.ActionTarget
 import app.caboose.actions.ActionsStore
 import app.caboose.agent.Gates
@@ -181,6 +182,14 @@ fun TimetableScreen(
         }
     }
 
+    fun openUrl(url: String) {
+        val opened = runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.isSuccess
+        if (!opened) scope.launch { snack.showSnackbar("Could not open that page.") }
+    }
+    fun returnIt(row: ActionRow) {
+        val t = row.input.target as? ActionTarget.ReturnDay ?: return
+        if (t.returnUrl.isNotBlank()) openUrl(t.returnUrl) else ShopDesk.returnOrder.value = t.orderId
+    }
     fun openSource(row: ActionRow) {
         when (val t = row.input.target) {
             is ActionTarget.ChatGate -> if (t.chatId != null) onOpenChat(t.chatId)
@@ -209,6 +218,9 @@ fun TimetableScreen(
             is ActionTarget.Plain -> {}
             is ActionTarget.Mail -> onOpenMail(t.accountId)
             is ActionTarget.ReplyDraft -> if (t.chatId != null) onOpenChat(t.chatId) else ctx.startActivity(Intent(ctx, MessagesActivity::class.java))
+            is ActionTarget.ParcelToday -> if (t.trackingUrl.isNotBlank()) openUrl(t.trackingUrl) else onOpenFolder(t.orderId, "")
+            is ActionTarget.ReturnDay -> onOpenFolder(t.orderId, "")
+            is ActionTarget.Deal -> ShopDesk.dealOpen.value = t.dealId
             ActionTarget.None -> {}
         }
     }
@@ -227,8 +239,8 @@ fun TimetableScreen(
                 win = win,
                 onPrimary = { row ->
                     when (row.kind) {
-                        ActionKind.FOLDER_STEP, ActionKind.LETTER_STEP, ActionKind.REMINDER -> markDone(row)
-                        ActionKind.BILL, ActionKind.FOLDER_DECIDE, ActionKind.MAIL_REMINDER, ActionKind.FOLDER_SILENCE, ActionKind.RUN -> openSource(row)
+                        ActionKind.FOLDER_STEP, ActionKind.LETTER_STEP, ActionKind.REMINDER, ActionKind.PARCEL_TODAY, ActionKind.RETURN_DAY -> markDone(row)
+                        ActionKind.BILL, ActionKind.FOLDER_DECIDE, ActionKind.MAIL_REMINDER, ActionKind.FOLDER_SILENCE, ActionKind.RUN, ActionKind.DEAL -> openSource(row)
                         ActionKind.APPROVAL -> {}
                         ActionKind.REPLY_DRAFT -> openSource(row)
                     }
@@ -240,6 +252,7 @@ fun TimetableScreen(
                         "Later" -> markLater(row)
                         "Open the run" -> detailId = (row.input.target as? ActionTarget.RunStop)?.automationId
                         "Dismiss" -> { ActionsStore.dismissDraft(ctx, row); openSource(row) }
+                        "Return it" -> returnIt(row)
                         else -> openSource(row)
                     }
                 },

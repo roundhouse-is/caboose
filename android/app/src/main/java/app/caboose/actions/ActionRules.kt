@@ -16,7 +16,10 @@ enum class ActionKind(val key: String) {
     BILL("bill"),
     REMINDER("reminder"),
     MAIL_REMINDER("mail_reminder"),
-    REPLY_DRAFT("reply_draft");
+    REPLY_DRAFT("reply_draft"),
+    PARCEL_TODAY("parcel_today"),
+    RETURN_DAY("return_day"),
+    DEAL("deal");
 
     companion object {
         fun of(key: String): ActionKind? = entries.firstOrNull { it.key == key }
@@ -44,6 +47,9 @@ sealed interface ActionTarget {
     data class Plain(val reminderId: Long) : ActionTarget
     data class Mail(val accountId: String, val reminderId: String) : ActionTarget
     data class ReplyDraft(val draftId: String, val chatId: String?) : ActionTarget
+    data class ParcelToday(val orderId: Long, val trackingUrl: String = "") : ActionTarget
+    data class ReturnDay(val orderId: Long, val returnUrl: String = "") : ActionTarget
+    data class Deal(val watchId: Long, val dealId: Long) : ActionTarget
     data object None : ActionTarget
 }
 
@@ -169,14 +175,14 @@ object ActionRules {
 
         val count = sections
             .filter { it.group == ActionGroup.OK || it.group == ActionGroup.OVERDUE || it.group == ActionGroup.TODAY }
-            .sumOf { it.rows.size }
+            .sumOf { s -> s.rows.count { it.kind != ActionKind.PARCEL_TODAY } }
         val overdueCount = byGroup[ActionGroup.OVERDUE]?.size ?: 0
         return ActionBoard(sections, count, overdueCount)
     }
 
     private fun groupOf(item: ActionInput, today: LocalDate): ActionGroup = when {
         item.kind == ActionKind.APPROVAL || item.kind == ActionKind.RUN -> ActionGroup.OK
-        item.kind == ActionKind.REPLY_DRAFT -> ActionGroup.TODAY
+        item.kind == ActionKind.REPLY_DRAFT || item.kind == ActionKind.PARCEL_TODAY || item.kind == ActionKind.DEAL -> ActionGroup.TODAY
         item.dueDay == null -> ActionGroup.NO_DAY
         item.dueDay < today -> ActionGroup.OVERDUE
         item.dueDay == today -> ActionGroup.TODAY
@@ -231,6 +237,9 @@ object ActionRules {
         ActionKind.BILL, ActionKind.FOLDER_DECIDE -> "Open"
         ActionKind.MAIL_REMINDER, ActionKind.FOLDER_SILENCE -> "Read it"
         ActionKind.REPLY_DRAFT -> "Open"
+        ActionKind.PARCEL_TODAY -> "I have it"
+        ActionKind.RETURN_DAY -> "Keeping it"
+        ActionKind.DEAL -> "Look"
     }
 
     fun menuFor(kind: ActionKind): List<String> = when (kind) {
@@ -242,6 +251,17 @@ object ActionRules {
         ActionKind.REMINDER -> listOf("Later")
         ActionKind.FOLDER_DECIDE -> emptyList()
         ActionKind.REPLY_DRAFT -> listOf("Dismiss")
+        ActionKind.PARCEL_TODAY -> listOf("Track")
+        ActionKind.RETURN_DAY -> listOf("Return it")
+        ActionKind.DEAL -> listOf("Later")
+    }
+
+    /** What a locked phone says for a row of this kind, with no product or shop. */
+    fun lockedWords(kind: ActionKind): String = when (kind) {
+        ActionKind.PARCEL_TODAY -> "A parcel today"
+        ActionKind.RETURN_DAY -> "A day to return something"
+        ActionKind.DEAL -> "A deal from your watches"
+        else -> MorningNotice.LOCKED_TITLE
     }
 
     fun widgetLine(count: Int, overdue: Int): String = when {

@@ -328,6 +328,96 @@ object ActionsStore {
             }
         }
 
+        // Your shopping: the delivery day today, the last day to return and open deals.
+        val shopDao = db.shop()
+        fun iso(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDateTime().toString().take(16)
+        fun dateOf(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().toString()
+        fun linksOf(mails: List<app.caboose.folders.FolderMail>) = mails.flatMap { m -> Regex("https?://[^\\s<>\"']+").findAll(m.text).map { it.value.trimEnd('.', ',', ';', ')', ']') }.toList() }
+        for (page in shopDao.allOrderPagesOnce()) {
+            val folder = keptFolders[page.folderId] ?: continue
+            if (page.parentId != 0L && keptFolders[page.parentId]?.state != Folder.KEPT) continue
+            val entries = entriesByFolder[page.folderId].orEmpty().filter { !it.gone }
+            val mails = mailsByFolder[page.folderId].orEmpty()
+            val shop = folder.name.substringBefore(":").trim().ifBlank { folder.name }
+            val mailById = mails.associateBy { it.id }
+            fun fromOf(e: app.caboose.folders.FolderEntry): String {
+                val m = mailById[e.sourceId]; val domain = m?.let { app.caboose.mail.Mime.domain(it.sender).lowercase() }.orEmpty()
+                val carrierHost = app.caboose.mail.Tracking.carriers.any { c -> c.hosts.any { domain == it || domain.endsWith(".$it") } }
+                return if (carrierHost || (page.shop.isNotBlank() && domain.isNotBlank() && domain != page.shop)) "carrier" else "shop"
+            }
+            val stageEntries = entries.filter { it.kind == "stage" }.sortedBy { it.at }
+            val stages = stageEntries.map { e ->
+                val amount = Regex("\\d[\\d.,]*\\s*[A-Z]{3}").find(e.quote)?.value.orEmpty()
+                app.caboose.shop.OrderStep.Stage(e.value, iso(e.at), fromOf(e), e.quote, amount)
+            }
+            val tracking = entries.filter { it.kind == "number" && it.label == "tracking" }.maxByOrNull { it.at }
+            val carrier = tracking?.who.orEmpty()
+            val receivedAt = if (page.receivedAt > 0) iso(page.receivedAt) else null
+            val step = app.caboose.shop.OrderStep.of(stages, receivedAt, shop, carrier)
+            val orderNumber = entries.firstOrNull { it.kind == "number" && it.label == "order" }?.value.orEmpty().ifBlank { page.number }
+            val senderDomains = (mails.filter { !it.failed }.map { app.caboose.mail.Mime.domain(it.sender).lowercase() } + page.shop.lowercase()).filter { it.isNotBlank() }.distinct()
+            val trackingUrl = tracking?.let { t -> app.caboose.shop.TrackLink.of(linksOf(mails), senderDomains, t.who, t.value, orderNumber).url }.orEmpty()
+            val expected = entries.filter { it.kind == "expect" }.maxByOrNull { it.at }
+            if (expected != null && page.receivedAt == 0L) {
+                val from = app.caboose.shop.ShopText.date(expected.value); val to = app.caboose.shop.ShopText.date(expected.due.ifBlank { expected.value }) ?: from
+                if (from != null && !today.isBefore(from) && !today.isAfter(to)) {
+                    out += ActionInput(
+                        id = "shop:parcel:${folder.id}",
+                        kind = ActionKind.PARCEL_TODAY,
+                        title = "Parcel from $shop today",
+                        fromKind = "Order",
+                        fromName = folder.shown,
+                        at = expected.at,
+                        dueDay = today,
+                        target = ActionTarget.ParcelToday(folder.id, trackingUrl),
+                    )
+                }
+            }
+            val returnsEntry = entries.filter { it.kind == "returns" }.maxByOrNull { it.at }
+            val returns = returnsEntry?.let { e ->
+                app.caboose.shop.ReturnDay.Returns(e.value.toIntOrNull() ?: 0, if (e.label == "order") "order" else "delivery", e.label == "none")
+            }
+            val ordered = stageEntries.firstOrNull { it.value == "ordered" }
+            val delivered = stageEntries.lastOrNull { it.value == "delivered" }
+            val arrived = if (page.receivedAt > 0) dateOf(page.receivedAt) else delivered?.let { dateOf(it.at) }
+            val region = java.util.Locale.getDefault().country
+            val ret = app.caboose.shop.ReturnDay.of(returns, ordered?.let { dateOf(it.at) } ?: dateOf(folder.createdAt), arrived, region, today.toString(), page.keepingAt > 0, shop)
+            if (ret.row) {
+                val item = entries.filter { it.kind == "item" }.minByOrNull { it.id }?.words?.ifBlank { null } ?: folder.name.substringAfter(": ", folder.name)
+                val returnUrl = linksOf(mails).firstOrNull { link ->
+                    val host = runCatching { java.net.URI(link).host }.getOrNull()?.lowercase().orEmpty()
+                    (host == page.shop.lowercase() || host.endsWith("." + page.shop.lowercase())) && link.contains("return", true)
+                }.orEmpty()
+                out += ActionInput(
+                    id = "shop:return:${folder.id}",
+                    kind = ActionKind.RETURN_DAY,
+                    title = "Last day to return: $item, ${app.caboose.shop.ShopText.day(ret.lastDay)}",
+                    fromKind = "Order",
+                    fromName = folder.shown,
+                    at = returnsEntry?.at ?: folder.createdAt,
+                    dueDay = LocalDate.parse(ret.lastDay),
+                    target = ActionTarget.ReturnDay(folder.id, returnUrl),
+                )
+            }
+        }
+        val watchById = shopDao.allWatchesOnce().associateBy { it.id }
+        for (d in shopDao.openDealsOnce()) {
+            val w = watchById[d.watchId] ?: continue
+            if (w.state != app.caboose.shop.ShopWatch.ON || d.lookedAt > 0 || d.laterUntil > today.toEpochDay()) continue
+            val sf = allFolders.firstOrNull { it.id == w.folderId }
+            if (sf?.state != Folder.KEPT) continue
+            out += ActionInput(
+                id = "shop:deal:${d.id}",
+                kind = ActionKind.DEAL,
+                title = "A deal: ${w.title}",
+                fromKind = "Watch",
+                fromName = w.title,
+                at = d.at,
+                dueDay = today,
+                target = ActionTarget.Deal(w.id, d.id),
+            )
+        }
+
         for (r in db.reminders().allOnce()) {
             if (r.id in ownedReminders) continue
             val zdt = Instant.ofEpochMilli(r.at).atZone(zone)
@@ -562,6 +652,16 @@ object ActionsStore {
                     bump()
                 }
             }
+            is ActionTarget.ParcelToday -> {
+                val old = app.caboose.shop.ShopDesk.dao(ctx).page(t.orderId)?.receivedAt ?: return@withContext null
+                app.caboose.shop.ShopDesk.dao(ctx).setReceivedAt(t.orderId, System.currentTimeMillis())
+                suspend { app.caboose.shop.ShopDesk.dao(ctx).setReceivedAt(t.orderId, old); bump() }
+            }
+            is ActionTarget.ReturnDay -> {
+                val old = app.caboose.shop.ShopDesk.dao(ctx).page(t.orderId)?.keepingAt ?: return@withContext null
+                app.caboose.shop.ShopDesk.dao(ctx).setKeepingAt(t.orderId, System.currentTimeMillis())
+                suspend { app.caboose.shop.ShopDesk.dao(ctx).setKeepingAt(t.orderId, old); bump() }
+            }
             else -> null
         }
         if (undo != null) {
@@ -620,6 +720,11 @@ object ActionsStore {
                     core.store.update { p -> p.copy(reminders = p.reminders.map { if (it.id == t.reminderId) old else it }) }
                     bump()
                 }
+            }
+            is ActionTarget.Deal -> {
+                val old = app.caboose.shop.ShopDesk.dao(ctx).deal(t.dealId)?.laterUntil ?: return@withContext null
+                app.caboose.shop.ShopDesk.dao(ctx).setDealLater(t.dealId, tomorrow.toEpochDay())
+                suspend { app.caboose.shop.ShopDesk.dao(ctx).setDealLater(t.dealId, old); bump() }
             }
             else -> null
         }
