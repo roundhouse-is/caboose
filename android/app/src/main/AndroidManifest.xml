@@ -45,6 +45,7 @@
         <intent><action android:name="android.intent.action.SEND" /><data android:mimeType="image/png" /></intent>
         <intent><action android:name="android.intent.action.SEND" /><data android:mimeType="application/pdf" /></intent>
         <intent><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="bank" /></intent>
+        <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="upi" /></intent>
     </queries>
 
     <application

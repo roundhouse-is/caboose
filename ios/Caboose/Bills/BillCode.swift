@@ -2,7 +2,7 @@ import Foundation
 
 /// What one payment code holds.
 nonisolated struct Payment: Codable, Equatable, Sendable {
-    enum Kind: String, Codable { case epc, bezahlcode, swiss, payme }
+    enum Kind: String, Codable { case epc, bezahlcode, swiss, payme, upi }
     var kind: Kind
     /// The contents of the code as they were.
     var text: String
@@ -62,6 +62,16 @@ nonisolated enum BillCode {
             let p = part.split(separator: "=", maxSplits: 1).map { $0.replacingOccurrences(of: "+", with: " ").removingPercentEncoding?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
             if p.count == 2, !p[1].isEmpty { all[p[0].uppercased()] = p[1] }
         }
+        if u.scheme?.lowercased() == "upi", u.host?.lowercased() == "pay" {
+            guard let pa = all["PA"]?.trimmingCharacters(in: .whitespacesAndNewlines), let pn = all["PN"]?.trimmingCharacters(in: .whitespacesAndNewlines), !pa.isEmpty, !pn.isEmpty else { return nil }
+            if let cu = all["CU"]?.trimmingCharacters(in: .whitespacesAndNewlines), !cu.isEmpty, cu.uppercased() != "INR" { return nil }
+            var amount: String?
+            if let a = all["AM"]?.trimmingCharacters(in: .whitespacesAndNewlines), !a.isEmpty { guard let m = positive(a) else { return nil }; amount = m }
+            let ref = all["TN"]?.isEmpty == false ? all["TN"] : all["TR"]
+            var p = Payment(kind: .upi, text: text, payee: pn, amount: amount, currency: "INR", reference: ref?.isEmpty == false ? ref : nil)
+            p.account = pa
+            return p
+        }
         if u.scheme?.lowercased() == "bank", u.host?.lowercased() == "singlepaymentsepa" {
             var p = Payment(kind: .bezahlcode, text: text, payee: all["NAME"], amount: all["AMOUNT"].flatMap { positive($0.replacingOccurrences(of: ",", with: ".")) }, currency: all["CURRENCY"] ?? "EUR", reference: all["REASON"])
             put(all["IBAN"], in: &p)
@@ -100,7 +110,7 @@ nonisolated enum BillCode {
     }
     /// The code of the bill as it can be drawn again. The picture is written in UTF-8, so a code with other letters says that now.
     static func again(_ p: Payment) -> String? {
-        guard [.epc, .swiss].contains(p.kind), p.account != nil, p.payee != nil, p.sound else { return nil }
+        guard [.epc, .swiss, .upi].contains(p.kind), p.account != nil, p.payee != nil, p.sound else { return nil }
         guard p.kind == .epc else { return p.text }
         var l = p.text.components(separatedBy: "\n")
         if l.count > 2 { l[2] = l[2].hasSuffix("\r") ? "1\r" : "1" }

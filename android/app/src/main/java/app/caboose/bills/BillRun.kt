@@ -59,7 +59,7 @@ object BillRun {
         val stamp = System.nanoTime(); dir.mkdirs()
         val kept = main.first?.let { f -> runCatching { PaperRead.keep(ctx, f, dir, "bill_$stamp") }.getOrNull() }
         val (cuts, strips) = kept?.let { strips(b, pages.map { it.second }, dir, stamp) } ?: (emptyMap<String, Spot>() to "")
-        Made(BillNote(b, cuts = cuts, strips = strips, before = BillMemory.changed(before, b.payee, b.account), again = BillMemory.paid(before, b)), kept, say)
+        Made(BillNote(b, cuts = cuts, strips = strips, before = BillMemory.changed(before, b.payee, BillMemory.account(b)), again = BillMemory.paid(before, b)), kept, say)
     }
 
     private fun repeats(pages: List<Pair<File?, PaperPage>>, amount: String) = pages.sumOf { p -> p.second.lines.count { l -> Amounts.of(l.text).any { it.text == amount } } } > 1

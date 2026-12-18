@@ -39,7 +39,7 @@ data class PayCode(
     /** Two codes on one bill often say the same in two formats. */
     internal val same get() = listOf(account ?: wrong, amount, reference)
     /** An app may open it as it is. */
-    val link get() = raw.takeIf { kind == BillCode.PAYME || kind == BillCode.BEZAHL }
+    val link get() = raw.takeIf { kind == BillCode.PAYME || kind == BillCode.BEZAHL || kind == BillCode.UPI }
 }
 
 /** Reads the payment codes on a bill by the rules of their standards, and writes one. Every other code is null: a parcel, a web page, a contact. */
@@ -48,6 +48,7 @@ object BillCode {
     const val BEZAHL = "bezahlcode"
     const val SWISS = "swiss"
     const val PAYME = "payme"
+    const val UPI = "upi"
     private const val MAX_BYTES = 331
     private val MOST = BigDecimal("999999999.99")
 
@@ -57,6 +58,7 @@ object BillCode {
             text.startsWith("SPC") -> swiss(text)
             text.startsWith("bank:", true) -> bezahl(text)
             text.startsWith("https://", true) -> payme(text)
+            text.startsWith("upi://", true) -> upi(text)
             else -> null
         }
     }.getOrNull()
@@ -110,6 +112,22 @@ object BillCode {
         val q = query(t.substringAfter('?').substringBefore('#'))
         val due = q["dt"]?.let { d -> runCatching { LocalDate.parse(d.filter(Char::isDigit), DateTimeFormatter.BASIC_ISO_DATE).toString() }.getOrNull() }
         return of(PAYME, q["cn"].orEmpty(), q["iban"].orEmpty(), money(q["am"].orEmpty()), q["cc"]?.ifBlank { null } ?: "EUR", q["pi"]?.ifBlank { null } ?: q["msg"], t, due)
+    }
+
+    /** UPI linking specification of NPCI, v1.6. The text is handed over byte for byte, never built from a printed VPA. */
+    private fun upi(t: String): PayCode? {
+        if (!t.startsWith("upi://", true) || '?' !in t) return null
+        val rest = t.substringAfter("://")
+        val host = rest.substringBefore('?').substringBefore('/').lowercase()
+        if (host != "pay") return null
+        val q = query(t.substringAfter('?').substringBefore('#'))
+        val pa = q["pa"]?.trim().orEmpty(); val pn = q["pn"]?.trim().orEmpty()
+        if (pa.isEmpty() || pn.isEmpty()) return null
+        val cu = q["cu"]?.trim()
+        if (!cu.isNullOrEmpty() && !cu.equals("INR", true)) return null
+        val amount = q["am"]?.takeIf { it.isNotBlank() }?.let { money(it) ?: return null }
+        val reference = q["tn"]?.trim()?.ifEmpty { null } ?: q["tr"]?.trim()?.ifEmpty { null }
+        return PayCode(UPI, pn.take(140), pa.take(140), amount, "INR", reference?.take(140), raw = t)
     }
 
     /** The EPC code for a transfer in euros, or null when the standard has no place for it. Nothing is cut short or left out without a word. */

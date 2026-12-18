@@ -57,13 +57,16 @@ object BillMemory {
         return his.maxByOrNull { it.at }?.account.takeIf { his.none { it.account == account } }
     }
 
-    private fun row(seen: List<BillRow>, b: Bill) = seen.firstOrNull { it.account == b.account && it.amount == b.amount.orEmpty() && it.reference == b.reference.orEmpty() && it.due == b.due.orEmpty() }
+    /** A payee is kept by its account, or by its BPAY biller code. */
+    fun account(b: Bill): String? = b.account ?: b.biller?.let { "BPAY $it" }
+
+    private fun row(seen: List<BillRow>, b: Bill) = seen.firstOrNull { it.account == account(b) && it.amount == b.amount.orEmpty() && it.reference == b.reference.orEmpty() && it.due == b.due.orEmpty() }
 
     /** The day the same bill was marked as paid. A bill with the same amount and reference for another month has another date to pay by. */
     fun paid(seen: List<BillRow>, b: Bill): String? = row(seen, b)?.paidOn?.ifEmpty { null }
 
     private suspend fun save(dao: BillDao, b: Bill, paidOn: LocalDate?, now: Long, chat: String) {
-        val account = b.account ?: return; val payee = b.payee ?: return
+        val account = account(b) ?: return; val payee = b.payee ?: return
         val old = row(dao.allOnce(), b); val on = paidOn?.toString().orEmpty()
         if (old == null) dao.insert(BillRow(payee = payee, account = account, amount = b.amount.orEmpty(), currency = b.currency.orEmpty(), reference = b.reference.orEmpty(), due = b.due.orEmpty(), paidOn = on, at = now, chat = chat))
         else dao.update(old.copy(payee = payee, paidOn = on.ifEmpty { old.paidOn }, at = now, chat = chat))
@@ -74,7 +77,7 @@ object BillMemory {
 
     /** Keeps [b] once, with the day it was paid if the person said so. A payee that was not kept is not stored. */
     suspend fun note(dao: BillDao, b: Bill, paidOn: LocalDate?, now: Long, chat: String) {
-        val payee = b.payee ?: return; val account = b.account ?: return
+        val payee = b.payee ?: return; val account = account(b) ?: return
         if (!kept(dao.allOnce(), payee, account)) return
         save(dao, b, paidOn, now, chat)
     }
@@ -108,7 +111,10 @@ data class BillNote(
     val keepAsked: Boolean = false,
     val notYet: Boolean = false, val paidOn: String? = null, /** When the reminder comes, as a date, and its row in the Timetable. */ val remindOn: String? = null, val reminder: Long = 0,
 ) {
-    val ready get() = with(bill) { kind == Bill.PAY && account != null && payee != null && amount != null && differs.isEmpty() && (matched || look.isEmpty()) }
+    val ready get() = with(bill) {
+        val destination = if (scheme == Bill.AU) biller != null && reference != null else account != null
+        kind == Bill.PAY && destination && payee != null && amount != null && differs.isEmpty() && (matched || look.isEmpty())
+    }
     fun row(chat: String, at: Long, file: String?) = Message(conversationId = chat, role = "system", content = Json.encodeToString(this), createdAt = at, kind = KIND, mediaPath = file)
     fun on(m: Message) = m.copy(content = Json.encodeToString(this))
 
@@ -119,7 +125,10 @@ data class BillNote(
             "payee" -> b.copy(payee = value, marks = m.copy(payee = Mark.sum))
             "account" -> b.copy(account = value, accounts = emptyList(), wrong = emptyList(), differs = b.differs.filter { it.field != "account" }, marks = m.copy(account = Mark.sum))
             "amount" -> b.copy(amount = value, currency = b.currency ?: "EUR", differs = b.differs.filter { it.field != "amount" }, marks = m.copy(amount = Mark.sum))
-            "reference" -> b.copy(reference = value.ifEmpty { null }, marks = m.copy(reference = if (value.isEmpty()) Mark.missing else Mark.sum))
+            "reference" -> b.copy(reference = value.ifEmpty { null }?.let { if (b.scheme == Bill.NZ) it.take(12) else it }, marks = m.copy(reference = if (value.isEmpty()) Mark.missing else Mark.sum))
+            "biller" -> b.copy(biller = value.ifEmpty { null }, marks = m.copy(biller = if (value.isEmpty()) Mark.missing else Mark.sum))
+            "particulars" -> b.copy(particulars = value.ifEmpty { null }?.take(12), marks = m.copy(particulars = if (value.isEmpty()) Mark.missing else Mark.sum))
+            "code" -> b.copy(codeField = value.ifEmpty { null }?.take(12), marks = m.copy(codeField = if (value.isEmpty()) Mark.missing else Mark.sum))
             "due" -> b.copy(due = value.ifEmpty { null }, marks = m.copy(due = if (value.isEmpty()) Mark.missing else Mark.printed))
             else -> b
         }
@@ -143,20 +152,37 @@ object BillSay {
     private val dayYear = java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.ENGLISH)
     fun date(iso: String, today: LocalDate): String = LocalDate.parse(iso).let { if (it.year == today.year || it < today.plusMonths(6) && it > today) day.format(it) else dayYear.format(it) }
 
-    fun account(s: String): String = s.chunked(4).joinToString(" ")
+    fun account(s: String): String = if ('-' in s || '@' in s || s.startsWith("BPAY ")) s else s.chunked(4).joinToString(" ")
     fun tail(account: String) = "..." + account.takeLast(3)
     /** "1234.56" as "1,234.56 EUR", with the sign where there is one that everybody knows. */
     fun amount(v: String, currency: String?): String {
         val n = java.text.DecimalFormat("#,##0.00", java.text.DecimalFormatSymbols(java.util.Locale.ENGLISH)).format(java.math.BigDecimal(v))
-        return when (currency) { null -> n; "EUR" -> "€$n"; "GBP" -> "£$n"; "USD" -> "$$n"; else -> "$currency $n" }
+        return when (currency) { null -> n; "EUR" -> "€$n"; "GBP" -> "£$n"; "USD" -> "$$n"; "AUD" -> "A$$n"; "NZD" -> "NZ$$n"; "INR" -> "₹$n"; else -> "$currency $n" }
     }
     /** The card as a text, for a bill that came without a file. */
     fun paper(b: Bill): String = listOfNotNull(b.payee?.let { "Pay to $it" }, b.amount?.let { "Amount ${amount(it, b.currency)}" }, b.account?.let { "Account ${account(it)}" }, b.reference?.let { "Reference $it" }, b.due?.let { "Pay by ${LocalDate.parse(it).format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.ENGLISH))}" }).joinToString("\n")
-    fun mark(m: Mark, typed: Boolean, matched: Boolean): String = when {
+    fun mark(m: Mark, typed: Boolean, matched: Boolean, scheme: String? = null, field: String = ""): String = when {
         typed -> "You typed it"
+        m == Mark.compare && scheme == Bill.AU && field == "reference" -> "Compare with the bill"
         m == Mark.compare && matched -> "You compared it"
         else -> when (m) { Mark.code -> "From the code"; Mark.sum -> "Number checks out"; Mark.adds -> "Adds up"; Mark.compare -> "Compare"; else -> "" }
     }
+
+    data class Detail(val title: String, val field: String, val shown: String, val copy: String)
+
+    /** The fields to copy in the order the bank app asks for them. */
+    fun details(b: Bill): List<Detail> {
+        fun amountCopy(v: String) = if (b.account.orEmpty().take(2) in setOf("DE", "AT")) v.replace('.', ',') else v
+        fun d(title: String, field: String, value: String?, shown: String = value ?: "") = value?.let { Detail(title, field, shown, if (field == "amount") amountCopy(it) else it) }
+        val amountShown = b.amount?.let { amount(it, b.currency) } ?: ""
+        return when (b.scheme) {
+            Bill.AU -> listOfNotNull(d("Biller code", "biller", b.biller), d("Reference (CRN)", "reference", b.reference), d("Amount", "amount", b.amount, amountShown))
+            Bill.NZ -> listOfNotNull(d("Payee", "payee", b.payee), d("Account", "account", b.account, b.account?.let(::account) ?: ""), d("Amount", "amount", b.amount, amountShown),
+                d("Particulars", "particulars", b.particulars), d("Code", "code", b.codeField), d("Reference", "reference", b.reference))
+            else -> listOfNotNull(d("Payee", "payee", b.payee), d(if (b.scheme == Bill.UPI) "UPI ID" else "Account", "account", b.account, b.account?.let(::account) ?: ""), d("Amount", "amount", b.amount, amountShown), d("Reference", "reference", b.reference))
+        }
+    }
+    fun allDetails(b: Bill): String = details(b).joinToString("\n") { it.copy }
     fun due(b: Bill, today: LocalDate): String? = b.due?.let { d -> (if (b.late(today)) "This was due on " else "Due ") + date(d, today) + (if (b.late(today) || b.marks.due == Mark.counted) "." else "") + if (b.marks.due == Mark.counted) " Counted from the date of the bill." else "" }
 
     /** The lines above the button, at most one of each kind. */
@@ -190,13 +216,18 @@ object BillTyped {
         return when (field) {
             "account" -> Checks.compact(t).let { a -> when {
                 Checks.account(a) -> Ok(a)
-                Checks.length(a.take(2)) == null -> No("It starts with two letters for the country, such as DE.")
-                a.length != Checks.length(a.take(2)) -> No("It has ${a.length} characters. One from ${a.take(2)} has ${Checks.length(a.take(2))}.")
-                else -> No("One character is wrong. Compare it with the bill.")
+                else -> BillCheck.nzAccount(t)?.let { Ok(it) } ?: when {
+                    BillCheck.nzCanonical(t) != null -> No("One character is wrong. Compare it with the bill.")
+                    Checks.length(a.take(2)) == null -> No("It starts with two letters for the country, such as DE.")
+                    a.length != Checks.length(a.take(2)) -> No("It has ${a.length} characters. One from ${a.take(2)} has ${Checks.length(a.take(2))}.")
+                    else -> No("One character is wrong. Compare it with the bill.")
+                }
             } }
             "amount" -> Amounts.of(t).singleOrNull()?.takeIf { it.value.signum() > 0 }?.let { Ok(it.text) } ?: t.toIntOrNull()?.takeIf { it > 0 }?.let { Ok("$it.00") } ?: No("Type it with two decimals, such as 84.30.")
             "due" -> if (t.isEmpty()) Ok("") else BillCheck.dates(t).singleOrNull()?.let { Ok(it.toString()) } ?: No("Type a date such as 28.12.2026.")
             "payee" -> if (t.length in 1..70) Ok(t) else No("Type a name of at most 70 characters.")
+            "particulars", "code" -> if (t.length <= 12) Ok(t) else No("At most 12 characters fit.")
+            "biller" -> Checks.compact(t).let { d -> if (d.length in 2..12 && d.all(Char::isDigit)) Ok(d) else No("The BPAY biller code is digits only.") }
             else -> if (t.length > 140) No("At most 140 characters fit.") else Checks.compact(t).let { c -> Ok(if (Checks.reference(c)) c else t) }
         }
     }

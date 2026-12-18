@@ -26,6 +26,72 @@ internal object BillCheck {
     /** [good] have a right sum. [wrong] look like an account number and have not. */
     class Accounts(val good: List<String>, val wrong: List<String>)
 
+    private val nzBanks = setOf("01", "02", "03", "04", "05", "06", "08", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "30", "31", "38", "88")
+    private val nzWeights = mapOf(
+        'A' to intArrayOf(0, 0, 6, 3, 7, 9, 0, 0, 10, 5, 8, 4, 2, 1, 0, 0, 0, 0),
+        'B' to intArrayOf(0, 0, 0, 0, 0, 0, 0, 0, 10, 5, 8, 4, 2, 1, 0, 0, 0, 0),
+        'D' to intArrayOf(0, 0, 0, 0, 0, 0, 0, 7, 6, 5, 4, 3, 2, 1, 0, 0, 0, 0),
+        'E' to intArrayOf(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 4, 3, 2, 0, 0, 0, 1),
+        'F' to intArrayOf(0, 0, 0, 0, 0, 0, 0, 1, 7, 3, 1, 7, 3, 1, 0, 0, 0, 0),
+        'G' to intArrayOf(0, 0, 0, 0, 0, 0, 0, 1, 3, 7, 1, 3, 7, 1, 0, 3, 7, 1),
+    )
+    private val nzGrouped = Regex("(?<![\\d-])(\\d{2})[ -](\\d{2,4})[ -](\\d{5,8})[ -](\\d{2,4})(?![\\d-])")
+    private val nzCompact = Regex("(?<![\\d])(\\d{15,16})(?![\\d])")
+
+    private data class Nz(val bank: String, val branch: String, val base: String, val suffix: String) {
+        val canonical get() = "$bank-${branch.padStart(4, '0')}-${if (base.length == 8 && base.startsWith("0")) base.drop(1) else base.padStart(7, '0')}-${if (suffix.length <= 2) suffix.padStart(2, '0') else suffix}"
+    }
+
+    private fun nzParts(s: String): List<Nz> {
+        val t = s.trim()
+        nzGrouped.matchEntire(t)?.let { m ->
+            val g = m.groupValues
+            if (g[1] in nzBanks && g[2].length in 1..4 && g[3].length in 4..8 && g[4].length in 1..4) return listOf(Nz(g[1], g[2], g[3], g[4]))
+            return emptyList()
+        }
+        if (!Regex("[\\d -]+").matches(t)) return emptyList()
+        val d = t.filter(Char::isDigit)
+        if (d.length !in setOf(15, 16)) return emptyList()
+        val bank = d.take(2); if (bank !in nzBanks) return emptyList()
+        return if (d.length == 15) listOf(Nz(bank, d.substring(2, 6), d.substring(6, 13), d.substring(13, 15)))
+        else listOf(Nz(bank, d.substring(2, 6), d.substring(6, 13), d.substring(13, 16)), Nz(bank, d.substring(2, 6), d.substring(6, 14), d.substring(14, 16)))
+    }
+
+    /** The country's account number in its printed groups, or null when its shape or bank is not a New Zealand one. */
+    fun nzCanonical(s: String): String? = nzParts(s).firstOrNull()?.canonical
+
+    private fun nzSum(p: Nz): Boolean {
+        val digits = p.bank.padStart(2, '0') + p.branch.padStart(4, '0') + p.base.padStart(8, '0') + p.suffix.padStart(4, '0')
+        val algo = when (p.bank) {
+            "08" -> 'D'; "25" -> 'F'; "31" -> 'X'; "26" -> 'G'
+            else -> if (digits.substring(6, 14) >= "00990000") 'B' else 'A'
+        }
+        if (algo == 'X') return true
+        val w = nzWeights.getValue(algo)
+        fun sumDigits(n: Int) = n / 10 + n % 10
+        val total = digits.indices.sumOf { i ->
+            var product = (digits[i] - '0') * w[i]
+            if (algo == 'E' || algo == 'G') { product = sumDigits(product); product = sumDigits(product) }
+            product
+        }
+        return total % (if (algo == 'F' || algo == 'G') 10 else 11) == 0
+    }
+
+    /** The canonical New Zealand account, or null when its bank, shape or sum is wrong. */
+    fun nzAccount(s: String): String? = nzParts(s).firstOrNull { nzSum(it) }?.canonical
+
+    fun nzAccounts(text: String): Accounts {
+        val good = linkedSetOf<String>(); val wrong = linkedSetOf<String>()
+        fun add(raw: String) {
+            val parts = nzParts(raw).ifEmpty { return }
+            val ok = parts.firstOrNull { nzSum(it) }
+            if (ok != null) good += ok.canonical else wrong += parts.first().canonical
+        }
+        nzGrouped.findAll(text).forEach { add(it.value) }
+        nzCompact.findAll(text).forEach { m -> if (Regex("(?i)account|konto").containsMatchIn(text.substring(maxOf(0, m.range.first - 24), m.range.first))) add(m.value) }
+        return Accounts(good.toList(), wrong.toList())
+    }
+
     /** What a camera reads into the gaps of a number. The check sum says whether the rest is right. */
     private const val SPECKS = "'’`´"
     private val start = Regex("(?<![A-Za-z0-9])[A-Z]{2}[\\s'’`´]?\\d{2}")
@@ -47,6 +113,9 @@ internal object BillCheck {
             val seen = text.substring(m.range.first, i).trim(); val labelled = text.substring(maxOf(0, m.range.first - 12), m.range.first).contains("IBAN", true)
             if (ends && Checks.shaped(s) && grouped.matches(seen) || labelled && s.count(Char::isDigit) > 9) { wrong += Checks.compact(seen); from = i }
         }
+        val nz = nzAccounts(text)
+        good += nz.good
+        wrong += nz.wrong
         return Accounts(good.toList(), (wrong - good).toList())
     }
 }

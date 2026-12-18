@@ -7,10 +7,10 @@ internal data class Money(val value: BigDecimal, val currency: String?, val at: 
 
 /** Amounts as papers print them, in German and English. Pure. What can be read in two ways is not read. */
 internal object Amounts {
-    private const val SIGN = "€|EUR|Euro|CHF|Fr\\.|USD|\\$|GBP|£"
+    private const val SIGN = "€|EUR|Euro|CHF|Fr\\.|USD|AUD|NZD|INR|Rs\\.?|₹|\\$|GBP|£"
     private val amount = Regex("(?<![\\d.,'])((?:$SIGN)\\s?)?(\\d{1,3}(?:[.,'   ’]\\d{3})+[.,]\\d{2}|\\d{1,9}[.,]\\d{2}|\\d{1,9}(?=,-{1,2}|\\s?(?:€|EUR\\b|Euro\\b|CHF\\b)))(?![\\d'])(?![.,]\\d)(?:,-{1,2})?(\\s?(?:$SIGN))?", RegexOption.IGNORE_CASE)
 
-    private fun currency(s: String): String? = when (s.trim().lowercase()) { "€", "eur", "euro" -> "EUR"; "chf", "fr." -> "CHF"; "usd", "$" -> "USD"; "gbp", "£" -> "GBP"; else -> null }
+    private fun currency(s: String): String? = when (s.trim().lowercase()) { "€", "eur", "euro" -> "EUR"; "chf", "fr." -> "CHF"; "usd", "$" -> "USD"; "aud" -> "AUD"; "nzd" -> "NZD"; "inr", "rs", "rs.", "₹" -> "INR"; "gbp", "£" -> "GBP"; else -> null }
 
     fun of(line: String): List<Money> = amount.findAll(line).mapNotNull { m ->
         val after = line.drop(m.range.last + 1)

@@ -127,4 +127,32 @@ class BillStoreTest {
         val c = BillCode.read(BankApps.link(bill.copy(reference = "Kunde 4711 & Heft"))!!)!!
         assertEquals(listOf("Musterstrom GmbH", de, "84.30", "Kunde 4711 & Heft"), listOf(c.payee, c.account, c.amount, c.reference)); assertNull(BankApps.link(bill.copy(currency = "CHF")))
     }
+
+    @Test fun `a upi code is handed over unchanged and never made from a printed id`() {
+        val upi = "upi://pay?pa=merchant%40pspbank&pn=MyNameHere&tr=15330175804633937&tn=Test%20deposit%2015330175804633937%20DH0490&am=5000&cu=INR&mc=621"
+        val c = BillCode.read(upi)!!
+        assertEquals("upi", c.kind); assertEquals(upi, c.link); assertEquals("MyNameHere", c.payee); assertEquals("merchant@pspbank", c.account); assertEquals("5000.00", c.amount)
+        assertNull(BillCode.make("Example Shop", "merchant@pspbank", "5000.00", "INR", null))
+        val printed = BillRead.read(listOf("Example Shop", "UPI ID: shop%40bank", "Amount: INR 50.00"), emptyList(), today)
+        assertNull(printed.link); assertNull(printed.scheme)
+    }
+
+    @Test fun `new zealand and australian payees are kept by account or biller`() = runBlocking {
+        val dao = Rows()
+        val nz = Bill(payee = "Example Power Limited", account = "01-0902-0068389-00", amount = "184.50", currency = "NZD", reference = "2026-0417", scheme = Bill.NZ)
+        val au = Bill(payee = "Example Energy Australia", amount = "245.00", currency = "AUD", reference = "123456789012", scheme = Bill.AU, biller = "75556")
+        assertNull(BillMemory.account(nz.copy(account = null)))
+        assertEquals("BPAY 75556", BillMemory.account(au))
+        BillMemory.keep(dao, nz, null, 1, "c"); BillMemory.keep(dao, au, null, 2, "c")
+        assertTrue(BillMemory.kept(dao.allOnce(), "Example Power Limited", "01-0902-0068389-00"))
+        assertTrue(BillMemory.kept(dao.allOnce(), "Example Energy Australia", "BPAY 75556"))
+        assertEquals(listOf("Example Energy Australia", "Example Power Limited"), BillMemory.payees(dao.allOnce()).map { it.name })
+        BillNote(au).let { n -> assertTrue(n.ready || au.marks == Marks()) }
+    }
+
+    @Test fun `the reading instructions know the new fields and carry no values`() {
+        assertTrue(BillAnswer.ASK.contains("particulars") && BillAnswer.ASK.contains("code") && BillAnswer.ASK.contains("biller"))
+        assertEquals("Compare with the bill", BillSay.mark(Mark.compare, false, false, Bill.AU, "reference"))
+        assertEquals("Number checks out", BillSay.mark(Mark.sum, false, false, Bill.NZ, "account"))
+    }
 }

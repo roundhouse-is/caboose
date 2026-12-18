@@ -33,10 +33,15 @@ nonisolated extension Bill {
     static func title(_ now: Date = .now) -> String { "Bill of \(now.formatted(.dateTime.day().month(.wide)))" }
 
     /// The lines that a person has to compare.
-    var amber: Bool { !matched && [payee, account, amount, reference, due].contains { $0.mark == .compare } }
+    var amber: Bool { !matched && [payee, account, amount, reference, due, particulars, codeField, biller].contains { $0.mark == .compare } }
     /// Nothing is open any more and it can go to the bank app. A code may leave the amount to the person.
     var ready: Bool { kind == .pay && differs.isEmpty && !amber && whole }
-    var whole: Bool { payee.value != nil && account.value != nil && (amount.value != nil || code != nil) }
+    var whole: Bool {
+        let destination = scheme == "au" ? biller.value != nil && reference.value != nil : account.value != nil
+        return payee.value != nil && destination && (amount.value != nil || code != nil)
+    }
+    /// The account a payee is kept by, or the BPAY biller code.
+    var keptAccount: String? { account.value ?? biller.value.map { "BPAY \($0)" } }
 }
 
 /// Reads a paper and keeps the card of a bill in the chat. A model has no way to make or to change one. The card of a letter is in `LetterDesk`.
@@ -189,7 +194,8 @@ extension ChatModel {
     func typed(_ e: Entry, _ new: BillTyped) {
         change(e) { b in
             func put(_ f: inout Bill.Field, _ v: String?) { if v != f.value { f = .init(v, .typed) } else if f.mark == .compare { f.mark = .typed } }
-            put(&b.payee, new.payee); put(&b.account, new.account); put(&b.amount, new.amount); put(&b.reference, new.reference); put(&b.due, new.due)
+            put(&b.payee, new.payee); if !new.account.isEmpty { put(&b.account, new.account) }; put(&b.amount, new.amount); put(&b.reference, new.reference); put(&b.due, new.due)
+            put(&b.particulars, new.particulars); put(&b.codeField, new.code); put(&b.biller, new.biller)
             if b.account.mark == .typed { b.abroad = nil }
             b.accounts = []; b.wrong = []; b.differs = []; b.unread = false; b.kind = .pay
             // They typed the currency that the card shows.
@@ -233,4 +239,4 @@ extension ChatModel {
 }
 
 /// What the form holds when everything in it passes the rules.
-struct BillTyped: Equatable { var payee = "", account = "", amount: String?, reference: String?, due: String? }
+struct BillTyped: Equatable { var payee = "", account = "", amount: String?, reference: String?, due: String?; var particulars: String? = nil, code: String? = nil, biller: String? = nil }

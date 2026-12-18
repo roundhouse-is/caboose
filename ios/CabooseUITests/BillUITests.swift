@@ -1,4 +1,5 @@
 import CoreImage.CIFilterBuiltins
+import UIKit
 import XCTest
 
 /// A bill from the camera to the share list. Drawn pages stand in for the camera, which a simulator does not have.
@@ -105,6 +106,55 @@ final class BillUITests: ScreenTest {
         reveal("Musterstrom")
         shot("bill-kept-payees-\(tag)")
     }
+    func testCopyingParticularsPutsExactlyThatValueOnTheClipboard() throws {
+        let nz = ["Example Power Limited", "Amount due: NZD 184.50", "Due date: 28.12.2026", "Payee: Example Power Limited", "Account number: 01-902-0068389-00", "Particulars: POWER 417", "Code: 0402", "Reference: 2026-0417"]
+        app.launchEnvironment["CABOOSE_CAMERA"] = try page(nz)
+        open()
+        turnOn("Scan a bill or letter"); tap("Take a photo")
+        seen("Pay Example Power Limited")
+        let match = button("They match")
+        if match.waitForExistence(timeout: 8) { bring("They match"); match.tap() }
+        bring("Copy particulars")
+        button("Copy particulars").tap()
+        seen("Copied")
+        let box = app.textFields["Message"].exists ? app.textFields["Message"] : app.textViews["Message"]
+        XCTAssert(box.waitForExistence(timeout: patience))
+        box.press(forDuration: 1.2)
+        let paste = app.menuItems["Paste"].firstMatch
+        XCTAssert(paste.waitForExistence(timeout: patience)); paste.tap()
+        let pasted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "POWER 417"), object: box)
+        XCTAssertEqual(XCTWaiter.wait(for: [pasted], timeout: patience), .completed, "\(box.value ?? "nothing")")
+    }
+    func testCountryCardsForShots() throws {
+        let tag = ProcessInfo.processInfo.environment["SHOT_TAG"] ?? "light-normal"
+        let theme = tag.hasPrefix("dark") ? "dark" : "light"
+        if let size = ProcessInfo.processInfo.environment["CABOOSE_TEXT_SIZE"] { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
+        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        let nz = ["Example Power Limited", "Amount due: NZD 184.50", "Due date: 28.12.2026", "Payee: Example Power Limited", "Account number: 01-902-0068389-00", "Particulars: POWER 417", "Code: 0402", "Reference: 2026-0417"]
+        let au = ["Example Energy Australia", "BPAY", "Biller code: 75556", "Ref: 123456789012", "Amount due: AUD 245.00", "Due date: 28.12.2026", "Payee: Example Energy Australia"]
+        let upi = "upi://pay?pa=merchant%40pspbank&pn=MyNameHere&tr=15330175804633937&tn=Test%20deposit%2015330175804633937%20DH0490&am=5000&cu=INR&mc=621"
+        let cases: [(String, [String], String?)] = [("nz", nz, nil), ("au", au, nil), ("upi", ["Example Shop", "Total: INR 5,000.00", "Due date: 28.12.2026"], upi)]
+        for (name, lines, code) in cases {
+            app.terminate()
+            app.launchEnvironment["CABOOSE_CAMERA"] = try page(lines, code: code)
+            open()
+            turnOn("Scan a bill or letter"); tap("Take a photo")
+            if name == "upi" { seen("Pay MyNameHere") } else if name == "nz" { seen("Pay Example Power Limited") } else { seen("Pay Example Energy Australia") }
+            let match = button("They match")
+            if match.waitForExistence(timeout: 8) { bring("They match"); match.tap() }
+            let ready = name == "upi" ? button("Open in my bank app") : button("Copy details")
+            XCTAssert(ready.waitForExistence(timeout: patience))
+            if !tag.hasSuffix("largest") {
+                let notNow = button("Not now")
+                if notNow.waitForExistence(timeout: 3) { notNow.tap() }
+            }
+            for _ in 0..<5 { app.swipeDown() }
+            seen(name == "upi" ? "Pay MyNameHere" : name == "nz" ? "Pay Example Power Limited" : "Pay Example Energy Australia")
+            shot("bill-\(name)-\(tag)")
+        }
+    }
+
     func testInTheLargestTextTheCardStartsWithWhomAndHowMuch() throws {
         app.launchEnvironment["CABOOSE_CAMERA"] = try page(["Musterstrom GmbH", "Rechnungsbetrag   84,30 €"], code: epc)
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]

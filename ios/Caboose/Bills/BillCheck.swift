@@ -42,6 +42,82 @@ nonisolated enum BillCheck {
         return rest == 1
     }
 
+    // MARK: New Zealand accounts
+
+    private static let nzBanks: Set<String> = ["01", "02", "03", "04", "05", "06", "08", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "30", "31", "38", "88"]
+    private static let nzWeights: [Character: [Int]] = [
+        "A": [0, 0, 6, 3, 7, 9, 0, 0, 10, 5, 8, 4, 2, 1, 0, 0, 0, 0],
+        "B": [0, 0, 0, 0, 0, 0, 0, 0, 10, 5, 8, 4, 2, 1, 0, 0, 0, 0],
+        "D": [0, 0, 0, 0, 0, 0, 0, 7, 6, 5, 4, 3, 2, 1, 0, 0, 0, 0],
+        "E": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 4, 3, 2, 0, 0, 0, 1],
+        "F": [0, 0, 0, 0, 0, 0, 0, 1, 7, 3, 1, 7, 3, 1, 0, 0, 0, 0],
+        "G": [0, 0, 0, 0, 0, 0, 0, 1, 3, 7, 1, 3, 7, 1, 0, 3, 7, 1],
+    ]
+    private struct NZ { let bank, branch, base, suffix: String
+        var canonical: String {
+            let b = base.count == 8 && base.hasPrefix("0") ? String(base.dropFirst()) : String(repeating: "0", count: max(0, 7 - base.count)) + base
+            let br = String(repeating: "0", count: max(0, 4 - branch.count)) + branch
+            let sf = suffix.count <= 2 ? String(repeating: "0", count: 2 - suffix.count) + suffix : suffix
+            return "\(bank)-\(br)-\(b)-\(sf)"
+        }
+    }
+    private static let nzGrouped = Finder(#"^(?<![\d-])(\d{2})[ -](\d{2,4})[ -](\d{5,8})[ -](\d{2,4})(?![\d-])$"#)
+    private static let nzAny = Finder(#"(?<![\d-])(\d{2})[ -](\d{2,4})[ -](\d{5,8})[ -](\d{2,4})(?![\d-])"#)
+    private static let nzCompact = Finder(#"(?<![\d])(\d{15,16})(?![\d])"#)
+    private static let nzWord = Finder(#"(?i)account|konto"#)
+    private static func nzParts(_ s: String) -> [NZ] {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let g = nzGrouped.groups(t).first, let bank = g[1], let branch = g[2], let base = g[3], let suffix = g[4] {
+            guard nzBanks.contains(bank), (1...4).contains(branch.count), (4...8).contains(base.count), (1...4).contains(suffix.count) else { return [] }
+            return [NZ(bank: bank, branch: branch, base: base, suffix: suffix)]
+        }
+        let d = t.filter(\.isNumber)
+        guard t.allSatisfy({ $0.isNumber || $0 == "-" || $0 == " " }), [15, 16].contains(d.count) else { return [] }
+        let a = Array(d)
+        let bank = String(a[0..<2]); guard nzBanks.contains(bank) else { return [] }
+        func part(_ from: Int, _ to: Int) -> String { String(a[from..<to]) }
+        if a.count == 15 { return [NZ(bank: bank, branch: part(2, 6), base: part(6, 13), suffix: part(13, 15))] }
+        return [NZ(bank: bank, branch: part(2, 6), base: part(6, 13), suffix: part(13, 16)), NZ(bank: bank, branch: part(2, 6), base: part(6, 14), suffix: part(14, 16))]
+    }
+    private static func nzPad(_ s: String, _ n: Int) -> String { String(repeating: "0", count: max(0, n - s.count)) + s }
+    private static func nzSum(_ p: NZ) -> Bool {
+        let digits = Array(nzPad(p.bank, 2) + nzPad(p.branch, 4) + nzPad(p.base, 8) + nzPad(p.suffix, 4))
+        guard digits.count == 18 else { return false }
+        let algo: Character = switch p.bank {
+        case "08": "D"; case "25": "F"; case "31": "X"; case "26": "G"
+        default: String(digits[6..<14]).compare("00990000") == .orderedAscending ? "A" : "B"
+        }
+        if algo == "X" { return true }
+        let w = nzWeights[algo]!
+        func sumDigits(_ n: Int) -> Int { n / 10 + n % 10 }
+        var total = 0
+        for i in 0..<18 {
+            guard let d = digits[i].wholeNumberValue else { return false }
+            var product = d * w[i]
+            if algo == "E" || algo == "G" { product = sumDigits(product); product = sumDigits(product) }
+            total += product
+        }
+        return total % (algo == "F" || algo == "G" ? 10 : 11) == 0
+    }
+    static func nzCanonical(_ s: String) -> String? { nzParts(s).first?.canonical }
+    /// The canonical New Zealand account, or nil when its bank, shape or sum is wrong.
+    static func nzAccount(_ s: String) -> String? { nzParts(s).first(where: nzSum)?.canonical }
+    static func nzAccounts(_ text: String) -> (good: [String], bad: [String]) {
+        var good: [String] = [], bad: [String] = []
+        func add(_ raw: String) {
+            let parts = nzParts(raw); guard !parts.isEmpty else { return }
+            if let ok = parts.first(where: nzSum) { if !good.contains(ok.canonical) { good.append(ok.canonical) } }
+            else if !bad.contains(parts[0].canonical) { bad.append(parts[0].canonical) }
+        }
+        for g in nzAny.groups(text) { if let v = g[0] { add(v) } }
+        for g in nzCompact.groups(text) {
+            guard let v = g[0], let at = g[0].flatMap({ _ in text.range(of: v)?.lowerBound }) else { continue }
+            let before = String(text[..<at].suffix(24))
+            if nzWord.hit(before) { add(v) }
+        }
+        return (good, bad.filter { !good.contains($0) })
+    }
+
     // MARK: Money
 
     /// An amount is kept as "84.30".

@@ -30,6 +30,10 @@ struct BillTests {
                 #expect(f.mark.rawValue == e["marks"]?[name]?.text, "\(id): \(name)")
             }
             #expect(b.currency == e["currency"]?.text, "\(id)")
+            #expect(b.scheme == e["scheme"]?.text && b.biller.value == e["biller"]?.text && b.particulars.value == e["particulars"]?.text && b.codeField.value == e["code"]?.text, "\(id): new fields")
+            for (name, f) in [("biller", b.biller), ("particulars", b.particulars), ("code", b.codeField)] {
+                #expect(f.mark.rawValue == (e["marks"]?[name]?.text ?? "missing"), "\(id): \(name) mark")
+            }
             #expect(b.accounts == words(e["accounts"]) && b.wrong == words(e["wrong"]), "\(id)")
             #expect(b.differs == (e["differs"]?.items ?? []).map { .init(field: $0["field"]?.text ?? "", code: $0["code"]?.text ?? "", print: $0["print"]?.text ?? "") }, "\(id)")
             #expect(b.abroad == e["abroad"].map { .init(account: $0["account"]?.text ?? "", sender: $0["sender"]?.text ?? "") }, "\(id)")
@@ -61,6 +65,25 @@ struct BillTests {
         for a in words(m["accounts"]) { #expect(BillCheck.account(a) == a); for w in wrong(a) { #expect(BillCheck.account(w) == nil, "\(w)") } }
         for r in words(m["references"]) { #expect((BillCheck.creditor(r) ?? BillCheck.slip(r)) == r); for w in wrong(r) { #expect((BillCheck.creditor(w) ?? BillCheck.slip(w)) == nil, "\(w)") } }
     }
+    @Test func newZealandAccountsPassTheInlandRevenueSum() throws {
+        let nz = try #require(cases["misread"]?["newzealand"])
+        for s in words(nz["right"]) { #expect(BillCheck.nzAccount(s) != nil, "\(s)") }
+        for s in words(nz["wrong"]) { #expect(BillCheck.nzAccount(s) == nil, "\(s)") }
+        #expect(BillCheck.nzAccount("01-902-0068389-00") == "01-0902-0068389-00")
+        #expect(BillCheck.nzAccount("08-6523-1954512-001") == "08-6523-1954512-001")
+        #expect(BillCheck.nzAccount("26-2600-0320871-032") == "26-2600-0320871-032")
+    }
+    @Test func copiedDetailsFollowTheOrderOfTheBankApp() throws {
+        let bills = try all("bills")
+        let nzCase = try #require(bills.first { $0["id"]?.text == "new-zealand-words" })
+        let nz = BillRead.read((nzCase["pages"]?.items ?? []).map(words), codes: [], today: today)
+        #expect(BillCopy.rows(nz).map(\.title) == ["Payee", "Account", "Amount", "Particulars", "Code", "Reference"])
+        #expect(BillCopy.all(nz) == "Example Power Limited\n01-0902-0068389-00\n184.50\nPOWER 417\n0402\n2026-0417")
+        let auCase = try #require(bills.first { $0["id"]?.text == "australia-bpay" })
+        let au = BillRead.read((auCase["pages"]?.items ?? []).map(words), codes: [], today: today)
+        #expect(BillCopy.rows(au).map(\.title) == ["Biller code", "Reference (CRN)", "Amount"])
+        #expect(BillCopy.all(au) == "75556\n123456789012\n245.00")
+    }
     /// A model cannot bring in a name or a number that the bill does not have.
     @Test func anAnswerCountsOnlyWithWordsOfThePage() throws {
         for c in try all("answers") {
@@ -88,5 +111,15 @@ struct BillTests {
         let p = BillCode.read(u?.absoluteString ?? "")
         #expect(p?.payee == "Alice & Co" && p?.reference == "Lunch + tea" && p?.due == "2028-04-30" && p?.amount == "8.59" && p?.account == "SK6807200002891987426353")
         #expect(BillCode.payme(payee: "Alice", account: "DE71110220330123456789", amount: "1.00", reference: nil, due: nil) == nil)
+    }
+
+    @Test func aUpiCodeIsHandedOverUnchangedAndNeverMade() throws {
+        let upi = "upi://pay?pa=merchant%40pspbank&pn=MyNameHere&tr=15330175804633937&tn=Test%20deposit%2015330175804633937%20DH0490&am=5000&cu=INR&mc=621"
+        let p = try #require(BillCode.read(upi))
+        #expect(p.kind == .upi && p.text == upi && p.payee == "MyNameHere" && p.account == "merchant@pspbank" && p.amount == "5000.00" && p.currency == "INR")
+        #expect(BillCode.make(payee: "Example Shop", account: "merchant@pspbank", amount: "5000.00", currency: "INR", reference: nil) == nil)
+        let printed = BillRead.read([["Example Shop", "UPI ID: shop%40bank", "Amount: INR 50.00"]], codes: [], today: today)
+        #expect(printed.code == nil && printed.scheme == nil)
+        #expect(BillAsk.system(["particulars", "code", "biller"]).contains("particulars") && BillWords.mark(.compare, scheme: "au", field: "reference") == "Compare with the bill")
     }
 }

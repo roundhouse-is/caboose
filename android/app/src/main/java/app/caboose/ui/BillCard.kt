@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -39,6 +40,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindowProvider
@@ -47,6 +49,7 @@ import app.caboose.data.Message
 import app.caboose.data.Prefs
 import app.caboose.scan.Spot
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
@@ -75,12 +78,16 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
     fun remind() { if (android.os.Build.VERSION.SDK_INT >= 33 && !app.caboose.work.Notif.canPost(ctx)) notices.launch(Manifest.permission.POST_NOTIFICATIONS) else desk.remind(m) }
     fun go() {
         val bank = prefs.value.bank
-        if (b.link != null && n.took != false && BillCode.read(b.link!!)?.kind == BillCode.PAYME) { desk.public(m); return }
+        val link = b.link?.let { BillCode.read(it)?.kind }
+        if (b.link != null && n.took != false && (link == BillCode.PAYME || link == BillCode.UPI)) { desk.public(m); return }
         if (bank.id.isEmpty() || desk.gone()) { ask = BillAsk.Bank; return }
         when (desk.ways(n).firstOrNull()) { null -> ask = BillAsk.Copy; Way.saved -> ask = BillAsk.Leave; else -> desk.hand(m, desk.ways(n).first()) }
     }
-    val kept by produceState<Boolean?>(null, b.payee, b.account, m.content) { value = if (temporary || b.payee == null || b.account == null) true else desk.kept(b) }
-    val asksKeep = b.kind == Bill.PAY && !temporary && !n.keepAsked && b.differs.isEmpty() && b.payee != null && b.account != null && kept == false
+    fun copyAll() = copy(ctx, BillSay.allDetails(b))
+    val destination = BillMemory.account(b)
+    val copyOnly = b.scheme == Bill.NZ || b.scheme == Bill.AU
+    val kept by produceState<Boolean?>(null, b.payee, destination, m.content) { value = if (temporary || b.payee == null || destination == null) true else desk.kept(b) }
+    val asksKeep = b.kind == Bill.PAY && !temporary && !n.keepAsked && b.differs.isEmpty() && b.payee != null && destination != null && kept == false
 
     Column(Modifier.fillMaxWidth().padding(start = gutter()).clip(CardShape).background(C.surface).border(2.dp, if (n.paidOn != null) C.green else C.edge, CardShape).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         when {
@@ -93,28 +100,36 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         }
         PaperHead(b.payee?.let { "Pay $it" } ?: "Pay a bill")
         if (b.kind != Bill.PAY) PaperLine(if (b.kind == Bill.CREDIT) BillSay.CREDIT else BillSay.COLLECTED, C.amber)
-        b.amount?.let { Display(BillSay.amount(it, b.currency), if (bigText()) 28 else 36) }
+        b.amount?.let { amount ->
+            WithBillCopy(amount.takeIf { copyOnly }, "amount") { Display(BillSay.amount(amount, b.currency), if (bigText()) 28 else 36) }
+        }
         BillSay.due(b, today)?.let { Text(it, style = T.body, color = C.text) }
         n.again?.let { PaperLine("You marked this bill as paid on ${BillSay.date(it, today)}.", C.amber) }
 
         val dir = m.mediaPath?.substringBeforeLast('/')
         val strips by produceState<Bitmap?>(null, n.strips) { if (n.strips.isNotEmpty() && dir != null) value = withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeFile("$dir/${n.strips}") }.getOrNull() } }
         val closed = n.paidOn != null
-        @Composable fun field(key: String, title: String, value: String?, mark: Mark, style: TextStyle, none: String, start: String = value.orEmpty()) =
-            BillField(title, value, BillSay.mark(mark, key in n.typed, n.matched), key in b.look && !n.matched && !closed, style, none, strips.takeIf { !n.matched && !closed }, n.cuts[key].takeIf { mark == Mark.compare || mark == Mark.missing }) { if (!closed) ask = BillAsk.Type(key, title, start) }
+        @Composable fun field(key: String, title: String, value: String?, mark: Mark, style: TextStyle, none: String, start: String = value.orEmpty(), copy: String? = null, copyNoun: String? = null) =
+            BillField(title, value, BillSay.mark(mark, key in n.typed, n.matched, b.scheme, key), key in b.look && !n.matched && !closed, style, none, strips.takeIf { !n.matched && !closed }, n.cuts[key].takeIf { mark == Mark.compare || mark == Mark.missing }, onType = { if (!closed) ask = BillAsk.Type(key, title, start) }, copy = copy, copyNoun = copyNoun)
 
         // The name and the amount stand above already, and come again only when there is something to look at.
         if (b.marks.payee == Mark.compare && !n.matched || b.payee == null) field("payee", "Payee", b.payee, b.marks.payee, T.bold, "Type who gets the money")
         if (b.marks.amount == Mark.compare && !n.matched || b.amount == null) field("amount", "Amount", b.amount?.let { BillSay.amount(it, b.currency) }, b.marks.amount, T.bold, "Type the amount", b.amount.orEmpty())
         val accountOff = b.differs.firstOrNull { it.field == "account" }
-        if (b.accounts.isNotEmpty() && b.account == null) {
+        if (b.scheme == Bill.AU) {
+            field("biller", "Biller code", b.biller, b.marks.biller, T.bold, "Type the biller code", b.biller.orEmpty(), copy = b.biller.takeIf { copyOnly }, copyNoun = "biller code")
+        } else if (b.accounts.isNotEmpty() && b.account == null) {
             Text("This bill has ${if (b.accounts.size == 2) "two" else "${b.accounts.size}"} accounts. Which one is for this payment?", style = T.bold, color = C.text)
             b.accounts.forEach { a -> PaperChoice(BillSay.account(a), "") { desk.edit(m) { it.type("account", a).let { x -> x.copy(typed = x.typed - "account") } } } }
         } else if (accountOff == null) {
             if (b.account == null && b.wrong.isNotEmpty()) PaperLine(BillSay.MISREAD, C.accent)
-            field("account", "Account", b.account?.let(BillSay::account), b.marks.account, T.monoB.copy(fontSize = 16.sp, lineHeight = 23.sp), "Type the account number", b.account?.let(BillSay::account) ?: b.wrong.firstOrNull()?.let(BillSay::account).orEmpty())
+            field("account", if (b.scheme == Bill.UPI) "UPI ID" else "Account", b.account?.let(BillSay::account), b.marks.account, T.monoB.copy(fontSize = 16.sp, lineHeight = 23.sp), "Type the account number", b.account?.let(BillSay::account) ?: b.wrong.firstOrNull()?.let(BillSay::account).orEmpty(), copy = b.account.takeIf { copyOnly }, copyNoun = "account")
         }
-        field("reference", "Reference", b.reference?.let { if (Checks.reference(it)) BillSay.account(it) else it }, b.marks.reference, T.bold, "None found. Type one", b.reference.orEmpty())
+        if (b.scheme == Bill.NZ) {
+            field("particulars", "Particulars", b.particulars, b.marks.particulars, T.bold, "None found. Type one", b.particulars.orEmpty(), copy = b.particulars.takeIf { copyOnly }, copyNoun = "particulars")
+            field("code", "Code", b.codeField, b.marks.codeField, T.bold, "None found. Type one", b.codeField.orEmpty(), copy = b.codeField.takeIf { copyOnly }, copyNoun = "code")
+        }
+        field("reference", if (b.scheme == Bill.AU) "Reference (CRN)" else "Reference", b.reference?.let { if (Checks.reference(it)) BillSay.account(it) else it }, b.marks.reference, T.bold, "None found. Type one", b.reference.orEmpty(), copy = b.reference.takeIf { copyOnly }, copyNoun = if (b.scheme == Bill.AU) "CRN" else "reference")
         if (b.due == null && !closed) TextAction("Add the date to pay by") { ask = BillAsk.Type("due", "Date to pay by", "") }
 
         if (closed) {
@@ -145,21 +160,25 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         }
         val asksNow = n.way != null
 
-        if (asksNow) After(m, n, desk, prefs.value.bank.name, temporary, ::remind, { ask = BillAsk.Copy }, ::go, { ask = BillAsk.Leave })
-        else if (b.payee == null || b.account == null || b.amount == null) Text("Type what is missing from the bill.", style = T.small, color = C.text2)
+        val incomplete = b.payee == null || b.amount == null || destination == null || (b.scheme == Bill.AU && b.reference == null)
+        if (asksNow) After(m, n, desk, prefs.value.bank.name, temporary, ::remind, { copyAll(); ask = BillAsk.Copy }, ::go, { ask = BillAsk.Leave })
+        else if (incomplete) Text("Type what is missing from the bill.", style = T.small, color = C.text2)
         else if (b.look.isNotEmpty() && !n.matched) {
             Text("Compare the amber lines with your bill.", style = T.body, color = C.text)
             PrimaryButton("They match", Modifier.fillMaxWidth()) { desk.change(m) { x, _ -> x.copy(matched = true) } }
+        } else if (copyOnly) {
+            Text("Copy the details into your bank app, in the order it asks for them.", style = T.small, color = C.text2)
+            PrimaryButton("Copy details", Modifier.fillMaxWidth()) { copyAll(); ask = BillAsk.Copy }
         } else {
             PrimaryButton("Open in my bank app", Modifier.fillMaxWidth()) { go() }
             Text("$ONLY_YOU $BANK_NAME", style = T.small, color = C.text2)
         }
         if (!asksNow) n.remindOn?.let { Text("Reminder on ${BillSay.date(it, today)}.", style = T.small, color = C.text2) }
-        if (b.account != null && b.payee != null) FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (destination != null && b.payee != null) FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // What the question above offers already is not said twice.
-            if (n.took != false) TextAction("Copy details", C.text) { ask = BillAsk.Copy }
+            if (n.took != false && !copyOnly) TextAction("Copy details", C.text) { copyAll(); ask = BillAsk.Copy }
             if (!temporary && n.remindOn == null && !n.notYet) TextAction("Remind me", C.text) { remind() }
-            if (n.ready) TextAction("Show the code", C.text) { ask = BillAsk.Code }
+            if (n.ready && PaymentPicture.code(b) != null) TextAction("Show the code", C.text) { ask = BillAsk.Code }
             if (!asksNow) TextAction("I paid it", C.text) { desk.paid(m) }
             // A notice of a fine or a fee has more days than the one to pay by.
             if (m.mediaPath != null) TextAction("What else does it say?", C.text) { desk.letter(m) }
@@ -213,20 +232,53 @@ private fun After(m: Message, n: BillNote, desk: BillDesk, bank: String, tempora
 
 /** One line of the card. A tap lets the person type it. [look] makes it amber, with the place on the bill under it. */
 @Composable
-private fun BillField(title: String, value: String?, mark: String, look: Boolean, style: TextStyle, none: String, strips: Bitmap?, cut: Spot?, onType: () -> Unit) =
-    Column(Modifier.fillMaxWidth().then(if (look) Modifier.clip(CardShape).background(C.amberBg).border(2.dp, C.amber, CardShape) else Modifier).focusRing(CardShape).clickable(role = Role.Button, onClickLabel = "Change", onClick = onType)
-        .semantics(mergeDescendants = true) {}.heightIn(min = 48.dp).padding(horizontal = if (look) 12.dp else 0.dp, vertical = if (look) 10.dp else 2.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(if (mark.isEmpty()) title else "$title · $mark", style = T.small, color = if (look) C.text else C.text2)
-        Text(value ?: none, style = if (value == null) T.bold else style, color = if (value == null) C.accentText else C.text)
-        if (strips != null && cut != null) {
-            val piece = remember(strips, cut) { runCatching { val x = (cut.left * strips.width).toInt(); val y = (cut.top * strips.height).toInt(); inked(Bitmap.createBitmap(strips, x, y, ((cut.right - cut.left) * strips.width).toInt().coerceIn(1, strips.width - x), ((cut.bottom - cut.top) * strips.height).toInt().coerceIn(1, strips.height - y))) }.getOrNull() }
-            piece?.let { BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).background(Color.White)) {
-                // As wide as the card, up to a height that is easy to read.
-                val ratio = it.width.toFloat() / it.height; val h = minOf(maxWidth / ratio, if (bigText()) 120.dp else 40.dp)
-                Image(it.asImageBitmap(), "The same line on your bill", Modifier.size(h * ratio, h), filterQuality = FilterQuality.High)
-            } }
+private fun BillField(title: String, value: String?, mark: String, look: Boolean, style: TextStyle, none: String, strips: Bitmap?, cut: Spot?, onType: () -> Unit, copy: String? = null, copyNoun: String? = null) {
+    @Composable fun body(modifier: Modifier = Modifier) {
+        Column(modifier.focusRing(CardShape).clickable(role = Role.Button, onClickLabel = "Change", onClick = onType)
+            .semantics(mergeDescendants = true) {}.heightIn(min = 48.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(if (mark.isEmpty()) title else "$title · $mark", style = T.small, color = if (look) C.text else C.text2)
+            Text(value ?: none, style = if (value == null) T.bold else style, color = if (value == null) C.accentText else C.text)
+            if (strips != null && cut != null) {
+                val piece = remember(strips, cut) { runCatching { val x = (cut.left * strips.width).toInt(); val y = (cut.top * strips.height).toInt(); inked(Bitmap.createBitmap(strips, x, y, ((cut.right - cut.left) * strips.width).toInt().coerceIn(1, strips.width - x), ((cut.bottom - cut.top) * strips.height).toInt().coerceIn(1, strips.height - y))) }.getOrNull() }
+                piece?.let { BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).background(Color.White)) {
+                    // As wide as the card, up to a height that is easy to read.
+                    val ratio = it.width.toFloat() / it.height; val h = minOf(maxWidth / ratio, if (bigText()) 120.dp else 40.dp)
+                    Image(it.asImageBitmap(), "The same line on your bill", Modifier.size(h * ratio, h), filterQuality = FilterQuality.High)
+                } }
+            }
         }
     }
+    Column(Modifier.fillMaxWidth().then(if (look) Modifier.clip(CardShape).background(C.amberBg).border(2.dp, C.amber, CardShape) else Modifier).padding(horizontal = if (look) 12.dp else 0.dp, vertical = if (look) 10.dp else 2.dp)) {
+        WithBillCopy(copy, copyNoun) { body(Modifier.fillMaxWidth()) }
+    }
+}
+
+/** At the end of a row, or under its value at the largest text size. */
+@Composable
+private fun WithBillCopy(value: String?, noun: String?, content: @Composable () -> Unit) {
+    if (value == null || noun == null) { content(); return }
+    if (Adaptive.bigFont(LocalDensity.current.fontScale)) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        content()
+        BillCopyButton(noun, value, Modifier.align(Alignment.End))
+    } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.weight(1f)) { content() }
+        BillCopyButton(noun, value)
+    }
+}
+
+/** Copies one field and says so on that row for two seconds. */
+@Composable
+private fun BillCopyButton(noun: String, value: String, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    var copied by remember { mutableStateOf(false) }
+    var taps by remember { mutableIntStateOf(0) }
+    LaunchedEffect(taps) { if (taps > 0) { delay(2_000); copied = false } }
+    Box(modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(PillShape).border(2.dp, C.edge, PillShape).focusRing(PillShape)
+        .clickable(role = Role.Button) { copy(ctx, value); copied = true; taps += 1 }.padding(horizontal = 12.dp)
+        .semantics { contentDescription = if (copied) "Copied $noun" else "Copy $noun" }, contentAlignment = Alignment.Center) {
+        Text(if (copied) "Copied" else "Copy", style = T.bold.copy(fontWeight = FontWeight.ExtraBold, fontSize = 14.sp), color = C.accentText)
+    }
+}
 
 /** Without the empty paper at the end of the line, so that the words come as large as they can. */
 private fun inked(b: Bitmap): Bitmap {
@@ -263,23 +315,20 @@ private fun LeaveSheet(bank: String, onClose: () -> Unit, onGo: () -> Unit) = Pa
 }
 
 @Composable
-private fun CopySheet(b: Bill, onClose: () -> Unit) {
-    val ctx = LocalContext.current; var copied by remember { mutableStateOf("") }
-    PaperSheet(onClose) {
-        PaperHead("Copy details")
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Payee" to b.payee, "Account" to b.account, "Amount" to b.amount, "Reference" to b.reference).forEach { (title, v) -> if (v != null) {
-                val shown = when (title) { "Account" -> BillSay.account(v); "Amount" -> BillSay.amount(v, b.currency); else -> v }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Column(Modifier.weight(1f)) { Text(title, style = T.small, color = C.text2); Text(shown, style = T.bold, color = C.text) }
-                    TextAction(if (copied == title) "Copied" else "Copy", C.accentText, "${if (copied == title) "Copied" else "Copy"} ${title.lowercase()}") {
-                        // As German banks take it, with a comma.
-                        copy(ctx, if (title == "Amount" && b.account.orEmpty().take(2) in setOf("DE", "AT")) v.replace('.', ',') else v); copied = title }
-                }
-            } }
+private fun CopySheet(b: Bill, onClose: () -> Unit) = PaperSheet(onClose) {
+    PaperHead("Copy details")
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Copy one field at a time, or all in order.", style = T.small, color = C.text2)
+        BillSay.details(b).forEach { detail ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) { Text(detail.title, style = T.small, color = C.text2); Text(detail.shown, style = T.bold, color = C.text) }
+                BillCopyButton(copyNoun(detail.title), detail.copy)
+            }
         }
     }
 }
+
+private fun copyNoun(title: String) = if (title == "Reference (CRN)") "CRN" else title.lowercase()
 
 private fun copy(ctx: Context, text: String) = ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("payment", text))
 

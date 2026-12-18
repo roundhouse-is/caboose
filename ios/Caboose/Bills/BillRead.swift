@@ -16,6 +16,10 @@ nonisolated struct Bill: Codable, Equatable, Sendable {
 
     var kind = Kind.pay
     var payee = Field(), account = Field(), amount = Field(), reference = Field(), due = Field()
+    /// The fields of a New Zealand transfer or an Australian BPAY bill.
+    var particulars = Field(), codeField = Field(), biller = Field()
+    /// nz (New Zealand account), au (BPAY) or upi (a UPI code), nil for the euro codes.
+    var scheme: String?
     var currency = "EUR"
     /// Several accounts with a right sum, of which the person picks one, and those that were misread.
     var accounts: [String] = [], wrong: [String] = []
@@ -61,7 +65,7 @@ nonisolated enum BillRead {
 
         var b = words(lines, text, today)
         guard let p = payments.first else {
-            if b.amount.value == nil, b.account.value == nil, b.accounts.isEmpty, b.wrong.isEmpty { b.kind = .nothing }
+            if b.amount.value == nil, b.account.value == nil, b.accounts.isEmpty, b.wrong.isEmpty, b.biller.value == nil { b.kind = .nothing }
             return b
         }
         b.use(p)
@@ -72,10 +76,67 @@ nonisolated enum BillRead {
         b.abroad = abroad(b.account.value, text)
         return b
     }
+    private static let anyLabel = Finder(#"(?i)\b(particulars?|code|biller|ref|reference|crn|account|name|payee|amount|due|total)\b"#)
+    private static func labelled(_ re: Finder, _ lines: [String]) -> String? {
+        for (i, l) in lines.enumerated() {
+            guard let g = re.groups(l).first, let cap = g[1] else { continue }
+            var v = cap.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: ": "))
+            if v.isEmpty, i + 1 < lines.count {
+                let next = lines[i + 1]
+                if !next.isEmpty && !anyLabel.hit(next) && accounts(next).good.isEmpty && accounts(next).bad.isEmpty { v = next }
+            }
+            let tidy = v.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+            if !tidy.isEmpty { return tidy }
+        }
+        return nil
+    }
+    private static func digitsAt(_ re: Finder, _ lines: [String], _ range: ClosedRange<Int>) -> String? {
+        guard let v = labelled(re, lines) else { return nil }
+        let d = v.filter { !$0.isWhitespace }
+        return range.contains(d.count) && d.allSatisfy(\.isNumber) ? d : nil
+    }
+    private static let nzParticulars = Finder(#"(?i)^\s*particulars?\b\s*:?\s*(.*)$"#)
+    private static let nzCode = Finder(#"(?i)^\s*code\b\s*:?\s*(.*)$"#)
+    private static let nzReference = Finder(#"(?i)^\s*reference\b\s*:?\s*(.*)$"#)
+    private static let bpayBiller = Finder(#"(?i)^\s*(?:bpay\s+)?biller(?:\s+(?:code|no\.?|number))?\b\s*:?\s*(.*)$"#)
+    private static let bpayRef = Finder(#"(?i)^\s*(?:ref|reference|customer\s+reference(?:\s+number)?|crn)\b\s*:?\s*(.*)$"#)
+    private static func localCurrency(_ printed: String, _ text: String, _ local: String) -> String {
+        if !coins.hit(text) && printed == "EUR" { return local }
+        if printed == "USD" && !text.uppercased().contains("USD") && text.contains("$") { return local }
+        return printed
+    }
     private static func words(_ lines: [String], _ text: String, _ today: String) -> Bill {
         var b = Bill()
         if collected.hit(text) { b.kind = .collected } else if credit.hit(text) { b.kind = .credit }
         let found = accounts(text)
+        let nzGood = found.good.first { BillCheck.nzCanonical($0) != nil }
+        let nzBad = found.bad.first { BillCheck.nzCanonical($0) != nil }
+        let isNz = nzGood != nil || nzBad != nil
+        if let biller = digitsAt(bpayBiller, lines, 2...12), !isNz {
+            b.scheme = "au"; b.payee = .init(payee(lines), .compare); b.biller = .init(biller, .compare)
+            let ref = digitsAt(bpayRef, lines, 2...20) ?? reference(lines, text)?.value
+            b.reference = .init(ref, .compare)
+            if let t = total(lines) { b.amount = .init(BillCheck.amount(cents: t.cents), t.adds ? .adds : .compare); b.currency = localCurrency(t.currency, text, "AUD") }
+            if let d = due(lines, today) { b.due = .init(d.day, d.counted ? .counted : .printed) }
+            b.keep = .ask
+            return b
+        }
+        if isNz {
+            b.scheme = "nz"; b.payee = .init(payee(lines), .compare)
+            if let a = nzGood { b.account = .init(a, .sum) } else {
+                b.accounts = found.good.filter { $0 != nzGood }
+                let wrong = found.bad.filter { BillCheck.nzCanonical($0) != nil }
+                b.wrong = wrong.isEmpty ? found.bad : wrong
+            }
+            let ref = labelled(nzReference, lines) ?? reference(lines, text)?.value
+            b.reference = .init(ref.map { String($0.prefix(12)) }, .compare)
+            b.particulars = .init(labelled(nzParticulars, lines).map { String($0.prefix(12)) }, .compare)
+            b.codeField = .init(labelled(nzCode, lines).map { String($0.prefix(12)) }, .compare)
+            if let t = total(lines) { b.amount = .init(BillCheck.amount(cents: t.cents), t.adds ? .adds : .compare); b.currency = localCurrency(t.currency, text, "NZD") }
+            if let d = due(lines, today) { b.due = .init(d.day, d.counted ? .counted : .printed) }
+            b.keep = .ask
+            return b
+        }
         if found.good.count == 1 { b.account = .init(found.good[0], .sum) } else { b.accounts = found.good }
         if found.good.isEmpty { b.wrong = found.bad }
         b.payee = .init(payee(lines), .compare)
@@ -108,12 +169,15 @@ nonisolated enum BillRead {
             guard run.count == want, rest.first.map({ $0.isLetter || $0.isNumber }) != true else { continue }
             if let a = BillCheck.account(run) { if !good.contains(a) { good.append(a) } } else if !broken, !bad.contains(run) { bad.append(run) }
         }
+        let nz = BillCheck.nzAccounts(text)
+        for a in nz.good where !good.contains(a) { good.append(a) }
+        for a in nz.bad where !good.contains(a) && !bad.contains(a) { bad.append(a) }
         return (good, bad)
     }
     private static let tax = Finder(#"(?i:ust|umsatzsteuer|mwst|vat|uid|tva)[^\n]{0,30}?\b([A-Z]{2})[A-Z]?[-\s]?[\d.]{8,12}"#)
     /// The tax number says where the sender is.
     private static func abroad(_ account: String?, _ text: String) -> Bill.Abroad? {
-        guard let account, let home = tax.groups(text).first?[1], BillCheck.length(home) != nil, !account.hasPrefix(home) else { return nil }
+        guard let account, let home = tax.groups(text).first?[1], BillCheck.length(home) != nil, BillCheck.length(String(account.prefix(2))) != nil, !account.hasPrefix(home) else { return nil }
         return .init(account: String(account.prefix(2)), sender: home)
     }
 
@@ -145,9 +209,9 @@ nonisolated enum BillRead {
         }
         return nil
     }
-    private static let coins = Finder(#"€|\bEUR\b|\bEuro\b|\bCHF\b|\bUSD\b|\$|\bGBP\b|£|\bCZK\b|\bPLN\b|\bSEK\b|\bDKK\b|\bNOK\b|\bHUF\b"#)
+    private static let coins = Finder(#"€|\bEUR\b|\bEuro\b|\bCHF\b|\bUSD\b|\bAUD\b|\bNZD\b|\bINR\b|₹|Rs\.?|\$|\bGBP\b|£|\bCZK\b|\bPLN\b|\bSEK\b|\bDKK\b|\bNOK\b|\bHUF\b"#)
     private static func currency(_ s: String) -> String? {
-        coins.groups(s).first?[0].map { ["€": "EUR", "Euro": "EUR", "$": "USD", "£": "GBP"][$0] ?? $0 }
+        coins.groups(s).first?[0].map { ["€": "EUR", "Euro": "EUR", "$": "USD", "£": "GBP", "₹": "INR", "Rs": "INR", "Rs.": "INR"][$0] ?? $0 }
     }
 
     // MARK: Reference
@@ -261,6 +325,8 @@ nonisolated enum BillRead {
             case "due": out[k] = BillCheck.days(q).first.flatMap { BillCheck.near($0, today) ? $0 : nil }
             case "payee": if q.count <= 70, accounts(q).good.isEmpty { out[k] = q }
             case "reference": if q.count <= 140 { out[k] = BillCheck.creditor(q) ?? q }
+            case "particulars", "code": if q.count <= 12 { out[k] = q }
+            case "biller": let d = q.filter { !$0.isWhitespace }; if (2...12).contains(d.count), d.allSatisfy(\.isNumber) { out[k] = d }
             default: break
             }
         }
@@ -272,10 +338,12 @@ nonisolated extension Bill {
     /// Takes the fields of a code. What it leaves open stays as the words say it.
     mutating func use(_ p: Payment) {
         kind = .pay; payments = []; code = p; accounts = []; wrong = []
-        if let v = p.payee { payee = .init(v, .code) }
+        if p.kind == .upi { scheme = "upi" }
+        let compare = p.kind == .upi
+        if let v = p.payee { payee = .init(v, compare ? .compare : .code) }
         if let v = p.reference { reference = .init(v, .code) } else if !p.sound { reference = .init() }
         if let v = p.due { due = .init(v, .code) }
-        if let v = p.amount { amount = .init(v, .code); currency = p.currency } else { currency = p.currency }
+        if let v = p.amount { amount = .init(v, compare ? .compare : .code); currency = p.currency } else { currency = p.currency }
         // Beside a code that was misread the words do not count either.
         account = .init(p.account, .code)
         if let w = p.wrong { wrong = [w] }
@@ -284,5 +352,7 @@ nonisolated extension Bill {
     mutating func add(_ found: [String: String]) {
         func put(_ f: inout Field, _ key: String) { if f.value == nil, let v = found[key] { f = .init(v, .compare) } }
         put(&payee, "payee"); put(&amount, "amount"); put(&reference, "reference"); put(&due, "due")
+        put(&particulars, "particulars"); put(&codeField, "code"); put(&biller, "biller")
+        if scheme == "nz" { if let v = reference.value, v.count > 12 { reference = .init(String(v.prefix(12)), .compare) } }
     }
 }

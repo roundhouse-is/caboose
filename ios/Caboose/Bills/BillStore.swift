@@ -19,7 +19,7 @@ struct BillBook {
     /// Only a kept payee counts. Old bills that went to the bank app stay kept; new ones only after Keep.
     static func payees(_ bills: [(entry: Entry, bill: Bill)]) -> [Payee] {
         bills.filter { $0.bill.isKept }.reduce(into: []) { out, b in
-            guard let n = b.bill.payee.value, let a = b.bill.account.value else { return }
+            guard let n = b.bill.payee.value, let a = b.bill.keptAccount else { return }
             let p = Payee(name: n, account: a, last: b.entry.created, paid: b.bill.paid)
             if !out.contains(where: { $0.id == p.id }) { out.append(p) }
         }
@@ -30,25 +30,25 @@ struct BillBook {
     func keeps(payee: String?, account: String?, excluding id: UUID? = nil) -> Bool {
         guard let payee, let account else { return false }
         let name = Self.key(payee)
-        return all.contains { e, b in e.id != id && b.isKept && b.account.value == account && b.payee.value.map(Self.key) == name }
+        return all.contains { e, b in e.id != id && b.isKept && b.keptAccount == account && b.payee.value.map(Self.key) == name }
     }
 
     /// The account of the last bill of this sender, when this one was never used for it.
     func other(than b: Bill, _ id: UUID) -> String? {
-        guard let name = b.payee.value.map(Self.key), let account = b.account.value else { return nil }
+        guard let name = b.payee.value.map(Self.key), let account = b.keptAccount else { return nil }
         let known = Self.payees(all.filter { $0.entry.id != id }).filter { Self.key($0.name) == name }
         return known.contains { $0.account == account } ? nil : known.first?.account
     }
     /// When the same bill was marked as paid.
     func paid(_ b: Bill, _ id: UUID) -> Date? {
         all.first { e, o in
-            e.id != id && o.paid != nil && o.account.value == b.account.value && o.amount.value == b.amount.value && BillCheck.bare(o.reference.value ?? "") == BillCheck.bare(b.reference.value ?? "")
+            e.id != id && o.paid != nil && o.keptAccount == b.keptAccount && o.amount.value == b.amount.value && BillCheck.bare(o.reference.value ?? "") == BillCheck.bare(b.reference.value ?? "")
                 // The rent has the same words each month.
                 && (o.due.value == b.due.value || o.due.value == nil || b.due.value == nil)
         }?.bill.paid
     }
     func forget(_ p: Payee) {
-        for (e, b) in all where b.account.value == p.account && b.payee.value.map(Self.key) == Self.key(p.name) { var b = b; b.forgotten = true; b.keep = .skipped; e.bill = b }
+        for (e, b) in all where b.keptAccount == p.account && b.payee.value.map(Self.key) == Self.key(p.name) { var b = b; b.forgotten = true; b.keep = .skipped; e.bill = b }
         try? store.context.save()
     }
     /// The reminders that are still to come.

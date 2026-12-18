@@ -6,12 +6,19 @@ nonisolated enum BillAsk {
     private static let fields = [
         ("payee", "who gets the money: the name beside the account, not the one on top of the letter"), ("amount", "the whole amount to pay"),
         ("reference", "what to write as the reference or Verwendungszweck of the transfer"), ("due", "the day until which it has to be paid"),
+        ("particulars", "the New Zealand transfer particulars, at most 12 characters"), ("code", "the New Zealand transfer code, at most 12 characters"),
+        ("biller", "the Australian BPAY biller code, digits only"),
     ]
     static func missing(_ b: Bill) -> [String] {
-        zip(fields.map(\.0), [b.payee, b.amount, b.reference, b.due]).filter { $1.value == nil }.map(\.0)
+        var names = zip(fields.map(\.0), [b.payee, b.amount, b.reference, b.due, b.particulars, b.codeField, b.biller]).filter { $1.value == nil }.map(\.0)
+        if b.scheme != "nz" { names.removeAll { $0 == "particulars" || $0 == "code" } }
+        if b.scheme != "au" { names.removeAll { $0 == "biller" } }
+        return names
     }
     /// The card cannot be used without these.
-    static func needs(_ b: Bill) -> Bool { b.kind == .pay && b.code == nil && (b.payee.value == nil || b.amount.value == nil) }
+    static func needs(_ b: Bill) -> Bool {
+        b.kind == .pay && b.code == nil && (b.payee.value == nil || b.amount.value == nil || (b.scheme == "au" && (b.biller.value == nil || b.reference.value == nil)))
+    }
 
     static func system(_ names: [String]) -> String {
         "You find details in the words of a bill. Answer with one JSON object and nothing else, with these fields: " + fields.filter { names.contains($0.0) }.map { "\"\($0.0)\": \($0.1)" }.joined(separator: "; ")

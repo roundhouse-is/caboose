@@ -21,7 +21,8 @@ class BillCasesTest {
                 put("kind", b.kind)
                 if (e.str("kind") == Bill.PAY) {
                     putAll(mapOf("payee" to b.payee, "account" to b.account, "amount" to b.amount, "currency" to b.currency, "reference" to b.reference, "due" to b.due))
-                    put("marks", listOf(b.marks.payee, b.marks.account, b.marks.amount, b.marks.reference, b.marks.due).map { it.name })
+                    putAll(mapOf("scheme" to b.scheme, "biller" to b.biller, "particulars" to b.particulars, "code" to b.codeField))
+                    put("marks", listOf(b.marks.payee, b.marks.account, b.marks.amount, b.marks.reference, b.marks.due, b.marks.biller, b.marks.particulars, b.marks.codeField).map { it.name })
                     put("late", b.late(today)); put("accounts", b.accounts); put("wrong", b.wrong)
                     put("differs", b.differs.map { listOf(it.field, it.code, it.print) }); put("abroad", b.abroad?.let { listOf(it.account, it.sender) })
                 }
@@ -30,8 +31,8 @@ class BillCasesTest {
             val want = buildMap<String, Any?> {
                 put("kind", e.str("kind"))
                 if (e.str("kind") == Bill.PAY) {
-                    listOf("payee", "account", "amount", "currency", "reference", "due").forEach { put(it, e.str(it)) }
-                    put("marks", e.getValue("marks").jsonObject.let { m -> listOf("payee", "account", "amount", "reference", "due").map { m.str(it) } })
+                    listOf("payee", "account", "amount", "currency", "reference", "due", "scheme", "biller", "particulars", "code").forEach { put(it, e.str(it)) }
+                    put("marks", e.getValue("marks").jsonObject.let { m -> listOf("payee", "account", "amount", "reference", "due", "biller", "particulars", "code").map { m.str(it) ?: "missing" } })
                     put("late", e["late"]?.jsonPrimitive?.boolean ?: false); put("accounts", e.list("accounts").map { it.jsonPrimitive.content }); put("wrong", e.list("wrong").map { it.jsonPrimitive.content })
                     put("differs", e.list("differs").map { d -> listOf("field", "code", "print").map { d.jsonObject.str(it) } }); put("abroad", e["abroad"]?.jsonObject?.let { listOf(it.str("account"), it.str("sender")) })
                 }
@@ -63,6 +64,24 @@ class BillCasesTest {
             s.indices.filter { s[it].isDigit() }.forEach { i -> ('0'..'9').filter { it != s[i] }.forEach { d -> s.replaceRange(i, i + 1, d.toString()).let { assertFalse(it, ok(it)) } } }
         }
         each("accounts", Checks::account); each("references", Checks::reference)
+    }
+
+    @Test fun `new zealand accounts pass the Inland Revenue sum and a changed digit fails`() {
+        val nz = all.getValue("misread").jsonObject.getValue("newzealand").jsonObject
+        nz.list("right").map { it.jsonPrimitive.content }.forEach { s -> assertNotNull(s, BillCheck.nzAccount(s)) }
+        nz.list("wrong").map { it.jsonPrimitive.content }.forEach { s -> assertNull(s, BillCheck.nzAccount(s)) }
+        assertEquals("01-0902-0068389-00", BillCheck.nzAccount("01-902-0068389-00"))
+        assertEquals("08-6523-1954512-001", BillCheck.nzAccount("08-6523-1954512-001"))
+        assertEquals("26-2600-0320871-032", BillCheck.nzAccount("26-2600-0320871-032"))
+    }
+
+    @Test fun `copied details follow the order of the bank app`() {
+        val nz = BillRead.read(all.list("bills").first { it.jsonObject.str("id") == "new-zealand-words" }.jsonObject.list("pages").map(::words), emptyList(), today)
+        assertEquals(listOf("Payee", "Account", "Amount", "Particulars", "Code", "Reference"), BillSay.details(nz).map { it.title })
+        assertEquals("Example Power Limited\n01-0902-0068389-00\n184.50\nPOWER 417\n0402\n2026-0417", BillSay.allDetails(nz))
+        val au = BillRead.read(all.list("bills").first { it.jsonObject.str("id") == "australia-bpay" }.jsonObject.list("pages").map(::words), emptyList(), today)
+        assertEquals(listOf("Biller code", "Reference (CRN)", "Amount"), BillSay.details(au).map { it.title })
+        assertEquals("75556\n123456789012\n245.00", BillSay.allDetails(au))
     }
 
     @Test fun `what a model says counts only when it is on the page`() = all.list("answers").forEach { c ->

@@ -138,7 +138,7 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
     /** A typed or picked account may be another one than last time. */
     fun edit(m: Message, f: (BillNote) -> BillNote) = change(m) { n, p ->
         val next = f(n); val seen = if (p.temp) emptyList() else p.db.bills().allOnce()
-        next.copy(before = BillMemory.changed(seen, next.bill.payee, next.bill.account), again = BillMemory.paid(seen, next.bill))
+        next.copy(before = BillMemory.changed(seen, next.bill.payee, BillMemory.account(next.bill)), again = BillMemory.paid(seen, next.bill))
     }
 
     fun tell(s: String) = say(s)
@@ -146,12 +146,12 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
     /** Whether this payee and account are kept. A temporary chat keeps nothing. */
     suspend fun kept(b: Bill): Boolean {
         val p = here(); if (p.temp) return false
-        return BillMemory.kept(p.db.bills().allOnce(), b.payee, b.account)
+        return BillMemory.kept(p.db.bills().allOnce(), b.payee, BillMemory.account(b))
     }
 
     /** Saves the payee and this account for next time. */
     fun keep(m: Message) = change(m) { n, p ->
-        if (!p.temp && n.bill.payee != null && n.bill.account != null) BillMemory.keep(p.db.bills(), n.bill, n.paidOn?.let(LocalDate::parse), System.currentTimeMillis(), m.conversationId)
+        if (!p.temp && n.bill.payee != null && BillMemory.account(n.bill) != null) BillMemory.keep(p.db.bills(), n.bill, n.paidOn?.let(LocalDate::parse), System.currentTimeMillis(), m.conversationId)
         n.copy(keepAsked = true)
     }
 

@@ -43,31 +43,59 @@ enum BillFile {
 
 /// Each detail with a button of its own. The sheet stays, because a bank app asks for one after the other.
 struct BillCopy: View {
+    struct Row { let title: String, shown: String, copy: String }
     let bill: Bill, took: () -> Void
     @State private var copied: String?
-    private var rows: [(name: String, shown: String, copy: String)] {
-        let all: [(String, String?, String?)] = [
-            ("Payee", bill.payee.value, bill.payee.value), ("Account", bill.account.value.map(PaymentPicture.spaced), bill.account.value),
-            ("Amount", bill.money, bill.amount.value.map { $0.replacingOccurrences(of: ".", with: Locale.current.decimalSeparator ?? ".") }), ("Reference", bill.reference.value, bill.reference.value),
-        ]
-        return all.compactMap { n, s, c in if let s, let c { (n, s, c) } else { nil } }
-    }
-    var body: some View {
-        SheetPage(title: "Copy details") {
-            Text("Copy one, paste it in your bank app, and come back for the next.").voice(.small, Ink.soft)
-            VStack(spacing: 0) { ForEach(rows, id: \.name) { r in if r.name != rows[0].name { Rule() }; row(r.name, r.shown, r.copy) } }.card(Ink.edge)
-            if let d = BillWords.due(bill) { Text(d).voice(.body) }
+    @State private var taps = 0
+    static func noun(_ title: String) -> String { title == "Reference (CRN)" ? "CRN" : title.lowercased() }
+    /// The fields in the order the bank app asks for them.
+    static func rows(_ bill: Bill) -> [Row] {
+        func amountCopy(_ v: String) -> String {
+            if bill.scheme == "nz" || bill.scheme == "au" { return v }
+            return v.replacingOccurrences(of: ".", with: Locale.current.decimalSeparator ?? ".")
+        }
+        func row(_ title: String, _ value: String?, _ shown: String? = nil, copy: String? = nil) -> Row? {
+            guard let value else { return nil }
+            return Row(title: title, shown: shown ?? value, copy: copy ?? value)
+        }
+        let amount = bill.amount.value
+        let amountShown = bill.money
+        switch bill.scheme {
+        case "au":
+            return [row("Biller code", bill.biller.value), row("Reference (CRN)", bill.reference.value), row("Amount", amount, amountShown, copy: amount.map(amountCopy))].compactMap(\.self)
+        case "nz":
+            return [row("Payee", bill.payee.value), row("Account", bill.account.value, bill.account.value.map(PaymentPicture.spaced)), row("Amount", amount, amountShown, copy: amount.map(amountCopy)),
+                    row("Particulars", bill.particulars.value), row("Code", bill.codeField.value), row("Reference", bill.reference.value)].compactMap(\.self)
+        default:
+            return [row("Payee", bill.payee.value), row(bill.scheme == "upi" ? "UPI ID" : "Account", bill.account.value, bill.account.value.map(PaymentPicture.spaced)),
+                    row("Amount", amount, amountShown, copy: amount.map(amountCopy)), row("Reference", bill.reference.value)].compactMap(\.self)
         }
     }
-    private func row(_ name: String, _ shown: String, _ copy: String) -> some View {
-        Button { UIPasteboard.general.string = copy; copied = name; took(); AccessibilityNotification.Announcement("\(name) copied").post() } label: {
+    static func all(_ bill: Bill) -> String { rows(bill).map(\.copy).joined(separator: "\n") }
+    private var rows: [Row] { Self.rows(bill) }
+    var body: some View {
+        SheetPage(title: "Copy details") {
+            Text("Copy one at a time, or all in order.").voice(.small, Ink.soft)
+            VStack(spacing: 0) { ForEach(Array(rows.enumerated()), id: \.offset) { i, r in if i > 0 { Rule() }; row(r) } }.card(Ink.edge)
+            if let d = BillWords.due(bill) { Text(d).voice(.body) }
+        }
+        .task(id: taps) {
+            guard taps > 0 else { return }
+            if (try? await Task.sleep(for: .seconds(2))) != nil, !Task.isCancelled { copied = nil }
+        }
+    }
+    private func row(_ r: Row) -> some View {
+        Button { UIPasteboard.general.string = r.copy; copied = r.title; taps += 1; took(); AccessibilityNotification.Announcement("\(r.title) copied").post() } label: {
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) { Text(copied == name ? "\(name), copied" : name).voice(.small, copied == name ? Ink.text : Ink.soft); Text(shown).voice(.body) }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: copied == name ? "checkmark" : "doc.on.doc").foregroundStyle(Ink.redText).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) { Text(copied == r.title ? "\(r.title), copied" : r.title).voice(.small, copied == r.title ? Ink.text : Ink.soft); Text(r.shown).voice(.body) }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 6) {
+                    Image(systemName: copied == r.title ? "checkmark" : "doc.on.doc").foregroundStyle(Ink.redText).accessibilityHidden(true)
+                    Text(copied == r.title ? "Copied" : "Copy").voice(.smallStrong, Ink.redText)
+                }
             }
             .padding(.horizontal, 16).padding(.vertical, 12).frame(minHeight: 56).contentShape(.rect)
         }
-        .buttonStyle(.plain).accessibilityLabel("Copy \(name.lowercased()), \(shown)")
+        .buttonStyle(.plain).accessibilityLabel(copied == r.title ? "Copied \(Self.noun(r.title))" : "Copy \(Self.noun(r.title))")
     }
 }
 
@@ -93,6 +121,9 @@ struct BillForm: View {
     @State private var account = ""
     @State private var amount = ""
     @State private var reference = ""
+    @State private var particulars = ""
+    @State private var code = ""
+    @State private var biller = ""
     @State private var hasDue = false
     @State private var due = Date.now
     @State private var fault: String?
@@ -100,9 +131,18 @@ struct BillForm: View {
     var body: some View {
         SheetPage(title: "Details of the bill") {
             field("Payee", "The name beside the account", $payee)
-            field("Account (IBAN)", "Letters and numbers as on the bill", $account).textInputAutocapitalization(.characters).autocorrectionDisabled()
+            if bill.scheme != "au" {
+                field(bill.scheme == "nz" ? "Account" : "Account (IBAN)", bill.scheme == "nz" ? "01-0902-0068389-00" : "Letters and numbers as on the bill", $account).textInputAutocapitalization(.characters).autocorrectionDisabled()
+            }
+            if bill.scheme == "au" {
+                field("Biller code", "Digits from the BPAY box", $biller).keyboardType(.numberPad)
+            }
             field("Amount in \(bill.currency)", "Like 84,30", $amount).keyboardType(.decimalPad)
-            field("Reference", "What the bill asks you to state", $reference).autocorrectionDisabled()
+            if bill.scheme == "nz" {
+                field("Particulars", "At most 12 characters", $particulars).autocorrectionDisabled()
+                field("Code", "At most 12 characters", $code).autocorrectionDisabled()
+            }
+            field("Reference", bill.scheme == "au" ? "The BPAY reference (CRN)" : "What the bill asks you to state", $reference).autocorrectionDisabled()
             Toggle(isOn: $hasDue) { Text("It has a due date").voice(.body) }.tint(Ink.button).frame(minHeight: 48)
             if hasDue { DatePicker(selection: $due, displayedComponents: .date) { Text("Due date").voice(.body) }.tint(Ink.redText).frame(minHeight: 48) }
             if let fault { Text(fault).voice(.body, Ink.redText) }
@@ -120,16 +160,29 @@ struct BillForm: View {
         payee = bill.payee.value ?? ""; reference = bill.reference.value ?? ""
         account = (bill.account.value ?? bill.wrong.first).map(PaymentPicture.spaced) ?? ""
         amount = bill.amount.value?.replacingOccurrences(of: ".", with: Locale.current.decimalSeparator ?? ".") ?? ""
+        particulars = bill.particulars.value ?? ""; code = bill.codeField.value ?? ""; biller = bill.biller.value ?? ""
         if let d = BillCheck.date(bill.due.value) { hasDue = true; due = d }
     }
     private func check() {
         func tidy(_ s: String) -> String { BillRead.tidy(s) }
         guard !tidy(payee).isEmpty, tidy(payee).count <= 70 else { return say("Type the name of the payee.") }
-        guard let a = BillCheck.account(account) else { return say("This account number has a mistake in it. Compare it with the bill.") }
+        var accountNumber = ""
+        if bill.scheme != "au" {
+            guard let a = BillCheck.account(account) ?? BillCheck.nzAccount(account) else { return say("This account number has a mistake in it. Compare it with the bill.") }
+            accountNumber = a
+        }
+        var billerCode: String?
+        if bill.scheme == "au" {
+            let d = biller.filter { !$0.isWhitespace }
+            guard (2...12).contains(d.count), d.allSatisfy(\.isNumber) else { return say("The BPAY biller code is digits only.") }
+            billerCode = d
+        }
+        if tidy(particulars).count > 12 || tidy(code).count > 12 { return say("Particulars and code have at most 12 characters.") }
         // A code can leave the amount to the person, and then so can this.
         let sum = BillCheck.one(tidy(amount))
         guard sum != nil || amount.isBlank && bill.code != nil && bill.amount.value == nil else { return say("Type the amount, like 84,30.") }
-        done(BillTyped(payee: tidy(payee), account: a, amount: sum.map { BillCheck.amount(cents: $0) }, reference: reference.isBlank ? nil : tidy(reference), due: hasDue ? BillCheck.day(due) : nil))
+        done(BillTyped(payee: tidy(payee), account: accountNumber, amount: sum.map { BillCheck.amount(cents: $0) }, reference: reference.isBlank ? nil : tidy(reference), due: hasDue ? BillCheck.day(due) : nil,
+                       particulars: bill.scheme == "nz" && !tidy(particulars).isEmpty ? tidy(particulars) : nil, code: bill.scheme == "nz" && !tidy(code).isEmpty ? tidy(code) : nil, biller: billerCode))
         dismiss()
     }
     private func say(_ words: String) { fault = words; AccessibilityNotification.Announcement(words).post() }

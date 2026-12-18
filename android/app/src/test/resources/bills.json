@@ -9,7 +9,8 @@
     "codes": "expect is null for a code that is no payment.",
     "made": "The EPC code the app makes from the fields, or null when it makes none.",
     "misread": "With any one digit changed, each of these fails its check.",
-    "answers": "What a model said about a page, and what of it counts: only words that are on the page."
+    "answers": "What a model said about a page, and what of it counts: only words that are on the page.",
+    "new fields": "scheme: nz (New Zealand account), au (BPAY) or upi (a UPI code). biller, particulars, code: fields of those bills; null elsewhere."
   },
   "bills": [
     {
@@ -772,6 +773,177 @@
       "expect": {
         "kind": "nothing"
       }
+    },
+    {
+      "id": "new-zealand-words",
+      "why": "A New Zealand account is checked with the Inland Revenue sum, and the three payee fields are kept to 12 characters.",
+      "pages": [
+        [
+          "Example Power Limited",
+          "Electricity bill",
+          "Invoice number: EP-2026-0417",
+          "Invoice date: 10.12.2026",
+          "Amount due: NZD 184.50",
+          "Due date: 28.12.2026",
+          "Payee: Example Power Limited",
+          "Account number: 01-902-0068389-00",
+          "Particulars: POWER 417",
+          "Code: 0402",
+          "Reference: 2026-0417"
+        ]
+      ],
+      "codes": [],
+      "expect": {
+        "kind": "pay",
+        "scheme": "nz",
+        "payee": "Example Power Limited",
+        "account": "01-0902-0068389-00",
+        "amount": "184.50",
+        "currency": "NZD",
+        "reference": "2026-0417",
+        "due": "2026-12-28",
+        "biller": null,
+        "particulars": "POWER 417",
+        "code": "0402",
+        "marks": {
+          "payee": "compare",
+          "account": "sum",
+          "amount": "compare",
+          "reference": "compare",
+          "due": "printed",
+          "biller": "missing",
+          "particulars": "compare",
+          "code": "compare"
+        }
+      }
+    },
+    {
+      "id": "new-zealand-misread",
+      "why": "One digit of a New Zealand account is wrong, so no account is handed over.",
+      "pages": [
+        [
+          "Example Power Limited",
+          "Invoice number: EP-2026-0418",
+          "Invoice date: 10.12.2026",
+          "Amount due: NZD 184.50",
+          "Due date: 28.12.2026",
+          "Payee: Example Power Limited",
+          "Account number: 01-902-0068388-00",
+          "Particulars: POWER 418",
+          "Code: 0403",
+          "Reference: 2026-0418"
+        ]
+      ],
+      "codes": [],
+      "expect": {
+        "kind": "pay",
+        "scheme": "nz",
+        "payee": "Example Power Limited",
+        "account": null,
+        "amount": "184.50",
+        "currency": "NZD",
+        "reference": "2026-0418",
+        "due": "2026-12-28",
+        "biller": null,
+        "particulars": "POWER 418",
+        "code": "0403",
+        "marks": {
+          "payee": "compare",
+          "account": "missing",
+          "amount": "compare",
+          "reference": "compare",
+          "due": "printed",
+          "biller": "missing",
+          "particulars": "compare",
+          "code": "compare"
+        },
+        "wrong": [
+          "01-0902-0068388-00"
+        ]
+      }
+    },
+    {
+      "id": "australia-bpay",
+      "why": "A BPAY box gives the biller code and the reference; the reference has no public check and stays for the person to compare.",
+      "pages": [
+        [
+          "Example Energy Australia",
+          "Tax invoice",
+          "BPAY",
+          "Biller code: 75556",
+          "Ref: 123456789012",
+          "Invoice number: INV-4411",
+          "Invoice date: 10.12.2026",
+          "Amount due: AUD 245.00",
+          "Due date: 28.12.2026",
+          "Payee: Example Energy Australia"
+        ]
+      ],
+      "codes": [],
+      "expect": {
+        "kind": "pay",
+        "scheme": "au",
+        "payee": "Example Energy Australia",
+        "account": null,
+        "amount": "245.00",
+        "currency": "AUD",
+        "reference": "123456789012",
+        "due": "2026-12-28",
+        "biller": "75556",
+        "particulars": null,
+        "code": null,
+        "marks": {
+          "payee": "compare",
+          "account": "missing",
+          "amount": "compare",
+          "reference": "compare",
+          "due": "printed",
+          "biller": "compare",
+          "particulars": "missing",
+          "code": "missing"
+        }
+      }
+    },
+    {
+      "id": "india-upi",
+      "why": "A UPI code is kept byte for byte, the payee and amount from the link are shown to compare, and nothing is built from a printed VPA.",
+      "pages": [
+        [
+          "Example Shop",
+          "Order 15330175804633937",
+          "Total: INR 5,000.00",
+          "Due date: 28.12.2026"
+        ]
+      ],
+      "codes": [
+        {
+          "page": 1,
+          "text": "upi://pay?pa=merchant%40pspbank&pn=MyNameHere&tr=15330175804633937&tn=Test%20deposit%2015330175804633937%20DH0490&am=5000&cu=INR&mc=621"
+        }
+      ],
+      "expect": {
+        "kind": "pay",
+        "scheme": "upi",
+        "payee": "MyNameHere",
+        "account": "merchant@pspbank",
+        "amount": "5000.00",
+        "currency": "INR",
+        "reference": "Test deposit 15330175804633937 DH0490",
+        "due": "2026-12-28",
+        "biller": null,
+        "particulars": null,
+        "code": null,
+        "marks": {
+          "payee": "compare",
+          "account": "code",
+          "amount": "compare",
+          "reference": "code",
+          "due": "printed",
+          "biller": "missing",
+          "particulars": "missing",
+          "code": "missing"
+        }
+      }
     }
   ],
   "codes": [
@@ -933,6 +1105,18 @@
       "id": "epc-other-service",
       "text": "BCD\n002\n1\nXXX\n\nMusterstrom GmbH\nDE71110220330123456789\nEUR1",
       "expect": null
+    },
+    {
+      "id": "upi",
+      "text": "upi://pay?pa=merchant%40pspbank&pn=MyNameHere&tr=15330175804633937&tn=Test%20deposit%2015330175804633937%20DH0490&am=5000&cu=INR&mc=621",
+      "expect": {
+        "kind": "upi",
+        "payee": "MyNameHere",
+        "account": "merchant@pspbank",
+        "amount": "5000.00",
+        "currency": "INR",
+        "reference": "Test deposit 15330175804633937 DH0490"
+      }
     }
   ],
   "made": [
@@ -1026,7 +1210,19 @@
     "references": [
       "RF18539007547034",
       "210000000003139471430009017"
-    ]
+    ],
+    "newzealand": {
+      "right": [
+        "01-902-0068389-00",
+        "08-6523-1954512-001",
+        "26-2600-0320871-032"
+      ],
+      "wrong": [
+        "01-902-0068388-00",
+        "08-6523-1954513-001",
+        "26-2600-0320872-032"
+      ]
+    }
   },
   "answers": [
     {

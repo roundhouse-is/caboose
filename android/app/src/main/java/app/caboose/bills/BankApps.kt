@@ -68,7 +68,14 @@ object BankApps {
     }
 
     /** A link of the kind that any bank app may take, opened in an app and never on its website. False when no app does. */
-    fun openPublic(ctx: Context, link: String): Boolean = Build.VERSION.SDK_INT >= 30 && runCatching { ctx.startActivity(view(link).addFlags(Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER or Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+    fun openPublic(ctx: Context, link: String): Boolean {
+        if (link.startsWith("upi://", true)) {
+            val i = Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (ctx.packageManager.queryIntentActivities(i, 0).isEmpty()) return false
+            return runCatching { ctx.startActivity(Intent.createChooser(i, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+        }
+        return Build.VERSION.SDK_INT >= 30 && runCatching { ctx.startActivity(view(link).addFlags(Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER or Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+    }
 
     fun openLink(ctx: Context, id: String, b: Bill): Boolean = link(b)?.let { l -> runCatching { ctx.startActivity(view(l).setPackage(id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess } == true
 

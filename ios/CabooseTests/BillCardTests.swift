@@ -167,6 +167,21 @@ import UIKit
         #expect(s.chats.count == 1 && !s.chats[0].body.contains("Musterstrom") && !s.chats[0].body.contains("DE7111"))
     }
 
+    @Test func nzAndAuPayeesAreAskedOnceLikeOthers() throws {
+        let s = try StandIn(), (a, c) = try saved(s), book = BillBook(store: a.store)
+        let au = BillRead.read([["Example Energy Australia", "Biller code: 75556", "Ref: 123456789012", "Amount due: AUD 245.00", "Payee: Example Energy Australia"]], codes: [], today: "2026-12-14")
+        let e = c.put(au)
+        #expect(e.bill?.keptAccount == "BPAY 75556" && !book.keeps(payee: "Example Energy Australia", account: "BPAY 75556", excluding: e.id))
+        c.keepPayee(e)
+        #expect(book.keeps(payee: "Example Energy Australia", account: "BPAY 75556"))
+        let next = c.put(au)
+        #expect(book.keeps(payee: "Example Energy Australia", account: "BPAY 75556", excluding: next.id))
+        let nz = BillRead.read([["Example Power Limited", "Amount due: NZD 184.50", "Payee: Example Power Limited", "Account number: 01-902-0068389-00"]], codes: [], today: "2026-12-14")
+        let n = c.put(nz)
+        #expect(n.bill?.keptAccount == "01-0902-0068389-00" && !book.keeps(payee: "Example Power Limited", account: "01-0902-0068389-00", excluding: n.id))
+        c.keepPayee(n)
+        #expect(book.keeps(payee: "Example Power Limited", account: "01-0902-0068389-00"))
+    }
     private func pdf(_ lines: [String], code: String? = nil) -> Data {
         let box = CGRect(x: 0, y: 0, width: 595, height: 842)
         return UIGraphicsPDFRenderer(bounds: box).pdfData { c in

@@ -18,7 +18,10 @@ enum class Mark { code, sum, adds, printed, counted, compare, missing }
 @Serializable data class Abroad(val account: String, val sender: String)
 
 @Serializable
-data class Marks(val payee: Mark = Mark.missing, val account: Mark = Mark.missing, val amount: Mark = Mark.missing, val reference: Mark = Mark.missing, val due: Mark = Mark.missing)
+data class Marks(
+    val payee: Mark = Mark.missing, val account: Mark = Mark.missing, val amount: Mark = Mark.missing, val reference: Mark = Mark.missing, val due: Mark = Mark.missing,
+    val biller: Mark = Mark.missing, val particulars: Mark = Mark.missing, val codeField: Mark = Mark.missing,
+)
 
 /** What a bill says. A field is null when it was not found or not confirmed enough to be handed over. */
 @Serializable
@@ -38,9 +41,15 @@ data class Bill(
     val raw: String? = null,
     /** A link that an app may open with the transfer filled in. */
     val link: String? = null,
+    /** nz (New Zealand account), au (BPAY) or upi (a UPI code), null for the euro codes. */
+    val scheme: String? = null,
+    val biller: String? = null,
+    val particulars: String? = null,
+    val codeField: String? = null,
 ) {
     /** What a person has to compare with the paper before it goes to the bank. */
-    val look: List<String> get() = listOf("payee" to marks.payee, "account" to marks.account, "amount" to marks.amount, "reference" to marks.reference).filter { it.second == Mark.compare }.map { it.first }
+    val look: List<String> get() = listOf("payee" to marks.payee, "account" to marks.account, "amount" to marks.amount, "reference" to marks.reference,
+        "biller" to marks.biller, "particulars" to marks.particulars, "code" to marks.codeField).filter { it.second == Mark.compare }.map { it.first }
     fun late(today: LocalDate) = due?.let { LocalDate.parse(it) < today } == true
 
     companion object {
@@ -50,6 +59,9 @@ data class Bill(
         const val CREDIT = "credit"
         const val SEVERAL = "several"
         const val NOTHING = "nothing"
+        const val NZ = "nz"
+        const val AU = "au"
+        const val UPI = "upi"
     }
 }
 
@@ -69,12 +81,13 @@ object BillRead {
     fun pick(b: Bill, c: PayCode): Bill = of(c, null).copy(link = c.link, due = c.due ?: b.due, marks = marks(c).copy(due = if (c.due != null) Mark.code else b.marks.due))
 
     /** The code whose picture a bank app reads most surely comes first. */
-    private val ORDER = listOf(BillCode.EPC, BillCode.SWISS, BillCode.PAYME, BillCode.BEZAHL)
+    private val ORDER = listOf(BillCode.EPC, BillCode.SWISS, BillCode.PAYME, BillCode.BEZAHL, BillCode.UPI)
     private fun mark(v: String?, m: Mark) = if (v == null) Mark.missing else m
     private fun marks(c: PayCode) = Marks(Mark.code, mark(c.account, Mark.code), mark(c.amount, Mark.code), mark(c.reference, Mark.code), mark(c.due, Mark.code))
 
     private fun of(c: PayCode, w: Words?): Bill {
-        val m = marks(c); val sum = w?.total; val ref = w?.reference; val due = w?.due
+        val m0 = marks(c); val sum = w?.total; val ref = w?.reference; val due = w?.due
+        val m = if (c.kind == BillCode.UPI) m0.copy(payee = Mark.compare, amount = if (c.amount != null) Mark.compare else m0.amount) else m0
         val differs = listOfNotNull(
             w?.accounts?.good?.takeIf { it.isNotEmpty() && c.account != null && c.account !in it }?.let { Differ("account", c.account!!, it.first()) },
             sum?.takeIf { c.amount != null && BigDecimal(c.amount).let { a -> w.money.none { m -> m.value.compareTo(a) == 0 } } }?.let { Differ("amount", c.amount!!, it.money.text) },
@@ -83,12 +96,46 @@ object BillRead {
             kind = w?.kind ?: Bill.PAY, payee = c.payee, account = c.account, amount = c.amount ?: sum?.money?.text, currency = c.currency, reference = c.reference ?: ref?.first, due = c.due ?: due?.first?.toString(),
             marks = m.copy(amount = if (c.amount == null && sum != null) sum.mark else m.amount, reference = if (c.reference == null && ref != null) ref.second else m.reference, due = if (c.due == null && due != null) due.second else m.due),
             wrong = listOfNotNull(c.wrong), differs = differs, abroad = w?.abroad(c.account), raw = c.raw.takeIf { c.account != null && c.kind != BillCode.PAYME && c.kind != BillCode.BEZAHL },
+            scheme = if (c.kind == BillCode.UPI) Bill.UPI else null,
         )
+    }
+
+    private fun localCurrency(printed: String?, text: String, local: String): String? = when {
+        printed == null -> local
+        printed == "USD" && !Regex("\\bUSD\\b").containsMatchIn(text) && '$' in text -> local
+        else -> printed
     }
 
     private fun plain(w: Words): Bill {
         val a = w.accounts; val one = a.good.singleOrNull(); val sum = w.total; val ref = w.reference; val payee = w.payee; val due = w.due
-        if (w.kind == Bill.PAY && a.good.isEmpty() && a.wrong.isEmpty()) return Bill(Bill.NOTHING)
+        val nzGood = a.good.firstOrNull { BillCheck.nzCanonical(it) != null }
+        val nzBad = a.wrong.firstOrNull { BillCheck.nzCanonical(it) != null }
+        val isNz = nzGood != null || nzBad != null
+        if (w.kind == Bill.PAY && !isNz && w.bpayBiller == null && a.good.isEmpty() && a.wrong.isEmpty()) return Bill(Bill.NOTHING)
+        if (w.bpayBiller != null && !isNz) {
+            val account = a.good.singleOrNull()?.takeIf { it.take(2) in EURO }
+            val reference = w.bpayReference ?: ref?.first
+            return Bill(
+                kind = w.kind, payee = payee, account = account, amount = sum?.money?.text, currency = localCurrency(sum?.currency, w.raw, "AUD"),
+                reference = reference, due = due?.first?.toString(), scheme = Bill.AU, biller = w.bpayBiller,
+                marks = Marks(mark(payee, Mark.compare), mark(account, Mark.sum), if (sum == null) Mark.missing else if (sum.currency == null) Mark.compare else sum.mark,
+                    mark(reference, Mark.compare), due?.second ?: Mark.missing, mark(w.bpayBiller, Mark.compare)),
+                wrong = if (account == null) a.wrong.filter { it.take(2) !in EURO } else emptyList(), abroad = w.abroad(account),
+            )
+        }
+        if (isNz) {
+            val account = nzGood
+            val reference = (w.nzReference ?: ref?.first)?.take(12)
+            return Bill(
+                kind = w.kind, payee = payee, account = account, amount = sum?.money?.text, currency = localCurrency(sum?.currency, w.raw, "NZD"),
+                reference = reference, due = due?.first?.toString(), scheme = Bill.NZ, particulars = w.nzParticulars, codeField = w.nzCode,
+                marks = Marks(mark(payee, Mark.compare), if (account == null) Mark.missing else Mark.sum,
+                    if (sum == null) Mark.missing else if (sum.currency == null) Mark.compare else sum.mark,
+                    mark(reference, Mark.compare), due?.second ?: Mark.missing, Mark.missing, mark(w.nzParticulars, Mark.compare), mark(w.nzCode, Mark.compare)),
+                accounts = a.good.filter { it != account }.takeIf { account == null && it.isNotEmpty() }.orEmpty(),
+                wrong = if (account == null) a.wrong.filter { BillCheck.nzCanonical(it) != null }.ifEmpty { a.wrong } else emptyList(),
+            )
+        }
         // Without a printed currency the account gives one, and a person has to look.
         val currency = sum?.currency ?: "EUR".takeIf { (one ?: a.good.firstOrNull())?.take(2) in EURO && sum != null }
         return Bill(
@@ -104,9 +151,25 @@ object BillRead {
 
     /** The fields that the words of a bill give, each by its own rule of docs/design/pay-a-bill.md. */
     internal class Words(private val lines: List<String>, private val today: LocalDate) {
-        val accounts = BillCheck.accounts(lines.joinToString("\n"))
+        val raw = lines.joinToString("\n")
+        val accounts = BillCheck.accounts(raw)
         private val sums = lines.map(Amounts::of)
         val money = sums.flatten()
+
+        private fun labelled(re: Regex): String? = lines.indices.firstNotNullOfOrNull { i ->
+            val m = re.find(lines[i]) ?: return@firstNotNullOfOrNull null
+            val rest = m.groupValues[1].trim().trimStart(':').trim()
+            val v = rest.ifEmpty {
+                lines.getOrNull(i + 1)?.takeIf { it.isNotBlank() && !LABEL.containsMatchIn(it) && BillCheck.accounts(it).let { a -> a.good.isEmpty() && a.wrong.isEmpty() } }.orEmpty()
+            }
+            v.replace(Regex("\\s+"), " ").trim().takeIf { it.isNotEmpty() }
+        }
+        private fun digitsAt(re: Regex, range: IntRange): String? = labelled(re)?.replace(" ", "")?.takeIf { d -> d.length in range && d.all(Char::isDigit) }
+        val nzParticulars: String? = labelled(Regex("(?i)^\\s*particulars?\\b\\s*:?\\s*(.*)$"))?.take(12)
+        val nzCode: String? = labelled(Regex("(?i)^\\s*code\\b\\s*:?\\s*(.*)$"))?.take(12)
+        val nzReference: String? = labelled(Regex("(?i)^\\s*reference\\b\\s*:?\\s*(.*)$"))?.take(12)
+        val bpayBiller: String? = digitsAt(Regex("(?i)^\\s*(?:bpay\\s+)?biller(?:\\s+(?:code|no\\.?|number))?\\b\\s*:?\\s*(.*)$"), 2..12)
+        val bpayReference: String? = digitsAt(Regex("(?i)^\\s*(?:ref|reference|customer\\s+reference(?:\\s+number)?|crn)\\b\\s*:?\\s*(.*)$"), 2..20)
 
         val kind: String = run {
             val said = lines.joinToString(" ").split(Regex("(?<=[a-zäöüß)])[.!?]\\s"))
@@ -211,7 +274,8 @@ object BillRead {
 
         fun abroad(account: String?): Abroad? {
             val home = lines.firstNotNullOfOrNull { TAX.find(it)?.groupValues?.get(1) }?.let { if (it == "EL") "GR" else it } ?: return null
-            return account?.take(2)?.takeIf { it != home && Checks.length(home) != null }?.let { Abroad(it, home) }
+            val iban = account?.takeIf { a -> Checks.length(a.take(2))?.let { a.length == it } == true } ?: return null
+            return iban.take(2).takeIf { it != home }?.let { Abroad(it, home) }
         }
     }
 

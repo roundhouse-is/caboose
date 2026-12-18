@@ -59,7 +59,7 @@ struct BillCard: View {
         }
     }
     @ViewBuilder private var keepQuestion: some View {
-        if !chat.temporary, bill.keep == .ask, bill.differs.isEmpty, let payee = bill.payee.value, let account = bill.account.value,
+        if !chat.temporary, bill.keep == .ask, bill.differs.isEmpty, let payee = bill.payee.value, let account = bill.keptAccount,
            !BillBook(store: app.store).keeps(payee: payee, account: account, excluding: entry.id) {
             Text(BillWords.keep(payee)).voice(.body)
             Pair {
@@ -183,8 +183,8 @@ struct BillCard: View {
                 Button("Open in my bank app", action: hand).buttonStyle(MainButton()).disabled(making)
                 Text(BillWords.leaving).voice(.small, Ink.soft)
             } else {
-                Text("No payment code can be made for this bill. Copy the details into your bank app.").voice(.small)
-                Button("Copy details") { sheet = .copy }.buttonStyle(MainButton())
+                Text("Copy the details into your bank app, in the order it asks for them.").voice(.small)
+                Button("Copy details", action: copyAll).buttonStyle(MainButton())
             }
             bell
             tools
@@ -194,7 +194,7 @@ struct BillCard: View {
     private var tools: some View {
         Wrap(gap: 18) {
             if drawable {
-                Button("Copy details") { sheet = .copy }.buttonStyle(BillWord())
+                Button("Copy details", action: copyAll).buttonStyle(BillWord())
                 Button("Show the code") { sheet = .code }.buttonStyle(BillWord())
             }
             if !chat.temporary, bill.reminder == nil { Button("Remind me") { asksReminder = true }.buttonStyle(BillWord()) }
@@ -227,10 +227,12 @@ struct BillCard: View {
         sheet = .share(u)
     }
     private func handed() { sheet = nil; chat.handed(entry) }
+    /// Copy all details in order and show the sheet for one field at a time.
+    private func copyAll() { UIPasteboard.general.string = BillCopy.all(bill); copied = true; sheet = .copy }
     /// After copying, the person was in the bank app too.
     private func closed() { if copied { copied = false; chat.handed(entry) } }
     private func ways() -> [Choice] {
-        var all = [Choice(label: "Save picture", detail: "Open it in your bank app from Photos", icon: "square.and.arrow.down", act: save), Choice(label: "Copy details", icon: "doc.on.doc") { sheet = .copy }]
+        var all = [Choice(label: "Save picture", detail: "Open it in your bank app from Photos", icon: "square.and.arrow.down", act: save), Choice(label: "Copy details", icon: "doc.on.doc", act: copyAll)]
         if let f = bill.original, let d = chat.store.data(f) { all.insert(Choice(label: "Send the original bill", icon: "doc") { if let u = BillFile.write(d, "Bill.pdf") { sheet = .share(u) } }, at: 0) }
         return all
     }
@@ -290,12 +292,12 @@ enum BillWords {
         guard let v = b.due.value, let d = day(v) else { return nil }
         return v < today ? "This was due on \(d)." : "Due \(d)" + (b.due.mark == .counted ? ", counted from the date of the bill" : "")
     }
-    static func mark(_ m: Bill.Mark) -> String? {
+    static func mark(_ m: Bill.Mark, scheme: String? = nil, field: String = "") -> String? {
         switch m {
         case .code: "From the code"
         case .sum: "Number checks out"
         case .adds: "Adds up"
-        case .compare: "Compare"
+        case .compare: scheme == "au" && field == "reference" ? "Compare with the bill" : "Compare"
         case .typed: "Typed by you"
         case .printed, .counted, .missing: nil
         }
@@ -313,28 +315,75 @@ struct BillWord: ButtonStyle {
     }
 }
 
+/// Copies one field and says so on that row for two seconds.
+private struct BillCopyButton: View {
+    let title: String, value: String
+    @State private var copied = false
+    @State private var taps = 0
+    private var noun: String { title == "CRN" ? "CRN" : title.lowercased() }
+    var body: some View {
+        Button {
+            UIPasteboard.general.string = value
+            copied = true
+            taps += 1
+            AccessibilityNotification.Announcement("\(title) copied").post()
+        } label: {
+            Text(copied ? "Copied" : "Copy").voice(.smallStrong, Ink.redText)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .frame(minWidth: 44, minHeight: 44)
+                .overlay { RoundedRectangle(cornerRadius: 22, style: .circular).strokeBorder(Ink.edge, lineWidth: 2) }
+                .contentShape(.rect(cornerRadius: 22, style: .circular))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(copied ? "Copied \(noun)" : "Copy \(noun)")
+        .task(id: taps) {
+            guard taps > 0 else { return }
+            if (try? await Task.sleep(for: .seconds(2))) != nil, !Task.isCancelled { copied = false }
+        }
+    }
+}
+
 /// Who gets how much, and how sure each line is.
 struct BillFields: View {
     let bill: Bill, store: Store
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
+        let copyOnly = bill.scheme == "nz" || bill.scheme == "au"
         VStack(alignment: .leading, spacing: 10) {
-            line(bill.payee, "Payee", bill.payee.value.map { bill.paid == nil ? "Pay \($0)" : $0 } ?? "Payee not found", .title)
-            line(bill.amount, "Amount", bill.money ?? (bill.code == nil ? "Amount not found" : "The code leaves the amount to you"), bill.money == nil ? .body : .display(40))
-            if let a = bill.account.value { line(bill.account, "Account", PaymentPicture.spaced(a), .body, name: true) }
-            if let r = bill.reference.value { line(bill.reference, "Reference", r, .body, name: true) }
+            line(bill.payee, "Payee", bill.payee.value.map { bill.paid == nil ? "Pay \($0)" : $0 } ?? "Payee not found", .title, key: "payee")
+            line(bill.amount, "Amount", bill.money ?? (bill.code == nil ? "Amount not found" : "The code leaves the amount to you"), bill.money == nil ? .body : .display(40), key: "amount",
+                 copy: copyOnly ? bill.amount.value.map { ("Amount", $0) } : nil)
+            if bill.scheme == "au" {
+                if let b = bill.biller.value { line(bill.biller, "Biller code", b, .body, name: true, key: "biller", copy: copyOnly ? ("Biller code", b) : nil) }
+                if let r = bill.reference.value { line(bill.reference, "Reference (CRN)", r, .body, name: true, key: "reference", copy: copyOnly ? ("CRN", r) : nil) }
+            } else {
+                if let a = bill.account.value { line(bill.account, bill.scheme == "upi" ? "UPI ID" : "Account", PaymentPicture.spaced(a), .body, name: true, key: "account",
+                                                     copy: bill.scheme == "nz" ? ("Account", a) : nil) }
+                if bill.scheme == "nz" {
+                    if let p = bill.particulars.value { line(bill.particulars, "Particulars", p, .body, name: true, key: "particulars", copy: ("Particulars", p)) }
+                    if let c = bill.codeField.value { line(bill.codeField, "Code", c, .body, name: true, key: "code", copy: ("Code", c)) }
+                }
+                if let r = bill.reference.value { line(bill.reference, "Reference", r, .body, name: true, key: "reference", copy: bill.scheme == "nz" ? ("Reference", r) : nil) }
+            }
             if let d = BillWords.due(bill) { Text(d).voice(.strong) }
         }
     }
-    private func line(_ f: Bill.Field, _ title: String, _ words: String, _ voice: Voice, name: Bool = false) -> some View {
+    private func line(_ f: Bill.Field, _ title: String, _ words: String, _ voice: Voice, name: Bool = false, key: String = "", copy: (title: String, value: String)? = nil) -> some View {
         let look = f.mark == .compare && !bill.matched
-        return VStack(alignment: .leading, spacing: 4) {
-            if name { Text(title).voice(.small, Ink.soft) }
-            Text(words).voice(voice).textSelection(.enabled)
-            if look, let c = f.cut { PictureView(store: store, file: c, label: "This place on the bill").accessibilityHidden(true) }
-            if let m = BillWords.mark(f.mark), f.mark != .compare || look { Text(m).voice(look ? .smallStrong : .small, look ? Ink.amberText : Ink.soft) }
+        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
+        return layout {
+            VStack(alignment: .leading, spacing: 4) {
+                if name { Text(title).voice(.small, Ink.soft) }
+                Text(words).voice(voice).textSelection(.enabled)
+                if look, let c = f.cut { PictureView(store: store, file: c, label: "This place on the bill").accessibilityHidden(true) }
+                let shown = f.mark == .compare && bill.matched ? (bill.scheme == "au" && key == "reference" ? "Compare with the bill" : "You compared it") : BillWords.mark(f.mark, scheme: bill.scheme, field: key)
+                if let m = shown, f.mark != .compare || look || bill.matched { Text(m).voice(look ? .smallStrong : .small, look ? Ink.amberText : Ink.soft) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            if let copy { BillCopyButton(title: copy.title, value: copy.value) }
         }
-        .padding(look ? 10 : 0).frame(maxWidth: .infinity, alignment: .leading)
+        .padding(look ? 10 : 0)
         .background(look ? Ink.amberFill : .clear, in: .rect(cornerRadius: 10))
-        .accessibilityElement(children: .combine)
     }
 }

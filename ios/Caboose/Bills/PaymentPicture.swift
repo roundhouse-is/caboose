@@ -13,7 +13,11 @@ nonisolated enum PaymentPicture {
 
     /// The code of the bill, as long as the card says the same.
     static func kept(_ b: Bill) -> Payment? {
-        b.code.flatMap { p in p.payee == b.payee.value && p.account == b.account.value && p.amount == b.amount.value && p.currency == b.currency && p.reference == b.reference.value ? p : nil }
+        b.code.flatMap { p in
+            let same = p.payee == b.payee.value && p.account == b.account.value && p.currency == b.currency
+                && (p.kind == .upi ? (p.amount == nil || p.amount == b.amount.value) && (p.reference == nil || p.reference == b.reference.value) : p.amount == b.amount.value && p.reference == b.reference.value)
+            return same ? p : nil
+        }
     }
     /// The public link, for a bill that has one or an account that it is made for.
     static func link(_ b: Bill) -> URL? {
@@ -50,7 +54,9 @@ nonisolated enum PaymentPicture {
     /// The whole picture, or nil when its code does not say the same as the card.
     @concurrent static func draw(_ b: Bill) async -> Data? {
         guard let text = code(b), let code = square(text, side: 840) else { return nil }
-        let rows = [("Payee", b.payee.value), ("IBAN", b.account.value.map(spaced)), ("Amount", b.money), ("Reference", b.reference.value), ("Due", b.due.value)].compactMap { n, v in v.map { (n, $0) } }
+        let accountName = b.scheme == "upi" ? "UPI ID" : "IBAN"
+        let referenceName = b.scheme == "nz" ? "Reference" : "Reference"
+        let rows = [("Payee", b.payee.value), (accountName, b.account.value.map(spaced)), ("Amount", b.money), (referenceName, b.reference.value), ("Due", b.due.value)].compactMap { n, v in v.map { (n, $0) } }
         let wide: CGFloat = 1_080, edge: CGFloat = 90, small: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 30), .foregroundColor: UIColor.darkGray], large: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 42, weight: .semibold), .foregroundColor: UIColor.black]
         func high(_ s: String) -> CGFloat { ceil((s as NSString).boundingRect(with: CGSize(width: wide - 2 * edge, height: 2_000), options: .usesLineFragmentOrigin, attributes: large, context: nil).height) }
         let format = UIGraphicsImageRendererFormat()
@@ -79,7 +85,8 @@ nonisolated enum PaymentPicture {
 
     /// In groups of four, as it is printed.
     static func spaced(_ account: String) -> String {
-        stride(from: 0, to: account.count, by: 4).map { String(account.dropFirst($0).prefix(4)) }.joined(separator: " ")
+        if account.contains("-") || account.contains("@") || account.hasPrefix("BPAY ") { return account }
+        return stride(from: 0, to: account.count, by: 4).map { String(account.dropFirst($0).prefix(4)) }.joined(separator: " ")
     }
 }
 
