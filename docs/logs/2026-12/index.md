@@ -25,3 +25,4 @@ Entries from December 2026.
 - [Chat navigation and Live back on iPhone](18-chat-navigation-iphone.md)
 - [Design for more than chats in your Mem](18-design-for-more-than-chats-in-mem.md)
 - [A design for People](18-people-design.md)
+- [Folders and your Mem, both ways](18-mem-sync-both-ways.md)
