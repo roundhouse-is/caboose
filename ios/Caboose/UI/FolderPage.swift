@@ -43,6 +43,7 @@ struct FolderPage: View {
     @State private var allDays = false
     @State private var adding: TripAdd?
     private struct TripAdd: Identifiable { let id = UUID(), stops: [Stop] }
+    @State private var showAllOrders = false
     @State private var addRequest: AddRequest?
     private struct AddRequest: Identifiable { let id = UUID(); let choice: FolderAddChoice; var day: Day? = nil }
 
@@ -99,6 +100,20 @@ struct FolderPage: View {
             }
         }
         .sheet(item: $writes) { n in if let folder { FolderMailSheet(folder: folder, about: n) { back = Back(said: $0, undo: nil) } } }
+        .sheet(isPresented: Binding(get: { app.shop.findResult != nil }, set: { if !$0 { app.shop.findResult = nil } })) {
+            if let res = app.shop.findResult {
+                ShopFindSheet(result: res) { picked in
+                    let undo = app.shop.keepFoundOrders(picked)
+                    let n = picked.count
+                    back = Back(said: n == 1 ? "1 order kept" : "\(n) orders kept", undo: undo)
+                } onDismiss: {
+                    app.shop.dismissFindOrders()
+                }
+            }
+        }
+        .navigationDestination(isPresented: $showAllOrders) {
+            if let folder { ShopAllOrdersView(parentId: folder.id) }
+        }
         .safeAreaInset(edge: .bottom) { if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }) } }
         .onAppear {
             if let n = desk.notes.removeValue(forKey: id) { back = Back(said: n, undo: nil) }
@@ -235,8 +250,29 @@ struct FolderPage: View {
         title(f)
         if let sp, sp.isShopping {
             if f.state == .closed { closed(f).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
-            ShopFolderPart(folder: f, page: sp, open: open)
-                .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+            ShopFolderPart(
+                folder: f,
+                page: sp,
+                open: open,
+                onFindOrders: { Task { await app.shop.findOrders() } },
+                onOpenOrder: { router.path.append(.folder($0)) },
+                onAllOrders: { showAllOrders = true }
+            )
+            .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+        } else if let sp, sp.isOrder {
+            if f.state == .closed { closed(f).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
+            ShopOrderPart(
+                folder: f,
+                page: sp,
+                state: state,
+                open: open,
+                onOpenMail: { mailId, quote in router.path.append(.mail(FolderPlace(folder: f.id, mail: mailId, quote: quote))) },
+                onNotAnOrder: {
+                    let undo = app.shop.removeOrder(f)
+                    back = Back(said: "Removed order", undo: undo)
+                }
+            )
+            .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
         } else {
             top(f, threads).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
             if open {
@@ -260,8 +296,9 @@ struct FolderPage: View {
             checked(f).plainRow().listRowSeparator(.hidden)
         }
         // The numbers that the summary offers to copy are not said twice. A trip has no summary.
-        let shown = state.trip == nil && sp?.isShopping != true ? Set(ManyWords.key(state.numbers).map(\.id)) : []
-        let more = sp?.isShopping == true ? [] : state.numbers.filter { !shown.contains($0.id) }
+        let hideNumbers = state.trip != nil || sp?.isShopping == true || sp?.isOrder == true
+        let shown = hideNumbers ? [] : Set(ManyWords.key(state.numbers).map(\.id))
+        let more = sp?.isShopping == true || sp?.isOrder == true ? [] : state.numbers.filter { !shown.contains($0.id) }
         if !more.isEmpty { part("Numbers and people") { FirstFew(all: more, first: 8) { FolderNumberRow(state: state, entry: $0, acts: acts).plainRow() } } }
         // The bookings of a trip have their days above.
         let rest = state.trip == nil ? state.timeline : state.timeline.filter { $0.kind != .plan || !$0.sure }

@@ -133,7 +133,7 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
 /// One thing that is known, with the sentence it comes from. Everything on the page is drawn from these. `at` is the time of its mail or
 /// message, which alone decides what is newer.
 nonisolated struct FolderEntry: Codable, Identifiable, Hashable, Sendable {
-    enum Kind: String, Codable { case event, deadline, appointment, step, number, person, money, plan }
+    enum Kind: String, Codable { case event, deadline, appointment, step, number, person, money, plan, stage, item, expect, returns }
     /// `compare` when it does not agree with its sentence, `new` when a stranger could have asked for it, `asks` when it speaks against a decision
     /// of the person.
     enum Doubt: String, Codable { case compare, new, asks }
@@ -168,6 +168,8 @@ nonisolated struct FolderEntry: Codable, Identifiable, Hashable, Sendable {
     var was: String?
     /// Of a booking: its `Leg` as text.
     var plan: String?
+    /// Of a tracking number: the carrier name.
+    var who: String? = nil
 
     /// The person added it directly from the folder page or a receipt.
     var added: Bool { mail == 0 && message == nil }

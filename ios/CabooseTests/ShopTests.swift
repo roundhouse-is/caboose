@@ -102,4 +102,143 @@ import Testing
         #expect(rDeals[0].cents == 8490)
         #expect(rDeals[0].verdict == "mark")
     }
+
+    // MARK: Slice 2 vectors (orderReads, steps, words, track, carrier)
+
+    private func localDate(_ iso: String) throws -> Date {
+        let m = try #require(Moment(iso))
+        return m.date(TimeZone(identifier: "UTC")!)
+    }
+
+    @Test func orderReadsMatchSharedVectors() throws {
+        let doc = try vectors("shopping")
+        let cases = try #require(doc["orderReads"]?["cases"]?.items)
+        for c in cases {
+            let name = c["name"]?.text ?? ""
+            let sender = c["sender"]?.text ?? ""
+            let sentAt = try localDate(c["sentAt"]?.text ?? "")
+            let text = c["text"]?.text ?? ""
+            let answerJson = try #require(c["answer"])
+            let answer = try #require(OrderRead.decode(answerJson.encoded))
+            let result = OrderRead.accept(text: text, sender: sender, sentAt: sentAt, answer: answer)
+            let expect = try #require(c["expect"])
+
+            #expect(result.doubt == (expect["doubt"]?.text ?? ""), Comment(rawValue: "\(name): doubt"))
+            #expect(Set(result.dropped) == Set(expect["dropped"]?.items?.compactMap(\.text) ?? []), Comment(rawValue: "\(name): dropped \(result.dropped)"))
+
+            let expectedItems = expect["kept"]?.items ?? []
+            #expect(result.kept.count == expectedItems.count, Comment(rawValue: "\(name): count \(result.kept.count) vs \(expectedItems.count)"))
+            for exp in expectedItems {
+                let kind = exp["kind"]?.text ?? ""
+                let label = exp["label"]?.text ?? ""
+                let value = exp["value"]?.text ?? ""
+                let quote = exp["quote"]?.text
+                let words = exp["words"]?.text
+                let due = exp["due"]?.text
+                let who = exp["who"]?.text
+                let matched = result.kept.contains { e in
+                    e.kind.rawValue == kind
+                        && e.label == label
+                        && e.value == value
+                        && (quote == nil || e.quote == quote)
+                        && (words == nil || e.words == words)
+                        && (due == nil || e.due == due)
+                        && (who == nil || (e.who ?? "") == who)
+                }
+                #expect(matched, Comment(rawValue: "\(name): missing \(kind)/\(label)/\(value) in \(result.kept)"))
+            }
+        }
+    }
+
+    @Test func orderStepsMatchSharedVectors() throws {
+        let doc = try vectors("shopping")
+        let cases = try #require(doc["steps"]?["cases"]?.items)
+        let utc = TimeZone(identifier: "UTC")!
+        for c in cases {
+            let name = c["name"]?.text ?? ""
+            let shop = c["shop"]?.text ?? ""
+            let carrier = c["carrier"]?.text ?? ""
+            let receivedAt = try (c["receivedAt"]?.text).map { try localDate($0) }
+            let stages: [OrderStep.Stage] = try (c["stages"]?.items ?? []).map { s in
+                OrderStep.Stage(
+                    step: s["step"]?.text ?? "",
+                    at: try localDate(s["at"]?.text ?? ""),
+                    from: s["from"]?.text ?? "",
+                    words: s["words"]?.text ?? "",
+                    amount: s["amount"]?.text ?? ""
+                )
+            }
+            let got = OrderStep.of(stages: stages, receivedAt: receivedAt, shop: shop, carrier: carrier, zone: utc)
+            let exp = try #require(c["expect"])
+            #expect(got.step == (exp["step"]?.text ?? ""), Comment(rawValue: "\(name): step"))
+            #expect(got.label == (exp["label"]?.text ?? ""), Comment(rawValue: "\(name): label \(got.label)"))
+            if let w = exp["words"]?.text {
+                #expect(got.words == w, Comment(rawValue: "\(name): words"))
+            }
+            if let line = exp["line"]?.text {
+                #expect(got.line == line, Comment(rawValue: "\(name): line \(got.line)"))
+            }
+            if let furthest = exp["furthest"]?.text {
+                #expect(got.furthest == furthest, Comment(rawValue: "\(name): furthest"))
+            }
+            let expReached = exp["reached"]?.items?.compactMap(\.text) ?? []
+            #expect(got.reached == expReached, Comment(rawValue: "\(name): reached \(got.reached)"))
+        }
+    }
+
+    @Test func orderWordsMatchSharedVectors() throws {
+        let doc = try vectors("shopping")
+        let cases = try #require(doc["words"]?["cases"]?.items)
+        let utc = TimeZone(identifier: "UTC")!
+        for c in cases {
+            let name = c["name"]?.text ?? ""
+            let shop = c["shop"]?.text ?? ""
+            let carrier = c["carrier"]?.text ?? ""
+            let step = c["step"]?.text ?? ""
+            let stageAt = try (c["stageAt"]?.text).map { try localDate($0) }
+            let expected: OrderWords.Expected? = c["expected"].flatMap { ej in
+                guard let from = ej["from"]?.text.flatMap(Day.init), let to = ej["to"]?.text.flatMap(Day.init) else { return nil }
+                return OrderWords.Expected(from: from, to: to, by: ej["by"]?.text ?? shop)
+            }
+            let arrived = c["arrived"]?.text.flatMap(Day.init)
+            let lastReturn = c["lastReturnDay"]?.text.flatMap(Day.init)
+            let got = OrderWords.of(shop: shop, carrier: carrier, step: step, stageAt: stageAt, expected: expected, arrived: arrived, lastReturnDay: lastReturn, zone: utc)
+            #expect(got == (c["expect"]?.text ?? ""), Comment(rawValue: "\(name): got '\(got)'"))
+        }
+    }
+
+    @Test func trackLinksMatchSharedVectors() throws {
+        let doc = try vectors("shopping")
+        let cases = try #require(doc["track"]?["cases"]?.items)
+        for c in cases {
+            let name = c["name"]?.text ?? ""
+            let links = c["links"]?.items?.compactMap(\.text) ?? []
+            let domains = c["senderDomains"]?.items?.compactMap(\.text) ?? []
+            let carrier = c["carrier"]?.text ?? ""
+            let parcel = c["parcel"]?.text ?? ""
+            let order = c["order"]?.text ?? ""
+            let got = TrackLink.of(links: links, senderDomains: domains, carrier: carrier, parcel: parcel, order: order)
+            let exp = try #require(c["expect"])
+            #expect(got.url == (exp["url"]?.text ?? ""), Comment(rawValue: "\(name): url \(got.url)"))
+            #expect(got.source == (exp["source"]?.text ?? ""), Comment(rawValue: "\(name): source \(got.source)"))
+        }
+    }
+
+    @Test func carrierFitMatchesSharedVectors() throws {
+        let doc = try vectors("shopping")
+        let orders: [OrderFit.Order] = (doc["carrier"]?["orders"]?.items ?? []).map { o in
+            OrderFit.Order(
+                id: o["id"]?.text ?? "",
+                parcel: o["parcel"]?.text ?? "",
+                carrierDomains: o["carrierDomains"]?.items?.compactMap(\.text) ?? []
+            )
+        }
+        for c in doc["carrier"]?["cases"]?.items ?? [] {
+            let name = c["name"]?.text ?? ""
+            let sender = c["sender"]?.text ?? ""
+            let text = c["text"]?.text ?? ""
+            let got = OrderFit.carrier(sender: sender, text: text, orders: orders)
+            #expect(got == (c["expect"]?.text ?? ""), Comment(rawValue: "\(name): got '\(got)'"))
+        }
+    }
 }

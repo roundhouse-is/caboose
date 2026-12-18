@@ -245,7 +245,7 @@ nonisolated struct FolderRemind: Sendable {
                 guard let d = FolderCheck.date(e.value), s.timeline.first(where: { $0.kind == e.kind && $0.sure && $0.at < e.at })?.value != e.value else { return [] }
                 day = d
             case .money: if s.timeline.contains(where: { $0.kind == .money && $0.at < e.at && FolderCheck.amount($0.value) == FolderCheck.amount(e.value) }) { return [] }
-            case .event, .number, .person, .plan: return []
+            case .event, .number, .person, .plan, .stage, .item, .expect, .returns: return []
             }
             return nudges(.change, "change:\(e.id)", e, [Stage(name: "", at: Self.awake(Moment(read, s.zone)), end: day.map { Moment($0.plus(days: 1), 0) })])
         }

@@ -295,14 +295,14 @@ nonisolated struct FolderState: Sendable {
         private func over(_ e: FolderEntry, _ sure: [FolderEntry]) -> Int? {
             let after = sure.filter { $0.kind == e.kind && $0.at > e.at }
             switch e.kind {
-            case .deadline, .step: return after.last.flatMap { l in after.first { $0.at == l.at } }?.id
+            case .deadline, .step, .expect, .returns: return after.last.flatMap { l in after.first { $0.at == l.at } }?.id
             // One that was over when the newer mail came has taken place.
             case .appointment: return after.last { n in FolderCheck.date(e.value).map { $0 >= Day(n.at, zone) } ?? true }?.id
             // What the person wrote comes first where two say the same.
             case .number, .person:
                 let same = sure.filter { $0.kind == e.kind && FolderState.same($0, e) }
                 return (same.first(where: \.mine) ?? same.first).flatMap { $0.id == e.id ? nil : $0.id }
-            case .event, .money, .plan: return nil
+            case .event, .money, .plan, .stage, .item: return nil
             }
         }
 

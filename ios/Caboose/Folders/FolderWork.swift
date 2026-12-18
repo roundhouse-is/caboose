@@ -564,6 +564,10 @@ struct FolderWork {
     }
 
     private func entries(_ id: UUID, _ todo: [Int], _ files: [Int: [String]], _ progress: (Int, Int) -> Void) async throws {
+        if store.shopPage(for: id)?.isOrder == true {
+            try await orderEntries(id, todo, progress)
+            return
+        }
         let m = try await model(), system = FolderRead.entries(language), f = try one(id), name = f.shown, zone = zone
         // Stays the same for all requests of this reading.
         let known = FolderRead.known(f.entries)
@@ -621,8 +625,39 @@ struct FolderWork {
         save()
     }
 
+    private func orderEntries(_ id: UUID, _ todo: [Int], _ progress: (Int, Int) -> Void) async throws {
+        let m = try await model()
+        let f = try one(id)
+        let pending = f.mails.filter { todo.contains($0.id) }.sorted { $0.at < $1.at }
+        var doneCount = 0
+        for mailRow in pending {
+            let input = MailText.wrap(id: "m", from: mailRow.name.isBlank ? mailRow.sender : mailRow.name, subject: mailRow.subject, date: Day(mailRow.at, zone).iso, body: String(mailRow.text.prefix(m.room)))
+            var answer: OrderRead.Answer?
+            for _ in 0..<2 where answer == nil {
+                let raw = try await m.ask(OrderRead.system, input)
+                answer = await Self.beside { OrderRead.decode(raw) }
+            }
+            try Task.checkCancellation()
+            let cur = try one(id)
+            if let answer {
+                let accepted = OrderRead.accept(text: mailRow.text, sender: mailRow.sender, sentAt: mailRow.at, answer: answer, mailId: mailRow.id)
+                cur.entries += accepted.kept.map { e in var e = e; e.id = cur.numbered(); return e }
+            }
+            let at = now()
+            cur.mails = cur.mails.map { old in var o = old; if o.id == mailRow.id { o.read = true; o.readAt = at }; return o }
+            cur.said = Folder.none
+            settle(cur)
+            doneCount += 1
+            progress(doneCount, pending.count)
+        }
+    }
+
     /// Asks for the sentences, and once more when they hold something that no entry has. After that the app's own words stand.
     private func say(_ id: UUID) async throws {
+        if store.shopPage(for: id)?.isOrder == true {
+            if let f = open(id) { f.said = Folder.none; save() }
+            return
+        }
         let f = try one(id), name = f.shown, today = Day(now(), zone), state = FolderState(f.mails, f.entries, zone: zone), facts = state.facts(name, today: today)
         // A trip says by itself what comes next.
         if state.trip != nil { f.said = Folder.none; save(); return }

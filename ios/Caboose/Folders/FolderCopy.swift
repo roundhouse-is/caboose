@@ -67,7 +67,7 @@ nonisolated struct FolderCopy: Codable {
             let l = f.entries
             for (i, e) in l.enumerated() { ids[e.id] = c.entries.count + i + 1 }
             for e in l {
-                c.entries.append(.init(id: ids[e.id] ?? 0, folderId: f.code, kind: e.kind.rawValue, label: e.label, words: e.words, value: e.value, who: e.kind == .step ? e.yours ? mine : "them" : "", due: e.due, quote: e.quote, source: e.said ? said : e.posted ? letter : written, sourceId: e.message.map(message) ?? (e.posted ? card(e, f) : mails[e.mail] ?? 0), at: e.at.milliseconds,
+                c.entries.append(.init(id: ids[e.id] ?? 0, folderId: f.code, kind: e.kind.rawValue, label: e.label, words: e.words, value: e.value, who: e.kind == .step ? e.yours ? mine : "them" : (e.who ?? ""), due: e.due, quote: e.quote, source: e.said ? said : e.posted ? letter : written, sourceId: e.message.map(message) ?? (e.posted ? card(e, f) : mails[e.mail] ?? 0), at: e.at.milliseconds,
                     doubt: e.doubt?.rawValue ?? "", confirmed: e.confirmed, replacedBy: e.replaced.flatMap { ids[$0] }, fix: e.fix?.rawValue ?? "", fixedAt: e.fixed?.milliseconds ?? 0, was: e.was ?? "", plan: e.plan ?? ""))
             }
             numbers[f.id] = ids
@@ -126,7 +126,7 @@ nonisolated struct FolderCopy: Codable {
         guard let kind = FolderEntry.Kind(rawValue: r.kind) else { return nil }
         let told = r.source == said, wasAdded = r.source == added
         var e = FolderEntry(kind: kind, quote: r.quote, mail: (told || wasAdded) ? 0 : r.source == letter ? -abs(r.sourceId) : r.sourceId, at: Date(milliseconds: r.at))
-        e.id = r.id; e.label = r.label ?? ""; e.words = r.words ?? ""; e.value = r.value ?? ""; e.yours = r.who == mine; e.due = r.due ?? ""
+        e.id = r.id; e.label = r.label ?? ""; e.words = r.words ?? ""; e.value = r.value ?? ""; e.yours = r.who == mine; e.who = kind == .step ? nil : r.who.flatMap { $0.isEmpty ? nil : $0 }; e.due = r.due ?? ""
         e.message = told ? message() : nil; e.doubt = r.doubt.flatMap(FolderEntry.Doubt.init); e.confirmed = r.confirmed ?? false; e.replaced = r.replacedBy
         e.fix = r.fix.flatMap(FolderEntry.Fix.init); e.fixed = time(r.fixedAt); e.was = r.was.flatMap { $0.isEmpty ? nil : $0 }
         e.plan = r.plan.flatMap { $0.isEmpty ? nil : $0 }
