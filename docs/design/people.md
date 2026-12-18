@@ -81,9 +81,9 @@ From the top. A part with nothing in it is left out. Every line is drawn by the 
 | Part | Holds | Example |
 |---|---|---|
 | The name, how you know them | Name, an alias the person uses ("Nono"), one line in the person's words | **Noor Haddad**, "my partner" |
-| **Coming up** | The next date that counts within 30 days and the next meeting from the calendar | "Mon 21 Dec: her interview at Lindqvist." "Sun 3 Jan: her mother turns 70" |
-| **For next time** | Things to ask about or to tell, each with where it came from | "Ask how the interview went (Mon)." "Tell her the boiler man comes Monday" |
-| **Open between you** | Promises both ways, things lent and borrowed, things to sort out together | "You said you would book the restaurant for her mother's 70th." "To sort out: who takes the car on the 27th" |
+| **Coming up** | The next date that counts within 30 days and the next meeting from the calendar | "Mon 21 Dec: Noor's interview at Lindqvist." "Sun 3 Jan: Noor's mother turns 70" |
+| **For next time** | Things to ask about or to tell, each with where it came from | "Ask how the interview went (Mon)." "Tell Noor the boiler man comes Monday" |
+| **Open between you** | Promises both ways, things lent and borrowed, things to sort out together | "You said you would book the restaurant for Noor's mother's 70th." "To sort out: who takes the car on the 27th" |
 | **Their people** | Partner, children, parents, siblings, a pet, each a line with what is known | On Sam's page: "Priya, partner." "Mira, 5 (born May 2021)." "Tobi, 2 or 3 (you said 2 in March 2026)" |
 | **Dates** | Birthday, anniversary, name day, a day that is hard for them | "Birthday 2 March." "Her father died in May 2025" |
 | **Likes and gifts** | What they like and do not, sizes where it matters, what was given before | "Vegetarian. No flowers. Reads crime novels. Gave: a scarf, Christmas 2025" |
@@ -98,6 +98,10 @@ Buttons on the page: **Talk it through**, **Ask about Noor** (a chat with the ca
 **Ages count themselves.** A child's age is a birth date or year when known, else an age with the day it was said. The app counts: "Mira, 5" from a birth date; "Tobi, 2 or 3" from "2 in March 2026"; a birth year alone gives "about". The model never does the arithmetic, and the card says "about" where the app is not sure.
 
 **One page, any depth.** There is no "close" switch. A friend's page has three lines; a partner's page has notes, talks and a long **Open between you**. What is shown follows what is there.
+
+## Pronouns
+
+Caboose never guesses a person's pronouns, from a name or from anything else. What Caboose writes itself, on a page, a card, a row, a button or in a reply, uses the person's name. It uses a pronoun only when the user has set one on the person's page (**Pronouns**, under the name, empty by default) or has used it for that person in their own words; a pronoun the user used is kept on the page with a receipt, like any fact, so it can be corrected. Quotes of the user's own words stay as written. The same holds for the user: no pronoun for them unless they set or used one. Both phones share test cases for it: a reply about a person with no pronoun set names them and uses no gendered pronoun.
 
 ## The friends' details list
 
@@ -143,7 +147,7 @@ Each card is drawn by the app from entries: **Coming up**, the top of **For next
 | **A chat names someone** | The person card at the tail of the newest message, inside the untrusted fence, so the answer knows Mira is 5 without a tool call. Sent once per chat, again only after a change | The prompt tail, see [Prompt and Invariant 1](#prompt-and-invariant-1) | None |
 | **A meeting today** with someone who has a page (phase 3) | A row in **Today**: "Lunch with Noor, 13:00" with **For Noor: 2 things**, which opens the card | Your turn | Not counted, no notice of its own, as a parcel day in [Orders](shopping.md#your-turn-and-the-timetable) |
 | **Someone rings** (phase 3, Android `full`) | The ring note of [Calls slice 2](calls.md#5-slice-2-note-while-ringing): the line the person typed, then up to two lines of **For next time**. "Ask how the interview went. Tell her the boiler man comes Monday" | Notification, "Call notes" channel, no sound | Lock screen: "Note for this call" |
-| **A birthday** | The day before: "Tomorrow: Ada turns 8". On the day: "Ada turns 8 today" with **Write to her** (a draft the person sends) | Your turn, the morning notice | Lock screen: "A birthday today", never the name |
+| **A birthday** | The day before: "Tomorrow: Ada turns 8". On the day: "Ada turns 8 today" with **Write to Ada** (a draft the person sends) | Your turn, the morning notice | Lock screen: "A birthday today", never the name |
 | **A gift to find** | Only when [gifts in Your shopping](shopping.md#occasions) is on: the step 14 days ahead, with **Likes and gifts** from the page in the ideas chat | Your turn | As shopping |
 | **A promise with a day** | "You said you'd drive Grandma, Tue 12 Jan" the evening before | Your turn, the morning notice | Lock screen: "Reminder from Caboose" |
 | **Ask about Noor** on the page | A chat with the card in its first message | Chat | |
@@ -169,9 +173,9 @@ No card pops up on its own. iPhone cannot see calls, so it has no ring note; eve
 |---|---|---|
 | 1. Listen | Lets the person tell it. Reflects back what it heard in a sentence or two, in the person's own words, before anything else | "So on Sunday you suggested Christmas at your parents', and Noor went quiet and then said you never ask her first." |
 | 2. Ask what would help | One question: to get it off your chest, to understand it, or to plan what to say. The answer shapes the rest; no menu of buttons | "Do you want to talk it out, make sense of what she meant, or work out what to say next?" |
-| 3. Separate | What happened, what the person felt, what they think it meant. Gently marks a reading as a reading | "What she said was 'you never ask me first'. That it means she doesn't want to go is one reading. There may be others." |
+| 3. Separate | What happened, what the person felt, what they think it meant. Gently marks a reading as a reading | "What Noor said was 'you never ask me first'. That it means Noor doesn't want to go is one reading. There may be others." |
 | 4. Other ways to see it | Offers the other person's possible view as possibilities, never as fact, never as their motive | "One way Noor might have heard it: as a plan already made. That's a guess from your account; she is the one who knows." |
-| 5. Patterns, only when asked or plain | Only from what the person said in earlier talks about this person, with dates | "You mentioned something like this on 2 Nov, about her birthday plans." |
+| 5. Patterns, only when asked or plain | Only from what the person said in earlier talks about this person, with dates | "You mentioned something like this on 2 Nov, about Noor's birthday plans." |
 | 6. A next step | Something small and in the person's hands: a time to talk, a first sentence, a question to ask, a pause | "You could open with: 'I've been thinking about Sunday. I'd like to plan Christmas together.'" |
 | 7. Words, on asking | **Draft what to say**: a message or a first sentence. A draft only; sending asks, as every send | |
 | 8. Keep | **Keep this** at the end offers one line for **Your notes** in the person's words, and **For next time** items. Kept on a tap | "Keep: 'Ask her first before plans with family.'" |
@@ -332,7 +336,7 @@ By what the person gets for the work.
 | 1 | **For next time** from any chat and from Reply help drafts | Never again "how did the interview go?" forgotten. The heart of the partner case | Small: a `note` kind and the card | 1 |
 | 2 | **Open between you**: promises both ways, lent and borrowed, to sort out together | The small promises that cause most friction, kept without a to-do app | Small | 1 |
 | 3 | Ages that count themselves, "about" where not sure | Children's ages right years later | Small | 1 |
-| 4 | Birthday rows with **Write to her** (a draft) and the gift step from Your shopping | Remembered, and a message that sounds like the person, sent by them | Small: Your turn and drafts exist | 1, gift with shopping phase 2 |
+| 4 | Birthday rows with **Write to** and the name (a draft) and the gift step from Your shopping | Remembered, and a message that sounds like the person, sent by them | Small: Your turn and drafts exist | 1, gift with shopping phase 2 |
 | 5 | The card before a meeting and when someone rings | The things at hand at the moment they matter | Medium: calendar matching, the ring note exists in design | 3 |
 | 6 | **Talk it through** kept with the person, with **Keep this** into notes | Reflection that adds up: "this came up on 2 Nov" | Medium: the guide, the lock | 2 |
 | 7 | **Likes and gifts** with what was given before | No second scarf | Small | 1 |
