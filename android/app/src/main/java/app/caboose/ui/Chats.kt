@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -352,44 +353,49 @@ fun RecentChatsSheet(
     val folderNames = remember(recent, folders) { recent.associate { it.id to folderLabel(ctx, it.id, folders) } }
     val big = bigText()
     val tall = (LocalConfiguration.current.screenHeightDp * 0.92f).dp
+    // ModalBottomSheet composes in its own window, which drops the outer density used by the rest of the app.
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = C.surface, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
-        Column(Modifier.fillMaxWidth().then(if (big) Modifier.heightIn(min = tall) else Modifier).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
-            Display("Recent chats", 28, modifier = Modifier.padding(bottom = 8.dp))
-            recent.forEach { c ->
-                val writing = c.id in writingIds
-                val unseen = isUnseenAnswer(answerById[c.id], s.chatSeen[c.id])
-                val open = c.id == currentId
-                val shape = RoundedCornerShape(14.dp)
-                val ink = C.text
-                Column(Modifier.fillMaxWidth().clip(shape).then(if (open) Modifier.background(C.surface2).drawBehind { drawRect(ink, Offset(0f, 0f), Size(4.dp.toPx(), size.height)) } else Modifier)) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Open chat") { onOpenChat(c.id) }.padding(start = if (open) 12.dp else 2.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (writing) Lamp(C.amber, pulse = true)
-                                else if (unseen) Box(Modifier.size(9.dp).clip(CircleShape).background(C.accent).semantics { contentDescription = "Answer not seen" })
-                                Text(c.title, style = T.bold, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            }
-                            val line = when {
-                                open -> "Open now"
-                                writing -> "Writing an answer"
-                                unseen -> "An answer is ready"
-                                else -> whenLabel(c.updatedAt)
-                            }
-                            Text(line, style = T.small, color = C.text3, maxLines = upTo(2), overflow = TextOverflow.Ellipsis)
-                            folderNames[c.id].orEmpty().takeIf { it.isNotBlank() }?.let { name ->
-                                Box(Modifier.padding(top = 4.dp).clip(PillShape).border(1.5.dp, C.edge, PillShape).padding(horizontal = 8.dp, vertical = 3.dp)) {
-                                    Text(name, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = C.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        CompositionLocalProvider(LocalDensity provides density, LocalConfiguration provides configuration) {
+            Column(Modifier.fillMaxWidth().then(if (big) Modifier.heightIn(min = tall) else Modifier).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
+                Display("Recent chats", 28, modifier = Modifier.padding(bottom = 8.dp))
+                recent.forEach { c ->
+                    val writing = c.id in writingIds
+                    val unseen = isUnseenAnswer(answerById[c.id], s.chatSeen[c.id])
+                    val open = c.id == currentId
+                    val shape = RoundedCornerShape(14.dp)
+                    val ink = C.text
+                    Column(Modifier.fillMaxWidth().clip(shape).then(if (open) Modifier.background(C.surface2).drawBehind { drawRect(ink, Offset(0f, 0f), Size(4.dp.toPx(), size.height)) } else Modifier)) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Open chat") { onOpenChat(c.id) }.padding(start = if (open) 12.dp else 2.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (writing) Lamp(C.amber, pulse = true)
+                                    else if (unseen) Box(Modifier.size(9.dp).clip(CircleShape).background(C.accent).semantics { contentDescription = "Answer not seen" })
+                                    Text(c.title, style = T.bold, color = C.text)
+                                }
+                                val line = when {
+                                    open -> "Open now"
+                                    writing -> "Writing an answer"
+                                    unseen -> "An answer is ready"
+                                    else -> whenLabel(c.updatedAt)
+                                }
+                                Text(line, style = T.small, color = C.text3)
+                                folderNames[c.id].orEmpty().takeIf { it.isNotBlank() }?.let { name ->
+                                    Box(Modifier.padding(top = 4.dp).clip(PillShape).border(1.5.dp, C.edge, PillShape).padding(horizontal = 8.dp, vertical = 3.dp)) {
+                                        Text(name, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = C.text2)
+                                    }
                                 }
                             }
                         }
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                Rule()
+                SheetAction("Search chats", onSearch)
+                Rule()
+                SheetAction("All chats", onAll)
             }
-            Spacer(Modifier.height(8.dp))
-            Rule()
-            SheetAction("Search chats", onSearch)
-            Rule()
-            SheetAction("All chats", onAll)
         }
     }
 }

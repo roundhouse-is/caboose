@@ -3,8 +3,13 @@ package app.caboose.ui
 import android.app.Application
 import androidx.compose.foundation.layout.Column
 import androidx.lifecycle.SavedStateHandle
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -18,6 +23,7 @@ import app.caboose.folders.FolderDesk
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -111,6 +117,28 @@ class ChatsUiTest {
         rule.setContent { CabooseTheme("light") { NavBar("chats", live = false, onRecent = { opened++ }) { } } }
         rule.onNodeWithContentDescription("Chat").performTouchInput { swipeUp(durationMillis = 150) }
         rule.waitForIdle(); assertEquals(1, opened)
+    }
+
+    @Test fun theRecentChatsSheetFollowsTheTextSizeWithoutTruncating() {
+        val now = 1_700_000_000_000L
+        seed(Conversation("c1", "Train to Leipzig on Friday morning", now, now + 1000L))
+        val scale = mutableFloatStateOf(1f)
+        rule.setContent {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, scale.floatValue)) {
+                CabooseTheme("light") { RecentChatsSheet(currentId = "c1", onDismiss = {}, onOpenChat = {}, onSearch = {}, onAll = {}) }
+            }
+        }
+        rule.waitForIdle()
+        val title = rule.onNodeWithText("Train to Leipzig on Friday morning")
+        val before = title.fetchSemanticsNode().boundsInRoot.height
+        rule.runOnIdle { scale.floatValue = 2f }
+        rule.waitForIdle()
+        val after = title.fetchSemanticsNode().boundsInRoot.height
+        assertTrue("sheet title grows with the text size: $before -> $after", after > before * 1.5f)
+        val layouts = mutableListOf<TextLayoutResult>()
+        val got = title.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts) == true
+        assertTrue("sheet title is laid out without truncation", got && layouts.isNotEmpty() && !layouts.first().hasVisualOverflow)
     }
 
     @Test fun theRecentChatsSheetShowsSixAndThenSearchAndAll() {
