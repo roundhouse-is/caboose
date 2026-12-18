@@ -233,9 +233,12 @@ jobs:
               -allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$KEY_ISSUER" \
               && return
             find "${TMPDIR:-/tmp}" -name '*.xcdistributionlogs' -prune -print 2>/dev/null | while read -r logs; do
-              # Each request Apple answered, as status, method and path, without its query.
-              grep -h -o -E 'got status code [0-9]+ to a [A-Z]+ request to URL: https://[^ ?]+' "$logs"/*.log | sort | uniq -c
-              grep -h -i -E '"(title|detail|code)" :|error|fail|denied|forbidden|agreement|unauthor' "$logs"/*.log | grep -v -i -E 'authenticationkey|bearer|authorization|token|cookie|[A-Za-z0-9_+/=.-]{40,}' | cut -c1-300 | tail -n 60
+              # Every Apple address the export called, without its query, and the error lines. Long codes
+              # are masked rather than dropped, so a line with an id still shows.
+              grep -h -o -E 'https://[a-z0-9.-]*apple\.com/[^ ?"]*' "$logs"/*.log | sed -E 's/[A-Za-z0-9_-]{20,}/ID/g' | sort | uniq -c
+              grep -h -i -E 'https://|"(title|detail|code)" :|status ?code|error|fail|denied|forbidden|agreement|unauthor' "$logs"/*.log \
+                | grep -v -i -E 'authenticationkey|bearer|authorization|token|cookie' \
+                | sed -E 's/[A-Za-z0-9_+/=.-]{40,}/ID/g; s/\?[^ "]*//g' | cut -c1-300 | tail -n 80
             done
             return 1
           }
