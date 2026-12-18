@@ -306,7 +306,7 @@ OpenRouter suffers too. Its kind sits inside `architecture`, so Caboose sees nam
 | LocalAI | `"id":"..."` | In `/v1/models/capabilities` | Same | Same | Not checked |
 | vLLM | `"max_model_len":...` | No | No | No | `max_model_len` |
 | KoboldCpp | `"owned_by":"koboldcpp"` | No | No | No | No |
-| Mammouth | `"id":"...","model_info":{...prices and sizes...}`, read without a key at a second address [H5] | No | No | No | `model_info` |
+| Mammouth | `"id":"...","mode":"image_generation","max_input_tokens":1048576` | `mode` | No | No | `max_input_tokens` |
 
 Other traps:
 

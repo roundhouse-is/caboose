@@ -35,3 +35,4 @@ Entries from December 2026.
 - [Largest text fixes on Android](18-largest-text-fixes.md)
 - [Health folder phase 1 on Android](18-health-phase1-android.md)
 - [Bills from Australia, New Zealand and India](18-bills-au-nz-upi.md)
+- [Mammouth models include pictures and modes](18-mammouth-models-include-pictures.md)

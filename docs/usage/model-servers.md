@@ -128,7 +128,7 @@ If Android closes Caboose while your browser is open, the page cannot come back.
 Caboose takes nothing. Your account pays, and one message can take several requests. The line under an answer shows the cost when the service reports it, and nothing when it does not.
 
 - **OpenRouter** starts with a model it picks for each message. The limit you chose is a limit of Caboose's key there.
-- **Mammouth** plans include a small credit for other apps, apart from the Mammouth app, and a limit for every three hours. Only chat is offered, because their documentation gives no usual path for pictures and speech.
+- **Mammouth** plans include a small credit for other apps, apart from the Mammouth app, and a limit for every three hours. Chat and pictures are offered: its list states which models draw, and the image endpoint works. Speech is not offered, since those endpoints answer 404.
 - **OpenCode Go** is a monthly plan with a limit for every five hours, week and month. Make a personal key in the OpenCode Console, under Account, in the workspace that has Go; a key without Go is refused with **This key has no OpenCode Go plan**. Your messages go to OpenCode and on to the company that runs the model, in Europe or the US, and are kept from 0 to 55 days depending on the model. Go has no models for pictures or voice, so only chat is offered. Models that Go serves only in a format Caboose does not speak are not listed. A free model that Go keeps for its own app says so the first time and is then not offered.
 
 ### When a service says no

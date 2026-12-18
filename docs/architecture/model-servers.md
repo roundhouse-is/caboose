@@ -51,12 +51,12 @@ A server at the address of a known service behaves a little differently: [servic
 
 | Fact | Looked for in |
 |---|---|
-| Kind | `modality`, then the words in `type`, `labels` and `capabilities`, then `output_modalities`. A chat word wins over the others, then a word for decisions (`systemone` on Lemonade). When none of them says it, a name with `gpt-image`, `dall-e`, `embed`, `rerank`, `tts`, `whisper`, `transcribe` or `asr` in it is not a chat model |
+| Kind | `modality`, then the words in `type`, `mode`, `labels` and `capabilities`, then `output_modalities`. A chat word wins over the others, then a word for decisions (`systemone` on Lemonade). `mode` from LiteLLM names `image_generation` among the kinds, and `responses` means chat served only in the Responses format, with `wires` set to `responses`. `audio_transcription`, `audio_speech`, `rerank`, `moderation` and `completion` map to their kinds. When none of them says it, a name with `gpt-image`, `dall-e`, `embed`, `rerank`, `tts`, `whisper`, `transcribe` or `asr` in it is not a chat model |
 | Reachable | `endpoints` or `supported_endpoints`: a model with no path that Caboose uses for its kind becomes `other` and is offered for nothing |
 | Draws from words, on iPhone | OpenRouter lists its picture models a second time under `/v1/images/models`. One whose `input_references.min` is above 0 only changes a picture, so it becomes `other`. The case in `servers/openrouter/pictures.json` is there for both apps |
 | Photos | `input_modalities`, `capabilities.vision`, `type` `vlm`, or `vision` in the words of a model that says it chats |
 | Tools | `supported_parameters`, `supported_features`, `providers[].supports_tools` when all agree, `capabilities.function_calling`, or the words. LM Studio's `trained_for_tool_use` counts only as a yes, and a Lemonade label that is missing is no answer |
-| Context | Roundhouse's `context_min`, the window of the loaded instance, `context_length`, `context_window`, `max_model_len`, `context_size`, `meta.n_ctx`, the smallest of `providers`. `max_context_length` only where the server does not say what is loaded. A `context_length` equal to `max_context_window` is not used: Lemonade repeats the largest there until the model is loaded |
+| Context | Roundhouse's `context_min`, the window of the loaded instance, `context_length`, `context_window`, `max_model_len`, `context_size`, `meta.n_ctx`, the smallest of `providers`. `max_context_length` only where the server does not say what is loaded. A `context_length` equal to `max_context_window` is not used: Lemonade repeats the largest there until the model is loaded. `max_input_tokens` comes after all of these |
 | Loaded | `status.value`, `state`, `loaded_instances`, `loaded` |
 
 | State | When | Effect |
@@ -69,7 +69,7 @@ A server at the address of a known service behaves a little differently: [servic
 
 Lists are stored in the preferences file `model_lists` with the address they came from, and are read before the first turn of a process. One from another address is ignored. An empty answer does not replace a list that has models.
 
-The words for names were checked with the 758 names that OpenRouter listed on 12 December 2026, which do state a kind: 98 have one, and none of these chats. `image` alone is not among them, because some models draw and also answer. The list of Mammouth needs this: it gives names and prices only.
+The words for names were checked with the 758 names that OpenRouter listed on 12 December 2026, which do state a kind: 98 have one, and none of these chats. `image` alone is not among them, because some models draw and also answer. Mammouth's old public list needed this, because it gave names and prices only; its `/v1/models` states a kind in `mode`, a model served only in Responses in `mode: responses`, and the window in `max_input_tokens`.
 
 A model flagged as a decision model that states no kind gets the kind `decision`, so it is not offered for chat. One that is also listed as text stays.
 

@@ -47,7 +47,7 @@ Caboose speaks chat completions and, for a model whose list names only that, the
 | `responses` only | The Responses path: the service's own, else the chat path with `chat/completions` replaced by `responses` | `ResponsesBody` with the tools one by one, `store` false, the system prompt as `instructions`. The same bytes per turn as chat completions |
 | Only formats Caboose does not speak | Not offered | |
 
-OpenCode's documentation says its chat completions path translates for every text model. Measurements of the service showed GPT and Grok answering only in Responses and Claude only in messages, so the formats each row names count, not the promise.
+OpenCode's documentation says its chat completions path translates for every text model. Measurements of the service showed GPT and Grok answering only in Responses and Claude only in messages, so the formats each row names count, not the promise. LiteLLM's `mode: responses` on a list row also means the model is served only in the Responses format, so its wires become `responses`.
 
 ## Tool support
 
