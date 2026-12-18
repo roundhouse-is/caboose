@@ -54,6 +54,40 @@ class ActionRulesTest {
         }
     }
 
+    @Test fun `shop board cases match shared vectors`() {
+        for (c in doc.list("shopBoardCases")) {
+            val id = c.str("id")!!
+            val board = ActionRules.build(c.list("items").map(::input), today)
+            val expect = c.getValue("expect").jsonObject
+            assertEquals("$id count", expect.getValue("count").jsonPrimitive.int, board.count)
+            assertEquals("$id overdueCount", expect.getValue("overdueCount").jsonPrimitive.int, board.overdueCount)
+            assertEquals("$id groups", expect.words("groups"), board.sections.map { it.group.key })
+            assertEquals("$id order", expect.words("order"), board.rows.map { it.id })
+            val byId = board.rows.associateBy { it.id }
+            expect["when"]?.jsonObject?.forEach { (rowId, v) ->
+                assertEquals("$id when($rowId)", v.jsonPrimitive.content, byId.getValue(rowId).whenText)
+            }
+            val expectedOverdue = expect.words("overdueIds").toSet()
+            for (r in board.rows) {
+                assertEquals("$id overdue($r)", r.id in expectedOverdue, r.overdue)
+            }
+        }
+    }
+
+    @Test fun `shop buttons and locked words match shared vectors`() {
+        val buttons = doc.getValue("shopButtons").jsonObject
+        for ((k, v) in buttons) {
+            val kind = ActionKind.of(k)!!
+            val obj = v.jsonObject
+            assertEquals(k, obj.str("primary")!!, ActionRules.defaultButton(kind))
+            assertEquals("$k menu", obj.words("menu"), ActionRules.menuFor(kind))
+        }
+        val locked = doc.getValue("shopLocked").jsonObject
+        for ((k, v) in locked) {
+            assertEquals(k, v.jsonPrimitive.content, ActionRules.lockedWords(ActionKind.of(k)!!))
+        }
+    }
+
     @Test fun `morning notices gather same-day reminders and keep timed ones separate`() {
         for (c in doc.list("morningNotices")) {
             val id = c.str("id")!!

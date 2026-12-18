@@ -1,0 +1,189 @@
+package app.caboose.shop
+
+import app.caboose.actions.ActionKind
+import app.caboose.actions.ActionRules
+import kotlinx.serialization.json.*
+import org.junit.Assert.*
+import org.junit.Test
+
+/** The shared shopping vectors, read exactly as the iPhone app reads them. */
+class ShopTest {
+    private val doc = Json.parseToJsonElement(javaClass.getResource("/shopping.json")!!.readText()).jsonObject
+    private val nbsp = "\u00A0"
+    private fun plain(s: String) = s.replace(nbsp, " ")
+
+    private fun JsonObject.s(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
+    private fun JsonObject.b(k: String) = (this[k] as? JsonPrimitive)?.booleanOrNull ?: false
+    private fun JsonObject.obj(k: String) = this[k]?.takeIf { it !is JsonNull }?.jsonObject
+    private fun JsonObject.arr(k: String) = this[k]?.jsonArray.orEmpty()
+    private fun JsonObject.strs(k: String) = arr(k).map { it.jsonPrimitive.content }
+    private fun JsonObject.cases(k: String) = doc.getValue(k).jsonObject.getValue("cases").jsonArray.map { it.jsonObject }
+    private fun JsonObject.text(k: String) = this[k]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content
+
+    @Test fun orderReadKeepsOnlyWhatStandsInTheMail() {
+        for (c in doc.cases("orderReads")) {
+            val name = c.s("name")
+            val got = OrderRead.accept(c.s("text"), c.s("sender"), c.s("sentAt"), c.getValue("answer").jsonObject)
+            val expect = c.getValue("expect").jsonObject
+            assertEquals("$name dropped", expect.strs("dropped").toSet(), got.dropped.toSet())
+            assertEquals("$name doubt", expect.s("doubt"), got.doubt)
+            val want = expect.arr("kept").map { it.jsonObject }
+            assertEquals("$name kept size", want.size, got.entries.size)
+            for (w in want) {
+                val hit = got.entries.firstOrNull { e ->
+                    e.kind == w.s("kind") && e.label == w.s("label") && e.value == w.s("value") &&
+                        (!w.containsKey("due") || e.due == w.s("due")) &&
+                        (!w.containsKey("who") || e.who == w.s("who")) &&
+                        (!w.containsKey("quote") || e.quote == w.s("quote")) &&
+                        (!w.containsKey("words") || e.words == w.s("words"))
+                }
+                val shown = got.entries.map { listOf(it.kind, it.label, it.value, it.words, it.quote, it.due, it.who) }
+                assertNotNull("$name missing $w in $shown", hit)
+            }
+        }
+    }
+
+    @Test fun stepNeverGoesBackAndTerminalStepsEndTheList() {
+        for (c in doc.cases("steps")) {
+            val name = c.s("name")
+            val stages = c.arr("stages").map { it.jsonObject }.map { o ->
+                OrderStep.Stage(o.s("step"), o.s("at"), o.s("from"), o.s("words"), o.s("amount"))
+            }
+            val got = OrderStep.of(stages, c.text("receivedAt"), c.s("shop"), c.s("carrier"))
+            val e = c.getValue("expect").jsonObject
+            assertEquals("$name step", e.s("step"), got.step)
+            assertEquals("$name label", e.s("label"), plain(got.label))
+            assertEquals("$name reached", e.strs("reached"), got.reached)
+            if (e.containsKey("words")) assertEquals("$name words", e.s("words"), got.words)
+            if (e.containsKey("line")) assertEquals("$name line", e.s("line"), got.line)
+            if (e.containsKey("furthest")) assertEquals("$name furthest", e.s("furthest"), got.furthest)
+        }
+    }
+
+    @Test fun stepStatesDistinguishReachedNoMailAndNotYet() {
+        val delivered = OrderStep.stepStates(listOf("ordered", "delivered"))
+        assertEquals(OrderStep.six, delivered.map { it.first })
+        assertEquals(listOf(OrderStep.StepState.REACHED, OrderStep.StepState.NO_MAIL, OrderStep.StepState.NO_MAIL, OrderStep.StepState.NO_MAIL, OrderStep.StepState.NO_MAIL, OrderStep.StepState.REACHED), delivered.map { it.second })
+
+        val packed = OrderStep.stepStates(listOf("ordered", "packed"))
+        assertEquals(listOf(OrderStep.StepState.REACHED, OrderStep.StepState.NO_MAIL, OrderStep.StepState.REACHED, OrderStep.StepState.NOT_YET, OrderStep.StepState.NOT_YET, OrderStep.StepState.NOT_YET), packed.map { it.second })
+
+        val ordered = OrderStep.stepStates(listOf("ordered"))
+        assertEquals(listOf(OrderStep.StepState.REACHED, OrderStep.StepState.NOT_YET, OrderStep.StepState.NOT_YET, OrderStep.StepState.NOT_YET, OrderStep.StepState.NOT_YET, OrderStep.StepState.NOT_YET), ordered.map { it.second })
+
+        val empty = OrderStep.stepStates(emptyList())
+        assertEquals(List(6) { OrderStep.StepState.NOT_YET }, empty.map { it.second })
+
+        val onlyDelivered = OrderStep.stepStates(listOf("delivered"))
+        assertEquals(List(5) { OrderStep.StepState.NO_MAIL } + OrderStep.StepState.REACHED, onlyDelivered.map { it.second })
+    }
+
+    @Test fun moneyKeepsAmountAndCurrencyTogether() {
+        assertEquals("90${nbsp}€", ShopText.money(9000))
+        assertEquals("84.90${nbsp}€", ShopText.money(8490))
+        assertEquals("554.90${nbsp}€", ShopText.money("554.90 EUR"))
+        assertEquals("59.90${nbsp}\$", ShopText.money("59.90 USD"))
+        val verdict = Verdict.of(listOf(Verdict.Row("2026-12-18", 8490, 0)), 9000, -1, emptyList())
+        assertEquals("Under your 90${nbsp}€.", verdict.words)
+        val refund = OrderStep.of(listOf(OrderStep.Stage("refunded", "2027-01-07T09:00", "shop", "Refunded", "554.90 EUR")), null, "Voltwerk", "")
+        assertTrue(refund.label.contains("554.90${nbsp}€"))
+    }
+
+    @Test fun orderWordsSayWhereItStandsInTwoSentences() {
+        for (c in doc.cases("words")) {
+            val name = c.s("name")
+            val exp = c.obj("expected")?.let { OrderWords.Expected(it.s("from"), it.s("to"), it.s("by")) }
+            val got = OrderWords.of(c.s("shop"), c.s("carrier"), c.s("step"), c.text("stageAt"), exp, c.text("arrived"), c.text("lastReturnDay"))
+            assertEquals(name, c.s("expect"), got)
+        }
+    }
+
+    @Test fun trackLinkUsesOwnMailLinkOrTheCarrierTableOnly() {
+        for (c in doc.cases("track")) {
+            val name = c.s("name")
+            val got = TrackLink.of(c.strs("links"), c.strs("senderDomains"), c.s("carrier"), c.s("parcel"), c.s("order"))
+            val e = c.getValue("expect").jsonObject
+            assertEquals("$name url", e.s("url"), got.url)
+            assertEquals("$name source", e.s("source"), got.source)
+        }
+    }
+
+    @Test fun returnDayCountsFromDeliveryOrTheLawWhenNothingIsStated() {
+        for (c in doc.cases("returns")) {
+            val name = c.s("name")
+            val r = c.obj("returns")?.let { ReturnDay.Returns((it["days"] as? JsonPrimitive)?.intOrNull ?: 0, it.s("from"), it.b("none")) }
+            val got = ReturnDay.of(r, c.text("ordered"), c.text("arrived"), c.s("region"), c.s("today"), c.b("keeping"), c.s("shop"))
+            val e = c.getValue("expect").jsonObject
+            assertEquals("$name lastDay", e.s("lastDay"), got.lastDay)
+            assertEquals("$name source", e.s("source"), got.source)
+            assertEquals("$name line", e.s("line"), got.line)
+            assertEquals("$name row", e.b("row"), got.row)
+        }
+    }
+
+    @Test fun robotsFollowsRfc9309ForCaboose() {
+        for (c in doc.cases("robots")) {
+            val name = c.s("name")
+            val status = c.getValue("status").jsonPrimitive.int
+            assertEquals(name, c.s("expect"), Robots.allows(c.s("body"), status, c.s("path")))
+        }
+    }
+
+    @Test fun priceReadReadsStructuredDataOrNothing() {
+        for (c in doc.cases("offers")) {
+            val name = c.s("name")
+            val got = PriceRead.of(c.s("html"), c.s("pageUrl"))
+            val e = c.obj("expect")
+            if (e == null) assertNull(name, got) else {
+                assertNotNull(name, got)
+                assertEquals("$name cents", e.getValue("cents").jsonPrimitive.long, got!!.cents)
+                assertEquals("$name currency", e.s("currency"), got.currency)
+                assertEquals("$name delivery", e.getValue("deliveryCents").jsonPrimitive.long, got.deliveryCents)
+                assertEquals("$name list", e.getValue("listCents").jsonPrimitive.long, got.listCents)
+            }
+        }
+    }
+
+    @Test fun verdictJudgesByFactsAndNeverTellsTheSamePriceTwice() {
+        for (c in doc.cases("verdicts")) {
+            val name = c.s("name")
+            val record = c.arr("record").map { o ->
+                val j = o.jsonObject
+                Verdict.Row(j.s("day"), j.getValue("cents").jsonPrimitive.long, j.getValue("deliveryCents").jsonPrimitive.long)
+            }
+            val mark = c.getValue("markCents").jsonPrimitive.long
+            val list = c.getValue("listCents").jsonPrimitive.long
+            val told = c.arr("toldCents").map { it.jsonPrimitive.long }
+            val got = Verdict.of(record, mark, list, told)
+            val e = c.getValue("expect").jsonObject
+            assertEquals("$name verdict", e.s("verdict"), got.verdict)
+            assertEquals("$name words", e.s("words"), plain(got.words))
+            assertEquals("$name deal", e.b("deal"), got.deal)
+            assertEquals("$name flag", e.s("flag"), plain(got.flag))
+        }
+    }
+
+    @Test fun dealNoticeSendsAtMostOneADayAndNeverAtNight() {
+        for (c in doc.cases("notices")) {
+            val name = c.s("name")
+            val deals = c.arr("deals").map { it.jsonObject }.map { DealNotice.Deal(it.s("title"), it.s("foundAt")) }
+            val got = DealNotice.plan(deals, c.text("lastNoticeDay"), c.s("now"))
+            val e = c.getValue("expect").jsonObject
+            assertEquals("$name send", e.s("send"), got.send)
+            if (e.containsKey("at")) assertEquals("$name at", e.s("at"), got.at)
+            if (e.containsKey("title")) assertEquals("$name title", e.s("title"), got.title)
+            if (e.containsKey("body")) assertEquals("$name body", e.s("body"), got.body)
+            if (e.containsKey("lockedTitle")) assertEquals("$name lockedTitle", e.s("lockedTitle"), got.lockedTitle)
+            if (e.containsKey("lockedBody")) assertEquals("$name lockedBody", e.s("lockedBody"), got.lockedBody)
+        }
+    }
+
+    @Test fun carrierMailJoinsOnlyItsKnownOrderAndParcel() {
+        val section = doc.getValue("carrier").jsonObject
+        val orders = section.getValue("orders").jsonArray.map { it.jsonObject }.map { CarrierOrder(it.s("id"), it.s("parcel"), it.strs("carrierDomains")) }
+        for (c in section.getValue("cases").jsonArray.map { it.jsonObject }) {
+            val name = c.s("name")
+            assertEquals(name, c.s("expect"), OrderFit.carrier(c.s("sender"), c.s("text"), orders))
+        }
+    }
+}
