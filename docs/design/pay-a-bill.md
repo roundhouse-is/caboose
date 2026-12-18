@@ -238,7 +238,8 @@ Euro area banks must compare name and account since 9 October 2025, others in th
 ## Build
 
 **First version**: EPC, BezahlCode, Swiss and payme codes, and [bills with only words](#bills-without-a-code), as a PDF or a photo. Payment picture, payme link, copying, "Did you pay it?", reminder, account changed, code against print. Built on both phones. It needs no server for a bill with a code.
-**First version**: EPC, BezahlCode, Swiss and payme codes, and [bills with only words](#bills-without-a-code), as a PDF or a photo. Payment picture, payme link, copying, "Did you pay it?", reminder, account changed, code against print. Built on Android and iPhone. It needs no server for a bill with a code.
+
+**Built on 18 December 2026**: [Australia, New Zealand and India](#australia-new-zealand-and-india) on Android and iPhone. The New Zealand account number is checked with the Inland Revenue sum and a wrong sum is not handed over. New Zealand and Australian cards copy the fields in the order the bank app asks, each field on its own and all together with **Copy details**, and offer no bank button. Every copyable row has a small **Copy** button at its end, at least 48 dp or 44 pt and under the value at the largest text, with an accessibility label such as **Copy account**. A tap shows **Copied** on that row for 2 seconds, and the copied amount is the plain number. A BPAY reference is marked **Compare with the bill**. A UPI code from a bill is handed over unchanged, as a view intent with the chooser on Android and as a shared code picture on iPhone; no UPI link is made from a printed VPA. The model instructions learn the new fields and stay fixed text. New Zealand and Australian payees are kept once like others. Both phones share the cases in `bills.json`, including the Inland Revenue examples and a one-digit-changed failure for each.
 
 **Decided on 14 December 2026**: bills without a code belong to the first version, and Caboose keeps a list of payees and accounts on the phone. Germany and the euro code come first. N26 read the payment picture on a real phone.
 
@@ -248,7 +249,7 @@ Euro area banks must compare name and account since 9 October 2025, others in th
 
 | Later | Why later |
 |---|---|
-| SPAYD, the Polish code, UPN, HUB3, Pix, UPI | Same parts, one parser each |
+| SPAYD, the Polish code, UPN, HUB3, Pix | Same parts, one parser each |
 | PAY by square | Packed with LZMA |
 
 | Side | New | Uses |

@@ -27,9 +27,9 @@ A bill with a payment code needs no server. A bill with only words is read on th
 | Word beside a line | Meaning |
 |---|---|
 | **From the code** | It stands in the payment code of the bill |
-| **Number checks out** | The check digits of the number are right. That finds a misread digit. It does not say whose account it is |
+| **Number checks out** | The check digits of the number are right, including the Inland Revenue sum of a New Zealand account. That finds a misread digit. It does not say whose account it is |
 | **Adds up** | The lines of the bill add up to the amount, or it stands there twice |
-| **Compare**, amber | Only you can confirm it. The same line of your bill is shown under it |
+| **Compare**, amber | Only you can confirm it. The same line of your bill is shown under it. On a BPAY bill the reference says **Compare with the bill**: no public check exists for it |
 | **You typed it** | You changed it. Tap any line to change it |
 
 **They match** confirms the amber lines. Then **Open in my bank app** appears.
@@ -54,10 +54,21 @@ The first time, pick your bank app from the list. Settings, **Bank app** changes
 | A payment link | Your bank app takes such links, or the bill has a public one |
 | The payment picture, as a picture or a PDF | Your bank app takes files from other apps. The picture holds the code and the same details in print |
 | The saved picture | Your bank app takes neither. Caboose saves the picture to your photos and opens the bank app. There, tap Send, scan the code, and pick the saved picture |
-| **Copy details** | Always there. One button for each line |
+| **Copy details** | Always there. Copies all fields in the order the bank app asks, and opens a sheet with **Copy** for each field |
 | **Show the code** | For the camera of a second device. A camera cannot scan the screen it is on |
 
 Check the transfer in the bank app. Only you can send it. Your bank compares the name with the account: stop if it warns you.
+
+New Zealand and Australian bills have no code or link to hand over, so their card has no **Open in my bank app**. It shows the fields to copy in the order the bank app asks:
+
+| Country | Order of the fields |
+|---|---|
+| New Zealand | Payee, account, amount, Particulars, Code, Reference. Each of the last three has at most 12 characters |
+| Australia, BPAY | Biller code, reference (CRN), amount. The reference is marked **Compare with the bill** |
+
+**Copy details** copies all of them in that order. Each field on the card has its own **Copy** at the end of its row, under the value at the largest text, and shows **Copied** for 2 seconds. The copied amount is the plain number, such as `184.50`. The sheet of **Copy details** also has a **Copy** for each field.
+
+An Indian bill with a UPI code shows the payee name and amount from the code to compare with the bill. On Android, opening it asks which UPI app and hands the code over unchanged. Caboose never makes a UPI link from a UPI ID printed on a bill.
 
 ## Afterwards
 
@@ -73,5 +84,6 @@ Only payees and accounts you chose to **Keep** stay on the phone, so that a chan
 
 | Reads | Does not read |
 |---|---|
-| The euro code (GiroCode), BezahlCode, Swiss QR bills, payme links | Codes of other countries, PAY by square |
-| Printed bills in German and English | Handwriting |
+| The euro code (GiroCode), BezahlCode, Swiss QR bills, payme links, UPI codes | Codes of other kinds, PAY by square |
+| Printed bills in German and English, New Zealand account numbers with Particulars, Code and Reference, Australian BPAY boxes | Handwriting |
+| The Inland Revenue sum of a New Zealand account | A code made from a printed UPI ID |

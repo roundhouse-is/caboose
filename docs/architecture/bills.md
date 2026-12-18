@@ -29,9 +29,10 @@ flowchart LR
 | Codes | ZXing core, in plain Java. Pages are drawn or decoded with a long edge of up to 4800 pixels, because a dense code is lost at half of that |
 | Words of a PDF | As for [documents](documents.md) |
 | Words in a picture | Tesseract with its small German file, which reads English too. It is in the app, has no network access and needs no Google service. The page is made level and its light even before. A page without any amount is read a second time in single pieces, because a wide gap can hide the column of amounts |
-| Account | Length for its country and modulo 97 |
-| Reference | Modulo 97 for RF, modulo 10 for Swiss ones |
-| Server | Asked for payee, amount, reference and due date. An answer counts only if its words stand on the page, and it never gives the account |
+| Account | Length for its country and modulo 97 for IBAN, the Inland Revenue sum for New Zealand. A wrong sum is kept as wrong and not handed over |
+| Reference | Modulo 97 for RF, modulo 10 for Swiss ones. A BPAY reference is never checked and is marked Compare with the bill |
+| Payee fields | New Zealand Particulars, Code and Reference, each at most 12 characters. Australian BPAY biller code and reference. They count only when found on the page |
+| Server | Asked for payee, amount, reference, due date, New Zealand Particulars and Code, and a BPAY biller code. Its instructions are fixed text and the bill words come in the tail. An answer counts only if its words stand on the page, and it never gives the account |
 
 A paper that the rules cannot read completely is first [read as a letter](letters.md#bill-or-letter), because it may want more than money.
 
@@ -47,7 +48,8 @@ A photo in a chat is stored smaller than it was taken. The full photo and the PD
 
 | Order | Way | Found by |
 |---|---|---|
-| 1 | Public link on the bill | Opened only in an app, never in a browser, from Android 11 |
+| 1 | Public link on the bill | Opened only in an app, never in a browser, from Android 11. A UPI link is an ACTION_VIEW intent with the system chooser |
+| 0 | Copy only: New Zealand and BPAY | No Open button. Fields are copied in the order the bank app asks: each row has a **Copy** button of at least 48 dp, under the value at the largest text, and shows **Copied** for 2 seconds; **Copy details** copies all with the plain amount |
 | 2 | `bank:` link | The bank app takes `VIEW` for it |
 | 3 | Payment picture | The bank app takes `SEND` with `image/png` |
 | 4 | The same as a PDF | The bank app takes `SEND` with `application/pdf` |
@@ -55,7 +57,7 @@ A photo in a chat is stored smaller than it was taken. The full photo and the PD
 
 The answer to "Did your bank app open with the details?" is kept for each bank app. A way that worked comes first, one that failed last.
 
-A code on the bill is drawn again with its exact contents. When a field was typed or there is no code, a euro code is made. The drawn code is decoded again and compared with the card. If they differ, nothing is handed over.
+A code on the bill is drawn again with its exact contents. When a field was typed or there is no code, a euro code is made. The drawn code is decoded again and compared with the card. If they differ, nothing is handed over. No UPI link is ever made from a printed UPI ID; a UPI code on the bill is handed over as it came.
 
 The list of apps is needed for the question which one is the bank. It stays on the phone. No logo of a bank is shown.
 
@@ -69,4 +71,4 @@ The list of apps is needed for the question which one is the bank. It stays on t
 | Saved payment picture | `Pictures/Caboose` until the person says that they paid |
 | Reminder | [Plain reminder](scheduling.md#plain-reminders), deleted with **Paid** |
 
-Both apps share the test cases in `android/app/src/test/resources/bills.json`.
+Both apps share the test cases in `android/app/src/test/resources/bills.json`, including the New Zealand Inland Revenue examples and their one-digit-changed failures, New Zealand and BPAY word bills, and a UPI code.

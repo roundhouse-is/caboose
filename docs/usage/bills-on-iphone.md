@@ -20,16 +20,16 @@ Caboose reads a bill and fills in the transfer. You check and send it in your ba
 
 When a bill says more than what to pay, such as a right to object, **What else does it say?** opens the card of [a letter](what-a-letter-wants.md).
 
-It reads codes on German, Austrian, other euro, Swiss and Slovak bills. A bill without a code works too: the iPhone reads its words.
+It reads codes on German, Austrian, other euro, Swiss, Slovak and Indian UPI bills. A bill without a code works too: the iPhone reads its words, including New Zealand accounts and Australian BPAY boxes.
 
 ## The card
 
 | On the card | Meaning |
 |---|---|
 | **From the code** | The payment code says so |
-| **Number checks out** | The check sum of the account is right. It does not say whose account it is |
+| **Number checks out** | The check sum of the account is right, including the Inland Revenue sum of a New Zealand account. It does not say whose account it is |
 | **Adds up** | Net and tax give this amount |
-| Amber, **Compare** | Nothing proves it. The place on your bill is shown beside it. Tap **They match** when you have compared |
+| Amber, **Compare** | Nothing proves it. The place on your bill is shown beside it. Tap **They match** when you have compared. A BPAY reference says **Compare with the bill** because it has no public check |
 | Red | Code and print say different things. Pick the one that is right, or ask the sender |
 
 When something is missing, tap **Type the details**. An account number with a mistake in it is not taken.
@@ -40,9 +40,20 @@ When a bill comes from a payee and account that are not kept yet, the card asks 
 
 **Open in my bank app** makes a picture with a payment code and opens the share list. Pick your bank app there. iOS does not let Caboose pick it, and not every bank app is in the list. Then tap **Save Image** and open the picture in your bank app. A Slovak bill with a payment link opens the bank app directly.
 
+New Zealand and Australian bills have no code to hand over, so their card offers no **Open in my bank app**. It shows the fields in the order the bank app asks, each with its own **Copy**:
+
+| Country | Order of the fields |
+|---|---|
+| New Zealand | Payee, account, amount, Particulars, Code, Reference. Each of the last three has at most 12 characters |
+| Australia, BPAY | Biller code, reference (CRN), amount. The reference is marked **Compare with the bill** |
+
+**Copy details** copies all of them in that order and opens the sheet for copying one at a time. Each field on the card also has its own **Copy** at the end of its row, under the value at the largest text, and shows **Copied** for 2 seconds. The copied amount is the plain number, such as `184.50`.
+
+An Indian bill with a UPI code shows the payee name and amount from the code to compare with the bill. iOS has no single link that opens UPI apps, so **Open in my bank app** shares the code picture with the app you pick. Caboose never makes a UPI link from a UPI ID printed on a bill.
+
 | Other way | For |
 |---|---|
-| **Copy details** | One button for each line. Swiss bills without a code need this |
+| **Copy details** | All fields in order, or one button for each line. New Zealand, BPAY and Swiss bills without a code need this |
 | **Show the code** | The bank app on another phone |
 | **Other ways** | Send the original bill, or save the picture to Photos |
 
