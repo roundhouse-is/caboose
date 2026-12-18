@@ -217,6 +217,7 @@ enum Debug {
     static var searchSeed: String? { env["CABOOSE_SEARCH_SEED"].flatMap { $0.isEmpty ? nil : $0 } }
     static var pagesSeed: String? { env["CABOOSE_SEED_PAGES"].flatMap { $0.isEmpty ? nil : $0 } }
     static var partsSeed: String? { env["CABOOSE_SEED_PARTS"].flatMap { $0.isEmpty ? nil : $0 } }
+    static var orderSeed: String? { env["CABOOSE_SEED_ORDER"].flatMap { $0.isEmpty ? nil : $0 } }
     static var browserSeed: String? { env["CABOOSE_SEED_BROWSER"].flatMap { $0.isEmpty ? nil : $0 } }
 
     /// Seeds invented web search states for screenshots (`CABOOSE_SEARCH_SEED=free|key|service|source|none`).
@@ -441,6 +442,32 @@ enum Debug {
         }
         try? ctx.save()
         router.open(router.model(chat))
+    }
+
+    /// Seeds an invented order answer for screenshots (`CABOOSE_SEED_ORDER=order`), with no folder attached.
+    @MainActor
+    static func seedOrder(_ app: AppModel, router: Router) {
+        guard orderSeed != nil else { return }
+        app.settings.servers = [ModelServer(id: ModelServer.first, url: "", name: "Roundhouse")]
+        app.settings.out = false; app.greeting = false
+        app.states.set("", link: .ok)
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        let ctx = app.store.context
+        let now = Date.now
+        let trip = Folder(name: "Leipzig trip", at: now)
+        trip.state = .kept
+        trip.mails = [FolderMail(id: 1, box: 1, uid: 1, sender: "hotel@leipzig.example", name: "Hotel", subject: "Leipzig stay", at: now, text: "Your room in Leipzig is booked.")]
+        ctx.insert(trip)
+        let text = "Hello,\nOrder number: 2048\nStatus: Shipped\nDelivery address:\nA. Example\n12 Harbour Road\nDPD tracking number: 01234567890123\n"
+        let answer = MailOrder.of(text).lines.joined(separator: "\n")
+            + "\nDPD tracking: [tracking.dpd.de](https://tracking.dpd.de/status/en_US/parcel/01234567890123)\nShop: [shop.example](https://shop.example/orders/2048/track)"
+        let chat = Chat(title: "Order 2048", system: "")
+        ctx.insert(chat)
+        let user = Entry(order: 0, role: .user, text: "What's the latest update on my Fjellbrook order 2048?"); ctx.insert(user); user.chat = chat; user.created = now.addingTimeInterval(-50)
+        let reply = Entry(order: 1, role: .assistant, text: answer); ctx.insert(reply); reply.chat = chat; reply.created = now.addingTimeInterval(-40)
+        try? ctx.save()
+        let model = router.model(chat)
+        router.open(model)
     }
 
     /// Seeds a job in parts in a chat for screenshots (`CABOOSE_SEED_PARTS=running|done`).

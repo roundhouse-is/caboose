@@ -51,6 +51,7 @@ import app.caboose.net.ServiceBuild
 import app.caboose.ui.*
 import app.caboose.agent.ResearchSeed
 import app.caboose.agent.SearchBuild
+import app.caboose.agent.OrderBuild
 import app.caboose.agent.PagesBuild
 import app.caboose.agent.PartsBuild
 import app.caboose.connections.ConnSeed
@@ -169,6 +170,8 @@ class MainActivity : ComponentActivity() {
         var pagesTheme: String? = null
         var partsSeed: String? = null
         var partsTheme: String? = null
+        var orderSeed: String? = null
+        var orderTheme: String? = null
         var screenRouteSeed: String? = null
         var screenRouteTheme: String? = null
         var browserPrivateSeed: String? = null
@@ -199,6 +202,9 @@ class MainActivity : ComponentActivity() {
             pagesTheme = i.getStringExtra("seed_pages_theme")?.takeIf { it.isNotBlank() }
             partsSeed = i.getStringExtra("seed_parts")?.takeIf { it.isNotBlank() }
             partsTheme = i.getStringExtra("parts_theme")?.takeIf { it.isNotBlank() }
+            orderSeed = i.getStringExtra("seed_order")?.takeIf { it.isNotBlank() }
+            orderTheme = i.getStringExtra("order_theme")?.takeIf { it.isNotBlank() }
+            if (orderSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             screenRouteSeed = i.getStringExtra("seed_screen_route")?.takeIf { it.isNotBlank() }
             screenRouteTheme = i.getStringExtra("screen_route_theme")?.takeIf { it.isNotBlank() }
             browserPrivateSeed = i.getStringExtra("seed_browser_private")?.takeIf { it.isNotBlank() }
@@ -350,6 +356,10 @@ class MainActivity : ComponentActivity() {
                     } }
                     partsSeed?.let { mode -> LaunchedEffect(mode, partsTheme) {
                         PartsBuild.apply(this@MainActivity, mode, partsTheme, chat)
+                        goChat()
+                    } }
+                    orderSeed?.let { mode -> LaunchedEffect(mode, orderTheme) {
+                        OrderBuild.apply(this@MainActivity, mode, orderTheme, chat)
                         goChat()
                     } }
                     screenRouteSeed?.let { mode -> LaunchedEffect(mode, screenRouteTheme) {
