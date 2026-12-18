@@ -42,7 +42,7 @@ class Service(
 
         /** Plans people already pay for, reached with a key, in the order they are shown. */
         val plans = listOf(
-            Service("mammouth", "Mammouth", "https://api.mammouth.ai", auto = "mammouth-recommended", jobs = setOf(ModelJob.Chat), plan = KeyPlan(
+            Service("mammouth", "Mammouth", "https://api.mammouth.ai", auto = "mammouth-recommended", jobs = setOf(ModelJob.Chat, ModelJob.Images), plan = KeyPlan(
                 cost = listOf("A Mammouth plan includes a small credit for other apps each month. It is separate from what you can use in the Mammouth app.",
                     "Caboose can send several requests for one message, so the credit can run out. There is also a limit for every three hours. When you reach it, wait or raise it at Mammouth.",
                     "You can set a monthly limit where you make the key."),

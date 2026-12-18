@@ -153,7 +153,7 @@ nonisolated private struct ModelRow {
         paths = o.texts("supported_endpoints") ?? o.texts("endpoints")
         instances = o["loaded_instances"]?.items?.filter { $0.fields != nil }
 
-        let said = [o["type"]?.text].compactMap(\.self) + (words ?? []) + flags.filter { $0.value.flag == true }.map(\.key)
+        let said = [o["type"]?.text, o["mode"]?.text].compactMap(\.self) + (words ?? []) + flags.filter { $0.value.flag == true }.map(\.key)
         let found = Self.kind(in: said) ?? writes.map { Self.kind(in: $0) ?? Self.other }
             // It says whether the model chats, and that was not a yes.
             ?? (flags.contains { Self.kinds[$0.key] == Self.chat } ? Self.other : nil)
@@ -230,13 +230,14 @@ nonisolated private struct ModelRow {
             own?.number("context_min"), instances?.first?["config"]?.number("context_length"), o.number("loaded_context_length"),
             // Lemonade repeats the largest here until the model is loaded.
             usual == most ? nil : usual, o.number("context_window"), o["limit"]?.number("context"), o.number("max_model_len"), o.number("context_size"), o["meta"]?.number("n_ctx"),
-            hosts.compactMap { $0.number("context_length") }.min(), loaded == nil ? o.number("max_context_length") : nil,
+            hosts.compactMap { $0.number("context_length") }.min(), loaded == nil ? o.number("max_context_length") : nil, o.number("max_input_tokens"),
         ]
         return all.compactMap(\.self).first { $0 > 0 } ?? 0
     }
 
-    /// OpenCode names each format it serves the model in, models.dev the package that speaks to it.
+    /// LiteLLM says a model has only the Responses format, OpenCode names each format, models.dev the package that speaks to it.
     private var wires: [String]? {
+        if o["mode"]?.text == Wire.responses { return [Wire.responses] }
         let w = o.object("api")?.fields.map { $0.compactMap { Wire.named($0.key) } } ?? o["provider"]?["npm"]?.text.flatMap(Wire.packaged).map { [$0] }
         return w?.isEmpty == true ? nil : w
     }
@@ -270,7 +271,7 @@ nonisolated private struct ModelRow {
     /// The words servers have for a kind of model. One with several is for chat when chat is among them.
     private static let kinds: [String: String] = {
         let all = [
-            chat: ["text", "chat", "completion", "completion_chat", "llm", "vlm"], Job.images.kind: ["image"],
+            chat: ["text", "chat", "completion", "completion_chat", "llm", "vlm", "responses"], Job.images.kind: ["image", "image_generation"],
             Job.hear.kind: ["transcription", "transcript", "audio_transcription"], Job.speak.kind: ["speech", "tts", "audio_speech"],
             decide: ["decision", "decisions", "systemone"], "embedding": ["embedding", "embeddings"],
             "rerank": ["rerank", "reranking"], "safety": ["moderation", "classification"],

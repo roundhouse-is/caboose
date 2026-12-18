@@ -133,7 +133,7 @@ private class ModelRow(private val o: JsonObject) {
 
     /** What the row says the model is for. */
     val kind: String? by lazy {
-        val said = listOfNotNull(o.text("type")) + words.orEmpty() + flags?.keys.orEmpty().filter { flags?.bool(it) == true }
+        val said = listOfNotNull(o.text("type"), o.text("mode")) + words.orEmpty() + flags?.keys.orEmpty().filter { flags?.bool(it) == true }
         val found = kindIn(said) ?: writes?.let { kindIn(it) ?: OTHER }
             // It says whether the model chats, and that was not a yes.
             ?: OTHER.takeIf { flags?.keys.orEmpty().any { KINDS[it] == CHAT } }
@@ -194,11 +194,13 @@ private class ModelRow(private val o: JsonObject) {
         rhx?.int("context_min"), instances?.firstOrNull()?.obj("config")?.int("context_length"), o.int("loaded_context_length"),
         // Lemonade repeats the largest here until the model is loaded.
         o.int("context_length").takeIf { it != o.int("max_context_window") }, o.int("context_window"), limit?.int("context"), o.int("max_model_len"), o.int("context_size"), o.obj("meta")?.int("n_ctx"),
-        hosts.mapNotNull { it.int("context_length") }.minOrNull(), o.int("max_context_length").takeIf { loaded == null },
+        hosts.mapNotNull { it.int("context_length") }.minOrNull(), o.int("max_context_length").takeIf { loaded == null }, o.int("max_input_tokens"),
     ).firstOrNull { it != null && it > 0 } ?: 0
 
-    /** OpenCode names each format it serves the model in, models.dev the package that speaks to it. */
-    private val wires: List<String>? get() = (o.obj("api")?.keys?.mapNotNull { Wire.named(it) } ?: o.obj("provider")?.text("npm")?.let { n -> Wire.packaged(n)?.let { listOf(it) } })?.ifEmpty { null }
+    /** LiteLLM says a model has only the Responses format, OpenCode names each format, models.dev the package that speaks to it. */
+    private val wires: List<String>? get() =
+        if (o.text("mode") == Wire.RESPONSES) listOf(Wire.RESPONSES)
+        else (o.obj("api")?.keys?.mapNotNull { Wire.named(it) } ?: o.obj("provider")?.text("npm")?.let { n -> Wire.packaged(n)?.let { listOf(it) } })?.ifEmpty { null }
 
     /** OpenCode keeps prices by what is read, models.dev has them in the row of the cost. Free is a price too. */
     private val price: Price? get() {
@@ -249,8 +251,8 @@ private class ModelRow(private val o: JsonObject) {
         /** The words servers have for a kind of model. One with several is for chat when chat is among them. */
         val KINDS = buildMap {
             fun all(kind: String, vararg said: String) = said.forEach { put(it, kind) }
-            all(CHAT, "text", "chat", "completion", "completion_chat", "llm", "vlm")
-            all(ModelJob.Images.kind, "image")
+            all(CHAT, "text", "chat", "completion", "completion_chat", "llm", "vlm", "responses")
+            all(ModelJob.Images.kind, "image", "image_generation")
             all(ModelJob.Stt.kind, "transcription", "transcript", "audio_transcription")
             all(ModelJob.Tts.kind, "speech", "tts", "audio_speech")
             all(DECIDE, "decision", "decisions", "systemone")
