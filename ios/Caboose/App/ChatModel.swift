@@ -286,6 +286,9 @@ import SwiftData
         // The new answer does not start from what the old one had found.
         entries[at].tail = ""; entries[at].kept = nil
         entries[at].files.forEach { if !$0.gone { $0.sent = "" } }
+        if let c = chat, ExplainChats.of(c.id, app.links) != nil, !entries[..<at].contains(where: { $0.role == .user }) {
+            ExplainTailStore.shared.arm(c.id.uuidString)
+        }
         app.research.drop(old); app.audio.drop(old); store.delete(old)
         try? store.context.save()
         if let question { return research(question) }
@@ -333,6 +336,36 @@ import SwiftData
         add(Entry(order: 0, role: .user, text: asked))
         add(Entry(order: 0, role: .assistant, text: said))
     }
+    /// Opens a new Explain chat for a health folder paper, attaches it, marks it separately from folder chats, and sends the request.
+    func startExplain(title: String, folder: UUID, paper: FolderMail) {
+        about = nil
+        begin(title)
+        chat?.title = title
+        guard let chat else { return }
+        ExplainChats.mark(chat.id, folder: folder, mail: paper.id, app.links)
+        ExplainTailStore.shared.arm(chat.id.uuidString)
+        let sees = app.caps.vision
+        Task { @MainActor in
+            var attached: [FileDrafts.Draft] = []
+            if let f = paper.file {
+                let url = FolderFiles.url(store, f)
+                if FileManager.default.fileExists(atPath: url.path) {
+                    let ext = (paper.subject as NSString).pathExtension.isEmpty ? ".\(f.end)" : ""
+                    let name = FileMessage.name(FolderWords.subject(paper) + ext)
+                    if let got = try? await FileReader.read(url, as: name, sees: sees, step: { _, _ in }) {
+                        attached.append(FileDrafts.Draft(name: name, text: got.text, pictures: got.pictures))
+                    }
+                }
+            }
+            if attached.isEmpty, !paper.text.isBlank {
+                let base = FolderWords.subject(paper)
+                let name = FileMessage.name((base as NSString).pathExtension.isEmpty ? "\(base).txt" : base)
+                attached.append(FileDrafts.Draft(name: name, text: Paste.file(paper.text)))
+            }
+            submit(HealthWords.explainAsk, files: attached)
+        }
+    }
+
     /// Writes the system prompt and the title. From here on the prompt of this chat does not change.
     /// `system` is the prompt a realtime session was sent already.
     func begin(_ first: String, system given: String? = nil) {
@@ -566,8 +599,9 @@ import SwiftData
                 let (folders, named) = await folderTail(question, model: model, on: on, tool: has(MailTools.folder), before: live.filter { $0.role == .user && $0 != asked }.map(\.tail)) { self.waitsFor = $0 }
                 slips += named
                 let changed = await SelfHelpTailStore.shared.take(self.id.uuidString, app: app)
+                let explainTail = ExplainTailStore.shared.take(self.id.uuidString, language: app.settings.spoken)
                 try Task.checkCancellation()
-                asked?.tail = places + tail + (skill?.hint(question) ?? "") + written + folders + (searches ? Prompt.searchHint : "") + more + changed
+                asked?.tail = places + tail + (skill?.hint(question) ?? "") + written + folders + (searches ? Prompt.searchHint : "") + more + changed + explainTail
             }
             // Of one moment, because a summary can be written while the answer comes.
             var turns = another == nil ? live.compactMap(\.turn) : self.turns(to: at, budget), system = sent

@@ -23,7 +23,7 @@ nonisolated enum PaperMarks {
     // MARK: The viewer
 
     struct Paper: Equatable { let file: Bool, words: Bool }
-    static let says = "What it says", share = "Share", out = "Not this"
+    static let says = "What it says", share = "Share", out = "Not this", explain = HealthWords.explainThisReport
     /// Which papers the viewer goes through: those with a file or with words, in the order of the page.
     static func items(_ l: [Paper]) -> [Int] { l.indices.filter { l[$0].file || l[$0].words } }
     /// Where the viewer opens for the paper that was tapped.
@@ -32,9 +32,9 @@ nonisolated enum PaperMarks {
     static func next(_ i: Int, _ n: Int) -> Bool { i + 1 < n }
     static func previous(_ i: Int) -> Bool { i > 0 }
     /// The buttons on the bar under the paper.
-    static func bar(file: Bool, words: Bool) -> [String] { (words ? [says] : []) + (file ? [share] : []) }
+    static func bar(file: Bool, words: Bool, explain: Bool = false) -> [String] { (explain ? [Self.explain] : []) + (words ? [says] : []) + (file ? [share] : []) }
     /// The menu at the top.
-    static func menu(file: Bool, words: Bool, open: Bool) -> [String] { (words ? [says] : []) + (open ? [out] : []) + (file ? [share] : []) }
+    static func menu(file: Bool, words: Bool, open: Bool, explain: Bool = false) -> [String] { (explain ? [Self.explain] : []) + (words ? [says] : []) + (open ? [out] : []) + (file ? [share] : []) }
 
     // MARK: The line under the title
 
@@ -103,6 +103,8 @@ nonisolated enum PaperMarks {
 /// The papers of a folder over the whole screen. A swipe goes to the next paper, in the order of the page.
 struct PaperViewer: View {
     let groups: [PaperGroup], open: Bool, words: (FolderMail) -> Void, out: ([FolderMail]) -> Void
+    let explain: ((FolderMail) -> Void)?
+    let canExplain: ((FolderMail) -> Bool)?
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
@@ -111,13 +113,17 @@ struct PaperViewer: View {
     private struct Shared: Identifiable { let id = UUID(), url: URL }
     private let items: [Int]
 
-    init(groups: [PaperGroup], start: Int, open: Bool, words: @escaping (FolderMail) -> Void, out: @escaping ([FolderMail]) -> Void) {
-        self.groups = groups; self.open = open; self.words = words; self.out = out
+    init(groups: [PaperGroup], start: Int, open: Bool, words: @escaping (FolderMail) -> Void, out: @escaping ([FolderMail]) -> Void, explain: ((FolderMail) -> Void)? = nil, canExplain: ((FolderMail) -> Bool)? = nil) {
+        self.groups = groups; self.open = open; self.words = words; self.out = out; self.explain = explain; self.canExplain = canExplain
         items = PaperMarks.items(groups.map { PaperMarks.Paper(file: Self.file($0) != nil, words: $0.words != nil) })
         _at = State(initialValue: PaperMarks.at(start, in: items))
     }
     /// The row that has the file, as a reply may carry it again without it.
     private static func file(_ g: PaperGroup) -> FolderMail? { g.rows.first { $0.file != nil } }
+    private func explainTarget(_ g: PaperGroup) -> FolderMail? {
+        guard explain != nil, let t = g.words ?? Self.file(g) else { return nil }
+        return (canExplain?(t) ?? true) ? t : nil
+    }
 
     var body: some View {
         let i = min(at ?? 0, max(items.count - 1, 0))
@@ -151,7 +157,7 @@ struct PaperViewer: View {
                     switch d { case .increment: go(1); case .decrement: go(-1); @unknown default: break }
                 }
             Menu {
-                ForEach(PaperMarks.menu(file: Self.file(g) != nil, words: g.words != nil, open: open), id: \.self) { a in Button(a) { act(a, g) } }
+                ForEach(PaperMarks.menu(file: Self.file(g) != nil, words: g.words != nil, open: open, explain: explainTarget(g) != nil), id: \.self) { a in Button(a) { act(a, g) } }
             } label: { Image(systemName: "ellipsis").font(.title3).foregroundStyle(Ink.text).target() }
             .accessibilityLabel("More for the paper \(ManyWords.title(g))")
         }
@@ -180,7 +186,7 @@ struct PaperViewer: View {
             Text(ManyWords.title(g)).voice(.strong).fixedSize(horizontal: false, vertical: true)
             Text(ManyWords.from(g)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
             Pair {
-                ForEach(PaperMarks.bar(file: Self.file(g) != nil, words: g.words != nil), id: \.self) { a in Button(a) { act(a, g) }.buttonStyle(OutlineButton()) }
+                ForEach(PaperMarks.bar(file: Self.file(g) != nil, words: g.words != nil, explain: explainTarget(g) != nil), id: \.self) { a in Button(a) { act(a, g) }.buttonStyle(OutlineButton()) }
             }
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -190,6 +196,7 @@ struct PaperViewer: View {
 
     private func act(_ a: String, _ g: PaperGroup) {
         switch a {
+        case PaperMarks.explain: if let t = explainTarget(g), let explain { explain(t) }
         case PaperMarks.says: if let w = g.words { words(w) }
         case PaperMarks.out: out(g.rows)
         default: if let p = Self.file(g), let f = p.file, let u = PaperCopy.named(app.store, p, f) { shared = Shared(url: u) }

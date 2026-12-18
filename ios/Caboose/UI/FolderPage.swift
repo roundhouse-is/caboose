@@ -157,72 +157,11 @@ struct FolderPage: View {
                 }
             )
         }
-        .sheet(item: $editingMedicine) { target in
-            if let folder {
-                let linkedLabel = target.entry.flatMap { e -> String? in
-                    guard let link = HealthOrders.parseInfo(e).links.first,
-                          let diag = state.diagnoses.first(where: { $0.id == link.diagnosis }) else { return nil }
-                    return HealthWords.forConditionLine(diag.value, HealthRead.linkLine(by: link.by, date: link.day))
-                }
-                MedicineEditSheet(
-                    existing: target.entry,
-                    sourceMail: target.entry.flatMap { state.mail($0) },
-                    linkedLabel: linkedLabel,
-                    onLink: target.entry.flatMap { e in state.diagnoses.isEmpty ? nil : { linkingMedicine = e } },
-                    onOpenPaper: { read($0) },
-                    onDelete: target.entry.map { e in { takeOut(e, "Taken out") } }
-                ) { name, strength, info in
-                    saveMedicine(folder, existing: target.entry, name: name, strength: strength, info: info)
-                }
-            }
-        }
-        .sheet(item: $linkingMedicine) { med in
-            if let folder {
-                LinkDiagnosisSheet(medicine: med, diagnoses: state.diagnoses) { diag in
-                    let old = desk.work.linkMedicine(folder, medicineId: med.id, diagnosisId: diag.id, on: Day(.now, .current))
-                    back = Back(said: "Saved") { desk.word(folder) { $0.undo(folder, entries: old) } }
-                }
-            }
-        }
-        .sheet(item: $selectedDiagnosis) { row in
-            if let folder {
-                let ids = Set(row.entries.map(\.id))
-                let meds = state.medicines.filter { HealthOrders.parseInfo($0).links.contains { ids.contains($0.diagnosis) } }.map(\.value)
-                DiagnosisDetailSheet(
-                    row: row,
-                    sourceMail: state.mail(row.newest),
-                    linkedMedicines: meds,
-                    open: folder.state == .kept,
-                    onToggleChronic: {
-                        let old = desk.work.toggleChronic(folder, entryIds: row.entries.map(\.id))
-                        back = Back(said: "Saved") { desk.word(folder) { $0.undo(folder, entries: old) } }
-                    },
-                    onOpenPaper: { read($0) },
-                    onExplain: nil
-                )
-            }
-        }
-        .sheet(item: $orderingMedicine) { entry in
-            if let folder {
-                let phone = HealthOrders.practice(in: folder.entries)?.phone ?? ""
-                OrderNowSheet(
-                    entry: entry,
-                    practicePhone: phone,
-                    region: HealthRegion.current,
-                    orderedThisQuarter: HealthOrders.orderedThisQuarter(entries: folder.entries, told: folder.told, today: Day(.now, .current))
-                ) {
-                    markMedicineOrdered(folder, entry)
-                }
-            }
-        }
-        .sheet(isPresented: $editingPractice) {
-            if let folder {
-                let p = HealthOrders.practice(in: folder.entries)
-                PracticeEditSheet(existingName: p?.entry.value ?? "", existingPhone: p?.phone ?? "") { name, phone in
-                    savePractice(folder, existing: p?.entry, name: name, phone: phone)
-                }
-            }
-        }
+        .sheet(item: $editingMedicine) { medicineSheet($0) }
+        .sheet(item: $linkingMedicine) { linkSheet($0) }
+        .sheet(item: $selectedDiagnosis) { diagnosisSheet($0) }
+        .sheet(item: $orderingMedicine) { orderSheet($0) }
+        .sheet(isPresented: $editingPractice) { practiceSheet }
         .safeAreaInset(edge: .bottom) { if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }) } }
         .onAppear {
             if let n = desk.notes.removeValue(forKey: id) { back = Back(said: n, undo: nil) }
@@ -238,6 +177,75 @@ struct FolderPage: View {
         .onChange(of: phase, initial: true) { if phase == .active { desk.look(id); Task { await ask() } } }
         .onChange(of: Moves(told: folder?.toldText, state: folder?.state, checked: folder?.checked, runs: desk.busy[id]?.runs, phase: phase), initial: true) { look() }
         .task(id: back?.id) { if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil } }
+    }
+    @ViewBuilder private func medicineSheet(_ target: MedicineSheetTarget) -> some View {
+        if let folder {
+            let linkedLabel = target.entry.flatMap { e -> String? in
+                guard let link = HealthOrders.parseInfo(e).links.first,
+                      let diag = state.diagnoses.first(where: { $0.id == link.diagnosis }) else { return nil }
+                return HealthWords.forConditionLine(diag.value, HealthRead.linkLine(by: link.by, date: link.day))
+            }
+            MedicineEditSheet(
+                existing: target.entry,
+                sourceMail: target.entry.flatMap { state.mail($0) },
+                linkedLabel: linkedLabel,
+                onLink: target.entry.flatMap { e in state.diagnoses.isEmpty ? nil : { linkingMedicine = e } },
+                onOpenPaper: { read($0) },
+                onDelete: target.entry.map { e in { takeOut(e, "Taken out") } }
+            ) { name, strength, info in
+                saveMedicine(folder, existing: target.entry, name: name, strength: strength, info: info)
+            }
+        }
+    }
+    @ViewBuilder private func linkSheet(_ med: FolderEntry) -> some View {
+        if let folder {
+            LinkDiagnosisSheet(medicine: med, diagnoses: state.diagnoses) { diag in
+                let old = desk.work.linkMedicine(folder, medicineId: med.id, diagnosisId: diag.id, on: Day(.now, .current))
+                back = Back(said: "Saved") { desk.word(folder) { $0.undo(folder, entries: old) } }
+            }
+        }
+    }
+    @ViewBuilder private func diagnosisSheet(_ row: HealthRead.DiagnosisRow) -> some View {
+        if let folder {
+            let ids = Set(row.entries.map(\.id))
+            let meds = state.medicines.filter { HealthOrders.parseInfo($0).links.contains { ids.contains($0.diagnosis) } }.map(\.value)
+            let explainAction: ((FolderMail) -> Void)? = state.mail(row.newest).flatMap { m in
+                canExplain(m) ? { mail in explainPaper(folder, mail) } : nil
+            }
+            DiagnosisDetailSheet(
+                row: row,
+                sourceMail: state.mail(row.newest),
+                linkedMedicines: meds,
+                open: folder.state == .kept,
+                onToggleChronic: {
+                    let old = desk.work.toggleChronic(folder, entryIds: row.entries.map(\.id))
+                    back = Back(said: "Saved") { desk.word(folder) { $0.undo(folder, entries: old) } }
+                },
+                onOpenPaper: { read($0) },
+                onExplain: explainAction
+            )
+        }
+    }
+    @ViewBuilder private func orderSheet(_ entry: FolderEntry) -> some View {
+        if let folder {
+            let phone = HealthOrders.practice(in: folder.entries)?.phone ?? ""
+            OrderNowSheet(
+                entry: entry,
+                practicePhone: phone,
+                region: HealthRegion.current,
+                orderedThisQuarter: HealthOrders.orderedThisQuarter(entries: folder.entries, told: folder.told, today: Day(.now, .current))
+            ) {
+                markMedicineOrdered(folder, entry)
+            }
+        }
+    }
+    @ViewBuilder private var practiceSheet: some View {
+        if let folder {
+            let p = HealthOrders.practice(in: folder.entries)
+            PracticeEditSheet(existingName: p?.entry.value ?? "", existingPhone: p?.phone ?? "") { name, phone in
+                savePractice(folder, existing: p?.entry, name: name, phone: phone)
+            }
+        }
     }
     /// What can change the reminders without a change of the entries.
     private struct Moves: Equatable { let told: String?, state: Folder.State?, checked: Date?, runs: Bool?, phase: ScenePhase }
@@ -501,7 +509,16 @@ struct FolderPage: View {
         // The bookings of a trip have their days above.
         let rest = state.trip == nil ? state.timeline : state.timeline.filter { $0.kind != .plan || !$0.sure }
         if !rest.isEmpty { part("Timeline") { FirstFew(all: rest, first: 5, whole: true) { FolderTimeRow(state: state, entry: $0, acts: acts).plainRow() } } }
-        FolderPaperPart(folder: f, state: state, open: open, out: notThese, words: read, showAddButton: sp?.isShopping != true)
+        FolderPaperPart(
+            folder: f,
+            state: state,
+            open: open,
+            out: notThese,
+            words: read,
+            showAddButton: sp?.isShopping != true,
+            explain: f.isHealth ? { explainPaper(f, $0) } : nil,
+            canExplain: f.isHealth ? { canExplain($0) } : nil
+        )
         if !threads.isEmpty { part("Mails") { FirstFew(all: threads, first: 3, whole: true) { t in conversation(t, open).plainRow() } } }
         if open, !state.waiting.isEmpty { part("Not sure about") { FirstFew(all: state.waiting) { waits(f, $0).plainRow() } } }
         if open, sp?.isShopping != true, let remind, let leave { FolderSwitch(folder: f, remind: remind, leave: leave, asked: asked).padding(.top, 24).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
@@ -574,6 +591,16 @@ struct FolderPage: View {
     private func ask(_ f: Folder) {
         let c = ChatModel(app)
         c.about = f.id
+        router.path.append(.chat(c))
+    }
+    private func canExplain(_ p: FolderMail) -> Bool {
+        if app.list != nil, app.model(.chat).isEmpty { return false }
+        if p.file?.kind.hasPrefix("image/") == true, p.text.isBlank, app.list != nil, !app.caps.vision { return false }
+        return true
+    }
+    private func explainPaper(_ f: Folder, _ p: FolderMail) {
+        let c = ChatModel(app)
+        c.startExplain(title: HealthWords.explainTitle(FolderWords.subject(p)), folder: f.id, paper: p)
         router.path.append(.chat(c))
     }
     private func closed(_ f: Folder) -> some View {

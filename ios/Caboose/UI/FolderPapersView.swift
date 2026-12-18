@@ -35,6 +35,8 @@ enum PaperWords {
 struct FolderPaperPart: View {
     let folder: Folder, state: FolderState, open: Bool, out: ([FolderMail]) -> Void, words: (FolderMail) -> Void
     var showAddButton = true
+    var explain: ((FolderMail) -> Void)? = nil
+    var canExplain: ((FolderMail) -> Bool)? = nil
     @Environment(AppModel.self) private var app
     @State private var row: PaperGroup?
     @State private var asks = false
@@ -57,7 +59,7 @@ struct FolderPaperPart: View {
             Stencil("Papers").padding(.top, 24).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden)
                 .background { Color.clear.choices($asks, row.map(ManyWords.title) ?? "") { row.map(choices) ?? [] } }
                 .fullScreenCover(item: $viewing) { v in
-                    PaperViewer(groups: groups, start: v.id, open: open, words: { w in viewing = nil; words(w) }, out: { l in viewing = nil; out(l) })
+                    PaperViewer(groups: groups, start: v.id, open: open, words: { w in viewing = nil; words(w) }, out: { l in viewing = nil; out(l) }, explain: explain.map { fn in { m in viewing = nil; fn(m) } }, canExplain: canExplain)
                 }
             FirstFew(all: groups, first: 3, whole: true) { g in line(g, groups.firstIndex(of: g) ?? 0).plainRow() }
             if waiting > 0 { Text(waiting == 1 ? "The papers of 1 mail are not on this iPhone yet. Tap Look now while you are online." : "The papers of \(waiting) mails are not on this iPhone yet. Tap Look now while you are online.").voice(.body).padding(.vertical, 8).plainRow() }
@@ -71,9 +73,25 @@ struct FolderPaperPart: View {
 
     private func line(_ g: PaperGroup, _ i: Int) -> some View {
         let p = g.rows.first { $0.file != nil } ?? g.words, title = ManyWords.title(g)
+        let target = g.words ?? g.rows.first { $0.file != nil }
+        let showExplain = explain != nil && target.map { canExplain?($0) ?? true } == true
         return FolderLine(menu: "More for the paper \(title)", more: { row = g; asks = true }) {
-            Button { viewing = Viewing(id: i) } label: { PaperGroupLine(group: g) }
-                .buttonStyle(.plain).disabled(p == nil).accessibilityElement(children: .combine).accessibilityHint(p == nil ? "" : "Opens this paper")
+            VStack(alignment: .leading, spacing: 6) {
+                Button { viewing = Viewing(id: i) } label: { PaperGroupLine(group: g) }
+                    .buttonStyle(.plain).disabled(p == nil).accessibilityElement(children: .combine).accessibilityHint(p == nil ? "" : "Opens this paper")
+                if showExplain, let target, let explain {
+                    Wrap(gap: 12) {
+                        Button("Open") { viewing = Viewing(id: i) }
+                            .buttonStyle(OutlineButton())
+                            .disabled(p == nil)
+                            .accessibilityLabel("Open \(title)")
+                        Button(HealthWords.explainThisReport) { explain(target) }
+                            .buttonStyle(OutlineButton())
+                            .accessibilityLabel("\(HealthWords.explainThisReport): \(title)")
+                    }
+                    .padding(.bottom, 4)
+                }
+            }
         }
     }
     private func choices(_ g: PaperGroup) -> [Choice] {

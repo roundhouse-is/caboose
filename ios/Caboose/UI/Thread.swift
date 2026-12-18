@@ -424,6 +424,9 @@ struct EntryView: View {
                 if newest, let f = aloud.fault { Text(f).voice(.small, Ink.redText) }
                 if newest, let next = chat.next { Text(next).voice(.small, Ink.faint) }
                 if newest { FolderOfferLine(chat: chat, answer: entry) }
+                if newest, !chat.busy, let ref = ExplainChats.of(chat.chat?.id, chat.app.links) {
+                    ExplainCallCard(ref: ref, region: HealthRegion.current)
+                }
                 if newest { connOffers }
             }
         }

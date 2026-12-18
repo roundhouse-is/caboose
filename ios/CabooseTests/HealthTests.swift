@@ -443,4 +443,88 @@ import Testing
         try await work.read(f.id)
         #expect(f.entries.count == countFirst)
     }
+
+    // MARK: Slice 4: Explain this report
+
+    @Test func explainTailFirstAndSecondMessageMatchSpec() throws {
+        let explain = try #require(doc["explain"])
+        let guide = s(explain, "guide")
+        #expect(HealthWords.explainGuide == guide)
+        #expect(HealthWords.explainAsk == s(explain, "ask"))
+        #expect(HealthWords.explainNote == s(explain, "note"))
+
+        for lang in ["English", "German"] {
+            let store = ExplainTailStore()
+            let id = UUID().uuidString
+            store.arm(id)
+            let first = store.take(id, language: lang)
+            let expected = "\n\n" + guide + "\n" + PersonLanguage.line(lang)
+            #expect(first == expected)
+            let second = store.take(id, language: lang)
+            #expect(second.isEmpty)
+        }
+    }
+
+    @Test func explainChatSystemPromptIsUnchanged() throws {
+        let explain = try #require(doc["explain"])
+        let guide = s(explain, "guide")
+        let system = Prompt.system(tier: .full, temporary: false, roundhouse: true, language: "English", instructions: "", memories: [], working: nil, skills: "", now: .now)
+        #expect(!system.contains(guide))
+        #expect(!system.contains("Explain this report"))
+        #expect(!system.contains("TelefonSeelsorge"))
+    }
+
+    @Test func explainChatsPersistSeparatelyFromFolderChats() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "health-explain-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let suite = "health.explain.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let links = FolderLinks(dir, moving: defaults)
+        let chatId = UUID()
+        let folderId = UUID()
+        ExplainChats.mark(chatId, folder: folderId, mail: 7, links)
+        #expect(ExplainChats.of(chatId, links) == ExplainRef(folder: folderId, mail: 7))
+        #expect(FolderChats.of(chatId, links) == nil)
+
+        let reloaded = FolderLinks(dir, moving: defaults)
+        #expect(ExplainChats.of(chatId, reloaded) == ExplainRef(folder: folderId, mail: 7))
+        #expect(FolderChats.of(chatId, reloaded) == nil)
+    }
+
+    @Test func callCardsMatchAllSharedVectors() throws {
+        let explain = try #require(doc["explain"])
+        let cards = try #require(explain["cards"]?.items)
+        for c in cards {
+            let region = s(c, "region")
+            let wantRows = c["rows"]?.items ?? []
+            let got = HealthWords.callCard(region: region)
+            #expect(got.count == wantRows.count, "\(region) row count")
+            for (g, w) in zip(got, wantRows) {
+                let items = w.items ?? []
+                #expect(g.label == (items.first?.text ?? ""), "\(region) label")
+                let wantPhone = items.count > 1 ? items[1].text : nil
+                #expect(g.phone == wantPhone, "\(region) phone")
+            }
+        }
+        let eu = try #require(explain["eu"]?.items).compactMap(\.text)
+        for code in eu {
+            let rows = HealthWords.callCard(region: code)
+            #expect(rows.first == CallRow(label: "An emergency", phone: "112"), "EU \(code)")
+            #expect(rows.last == CallRow(label: "About this report: your doctor", phone: nil), "EU \(code) doctor")
+        }
+    }
+
+    @Test func healthWordsContainNoNeverWords() throws {
+        let never = try #require(doc["never"]?["words"]?.items).compactMap(\.text)
+        #expect(!never.isEmpty)
+        for shown in HealthWords.allShown {
+            for bad in never {
+                let pattern = #"(?i)(?<![\p{L}\p{N}])"# + NSRegularExpression.escapedPattern(for: bad) + #"(?![\p{L}\p{N}])"#
+                #expect(!Finder(pattern).hit(shown), "Found forbidden phrase '\(bad)' in '\(shown)'")
+            }
+        }
+    }
 }

@@ -109,11 +109,27 @@ nonisolated enum FolderOffer {
     }
 }
 
+/// A reference from an Explain chat to its health folder paper.
+nonisolated struct ExplainRef: Codable, Equatable, Hashable, Sendable {
+    let folder: UUID
+    let mail: Int
+}
+
 /// What the offers and the folders of chats know, in one small file in the folder of the store. That folder is kept out of the iPhone's backup, as
 /// the chats are, and a link to a chat or a folder is of no use without them. It is read once, and written whole and at once at each change.
 final class FolderLinks {
     private struct Held: Codable {
-        var offered: [String] = [], lines: [String: String] = [:], chats: [String: String] = [:]
+        var offered: [String] = [], lines: [String: String] = [:], chats: [String: String] = [:], explains: [String: ExplainRef] = [:]
+
+        enum CodingKeys: String, CodingKey { case offered, lines, chats, explains }
+        init() {}
+        init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            offered = (try? c.decodeIfPresent([String].self, forKey: .offered)) ?? []
+            lines = (try? c.decodeIfPresent([String: String].self, forKey: .lines)) ?? [:]
+            chats = (try? c.decodeIfPresent([String: String].self, forKey: .chats)) ?? [:]
+            explains = (try? c.decodeIfPresent([String: ExplainRef].self, forKey: .explains)) ?? [:]
+        }
     }
     static let file = "folder-links.json"
     private static let asked = "folder.offered", line = "folder.line.", chat = "folder.chat."
@@ -138,9 +154,11 @@ final class FolderLinks {
     var offered: Set<String> { Set(held.offered) }
     var lines: [String: String] { held.lines }
     func chat(_ id: UUID) -> UUID? { held.chats[id.uuidString].flatMap(UUID.init(uuidString:)) }
+    func explain(_ id: UUID) -> ExplainRef? { held.explains[id.uuidString] }
     func offer(_ marks: Set<String>, line: String, of id: UUID) { held.offered = Array(offered.union(marks)); held.lines[id.uuidString] = line; write() }
     func drop(line id: UUID) { held.lines[id.uuidString] = nil; write() }
     func set(chat id: UUID, folder: UUID?) { held.chats[id.uuidString] = folder?.uuidString; write() }
+    func set(explain id: UUID, ref: ExplainRef?) { held.explains[id.uuidString] = ref; write() }
 
     @discardableResult private func write() -> Bool {
         do {
@@ -188,4 +206,12 @@ final class FolderLinks {
 enum FolderChats {
     static func of(_ chat: UUID?, _ keep: FolderLinks) -> UUID? { chat.flatMap(keep.chat) }
     static func mark(_ chat: UUID, _ folder: UUID?, _ keep: FolderLinks) { keep.set(chat: chat, folder: folder) }
+}
+
+/// Maps an Explain chat to its source health paper without linking it as a folder chat.
+enum ExplainChats {
+    static func of(_ chat: UUID?, _ keep: FolderLinks) -> ExplainRef? { chat.flatMap(keep.explain) }
+    static func mark(_ chat: UUID, folder: UUID, mail: Int, _ keep: FolderLinks) {
+        keep.set(explain: chat, ref: ExplainRef(folder: folder, mail: mail))
+    }
 }
