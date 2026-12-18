@@ -67,17 +67,28 @@ enum BrowserJar {
         defaults.set(trustedSites.sorted(), forKey: "browser.trusted")
     }
 
+    private func fits(_ host: String, _ name: String) -> Bool {
+        let h = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        let n = name.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        return !h.isEmpty && !n.isEmpty && (n == h || n.hasSuffix("." + h))
+    }
+
     /// Whether the jar holds any cookie for `host`. iOS can say whether a cookie exists, not whether it is a real session.
     func hasCookies(_ host: String) async -> Bool {
         let records = (try? await BrowserJar.store.dataRecords(ofTypes: [WKWebsiteDataTypeCookies])) ?? []
-        return records.contains { record in
-            record.displayName == host || SiteList.allows([host], record.displayName)
-        }
+        return records.contains { fits(host, $0.displayName) }
+    }
+
+    /// Hosts for which the agent's browser holds cookies, sorted, host only.
+    func signedInSites() async -> [String] {
+        let records = (try? await BrowserJar.store.dataRecords(ofTypes: [WKWebsiteDataTypeCookies])) ?? []
+        let names = records.map { $0.displayName.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")) }
+        return Array(Set(names.filter { !$0.isEmpty })).sorted()
     }
 
     func signOut(_ host: String) async {
         let records = (try? await BrowserJar.store.dataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes())) ?? []
-        let mine = records.filter { $0.displayName == host || SiteList.allows([host], $0.displayName) }
+        let mine = records.filter { fits(host, $0.displayName) }
         if !mine.isEmpty { await BrowserJar.store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), for: mine) }
     }
 

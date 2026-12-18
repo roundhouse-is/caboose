@@ -46,6 +46,10 @@ struct SettingsView: View {
                             } header: { head("Tools") } footer: { foot("Auto mode grants every approval until you turn it off.") }
                         }
 
+                    if app.caps.tools {
+                        BrowserSettingsSection()
+                    }
+
                     Section {
                         NavigationLink { LanguagePicker() } label: { valueRow("Language", app.settings.language.isEmpty ? "As the iPhone" : app.settings.spoken) }
                         TextField("How should Caboose answer?", text: $app.settings.instructions, prompt: Text("How should Caboose answer?").foregroundStyle(Ink.faint), axis: .vertical).voice(.body).lineLimit(3...8)
@@ -133,6 +137,10 @@ struct SettingsView: View {
                     case .suggestions:
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
                             proxy.scrollTo("suggestions", anchor: .center)
+                        }
+                    case .browser:
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                            proxy.scrollTo("browser", anchor: .top)
                         }
                     }
                 }
