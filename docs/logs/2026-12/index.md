@@ -19,3 +19,4 @@ Entries from December 2026.
 - [Several browser tasks and the switcher on iPhone](18-ios-browser-tasks.md)
 - [Orders in the shopping folder](18-shopping-orders.md)
 - [Order questions stay out of unrelated folders](18-order-question-folders-mail-facts.md)
+- [Design for moving between chats](18-design-for-moving-between-chats.md)
