@@ -191,11 +191,18 @@ object FolderWatch {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(b().setContentTitle("Reminder").setContentText("Unlock to read it").build())
             .setContentIntent(at(FolderSpot.of(n.lead))).setDeleteIntent(act(ctx, ACTION_GONE, id))
         if (n.mail) b.addAction(0, "Read it", at(FolderSpot.READ))
-        if (n.lead.kind == Nudge.Kind.Medicine) b.addAction(0, "I ordered", act(ctx, ACTION_MEDICINE, id))
-        else if (n.lead.kind == Nudge.Kind.Turn || n.lead.entry?.kind == "step") b.addAction(0, "Done", act(ctx, ACTION_DONE, id))
-        if (n.canMove) b.addAction(0, "Later", act(ctx, ACTION_LATER, id))
-        b.addAction(0, "Close folder", act(ctx, ACTION_CLOSE, id))
+        noticeActions(n.lead.kind, n.lead.entry?.kind, n.canMove).forEach { (label, action) -> b.addAction(0, label, act(ctx, action, id)) }
         Shade.post(ctx, pile(id), id.toInt(), b, tag = TAG)
+    }
+
+    /** The buttons after Read it. A medicine notice has only I ordered and Later, as the iPhone health notice does. */
+    internal fun noticeActions(kind: Nudge.Kind, entryKind: String?, canMove: Boolean): List<Pair<String, String>> {
+        if (kind == Nudge.Kind.Medicine) return listOf("I ordered" to ACTION_MEDICINE, "Later" to ACTION_LATER)
+        val out = mutableListOf<Pair<String, String>>()
+        if (kind == Nudge.Kind.Turn || entryKind == "step") out += "Done" to ACTION_DONE
+        if (canMove) out += "Later" to ACTION_LATER
+        out += "Close folder" to ACTION_CLOSE
+        return out
     }
 }
 
