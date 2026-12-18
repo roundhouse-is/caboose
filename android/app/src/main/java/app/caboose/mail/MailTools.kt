@@ -33,6 +33,10 @@ object MailTools {
 
     private suspend fun <T> io(block: suspend () -> T): T = try { withContext(Dispatchers.IO) { block() } } catch (e: MailToolException) { throw RhException(e.message.orEmpty()) } catch (e: MailException) { throw RhException(e.message.orEmpty()) }
 
+    /** The tools that only read. A chat carries them from its first turn while a mailbox may be read, so a question that never says mail can still read it without asking. */
+    val readNames = setOf("email_search", "email_read", "email_verification_code")
+    fun given(usable: List<ToolDef>): Set<String> = usable.filter { it.name in readNames }.mapTo(LinkedHashSet()) { it.name }
+
     /** One rule for offering a mail tool to a run: the model must be able to call tools, and a run with nobody to ask gets no tool that writes. */
     fun mayOffer(name: String, emailCap: Boolean, attended: Boolean): Boolean = if (name == app.caboose.folders.FolderTool.NAME) emailCap && attended else name !in names || (emailCap && (name !in attendedOnly || attended))
 
@@ -40,15 +44,15 @@ object MailTools {
     fun recipients(a: JsonObject): List<String> = a["to"]?.jsonPrimitive?.contentOrNull.orEmpty().split(',', ';').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
 
     val all: List<ToolDef> = listOf(
-        ToolDef("email_search", "email.search", "Search the user's mailbox. Returns up to 10 messages, newest first: id, sender, subject, date and a short snippet. For a span of time, like the last 3 months, set after. For more than 10, search again with before set to the date of the oldest one found." + UNTRUSTED,
+        ToolDef("email_search", "email.search", "Search the user's mailbox without asking. Returns up to 10 messages, newest first: id, sender, subject, date and a short snippet. For a span of time, like the last 3 months, set after. For more than 10, search again with before set to the date of the oldest one found." + UNTRUSTED,
             schema(emptyList(), "from" to s("Sender contains"), "to" to s("Recipient contains"), "subject" to s("Subject words"), "text" to s("Words anywhere in the message"),
                 "after" to s("From this date, like 2026-12-01"), "before" to s("Before this date"), "unread" to ("boolean" to "Only unread"), "has_attachment" to ("boolean" to "Only with an attachment"),
                 "all" to ("boolean" to "Search all mail, not only the inbox"), "limit" to ("number" to "How many, at most 10"), "account" to s(WHICH)),
             "read", "auto", GROUP) { a, env -> io { MailHub.ops(env.ctx).search(a) } },
-        ToolDef("email_read", "email.read", "Read one message by id from email.search: capped plain text, the links it holds by host, order facts, carrier tracking links and the attachment names. Use order facts as given: a delivery address is Ships to unless the mail says it was delivered, and status only as the mail states. With attachment it opens that one file instead, only when the question needs it." + UNTRUSTED,
+        ToolDef("email_read", "email.read", "Read one message by id from email.search without asking: capped plain text, the links it holds by host, order facts, carrier tracking links and the attachment names. Use order facts as given: a delivery address is Ships to unless the mail says it was delivered, and status only as the mail states. With attachment it opens that one file instead, only when the question needs it." + UNTRUSTED,
             schema(listOf("id"), "id" to s("Message id from email.search"), "attachment" to s("Number or name of one attachment to open: PDF, Word, Excel, text or picture"), "pages" to s("Pages of the attachment, like 2 or 3-5"), "search" to s("Words to find in the attachment, in its language")),
             "read", "auto", GROUP) { a, env -> io { if (MailFiles.wanted(a)) MailFiles.read(a, env) else MailHub.ops(env.ctx).read(a) } },
-        ToolDef("email_verification_code", "email.verification_code", "Find a one-time code or sign-in link in recent mail. Returns only where it came from and a reference, never the code. To use it, pass \"mailref:\" plus the reference as the text of browser_type or the url of browser_open.",
+        ToolDef("email_verification_code", "email.verification_code", "Find a one-time code or sign-in link in recent mail without asking. Returns only where it came from and a reference, never the code. To use it, pass \"mailref:\" plus the reference as the text of browser_type or the url of browser_open.",
             schema(emptyList(), "sender_hint" to s("Part of the sender's domain, like the site name"), "within_s" to ("number" to "How recent, in seconds, at most 600"), "wait_s" to ("number" to "Wait for it to arrive, at most 60 seconds"), "account" to s(WHICH)),
             "read", "auto", GROUP) { a, env -> io { MailHub.ops(env.ctx).code(a) } },
         ToolDef("email_draft", "email.draft", "Prepare an email for the user to review. mode app opens their mail app on the draft. mode drafts saves it to the Drafts folder. It does not send.",

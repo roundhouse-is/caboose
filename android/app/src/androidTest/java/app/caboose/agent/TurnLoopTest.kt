@@ -224,6 +224,32 @@ class TurnLoopTest {
         } finally { dao.drop(id) }
     }
 
+    /** Reading mail runs at once with no question, and the prompt head and tool block stay the same bytes. */
+    @Test fun mailReadsNeedNoAskAndThePrefixStays() = runBlocking {
+        mailAccount = MailHub.accounts(ctx).save(MailAccount(address = "order.loop@example.test", imapHost = "127.0.0.1", imapPort = closedPort(), smtpHost = "127.0.0.1", smtpPort = closedPort(), secret = "x"), "", System.currentTimeMillis()).id
+        serve("schema", SCHEMA)
+        chat = { body, n ->
+            val sys = body.messages().first().str("content")
+            val defs = body.tools().joinToString("\n") { it["function"]!!.jsonObject.str("description") }
+            val noAsk = "never ask whether to look" in sys && "Search the user's mailbox without asking" in defs && "Read one message by id from email.search without asking" in defs
+            when {
+                n == 0 && noAsk -> calls(call("call_1", "email_search", """{"from":"shop.example"}"""))
+                n == 0 -> words("Do you want me to search your emails for that order?")
+                n == 1 -> words("I could not reach your mailbox.")
+                else -> words("Hello.")
+            }
+        }
+        val asked = mutableListOf<String>()
+        val first = say("order-reads", "What's the latest update on my Proshop purchase of the RTX Pro 2000?") { e -> if (e is AgentEvent.Gate) { asked += e.tool; e.decide.complete(false) } }
+        assertTrue("no approval gate for a read", asked.isEmpty())
+        assertEquals("email.search", first.steps.single().name)
+        assertFalse(first.text, "Do you want me to search" in first.text)
+        assertTrue(chats[0].messages().first().str("content").contains("Reading mail, calendars, web pages or files needs no permission"))
+        say("order-reads", "Thanks")
+        assertEquals("system prompt bytes stay fixed", chats[0].messages().first(), chats[2].messages().first())
+        assertEquals("tool block bytes stay fixed", chats[0].tools(), chats[2].tools())
+    }
+
     @Test fun aStrictRefusalTurnsStrictOffAndSendsOnceMore() = runBlocking {
         serve("schema", SCHEMA)
         chat = { body, n ->

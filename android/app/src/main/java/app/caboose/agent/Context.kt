@@ -111,13 +111,17 @@ class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(
         /** A model that thinks does so about a greeting too, and looks into memory or past chats before it answers. Measured, see docs/design/quick-answers.md. */
         private const val QUICK = "Think only as much as the message needs. A greeting, a known fact, a translation or a short text needs none.\n"
 
+        /** Reading tools carry no approval, so the model must not stop to ask before looking. */
+        private const val READS = "Reading mail, calendars, web pages or files needs no permission: use the read tool directly, never ask whether to look."
+
         /** A temporary chat's prompt names no memory tool: it has none, and the prompt is fixed for the life of the chat. [server] is the kind of server, never its name. */
         fun template(tier: Tier, temporary: Boolean = false, server: String = "Roundhouse"): String = when (tier) {
-            Tier.Minimal -> "You are Caboose, a phone assistant. Be brief and plain. " + TONGUE + "Use a tool only when it helps, and say an action is done only if a tool result says so. " + ACT +
+            Tier.Minimal -> "You are Caboose, a phone assistant. Be brief and plain. " + TONGUE + "Use a tool only when it helps, and say an action is done only if a tool result says so. " + ACT + " " + READS +
                 if (temporary) " This chat is temporary: nothing from it is kept." else " Save lasting facts about the user with memory_save."
             else -> "You are Caboose, a personal assistant on the user's Android phone, connected to their $server. " +
                 "Answer first and keep it short unless asked for more. Plain words, no filler, no emoji. " + TONGUE.trim() + "\n" + QUICK +
                 "You have tools. Use one only when the answer depends on it, not to look around first; never say an action is done unless a tool result says so. " + ACT + " " +
+                "The app asks the user before a tool changes something on the phone or another service; do not ask for permission yourself. " + READS + " " +
                 "Phone actions (alarms, messages) open the system app and the user confirms there. " +
                 if (temporary) "This chat is temporary: nothing from it is saved or remembered, so do not offer to remember anything."
                 else "When you learn a lasting fact or preference about the user, call memory_save with one short sentence. Do not save passing details."

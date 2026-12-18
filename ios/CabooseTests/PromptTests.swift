@@ -39,6 +39,15 @@ struct PromptTests {
         }
     }
 
+    @Test func theSystemPromptSaysReadsNeedNoPermission() {
+        let full = Prompt.system(tier: .full, temporary: false, roundhouse: true, language: "English", instructions: "", memories: [], now: friday, zone: gmt)
+        let minimal = Prompt.system(tier: .minimal, temporary: false, roundhouse: true, language: "English", instructions: "", memories: [], now: friday, zone: gmt)
+        for s in [full, minimal] { #expect(s.contains("Reading mail, calendars, web pages or files needs no permission: use the read tool directly, never ask whether to look.")) }
+        let mail = MailTools.all.map(\.description).joined(separator: "\n")
+        #expect(mail.contains("Search the user's mailbox without asking") && mail.contains("Read one email by id, or one attachment of it, without asking"))
+        #expect(FolderTool.tool.description.contains("If no folder clearly matches the matter, do not use this tool; search mail directly."))
+    }
+
     @Test func jsonIsWrittenInOrderAndEscaped() {
         #expect(JSON.obj(("b", .int(1)), ("a", .array([.null, .bool(true), .string("\"\\/\n\u{1}é😀")]))).encoded == #"{"b":1,"a":[null,true,"\"\\/\n\u0001é😀"]}"#)
     }

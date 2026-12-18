@@ -539,6 +539,7 @@ import SwiftData
             // Also those of a question that failed before it went out.
             entries.forEach { compose($0, budget) }
             if another == nil, has(MailTools.folder), app.folders.any { carry([MailTools.folder]) }
+            if another == nil, has(MailTools.search) { carry([MailTools.search, MailTools.read].filter(has)) }
             if another == nil, wishes, let asked { await sense(asked, tools, budget) }
             let block = tools.isEmpty ? 0 : ToolKit.of(tools, budget, extra: carried).tokens
             if another == nil { try await makeRoom(budget, block) }
