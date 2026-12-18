@@ -118,6 +118,7 @@ object FolderWatch {
             Catalog.load(Prefs.get(ctx).value)
             val (got, missing) = answer; val marks = Mark.next(saved(ctx), got, now); kv(ctx).edit().putString("marks", Json.encodeToString(marks)).apply()
             for (f in open) {
+                if (app.caboose.shop.ShopLook.skipWatch(ctx, f.id)) continue
                 if (Mark.stale(marks, got.keys, f.checkedAt, now)) FolderDesk.look(ctx, f.id, now = true).join()
                 else {
                     if (!missing) dao.setChecked(f.id, now)
@@ -126,6 +127,7 @@ object FolderWatch {
                 if ((dao.one(f.id)?.checkedAt ?: 0) >= now) looked += f.id
             }
         }
+        runCatching { app.caboose.shop.ShopLook.look(ctx) }
         say(ctx, open, looked); refresh(ctx)
         true
     }
@@ -142,7 +144,7 @@ object FolderWatch {
         if (!Reminders.canShow(ctx)) return
         val active = out(ctx)
         val gathered = app.caboose.actions.MorningAlarm.gatherForFolders(ctx, open, looked, active)
-        for (f in open) if (f.id !in gathered) care(ctx).notice(f.id, f.id in looked, f.id.toInt() in active)?.let { show(ctx, it) }
+        for (f in open) if (f.id !in gathered && !app.caboose.shop.ShopLook.skipWatch(ctx, f.id)) care(ctx).notice(f.id, f.id in looked, f.id.toInt() in active)?.let { show(ctx, it) }
     }
 
     /** The alarm rang. The mailbox is asked before anything is said, so the work goes to a job, which Android gives the network. */

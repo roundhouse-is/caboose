@@ -82,13 +82,18 @@ private fun StateLamp(l: CardLamp) {
 
 /** The card frame: neutral surface, grey rule, a fixed client label so the model cannot style itself as a gate. */
 @Composable
-internal fun CardFrame(c: UiShow.Card, picked: List<Int>, actions: (@Composable RowScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun CardFrame(c: UiShow.Card, picked: List<Int>, actions: (@Composable RowScope.() -> Unit)? = null, source: String? = "From the assistant", content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape).padding(16.dp)
         .semantics { contentDescription = "Card: " + UiShow.summary(c, picked) }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (actions == null) Stencil("From the assistant")
-        // Large text leaves no room for both on one line.
-        else if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) { Stencil("From the assistant"); Row(content = actions) }
-        else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Stencil("From the assistant", modifier = Modifier.weight(1f)); actions() }
+        val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+        if (!source.isNullOrEmpty()) {
+            // Large text leaves no room for both on one line.
+            if (actions == null) Stencil(source)
+            else if (large) { Stencil(source); Row(content = actions) }
+            else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Stencil(source, modifier = Modifier.weight(1f)); actions() }
+        } else if (actions != null) {
+            if (large) Row(content = actions) else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { actions() }
+        }
         if (c.title.isNotBlank()) Text(c.title, style = T.bold, color = C.text)
         content()
         if (c.more > 0) Text("+${c.more} more", style = T.small, color = C.text3)

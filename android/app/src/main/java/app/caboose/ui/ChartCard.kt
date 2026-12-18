@@ -65,13 +65,13 @@ private class ChartState(table: Boolean, by: String, down: Boolean, hidden: Set<
 
 /** [files] is where a picture of it goes on its way to another app: the folder of a temporary chat, or null for the usual one. */
 @Composable
-internal fun ChartView(c: UiShow.Chart, files: () -> File? = { null }) {
+internal fun ChartView(c: UiShow.Chart, files: () -> File? = { null }, source: String? = "From the assistant") {
     val st = rememberSaveable(c, saver = ChartState.Saver) { ChartState(false, "", false, emptySet(), -1) }
     var large by rememberSaveable { mutableStateOf(false) }
     CardFrame(c, emptyList(), actions = {
         TextAction(if (st.table) "Chart" else "Table", C.text, if (st.table) "Show as a chart" else "Show as a table") { st.table = !st.table }
         TextAction("Large", C.text, "Show the chart large") { large = true }
-    }) { ChartBody(c, st, whole = false); SortChips(c, st) }
+    }, source = source) { ChartBody(c, st, whole = false); SortChips(c, st) }
     if (large) Large(c, st, files) { large = false }
 }
 

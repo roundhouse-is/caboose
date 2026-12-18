@@ -43,6 +43,11 @@ import app.caboose.browser.BrowserPanelHost
 import app.caboose.browser.BrowserPrivateBuild
 import app.caboose.data.Prefs
 import app.caboose.documents.DocWrite
+import app.caboose.folders.FolderDesk
+import app.caboose.shop.ShopBuild
+import app.caboose.shop.ShopDesk
+import app.caboose.shop.ShopDealHost
+import app.caboose.shop.ShopWatchHost
 import app.caboose.net.ChatGptSignIn
 import app.caboose.net.KagiSignIn
 import app.caboose.net.ModelSignIn
@@ -103,6 +108,7 @@ class CabooseApp : Application() {
         app.caboose.agent.TempChat.sweep(this)
         app.caboose.folders.FolderDesk.sweep(this)
         app.caboose.folders.FolderWatch.watch(this)
+        app.caboose.shop.ShopCheckRunner.schedule(this)
         app.caboose.share.ShareFiles.sweep(cacheDir, System.currentTimeMillis())
         // A forced stop takes the alarms away, and only the next start can bring them back.
         app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.remind.Reminders.restore(this@CabooseApp, again = false) } }
@@ -184,6 +190,8 @@ class MainActivity : ComponentActivity() {
         var browserApprovalSeed: String? = null
         var browserApprovalTheme: String? = null
         var calendarScreen: String? = null
+        var shopSeed: String? = null
+        var shopTheme: String? = null
         if (BuildConfig.DEBUG) intent?.let { i ->
             app.caboose.drive.DriveBuild.read(this, i)
             ServiceBuild.read(this, i)
@@ -216,6 +224,9 @@ class MainActivity : ComponentActivity() {
             partsTheme = i.getStringExtra("parts_theme")?.takeIf { it.isNotBlank() }
             orderSeed = i.getStringExtra("seed_order")?.takeIf { it.isNotBlank() }
             orderTheme = i.getStringExtra("order_theme")?.takeIf { it.isNotBlank() }
+            shopSeed = i.getStringExtra("seed_shop")?.takeIf { it.isNotBlank() }
+            shopTheme = i.getStringExtra("seed_shop_theme")?.takeIf { it.isNotBlank() }
+            if (shopSeed != null) Prefs.get(this).update { it.copy(onboarded = true, theme = shopTheme ?: it.theme) }
             if (orderSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             screenRouteSeed = i.getStringExtra("seed_screen_route")?.takeIf { it.isNotBlank() }
             screenRouteTheme = i.getStringExtra("screen_route_theme")?.takeIf { it.isNotBlank() }
@@ -366,8 +377,16 @@ class MainActivity : ComponentActivity() {
                                     if (p.chat.isNotBlank() && !chat.temporary.value) { chat.openSaved(p.chat); noticeChat() }
                                     Browser.find(p.task)?.let(Browser::show) }
                                 Place.Temporary -> { Links.wanted.value = null; chat.newTemporaryChat(); if (route != ChatNav.CHAT) goChat(); ComposerFocus.wanted.value = true }
+                                is Place.Shop -> { Links.wanted.value = null; val f = ShopDesk.shopping(this@MainActivity); if (f != null) { if (p.deal > 0) ShopDesk.dealOpen.value = p.deal; nav.navigate("folder/${f.id}") { launchSingleTop = true } } }
                                 // Beside the list of chats the palette finds them; on a phone the search box on Chats does.
                                 Place.Search -> if (listed) { Links.wanted.value = null; if (route != ChatNav.CHAT) goChat(); palette.value = true } else { Links.wanted.value = null; goChatsList(true) } }
+                        }
+                    }
+                    LaunchedEffect(Unit) {
+                        ShopDesk.returnOrder.filterNotNull().collect { oid ->
+                            ShopDesk.returnOrder.value = null
+                            val f = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { FolderDesk.dao(this@MainActivity).one(oid) }
+                            if (f != null) { chat.returnDraft(f); goChat() }
                         }
                     }
                     val convId by chat.convId.collectAsStateWithLifecycle()
@@ -405,6 +424,14 @@ class MainActivity : ComponentActivity() {
                         val turn = HealthBuild.read(this@MainActivity, intent, chat)
                         if (turn) goDest(Dest.Timetable)
                         else if (mode == "explain") goChat()
+                    } }
+                    shopSeed?.let { mode -> LaunchedEffect(mode, shopTheme) {
+                        val dest = ShopBuild.apply(this@MainActivity, mode, shopTheme, chat)
+                        when {
+                            dest.startsWith("folder:") -> { val id = dest.substringAfter(':').toLongOrNull() ?: 0L; if (id > 0) nav.navigate("folder/$id") { launchSingleTop = true } }
+                            dest == "timetable" -> goDest(Dest.Timetable)
+                            dest == "chat" || dest == "start" -> goChat()
+                        }
                     } }
                     screenRouteSeed?.let { mode -> LaunchedEffect(mode, screenRouteTheme) {
                         ScreenRouteBuild.apply(this@MainActivity, mode, screenRouteTheme, chat)
@@ -525,6 +552,8 @@ class MainActivity : ComponentActivity() {
                         onAll = { recentOpen.value = false; goChatsList(false) })
                     // Over every screen, since a document or a file can start a folder from wherever it is open.
                     NewFolderHost()
+                    ShopWatchHost()
+                    ShopDealHost()
                 }
             }
         }

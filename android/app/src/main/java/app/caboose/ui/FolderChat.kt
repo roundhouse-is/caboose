@@ -44,6 +44,11 @@ fun FolderStrip(card: String, onRemove: () -> Unit) {
 @Composable
 fun FolderOfferLine(m: Message, onYes: (FolderOffers.Line) -> Unit, other: @Composable () -> Unit) {
     val ctx = LocalContext.current
+    val shopLines by app.caboose.shop.ShopOffer.lines.collectAsStateWithLifecycle()
+    shopLines[m.conversationId]?.takeIf { it.answer == m.id }?.let { l ->
+        app.caboose.shop.ShopOfferLine(m.conversationId, l)
+        return
+    }
     val lines by FolderOffers.lines.collectAsStateWithLifecycle()
     LaunchedEffect(m.conversationId) { FolderOffers.load(ctx, m.conversationId) }
     val line = lines[m.conversationId]?.takeIf { it.answer == m.id } ?: return other()

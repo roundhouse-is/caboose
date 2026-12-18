@@ -29,6 +29,7 @@ import app.caboose.folders.HealthWords
 import app.caboose.mail.MailHub
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /** The examples under the first step. */
@@ -91,6 +92,22 @@ private fun NewFolder(s: FolderStart) {
                         OutlineButton(if (health != null) HealthWords.OPEN_START else HealthWords.START, Modifier.fillMaxWidth(), spoken = if (health != null) "Open Your health" else HealthWords.START_SPOKEN) {
                             if (health != null) { FolderDesk.start.value = null; Links.wanted.value = Place.Folder(health.id) }
                             else set { it.copy(healthCard = true) }
+                        }
+                        val shopping by remember { app.caboose.shop.ShopDesk.dao(ctx).shoppingFlow() }.collectAsStateWithLifecycle(null)
+                        val startScope = rememberCoroutineScope()
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            OutlineButton(if (shopping != null) "Open Your shopping" else "Your shopping") {
+                                val open = shopping
+                                if (open != null) {
+                                    FolderDesk.start.value = null
+                                    Links.wanted.value = Place.Folder(open.id)
+                                } else startScope.launch {
+                                    val id = app.caboose.shop.ShopDesk.start(ctx)
+                                    FolderDesk.start.value = null
+                                    Links.wanted.value = Place.Folder(id)
+                                }
+                            }
+                            Text("Orders, deliveries and prices you watch", style = T.small, color = C.text2)
                         }
                     }
                     2 -> {

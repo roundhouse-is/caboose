@@ -67,6 +67,9 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     val mailsRead by remember(id) { dao.mails(id) }.collectAsStateWithLifecycle(null); val mails = mailsRead.orEmpty()
     val entriesRead by remember(id) { dao.entries(id) }.collectAsStateWithLifecycle(null); val entries = entriesRead.orEmpty()
     val filesRead by remember(id) { dao.files(id) }.collectAsStateWithLifecycle(null); val files = filesRead.orEmpty()
+    val shopDao = remember { AppDb.get(ctx).shop() }
+    val shopPage by remember(id) { shopDao.pageFlow(id) }.collectAsStateWithLifecycle(null)
+    val shopRole = shopPage?.role
     val busy by FolderDesk.busy.collectAsStateWithLifecycle()
     // Every time the page opens, a locked folder asks again; staying away for five minutes does too.
     var lockGate by remember(id) {
@@ -147,8 +150,9 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             if (!gone) MoreMenu(listOfNotNull(
                 MsgAction("Rename", spoken = "Rename folder ${f.shown}") { renaming = true }.takeUnless { isHealth && lockGate },
                 MsgAction("Share as PDF", note = "One document. You see it first") { sharing = true }.takeUnless { isHealth && lockGate },
-                if (closed) MsgAction("Open again", note = "It looks for new mails again") { reopen() } else MsgAction("Close folder", note = "It stays here to read and looks for no new mails") { scope.launch { dao.setState(id, Folder.CLOSED) } },
-                MsgAction("Delete folder", note = "Your mailbox and chats stay as they are") { if (copies.any { !it.gone && it.source != Filed.DIR }) deleting = true else delete(false) }), C.text, "More for this folder")
+                if (closed) MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Open Your shopping" else "Open again", note = "It looks for new mails again") { reopen() }
+                else MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Close Your shopping" else "Close folder", note = if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "It stops reading mails for orders and checking watches" else "It stays here to read and looks for no new mails") { scope.launch { dao.setState(id, Folder.CLOSED) } },
+                MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Delete" else "Delete folder", note = "Your mailbox and chats stay as they are") { if (copies.any { !it.gone && it.source != Filed.DIR }) deleting = true else delete(false) }), C.text, "More for this folder")
         }
         Column(Modifier.weight(1f).then(spot.top).verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             if (f == null) { Text("This folder is no longer here.", style = T.body, color = C.text); return@Column }
@@ -179,8 +183,15 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             val trip = state.trip
             val inside = remember(state) { Conversations.of(state.inside) }
             val groups = remember(state, files) { FolderPapers.groups(state.papers, files) }
-            if (trip == null && !isHealth) Summary(if (entries.isNotEmpty()) f.said.trim().ifBlank { state.own() } else null, state.numbers, inside, groups.size, now?.running == true, if (closed) null else { e -> fixing = e.id })
-            if (trip == null && !isHealth) {
+            if (shopRole == app.caboose.shop.ShopPage.SHOPPING) app.caboose.shop.ShopHome(id, f, closed, onOpenOrder = { Links.wanted.value = Place.Folder(it) }, onOpenDeal = { app.caboose.shop.ShopDesk.dealOpen.value = it }, onSnack = { scope.launch { snack.showSnackbar(it) } })
+            if (shopRole == app.caboose.shop.ShopPage.ORDER) app.caboose.shop.ShopOrderTop(id, f, state.mails, entries, files, closed, onOpenMail = { open = it to "" }, onOpenFile = { viewed.value = it.id }, onSnack = { scope.launch { snack.showSnackbar(it) } }, onNotOrder = {
+                scope.launch {
+                    dao.setState(id, Folder.REMOVED)
+                    if (snack.offerUndo(ctx, "Not an order. Taken out of Your shopping.")) dao.setState(id, Folder.KEPT)
+                }
+            })
+            if (trip == null && shopRole == null && !isHealth) Summary(if (entries.isNotEmpty()) f.said.trim().ifBlank { state.own() } else null, state.numbers, inside, groups.size, now?.running == true, if (closed) null else { e -> fixing = e.id })
+            if (trip == null && shopRole == null && !isHealth) {
                 if (closed) OutlineButton("Ask about this") { onAsk(f) }
                 else if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlineButton("Ask about this", Modifier.fillMaxWidth()) { onAsk(f) }
@@ -227,7 +238,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                     onOpenPaper = { e -> if (e.sourceId > 0) open = e.sourceId to "" })
                 DiagnosesPart(state, onOpen = { diagnosisSheet = it })
             }
-            if (!closed) ReminderParts(f, mails, remind, at, spot, snack, ::away)
+            if (!closed && shopRole == null) ReminderParts(f, mails, remind, at, spot, snack, ::away)
             if (!closed && state.asks.isNotEmpty()) Part("You decide") { state.asks.forEachIndexed { i, e -> if (i > 0) Rule(); AskRow(state, e, { show(e) }, { away("Left as it was") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }) { sure(e) } } }
             val news = remember(state, vm.since) { state.news(vm.since ?: 0) }
             if (!closed && !news.none) Box(spot.mark(FolderSpot.NEWS)) { Part("Since you last looked") {
@@ -242,18 +253,18 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             if (trip != null && clock != null) TripDays(trip, clock, files, acts)
             ExpensesPart(f, state, files, closed = closed, busy = now?.running == true, onAddExpense = { addingAt = AddChoice.Expense to null }, onFix = { fixing = it.id }, onSnack = { scope.launch { snack.showSnackbar(it) } })
             val old = !closed && System.currentTimeMillis() - f.checkedAt > 86_400_000L
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            if (shopRole != app.caboose.shop.ShopPage.SHOPPING) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Text(FolderWords.checked(f.checkedAt), style = T.small, color = if (old) C.amberText else C.text2, modifier = Modifier.padding(vertical = 4.dp))
                 if (!closed && now?.running != true) TextAction("Look now", C.text, "Look for new mails now") { FolderDesk.look(ctx, id, now = true); scope.launch { scroll.scrollTo(0) } }
             }
             // The numbers of the summary are not repeated; a trip has no summary, so it keeps them all.
-            val more = if (trip == null) state.numbers - ManyWords.key(state.numbers).toSet() else state.numbers
+            val more = if (trip == null && shopRole == null) state.numbers - ManyWords.key(state.numbers).toSet() else if (trip != null) state.numbers else emptyList()
             if (more.isNotEmpty()) Part("Numbers and people") { more.forEachIndexed { i, e -> if (i > 0) Rule(); NumberRow(state, e, does) } }
             // The bookings of a trip have their days above.
             val rest = if (trip == null) state.timeline else state.timeline.filter { it.kind != Leg.KIND || !it.sure }
             if (rest.isNotEmpty()) Part("Timeline") { Some(rest, spot.room(rest, 5), whole = true) { e -> Box(spot.mark(FolderSpot.entry(e.id))) { TimelineRow(state, e, does) } } }
             val paperActs = PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis, if (isHealth) ({ p: FolderMail -> onExplain(p, files) }) else null)
-            PapersPart(id, groups, if (now?.running == true || closed) 0 else FolderFiles.missing(mails).size, paperActs, showAddButton = true) { snack.showSnackbar(it) }
+            if (shopRole == null || groups.isNotEmpty()) PapersPart(id, groups, if (now?.running == true || closed) 0 else FolderFiles.missing(mails).size, paperActs, showAddButton = shopRole == null) { snack.showSnackbar(it) }
             ThreadsPart(inside, !closed, { t -> open = t.latest.id to "" }) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) }
             if (!closed && state.waiting.isNotEmpty()) Part("Not sure about") {
                 Some(state.waiting) { m ->
@@ -266,8 +277,8 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                     }
                 }
             }
-            if (!closed) ReminderSwitch(f, remind)
-            if (!isHealth) FilingPart(f, state, copies, ready = now?.running != true)
+            if (!closed && shopRole == null) ReminderSwitch(f, remind)
+            if (shopRole == null && !isHealth) FilingPart(f, state, copies, ready = now?.running != true)
         }
     }
         PassingMessage(snack, Modifier.align(Alignment.BottomCenter))

@@ -171,6 +171,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         }
         if (!ok) notice.tryEmit("The report could not be sent now. Try again.")
     }
+    /** A new chat about returning an order, with its page attached and the words in the composer, not sent. */
+    fun returnDraft(f: app.caboose.folders.Folder) { newChat(); pickAbout(FolderTool.card(f)); draft.value = "Help me return this"; ComposerFocus.wanted.value = true }
     private fun pickSkill(f: SkillFull?) { skill.value = f; keep["skill"] = f?.row?.id }
     private val desk = FileDesk()
     /** The document that is open, see [DocDesk]. */
@@ -692,7 +694,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 } else {
                     c.store(added = tagged, fault = fault)
                     if (tagged != null && !(fault == null && c.cut == null)) AskAnother.end(id, tagged, fault, c.cut, some = !c.nothingYet, failed = c.failed, first = false) { true }?.let { dao.insert(it) }
-                    if (fault == null && c.whole && on == null && !s.temp) FolderOffers.think(ctx, s.db, id)
+                    if (fault == null && c.whole && on == null && !s.temp) { FolderOffers.think(ctx, s.db, id); app.caboose.shop.ShopOffer.think(ctx, s.db, id) }
                 }
                 kept?.cancelAndJoin(); Away.journal.done(id)
                 s.live.value = null
@@ -1754,7 +1756,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                 folders.filter { folder.value == null }.forEach { f -> MadeRows.row(f, id, System.currentTimeMillis())?.let { dao.insert(it) } }
                 dao.conversation(id)?.let { dao.upsert(it.copy(updatedAt = System.currentTimeMillis())) }
                 (fault?.let { Fault.row(id, it, partial = full.isNotBlank()) } ?: cut?.let { Fault.row(id, it, partial = full.isNotBlank()) })?.let { dao.insert(it) }
-                if (fault == null && cut == null && finished && here?.turn?.temporary != true) FolderOffers.think(ctx, into.value?.db ?: saved, id)
+                if (fault == null && cut == null && finished && here?.turn?.temporary != true) { val db = into.value?.db ?: saved; FolderOffers.think(ctx, db, id); app.caboose.shop.ShopOffer.think(ctx, db, id) }
             }
             answering.value = false
             if (!voice.end()) saying.value = ""

@@ -23,6 +23,8 @@ sealed interface Place {
     data object Search : Place
     /** The Connections list in Tools, optionally opening a sub-page (search, mem, mail_add). */
     data class Connections(val target: String = "") : Place
+    /** Your shopping, at one deal when [deal] is not 0. */
+    data class Shop(val deal: Long = 0) : Place
 }
 
 /** Links from notifications to the place they are about. The app takes the place from [wanted] once its screens are up. */
@@ -36,17 +38,20 @@ object Links {
     private const val TEMPORARY = ROOT + "temporary"
     private const val SEARCH = ROOT + "search"
     private const val CONNECTIONS = ROOT + "connections"
+    private const val SHOP = ROOT + "shop"
     private val id = Regex("[A-Za-z0-9-]{1,80}")
 
     val wanted = MutableStateFlow<Place?>(null)
 
-    fun of(p: Place) = when (p) { is Place.Chat -> CHAT + p.id; is Place.Mail -> if (p.account.isBlank()) MAIL else "$MAIL/${p.account}"; is Place.Skill -> SKILL + p.id + if (p.name.isBlank()) "" else "/${p.name}"; is Place.Folder -> FOLDER + p.id + if (p.at.isBlank()) "" else "/${p.at}"; is Place.Page -> PAGE + p.task + if (p.chat.isBlank()) "" else "/${p.chat}"; Place.Temporary -> TEMPORARY; Place.Search -> SEARCH; is Place.Connections -> if (p.target.isBlank()) CONNECTIONS else "$CONNECTIONS/${p.target}" }
+    fun of(p: Place) = when (p) { is Place.Chat -> CHAT + p.id; is Place.Mail -> if (p.account.isBlank()) MAIL else "$MAIL/${p.account}"; is Place.Skill -> SKILL + p.id + if (p.name.isBlank()) "" else "/${p.name}"; is Place.Folder -> FOLDER + p.id + if (p.at.isBlank()) "" else "/${p.at}"; is Place.Page -> PAGE + p.task + if (p.chat.isBlank()) "" else "/${p.chat}"; Place.Temporary -> TEMPORARY; Place.Search -> SEARCH; is Place.Connections -> if (p.target.isBlank()) CONNECTIONS else "$CONNECTIONS/${p.target}"; is Place.Shop -> if (p.deal > 0) "$SHOP/deal/${p.deal}" else SHOP }
 
     fun place(uri: String?): Place? = when {
         uri == MAIL -> Place.Mail()
         uri == TEMPORARY -> Place.Temporary
         uri == SEARCH -> Place.Search
         uri == CONNECTIONS -> Place.Connections()
+        uri == SHOP -> Place.Shop()
+        uri?.startsWith("$SHOP/deal/") == true -> uri.removePrefix("$SHOP/deal/").toLongOrNull()?.let { Place.Shop(it) }
         uri?.startsWith("$CONNECTIONS/") == true -> uri.removePrefix("$CONNECTIONS/").takeIf { id.matches(it) }?.let { Place.Connections(it) }
         uri?.startsWith("$MAIL/") == true -> uri.removePrefix("$MAIL/").takeIf { id.matches(it) }?.let { Place.Mail(it) }
         uri?.startsWith(CHAT) == true -> uri.removePrefix(CHAT).takeIf { id.matches(it) }?.let { Place.Chat(it) }

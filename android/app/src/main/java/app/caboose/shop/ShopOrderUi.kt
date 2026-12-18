@@ -1,0 +1,235 @@
+package app.caboose.shop
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.folders.Folder
+import app.caboose.folders.FolderEntry
+import app.caboose.folders.FolderFile
+import app.caboose.folders.FolderMail
+import app.caboose.mail.Mime
+import app.caboose.mail.Tracking
+import app.caboose.share.ShareFiles
+import app.caboose.ui.*
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val stepLabels = mapOf("ordered" to "Ordered", "paid" to "Paid", "packed" to "Packed", "carrier" to "With the carrier", "out" to "Out for delivery", "delivered" to "Delivered")
+
+@Composable
+internal fun ShopOrderTop(
+    id: Long, f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, files: List<FolderFile>, closed: Boolean,
+    onOpenMail: (Long) -> Unit, onOpenFile: (FolderFile) -> Unit, onSnack: (String) -> Unit, onNotOrder: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val dao = remember { ShopDesk.dao(ctx) }
+    val page by remember(id) { dao.pageFlow(id) }.collectAsStateWithLifecycle(null)
+    val p = page ?: return
+    val shop = f.name.substringBefore(":").trim().ifBlank { f.shown }
+    val current = remember(entries) { entries.filter { !it.gone } }
+    val stages = remember(current, mails) { current.filter { it.kind == "stage" }.sortedBy { it.at } }
+    val mailById = remember(mails) { mails.associateBy { it.id } }
+    fun fromOf(m: FolderMail?): String {
+        val domain = m?.let { Mime.domain(it.sender).lowercase() }.orEmpty()
+        val carrierHost = Tracking.carriers.any { c -> c.hosts.any { domain == it || domain.endsWith(".$it") } }
+        return if (carrierHost || (p.shop.isNotBlank() && domain.isNotBlank() && domain != p.shop)) "carrier" else "shop"
+    }
+    val stageList = remember(stages) {
+        stages.map { e ->
+            OrderStep.Stage(e.value, isoOf(e.at), fromOf(mailById[e.sourceId]), e.quote, amountOf(e.quote))
+        }
+    }
+    val tracking = remember(current) { current.filter { it.kind == "number" && it.label == "tracking" }.sortedBy { it.at } }
+    val carrier = tracking.lastOrNull()?.who.orEmpty()
+    val receivedAt = if (p.receivedAt > 0) isoOf(p.receivedAt) else null
+    val step = remember(stageList, receivedAt, shop, carrier) { OrderStep.of(stageList, receivedAt, shop, carrier) }
+    val orderNumber = current.firstOrNull { it.kind == "number" && it.label == "order" }?.value?.ifBlank { p.number }.orEmpty().ifBlank { p.number }
+    val links = remember(mails) { mails.flatMap { m -> Regex("https?://[^\\s<>\"']+").findAll(m.text).map { it.value.trimEnd('.', ',', ';', ')', ']') }.toList() } }
+    val senderDomains = remember(mails, p.shop) { (mails.filter { !it.failed }.map { Mime.domain(it.sender).lowercase() } + p.shop.lowercase()).filter { it.isNotBlank() }.distinct() }
+    val orderedEntry = stages.firstOrNull { it.value == "ordered" } ?: stages.minByOrNull { it.at }
+    val deliveredEntry = stages.lastOrNull { it.value == "delivered" }
+    val arrived = if (p.receivedAt > 0) ShopText.dateMs(p.receivedAt) else deliveredEntry?.let { ShopText.dateMs(it.at) }
+    val returnsEntry = current.filter { it.kind == "returns" }.maxByOrNull { it.at }
+    val returns = returnsEntry?.let { ReturnDay.Returns(it.value.toIntOrNull() ?: 0, if (it.label == "order") "order" else "delivery", it.label == "none") }
+    val today = java.time.LocalDate.now().toString()
+    val region = LocalConfiguration.current.locales[0].country
+    val ret = ReturnDay.of(returns, orderedEntry?.let { ShopText.dateMs(it.at) } ?: ShopText.dateMs(f.createdAt), arrived, region, today, p.keepingAt > 0, shop)
+    val expectedEntry = current.filter { it.kind == "expect" }.maxByOrNull { it.at }
+    val expectedWords = expectedEntry?.let { e -> OrderWords.Expected(e.value, e.due, mailById[e.sourceId]?.senderName?.ifBlank { null } ?: shop) }
+    val stepStage = stages.lastOrNull { it.value == step.step }
+    val stageAt = if (step.step == "received") isoOf(p.receivedAt) else stepStage?.let { isoOf(it.at) }
+    val deliveredFromShop = step.step == "delivered" && stepStage != null && fromOf(mailById[stepStage.sourceId]) != "carrier"
+    val wordsCarrier = if (deliveredFromShop) "" else carrier
+    val where = OrderWords.of(shop, wordsCarrier, step.step, stageAt, expectedWords, arrived, ret.lastDay.takeIf { it.isNotEmpty() })
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (current.any { it.doubt == FolderEntry.NEW && !it.confirmed }) {
+            Panel(border = C.amber, fill = C.amberBg) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("New. Check it", style = T.bold, color = C.accentText)
+                    Text("Your order with $shop asks for nothing more. Check on ${carrier.ifBlank { shop }}'s own page.", style = T.body, color = C.text)
+                }
+            }
+        }
+        if (p.foundAt > 0) {
+            Panel {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("New: $shop order, from a mail of ${ShopText.day(ShopText.dateMs(p.foundAt))}", style = T.bold, color = C.text)
+                    OutlineButton("Not an order", onClick = onNotOrder)
+                }
+            }
+        }
+        if (where.isNotBlank()) Text(where, style = T.body, color = C.text)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.semantics(mergeDescendants = true) {}) {
+            if (step.label.isNotEmpty()) Text(step.label, style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp), color = C.text)
+            if (step.line.isNotEmpty()) Text(step.line, style = T.body, color = C.text2)
+            if (step.words.isNotEmpty()) Text("\"${step.words}\"", style = T.body, color = C.text)
+            stepStage?.let { e ->
+                val m = mailById[e.sourceId]
+                val name = m?.senderName?.ifBlank { null } ?: shop
+                val source = if (e.value == "failed" || step.step == "failed") "$name's mail, ${ShopText.stamp(e.at)}" else "${senderName(m, shop)}'s mail, ${ShopText.stamp(e.at)}"
+                Text(source, style = T.small, color = C.text2)
+                if (e.source == FolderEntry.MAIL) TextAction("Open the mail", C.text) { onOpenMail(e.sourceId) }
+            }
+        }
+        if (!closed) {
+            val buttons = buildList {
+                tracking.forEachIndexed { i, t ->
+                    val link = TrackLink.of(links, senderDomains, t.who, t.value, orderNumber)
+                    if (link.url.isNotEmpty()) add(Triple(t, link.url, i))
+                }
+            }
+            if (buttons.isNotEmpty() || p.receivedAt == 0L) {
+                val stack = bigText()
+                @Composable fun buttonItem(t: FolderEntry?, url: String?, index: Int) {
+                    val label = when {
+                        t == null -> "I have it"
+                        tracking.size > 1 -> "Track parcel ${index + 1} of ${tracking.size}"
+                        else -> "Track the parcel"
+                    }
+                    OutlineButton(label, Modifier.then(if (stack) Modifier.fillMaxWidth() else Modifier), onClick = {
+                        if (t == null) scope.launch { dao.setReceivedAt(id, System.currentTimeMillis()); onSnack("Received") }
+                        else if (url != null) { val opened = runCatching { ShareFiles.start(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(url)), false) }.getOrDefault(false); if (!opened) onSnack("Could not open the tracking page.") }
+                    })
+                }
+                if (stack) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    buttons.forEach { (t, url, i) -> buttonItem(t, url, i) }
+                    if (p.receivedAt == 0L) buttonItem(null, null, 0)
+                } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    buttons.forEach { (t, url, i) -> buttonItem(t, url, i) }
+                    if (p.receivedAt == 0L) buttonItem(null, null, 0)
+                }
+            }
+        }
+        OrderSteps(shop, stages, mailById, step.reached)
+        Panel {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OrderDetail("Shop", "$shop, ${p.shop}")
+                if (orderNumber.isNotEmpty()) OrderDetail("Order number", orderNumber, copySpoken = "Copy order number") { copyText(ctx, orderNumber) }
+                val ordered = stages.firstOrNull { it.value == "ordered" } ?: stages.minByOrNull { it.at }
+                ordered?.let { OrderDetail("Ordered", ShopText.day(ShopText.dateMs(it.at))) }
+                val items = current.filter { it.kind == "item" }.sortedBy { it.id }
+                if (items.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Items", style = T.small, color = C.text2)
+                        items.forEach { e ->
+                            Text(listOf(e.words, e.label, ShopText.money(e.value)).filter { it.isNotBlank() }.joinToString(", "), style = T.bold, color = C.text)
+                        }
+                    }
+                }
+                val paid = current.filter { it.kind == "money" && it.label == "paid" }.maxByOrNull { it.at }
+                paid?.let { e ->
+                    val bits = listOfNotNull(
+                        ShopText.money(e.value) + " with delivery",
+                        e.words.takeIf { it.isNotBlank() },
+                        ShopText.day(ShopText.dateMs(e.at)),
+                    )
+                    OrderDetail("Paid", bits.joinToString(", "))
+                }
+                val address = current.filter { it.kind == "number" && it.label == "address" }.maxByOrNull { it.at }
+                if (address != null) {
+                    val delivered = step.step in setOf("delivered", "received") || stages.any { it.value == "delivered" }
+                    OrderDetail(if (delivered) "Delivered to" else "Ships to", address.value)
+                }
+                val track = tracking.lastOrNull()
+                if (track != null) {
+                    OrderDetail("Carrier", "${track.who}, parcel number ${track.value}", copySpoken = "Copy parcel number") { copyText(ctx, track.value) }
+                } else {
+                    OrderDetail("Carrier", "$shop has not named a carrier yet")
+                }
+                val expected = current.filter { it.kind == "expect" }.maxByOrNull { it.at }
+                if (expected != null) {
+                    val span = ShopText.rangeTo(expected.value, expected.due).ifEmpty { ShopText.day(expected.value) }
+                    val by = mailById[expected.sourceId]?.senderName?.ifBlank { null } ?: shop
+                    OrderDetail("Expected", "$span, $by's words")
+                } else {
+                    OrderDetail("Expected", "No delivery day given yet")
+                }
+                if (ret.line.isNotEmpty() || ret.lastDay.isNotEmpty()) {
+                    val shown = if (ret.lastDay.isEmpty() && ret.source.isNotEmpty() && ret.source != "The law, 14 days") "${ret.line}, ${ret.source}" else ret.line
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        OrderDetail("Return", shown)
+                        if (ret.lastDay.isNotEmpty() && p.keepingAt == 0L && !closed) OutlineButton("Keeping it") {
+                            scope.launch { dao.setKeepingAt(id, System.currentTimeMillis()); onSnack("Keeping it") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun isoOf(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDateTime().toString().take(16)
+private fun amountOf(text: String): String = Regex("\\d[\\d.,]*\\s*[A-Z]{3}").find(text)?.value.orEmpty()
+private fun senderName(m: FolderMail?, shop: String) = m?.senderName?.ifBlank { null } ?: shop
+
+@Composable
+private fun OrderDetail(label: String, value: String, copySpoken: String? = null, onCopy: (() -> Unit)? = null) {
+    Column(Modifier.fillMaxWidth().then(if (onCopy != null) Modifier.clickable(role = Role.Button, onClickLabel = copySpoken, onClick = onCopy) else Modifier), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, style = T.small, color = C.text2)
+        Text(value, style = T.bold, color = C.text)
+        if (onCopy != null) Text("Tap to copy", style = T.small, color = C.text3)
+    }
+}
+
+@Composable
+private fun OrderSteps(shop: String, stages: List<FolderEntry>, mails: Map<Long, FolderMail>, reached: List<String>) {
+    val rows = OrderStep.stepStates(reached)
+    Panel {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            rows.forEachIndexed { i, (key, state) ->
+                val stage = stages.filter { it.value == key }.maxByOrNull { it.at }
+                val hit = state == OrderStep.StepState.REACHED && stage != null
+                val label = stepLabels[key] ?: key
+                val source = stage?.let { e -> senderName(mails[e.sourceId], shop) + "'s mail, " + ShopText.stamp(e.at) }.orEmpty()
+                val detail = when (state) {
+                    OrderStep.StepState.REACHED -> source
+                    OrderStep.StepState.NO_MAIL -> "no mail about it"
+                    OrderStep.StepState.NOT_YET -> "not yet"
+                }
+                val spoken = "Step ${i + 1} of ${rows.size}, $label, $detail"
+                Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = spoken }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(label, style = if (hit) T.bold else T.body, color = if (hit) C.text else C.text2)
+                    Text(detail, style = T.small, color = if (state == OrderStep.StepState.NO_MAIL) C.text3 else C.text2)
+                }
+            }
+        }
+    }
+}

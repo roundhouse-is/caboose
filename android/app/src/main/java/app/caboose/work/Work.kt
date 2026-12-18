@@ -36,6 +36,7 @@ object Notif {
     const val CH_APPROVAL = "approvals"
     const val CH_SIGN_IN = "sign_in"
     const val CH_REMIND = "reminders"
+    const val CH_DEALS = "shop_deals"
     fun channels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_AUTO, "Timetable results", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Results of scheduled runs" })
@@ -43,6 +44,7 @@ object Notif {
         nm.createNotificationChannel(NotificationChannel(CH_REMIND, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply { description = "What you asked to be reminded of"; lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE })
         nm.createNotificationChannel(NotificationChannel(CH_LIVE, "Live voice", NotificationManager.IMPORTANCE_LOW).apply { description = "Shown while a Live session is on air" })
         nm.createNotificationChannel(NotificationChannel(CH_SIGN_IN, "Signing in", NotificationManager.IMPORTANCE_LOW).apply { description = "Shown while you sign in to a service in the browser" })
+        nm.createNotificationChannel(NotificationChannel(CH_DEALS, "Deals from your watches", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "A deal from your watches, at most once a day"; lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE })
     }
     fun canPost(ctx: Context) = android.os.Build.VERSION.SDK_INT < 33 ||
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
