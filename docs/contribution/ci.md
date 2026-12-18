@@ -13,7 +13,7 @@ tags: [ci, github, contribution]
 | Job | Runs | When |
 |---|---|---|
 | `hygiene` | The pre-commit hooks on every file, a search for secrets in every commit, `make docs/check`, `make site/build` | Always |
-| `android` | `make android/check`: lint and unit tests in one Gradle run | Something in `android/`, the `Makefile` or the workflow changed |
+| `android` | `make android/check`: lint, unit tests and the release compile of both flavors in one Gradle run | Something in `android/`, the `Makefile` or the workflow changed |
 | `ios` | The unit tests and the first screens of the iPhone app on a Mac. All interface tests when started by hand | Something in `ios/`, or what it reads from `android/`, changed. In a private repository only when started by hand, because a Mac costs ten times the minutes |
 | `gate` | Fails when one of the others failed | Always. This is the one to require before a merge |
 

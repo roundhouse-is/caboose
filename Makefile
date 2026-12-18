@@ -53,6 +53,8 @@ build/release: ## Build the release APKs, signed when CABOOSE_SIGNING names the 
 
 TEST_TASKS := :app:testPlayDebugUnitTest :app:testFullDebugUnitTest
 LINT_TASKS := :app:lintPlayDebug :app:lintFullDebug
+# Release builds have their own source set (stubs for debug-only seeds), so check that both compile.
+RELEASE_TASKS := :app:compilePlayReleaseKotlin :app:compileFullReleaseKotlin
 
 test: ## Run unit tests for both flavors
 	$(GRADLE) $(TEST_TASKS)
@@ -61,8 +63,8 @@ lint: ## Run Android lint
 	$(GRADLE) $(LINT_TASKS)
 
 # One Gradle run resolves the dependencies once, and --continue reports lint and tests together.
-android/check: ## Run Android lint and unit tests in one Gradle run
-	$(GRADLE) --continue $(LINT_TASKS) $(TEST_TASKS)
+android/check: ## Run Android lint, unit tests and the release compile in one Gradle run
+	$(GRADLE) --continue $(LINT_TASKS) $(TEST_TASKS) $(RELEASE_TASKS)
 
 check: ## Run every gate: hooks, docs validation, lint and tests
 	pre-commit run --all-files
