@@ -39,7 +39,11 @@ data class FolderFound(val line: String = "", val card: String = "", val fault: 
  * until the person picks one, [line] is what gathering says now, and [made] the folder once it is there. [bring] goes into it once it is.
  */
 data class FolderStart(val step: Int = 1, val about: String = "", val off: Set<String> = emptySet(), val photos: Boolean = false, val months: Int? = null,
-    val line: String = "", val fault: String = "", val made: Long = 0, val bring: FolderThing? = null)
+    val line: String = "", val fault: String = "", val made: Long = 0, val bring: FolderThing? = null,
+    /** The start card of Your health is open on step 1. */
+    val healthCard: Boolean = false,
+    /** Lock this folder when it is started. */
+    val healthLock: Boolean = false)
 
 /** The folders of the app: their work goes on when the page is closed. */
 object FolderDesk {
@@ -90,6 +94,25 @@ object FolderDesk {
     val start = MutableStateFlow<FolderStart?>(null)
     /** Where the person wanted to add a paper after gathering, by folder. */
     val addPaper = MutableStateFlow<Long?>(null)
+
+    /** Starts Your health with no mail search and no How far back, and opens its page. */
+    fun startHealth(ctx: Context, locked: Boolean = false, bring: FolderThing? = null) {
+        val app = ctx.applicationContext
+        start.value = (start.value ?: FolderStart()).copy(line = "Starting", fault = "")
+        ContextEngine.scope.launch(jobs) {
+            try {
+                val w = work(app); val id = w.health()
+                w.healthStart(id, locked)
+                if (locked) FolderLock.lock(app, id)
+                bring?.let { t -> bring(app, id, t)?.let { told.value = id to it } }
+                start.value = null; Links.wanted.value = Place.Folder(id)
+            } catch (e: CancellationException) {
+                start.update { it?.copy(line = "") }; throw e
+            } catch (e: Exception) {
+                start.update { it?.copy(line = "", fault = why(e)) }
+            }
+        }
+    }
 
     /** Gathers the folder that [s] describes, from [since] on, and leaves it in [start] as made. With no line it is an empty folder. */
     fun gather(ctx: Context, s: FolderStart, since: String) {

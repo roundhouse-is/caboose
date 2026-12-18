@@ -16,11 +16,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.data.ModelJob
+import app.caboose.data.Prefs
+import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderSpan
 import app.caboose.folders.FolderStart
 import app.caboose.folders.FolderThing
+import app.caboose.folders.HealthWords
 import app.caboose.mail.MailHub
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
@@ -46,6 +51,10 @@ private fun NewFolder(s: FolderStart) {
     fun close() { if (s.line.isEmpty()) FolderDesk.start.value = null }
     // Read again each time, so that a mailbox connected meanwhile is there on the way back.
     val boxes = remember(s.step) { MailHub.linkedAll(ctx) }
+    val dao = remember { FolderDesk.dao(ctx) }
+    val shelf by remember { dao.shelf() }.collectAsStateWithLifecycle(emptyList())
+    val health = shelf.firstOrNull { it.state == Folder.KEPT && it.kind == Folder.HEALTH }
+    val server = remember { Prefs.get(ctx).value.let { st -> st.of(ModelJob.Chat).name.ifBlank { "your server" } } }
     val today = remember { LocalDate.now() }
     val months = s.months ?: FolderSpan.closest(FolderSpan.of(s.about, today), today)
     val busy = s.line.isNotEmpty()
@@ -57,8 +66,20 @@ private fun NewFolder(s: FolderStart) {
         Column(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding().imePadding()) {
             ScreenBar("New folder", calm = true, leading = { IconBtn(Ic.Close, "Close", onClick = ::close) })
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Stencil("Step ${s.step} of 3", color = C.text2)
-                when (s.step) {
+                if (s.step == 1 && s.healthCard) {
+                    Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(HealthWords.TITLE, style = T.bold.copy(fontSize = 20.sp), color = C.text)
+                        Text(HealthWords.START_TEXT, style = T.body, color = C.text)
+                        Text(HealthWords.startLine(server), style = T.body, color = C.text)
+                        Text(HealthWords.LOCK_FOLDER, style = T.bold, color = C.text)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (s.healthLock) PrimaryButton(HealthWords.LOCK_IT) {} else OutlineButton(HealthWords.LOCK_IT) { set { it.copy(healthLock = true) } }
+                            if (!s.healthLock) PrimaryButton(HealthWords.NOT_NOW) {} else OutlineButton(HealthWords.NOT_NOW) { set { it.copy(healthLock = false) } }
+                        }
+                    } }
+                }
+                if (s.step == 1 && !s.healthCard) Stencil("Step ${s.step} of 3", color = C.text2)
+                if (s.step != 1 || !s.healthCard) when (s.step) {
                     1 -> {
                         Display("What is it about?", 28)
                         Text("One line is enough. Caboose names the folder and looks for what belongs to it.", style = T.body, color = C.text2)
@@ -66,6 +87,10 @@ private fun NewFolder(s: FolderStart) {
                         Field(s.about, "Like: my laptop repair", label = "What it is about") { v -> set { it.copy(about = v.replace("\n", " "), months = null) } }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             examples.forEach { e -> OutlineButton(e, spoken = "Take the example $e") { set { it.copy(about = e, months = null) } } }
+                        }
+                        OutlineButton(if (health != null) HealthWords.OPEN_START else HealthWords.START, Modifier.fillMaxWidth(), spoken = if (health != null) "Open Your health" else HealthWords.START_SPOKEN) {
+                            if (health != null) { FolderDesk.start.value = null; Links.wanted.value = Place.Folder(health.id) }
+                            else set { it.copy(healthCard = true) }
                         }
                     }
                     2 -> {
@@ -94,9 +119,13 @@ private fun NewFolder(s: FolderStart) {
             }
             val any = boxes.any { it.id !in s.off && it.trouble == null }
             ButtonPair(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                when (s.step) {
-                    1 -> { OutlineButton("Start empty", enabled = !busy) { gather(empty = true) }; PrimaryButton("Next", enabled = s.about.isNotBlank()) { set { it.copy(step = 2) } } }
-                    2 -> { OutlineButton("Back") { set { it.copy(step = 1) } }; if (any) PrimaryButton("Next") { set { it.copy(step = 3) } } else PrimaryButton("Start empty", enabled = !busy) { gather() } }
+                when {
+                    s.step == 1 && s.healthCard -> {
+                        OutlineButton(HealthWords.START_BACK, enabled = !busy) { set { it.copy(healthCard = false) } }
+                        PrimaryButton(HealthWords.START_BUTTON, enabled = !busy) { FolderDesk.startHealth(ctx, s.healthLock) }
+                    }
+                    s.step == 1 -> { OutlineButton("Start empty", enabled = !busy) { gather(empty = true) }; PrimaryButton("Next", enabled = s.about.isNotBlank()) { set { it.copy(step = 2) } } }
+                    s.step == 2 -> { OutlineButton("Back") { set { it.copy(step = 1) } }; if (any) PrimaryButton("Next") { set { it.copy(step = 3) } } else PrimaryButton("Start empty", enabled = !busy) { gather() } }
                     else -> { OutlineButton("Back", enabled = !busy) { set { it.copy(step = 2) } }; PrimaryButton("Gather", enabled = !busy) { gather() } }
                 }
             }

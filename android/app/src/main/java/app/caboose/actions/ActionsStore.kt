@@ -21,6 +21,7 @@ import app.caboose.folders.FolderRemind
 import app.caboose.folders.FolderState
 import app.caboose.folders.FolderTold
 import app.caboose.folders.FolderWatch
+import app.caboose.folders.HealthOrders
 import app.caboose.folders.Nudge
 import app.caboose.letters.LetterKeep
 import app.caboose.letters.LetterNote
@@ -240,6 +241,8 @@ object ActionsStore {
 
         val mailsByFolder = db.folders().allMails().groupBy { it.folderId }
         val entriesByFolder = db.folders().allEntries().groupBy { it.folderId }
+        val region = java.util.Locale.getDefault().country
+        fun rowKey(fid: Long, entry: Long, stage: String) = "row:folder:$fid:med:$entry:$stage"
         for ((fid, f) in keptFolders) {
             val state = FolderState(mailsByFolder[fid].orEmpty(), entriesByFolder[fid].orEmpty(), zone)
             val told = FolderTold.of(f)
@@ -262,6 +265,32 @@ object ActionsStore {
                     snoozedUntil = snoozed,
                     target = ActionTarget.FolderStep(fid, nextEntry.id),
                 )
+            }
+
+            if (f.kind == Folder.HEALTH) {
+                for (e in state.health.filter { it.kind == "medicine" && it.sure }) {
+                    val info = HealthOrders.parseInfo(e)
+                    val order = HealthOrders.order(e.value, info, region)
+                    val turn = order.turn ?: continue
+                    val stage = if (info.stage == "collect") "collect" else "order"
+                    val key = rowKey(fid, e.id, stage)
+                    val snoozed = told.moved[key]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                    out += ActionInput(
+                        id = "folder:$fid:med:${e.id}:$stage",
+                        kind = ActionKind.FOLDER_STEP,
+                        title = turn.title,
+                        fromKind = "Folder",
+                        fromName = f.name,
+                        at = e.at,
+                        dueDay = turn.due,
+                        folderId = "$fid",
+                        folderName = f.name,
+                        note = turn.line.orEmpty(),
+                        primaryButton = "Done",
+                        snoozedUntil = snoozed,
+                        target = ActionTarget.Medicine(fid, e.id, stage),
+                    )
+                }
             }
 
             for (e in state.asks) {
@@ -373,9 +402,12 @@ object ActionsStore {
             val cards = LetterKeep.told(ctx, fid)
             val r = FolderRemind(state, told, f.seenAt, now, cards)
             for (n in r.due) {
-                if (n.kind == Nudge.Kind.Turn || n.kind == Nudge.Kind.Silence) {
+                if (n.kind == Nudge.Kind.Turn || n.kind == Nudge.Kind.Silence || n.kind == Nudge.Kind.Medicine) {
                     val snoozed = told.moved[n.about]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-                    val by = n.entry?.let { FolderCheck.date(it.due) }
+                    val by = when (n.kind) {
+                        Nudge.Kind.Medicine -> n.entry?.let { HealthOrders.order(it.value, HealthOrders.parseInfo(it), java.util.Locale.getDefault().country).orderBy }
+                        else -> n.entry?.let { FolderCheck.date(it.due) }
+                    }
                     out += MorningCandidate(
                         id = "folder:$fid:${n.key}",
                         label = r.words(n).trimEnd('.'),
@@ -474,6 +506,13 @@ object ActionsStore {
                 FolderWatch.refresh(ctx)
                 suspend { FolderDesk.work(ctx).untell(t.folderId, listOf(entryId)); FolderWatch.refresh(ctx) }
             }
+            is ActionTarget.Medicine -> {
+                val work = FolderDesk.work(ctx)
+                val old = if (t.stage == "collect") work.medicineCollected(t.folderId, t.entryId) else work.medicineOrdered(t.folderId, t.entryId)
+                if (old == null) return@withContext null
+                FolderWatch.refresh(ctx)
+                suspend { FolderDesk.work(ctx).restoreEntry(t.folderId, old); FolderWatch.refresh(ctx) }
+            }
             is ActionTarget.FolderSilence -> {
                 val work = FolderDesk.work(ctx)
                 var prev = emptyMap<String, String>()
@@ -541,6 +580,14 @@ object ActionsStore {
             is ActionTarget.FolderStep -> {
                 val care = FolderCare(FolderDesk.work(ctx))
                 val about = if (row.input.dueDay != null) "turn:${t.entryId}:${row.input.dueDay}" else "step:${t.entryId}"
+                var prev = emptyMap<String, String>()
+                care.tell(t.folderId) { prev = it.moved; it.move(about, tomorrow) }
+                FolderWatch.refresh(ctx)
+                suspend { FolderCare(FolderDesk.work(ctx)).tell(t.folderId) { it.copy(moved = prev) }; FolderWatch.refresh(ctx) }
+            }
+            is ActionTarget.Medicine -> {
+                val care = FolderCare(FolderDesk.work(ctx))
+                val about = "row:folder:${t.folderId}:med:${t.entryId}:${t.stage}"
                 var prev = emptyMap<String, String>()
                 care.tell(t.folderId) { prev = it.moved; it.move(about, tomorrow) }
                 FolderWatch.refresh(ctx)

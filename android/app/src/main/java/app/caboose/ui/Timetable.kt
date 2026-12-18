@@ -189,6 +189,7 @@ fun TimetableScreen(
                 onGoOnRun(t.automationId, t.chatId)
             }
             is ActionTarget.FolderStep -> onOpenFolder(t.folderId, FolderSpot.NEXT)
+            is ActionTarget.Medicine -> onOpenFolder(t.folderId, FolderSpot.NEXT)
             is ActionTarget.FolderDecide -> onOpenFolder(t.folderId, FolderSpot.entry(t.entryId))
             is ActionTarget.FolderSilence -> onOpenFolder(t.folderId, FolderSpot.READ)
             is ActionTarget.LetterStep -> {

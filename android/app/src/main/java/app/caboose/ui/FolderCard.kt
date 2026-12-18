@@ -369,9 +369,12 @@ fun FolderShelf(modifier: Modifier = Modifier, snack: SnackbarHostState? = null)
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FolderShelfRow(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, actions: List<MsgAction>, onRename: () -> Unit, menu: MutableState<Boolean>) {
-    val line = remember(f.state, mails, entries) { FolderWords.stands(f, FolderState(mails, entries)) }
-    val news = FolderState.fresh(mails, f.seenAt).size.let { if (it == 0) "" else if (it == 1) "1 new mail" else "$it new mails" }
-    val spoken = listOf(f.shown, line, news).filter { it.isNotEmpty() }.joinToString(". ")
+    val ctx = LocalContext.current
+    val locked = f.kind == Folder.HEALTH && FolderLock.locked(ctx, f.id)
+    val line = if (locked) "" else remember(f.state, mails, entries) { FolderWords.stands(f, FolderState(mails, entries)) }
+    val title = if (locked) HealthWords.LOCKED_LIBRARY else f.shown
+    val news = if (locked) "" else FolderState.fresh(mails, f.seenAt).size.let { if (it == 0) "" else if (it == 1) "1 new mail" else "$it new mails" }
+    val spoken = if (locked) HealthWords.LOCKED_LIBRARY else listOf(f.shown, line, news).filter { it.isNotEmpty() }.joinToString(". ")
     Row(Modifier.fillMaxWidth().clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).focusRing(CardShape)
             .combinedClickable(role = Role.Button, onClickLabel = "open", onLongClickLabel = "More for ${f.shown}", onLongClick = { menu.value = true }) { toPage(f.id) }
@@ -381,7 +384,7 @@ private fun FolderShelfRow(f: Folder, mails: List<FolderMail>, entries: List<Fol
             }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             // The description above says all three, so they are not read a second time.
             IconListRow(Ic.Library, Modifier.fillMaxWidth(), tint = C.text, trailingReserve = 0.dp, spacing = 12.dp, contentModifier = Modifier.clearAndSetSemantics {}) {
-                Text(f.shown, style = T.bold, color = C.text)
+                Text(title, style = T.bold, color = C.text)
                 if (line.isNotBlank()) Text(line, style = T.small, color = C.text2)
                 if (news.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Lamp(C.accent); Text(news, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text) }
             }

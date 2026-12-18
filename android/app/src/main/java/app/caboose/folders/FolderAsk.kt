@@ -35,7 +35,7 @@ object FolderAsk {
         all.firstOrNull { it.id.equals(key, true) }?.let { return listOf(it) }
         all.filter { it.folder.shown.equals(key, true) || it.folder.name.equals(key, true) }.let { if (it.isNotEmpty()) return it }
         val number = plain(key).takeIf { n -> n.length >= 4 && n.any(Char::isDigit) } ?: return emptyList()
-        return all.filter { w -> w.state.numbers.any { it.kind == "number" && it.sure && plain(it.value) == number } || w.state.inside.any { plain(it.number) == number } }
+        return all.filter { w -> w.folder.kind != Folder.HEALTH && (w.state.numbers.any { it.kind == "number" && it.sure && plain(it.value) == number } || w.state.inside.any { plain(it.number) == number }) }
     }
 
     private val day = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
@@ -148,8 +148,9 @@ object FolderAsk {
     fun meant(text: String, all: List<FolderWhole>): Map<Long, Boolean> {
         val t = " " + word.findAll(text.lowercase()).joinToString(" ") { it.value } + " "
         fun says(s: String) = s.count(Char::isLetterOrDigit) >= 4 && " " + word.findAll(s.lowercase()).joinToString(" ") { it.value } + " " in t
-        val sure = all.filter { w -> says(w.folder.shown) || says(w.folder.name) || (w.state.numbers.filter { it.kind == "number" && it.sure }.map { it.value } + w.state.inside.map { it.number }).any { n -> n.count(Char::isDigit) >= 4 && says(n) } }.map { it.folder.id }
-        val open = all.filter { it.folder.state == Folder.KEPT }
+        // A health folder is never meant by a sender or a number it holds, only by its name or its own chat.
+        val sure = all.filter { w -> (says(w.folder.shown) || says(w.folder.name)) || (w.folder.kind != Folder.HEALTH && (w.state.numbers.filter { it.kind == "number" && it.sure }.map { it.value } + w.state.inside.map { it.number }).any { n -> n.count(Char::isDigit) >= 4 && says(n) }) }.map { it.folder.id }
+        val open = all.filter { it.folder.state == Folder.KEPT && it.folder.kind != Folder.HEALTH }
         fun senders(w: FolderWhole) = w.state.inside.filter { !it.own }.flatMap { m -> listOf(m.senderName) + FolderFit.sender(m.sender).let { d -> if ('@' in d) emptyList() else listOfNotNull(d.split('.').dropLast(1).maxByOrNull { it.length }) } }.toSet()
         val by = open.filter { w -> senders(w).any(::says) }.map { it.folder.id }
         return sure.associateWith { true } + if (by.size == 1 && by[0] !in sure) mapOf(by[0] to false) else emptyMap()

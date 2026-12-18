@@ -14,9 +14,12 @@ data class NextStep(val yours: Boolean, val words: String, /** The last day, or 
 /** Everything on the page that follows from the entries. Pure, so the same entries always give the same page. */
 class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry>, private val zone: ZoneId = ZoneId.systemDefault()) {
     private val entries = live(all, mails).let { l -> val gone = l.filter { it.gone }.map { it.id }.toSet(); l.filter { it.id !in gone && it.replacedBy !in gone } }
-    private val newest = entries.sortedWith(compareByDescending<FolderEntry> { it.at }.thenByDescending { it.id })
+    private val ordered = entries.sortedWith(compareByDescending<FolderEntry> { it.at }.thenByDescending { it.id })
+    private val newest = ordered.filter { !health(it) }
     private val now = newest.filter { it.current }
     private val byId = entries.associateBy { it.id }
+    /** Medicines, diagnoses and the practice stay out of the ordinary page; only the health parts read them. */
+    val health: List<FolderEntry> = ordered.filter { health(it) && !it.gone }
     fun day(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
     fun mail(e: FolderEntry): FolderMail? = mails.firstOrNull { e.source == FolderEntry.MAIL && it.id == e.sourceId }
 
@@ -182,6 +185,8 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
 
         private fun base(host: String) = host.lowercase().split('.').takeLast(2).joinToString(".")
 
+        internal fun health(e: FolderEntry): Boolean = e.kind == "medicine" || e.kind == "diagnosis" || e.kind == "person" && e.label == "practice"
+
         /** The mails of others that gave the page something after [since]. None before the first look. */
         fun fresh(mails: List<FolderMail>, since: Long): List<FolderMail> = if (since == 0L) emptyList() else mails.filter { !it.own && !it.isPaper && it.news > since }
 
@@ -269,6 +274,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
             }
             val marked = ArrayList<FolderEntry>(); val follows = HashMap<Long, Long>()
             for (e in l) {
+                if (health(e)) { marked += e; continue }
                 val named = e.kind == "number" || e.kind == "person"; val free = e.fix.isEmpty() && !e.confirmed; var asks = false
                 if (free && e.kind == Leg.KIND) {
                     // What the person said about this very booking, unless they took the word of a later mail since.
@@ -293,12 +299,12 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
                 marked += e.copy(doubt = if (e.doubt == FolderEntry.COMPARE) e.doubt else if (asked(e, marked)) FolderEntry.NEW else if (asks) FolderEntry.ASKS else "", replacedBy = null)
             }
             // What the person wrote comes first where two say the same.
-            val sure = marked.filter { it.sure && it.id !in follows }.sortedByDescending { it.mine }
+            val sure = marked.filter { it.sure && !health(it) && it.id !in follows }.sortedByDescending { it.mine }
             fun after(e: FolderEntry) = sure.filter { it.kind == e.kind && it.at > e.at }.sortedWith(compareBy({ it.at }, { it.id }))
             val legs = marked.filter { it.kind == Leg.KIND }; val ahead = Leg.follow(legs.filter { !it.gone }) { it.sure && it.id !in follows }
             val byMarked = marked.associateBy { it.id }
             return marked.map { e ->
-                if (e.gone) return@map e
+                if (e.gone || health(e)) return@map e
                 val to = follows[e.id]?.let(byMarked::get) ?: when (e.kind) {
                     "deadline", "step" -> after(e).maxOfOrNull { it.at }?.let { t -> after(e).first { it.at == t } }
                     // One that was over when the newer mail came has taken place.

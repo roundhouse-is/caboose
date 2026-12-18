@@ -23,6 +23,8 @@ data class Folder(
     @ColumnInfo(defaultValue = "''") val filed: String = "",
     /** The name the person gave it. Blank when it goes by [name]. Later naming never writes it. */
     @ColumnInfo(defaultValue = "''") val given: String = "",
+    /** What kind of folder it is: blank for an ordinary one, [HEALTH] for Your health. */
+    @ColumnInfo(defaultValue = "''") val kind: String = "",
 ) {
     /** The name that is shown, sent to a model, matched and searched: the person's when there is one, else the app's. */
     val shown: String get() = given.ifBlank { name }
@@ -37,6 +39,7 @@ data class Folder(
         const val REMOVED = "removed"
         const val NONE = " "
         const val NOT_FILED = "no"
+        const val HEALTH = "health"
     }
 }
 
@@ -140,7 +143,7 @@ data class FolderEntry(
     val sure get() = !gone && (doubt.isEmpty() || confirmed || mine)
     val current get() = sure && replacedBy == null
 
-    companion object { const val MAIL = "mail"; /** The card of a letter. */ const val LETTER = "letter"; const val SAID = "said"; const val ADDED = "added"; /** The [label] of an event with which the person did what was asked of them. */ const val DONE = "done"; const val COMPARE = "compare"; const val NEW = "new"; const val ASKS = "asks"; const val MINE = "mine"; const val GONE = "gone" }
+    companion object { const val MAIL = "mail"; /** The card of a letter. */ const val LETTER = "letter"; const val SAID = "said"; const val ADDED = "added"; /** The [label] of an event with which the person did what was asked of them. */ const val DONE = "done"; const val COMPARE = "compare"; const val NEW = "new"; const val ASKS = "asks"; /** Read from a paper and waiting for the person's Keep. */ const val AWAITS = "awaits"; const val MINE = "mine"; const val GONE = "gone" }
 }
 
 /** What a folder receipt in a chat holds, so Undo and Add to calendar work after a restart. */
@@ -304,3 +307,6 @@ internal val MIGRATION_19_20 = listOf("ALTER TABLE `folder_mails` ADD COLUMN `au
 
 /** The name a person gave a folder. */
 internal val MIGRATION_20_21 = listOf("ALTER TABLE `folders` ADD COLUMN `given` TEXT NOT NULL DEFAULT ''")
+
+/** The kind of folder: blank for an ordinary one, health for Your health. */
+internal val MIGRATION_21_22 = listOf("ALTER TABLE `folders` ADD COLUMN `kind` TEXT NOT NULL DEFAULT ''")

@@ -71,6 +71,9 @@ class FolderCare(private val work: FolderWork) {
         dao.insertEntries(listOf(e)).first().also { work.settled(id); note(id) { it.copy(out = emptyList()) } }
     }
 
+    /** The person ordered a medicine from its notice: stage collect and ordered today. */
+    suspend fun medicineOrdered(id: Long, entryId: Long): FolderEntry? = work.medicineOrdered(id, entryId)?.also { note(id) { it.copy(out = emptyList()) } }
+
     /** Moves what the reminder is [about] by [days], or without it all that the notice says. */
     suspend fun later(id: Long, about: String? = null, days: Long = 1) = FolderWork.writing.withLock {
         val f = dao.one(id) ?: return@withLock; val r = rules(f); val to = now().toLocalDate().plusDays(days); val keys = FolderTold.of(f).out

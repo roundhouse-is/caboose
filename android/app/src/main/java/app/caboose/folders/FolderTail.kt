@@ -49,7 +49,11 @@ class FolderTail internal constructor(private val cards: List<Card>, internal va
             val ctx = tools.env.ctx; val dao = FolderDesk.dao(ctx)
             // Who turned the tool off wants no folder in a chat.
             if (!tools.enabled(FolderTool.def) || tools.perm(FolderTool.def) == "off" || !dao.any()) return None
-            val work = FolderDesk.work(ctx); val all = work.all(); val own = FolderChats.of(ctx, chat)
+            val work = FolderDesk.work(ctx); val allWork = work.all()
+            val now = System.currentTimeMillis()
+            // A locked health folder gives nothing to a chat until it is unlocked.
+            val all = allWork.filter { w -> w.folder.kind != Folder.HEALTH || !FolderLock.locked(ctx, w.folder.id) || FolderLock.unlocked(ctx, w.folder.id, now) }
+            val own = FolderChats.of(ctx, chat)
             val meant = FolderAsk.meant(text, all)
             val why = all.associateWith { w -> if (FolderTool.of(own, w.folder)) Why.Chat else meant[w.folder.id]?.let { if (it) Why.Named else Why.Sender } ?: Why.Shown }
             val first = why.filterValues { it != Why.Shown }.entries.sortedBy { it.value }.take(MOST).map { it.key }

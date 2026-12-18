@@ -77,6 +77,9 @@ object FolderTool {
     fun of(card: String, f: Folder) = receipt(card)?.let { it.folder == f.id && it.createdAt == f.createdAt } ?: (card.split(' ').take(2).joinToString(" ") == card(f))
     fun noted(card: String): List<Long> = receipt(card)?.entries ?: card.split(' ').getOrNull(2)?.split(',')?.mapNotNull { it.toLongOrNull() }.orEmpty()
 
+    /** The health kind only. */
+    fun isHealth(f: Folder) = f.kind == Folder.HEALTH
+
     /** With a folder on the phone a chat carries the tool from the start: whether a message is about one is not to be seen in its words. */
     suspend fun given(ctx: Context, usable: List<ToolDef>): Set<String> = if (usable.any { it.name == NAME } && FolderDesk.dao(ctx).any()) setOf(NAME) else emptySet()
 
@@ -119,9 +122,16 @@ object FolderTool {
         if (all.isEmpty()) return null to "The user has no folder yet. To keep track of a matter, call this with action start."
         val key = name.trim()
         val active = activeInChat(all, env)
-        if ((key.isEmpty() || key.lowercase() in deictic) && active != null) return active to ""
-        val hit = FolderAsk.pick(name, all); hit.singleOrNull()?.let { return it to "" }
-        if (hit.isEmpty() && active != null && key.lowercase() in setOf("trip", "folder")) return active to ""
+        fun locked(w: FolderWhole?) = w != null && w.folder.kind == Folder.HEALTH && FolderLock.locked(env.ctx, w.folder.id) && !FolderLock.unlocked(env.ctx, w.folder.id, System.currentTimeMillis())
+        if ((key.isEmpty() || key.lowercase() in deictic) && active != null) {
+            if (locked(active)) return null to "The folder is locked."
+            return active to ""
+        }
+        val hit = FolderAsk.pick(name, all); hit.singleOrNull()?.let { if (locked(it)) return null to "The folder is locked."; return it to "" }
+        if (hit.isEmpty() && active != null && key.lowercase() in setOf("trip", "folder")) {
+            if (locked(active)) return null to "The folder is locked."
+            return active to ""
+        }
         return null to if (hit.isNotEmpty()) "${hit.size} folders fit. Ask the user which one is meant, and then call this again with its id.\n" + FolderAsk.names(hit)
             else (if (key.isBlank()) "These are the user's folders." else "No folder has exactly this name.") + " If one of these is clearly meant, call this again with its id as name. If two could be meant, ask the user which one. If none fits, say that there is no folder for it.\n" + FolderAsk.names(all)
     }

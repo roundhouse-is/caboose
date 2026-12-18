@@ -17,6 +17,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -70,7 +71,8 @@ fun folderReminders(f: Folder?, state: FolderState): FolderRemind? {
     if (f == null || f.state != Folder.KEPT || f.createdAt < 0) return null
     LaunchedEffect(f.id, state, seen) { if (seen > 0) FolderWatch.seen(ctx, f.id) }
     val cards by produceState<Set<String>?>(null, f.id, state, seen) { value = app.caboose.letters.LetterKeep.told(ctx, f.id) }
-    return cards?.let { c -> remember(f.told, f.seenAt, state, seen, c) { FolderRemind(state, FolderTold.of(f), f.seenAt, ZonedDateTime.now(), c) } }
+    val region = app.caboose.folders.HealthOrders.region()
+    return cards?.let { c -> remember(f.told, f.seenAt, state, seen, c, region) { FolderRemind(state, FolderTold.of(f), f.seenAt, ZonedDateTime.now(), c, region) } }
 }
 
 private fun later(id: Long, n: Nudge, away: Away) = away("Moved to tomorrow") { w -> val c = FolderCare(w); var was = FolderTold(); c.tell(id) { was = it; it }; c.later(id, n.about); { FolderCare(it).tell(id) { t -> t.copy(moved = was.moved) } } }

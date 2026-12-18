@@ -49,6 +49,7 @@ data class Mark(val value: String, val since: Long) {
 object FolderWatch {
     const val ACTION_DUE = "app.caboose.FOLDER_DUE"
     const val ACTION_DONE = "app.caboose.FOLDER_DONE"
+    const val ACTION_MEDICINE = "app.caboose.FOLDER_MEDICINE"
     const val ACTION_LATER = "app.caboose.FOLDER_LATER"
     const val ACTION_CLOSE = "app.caboose.FOLDER_CLOSE"
     const val ACTION_GONE = "app.caboose.FOLDER_GONE"
@@ -157,6 +158,11 @@ object FolderWatch {
         val c = care(ctx)
         when (action) {
             ACTION_DONE -> c.done(id)
+            ACTION_MEDICINE -> {
+                val t = FolderTold.of(FolderDesk.dao(ctx).one(id) ?: Folder(name = "", createdAt = 0))
+                val med = (t.out + t.said.keys).firstOrNull { it.startsWith("med:") }?.split(':')?.getOrNull(1)?.toLongOrNull()
+                if (med != null) c.medicineOrdered(id, med)
+            }
             ACTION_LATER -> c.later(id)
             ACTION_CLOSE -> FolderDesk.dao(ctx).setState(id, Folder.CLOSED)
         }
@@ -175,7 +181,7 @@ object FolderWatch {
     private fun pile(id: Long) = Pile.alone("$TAG:$id")
     private fun hide(ctx: Context, id: Long) { if (id.toInt() in out(ctx)) Shade.cancel(ctx, pile(id), id.toInt(), TAG) }
 
-    private fun show(ctx: Context, n: FolderCare.Notice) {
+    internal fun show(ctx: Context, n: FolderCare.Notice) {
         val id = n.folder.id; val text = n.lines.joinToString("\n")
         fun at(place: String) = Links.pending(ctx, "$TAG:$id:$place".hashCode(), Links.of(Place.Folder(id, place)))
         fun b() = NotificationCompat.Builder(ctx, Notif.CH_REMIND).setSmallIcon(R.drawable.ic_stat_caboose)
@@ -185,7 +191,8 @@ object FolderWatch {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(b().setContentTitle("Reminder").setContentText("Unlock to read it").build())
             .setContentIntent(at(FolderSpot.of(n.lead))).setDeleteIntent(act(ctx, ACTION_GONE, id))
         if (n.mail) b.addAction(0, "Read it", at(FolderSpot.READ))
-        if (n.lead.kind == Nudge.Kind.Turn || n.lead.entry?.kind == "step") b.addAction(0, "Done", act(ctx, ACTION_DONE, id))
+        if (n.lead.kind == Nudge.Kind.Medicine) b.addAction(0, "I ordered", act(ctx, ACTION_MEDICINE, id))
+        else if (n.lead.kind == Nudge.Kind.Turn || n.lead.entry?.kind == "step") b.addAction(0, "Done", act(ctx, ACTION_DONE, id))
         if (n.canMove) b.addAction(0, "Later", act(ctx, ACTION_LATER, id))
         b.addAction(0, "Close folder", act(ctx, ACTION_CLOSE, id))
         Shade.post(ctx, pile(id), id.toInt(), b, tag = TAG)
@@ -198,7 +205,7 @@ object FolderSpot {
     /** At [QUIET], with the mail open. */
     const val READ = "read"
     fun entry(id: Long) = "e$id"
-    fun of(n: Nudge) = when (n.kind) { Nudge.Kind.Turn -> NEXT; Nudge.Kind.Silence -> QUIET; Nudge.Kind.Appointment, Nudge.Kind.Booking, Nudge.Kind.Moved -> entry(n.entry!!.id); Nudge.Kind.Change -> NEWS }
+    fun of(n: Nudge) = when (n.kind) { Nudge.Kind.Turn, Nudge.Kind.Medicine -> NEXT; Nudge.Kind.Silence -> QUIET; Nudge.Kind.Appointment, Nudge.Kind.Booking, Nudge.Kind.Moved -> entry(n.entry!!.id); Nudge.Kind.Change -> NEWS }
 }
 
 /** The work at the time of a reminder. Without a network it tries for a short time and then says what needs none. */

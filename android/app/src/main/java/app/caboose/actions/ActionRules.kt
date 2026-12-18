@@ -36,6 +36,7 @@ sealed interface ActionTarget {
     data class ChatGate(val gateId: String, val chatId: String?, val temporary: Boolean) : ActionTarget
     data class RunStop(val automationId: Long, val chatId: String?) : ActionTarget
     data class FolderStep(val folderId: Long, val entryId: Long) : ActionTarget
+    data class Medicine(val folderId: Long, val entryId: Long, val stage: String) : ActionTarget
     data class FolderDecide(val folderId: Long, val entryId: Long) : ActionTarget
     data class FolderSilence(val folderId: Long, val about: String) : ActionTarget
     data class LetterStep(val messageId: Long, val itemIndex: Int, val folderId: Long) : ActionTarget
@@ -57,6 +58,8 @@ data class ActionInput(
     val dueTime: LocalTime? = null,
     val folderId: String = "",
     val folderName: String = "",
+    /** A second line under the row, such as how to redeem a repeat in Germany. */
+    val note: String = "",
     val snoozedUntil: LocalDate? = null,
     val excluded: Boolean = false,
     val primaryButton: String = "",
@@ -74,6 +77,7 @@ data class ActionRow(
     val title: String,
     val whenText: String,
     val fromText: String,
+    val note: String = "",
     val overdue: Boolean,
     val button: String,
     val menu: List<String>,
@@ -149,6 +153,7 @@ object ActionRules {
                 title = item.title,
                 whenText = whenText,
                 fromText = fromText,
+                note = item.note,
                 overdue = overdue,
                 button = button,
                 menu = menu,

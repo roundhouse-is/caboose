@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 /** A model without tools. [room] is how many characters of mail one request may hold. */
@@ -151,6 +152,10 @@ class FolderWork(
 
     /** A kept folder named [name] with nothing in it yet. */
     suspend fun empty(name: String = "New folder"): Long = dao.insert(Folder(name = name.trim().ifBlank { "New folder" }, state = Folder.KEPT, createdAt = clock(), checkedAt = clock()))
+
+    /** The kept health folder, or a new empty one named Your health. */
+    suspend fun health(): Long = dao.keptOnce().firstOrNull { it.kind == Folder.HEALTH }?.id
+        ?: dao.insert(Folder(name = HealthWords.TITLE, state = Folder.KEPT, createdAt = clock(), checkedAt = clock(), kind = Folder.HEALTH))
 
     enum class PutStatus { ADDED, ALREADY, MOVED_FROM_WAITS }
     class AddMailResult(val status: PutStatus, val mail: FolderMail, val oldMail: FolderMail? = null, val threadMails: List<FolderMail> = emptyList())
@@ -376,6 +381,108 @@ class FolderWork(
         }
     }
 
+    /** The person's health folder was started; its notes are health ones. */
+    suspend fun healthStart(id: Long, locked: Boolean = false) {
+        val f = dao.one(id) ?: return
+        if (f.state != Folder.KEPT || f.kind != Folder.HEALTH) return
+    }
+
+    /** Keeps a waiting read entry: confirmed, or its fields go into a kept medicine with the same name. */
+    suspend fun keepEntry(id: Long, entryId: Long) = writing.withLock {
+        val all = dao.entriesOnce(id); val e = all.firstOrNull { it.id == entryId } ?: return@withLock
+        if (e.gone || e.confirmed) return@withLock
+        if (e.kind == "medicine") {
+            val name = e.value.trim().lowercase()
+            val existing = all.firstOrNull { it.kind == "medicine" && it.id != e.id && !it.gone && it.value.trim().lowercase() == name && it.sure }
+            if (existing != null) {
+                val ei = HealthOrders.parseInfo(existing); val ni = HealthOrders.parseInfo(e)
+                val merged = ei.copy(
+                    per_day = ei.per_day.ifBlank { ni.per_day },
+                    as_needed = if (existing.mine) ei.as_needed else ni.as_needed || ei.as_needed,
+                    pack = ei.pack.ifBlank { ni.pack },
+                    links = (ei.links + ni.links).distinctBy { it.diagnosis to it.by },
+                )
+                val updated = existing.copy(words = existing.words.ifBlank { e.words }, plan = HealthOrders.encodeInfo(merged))
+                dao.updateEntries(listOf(updated)); dao.dropEntries(listOf(e.id))
+                settled(id); return@withLock
+            }
+        }
+        dao.updateEntries(listOf(e.copy(confirmed = true)))
+        settled(id)
+    }
+
+    /** Marks a waiting entry as not right: gone, as any entry. */
+    suspend fun notRightEntry(id: Long, entryId: Long) = takeOut(id, entryId)
+
+    /** Edits a health entry from its sheet: the person's value wins for good. */
+    suspend fun saveHealth(id: Long, e: FolderEntry, plan: String, words: String, value: String, label: String = e.label): FolderEntry? = writing.withLock {
+        val old = dao.entriesOnce(id).firstOrNull { it.id == e.id } ?: return@withLock null
+        val now = clock()
+        val updated = old.copy(
+            label = label, words = words, value = value, plan = plan,
+            fix = FolderEntry.MINE, fixedAt = now, was = old.was.ifEmpty { old.value.ifBlank { old.words } }, doubt = "",
+            source = if (old.source == FolderEntry.ADDED) FolderEntry.ADDED else old.source,
+        )
+        dao.updateEntries(listOf(updated)); settled(id)
+        old
+    }
+
+    /** Adds a typed health entry (a medicine or the practice) as the person's own. */
+    suspend fun addHealth(id: Long, e: FolderEntry): FolderEntry = writing.withLock {
+        val row = e.copy(folderId = id, source = FolderEntry.ADDED, sourceId = 0, at = if (e.at > 0) e.at else clock(), doubt = "", confirmed = false, fix = FolderEntry.MINE, fixedAt = clock())
+        val inserted = dao.insertEntries(listOf(row)).single()
+        settled(id)
+        row.copy(id = inserted)
+    }
+
+    /** Sets the practice entry: replaces the one kept, or adds it. */
+    suspend fun savePractice(id: Long, name: String, phone: String): FolderEntry? = writing.withLock {
+        val old = dao.entriesOnce(id).firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
+        val now = clock(); val plan = HealthOrders.encodePractice(PracticeInfo(phone.trim()))
+        if (old != null) {
+            val e = old.copy(words = "", value = name.trim(), plan = plan, fix = FolderEntry.MINE, fixedAt = now, was = old.value)
+            dao.updateEntries(listOf(e)); settled(id); old
+        } else {
+            val row = FolderEntry(folderId = id, kind = "person", label = "practice", words = "", value = name.trim(), quote = "", source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE, fixedAt = now, plan = plan)
+            val ins = dao.insertEntries(listOf(row)).single(); settled(id); row.copy(id = ins)
+        }
+    }
+
+    /** Marks a medicine ordered, collect stage, or collected, order stage. Gives the entry as it was for Undo. */
+    suspend fun medicineOrdered(id: Long, entryId: Long, on: LocalDate = java.time.Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()): FolderEntry? = writing.withLock {
+        val old = dao.entriesOnce(id).firstOrNull { it.id == entryId } ?: return@withLock null
+        val info = HealthOrders.parseInfo(old)
+        val next = old.copy(plan = HealthOrders.encodeInfo(HealthOrders.ordered(info, on)), fix = if (old.mine || old.source == FolderEntry.ADDED) FolderEntry.MINE else old.fix)
+        dao.updateEntries(listOf(next)); settled(id); old
+    }
+
+    suspend fun medicineCollected(id: Long, entryId: Long, on: LocalDate = java.time.Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()): FolderEntry? = writing.withLock {
+        val old = dao.entriesOnce(id).firstOrNull { it.id == entryId } ?: return@withLock null
+        val info = HealthOrders.parseInfo(old)
+        val next = old.copy(plan = HealthOrders.encodeInfo(HealthOrders.collected(info, on)))
+        dao.updateEntries(listOf(next)); settled(id); old
+    }
+
+    /** Changes a diagnosis's chronic mark: person or none. */
+    suspend fun chronicDiagnosis(id: Long, entryIds: List<Long>, on: Boolean) = writing.withLock {
+        val l = dao.entriesOnce(id).filter { it.id in entryIds }.map { e ->
+            val i = HealthOrders.parseDiagnosis(e)
+            e.copy(plan = HealthOrders.encodeDiagnosis(i.copy(chronic = if (on) "person" else "", chronic_quote = if (on) i.chronic_quote else "")))
+        }
+        if (l.isNotEmpty()) { dao.updateEntries(l); settled(id) }
+    }
+
+    /** Links a medicine to a diagnosis by the person's word today. */
+    suspend fun linkMedicine(id: Long, entryId: Long, diagnosisId: Long, on: LocalDate) = writing.withLock {
+        val e = dao.entriesOnce(id).firstOrNull { it.id == entryId } ?: return@withLock
+        val info = HealthOrders.parseInfo(e)
+        val link = MedLink(diagnosisId, "person", on.toString())
+        val next = e.copy(plan = HealthOrders.encodeInfo(info.copy(links = (info.links.filterNot { it.diagnosis == diagnosisId } + link))))
+        dao.updateEntries(listOf(next)); settled(id)
+    }
+
+    suspend fun restoreEntry(id: Long, old: FolderEntry) = writing.withLock { dao.updateEntries(listOf(old)); settled(id) }
+
     /** The person's yes to the card. [ticked] are the mails that belong, and [without] is what they said and do not want in it. */
     suspend fun keep(id: Long, ticked: Set<Long>, without: Set<Long> = emptySet()) {
         if (dao.one(id)?.state != Folder.OFFER) return
@@ -513,7 +620,64 @@ class FolderWork(
             }
             if (lost.isNotEmpty()) throw RhException(if (lost.size == 1) "1 mail could not be read." else "${lost.size} mails could not be read.")
         }
+        if (dao.one(id)?.kind == Folder.HEALTH) healthRead(id)
         if (dao.one(id)?.said == "") { progress(0, 0); say(id) }
+    }
+
+    /** Reads the words of papers and mails of a health folder once for medicines and diagnoses. */
+    private suspend fun healthRead(id: Long) {
+        val f = dao.one(id)?.takeIf { it.state == Folder.KEPT && it.kind == Folder.HEALTH } ?: return
+        val told = FolderTold.of(f)
+        val todo = dao.mailsOnce(id).filter { it.place == FolderMail.IN && it.text.isNotBlank() && it.readAt > 0L && it.id !in told.health }.sortedBy { it.at }
+        if (todo.isEmpty()) return
+        val m = model()
+        for (p in todo) {
+            if (dao.one(id)?.state != Folder.KEPT) return
+            val added = Instant.ofEpochMilli(p.at).atZone(zone).toLocalDate()
+            val system = HealthRead.instructions(language)
+            val input = HealthRead.input(p.text)
+            val got = HealthCheck.of(p.text, m.ask(system, input), added) ?: HealthCheck.of(p.text, m.ask(system, input), added) ?: continue
+            writing.withLock {
+                if (dao.one(id)?.state != Folder.KEPT) return@withLock
+                val existing = dao.entriesOnce(id)
+                val diagIds = ArrayList<Long>()
+                val newDiags = ArrayList<FolderEntry>()
+                got.diagnoses.forEachIndexed { i, d ->
+                    val twin = existing.firstOrNull { it.kind == "diagnosis" && it.quote == d.quote && it.sourceId == p.id }
+                    if (twin != null) { diagIds += twin.id; return@forEachIndexed }
+                    val plan = HealthOrders.encodeDiagnosis(DiagnosisInfo(
+                        code = d.code, certainty = d.certainty, side = d.side,
+                        chronic = if (d.chronic) "letter" else "", chronic_quote = if (d.chronic) d.chronicQuote else "",
+                        date = got.date?.toString().orEmpty(),
+                    ))
+                    newDiags += FolderEntry(folderId = id, kind = "diagnosis", value = d.words, words = d.translation, quote = d.quote,
+                        source = FolderEntry.MAIL, sourceId = p.id, at = p.at, doubt = FolderEntry.AWAITS, plan = plan)
+                    diagIds += 0L
+                }
+                if (newDiags.isNotEmpty()) {
+                    val ids = dao.insertEntries(newDiags)
+                    // A duplicate quote inside one answer is rare; each diagnosis kept its own place by its index.
+                    var cursor = 0
+                    got.diagnoses.forEachIndexed { i, _ -> if (diagIds[i] == 0L) diagIds[i] = ids[cursor++] }
+                }
+                val newMeds = ArrayList<FolderEntry>()
+                got.medicines.forEach { med ->
+                    if (existing.any { it.kind == "medicine" && it.quote == med.quote && it.sourceId == p.id }) return@forEach
+                    val links = med.links.mapNotNull { idx -> diagIds.getOrNull(idx)?.takeIf { it > 0L } }.map { MedLink(it, "letter", got.date?.toString() ?: Instant.ofEpochMilli(p.at).atZone(zone).toLocalDate().toString()) }
+                    val plan = HealthOrders.encodeInfo(MedicineInfo(
+                        per_day = med.perDay?.stripTrailingZeros()?.toPlainString().orEmpty(),
+                        as_needed = med.asNeeded, pack = med.pack.orEmpty(), stage = "order", links = links,
+                    ))
+                    newMeds += FolderEntry(folderId = id, kind = "medicine", value = med.name, words = med.strength, quote = med.quote,
+                        source = FolderEntry.MAIL, sourceId = p.id, at = p.at, doubt = FolderEntry.AWAITS, plan = plan)
+                }
+                if (newMeds.isNotEmpty()) dao.insertEntries(newMeds)
+                val cur = dao.one(id) ?: return@withLock
+                val t = FolderTold.of(cur)
+                dao.setTold(id, FolderTold.write(t.copy(health = (t.health + p.id).distinct())))
+                settled(id)
+            }
+        }
     }
 
     /**

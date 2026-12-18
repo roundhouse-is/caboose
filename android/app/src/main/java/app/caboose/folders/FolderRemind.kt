@@ -50,6 +50,8 @@ data class FolderTold(
     val receipts: List<ReceiptOffer> = emptyList(),
     /** Message keys dismissed with "Not these", so they are not offered again. */
     val notReceipts: List<String> = emptyList(),
+    /** Ids of the papers already read for medicines and diagnoses, so none is read twice. */
+    val health: List<Long> = emptyList(),
 ) {
     fun say(keys: Collection<String>, day: LocalDate) = copy(said = (said - keys.toSet() + keys.map { it to (said[it] ?: "$day") }).entries.toList().takeLast(MOST).associate { it.key to it.value })
     fun move(about: String, to: LocalDate) = copy(moved = (moved - about + (about to "$to")).entries.toList().takeLast(MOST).associate { it.key to it.value }, out = emptyList())
@@ -68,14 +70,14 @@ data class FolderTold(
  */
 data class Nudge(val kind: Kind, val about: String, val key: String, val at: ZonedDateTime, val end: ZonedDateTime?, val entry: FolderEntry?, val told: Boolean) {
     /** In the order in which a notice leads with them. */
-    enum class Kind { Moved, Turn, Silence, Appointment, Booking, Change }
+    enum class Kind { Moved, Turn, Silence, Appointment, Booking, Change, Medicine }
     fun due(now: ZonedDateTime) = at <= now && (end == null || now < end)
     /** A change of a booking in the last day before it does not wait for tomorrow. */
     fun urgent(now: ZonedDateTime) = kind == Kind.Moved && now >= end!!.minusDays(1)
 }
 
 /** When a folder has something to say, and in which words. Pure: the same entries, memory and time give the same reminders. */
-class FolderRemind(private val s: FolderState, private val told: FolderTold, private val seenAt: Long, private val now: ZonedDateTime, /** Days that the card of a letter takes care of, as [day] writes them. */ private val cards: Set<String> = emptySet()) {
+class FolderRemind(private val s: FolderState, private val told: FolderTold, private val seenAt: Long, private val now: ZonedDateTime, /** Days that the card of a letter takes care of, as [day] writes them. */ private val cards: Set<String> = emptySet(), /** The phone's region, to say Redeem or Collect and the order line. */ private val region: String = Locale.getDefault().country) {
     private val today = now.toLocalDate(); private val zone: ZoneId = now.zone
     private fun at(d: LocalDate, t: LocalTime = MORNING) = d.atTime(t).atZone(zone)
 
@@ -88,7 +90,7 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
     private val said = HashMap<String, String>()
 
     /** Everything that is or will be worth a notice, also what was said already. */
-    val all: List<Nudge> = if (told.off) emptyList() else (turn() + silence() + appointments() + bookings() + changes()).sortedWith(compareBy({ it.kind }, { it.at }))
+    val all: List<Nudge> = if (told.off) emptyList() else (turn() + silence() + appointments() + bookings() + changes() + medicines()).sortedWith(compareBy({ it.kind }, { it.at }))
 
     /** What has to be said now. */
     val due: List<Nudge> = all.filter { !it.told && it.due(now) }
@@ -197,6 +199,21 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
     }
 
     /** What a later mail changed and the person has not seen on the page. The next thing the others do is not one of them. */
+    /** The two reminders of a medicine in stage order: the early working day and the order day, both at 09:00. */
+    private fun medicines(): List<Nudge> = s.health.filter { it.kind == "medicine" && it.sure && !it.gone }.flatMap { e ->
+        val info = HealthOrders.parseInfo(e)
+        val o = HealthOrders.order(e.value, info, region)
+        if (info.stage == "collect") return@flatMap emptyList()
+        val by = o.orderBy ?: return@flatMap emptyList()
+        val early = o.early ?: return@flatMap emptyList()
+        val about = "med:${e.id}:$by"
+        val stages = listOf(
+            Stage("early", at(early), at(by, LocalTime.MIN)),
+            Stage("day", at(by), null),
+        )
+        nudges(Nudge.Kind.Medicine, about, e, stages)
+    }
+
     private fun changes(): List<Nudge> {
         val came = s.came(seenAt); val step = s.next?.takeIf { it.yours }?.entry
         return s.timeline.filter { it.current && it.source == FolderEntry.MAIL && it.sourceId in came }.mapNotNull { e ->
@@ -221,12 +238,20 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
     fun lines(l: List<Nudge>): List<String> = l.distinctBy { if (it.about.startsWith("tight:")) it.about else it.entry?.id ?: it.about }.map(::words)
 
     fun words(n: Nudge): String {
+        if (n.kind == Nudge.Kind.Medicine) {
+            val e = n.entry ?: return ""
+            val name = e.value.ifBlank { e.words }
+            val o = HealthOrders.order(name, HealthOrders.parseInfo(e), region)
+            val by = o.orderBy
+            return if (by == today) "Order $name today" else if (by != null) "Order $name by ${by.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH))}" else "Order $name"
+        }
         val e = n.entry; val what = e?.words.orEmpty().let(MailText::header)
         return when (n.kind) {
             Nudge.Kind.Turn -> when (val by = FolderCheck.date(e!!.due)!!) { today -> "Today is the last day: $what"; today.plusDays(1) -> "$what, by tomorrow"; else -> if (by < today) "$what. It was due by ${FolderState.on(by)}" else "$what, by ${FolderState.on(by)}" }
             Nudge.Kind.Silence -> quiet() + (if (ready(n)) " A mail is ready" else "")
             Nudge.Kind.Appointment -> "${what.ifBlank { "An appointment" }} ${day(FolderCheck.date(e!!.value)!!)}" + (FolderCheck.time(e.value)?.let { " at $it" } ?: "")
             Nudge.Kind.Booking, Nudge.Kind.Moved -> said.getValue(n.about)
+            Nudge.Kind.Medicine -> ""
             Nudge.Kind.Change -> when (e!!.kind) {
                 "step" -> "Your turn: $what" + (FolderCheck.date(e.due)?.let { ", by ${FolderState.on(it)}" } ?: "")
                 "money" -> "New amount: ${e.value}" + (if (what.isBlank()) "" else ", $what")

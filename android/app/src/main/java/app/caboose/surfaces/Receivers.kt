@@ -33,7 +33,7 @@ class ActionReceiver : BroadcastReceiver() {
             Reminders.ACTION_DONE -> async { Reminders.finish(ctx, reminder) }
             Reminders.ACTION_LATER -> async { Reminders.later(ctx, reminder) }
             FolderWatch.ACTION_DUE -> async { FolderWatch.ring(ctx) }
-            FolderWatch.ACTION_DONE, FolderWatch.ACTION_LATER, FolderWatch.ACTION_CLOSE, FolderWatch.ACTION_GONE -> async { FolderWatch.answer(ctx, intent.action!!, intent.getLongExtra(FolderWatch.EXTRA_ID, -1)) }
+            FolderWatch.ACTION_DONE, FolderWatch.ACTION_MEDICINE, FolderWatch.ACTION_LATER, FolderWatch.ACTION_CLOSE, FolderWatch.ACTION_GONE -> async { FolderWatch.answer(ctx, intent.action!!, intent.getLongExtra(FolderWatch.EXTRA_ID, -1)) }
             Scheduler.ACTION_ALARM -> if (auto >= 0) Scheduler.fire(ctx, auto)
         }
     }
