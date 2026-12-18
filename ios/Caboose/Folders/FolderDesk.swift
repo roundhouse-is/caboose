@@ -143,7 +143,7 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
     /// Opens the page of a folder, or the person asks for it: looks for new mails, reads them, and goes on where the app was closed.
     @discardableResult func look(_ id: UUID, asked: Bool = false) -> Task<Void, Never> {
         run(id) { [weak self] w in
-            guard let self, let f = app.store.folder(id), w.due(f, asked: asked) else { return "" }
+            guard let self, let f = app.store.folder(id), app.store.shopPage(for: id)?.isShopping != true, w.due(f, asked: asked) else { return "" }
             busy[id] = Busy(looking: true)
             do { return try await w.look(id).joined(separator: " ") } catch let e as MailFault { return Self.why(e) } catch let e as ToolFault { return e.told("") }
         }
@@ -237,10 +237,11 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
     }
     private func once() async {
         let start = Date.now
-        if looks, app.store.folders.contains(where: { work.due($0) }) {
+        let regular = app.store.folders.filter { app.store.shopPage(for: $0.id)?.isShopping != true }
+        if looks, regular.contains(where: { work.due($0) }) {
             // iOS may have started the app for this, and then nothing is known of the server yet.
             if app.link != .ok { await app.refresh(quiet: true) }
-            for id in app.store.folders.map(\.id) where !Task.isCancelled { await look(id).value }
+            for id in regular.map(\.id) where !Task.isCancelled { await look(id).value }
         }
         let leave = await FolderBell.Leave.now()
         guard leave.may, !Task.isCancelled else { return }

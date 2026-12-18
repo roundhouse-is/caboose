@@ -49,6 +49,7 @@ struct FolderPage: View {
     init(id: UUID) { self.id = id; _found = Query(filter: #Predicate { $0.id == id }) }
     private var folder: Folder? { found.first }
     private var desk: FolderDesk { app.folders }
+    private var shopPage: ShopPage? { folder.flatMap { app.store.shopPage(for: $0.id) } }
 
     /// What became of a folder that was closed or deleted stands at the top.
     private var list: some View {
@@ -153,8 +154,10 @@ struct FolderPage: View {
     // MARK: What can be done
 
     private func choices(_ f: Folder) -> [Choice] {
+        let closeLabel = shopPage?.isShopping == true ? "Close Your shopping" : "Close folder"
+        let closeDetail = shopPage?.isShopping == true ? "Stops reading order mails and checking watches" : "It stays here to read and looks for no new mails"
         let turn = f.state == .closed ? Choice(label: "Open again", detail: "It looks for new mails again", icon: "tray.full") { desk.open(f) }
-            : Choice(label: "Close folder", detail: "It stays here to read and looks for no new mails", icon: "archivebox") { desk.close(f) }
+            : Choice(label: closeLabel, detail: closeDetail, icon: "archivebox") { desk.close(f) }
         let trip = state.trip.flatMap { t in tripActs(f.state == .kept).calendar && !t.over(.now) ? t : nil }
         let all = trip.map { t in [Choice(label: "Add the trip to your calendar", detail: "It shows what goes in and asks first", icon: "calendar.badge.plus") { adding = TripAdd(stops: t.days.flatMap(\.rows).filter { !$0.ends }.map(\.stop)) }] } ?? []
         return [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }, Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + all + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
@@ -228,38 +231,45 @@ struct FolderPage: View {
 
     @ViewBuilder private func parts(_ f: Folder) -> some View {
         let open = f.state == .kept, acts = acts(open), threads = Conversations.of(state.inside)
+        let sp = shopPage
         title(f)
-        top(f, threads).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
-        if open {
-            Pair {
-                Button("Ask about this") { ask(f) }.buttonStyle(OutlineButton())
-                Button("Add") { addRequest = AddRequest(choice: .menu) }.buttonStyle(OutlineButton())
-            }
-            .padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+        if let sp, sp.isShopping {
+            if f.state == .closed { closed(f).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
+            ShopFolderPart(folder: f, page: sp, open: open)
+                .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
         } else {
-            Button("Ask about this") { ask(f) }.buttonStyle(OutlineButton()).padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
-        }
-        if open {
-            if let remind {
-                FolderOpen(folder: f, remind: remind, quiet: quiet, later: later) { writes = quiet }.padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(FolderSpot.Part.quiet)
-                if !told, leave == .notDetermined, remind.next != nil || !remind.due.isEmpty { FolderNotices(over: asked).padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
+            top(f, threads).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+            if open {
+                Pair {
+                    Button("Ask about this") { ask(f) }.buttonStyle(OutlineButton())
+                    Button("Add") { addRequest = AddRequest(choice: .menu) }.buttonStyle(OutlineButton())
+                }
+                .padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+            } else {
+                Button("Ask about this") { ask(f) }.buttonStyle(OutlineButton()).padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
             }
-            asked(acts); news(acts)
+            if open {
+                if let remind {
+                    FolderOpen(folder: f, remind: remind, quiet: quiet, later: later) { writes = quiet }.padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(FolderSpot.Part.quiet)
+                    if !told, leave == .notDetermined, remind.next != nil || !remind.due.isEmpty { FolderNotices(over: asked).padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
+                }
+                asked(acts); news(acts)
+            }
+            if let trip = state.trip { days(trip, tripActs(open)) }
+            FolderExpensesView(folder: f, state: state, open: open, onAddExpense: { addRequest = AddRequest(choice: .expense) }) { fixing = $0 }
+            checked(f).plainRow().listRowSeparator(.hidden)
         }
-        if let trip = state.trip { days(trip, tripActs(open)) }
-        FolderExpensesView(folder: f, state: state, open: open, onAddExpense: { addRequest = AddRequest(choice: .expense) }) { fixing = $0 }
-        checked(f).plainRow().listRowSeparator(.hidden)
         // The numbers that the summary offers to copy are not said twice. A trip has no summary.
-        let shown = state.trip == nil ? Set(ManyWords.key(state.numbers).map(\.id)) : []
-        let more = state.numbers.filter { !shown.contains($0.id) }
+        let shown = state.trip == nil && sp?.isShopping != true ? Set(ManyWords.key(state.numbers).map(\.id)) : []
+        let more = sp?.isShopping == true ? [] : state.numbers.filter { !shown.contains($0.id) }
         if !more.isEmpty { part("Numbers and people") { FirstFew(all: more, first: 8) { FolderNumberRow(state: state, entry: $0, acts: acts).plainRow() } } }
         // The bookings of a trip have their days above.
         let rest = state.trip == nil ? state.timeline : state.timeline.filter { $0.kind != .plan || !$0.sure }
         if !rest.isEmpty { part("Timeline") { FirstFew(all: rest, first: 5, whole: true) { FolderTimeRow(state: state, entry: $0, acts: acts).plainRow() } } }
-        FolderPaperPart(folder: f, state: state, open: open, out: notThese, words: read, showAddButton: true)
+        FolderPaperPart(folder: f, state: state, open: open, out: notThese, words: read, showAddButton: sp?.isShopping != true)
         if !threads.isEmpty { part("Mails") { FirstFew(all: threads, first: 3, whole: true) { t in conversation(t, open).plainRow() } } }
         if open, !state.waiting.isEmpty { part("Not sure about") { FirstFew(all: state.waiting) { waits(f, $0).plainRow() } } }
-        if open, let remind, let leave { FolderSwitch(folder: f, remind: remind, leave: leave, asked: asked).padding(.top, 24).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
+        if open, sp?.isShopping != true, let remind, let leave { FolderSwitch(folder: f, remind: remind, leave: leave, asked: asked).padding(.top, 24).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
     }
     /// The title is a row like the others. One that stays at the top takes a third of the screen in large text.
     @ViewBuilder private func part(_ name: String, at spot: FolderSpot.Part? = nil, @ViewBuilder _ rows: () -> some View) -> some View {

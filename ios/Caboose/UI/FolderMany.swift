@@ -415,7 +415,33 @@ struct NewFolderPage: View {
                     Chip(text: e, on: s.about == e, tall: true) { set { $0.about = e; $0.months = nil } }.accessibilityLabel("Take the example \(e)")
                 }
             }
+            shoppingButton
         }
+    }
+
+    private var shoppingButton: some View {
+        let existing = app.store.shoppingFolder()
+        let title = existing == nil ? "Your shopping" : "Open Your shopping"
+        return Button {
+            let f = app.shop.openOrCreateShopping()
+            if let i = router.path.lastIndex(of: .newFolder) {
+                router.path[i] = .folder(f.id)
+            } else {
+                router.path.append(.folder(f.id))
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).voice(.strong)
+                Text("Orders, deliveries and prices you watch").voice(.small, Ink.soft)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            .card(Ink.edge)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
     }
 
     private var look: some View {

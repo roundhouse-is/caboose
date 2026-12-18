@@ -70,7 +70,8 @@ struct ChatsView: View {
         let typed = words.trimmingCharacters(in: .whitespaces), files = app.store.files(words).filter(router.shows), there = chats.filter { $0 != router.deleted }
         let textHits = typed.isEmpty ? Set<UUID>() : Set(app.store.search(words).map(\.id))
         let found = ChatListRules.matchingChats(there, textHits: textHits, query: typed, folders: folders, links: app.links), known = typed.isEmpty ? [] : memories.filter { $0.text.localizedStandardContains(typed) }
-        let matters = (folders.filter { $0.state == .kept } + folders.filter { $0.state == .closed }).filter { typed.isEmpty || $0.shown.localizedStandardContains(typed) || $0.name.localizedStandardContains(typed) }, none = found.isEmpty && files.isEmpty && known.isEmpty && matters.isEmpty
+        let orderIds = app.store.orderFolderIds()
+        let matters = (folders.filter { $0.state == .kept } + folders.filter { $0.state == .closed }).filter { !orderIds.contains($0.id) && (typed.isEmpty || $0.shown.localizedStandardContains(typed) || $0.name.localizedStandardContains(typed)) }, none = found.isEmpty && files.isEmpty && known.isEmpty && matters.isEmpty
         let closeFiles = near.map { Meanings.similar($0.files, (documents.map(Filed.document) + attached.map(Filed.file)).filter(router.shows), found: files) } ?? []
         let closeChats = near.map { Meanings.similar($0.chats, there, found: found) } ?? [], closeMemories = near.map { Meanings.similar($0.memories, memories, found: known) } ?? []
         let close = !closeFiles.isEmpty || !closeChats.isEmpty || !closeMemories.isEmpty
