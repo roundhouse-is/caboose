@@ -103,18 +103,21 @@ private fun PagePanel(t: BrowserTask, up: Int, frame: Array<ViewGroup?>) {
             }
             // One thing asks at a time: the card below says what is needed.
             ui.turn?.let { TurnCard(it, ui.host) } ?: if (ui.approval == null) StateStrip(ui) else Unit
-            Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
-                page?.let { w -> key(w, up) {
-                    AndroidView(factory = { c -> FrameLayout(c).also { f -> t.shown(w, f); frame[0] = f } }, modifier = Modifier.fillMaxSize(),
-                        // An empty page is no stop for a screen reader.
-                        update = { it.importantForAccessibility = if (ui.drawn) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS },
-                        onRelease = { t.tuck(it) })
-                } }
-                // An empty view is white and takes touches. A page without a colour of its own needs that white, so it is covered and not coloured.
-                if (!ui.drawn) Box(Modifier.fillMaxSize().background(C.bg).pointerInput(Unit) {})
+            val bigAsk = ui.approval != null && app.caboose.ui.bigText()
+            if (!bigAsk) {
+                Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+                    page?.let { w -> key(w, up) {
+                        AndroidView(factory = { c -> FrameLayout(c).also { f -> t.shown(w, f); frame[0] = f } }, modifier = Modifier.fillMaxSize(),
+                            // An empty page is no stop for a screen reader.
+                            update = { it.importantForAccessibility = if (ui.drawn) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS },
+                            onRelease = { t.tuck(it) })
+                    } }
+                    // An empty view is white and takes touches. A page without a colour of its own needs that white, so it is covered and not coloured.
+                    if (!ui.drawn) Box(Modifier.fillMaxSize().background(C.bg).pointerInput(Unit) {})
+                }
             }
             // A question is read before the page it is about.
-            Column(if (ui.approval == null) Modifier else Modifier.semantics { isTraversalGroup = true; traversalIndex = -1f }) {
+            Column(Modifier.then(if (bigAsk) Modifier.weight(1f, fill = false) else Modifier).then(if (ui.approval == null) Modifier else Modifier.semantics { isTraversalGroup = true; traversalIndex = -1f })) {
                 // Where the window is too short for both, the question scrolls and Stop keeps its place.
                 ui.approval?.let { ApprovalCard(it, Modifier.weight(1f, fill = false)) { r -> t.answer(it, r) } }
                 // The page needs the room while the user types into it.
@@ -169,15 +172,19 @@ private fun TurnCard(t: YourTurn, host: String) {
 
 @Composable
 private fun ApprovalCard(a: Approval, modifier: Modifier, answer: (String) -> Unit) {
+    val showHost = a.act != null && a.host.isNotBlank() && a.lines.none { a.host in it }
+    val spoken = (listOfNotNull(a.title, a.host.takeIf { showHost }) + a.lines + a.consequence).joinToString(". ") { it.trimEnd('.', '?') }
     Column(modifier.fillMaxWidth().padding(10.dp).clip(CardShape).border(BorderStroke(2.dp, C.amber), CardShape).background(C.surface).asksNow()
-        .semantics { liveRegion = LiveRegionMode.Assertive; contentDescription = (listOfNotNull(a.title, a.host.takeIf { a.act != null }) + a.lines + a.consequence).joinToString(". ") { it.trimEnd('.', '?') } }) {
+        .semantics { liveRegion = LiveRegionMode.Assertive; contentDescription = spoken }) {
         Row(Modifier.fillMaxWidth().background(C.amberBg).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Lamp(C.amber, pulse = true); Stencil(a.title, color = C.text)
         }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             // A site approval names the host in its question.
-            if (a.act != null) Text(a.host, style = T.mono, color = C.text2)
-            a.lines.forEach { Text(it, style = T.bold, color = C.text) }
+            if (showHost) Text(a.host, style = T.mono, color = C.text2)
+            a.lines.forEachIndexed { idx, line ->
+                Text(line, style = if (idx == 0) T.bold else T.body, color = C.text)
+            }
             Text(a.consequence, style = T.small, color = C.text2)
         }
         ApprovalButtons(always = "Always for this site".takeIf { a.always }, onNo = { answer(BrowserTask.NO) }, onAlways = { answer(BrowserTask.ALWAYS) }, onYes = { answer(BrowserTask.ONCE) })

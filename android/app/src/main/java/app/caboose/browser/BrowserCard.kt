@@ -136,7 +136,11 @@ internal fun TaskBody(t: BrowserTask, ui: BrowserUi, name: String?, more: (@Comp
                         if (ui.privateTask && ui.approval == null) Text(PRIVATE_CARD_NOTICE, style = T.small, color = C.text2)
                         val a = ui.approval
                         if (a == null) Text(ui.doing(), style = if (ui.mode.needsYou) T.bold else T.small, color = C.text)
-                        else { (listOf(a.head) + a.rest).forEach { Text(it, style = T.bold, color = C.text) }; Text(a.consequence, style = T.small, color = C.text2) }
+                        else {
+                            Text(a.head, style = T.bold, color = C.text)
+                            a.rest.forEach { Text(it, style = T.body, color = C.text) }
+                            Text(a.consequence, style = T.small, color = C.text2)
+                        }
                     }
                     // Large letters need the width, and the words say the same.
                     if (!big) still?.let { Image(it.asImageBitmap(), null, Modifier.size(64.dp, 84.dp).clip(RoundedCornerShape(6.dp)).border(BorderStroke(1.dp, C.line), RoundedCornerShape(6.dp)), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop) }

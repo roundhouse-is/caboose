@@ -130,13 +130,15 @@ struct BrowserPanel: View {
     }
 
     private func approvalCard(_ a: BrowserApproval) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let showHost = a.act != nil && !a.host.isEmpty && !a.lines.contains { $0.contains(a.host) }
+        let spoken = ([a.title] + (showHost ? [a.host] : []) + a.lines + [a.consequence]).joined(separator: ". ")
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) { Lamp(color: Ink.amber, pulse: true); Stencil(a.title, Ink.text).fixedSize(horizontal: false, vertical: true) }
                 .padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading).background(Ink.amberFill)
             if type.isAccessibilitySize {
-                ScrollView { approvalText(a) }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                ScrollView { approvalText(a, showHost: showHost) }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             } else {
-                approvalText(a)
+                approvalText(a, showHost: showHost)
             }
             VStack(spacing: 2) {
                 Pair {
@@ -156,13 +158,15 @@ struct BrowserPanel: View {
         .card(Ink.amber, fill: Ink.surface)
         .padding(10)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(([a.title, a.host] + a.lines + [a.consequence]).joined(separator: ". "))
+        .accessibilityLabel(spoken)
     }
 
-    private func approvalText(_ a: BrowserApproval) -> some View {
+    private func approvalText(_ a: BrowserApproval, showHost: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            if a.act != nil { Text(a.host).voice(.mono, Ink.soft) }
-            ForEach(Array(a.lines.enumerated()), id: \.offset) { _, line in Text(line).voice(.strong).fixedSize(horizontal: false, vertical: true) }
+            if showHost { Text(a.host).voice(.mono, Ink.soft) }
+            ForEach(Array(a.lines.enumerated()), id: \.offset) { idx, line in
+                Text(line).voice(idx == 0 ? .strong : .body).fixedSize(horizontal: false, vertical: true)
+            }
             Text(a.consequence).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)

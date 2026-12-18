@@ -529,12 +529,12 @@ class BrowserTask internal constructor(
         if (act != null) {
             var tries = 0
             while (true) {
-                val card = Approval(act.tag + " - NEEDS YOUR OK", hostOf(), listOf("Button: $label") + (if (now!!.form) listOf("Form: " + PageText.clean(now.formText).replace(Regex("\\s+"), " ").take(160)) else emptyList()), act.consequence, act, true, "${act.verb} on ${hostOf()}: $label")
+                val card = ApprovalWords.card(act, hostOf(), label, now!!.form, now.fields, now.formText)
                 val r = ask(ctx, card)
                 if (r == NO) { done("declined"); throw RhException("The user declined. Do not try to do this another way.") }
                 if (r == ALWAYS) store.trust(hostOf())
                 val again = described(w, index)
-                if (again != null && BrowserPolicy.fingerprint(again) == BrowserPolicy.fingerprint(now!!)) break
+                if (again != null && BrowserPolicy.fingerprint(again) == BrowserPolicy.fingerprint(now!!) && again.fields == now.fields) break
                 if (++tries >= 2 || again == null) { done("cancelled"); throw RhException("The page changed while waiting, so the approval was cancelled. Read it again.") }
                 now = again
             }

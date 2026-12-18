@@ -102,8 +102,19 @@ nonisolated enum Snapshots {
         let kind = PageTurns.secret(tag, type, name, text + " " + label, ac)
         let secret = kind != nil || type == "password" || (["input", "textarea"].contains(tag) && secretName.matches(name + " " + text))
         let form = r["form"] != nil && r["form"]?.text != nil
+        let fields = (r["fields"]?.items ?? []).map { f in
+            let raw = FormField(
+                label: str(f, "label"),
+                value: str(f, "value"),
+                type: str(f, "type"),
+                name: str(f, "name"),
+                ac: str(f, "ac"),
+                secret: f["secret"]?.flag == true
+            )
+            return ApprovalWords.isSecret(raw) ? FormField(label: raw.label, value: "", type: raw.type, name: raw.name, ac: raw.ac, secret: true) : raw
+        }
         return El(i: i, tag: tag, type: type, text: secret ? "" : text, name: name, href: str(r, "href"),
-                  form: form, formText: str(r, "formText"), secret: secret, kind: kind)
+                  form: form, formText: str(r, "formText"), secret: secret, kind: kind, fields: fields)
     }
 }
 
@@ -114,7 +125,21 @@ nonisolated enum PageJs {
     var v=(tg==='input'&&/^(submit|button|reset)$/.test(t))?e.value:(e.innerText||e.getAttribute('aria-label')||e.placeholder||e.title||'');
     if(t==='password')v='';
     var lb=(e.labels&&e.labels[0])?String(e.labels[0].innerText||'').trim().slice(0,80):'';
-    return {i:n,tag:tg,ac:String(e.getAttribute('autocomplete')||'').slice(0,60),label:lb,max:(typeof e.maxLength==='number')?e.maxLength:-1,type:t,text:String(v||'').trim().slice(0,120),name:String(e.name||e.id||'').slice(0,60),href:tg==='a'?String(e.href||'').slice(0,300):'',form:f?String(f.getAttribute('action')||''):null,formText:f?String(f.innerText||'').slice(0,300):''};}
+    var fs=[];if(f&&(!/^(input|textarea|select)$/.test(tg)||/^(submit|button|image)$/.test(t))){
+    var boxes=f.querySelectorAll('input[maxlength="1"]').length>=4;
+    var sr=/(passw|pass.?phrase|\bpwd\b|passcode|\botp\b|one.?time|verification|\b2fa\b|two.?factor|security.?code|\bpin([ _-]?code)?\b|\bcvv\b|\bcvc\b|card.?(num|no\b)|credit.?card|debit.?card|\biban\b|cc-num|cc-csc|cc-exp|expir(y|ation))/i;
+    var xs=f.elements||[];for(var j=0;j<xs.length&&fs.length<12;j++){var x=xs[j];var xtg=(x.tagName||'').toLowerCase();
+    if(!/^(input|textarea|select)$/.test(xtg))continue;var xt=(x.type||'').toLowerCase();
+    if(/^(hidden|submit|button|reset|image|file)$/.test(xt))continue;
+    var xlb=((x.labels&&x.labels[0])?x.labels[0].innerText:'')||x.getAttribute('aria-label')||x.placeholder||'';
+    xlb=String(xlb).replace(/\s+/g,' ').trim().slice(0,60);
+    var xn=String(x.name||x.id||'').slice(0,60);var xac=String(x.getAttribute('autocomplete')||'').slice(0,60);
+    var sec=xt==='password'||(boxes&&xtg==='input'&&x.maxLength===1)||sr.test(xac+' '+xn+' '+xlb);
+    var xv='';if(!sec){if(xtg==='select'){var o=x.options&&x.selectedIndex>=0?x.options[x.selectedIndex]:null;xv=o?(o.text||o.value||''):'';}
+    else if(xt==='checkbox'||xt==='radio'){if(!x.checked)continue;xv=(x.value&&x.value!=='on')?x.value:'Yes';}
+    else{xv=x.value||'';}}
+    fs.push({label:xlb,value:sec?'':String(xv).replace(/\s+/g,' ').trim().slice(0,160),type:xt,name:xn,ac:xac,secret:sec});}}
+    return {i:n,tag:tg,ac:String(e.getAttribute('autocomplete')||'').slice(0,60),label:lb,max:(typeof e.maxLength==='number')?e.maxLength:-1,type:t,text:String(v||'').trim().slice(0,120),name:String(e.name||e.id||'').slice(0,60),href:tg==='a'?String(e.href||'').slice(0,300):'',form:f?String(f.getAttribute('action')||''):null,formText:f?String(f.innerText||'').slice(0,300):'',fields:fs};}
     """#
 
     static let list: String = #"""

@@ -65,7 +65,7 @@ import WebKit
         try await until { t.approval != nil }
         let card = try #require(t.approval)
         #expect(card.title == "SEND - NEEDS YOUR OK" && card.act == .send && card.host == "127.0.0.1")
-        #expect(card.lines.contains { $0.contains("Send message") } && card.lines.contains { $0.contains("Form:") })
+        #expect(card.lines == ["Send this on 127.0.0.1?", "The note: \"Hello from the panel\""])
         #expect(card.consequence == "This will send a message.")
         #expect(t.mode == .waiting)
         t.answer(card, BrowserTask.once)

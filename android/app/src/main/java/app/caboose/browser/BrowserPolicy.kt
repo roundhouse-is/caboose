@@ -14,11 +14,21 @@ enum class Act(val tag: String, val verb: String, val consequence: String) {
     Unsure("UNCLEAR CONTROL", "Press an unclear button", "Caboose cannot tell what this does."),
 }
 
+/** One non-hidden input or selection in a form, used only to explain an approval in plain words. */
+data class FormField(
+    val label: String,
+    val value: String,
+    val type: String = "",
+    val name: String = "",
+    val ac: String = "",
+    val secret: Boolean = false,
+)
+
 /** One element of the page the agent may act on. [secret] marks a password or code field, [kind] says which where that is known. */
 data class El(
     val i: Int, val tag: String, val type: String = "", val text: String = "", val name: String = "",
     val href: String = "", val form: Boolean = false, val formText: String = "", val secret: Boolean = false,
-    val kind: Secret? = null,
+    val kind: Secret? = null, val fields: List<FormField> = emptyList(),
 )
 
 object BrowserPolicy {

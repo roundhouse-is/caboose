@@ -341,15 +341,12 @@ import Observation
         if let act {
             var tries = 0
             while true {
-                let form = PageText.clean(now.formText).replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-                var lines = ["Button: \(label)"]
-                if now.form { lines.append("Form: " + String(form.prefix(160))) }
-                let card = BrowserApproval(title: act.tag + " - NEEDS YOUR OK", host: host, lines: lines, consequence: act.consequence, act: act, always: true)
+                let card = ApprovalWords.card(act: act, host: host, buttonLabel: label, form: now.form, fields: now.fields, formText: now.formText)
                 let r = await ask(card)
                 try need()
                 if r == BrowserTask.no { done("declined"); throw ToolFault("The user declined. Do not try to do this another way.") }
                 if r == BrowserTask.always { store.trust(host) }
-                guard let again = await page.described(index), BrowserPolicy.fingerprint(again) == BrowserPolicy.fingerprint(now) else {
+                guard let again = await page.described(index), BrowserPolicy.fingerprint(again) == BrowserPolicy.fingerprint(now), again.fields == now.fields else {
                     tries += 1
                     guard tries < 2, let again = await page.described(index) else {
                         done("cancelled"); throw ToolFault("The page changed while waiting, so the approval was cancelled. Read it again.")

@@ -13,3 +13,4 @@ Entries from December 2026.
 - [Intents and deep links as first route in screen control](18-screen-intents-direct-routes.md)
 - [Private browser tasks and read card in chat on Android](18-browser-private-and-read-card.md)
 - [The agent's browser on iPhone](18-ios-browser-panel.md)
+- [Plain words on browser approval cards](18-browser-approval-plain-words.md)

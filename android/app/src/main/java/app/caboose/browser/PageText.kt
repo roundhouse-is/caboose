@@ -51,10 +51,17 @@ object PageText {
 }
 
 @Serializable
+private data class RawField(
+    val label: String = "", val value: String = "", val type: String = "",
+    val name: String = "", val ac: String = "", val secret: Boolean = false,
+)
+
+@Serializable
 private data class RawEl(
     val i: Int = 0, val tag: String = "", val type: String = "", val text: String = "", val name: String = "",
     val href: String = "", val form: String? = null, val formText: String = "",
     val ac: String = "", val label: String = "", val max: Int = -1,
+    val fields: List<RawField> = emptyList(),
 )
 
 @Serializable
@@ -96,7 +103,11 @@ object Snapshots {
     private fun toEl(r: RawEl): El {
         val kind = PageTurns.secret(r.tag, r.type, r.name, r.text + " " + r.label, r.ac)
         val secret = kind != null || r.type == "password" || (r.tag in setOf("input", "textarea") && secretName.containsMatchIn(r.name + " " + r.text))
-        return El(r.i, r.tag, r.type, if (secret) "" else r.text, r.name, r.href, r.form != null, r.formText, secret, kind)
+        val fields = r.fields.map { f ->
+            val raw = FormField(f.label, f.value, f.type, f.name, f.ac, f.secret)
+            if (ApprovalWords.isSecret(raw)) raw.copy(value = "", secret = true) else raw
+        }
+        return El(r.i, r.tag, r.type, if (secret) "" else r.text, r.name, r.href, r.form != null, r.formText, secret, kind, fields)
     }
 }
 
@@ -106,7 +117,21 @@ object PageJs {
 var v=(tg==='input'&&/^(submit|button|reset)$/.test(t))?e.value:(e.innerText||e.getAttribute('aria-label')||e.placeholder||e.title||'');
 if(t==='password')v='';
 var lb=(e.labels&&e.labels[0])?String(e.labels[0].innerText||'').trim().slice(0,80):'';
-return {i:n,tag:tg,ac:String(e.getAttribute('autocomplete')||'').slice(0,60),label:lb,max:(typeof e.maxLength==='number')?e.maxLength:-1,type:t,text:String(v||'').trim().slice(0,120),name:String(e.name||e.id||'').slice(0,60),href:tg==='a'?String(e.href||'').slice(0,300):'',form:f?String(f.getAttribute('action')||''):null,formText:f?String(f.innerText||'').slice(0,300):''};}"""
+var fs=[];if(f&&(!/^(input|textarea|select)$/.test(tg)||/^(submit|button|image)$/.test(t))){
+var boxes=f.querySelectorAll('input[maxlength="1"]').length>=4;
+var sr=/(passw|pass.?phrase|\bpwd\b|passcode|\botp\b|one.?time|verification|\b2fa\b|two.?factor|security.?code|\bpin([ _-]?code)?\b|\bcvv\b|\bcvc\b|card.?(num|no\b)|credit.?card|debit.?card|\biban\b|cc-num|cc-csc|cc-exp|expir(y|ation))/i;
+var xs=f.elements||[];for(var j=0;j<xs.length&&fs.length<12;j++){var x=xs[j];var xtg=(x.tagName||'').toLowerCase();
+if(!/^(input|textarea|select)$/.test(xtg))continue;var xt=(x.type||'').toLowerCase();
+if(/^(hidden|submit|button|reset|image|file)$/.test(xt))continue;
+var xlb=((x.labels&&x.labels[0])?x.labels[0].innerText:'')||x.getAttribute('aria-label')||x.placeholder||'';
+xlb=String(xlb).replace(/\s+/g,' ').trim().slice(0,60);
+var xn=String(x.name||x.id||'').slice(0,60);var xac=String(x.getAttribute('autocomplete')||'').slice(0,60);
+var sec=xt==='password'||(boxes&&xtg==='input'&&x.maxLength===1)||sr.test(xac+' '+xn+' '+xlb);
+var xv='';if(!sec){if(xtg==='select'){var o=x.options&&x.selectedIndex>=0?x.options[x.selectedIndex]:null;xv=o?(o.text||o.value||''):'';}
+else if(xt==='checkbox'||xt==='radio'){if(!x.checked)continue;xv=(x.value&&x.value!=='on')?x.value:'Yes';}
+else{xv=x.value||'';}}
+fs.push({label:xlb,value:sec?'':String(xv).replace(/\s+/g,' ').trim().slice(0,160),type:xt,name:xn,ac:xac,secret:sec});}}
+return {i:n,tag:tg,ac:String(e.getAttribute('autocomplete')||'').slice(0,60),label:lb,max:(typeof e.maxLength==='number')?e.maxLength:-1,type:t,text:String(v||'').trim().slice(0,120),name:String(e.name||e.id||'').slice(0,60),href:tg==='a'?String(e.href||'').slice(0,300):'',form:f?String(f.getAttribute('action')||''):null,formText:f?String(f.innerText||'').slice(0,300):'',fields:fs};}"""
 
     /**
      * Also lists the visible frames, whether a captcha answer is already there (never the answer), and Cloudflare's own

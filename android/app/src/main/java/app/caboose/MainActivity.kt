@@ -38,6 +38,7 @@ import app.caboose.automation.ScreenRouteBuild
 import app.caboose.calendar.CalendarSeed
 import app.caboose.actions.ActionsStore
 import app.caboose.browser.Browser
+import app.caboose.browser.BrowserApprovalBuild
 import app.caboose.browser.BrowserPanelHost
 import app.caboose.browser.BrowserPrivateBuild
 import app.caboose.data.Prefs
@@ -172,6 +173,8 @@ class MainActivity : ComponentActivity() {
         var screenRouteTheme: String? = null
         var browserPrivateSeed: String? = null
         var browserPrivateTheme: String? = null
+        var browserApprovalSeed: String? = null
+        var browserApprovalTheme: String? = null
         var calendarScreen: String? = null
         if (BuildConfig.DEBUG) intent?.let { i ->
             app.caboose.drive.DriveBuild.read(this, i)
@@ -200,11 +203,14 @@ class MainActivity : ComponentActivity() {
             screenRouteTheme = i.getStringExtra("screen_route_theme")?.takeIf { it.isNotBlank() }
             browserPrivateSeed = i.getStringExtra("seed_browser_private")?.takeIf { it.isNotBlank() }
             browserPrivateTheme = i.getStringExtra("browser_private_theme")?.takeIf { it.isNotBlank() }
+            browserApprovalSeed = i.getStringExtra("seed_browser_approval")?.takeIf { it.isNotBlank() }
+            browserApprovalTheme = i.getStringExtra("browser_approval_theme")?.takeIf { it.isNotBlank() }
             if (searchSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             if (pagesSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             if (partsSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             if (screenRouteSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             if (browserPrivateSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
+            if (browserApprovalSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             CalendarSeed.read(this, i)
             if (CalendarSeed.active) calendarScreen = i.getStringExtra("seed_calendar_screen")?.takeIf { it.isNotBlank() } ?: "tools"
             if (connSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
@@ -352,6 +358,10 @@ class MainActivity : ComponentActivity() {
                     } }
                     browserPrivateSeed?.let { mode -> LaunchedEffect(mode, browserPrivateTheme) {
                         BrowserPrivateBuild.apply(this@MainActivity, mode, browserPrivateTheme, chat)
+                        goChat()
+                    } }
+                    browserApprovalSeed?.let { mode -> LaunchedEffect(mode, browserApprovalTheme) {
+                        BrowserApprovalBuild.apply(this@MainActivity, mode, browserApprovalTheme, chat)
                         goChat()
                     } }
                     searchSeed?.let { mode -> LaunchedEffect(mode, searchTheme, searchDetail) {

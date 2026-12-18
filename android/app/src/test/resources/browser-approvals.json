@@ -1,0 +1,305 @@
+{
+  "cases": [
+    {
+      "name": "send-form",
+      "act": "send",
+      "host": "rooms.example",
+      "button": "Send message",
+      "form": true,
+      "formText": "",
+      "fields": [
+        { "label": "Note", "value": "Table for two at 19:00", "type": "text", "name": "note", "ac": "", "secret": false }
+      ],
+      "expect": {
+        "title": "SEND - NEEDS YOUR OK",
+        "host": "rooms.example",
+        "lines": [
+          "Send this on rooms.example?",
+          "The note: \"Table for two at 19:00\""
+        ],
+        "consequence": "This will send a message.",
+        "head": "Send this on rooms.example?"
+      },
+      "forbid": ["Button:", "Form:"]
+    },
+    {
+      "name": "plain-button",
+      "act": "submit",
+      "host": "rooms.example",
+      "button": "Book now",
+      "form": false,
+      "formText": "",
+      "fields": [],
+      "expect": {
+        "title": "SUBMIT A FORM - NEEDS YOUR OK",
+        "host": "rooms.example",
+        "lines": [
+          "Press \"Book now\" on rooms.example?"
+        ],
+        "consequence": "This may make a change on the site.",
+        "head": "Press \"Book now\" on rooms.example?"
+      },
+      "forbid": ["Button:", "Form:"]
+    },
+    {
+      "name": "unsure-button",
+      "act": "unsure",
+      "host": "rooms.example",
+      "button": "Book now",
+      "form": false,
+      "formText": "",
+      "fields": [],
+      "expect": {
+        "title": "UNCLEAR CONTROL - NEEDS YOUR OK",
+        "host": "rooms.example",
+        "lines": [
+          "Press \"Book now\" on rooms.example?"
+        ],
+        "consequence": "Caboose cannot tell what this does.",
+        "head": "Press \"Book now\" on rooms.example?"
+      },
+      "forbid": ["Button:", "Form:"]
+    },
+    {
+      "name": "buy-summary",
+      "act": "buy",
+      "host": "tickets.example",
+      "button": "Place order",
+      "form": true,
+      "formText": "1 x Day pass, Line 4\nTotal 9.50 EUR\nPlace order",
+      "fields": [],
+      "expect": {
+        "title": "BUY - NEEDS YOUR OK",
+        "host": "tickets.example",
+        "lines": [
+          "Buy this on tickets.example?",
+          "1 x Day pass, Line 4 · Total 9.50 EUR"
+        ],
+        "consequence": "This will place the order or take a payment.",
+        "head": "Buy this on tickets.example?"
+      },
+      "forbid": ["Button:", "Form:"]
+    },
+    {
+      "name": "buy-button",
+      "act": "buy",
+      "host": "tickets.example",
+      "button": "Pay 9.50 EUR",
+      "form": false,
+      "formText": "",
+      "fields": [],
+      "expect": {
+        "title": "BUY - NEEDS YOUR OK",
+        "host": "tickets.example",
+        "lines": [
+          "Buy on tickets.example?",
+          "Press \"Pay 9.50 EUR\"."
+        ],
+        "consequence": "This will place the order or take a payment.",
+        "head": "Buy on tickets.example?"
+      },
+      "forbid": ["Button:", "Form:"]
+    },
+    {
+      "name": "post-form",
+      "act": "post",
+      "host": "board.example",
+      "button": "Post reply",
+      "form": true,
+      "formText": "",
+      "fields": [
+        { "label": "Comment", "value": "Platform four has step-free access.", "type": "textarea", "name": "comment", "ac": "", "secret": false }
+      ],
+      "expect": {
+        "title": "POST - NEEDS YOUR OK",
+        "host": "board.example",
+        "lines": [
+          "Post this on board.example?",
+          "The comment: \"Platform four has step-free access.\""
+        ],
+        "consequence": "This will publish what you see on the page.",
+        "head": "Post this on board.example?"
+      },
+      "forbid": ["Button:", "Form:"]
+    },
+    {
+      "name": "change-multi",
+      "act": "submit",
+      "host": "rooms.example",
+      "button": "Save changes",
+      "form": true,
+      "formText": "",
+      "fields": [
+        { "label": "Name", "value": "Alex Rivera", "type": "text", "name": "name", "ac": "", "secret": false },
+        { "label": "Arrival", "value": "19:00", "type": "text", "name": "arrival", "ac": "", "secret": false }
+      ],
+      "expect": {
+        "title": "SUBMIT A FORM - NEEDS YOUR OK",
+        "host": "rooms.example",
+        "lines": [
+          "Change this on rooms.example?",
+          "Name: \"Alex Rivera\"",
+          "Arrival: \"19:00\""
+        ],
+        "consequence": "This sends the form values to the site.",
+        "head": "Change this on rooms.example?"
+      },
+      "forbid": ["Button:", "Form:"]
+    },
+    {
+      "name": "delete-button",
+      "act": "delete",
+      "host": "rooms.example",
+      "button": "Cancel booking",
+      "form": false,
+      "formText": "",
+      "fields": [],
+      "expect": {
+        "title": "DELETE - NEEDS YOUR OK",
+        "host": "rooms.example",
+        "lines": [
+          "Delete on rooms.example?",
+          "Press \"Cancel booking\"."
+        ],
+        "consequence": "This cannot be undone.",
+        "head": "Delete on rooms.example?"
+      },
+      "forbid": ["Button:", "Form:"]
+    },
+    {
+      "name": "password-hidden",
+      "act": "submit",
+      "host": "rooms.example",
+      "button": "Sign in",
+      "form": true,
+      "formText": "",
+      "fields": [
+        { "label": "Email", "value": "alex@rooms.example", "type": "email", "name": "email", "ac": "", "secret": false },
+        { "label": "Password", "value": "invented-pass-99", "type": "password", "name": "password", "ac": "", "secret": false }
+      ],
+      "expect": {
+        "title": "SUBMIT A FORM - NEEDS YOUR OK",
+        "host": "rooms.example",
+        "lines": [
+          "Change this on rooms.example?",
+          "The email: \"alex@rooms.example\""
+        ],
+        "consequence": "This sends the form values to the site.",
+        "head": "Change this on rooms.example?"
+      },
+      "forbid": ["invented-pass-99", "Button:", "Form:"]
+    },
+    {
+      "name": "password-only",
+      "act": "submit",
+      "host": "rooms.example",
+      "button": "Sign in",
+      "form": true,
+      "formText": "Password\nSign in",
+      "fields": [
+        { "label": "Password", "value": "invented-pass-99", "type": "password", "name": "password", "ac": "", "secret": false }
+      ],
+      "expect": {
+        "title": "SUBMIT A FORM - NEEDS YOUR OK",
+        "host": "rooms.example",
+        "lines": [
+          "Press \"Sign in\" on rooms.example?"
+        ],
+        "consequence": "This sends the form values to the site.",
+        "head": "Press \"Sign in\" on rooms.example?"
+      },
+      "forbid": ["invented-pass-99", "Password", "Form:"]
+    },
+    {
+      "name": "code-hidden",
+      "act": "submit",
+      "host": "rooms.example",
+      "button": "Confirm",
+      "form": true,
+      "formText": "",
+      "fields": [
+        { "label": "Note", "value": "Keep booking", "type": "text", "name": "note", "ac": "", "secret": false },
+        { "label": "Verification code", "value": "482910", "type": "text", "name": "otp_code", "ac": "one-time-code", "secret": false }
+      ],
+      "expect": {
+        "title": "SUBMIT A FORM - NEEDS YOUR OK",
+        "host": "rooms.example",
+        "lines": [
+          "Change this on rooms.example?",
+          "The note: \"Keep booking\""
+        ],
+        "consequence": "This sends the form values to the site.",
+        "head": "Change this on rooms.example?"
+      },
+      "forbid": ["482910"]
+    },
+    {
+      "name": "card-hidden",
+      "act": "buy",
+      "host": "tickets.example",
+      "button": "Pay now",
+      "form": true,
+      "formText": "",
+      "fields": [
+        { "label": "Item", "value": "Day pass", "type": "text", "name": "item", "ac": "", "secret": false },
+        { "label": "Card number", "value": "4111 1111 1111 4242", "type": "text", "name": "card_number", "ac": "cc-number", "secret": false },
+        { "label": "CVV", "value": "987", "type": "text", "name": "cvv", "ac": "cc-csc", "secret": false }
+      ],
+      "expect": {
+        "title": "BUY - NEEDS YOUR OK",
+        "host": "tickets.example",
+        "lines": [
+          "Buy this on tickets.example?",
+          "The item: \"Day pass\""
+        ],
+        "consequence": "This will place the order or take a payment.",
+        "head": "Buy this on tickets.example?"
+      },
+      "forbid": ["4111", "4242", "987"]
+    },
+    {
+      "name": "host-with-port",
+      "act": "send",
+      "host": "127.0.0.1:54321",
+      "button": "Send message",
+      "form": true,
+      "formText": "",
+      "fields": [
+        { "label": "Note:", "value": "Hello", "type": "text", "name": "note", "ac": "", "secret": false }
+      ],
+      "expect": {
+        "title": "SEND - NEEDS YOUR OK",
+        "host": "127.0.0.1",
+        "lines": [
+          "Send this on 127.0.0.1?",
+          "The note: \"Hello\""
+        ],
+        "consequence": "This will send a message.",
+        "head": "Send this on 127.0.0.1?"
+      },
+      "forbid": ["Button:", "Form:"]
+    },
+    {
+      "name": "empty-form-no-raw",
+      "act": "send",
+      "host": "rooms.example",
+      "button": "Send message",
+      "form": true,
+      "formText": "Note\nSend message",
+      "fields": [
+        { "label": "Note", "value": "", "type": "text", "name": "note", "ac": "", "secret": false }
+      ],
+      "expect": {
+        "title": "SEND - NEEDS YOUR OK",
+        "host": "rooms.example",
+        "lines": [
+          "Send on rooms.example?",
+          "Press \"Send message\"."
+        ],
+        "consequence": "This will send a message.",
+        "head": "Send on rooms.example?"
+      },
+      "forbid": ["Note Send message", "Button:", "Form:"]
+    }
+  ]
+}

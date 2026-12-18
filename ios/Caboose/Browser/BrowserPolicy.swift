@@ -36,6 +36,16 @@ nonisolated enum Act: String, CaseIterable, Sendable {
     }
 }
 
+/// One non-hidden input or selection in a form, used only to explain an approval in plain words.
+nonisolated struct FormField: Equatable, Sendable {
+    var label: String
+    var value: String
+    var type = ""
+    var name = ""
+    var ac = ""
+    var secret = false
+}
+
 /// One element of the page the agent may act on. `secret` marks a password or code field, `kind` says which where that is known.
 nonisolated struct El: Equatable, Sendable {
     var i: Int
@@ -48,6 +58,7 @@ nonisolated struct El: Equatable, Sendable {
     var formText = ""
     var secret = false
     var kind: PageSecret?
+    var fields: [FormField] = []
 }
 
 nonisolated enum PageSecret: String, Sendable { case password, code, card }

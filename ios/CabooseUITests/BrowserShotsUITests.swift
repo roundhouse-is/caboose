@@ -24,6 +24,17 @@ final class BrowserShotsUITests: ScreenTest {
         <button type="submit">Send message</button></form></body></html>
         """.utf8)]) }
         server.on("/browser/sent") { _ in .init(type: "text/html; charset=utf-8", pieces: [Data("<title>Sent</title><body><p>Your note was sent.</p></body>".utf8)]) }
+        server.on("/browser/buy") { _ in .init(type: "text/html; charset=utf-8", pieces: [Data("""
+        <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Checkout</title>
+        <style>body{font-family:-apple-system,sans-serif;margin:0;padding:20px;background:#fff;color:#1c1c19}h1{font-size:26px;margin:0 0 6px}.lead{color:#57574e;margin:0 0 14px}
+        .card{border:1px solid #dedacb;border-radius:12px;padding:12px 14px;margin:14px 0}.row{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #eee}
+        .row:last-child{border:0}button{margin-top:16px;background:#d6341d;color:#fff;border:0;border-radius:22px;padding:12px 20px;font-size:17px;font-weight:700}</style></head>
+        <body><h1>Checkout</h1><p class="lead">Harbour Railway</p>
+        <form action="/browser/paid" method="post"><div class="card"><div class="row"><span>1 x Day pass, Line 4</span></div>
+        <div class="row"><b>Total 9.50 EUR</b></div></div>
+        <button type="submit">Place order</button></form></body></html>
+        """.utf8)]) }
+        server.on("/browser/paid") { _ in .init(type: "text/html; charset=utf-8", pieces: [Data("<title>Paid</title><body><p>Order placed.</p></body>".utf8)]) }
         server.on("/browser/login") { _ in .init(type: "text/html; charset=utf-8", pieces: [Data("""
         <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in</title>
         <style>body{font-family:-apple-system,sans-serif;margin:0;padding:20px;background:#fff;color:#1c1c19}h1{font-size:26px;margin:0 0 6px}.lead{color:#57574e;margin:0 0 14px}
@@ -53,7 +64,12 @@ final class BrowserShotsUITests: ScreenTest {
         XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
         let type = size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"
         pages()
-        let all: [(String, String, String)] = [("read", "read", "Harbour timetable"), ("send", "form", "SEND - NEEDS YOUR OK"), ("signin", "login", "YOUR TURN: SIGN IN")]
+        let all: [(String, String, String)] = [
+            ("read", "read", "Harbour timetable"),
+            ("send", "form", "Send this on 127.0.0.1?"),
+            ("buy", "buy", "Buy this on 127.0.0.1?"),
+            ("signin", "login", "YOUR TURN: SIGN IN"),
+        ]
         for (tag, path, ready) in all {
             app.terminate()
             app.launchArguments = ["-UIPreferredContentSizeCategoryName", type]
@@ -83,6 +99,7 @@ final class BrowserShotsUITests: ScreenTest {
         app.launchEnvironment["CABOOSE_BROWSER_URL"] = "\(server.url)/browser/form"
         app.launch()
         seen("SEND - NEEDS YOUR OK")
+        seen("Send this on 127.0.0.1?")
         let allow = app.buttons["Allow once"]
         for _ in 0..<8 where !(allow.exists && allow.isHittable) { app.swipeUp() }
         XCTAssertTrue(allow.exists && allow.isHittable, "Allow once is not reachable")
