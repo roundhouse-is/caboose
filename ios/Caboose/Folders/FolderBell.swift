@@ -9,7 +9,8 @@ nonisolated struct FolderSpot: Equatable {
 
 /// The notices of folders, as iOS shows them.
 enum FolderBell {
-    nonisolated static let front = "folder:", done = "folder done", later = "folder later", close = "folder close"
+    nonisolated static let front = "folder:", done = "folder done", later = "folder later", close = "folder close", ordered = "folder ordered"
+    nonisolated static let medicineCategory = "folder medicine"
     nonisolated private static let about = "about", step = "step", kinds = ["folder", "folder later", "folder turn"]
     private static var center: any NoticeCenter { Notices.center }
 
@@ -30,13 +31,22 @@ enum FolderBell {
     static var categories: [UNNotificationCategory] {
         func button(_ id: String, _ title: String) -> UNNotificationAction { UNNotificationAction(identifier: id, title: title, options: .authenticationRequired) }
         let all = [button(done, "Done"), button(later, "Later"), button(close, "Close folder")]
-        return kinds.enumerated().map { n, kind in UNNotificationCategory(identifier: kind, actions: Array(all.suffix(n + 1)), intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: "A reminder") }
+        let med = UNNotificationCategory(identifier: medicineCategory, actions: [button(ordered, HealthWords.iOrdered), button(later, HealthWords.later)], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: HealthWords.reminderPlain)
+        return kinds.enumerated().map { n, kind in UNNotificationCategory(identifier: kind, actions: Array(all.suffix(n + 1)), intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: "A reminder") } + [med]
     }
     /// `moves`: it can still come tomorrow.
     static func content(_ folder: String, _ l: [Nudge], _ lines: [String], plain: [String], named: Bool, moves: Bool, quiet: Bool = false) -> UNMutableNotificationContent {
-        let c = UNMutableNotificationContent(), step = l.first?.step
-        c.title = named ? MailText.header(folder) : "Folder"; c.body = NoticeText.plain((named ? lines : plain).joined(separator: "\n"))
-        c.categoryIdentifier = kinds[!moves ? 0 : step == nil ? 1 : 2]
+        let c = UNMutableNotificationContent(), isMed = l.first?.kind == .medicine
+        let step = isMed ? l.first?.entry?.id : l.first?.step
+        if isMed {
+            c.title = named ? MailText.header(folder) : HealthWords.reminderTitle
+            c.body = NoticeText.plain(named ? lines.joined(separator: "\n") : HealthWords.reminderLockedBody)
+            c.categoryIdentifier = medicineCategory
+        } else {
+            c.title = named ? MailText.header(folder) : "Folder"
+            c.body = NoticeText.plain((named ? lines : plain).joined(separator: "\n"))
+            c.categoryIdentifier = kinds[!moves ? 0 : step == nil ? 1 : 2]
+        }
         c.userInfo = [about: l.map(\.about)].merging(step.map { [Self.step: $0] } ?? [:]) { a, _ in a }
         if quiet { c.interruptionLevel = .passive } else { c.sound = .default }
         return c

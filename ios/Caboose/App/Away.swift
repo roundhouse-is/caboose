@@ -202,7 +202,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
         let words = ((response as? UNTextInputNotificationResponse)?.userText ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         nonisolated(unsafe) let done = done
         MainActor.assumeIsolated {
-            if [FolderBell.done, FolderBell.later, FolderBell.close].contains(act) { Task { await Router.did(act, folder: name, folder.about, folder.step); done() }; return }
+            if [FolderBell.done, FolderBell.later, FolderBell.close, FolderBell.ordered].contains(act) { Task { await Router.did(act, folder: name, folder.about, folder.step); done() }; return }
             if act == LetterBell.done { Router.did(letter: name); return done() }
             if act == RunBell.reply { Router.reply(name, words); return done() }
             guard let about, [Self.yes, Self.no].contains(act) else { Router.show(chat, about: folder.about); return done() }

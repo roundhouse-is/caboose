@@ -214,7 +214,7 @@ struct YourTurnSection: View {
             }
         case .runStop:
             router.actions.goOnRun(row, router: router)
-        case .folderStep(let fid, _), .folderDecide(let fid, _):
+        case .folderStep(let fid, _), .folderDecide(let fid, _), .healthMedicine(let fid, _, _):
             _ = router.open(folder: fid, at: nil)
         case .folderSilence(let fid, let about):
             _ = router.open(folder: fid, at: about)
@@ -274,6 +274,11 @@ private struct YourTurnRowCard: View {
             Text(row.title)
                 .voice(.strong)
                 .fixedSize(horizontal: false, vertical: true)
+            if !row.detail.isEmpty {
+                Text(row.detail)
+                    .voice(.small, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if !row.fromText.isEmpty {
                 Text(row.fromText)
                     .voice(.small, Ink.soft)

@@ -44,6 +44,7 @@ nonisolated enum ActionTarget: Equatable, Sendable {
     case folderSilence(folderId: UUID, about: String)
     case letterStep(entryId: UUID, itemIndex: Int, folderId: UUID?)
     case billPay(entryId: UUID)
+    case healthMedicine(folderId: UUID, entryId: Int, stage: String)
     case replyDraft(draftId: String, chatId: UUID?)
     case shopParcel(folderId: UUID, trackUrl: String)
     case shopReturn(folderId: UUID, returnUrl: String)
@@ -66,6 +67,7 @@ nonisolated struct ActionInput: Sendable {
     var snoozedUntil: Day? = nil
     var excluded: Bool = false
     var primaryButton: String = ""
+    var detail: String = ""
     var target: ActionTarget = .none
     var gateSummary: String = ""
     var gateTool: String = ""
@@ -82,6 +84,7 @@ nonisolated struct ActionRow: Identifiable, Sendable {
     let button: String
     let menu: [String]
     let input: ActionInput
+    var detail: String = ""
 }
 
 nonisolated struct ActionSection: Identifiable, Sendable {
@@ -156,7 +159,7 @@ nonisolated enum ActionRules {
         let active = inputs.filter { item in
             if item.excluded { return false }
             if let s = item.snoozedUntil, s > today { return false }
-            if item.kind == .folderStep, !item.folderId.isEmpty, letterFolders.contains(item.folderId) { return false }
+            if item.kind == .folderStep, !item.folderId.isEmpty, !item.id.contains(":med:"), letterFolders.contains(item.folderId) { return false }
             if (item.kind == .reminder || item.kind == .mailReminder), let d = item.dueDay, d > today { return false }
             return true
         }
@@ -178,6 +181,7 @@ nonisolated enum ActionRules {
                 button: item.primaryButton.isEmpty ? defaultButton(item.kind) : item.primaryButton,
                 menu: menu,
                 input: item,
+                detail: item.detail
             )
         }
 

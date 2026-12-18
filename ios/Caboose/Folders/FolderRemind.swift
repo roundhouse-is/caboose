@@ -34,6 +34,8 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     var receipts: [ReceiptOffer] = []
     /// Message keys dismissed with "Not these", so they are not offered again.
     var notReceipts: [String] = []
+    /// YYYY-MM-DD of the most recent "I ordered" tap in a health folder.
+    var healthOrdered = ""
 
     private static let most = 40
     private static func newest(_ d: [String: String]) -> [String: String] {
@@ -48,6 +50,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         off = try c.get(.off, false); day = try c.get(.day, ""); said = try c.get(.said, [:]); moved = try c.get(.moved, [:]); draft = try c.decodeIfPresent(FolderDraft.self, forKey: .draft)
         more = try c.get(.more, "")
         receipts = try c.get(.receipts, []); notReceipts = try c.get(.notReceipts, [])
+        healthOrdered = try c.get(.healthOrdered, "")
     }
     init(_ text: String) { self = (try? JSONDecoder().decode(Self.self, from: Data(text.utf8))) ?? Self() }
     var text: String { self == Self() ? "" : (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
@@ -73,7 +76,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
 /// one notice of it.
 nonisolated struct Nudge: Equatable, Identifiable, Sendable {
     /// In the order in which a notice leads with them.
-    enum Kind: Int { case moved, turn, silence, appointment, booking, change }
+    enum Kind: Int { case moved, turn, medicine, silence, appointment, booking, change }
     let kind: Kind, about: String, key: String, at: Moment, end: Moment?, entry: FolderEntry?, told: Bool
     var id: String { key }
     func due(_ now: Moment) -> Bool { at <= now && (end.map { now < $0 } ?? true) }
@@ -102,7 +105,7 @@ nonisolated struct FolderRemind: Sendable {
         let spoken = s.timeline.filter { $0.said || $0.label == FolderEntry.done }
         theirs = (s.inside.filter { !$0.own }.map(\.at) + spoken.filter { $0.label != FolderEntry.done }.map(\.at)).max().map(s.day)
         last = (s.inside.map(\.at) + spoken.map(\.at)).max().map(s.day)
-        if !told.off { let b = bookings; said = b.said; all = (turn + silence + appointments + b.nudges + changes).sorted { ($0.kind.rawValue, $0.at) < ($1.kind.rawValue, $1.at) } }
+        if !told.off { let b = bookings; said = b.said; all = (turn + medicines + silence + appointments + b.nudges + changes).sorted { ($0.kind.rawValue, $0.at) < ($1.kind.rawValue, $1.at) } }
     }
 
     /// What has to be said now.
@@ -166,6 +169,24 @@ nonisolated struct FolderRemind: Sendable {
         guard let n = s.next, n.yours, let e = n.entry, let by = n.by, !cards.contains(Self.day(.step, by.iso)) else { return [] }
         // A day that has passed is said only when the person moved it there.
         return nudges(.turn, "turn:\(e.id):\(by.iso)", e, [Stage(name: "before", at: Moment(by.plus(days: -1), Self.morning), end: Moment(by, 0)), Stage(name: "last", at: Moment(by, Self.morning), end: Moment(by.plus(days: 1), 0))])
+    }
+
+    private var medicines: [Nudge] {
+        s.medicines.filter { $0.sure && !$0.gone }.flatMap { e -> [Nudge] in
+            let info = HealthOrders.parseInfo(e)
+            guard info.stage != "collect" else { return [] }
+            let plan = HealthOrders.plan(name: e.value, info: info, region: "")
+            guard let orderBy = plan.orderBy, let early = plan.early else { return [] }
+            return nudges(
+                .medicine,
+                "med:\(e.id):\(orderBy.iso)",
+                e,
+                [
+                    Stage(name: "early", at: Moment(early, Self.morning), end: Moment(orderBy, Self.morning)),
+                    Stage(name: "day", at: Moment(orderBy, Self.morning), end: nil),
+                ]
+            )
+        }
     }
 
     private var promise: Day? { s.promised.flatMap { FolderCheck.date($0.value) } }
@@ -245,7 +266,7 @@ nonisolated struct FolderRemind: Sendable {
                 guard let d = FolderCheck.date(e.value), s.timeline.first(where: { $0.kind == e.kind && $0.sure && $0.at < e.at })?.value != e.value else { return [] }
                 day = d
             case .money: if s.timeline.contains(where: { $0.kind == .money && $0.at < e.at && FolderCheck.amount($0.value) == FolderCheck.amount(e.value) }) { return [] }
-            case .event, .number, .person, .plan, .stage, .item, .expect, .returns: return []
+            case .event, .number, .person, .plan, .stage, .item, .expect, .returns, .medicine: return []
             }
             return nudges(.change, "change:\(e.id)", e, [Stage(name: "", at: Self.awake(Moment(read, s.zone)), end: day.map { Moment($0.plus(days: 1), 0) })])
         }
@@ -285,7 +306,10 @@ nonisolated struct FolderRemind: Sendable {
     }
 
     /// Whether Later can still move `n` to tomorrow. What has an hour of its own cannot wait past it.
-    func canMove(_ n: Nudge) -> Bool { ![Nudge.Kind.appointment, .booking, .moved].contains(n.kind) || n.end.map { $0.earlier(Self.ahead) >= Moment(now.day.plus(days: 1), Self.quietEnd) } ?? true }
+    func canMove(_ n: Nudge) -> Bool {
+        if n.kind == .medicine { return true }
+        return ![Nudge.Kind.appointment, .booking, .moved].contains(n.kind) || n.end.map { $0.earlier(Self.ahead) >= Moment(now.day.plus(days: 1), Self.quietEnd) } ?? true
+    }
     /// The mail that ends the silence `n` is written.
     func ready(_ n: Nudge) -> Bool { told.draft?.about == n.about }
 
@@ -300,6 +324,12 @@ nonisolated struct FolderRemind: Sendable {
         case .turn:
             guard let by = last(e) else { return what }
             return by == now.day ? "Today is the last day: \(what)" : by == now.day.plus(days: 1) ? "\(what), by tomorrow" : by < now.day ? "\(what). It was due by \(by.full)" : "\(what), by \(by.full)"
+        case .medicine:
+            let name = MailText.header(e?.value ?? "")
+            guard let orderBy = e.flatMap({ HealthOrders.plan(name: name, info: HealthOrders.parseInfo($0), region: "").orderBy }) else { return "Order \(name)" }
+            if orderBy <= now.day { return "Order \(name) today" }
+            if now.day.days(to: orderBy) <= 7 { return "Order \(name) by \(HealthOrders.weekdayName(orderBy))" }
+            return "Order \(name) by \(orderBy.full)"
         case .silence: return looked ? quiet + (ready(n) ? " A mail is ready" : "") : blind(n)
         case .appointment: return "\(named("An appointment")) \(when(e))"
         case .booking, .moved: return said[n.about]?.words ?? ""
@@ -316,6 +346,7 @@ nonisolated struct FolderRemind: Sendable {
         things(l).map { n in
             switch n.kind {
             case .turn: let by = last(n.entry); return by == now.day ? "Last day today: something in a folder." : by == now.day.plus(days: 1) ? "Something in a folder has its last day tomorrow." : "Something in a folder waits for you."
+            case .medicine: return HealthWords.reminderPlain
             case .silence: return blind(n)
             case .appointment: return "An appointment from a folder is \(when(n.entry))."
             case .change: return "Something in a folder has changed."

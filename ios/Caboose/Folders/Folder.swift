@@ -137,10 +137,10 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
 /// One thing that is known, with the sentence it comes from. Everything on the page is drawn from these. `at` is the time of its mail or
 /// message, which alone decides what is newer.
 nonisolated struct FolderEntry: Codable, Identifiable, Hashable, Sendable {
-    enum Kind: String, Codable { case event, deadline, appointment, step, number, person, money, plan, stage, item, expect, returns }
+    enum Kind: String, Codable { case event, deadline, appointment, step, number, person, money, plan, stage, item, expect, returns, medicine }
     /// `compare` when it does not agree with its sentence, `new` when a stranger could have asked for it, `asks` when it speaks against a decision
-    /// of the person.
-    enum Doubt: String, Codable { case compare, new, asks }
+    /// of the person, `awaits` when read from a health paper and waiting for the person's Keep.
+    enum Doubt: String, Codable { case compare, new, asks, awaits }
     /// What the person said about it: they wrote what it holds now, or they took it out. No reading changes that.
     enum Fix: String, Codable { case mine, gone }
     /// The `label` of an event with which the person did what was asked of them.

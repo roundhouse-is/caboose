@@ -288,6 +288,7 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
     func did(_ act: String, _ id: UUID, about: [String], step: Int?) {
         guard let f = folder(id) else { return }
         switch act {
+        case FolderBell.ordered: if let step { work.markOrdered(f, entryId: step, on: Day(.now, .current)) }
         case FolderBell.done: if work.done(f, step: step) != nil { read(id) }
         case FolderBell.later: work.later(f, about)
         default: close(f)

@@ -69,6 +69,41 @@ extension FolderWork {
     func moved(_ f: Folder, _ was: [String: String]) { note(f) { $0.moved = was } }
     func turn(_ f: Folder, reminders on: Bool) { note(f) { $0.off = !on } }
 
+    /// Marks a health medicine as ordered on `on`. Returns previous entry and previous `told.healthOrdered` for Undo.
+    @discardableResult func markOrdered(_ f: Folder, entryId: Int, on: Day) -> (old: FolderEntry, wasOrdered: String)? {
+        guard f.state == .kept else { return nil }
+        var all = f.entries
+        guard let i = all.firstIndex(where: { $0.id == entryId && $0.kind == .medicine && !$0.gone }) else { return nil }
+        let old = all[i]
+        let wasOrdered = f.told.healthOrdered
+        var info = HealthOrders.parseInfo(old)
+        info = HealthOrders.ordered(info, on: on)
+        all[i].plan = HealthOrders.encode(info)
+        f.entries = all
+        note(f) { $0.healthOrdered = on.iso }
+        settle(f)
+        return (old, wasOrdered)
+    }
+
+    /// Marks a health medicine as collected on `on`. Returns previous entry for Undo.
+    @discardableResult func markCollected(_ f: Folder, entryId: Int, on: Day) -> FolderEntry? {
+        guard f.state == .kept else { return nil }
+        var all = f.entries
+        guard let i = all.firstIndex(where: { $0.id == entryId && $0.kind == .medicine && !$0.gone }) else { return nil }
+        let old = all[i]
+        var info = HealthOrders.parseInfo(old)
+        info = HealthOrders.collected(info, on: on)
+        all[i].plan = HealthOrders.encode(info)
+        f.entries = all
+        settle(f)
+        return old
+    }
+
+    func restoreHealthOrdered(_ f: Folder, entry: FolderEntry, healthOrdered: String) {
+        undo(f, entries: [entry])
+        note(f) { $0.healthOrdered = healthOrdered }
+    }
+
     // MARK: The follow-up mail
 
     /// The follow-up for the silence there is now, kept until something changes. Nil when there is none, or nobody to write to.

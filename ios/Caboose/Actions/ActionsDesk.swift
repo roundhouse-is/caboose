@@ -98,7 +98,8 @@ final class ActionsDesk {
         chats: [ChatModel],
         laterStore: LaterStore,
         today: Day,
-        zone: TimeZone
+        zone: TimeZone,
+        region: String = HealthRegion.current
     ) -> [ActionInput] {
         var out: [ActionInput] = []
 
@@ -210,6 +211,34 @@ final class ActionsDesk {
                         target: .folderSilence(folderId: f.id, about: quiet.about)
                     )
                 )
+            }
+            if f.isHealth {
+                for e in s.medicines where e.sure && !e.gone {
+                    let info = HealthOrders.parseInfo(e)
+                    let plan = HealthOrders.plan(name: e.value, info: info, region: region)
+                    guard let title = plan.turnTitle, let due = plan.turnDue else { continue }
+                    let stage = info.stage == "collect" ? "collect" : "order"
+                    let rowId = "folder:\(f.id.uuidString):med:\(e.id):\(stage)"
+                    let about = "med:\(e.id):\(due.iso)"
+                    let moved = told.moved[about].flatMap { Day($0) }
+                    let snoozed = moved ?? laterStore.get(rowId, today: today)
+                    out.append(
+                        ActionInput(
+                            id: rowId,
+                            kind: .folderStep,
+                            title: title,
+                            fromKind: "Folder",
+                            fromName: f.shown,
+                            at: Int64(e.at.timeIntervalSince1970 * 1000),
+                            dueDay: due,
+                            folderId: f.id.uuidString,
+                            folderName: f.shown,
+                            snoozedUntil: snoozed,
+                            detail: plan.line ?? "",
+                            target: .healthMedicine(folderId: f.id, entryId: e.id, stage: stage)
+                        )
+                    )
+                }
             }
         }
 
@@ -355,6 +384,25 @@ final class ActionsDesk {
                 }
                 self?.bump()
             }
+        case .healthMedicine(let fid, let entryId, let stage):
+            guard let f = store.folder(fid) else { return nil }
+            if stage == "collect" {
+                guard let old = folders.work.markCollected(f, entryId: entryId, on: today) else { return nil }
+                undo = { [weak self] in
+                    if let f = store.folder(fid) {
+                        folders.work.undo(f, entries: [old])
+                    }
+                    self?.bump()
+                }
+            } else {
+                guard let prev = folders.work.markOrdered(f, entryId: entryId, on: today) else { return nil }
+                undo = { [weak self] in
+                    if let f = store.folder(fid) {
+                        folders.work.restoreHealthOrdered(f, entry: prev.old, healthOrdered: prev.wasOrdered)
+                    }
+                    self?.bump()
+                }
+            }
         case .folderSilence(let fid, let about):
             guard let f = store.folder(fid) else { return nil }
             let prev = f.told.moved
@@ -421,6 +469,20 @@ final class ActionsDesk {
             if movedResult == prevMoved {
                 laterStore.set(row.id, until: tomorrow)
             }
+            undo = { [weak self] in
+                if let f = store.folder(fid) {
+                    folders.work.moved(f, prevMoved)
+                }
+                self?.laterStore.set(row.id, until: prevSnooze)
+                self?.bump()
+            }
+        case .healthMedicine(let fid, let entryId, _):
+            guard let f = store.folder(fid) else { return nil }
+            let about = row.input.dueDay.map { "med:\(entryId):\($0.iso)" } ?? "med:\(entryId)"
+            let prevMoved = f.told.moved
+            let prevSnooze = laterStore.get(row.id, today: today)
+            _ = folders.work.later(f, [about], days: days)
+            laterStore.set(row.id, until: tomorrow)
             undo = { [weak self] in
                 if let f = store.folder(fid) {
                     folders.work.moved(f, prevMoved)

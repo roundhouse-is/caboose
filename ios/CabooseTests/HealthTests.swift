@@ -126,4 +126,185 @@ import Testing
         #expect(askedModel == 0)
         #expect(f.said == Folder.none || f.said.isEmpty)
     }
+
+    // MARK: Slice 2: Medicines and the repeat order
+
+    private func medicineInfo(from j: JSON) -> MedicineInfo {
+        var info = MedicineInfo()
+        info.perDay = j["per_day"]?.double
+        info.asNeeded = j["as_needed"]?.flag ?? false
+        info.pack = j["pack"]?.count
+        info.began = s(j, "began")
+        info.left = j["left"]?.count
+        info.counted = s(j, "counted")
+        info.needs = j["needs"]?.count
+        info.stage = s(j, "stage").isEmpty ? "order" : s(j, "stage")
+        info.ordered = s(j, "ordered")
+        return info
+    }
+
+    @Test func ordersMatchAllSharedVectors() throws {
+        let cases = try #require(doc["orders"]?["cases"]?.items)
+        for c in cases {
+            let label = s(c, "name")
+            let region = s(c, "region")
+            let med = try #require(c["medicine"])
+            let expect = try #require(c["expect"])
+            let info = medicineInfo(from: med)
+            let plan = HealthOrders.plan(name: s(med, "name"), info: info, region: region)
+
+            #expect(plan.runsOut?.iso == expect["runs_out"]?.text, "\(label) runs_out")
+            #expect(plan.orderBy?.iso == expect["order_by"]?.text, "\(label) order_by")
+            #expect(plan.early?.iso == expect["early"]?.text, "\(label) early")
+            #expect(plan.line == expect["line"]?.text, "\(label) line")
+
+            if let turn = expect["turn"], turn.fields != nil {
+                #expect(plan.turnTitle == s(turn, "title"), "\(label) turn.title")
+                #expect(plan.turnDue?.iso == s(turn, "due"), "\(label) turn.due")
+            } else {
+                #expect(plan.turnTitle == nil, "\(label) expected no turn")
+                #expect(plan.turnDue == nil, "\(label) expected no turn due")
+            }
+        }
+    }
+
+    @Test func collectedStartsNextPackAndClearsCount() throws {
+        let col = try #require(doc["orders"]?["collected"])
+        let before = medicineInfo(from: try #require(col["before"]))
+        let on = try #require(Day(s(col, "on")))
+        let expect = try #require(col["expect"])
+        let after = HealthOrders.collected(before, on: on)
+
+        #expect(after.began == "2026-12-18")
+        #expect(after.left == nil)
+        #expect(after.counted == "")
+        #expect(after.stage == "order")
+        #expect(after.ordered == "")
+
+        let plan = HealthOrders.plan(name: "Ramipril", info: after, region: "GB")
+        #expect(plan.runsOut?.iso == s(expect, "runs_out"))
+        #expect(plan.orderBy?.iso == s(expect, "order_by"))
+        #expect(plan.early?.iso == s(expect, "early"))
+    }
+
+    @Test func orderWordsMatchAllSharedVectors() throws {
+        let cases = try #require(doc["words"]?["cases"]?.items)
+        for c in cases {
+            let region = s(c, "region")
+            let med = try #require(c["medicine"])
+            let orderedThisQuarter = c["ordered_this_quarter"]?.flag == true
+            let wantLines = (c["lines"]?.items ?? []).compactMap(\.text)
+            let wantCard = c["card"]?.text
+            let got = HealthOrders.words(
+                region: region,
+                name: s(med, "name"),
+                strength: s(med, "strength"),
+                pack: med["pack"]?.count,
+                orderedThisQuarter: orderedThisQuarter
+            )
+            #expect(got.lines == wantLines, "\(region) lines")
+            #expect(got.card == wantCard, "\(region) card")
+        }
+    }
+
+    @Test func medicineRemindersMatchKeysTimesAndWords() throws {
+        let first = try #require(doc["orders"]?["cases"]?.items?.first)
+        let med = try #require(first["medicine"])
+        let info = medicineInfo(from: med)
+        let f = Folder(name: HealthWords.yourHealth, at: .now)
+        f.kindName = Folder.healthKind
+        f.state = .kept
+        let entry = FolderEntry(id: 7, kind: .medicine, words: "5 mg", value: "Ramipril", quote: "Added by you", mail: 0, at: .now, fix: .mine, fixed: .now, plan: HealthOrders.encode(info))
+        let state = FolderState([], [entry], zone: zone)
+        #expect(state.timeline.isEmpty)
+        #expect(state.numbers.isEmpty)
+        #expect(state.next == nil)
+        #expect(state.medicines.count == 1)
+
+        let earlyMoment = try #require(Moment("2026-12-09T09:00"))
+        let rEarly = FolderRemind(state, .init(), seen: nil, now: earlyMoment)
+        #expect(rEarly.all.count == 2)
+        #expect(rEarly.all.map(\.key) == ["med:7:2026-12-14:early", "med:7:2026-12-14:day"])
+        #expect(rEarly.all[0].at == earlyMoment)
+        #expect(rEarly.all[1].at == Moment("2026-12-14T09:00"))
+        #expect(rEarly.lines(rEarly.notice, looked: true) == ["Order Ramipril by Monday"])
+        #expect(rEarly.plain(rEarly.notice) == ["Reminder from Caboose"])
+
+        let dayMoment = try #require(Moment("2026-12-14T09:00"))
+        let rDay = FolderRemind(state, .init(), seen: nil, now: dayMoment)
+        #expect(rDay.lines(rDay.notice, looked: true) == ["Order Ramipril today"])
+
+        let medCat = try #require(FolderBell.categories.first { $0.identifier == FolderBell.medicineCategory })
+        #expect(medCat.actions.map(\.title) == ["I ordered", "Later"])
+    }
+
+    @Test func actionsDeskCollectsAndCompletesHealthMedicines() throws {
+        let app = try phone()
+        let desk = FolderDesk(app)
+        let f = desk.work.startHealth()
+        var info = MedicineInfo()
+        info.perDay = 1; info.pack = 28; info.began = "2026-11-24"; info.stage = "order"
+        let e = desk.work.addTyped(f, FolderEntry(kind: .medicine, words: "5 mg", value: "Ramipril", quote: "Added by you", mail: 0, at: .now, plan: HealthOrders.encode(info)))
+        let today = try #require(Day("2026-12-14"))
+        let laterStore = LaterStore(defaults: UserDefaults(suiteName: "health-later-\(UUID().uuidString)")!)
+
+        let collected = ActionsDesk.collect(
+            store: app.store,
+            remind: { desk.work.remind($0) },
+            looked: { _, _ in false },
+            busy: { _ in false },
+            timetable: nil,
+            chats: [],
+            laterStore: laterStore,
+            today: today,
+            zone: zone,
+            region: "DE"
+        )
+        let orderRow = try #require(collected.first { $0.id == "folder:\(f.id.uuidString):med:\(e.id):order" })
+        #expect(orderRow.kind == .folderStep)
+        #expect(orderRow.title == "Order Ramipril")
+        #expect(orderRow.dueDay?.iso == "2026-12-14")
+        #expect(orderRow.detail.isEmpty)
+
+        let board = ActionRules.build(collected, today: today)
+        let actionRow = try #require(board.rows.first { $0.id == orderRow.id })
+        let actions = ActionsDesk(laterStore: laterStore)
+        let undoOrder = try #require(actions.done(actionRow, store: app.store, folders: desk, today: today))
+
+        let collectedDE = ActionsDesk.collect(
+            store: app.store,
+            remind: { desk.work.remind($0) },
+            looked: { _, _ in false },
+            busy: { _ in false },
+            timetable: nil,
+            chats: [],
+            laterStore: laterStore,
+            today: today,
+            zone: zone,
+            region: "DE"
+        )
+        let redeemRow = try #require(collectedDE.first { $0.id == "folder:\(f.id.uuidString):med:\(e.id):collect" })
+        #expect(redeemRow.title == "Redeem Ramipril")
+        #expect(redeemRow.detail == "Take your card to the pharmacy, or use your E-Rezept app.")
+
+        let collectedGB = ActionsDesk.collect(
+            store: app.store,
+            remind: { desk.work.remind($0) },
+            looked: { _, _ in false },
+            busy: { _ in false },
+            timetable: nil,
+            chats: [],
+            laterStore: laterStore,
+            today: today,
+            zone: zone,
+            region: "GB"
+        )
+        let gbRow = try #require(collectedGB.first { $0.id == "folder:\(f.id.uuidString):med:\(e.id):collect" })
+        #expect(gbRow.title == "Collect Ramipril")
+        #expect(gbRow.detail.isEmpty)
+
+        undoOrder()
+        let reverted = f.entries.first { $0.id == e.id }.map { HealthOrders.parseInfo($0) }
+        #expect(reverted?.stage == "order")
+    }
 }

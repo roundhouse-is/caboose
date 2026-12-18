@@ -15,6 +15,58 @@ nonisolated enum HealthWords {
 
     static let medicinesTitle = "Medicines"
     static let medicinesEmpty = "Add a medicine from a letter, a photo or by hand"
+    static let addMedicine = "Add a medicine"
+    static let addYourPractice = "Add your practice"
+    static func yourPracticeRow(_ name: String, _ phone: String) -> String {
+        phone.isEmpty ? "Your practice: \(name)" : "Your practice: \(name), \(phone)"
+    }
+    static let orderNow = "Order now"
+    static let iOrdered = "I ordered"
+    static let collected = "Collected"
+    static let markedAsOrdered = "Marked as ordered"
+    static let markedAsCollected = "Collected"
+    static let asNeeded = "As needed"
+    static let addPackSize = "Add the pack size to get an order day"
+    static let addPerDay = "Add how many a day to get an order day"
+    static func orderByLine(_ day: String) -> String { "Order by \(day)" }
+    static func collectByLine(_ day: String) -> String { "Collect by \(day)" }
+    static func redeemByLine(_ day: String) -> String { "Redeem by \(day)" }
+    static let redeemLineDE = "Take your card to the pharmacy, or use your E-Rezept app."
+    static let cardLineDE = "If you have not been to the practice this quarter, they may ask you to bring your card."
+    static let noConditionLinked = "No condition linked"
+    static let linkIt = "Link it"
+    static let copy = "Copy"
+    static let copied = "Copied"
+    static let callThePractice = "Call the practice"
+    static func orderTitle(_ name: String) -> String { "Order \(name)" }
+    static func orderAction(_ name: String) -> String { "Order \(name)" }
+    static func collectAction(_ name: String) -> String { "Collect \(name)" }
+    static func redeemAction(_ name: String) -> String { "Redeem \(name)" }
+
+    static let fieldName = "Name"
+    static let fieldStrength = "Strength"
+    static let hintStrength = "Like: 5 mg"
+    static let fieldPerDay = "How many a day"
+    static let hintPerDay = "Like: 1 or 0.5"
+    static let fieldAsNeeded = "Only when needed"
+    static let fieldPack = "In a full pack"
+    static let hintPack = "Like: 28"
+    static let fieldBegan = "This pack began on"
+    static let fieldNeeds = "Days your practice needs"
+    static let hintNeeds = "5 working days if you leave it empty"
+    static let fieldPillCount = "Pill count"
+    static let hintPillCount = "Left today"
+    static let takeItOut = "Take it out"
+    static let cancel = "Cancel"
+    static let save = "Save"
+    static let openItsPaper = "Open its paper"
+    static let fieldPracticeName = "Name of your practice"
+    static let fieldPracticePhone = "Phone number"
+    static let reminderTitle = "Reminder"
+    static let reminderLockedBody = "Unlock to read it"
+    static let reminderPlain = "Reminder from Caboose"
+    static let later = "Later"
+
     static let diagnosesTitle = "Diagnoses"
     static let diagnosesEmpty = "Diagnoses from your letters show here"
 
@@ -30,6 +82,53 @@ nonisolated enum HealthWords {
             start,
             medicinesTitle,
             medicinesEmpty,
+            addMedicine,
+            addYourPractice,
+            yourPracticeRow("Praxis Beispiel", "0221 5550100"),
+            orderNow,
+            iOrdered,
+            collected,
+            markedAsOrdered,
+            asNeeded,
+            addPackSize,
+            addPerDay,
+            orderByLine("Mon 14 Dec"),
+            collectByLine("Mon 21 Dec"),
+            redeemByLine("Mon 21 Dec"),
+            redeemLineDE,
+            cardLineDE,
+            noConditionLinked,
+            linkIt,
+            copy,
+            copied,
+            callThePractice,
+            orderTitle("Ramipril"),
+            orderAction("Ramipril"),
+            collectAction("Ramipril"),
+            redeemAction("Ramipril"),
+            fieldName,
+            fieldStrength,
+            hintStrength,
+            fieldPerDay,
+            hintPerDay,
+            fieldAsNeeded,
+            fieldPack,
+            hintPack,
+            fieldBegan,
+            fieldNeeds,
+            hintNeeds,
+            fieldPillCount,
+            hintPillCount,
+            takeItOut,
+            cancel,
+            save,
+            openItsPaper,
+            fieldPracticeName,
+            fieldPracticePhone,
+            reminderTitle,
+            reminderLockedBody,
+            reminderPlain,
+            later,
             diagnosesTitle,
             diagnosesEmpty,
         ]

@@ -15,15 +15,20 @@ nonisolated struct FolderState: Sendable {
     let inside: [FolderMail], waiting: [FolderMail], papers: [FolderMail]
     /// The mails that gave an entry which the person took out.
     private let emptied: Set<Int>
+    /// Health medicines kept separately from timeline, numbers and next step.
+    let medicines: [FolderEntry]
     /// The journey, when the bookings make one.
     private(set) var trip: FolderTrip?
 
     init(_ mails: [FolderMail], _ entries: [FolderEntry], zone: TimeZone = .current) {
         let live = Self.live(entries, mails), gone = Set(live.filter(\.gone).map(\.id))
-        let all = live.filter { !gone.contains($0.id) && !($0.replaced.map(gone.contains) ?? false) }.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
+        let kept = live.filter { !gone.contains($0.id) && !($0.replaced.map(gone.contains) ?? false) }.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
+        func healthOnly(_ e: FolderEntry) -> Bool { e.kind == .medicine }
+        let all = kept.filter { !healthOnly($0) }
         func known(_ e: FolderEntry) -> Bool { e.kind == .number || e.kind == .person }
         self.mails = mails; self.zone = zone; given = entries; newest = all
         now = all.filter(\.current); byId = Dictionary(all.map { ($0.id, $0) }) { a, _ in a }
+        medicines = kept.filter { $0.kind == .medicine }
         timeline = all.filter { !known($0) && $0.doubt != .asks }
         asks = all.filter { $0.doubt == .asks && !$0.sure }
         emptied = Set(entries.filter { $0.gone && !$0.said }.map(\.mail))
@@ -264,7 +269,7 @@ nonisolated struct FolderState: Sendable {
                 let asks = e.fix == nil && !e.confirmed && (e.kind == .plan ? booked(e) : speaksAgainst(e, marked))
                 var e = e
                 e.replaced = nil
-                if e.doubt != .compare { e.doubt = doubts.asked(e, marked) ? .new : asks ? .asks : nil }
+                if e.doubt != .compare && e.doubt != .awaits { e.doubt = doubts.asked(e, marked) ? .new : asks ? .asks : nil }
                 marked.append(e)
             }
             let sure = marked.filter { $0.sure && follows[$0.id] == nil }
@@ -302,7 +307,7 @@ nonisolated struct FolderState: Sendable {
             case .number, .person:
                 let same = sure.filter { $0.kind == e.kind && FolderState.same($0, e) }
                 return (same.first(where: \.mine) ?? same.first).flatMap { $0.id == e.id ? nil : $0.id }
-            case .event, .money, .plan, .stage, .item: return nil
+            case .event, .money, .plan, .stage, .item, .medicine: return nil
             }
         }
 

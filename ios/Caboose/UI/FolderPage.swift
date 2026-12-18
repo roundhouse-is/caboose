@@ -53,6 +53,10 @@ struct FolderPage: View {
     }
     @State private var addRequest: AddRequest?
     private struct AddRequest: Identifiable { let id = UUID(); let choice: FolderAddChoice; var day: Day? = nil }
+    @State private var editingMedicine: MedicineSheetTarget?
+    private struct MedicineSheetTarget: Identifiable { let id = UUID(); let entry: FolderEntry? }
+    @State private var orderingMedicine: FolderEntry?
+    @State private var editingPractice = false
 
     init(id: UUID) { self.id = id; _found = Query(filter: #Predicate { $0.id == id }) }
     private var folder: Folder? { found.first }
@@ -150,6 +154,39 @@ struct FolderPage: View {
                     app.shop.stopWatch(item.watch)
                 }
             )
+        }
+        .sheet(item: $editingMedicine) { target in
+            if let folder {
+                MedicineEditSheet(
+                    existing: target.entry,
+                    sourceMail: target.entry.flatMap { state.mail($0) },
+                    onOpenPaper: { read($0) },
+                    onDelete: target.entry.map { e in { takeOut(e, "Taken out") } }
+                ) { name, strength, info in
+                    saveMedicine(folder, existing: target.entry, name: name, strength: strength, info: info)
+                }
+            }
+        }
+        .sheet(item: $orderingMedicine) { entry in
+            if let folder {
+                let phone = HealthOrders.practice(in: folder.entries)?.phone ?? ""
+                OrderNowSheet(
+                    entry: entry,
+                    practicePhone: phone,
+                    region: HealthRegion.current,
+                    orderedThisQuarter: HealthOrders.orderedThisQuarter(entries: folder.entries, told: folder.told, today: Day(.now, .current))
+                ) {
+                    markMedicineOrdered(folder, entry)
+                }
+            }
+        }
+        .sheet(isPresented: $editingPractice) {
+            if let folder {
+                let p = HealthOrders.practice(in: folder.entries)
+                PracticeEditSheet(existingName: p?.entry.value ?? "", existingPhone: p?.phone ?? "") { name, phone in
+                    savePractice(folder, existing: p?.entry, name: name, phone: phone)
+                }
+            }
         }
         .safeAreaInset(edge: .bottom) { if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }) } }
         .onAppear {
@@ -271,6 +308,38 @@ struct FolderPage: View {
         let old = desk.word(folder) { $0.takeOut(folder, e.id) }
         back = Back(said: said) { desk.word(folder) { $0.undo(folder, entries: old) } }
     }
+    private func saveMedicine(_ f: Folder, existing: FolderEntry?, name: String, strength: String, info: MedicineInfo) {
+        if var e = existing {
+            e.value = name
+            e.words = strength
+            e.plan = HealthOrders.encode(info)
+            let old = desk.word(f) { $0.correct(f, e) }
+            back = Back(said: "Saved") { desk.word(f) { $0.undo(f, entries: old) } }
+        } else {
+            let created = desk.work.addTyped(f, FolderEntry(kind: .medicine, words: strength, value: name, quote: "Added by you", mail: 0, at: .now, plan: HealthOrders.encode(info)))
+            back = Back(said: "Saved") { desk.work.dropTyped(f, [created.id]) }
+        }
+    }
+    private func savePractice(_ f: Folder, existing: FolderEntry?, name: String, phone: String) {
+        let plan = HealthOrders.encodePractice(PracticeInfo(phone: phone))
+        if var e = existing {
+            e.value = name
+            e.plan = plan
+            let old = desk.word(f) { $0.correct(f, e) }
+            back = Back(said: "Saved") { desk.word(f) { $0.undo(f, entries: old) } }
+        } else {
+            let created = desk.work.addTyped(f, FolderEntry(kind: .person, label: "practice", value: name, quote: "Added by you", mail: 0, at: .now, plan: plan))
+            back = Back(said: "Saved") { desk.work.dropTyped(f, [created.id]) }
+        }
+    }
+    private func markMedicineOrdered(_ f: Folder, _ e: FolderEntry) {
+        guard let prev = desk.work.markOrdered(f, entryId: e.id, on: Day(.now, .current)) else { return }
+        back = Back(said: HealthWords.markedAsOrdered) { desk.work.restoreHealthOrdered(f, entry: prev.old, healthOrdered: prev.wasOrdered) }
+    }
+    private func markMedicineCollected(_ f: Folder, _ e: FolderEntry) {
+        guard let old = desk.work.markCollected(f, entryId: e.id, on: Day(.now, .current)) else { return }
+        back = Back(said: HealthWords.markedAsCollected) { desk.work.undo(f, entries: [old]) }
+    }
 
     // MARK: Deleted
 
@@ -357,9 +426,18 @@ struct FolderPage: View {
             }
             if let trip = state.trip { days(trip, tripActs(open)) }
             if f.isHealth {
-                part(HealthWords.medicinesTitle) {
-                    Text(HealthWords.medicinesEmpty).voice(.body, Ink.soft).padding(.vertical, 8).plainRow().listRowSeparator(.hidden)
-                }
+                HealthMedicinesPart(
+                    folder: f,
+                    state: state,
+                    open: open,
+                    region: HealthRegion.current,
+                    onAdd: { editingMedicine = MedicineSheetTarget(entry: nil) },
+                    onEdit: { editingMedicine = MedicineSheetTarget(entry: $0) },
+                    onOrder: { orderingMedicine = $0 },
+                    onOrdered: { markMedicineOrdered(f, $0) },
+                    onCollected: { markMedicineCollected(f, $0) },
+                    onPractice: { editingPractice = true }
+                )
                 part(HealthWords.diagnosesTitle) {
                     Text(HealthWords.diagnosesEmpty).voice(.body, Ink.soft).padding(.vertical, 8).plainRow().listRowSeparator(.hidden)
                 }
