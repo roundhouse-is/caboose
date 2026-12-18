@@ -446,9 +446,33 @@ import SwiftData
     }
 
     func checkWatches(_ watches: [ShopWatch], now: Date = .now, zone: TimeZone = .current) async {
+        var newDeals: [(deal: ShopDeal, watchTitle: String)] = []
         for watch in watches where !Task.isCancelled {
-            _ = await checker.check(watch, now: now, zone: zone)
+            let changed = await checker.check(watch, now: now, zone: zone)
+            guard changed, let latest = watch.latestPrice else { continue }
+            let total = latest.totalCents
+            let existingDeals = app.store.shopDeals(for: watch.id)
+            for d in existingDeals where !d.gone && total > d.cents {
+                d.gone = true
+            }
+            let points = watch.prices.map { Verdict.Point(day: Day($0.at, zone), cents: $0.cents, deliveryCents: $0.deliveryCents) }
+            let toldCents = existingDeals.map(\.cents)
+            let v = Verdict.of(record: points, markCents: watch.markCents, listCents: latest.listCents, toldCents: toldCents)
+            if v.deal {
+                let deal = ShopDeal(watchId: watch.id, priceId: latest.id, cents: total, at: now, toldAt: now, verdict: v.verdict)
+                app.store.context.insert(deal)
+                newDeals.append((deal, watch.title))
+            }
         }
+        try? app.store.context.save()
+        if !newDeals.isEmpty {
+            _ = await ShopBell.notifyIfNeeded(deals: newDeals, defaults: app.defaults, now: now, zone: zone)
+        }
+        bump()
+    }
+
+    func markDealLooked(_ deal: ShopDeal) {
+        deal.lookedAt = .now
         try? app.store.context.save()
         bump()
     }

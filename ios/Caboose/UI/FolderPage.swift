@@ -45,6 +45,12 @@ struct FolderPage: View {
     private struct TripAdd: Identifiable { let id = UUID(), stops: [Stop] }
     @State private var showAllOrders = false
     @State private var showAddWatch = false
+    @State private var openCard: OpenShopCard?
+    private struct OpenShopCard: Identifiable {
+        var id: UUID { deal?.id ?? watch.id }
+        let watch: ShopWatch
+        let deal: ShopDeal?
+    }
     @State private var addRequest: AddRequest?
     private struct AddRequest: Identifiable { let id = UUID(); let choice: FolderAddChoice; var day: Day? = nil }
 
@@ -120,10 +126,32 @@ struct FolderPage: View {
                 _ = app.shop.addWatch(from: draft)
             }
         }
+        .sheet(item: $openCard) { item in
+            DealCardSheet(
+                watch: item.watch,
+                deal: item.deal,
+                onBought: {
+                    let created = app.shop.boughtWatch(item.watch)
+                    router.path.append(.folder(created.id))
+                },
+                onKeepWatching: {
+                    if let d = item.deal { app.shop.markDealLooked(d) }
+                },
+                onStopWatching: {
+                    app.shop.stopWatch(item.watch)
+                }
+            )
+        }
         .safeAreaInset(edge: .bottom) { if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }) } }
         .onAppear {
             if let n = desk.notes.removeValue(forKey: id) { back = Back(said: n, undo: nil) }
             if app.folders.addPaper == id { app.folders.addPaper = nil; addRequest = AddRequest(choice: .photo) }
+            if let dealId = router.spotDeal, shopPage?.isShopping == true {
+                router.spotDeal = nil
+                if let deal = app.store.shopDeal(dealId), let watch = app.store.shopWatch(deal.watchId) {
+                    openCard = OpenShopCard(watch: watch, deal: deal)
+                }
+            }
         }
         .onChange(of: folder?.turns, initial: true) { show() }
         .onChange(of: phase, initial: true) { if phase == .active { desk.look(id); Task { await ask() } } }
@@ -263,7 +291,9 @@ struct FolderPage: View {
                 onFindOrders: { Task { await app.shop.findOrders() } },
                 onAddWatch: { showAddWatch = true },
                 onOpenOrder: { router.path.append(.folder($0)) },
-                onAllOrders: { showAllOrders = true }
+                onAllOrders: { showAllOrders = true },
+                onOpenWatch: { openCard = OpenShopCard(watch: $0, deal: nil) },
+                onOpenDeal: { w, d in openCard = OpenShopCard(watch: w, deal: d) }
             )
             .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
         } else if let sp, sp.isOrder {

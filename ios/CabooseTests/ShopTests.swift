@@ -489,6 +489,120 @@ import Testing
         #expect(downProduct.isEmpty)
         #expect(w503.prices.isEmpty)
     }
+
+    // MARK: Slice 6 vectors (verdicts, notices) & end-to-end deal/bell flow
+
+    @Test func verdictsMatchSharedVectors() throws {
+        let doc = try vectors("shopping")
+        let cases = try #require(doc["verdicts"]?["cases"]?.items)
+        for c in cases {
+            let name = c["name"]?.text ?? ""
+            let markCents = c["markCents"]?.count ?? -1
+            let listCents = c["listCents"]?.count ?? -1
+            let toldCents = c["toldCents"]?.items?.compactMap(\.count) ?? []
+            let record: [Verdict.Point] = try (c["record"]?.items ?? []).map { r -> Verdict.Point in
+                let d = try #require(r["day"]?.text.flatMap(Day.init))
+                return Verdict.Point(day: d, cents: r["cents"]?.count ?? 0, deliveryCents: r["deliveryCents"]?.count ?? -1)
+            }
+            let got = Verdict.of(record: record, markCents: markCents, listCents: listCents, toldCents: toldCents)
+            let exp = try #require(c["expect"])
+            #expect(got.verdict == (exp["verdict"]?.text ?? ""), Comment(rawValue: "\(name): verdict '\(got.verdict)'"))
+            #expect(got.words == (exp["words"]?.text ?? ""), Comment(rawValue: "\(name): words '\(got.words)'"))
+            #expect(got.deal == (exp["deal"]?.flag ?? false), Comment(rawValue: "\(name): deal"))
+            #expect(got.flag == (exp["flag"]?.text ?? ""), Comment(rawValue: "\(name): flag '\(got.flag)'"))
+        }
+    }
+
+    @Test func noticesMatchSharedVectors() throws {
+        let doc = try vectors("shopping")
+        let cases = try #require(doc["notices"]?["cases"]?.items)
+        for c in cases {
+            let name = c["name"]?.text ?? ""
+            let deals: [DealNotice.Item] = try (c["deals"]?.items ?? []).map { d in
+                DealNotice.Item(title: d["title"]?.text ?? "", foundAt: try #require(Moment(d["foundAt"]?.text ?? "")))
+            }
+            let lastDay = c["lastNoticeDay"]?.text.flatMap(Day.init)
+            let now = try #require(Moment(c["now"]?.text ?? ""))
+            let got = DealNotice.plan(deals: deals, lastNoticeDay: lastDay, now: now)
+            let exp = try #require(c["expect"])
+            #expect(got.send.rawValue == (exp["send"]?.text ?? ""), Comment(rawValue: "\(name): send '\(got.send.rawValue)'"))
+            if got.send != .none {
+                #expect(got.at?.iso == (exp["at"]?.text ?? ""), Comment(rawValue: "\(name): at '\(got.at?.iso ?? "")'"))
+                #expect(got.title == (exp["title"]?.text ?? ""), Comment(rawValue: "\(name): title '\(got.title)'"))
+                #expect(got.body == (exp["body"]?.text ?? ""), Comment(rawValue: "\(name): body '\(got.body)'"))
+                #expect(got.lockedTitle == (exp["lockedTitle"]?.text ?? ""), Comment(rawValue: "\(name): lockedTitle"))
+                #expect(got.lockedBody == (exp["lockedBody"]?.text ?? ""), Comment(rawValue: "\(name): lockedBody"))
+            }
+        }
+    }
+
+    @Test func dealCreatedOnceMarkedGoneAndNotifiedOncePerDay() async throws {
+        let (app, defaults) = try makeApp()
+        let kept = KeptNotices()
+        let prevCenter = Notices.center
+        Notices.center = kept
+        defer { Notices.center = prevCenter }
+
+        let shopping = app.shop.openOrCreateShopping()
+        let watch = ShopWatch(
+            folderId: shopping.id,
+            url: "https://pixelmarkt.example/tern-nv2",
+            host: "pixelmarkt.example",
+            title: "Tern NV2 2 TB",
+            currency: "EUR",
+            markCents: 9000
+        )
+        watch.prices = [
+            ShopPrice(id: 1, at: try localDate("2026-12-16T08:00"), cents: 10490, deliveryCents: 0, listCents: -1, currency: "EUR", source: "page"),
+        ]
+        app.store.context.insert(watch)
+        try app.store.context.save()
+
+        let utc = TimeZone(identifier: "UTC")!
+        let dealHtml = #"<script type="application/ld+json">{"@type":"Product","name":"Tern NV2 2 TB","offers":{"@type":"Offer","price":"84.90","priceCurrency":"EUR","shippingDetails":{"shippingRate":{"value":0,"currency":"EUR"}}}}</script>"#
+        let highHtml = #"<script type="application/ld+json">{"@type":"Product","name":"Tern NV2 2 TB","offers":{"@type":"Offer","price":"99.90","priceCurrency":"EUR","shippingDetails":{"shippingRate":{"value":0,"currency":"EUR"}}}}</script>"#
+
+        let mode = ShopStubMode()
+        let session = makeStubSession { req in
+            if req.url?.path == "/robots.txt" {
+                return (200, [:], Data("User-agent: *\nDisallow:\n".utf8))
+            }
+            return (200, ["Content-Type": "text/html"], Data((mode.high ? highHtml : dealHtml).utf8))
+        }
+        app.shop.checker = ShopCheck(session: session, defaults: defaults)
+
+        // Check 1: price drops to 84.90 <= 90.00 -> creates 1 deal and posts 1 notice.
+        await app.shop.checkWatches([watch], now: try localDate("2026-12-17T09:00"), zone: utc)
+        let deals1 = app.store.shopDeals(for: watch.id)
+        #expect(deals1.count == 1)
+        #expect(deals1[0].cents == 8490)
+        #expect(deals1[0].verdict == "mark")
+        #expect(deals1[0].gone == false)
+        #expect(defaults.string(forKey: ShopBell.noticeDayKey) == "2026-12-17")
+        #expect(kept.showing.count + kept.waiting.count == 1)
+
+        // Check 2: price rises to 99.90 -> previous deal marked gone.
+        mode.high = true
+        await app.shop.checkWatches([watch], now: try localDate("2026-12-17T12:00"), zone: utc)
+        let deals2 = app.store.shopDeals(for: watch.id)
+        #expect(deals2.count == 1)
+        #expect(deals2[0].gone == true)
+
+        // Check 3: price drops back to 84.90 -> never told twice at same total cents, no second deal, no second notice.
+        mode.high = false
+        await app.shop.checkWatches([watch], now: try localDate("2026-12-17T15:00"), zone: utc)
+        #expect(app.store.shopDeals(for: watch.id).count == 1)
+        #expect(kept.showing.count + kept.waiting.count == 1)
+    }
+}
+
+private nonisolated final class ShopStubMode: @unchecked Sendable {
+    private let lock = NSLock()
+    private var flag = false
+    var high: Bool {
+        get { lock.withLock { flag } }
+        set { lock.withLock { flag = newValue } }
+    }
 }
 
 private nonisolated final class ShopStubLog: @unchecked Sendable {

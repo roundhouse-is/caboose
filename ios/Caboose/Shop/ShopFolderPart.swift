@@ -10,6 +10,7 @@ struct ShopFolderPart: View {
     var onOpenOrder: (UUID) -> Void = { _ in }
     var onAllOrders: () -> Void = {}
     var onOpenWatch: (ShopWatch) -> Void = { _ in }
+    var onOpenDeal: (ShopWatch, ShopDeal) -> Void = { _, _ in }
 
     @Environment(AppModel.self) private var app
 
@@ -17,10 +18,21 @@ struct ShopFolderPart: View {
     private var canFind: Bool { app.shop.canFindOrders }
     private var orders: [(Folder, ShopPage)] { app.store.orderPages(parent: folder.id) }
     private var watches: [ShopWatch] { app.store.shopWatches(for: folder.id).filter(\.isOn) }
+    private var openDeals: [(ShopWatch, ShopDeal)] {
+        let byId = Dictionary(uniqueKeysWithValues: watches.map { ($0.id, $0) })
+        return app.store.allShopDeals.compactMap { d in
+            guard !d.gone, d.lookedAt == nil, let w = byId[d.watchId] else { return nil }
+            return (w, d)
+        }
+    }
 
     var body: some View {
         let _ = app.shop.revision
         VStack(alignment: .leading, spacing: 16) {
+            if !openDeals.isEmpty {
+                dealsSection
+            }
+
             if hasMailbox {
                 Text("New order and shipping mails are read by your server until you close Your shopping.")
                     .voice(.small, Ink.soft)
@@ -148,6 +160,37 @@ struct ShopFolderPart: View {
                     app.shop.stopWatch(w)
                 }
             }
+        }
+    }
+
+    private var dealsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Stencil(openDeals.count == 1 ? "A deal came in today" : "\(openDeals.count) deals came in today", Ink.green)
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(openDeals.enumerated()), id: \.element.1.id) { idx, pair in
+                    if idx > 0 { Rule() }
+                    let (w, d) = pair
+                    let shopLabel = w.host.split(separator: ".").first.map { String($0).capitalized } ?? w.host
+                    Button { onOpenDeal(w, d) } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(w.title)
+                                .voice(.strong)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text("\(ShopMoney.euro(d.cents)) at \(shopLabel)")
+                                .voice(.small, Ink.soft)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                        .multilineTextAlignment(.leading)
+                        .padding(14)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .card(Ink.green)
         }
     }
 

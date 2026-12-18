@@ -120,6 +120,11 @@ extension ChatModel: Hashable {
         guard let r = current else { return }
         if chat == BackupPhone.notice { r.tellsBackups = true; r.granted += 1; return }
         if chat.hasPrefix(MorningBell.front) { r.path = [.timetable]; r.granted += 1; return }
+        if chat.hasPrefix(ShopBell.front), let dealId = ShopBell.dealId(from: chat), let shopping = r.app.store.shoppingFolder()?.0 {
+            r.spotDeal = dealId
+            if r.open(folder: shopping.id, at: nil) { r.granted += 1 }
+            return
+        }
         if chat.hasPrefix("shopreturn:") {
             let parts = chat.split(separator: ":")
             if parts.count >= 2, let id = UUID(uuidString: String(parts[1])), r.open(folder: id, at: nil) {
