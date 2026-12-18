@@ -580,6 +580,8 @@ enum Debug {
         Task { @MainActor in
             _ = try? await t1.open(url1.absoluteString)
             _ = try? await t1.read()
+            // Both fixtures share one host, so the second task can open it for the screenshot.
+            Browser.shared.desk.leave(t1)
             _ = try? await t2.open(url2.absoluteString)
             let snap = await t2.page.snapshot()
             if let button = snap?.els.first(where: { $0.tag == "button" || $0.type == "submit" }) {

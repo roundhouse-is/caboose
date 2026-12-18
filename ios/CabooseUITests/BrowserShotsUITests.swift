@@ -61,13 +61,12 @@ final class BrowserShotsUITests: ScreenTest {
     }
 
     private func launchTasks(theme: String, size: String) {
-        let port = URLComponents(string: server.url)?.port ?? 0
         app.terminate()
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
         app.launchEnvironment["CABOOSE_FRESH"] = "1"
         app.launchEnvironment["CABOOSE_SEED_BROWSER"] = "tasks"
         app.launchEnvironment["CABOOSE_BROWSER_URL"] = "\(server.url)/browser/read"
-        app.launchEnvironment["CABOOSE_BROWSER_URL2"] = "http://localhost:\(port)/browser/buy"
+        app.launchEnvironment["CABOOSE_BROWSER_URL2"] = "\(server.url)/browser/buy"
         app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
         app.launch()
     }
@@ -124,6 +123,7 @@ final class BrowserShotsUITests: ScreenTest {
         tap("Browser tasks")
         seen("Browser tasks")
         seen("Day pass checkout")
+        seen("Buy this on 127.0.0.1?")
         seen("Stop all")
         sleep(1)
         shot("browser-\(size)-\(theme)-switcher")
@@ -178,7 +178,7 @@ final class BrowserShotsUITests: ScreenTest {
         seen("Browser tasks")
         seen("Day pass checkout")
         app.buttons["Open Day pass checkout"].tap()
-        seen("Buy this on localhost?")
+        seen("Buy this on 127.0.0.1?")
         seen("Stop Caboose")
         tap("Browser tasks")
         seen("Browser tasks")

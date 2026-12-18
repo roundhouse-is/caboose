@@ -38,8 +38,11 @@ struct PartsView: View {
                 let title = Text(PartWords.title(step)).voice(.strong)
                 let count = Text(PartWords.count(step)).voice(.small, Ink.soft)
                 if type.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: 0) { title; count }
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 8)
+                    VStack(alignment: .leading, spacing: 0) {
+                        title.fixedSize(horizontal: false, vertical: true)
+                        count.fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 8)
                 } else {
                     HStack(alignment: .firstTextBaseline) { title; Spacer(minLength: 8); count }
                         .frame(minHeight: 44).padding(.horizontal, 14).padding(.vertical, 6)

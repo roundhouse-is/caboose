@@ -243,11 +243,12 @@ private struct ReadHeader: View {
     var body: some View {
         if type.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) { Lamp(color: lamp, pulse: pulse); Stencil("READ A PAGE", Ink.text) }
                 HStack(spacing: 8) {
-                    if privateTask { Stencil("PRIVATE", Ink.soft) }
-                    Stencil(tag, Ink.soft)
+                    Lamp(color: lamp, pulse: pulse)
+                    Stencil("READ A PAGE", Ink.text).fixedSize(horizontal: false, vertical: true)
                 }
+                if privateTask { Stencil("PRIVATE", Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                Stencil(tag, Ink.soft).fixedSize(horizontal: false, vertical: true)
             }
         } else {
             HStack(spacing: 8) {

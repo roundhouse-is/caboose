@@ -140,7 +140,7 @@ private struct BrowserPanelPage: View {
         return Group {
             if type.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 10) { Lamp(color: color, pulse: task.mode == .running); Stencil(tag, Ink.text) }
+                    HStack(spacing: 10) { Lamp(color: color, pulse: task.mode == .running); Stencil(tag, Ink.text).fixedSize(horizontal: false, vertical: true) }
                     Text(copy).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 }
             } else {
@@ -261,13 +261,26 @@ enum PrivateWords {
 /// The card in chat while a reply uses the browser: site, step, Open and Stop.
 struct BrowserCard: View {
     let task: BrowserTask
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
+        let lamp = task.mode == .running ? Ink.amber : task.mode == .yours || task.mode == .waiting ? Ink.amber : Ink.faint
+        let kind = task.privateTask ? "Private browser" : "Browser"
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Lamp(color: task.mode == .running ? Ink.amber : task.mode == .yours || task.mode == .waiting ? Ink.amber : Ink.faint, pulse: task.mode == .running)
-                Stencil(task.privateTask ? "Private browser" : "Browser", Ink.soft)
-                Spacer(minLength: 0)
-                Stencil(task.mode.tag, Ink.soft)
+            if type.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 10) {
+                        Lamp(color: lamp, pulse: task.mode == .running)
+                        Stencil(kind, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Stencil(task.mode.tag, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                HStack(spacing: 10) {
+                    Lamp(color: lamp, pulse: task.mode == .running)
+                    Stencil(kind, Ink.soft)
+                    Spacer(minLength: 0)
+                    Stencil(task.mode.tag, Ink.soft)
+                }
             }
             if task.privateTask, task.approval == nil {
                 Text(PrivateWords.card).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
