@@ -22,3 +22,4 @@ Entries from December 2026.
 - [Design for moving between chats](18-design-for-moving-between-chats.md)
 - [Owner decisions on moving between chats](18-owner-decisions-on-moving-between-chats.md)
 - [Chat navigation on Android](18-chat-navigation-android.md)
+- [Chat navigation and Live back on iPhone](18-chat-navigation-iphone.md)
