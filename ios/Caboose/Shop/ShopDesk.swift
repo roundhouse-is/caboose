@@ -11,6 +11,9 @@ import SwiftData
     @ObservationIgnored private var wakeTask: Task<Void, Never>?
     var revision = 0
     var skipAutoCheck = false
+    #if DEBUG
+    var seedWatchDraft: AddWatchSheet.Draft?
+    #endif
 
     init(_ app: AppModel) {
         self.app = app

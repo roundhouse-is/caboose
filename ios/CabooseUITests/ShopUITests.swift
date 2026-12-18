@@ -1,0 +1,89 @@
+import XCTest
+
+/// UI tests and acceptance screenshots for phase 1 of Your shopping.
+final class ShopUITests: ScreenTest {
+    private static let seeds = ["start", "empty", "find", "folder", "order", "delivered", "chat", "draft", "deal", "turn"]
+
+    private var shotsFolder: URL {
+        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appending(path: "shop-shots", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    private func shot(_ name: String) {
+        let data = XCUIScreen.main.screenshot().pngRepresentation
+        try? data.write(to: shotsFolder.appending(path: "\(name).png"))
+    }
+
+    private func launchSeed(_ seed: String, theme: String, large: Bool) {
+        app.launchEnvironment["CABOOSE_FRESH"] = "1"
+        app.launchEnvironment["CABOOSE_SEED_SHOP"] = seed
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", large ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        app.launch()
+    }
+
+    private func captureGroup(theme: String, large: Bool) {
+        let size = large ? "largest" : "normal"
+        for seed in Self.seeds {
+            launchSeed(seed, theme: theme, large: large)
+            switch seed {
+            case "start":
+                seen("Your shopping")
+            case "empty":
+                seen("Find your orders")
+            case "find":
+                seen("3 orders, 9 mails")
+            case "folder":
+                seen("Orders")
+            case "order":
+                seen("Track the parcel")
+            case "delivered":
+                seen("Return until")
+            case "chat":
+                seen("Keep this order in Your shopping?")
+            case "draft":
+                seen("Watch it")
+            case "deal":
+                seen("Open the shop")
+            case "turn":
+                seen("Parcel from Voltwerk today")
+            default:
+                break
+            }
+            Thread.sleep(forTimeInterval: 0.4)
+            shot("\(seed)-\(theme)-\(size)")
+            app.terminate()
+        }
+    }
+
+    func testYourShoppingStartsFromStepOne() {
+        launchSeed("start", theme: "light", large: false)
+        tap("Your shopping")
+        seen("Find your orders in your mail?")
+        app.terminate()
+    }
+
+    func testSeededOrderPageAtLargestText() {
+        launchSeed("order", theme: "light", large: true)
+        let track = app.buttons["Track the parcel"].firstMatch
+        for _ in 0..<8 {
+            if track.exists, track.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssert(track.waitForExistence(timeout: patience), "Track the parcel is not visible")
+        let have = app.buttons["I have it"].firstMatch
+        for _ in 0..<8 {
+            if have.exists, have.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssert(have.waitForExistence(timeout: patience), "I have it is not visible")
+        app.terminate()
+    }
+
+    func testShotsLightNormal() { captureGroup(theme: "light", large: false) }
+    func testShotsDarkNormal() { captureGroup(theme: "dark", large: false) }
+    func testShotsLightLargest() { captureGroup(theme: "light", large: true) }
+    func testShotsDarkLargest() { captureGroup(theme: "dark", large: true) }
+}

@@ -126,6 +126,15 @@ struct FolderPage: View {
                 _ = app.shop.addWatch(from: draft)
             }
         }
+        #if DEBUG
+        .sheet(isPresented: Binding(get: { app.shop.seedWatchDraft != nil && shopPage?.isShopping == true }, set: { if !$0 { app.shop.seedWatchDraft = nil } })) {
+            if let draft = app.shop.seedWatchDraft {
+                AddWatchSheet(initialDraft: draft) { d in
+                    _ = app.shop.addWatch(from: d)
+                }
+            }
+        }
+        #endif
         .sheet(item: $openCard) { item in
             DealCardSheet(
                 watch: item.watch,

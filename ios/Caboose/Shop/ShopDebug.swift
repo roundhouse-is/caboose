@@ -1,0 +1,307 @@
+import Foundation
+import SwiftData
+
+#if DEBUG
+/// Debug launch seeds for Your shopping screenshots and UI tests (`CABOOSE_SEED_SHOP`).
+@MainActor
+enum ShopDebug {
+    static var seed: String? {
+        ProcessInfo.processInfo.environment["CABOOSE_SEED_SHOP"].flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    static func apply(_ app: AppModel, router: Router) {
+        guard let mode = seed else { return }
+        app.shop.skipAutoCheck = true
+        let url = "http://127.0.0.1:1/"
+        app.settings.servers = [ModelServer(id: ModelServer.first, url: url, name: "Roundhouse")]
+        app.settings.out = false
+        app.greeting = false
+        app.states.set(url, list: ModelList(models: [ServerModel(id: "auto", tools: true)], url: url))
+        app.states.set(url, link: .ok)
+        if let look = ProcessInfo.processInfo.environment["CABOOSE_SEED_THEME"]?.lowercased(),
+           let l = Settings.Look(rawValue: look) {
+            app.settings.look = l
+        }
+
+        for b in app.mail.all { app.mail.remove(b) }
+        let box = Mailbox("alex@example.com", Provider(name: "Example", imap: "imap.example", smtp: "smtp.example"), user: "alex@example.com")
+        _ = try? app.mail.keep(box, "pass")
+
+        let now = Date.now
+        let today = Day(now, .current)
+
+        switch mode {
+        case "start":
+            router.path = [.newFolder]
+
+        case "empty":
+            let shopping = app.shop.openOrCreateShopping()
+            router.path = [.folder(shopping.id)]
+
+        case "find":
+            let shopping = app.shop.openOrCreateShopping()
+            app.shop.findResult = ShopDesk.FindResult(
+                orders: [
+                    .init(id: "vw", shopName: "Voltwerk", shopDomain: "voltwerk.example", number: "VW-418833", firstItem: "Halden Arc 7700 16 GB", orderedDay: today.plus(days: -3), mails: makeMails(3, sender: "orders@voltwerk.example", name: "Voltwerk", subject: "Order VW-418833", at: now), entries: [], sure: true),
+                    .init(id: "fb", shopName: "Fjellbrook", shopDomain: "fjellbrook.example", number: "FB-20931", firstItem: "Merino socks, 3 pairs", orderedDay: today.plus(days: -8), mails: makeMails(3, sender: "orders@fjellbrook.example", name: "Fjellbrook", subject: "Order FB-20931", at: now.addingTimeInterval(-86_400 * 5)), entries: [], sure: true),
+                    .init(id: "bh", shopName: "Bytehaus", shopDomain: "bytehaus.example", number: "BH-90211", firstItem: "Tern NV2 2 TB", orderedDay: today.plus(days: -12), mails: makeMails(3, sender: "orders@bytehaus.example", name: "Bytehaus", subject: "Order BH-90211", at: now.addingTimeInterval(-86_400 * 9)), entries: [], sure: true),
+                ],
+                unsure: [],
+                mailCount: 9
+            )
+            router.path = [.folder(shopping.id)]
+
+        case "folder":
+            let shopping = app.shop.openOrCreateShopping()
+            _ = seedVoltwerkOrder(app, shoppingId: shopping.id, now: now, expectedFrom: "2026-12-21", expectedTo: "2026-12-23")
+            _ = seedFjellbrookDelivered(app, shoppingId: shopping.id, now: now, returnInDays: 3)
+            _ = seedBytehausOrder(app, shoppingId: shopping.id, now: now)
+            let w1 = seedTernWatch(app, shoppingId: shopping.id, now: now)
+            _ = seedJacketWatch(app, shoppingId: shopping.id, now: now)
+            let deal = ShopDeal(watchId: w1.id, priceId: 15, cents: 8490, at: now, toldAt: now, verdict: "lowest")
+            app.store.context.insert(deal)
+            try? app.store.context.save()
+            router.path = [.folder(shopping.id)]
+
+        case "order":
+            let shopping = app.shop.openOrCreateShopping()
+            let order = seedVoltwerkOrder(app, shoppingId: shopping.id, now: now, expectedFrom: "2026-12-21", expectedTo: "2026-12-23")
+            router.path = [.folder(order.id)]
+
+        case "delivered":
+            let shopping = app.shop.openOrCreateShopping()
+            let order = seedFjellbrookDelivered(app, shoppingId: shopping.id, now: now, returnInDays: 3)
+            router.path = [.folder(order.id)]
+
+        case "chat":
+            let chat = Chat(title: "Voltwerk order", system: "")
+            app.store.context.insert(chat)
+            let user = Entry(order: 0, role: .user, text: "Where is my Voltwerk order VW-418833?")
+            user.chat = chat
+            user.created = now.addingTimeInterval(-60)
+            app.store.context.insert(user)
+            let reply = Entry(order: 1, role: .assistant, text: "Your Halden Arc 7700 16 GB order VW-418833 is packed at Voltwerk and ready for dispatch with Parcelway (PW 0148 2271 9935). Expected delivery is Mon 21 to Wed 23 Dec.")
+            reply.chat = chat
+            reply.created = now.addingTimeInterval(-30)
+            app.store.context.insert(reply)
+            try? app.store.context.save()
+
+            let mail = FolderMail(id: 1, box: 1, uid: 1, sender: "orders@voltwerk.example", name: "Voltwerk", subject: "Order VW-418833", at: now, text: "Order VW-418833\nHalden Arc 7700 16 GB, 1 x 549.00 EUR\nStatus: Packed and ready for dispatch")
+            let entries: [FolderEntry] = [
+                FolderEntry(id: 1, kind: .number, label: "order", value: "VW-418833", quote: "VW-418833", mail: 1, at: now),
+                FolderEntry(id: 2, kind: .item, label: "1", words: "Halden Arc 7700 16 GB", value: "549.00 EUR", quote: "Halden Arc 7700 16 GB", mail: 1, at: now),
+                FolderEntry(id: 3, kind: .stage, value: "packed", quote: "Packed and ready for dispatch", mail: 1, at: now),
+            ]
+            app.shop.chatOffers.put(
+                chatId: chat.id,
+                answerId: reply.id,
+                shopName: "Voltwerk",
+                shopDomain: "voltwerk.example",
+                orderNumber: "VW-418833",
+                firstItem: "Halden Arc 7700 16 GB",
+                mails: [mail],
+                entries: entries,
+                existingFolderId: nil
+            )
+            router.open(router.model(chat))
+
+        case "draft":
+            let shopping = app.shop.openOrCreateShopping()
+            app.shop.seedWatchDraft = AddWatchSheet.Draft(
+                title: "Tern NV2 2 TB",
+                host: "bytehaus.example",
+                url: "https://bytehaus.example/p/tern-nv2-2tb",
+                offer: PriceRead.Offer(cents: 10490, currency: "EUR", deliveryCents: 490, listCents: -1, title: "Tern NV2 2 TB"),
+                markCents: 9000
+            )
+            router.path = [.folder(shopping.id)]
+
+        case "deal":
+            let shopping = app.shop.openOrCreateShopping()
+            let watch = seedTernWatch(app, shoppingId: shopping.id, now: now)
+            let deal = ShopDeal(watchId: watch.id, priceId: 15, cents: 8490, at: now, toldAt: now, verdict: "lowest")
+            app.store.context.insert(deal)
+            try? app.store.context.save()
+            router.spotDeal = deal.id
+            router.path = [.folder(shopping.id)]
+
+        case "turn":
+            let shopping = app.shop.openOrCreateShopping()
+            _ = seedVoltwerkOrder(app, shoppingId: shopping.id, now: now, expectedFrom: today.iso, expectedTo: today.iso)
+            _ = seedFjellbrookDelivered(app, shoppingId: shopping.id, now: now, returnInDays: 3)
+            let watch = seedTernWatch(app, shoppingId: shopping.id, now: now)
+            let deal = ShopDeal(watchId: watch.id, priceId: 15, cents: 8490, at: now, toldAt: now, verdict: "lowest")
+            app.store.context.insert(deal)
+            try? app.store.context.save()
+            router.path = [.timetable]
+
+        default:
+            break
+        }
+    }
+
+    private static func makeMails(_ count: Int, sender: String, name: String, subject: String, at: Date) -> [FolderMail] {
+        (0..<count).map { i in
+            FolderMail(id: i + 1, box: 1, uid: i + 1, sender: sender, name: name, subject: "\(subject) (\(i + 1))", at: at.addingTimeInterval(Double(-i) * 3600), text: "\(subject) update \(i + 1).")
+        }
+    }
+
+    private static func seedVoltwerkOrder(_ app: AppModel, shoppingId: UUID, now: Date, expectedFrom: String, expectedTo: String) -> Folder {
+        let ordered = now.addingTimeInterval(-86_400 * 3)
+        let packed = now.addingTimeInterval(-86_400)
+        var m1 = FolderMail(
+            id: 1, box: 1, uid: 1,
+            sender: "orders@voltwerk.example", name: "Voltwerk", subject: "Order VW-418833 confirmed", at: ordered,
+            text: "Thank you for your order at Voltwerk.\nOrder number: VW-418833\nHalden Arc 7700 16 GB graphics card, 1 x 549.00 EUR\nTotal paid: 554.90 EUR with card ending 4417\nDelivery address:\nAlex Example\n1 Sample Street\n12345 Exampletown\nhttps://parcelway.example/track?parcel=PW014822719935"
+        )
+        m1.place = .inside
+        m1.number = "VW-418833"
+        m1.read = true
+        var m2 = FolderMail(
+            id: 2, box: 1, uid: 2,
+            sender: "orders@voltwerk.example", name: "Voltwerk", subject: "Order VW-418833 packed", at: packed,
+            text: "Order VW-418833\nStatus: Packed and ready for dispatch\nParcel number: PW 0148 2271 9935\nhttps://parcelway.example/track?parcel=PW014822719935"
+        )
+        m2.place = .inside
+        m2.number = "VW-418833"
+        m2.read = true
+        var m3 = FolderMail(
+            id: 3, box: 1, uid: 3,
+            sender: "news@parcelway.example", name: "Parcelway", subject: "Parcel PW 0148 2271 9935", at: packed.addingTimeInterval(3600),
+            text: "Parcelway has received details for parcel PW 0148 2271 9935.\nTrack it here: https://parcelway.example/track?parcel=PW014822719935"
+        )
+        m3.place = .inside
+        m3.byPerson = true
+        m3.read = true
+
+        let entries: [FolderEntry] = [
+            FolderEntry(id: 1, kind: .number, label: "order", value: "VW-418833", quote: "VW-418833", mail: 1, at: ordered),
+            FolderEntry(id: 2, kind: .stage, value: "ordered", quote: "Thank you for your order at Voltwerk.", mail: 1, at: ordered),
+            FolderEntry(id: 3, kind: .item, label: "1", words: "Halden Arc 7700 16 GB", value: "549.00 EUR", quote: "Halden Arc 7700 16 GB graphics card", mail: 1, at: ordered),
+            FolderEntry(id: 4, kind: .money, label: "paid", words: "card ending 4417", value: "554.90 EUR", quote: "Total paid: 554.90 EUR", mail: 1, at: ordered),
+            FolderEntry(id: 5, kind: .number, label: "address", value: "Alex Example, 1 Sample Street, 12345 Exampletown", quote: "Alex Example", mail: 1, at: ordered),
+            FolderEntry(id: 6, kind: .stage, value: "packed", quote: "Packed and ready for dispatch", mail: 2, at: packed),
+            FolderEntry(id: 7, kind: .number, label: "tracking", value: "PW 0148 2271 9935", quote: "PW 0148 2271 9935", mail: 3, at: packed.addingTimeInterval(3600), who: "Parcelway"),
+            FolderEntry(id: 8, kind: .expect, value: expectedFrom, due: expectedTo, quote: "Expected delivery", mail: 2, at: packed),
+            FolderEntry(id: 9, kind: .returns, label: "delivery", value: "30", quote: "30 days from delivery", mail: 1, at: ordered),
+        ]
+        return app.shop.createOrderFolder(
+            shoppingId: shoppingId,
+            shopName: "Voltwerk",
+            shopDomain: "voltwerk.example",
+            orderNumber: "VW-418833",
+            firstItem: "Halden Arc 7700 16 GB",
+            mails: [m1, m2, m3],
+            entries: entries,
+            foundAt: nil
+        )
+    }
+
+    private static func seedFjellbrookDelivered(_ app: AppModel, shoppingId: UUID, now: Date, returnInDays: Int) -> Folder {
+        let today = Day(now, .current)
+        let lastReturn = today.plus(days: returnInDays)
+        let arrivedDay = lastReturn.plus(days: -14)
+        let arrived = Moment(arrivedDay, 11 * 60).date(.current)
+        let ordered = arrived.addingTimeInterval(-86_400 * 4)
+        var m = FolderMail(
+            id: 1, box: 1, uid: 1,
+            sender: "orders@fjellbrook.example", name: "Fjellbrook", subject: "Order FB-20931 delivered", at: arrived,
+            text: "Order FB-20931\nMerino socks, 3 pairs, 1 x 59.90 EUR\nYour parcel was delivered."
+        )
+        m.place = .inside
+        m.number = "FB-20931"
+        m.read = true
+        let entries: [FolderEntry] = [
+            FolderEntry(id: 1, kind: .number, label: "order", value: "FB-20931", quote: "FB-20931", mail: 1, at: ordered),
+            FolderEntry(id: 2, kind: .stage, value: "ordered", quote: "Order FB-20931", mail: 1, at: ordered),
+            FolderEntry(id: 3, kind: .item, label: "1", words: "Merino socks, 3 pairs", value: "59.90 EUR", quote: "Merino socks, 3 pairs", mail: 1, at: ordered),
+            FolderEntry(id: 4, kind: .stage, value: "delivered", quote: "Your parcel was delivered.", mail: 1, at: arrived),
+            FolderEntry(id: 5, kind: .returns, label: "delivery", value: "14", quote: "14 days from delivery", mail: 1, at: ordered),
+        ]
+        return app.shop.createOrderFolder(
+            shoppingId: shoppingId,
+            shopName: "Fjellbrook",
+            shopDomain: "fjellbrook.example",
+            orderNumber: "FB-20931",
+            firstItem: "Merino socks, 3 pairs",
+            mails: [m],
+            entries: entries,
+            foundAt: nil
+        )
+    }
+
+    private static func seedBytehausOrder(_ app: AppModel, shoppingId: UUID, now: Date) -> Folder {
+        let ordered = now.addingTimeInterval(-86_400 * 6)
+        var m = FolderMail(
+            id: 1, box: 1, uid: 1,
+            sender: "orders@bytehaus.example", name: "Bytehaus", subject: "Order BH-90211", at: ordered,
+            text: "Thank you for your order BH-90211.\nUSB-C hub, 1 x 39.90 EUR"
+        )
+        m.place = .inside
+        m.number = "BH-90211"
+        m.read = true
+        let entries: [FolderEntry] = [
+            FolderEntry(id: 1, kind: .number, label: "order", value: "BH-90211", quote: "BH-90211", mail: 1, at: ordered),
+            FolderEntry(id: 2, kind: .stage, value: "ordered", quote: "Thank you for your order BH-90211.", mail: 1, at: ordered),
+            FolderEntry(id: 3, kind: .item, label: "1", words: "USB-C hub", value: "39.90 EUR", quote: "USB-C hub", mail: 1, at: ordered),
+        ]
+        return app.shop.createOrderFolder(
+            shoppingId: shoppingId,
+            shopName: "Bytehaus",
+            shopDomain: "bytehaus.example",
+            orderNumber: "BH-90211",
+            firstItem: "USB-C hub",
+            mails: [m],
+            entries: entries,
+            foundAt: nil
+        )
+    }
+
+    private static func seedTernWatch(_ app: AppModel, shoppingId: UUID, now: Date) -> ShopWatch {
+        let watch = ShopWatch(
+            folderId: shoppingId,
+            url: "https://pixelmarkt.example/tern-nv2",
+            host: "pixelmarkt.example",
+            title: "Tern NV2 2 TB",
+            currency: "EUR",
+            markCents: 9000,
+            state: "on",
+            createdAt: now.addingTimeInterval(-86_400 * 14),
+            checkedAt: now
+        )
+        let values = [10490, 10490, 10290, 9990, 9990, 9790, 9790, 9590, 9990, 9990, 9490, 9490, 9290, 9190, 8490]
+        watch.prices = values.enumerated().map { idx, cents in
+            let at = now.addingTimeInterval(Double(idx - 14) * 86_400)
+            return ShopPrice(id: idx + 1, at: at, cents: cents, deliveryCents: 0, listCents: -1, currency: "EUR", source: idx == 1 ? "same" : "page")
+        }
+        app.store.context.insert(watch)
+        return watch
+    }
+
+    private static func seedJacketWatch(_ app: AppModel, shoppingId: UUID, now: Date) -> ShopWatch {
+        let watch = ShopWatch(
+            folderId: shoppingId,
+            url: "https://gipfelwerk.example/arete-m",
+            host: "gipfelwerk.example",
+            title: "Northpeak Arete jacket",
+            currency: "EUR",
+            markCents: -1,
+            state: "on",
+            createdAt: now.addingTimeInterval(-86_400 * 10),
+            checkedAt: now
+        )
+        watch.prices = [
+            ShopPrice(id: 1, at: now.addingTimeInterval(-86_400 * 10), cents: 27900, deliveryCents: 0, listCents: 41500, currency: "EUR", source: "page"),
+            ShopPrice(id: 2, at: now, cents: 24900, deliveryCents: 0, listCents: 41500, currency: "EUR", source: "page"),
+        ]
+        app.store.context.insert(watch)
+        return watch
+    }
+}
+#else
+@MainActor
+enum ShopDebug {
+    static var seed: String? { nil }
+    static func apply(_ app: AppModel, router: Router) {}
+}
+#endif
