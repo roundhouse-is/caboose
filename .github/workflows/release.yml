@@ -233,7 +233,9 @@ jobs:
               -allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$KEY_ISSUER" \
               && return
             find "${TMPDIR:-/tmp}" -name '*.xcdistributionlogs' -prune -print 2>/dev/null | while read -r logs; do
-              grep -h -i -E 'error|fail|denied|forbidden|agreement|status code|unauthor' "$logs"/*.log | grep -v -i -E 'authenticationkey|bearer|authorization|token|cookie|[A-Za-z0-9_+/=.-]{40,}' | cut -c1-300 | tail -n 60
+              # Each request Apple answered, as status, method and path, without its query.
+              grep -h -o -E 'got status code [0-9]+ to a [A-Z]+ request to URL: https://[^ ?]+' "$logs"/*.log | sort | uniq -c
+              grep -h -i -E '"(title|detail|code)" :|error|fail|denied|forbidden|agreement|unauthor' "$logs"/*.log | grep -v -i -E 'authenticationkey|bearer|authorization|token|cookie|[A-Za-z0-9_+/=.-]{40,}' | cut -c1-300 | tail -n 60
             done
             return 1
           }
