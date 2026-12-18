@@ -44,16 +44,24 @@ import WebKit
         let b = task(jar, "Beta")
         s.hold("/alpha")
         s.hold("/beta")
-        let first = Task { @MainActor in try await a.open(url(s, "127.0.0.1", "/alpha")) }
-        let second = Task { @MainActor in try await b.open(url(s, "localhost", "/beta")) }
-        try await until(within: .seconds(10)) { s.waiting("/alpha") == 1 && s.waiting("/beta") == 1 }
+        var openError: Error?
+        let first = Task { @MainActor in
+            do { return try await a.open(url(s, "127.0.0.1", "/alpha")) }
+            catch { openError = error; changed(); throw error }
+        }
+        let second = Task { @MainActor in
+            do { return try await b.open(url(s, "localhost", "/beta")) }
+            catch { openError = error; changed(); throw error }
+        }
+        defer { s.release("/alpha"); s.release("/beta"); first.cancel(); second.cancel(); withExtendedLifetime(s) {} }
+        try await until(within: .seconds(20)) { openError != nil || (s.waiting("/alpha") == 1 && s.waiting("/beta") == 1) }
+        if let openError { throw openError }
         // Both are on their way before either answers, so they really run at once.
         #expect(a.mode == .running && b.mode == .running)
         s.release("/alpha")
         s.release("/beta")
         let ra = try await first.value
         let rb = try await second.value
-        defer { withExtendedLifetime(s) {} }
 
         #expect(ra.contains("Alpha page words.") && !ra.contains("Beta page words."))
         #expect(rb.contains("Beta page words.") && !rb.contains("Alpha page words."))
@@ -93,6 +101,7 @@ import WebKit
         let b = task(jar, "Beta")
         let first = Task { @MainActor in try await a.open(url(s, "127.0.0.1", "/alpha")) }
         let second = Task { @MainActor in try await b.open(url(s, "localhost", "/beta")) }
+        defer { first.cancel(); second.cancel(); withExtendedLifetime(s) {} }
         _ = try await first.value
         _ = try await second.value
 
@@ -125,15 +134,27 @@ import WebKit
         _ = try await a.open(url(s, "127.0.0.1", "/alpha/form"))
         _ = try await b.open(url(s, "localhost", "/beta/form"))
 
-        let sendingA = Task { @MainActor in try await a.click(0) }
-        try await until(within: .seconds(10)) { a.mode == .waiting && a.approval != nil }
+        var errorA: Error?
+        let sendingA = Task { @MainActor in
+            do { return try await a.click(0) }
+            catch { errorA = error; changed(); throw error }
+        }
+        defer { sendingA.cancel(); withExtendedLifetime(s) {} }
+        try await until(within: .seconds(15)) { errorA != nil || (a.mode == .waiting && a.approval != nil) }
+        if let errorA { throw errorA }
         // The second task opens and reads while the first waits for its answer.
         let beta = try await b.read()
         #expect(beta.contains("Alpha") == false && beta.contains("Beta note"))
         #expect(a.mode == .waiting && a.approval != nil && b.approval == nil)
 
-        let sendingB = Task { @MainActor in try await b.click(0) }
-        try await until(within: .seconds(10)) { b.mode == .waiting && b.approval != nil }
+        var errorB: Error?
+        let sendingB = Task { @MainActor in
+            do { return try await b.click(0) }
+            catch { errorB = error; changed(); throw error }
+        }
+        defer { sendingB.cancel() }
+        try await until(within: .seconds(15)) { errorB != nil || (b.mode == .waiting && b.approval != nil) }
+        if let errorB { throw errorB }
         let cardA = try #require(a.approval), cardB = try #require(b.approval)
         #expect(cardA.id != cardB.id && cardA.host == "127.0.0.1" && cardB.host == "localhost")
 
@@ -148,7 +169,6 @@ import WebKit
         #expect(outA.contains("Alpha note sent."))
         #expect(s.paths.contains("/alpha/sent"))
         #expect(a.mode == .running && b.mode == .running)
-        withExtendedLifetime(s) {}
     }
 
     @Test func stopAllEndsEveryTaskIncludingAQueuedOne() async throws {
@@ -163,12 +183,24 @@ import WebKit
         let b = task(jar, "Beta")
         _ = try await a.open(url(s, "127.0.0.1", "/form"))
         _ = try await b.open(url(s, "localhost", "/beta"))
-        let sending = Task { @MainActor in try await a.click(0) }
-        try await until(within: .seconds(10)) { a.mode == .waiting && a.approval != nil }
+        var errorA: Error?
+        let sending = Task { @MainActor in
+            do { return try await a.click(0) }
+            catch { errorA = error; changed(); throw error }
+        }
+        defer { sending.cancel(); withExtendedLifetime(s) {} }
+        try await until(within: .seconds(15)) { errorA != nil || (a.mode == .waiting && a.approval != nil) }
+        if let errorA { throw errorA }
 
         let c = task(jar, "Waits for Beta")
-        let waiting = Task { @MainActor in try await c.open(url(s, "localhost", "/beta")) }
-        try await until(within: .seconds(10)) { c.mode == .queued && c.wait == .site("localhost") }
+        var errorC: Error?
+        let waiting = Task { @MainActor in
+            do { return try await c.open(url(s, "localhost", "/beta")) }
+            catch { errorC = error; changed(); throw error }
+        }
+        defer { waiting.cancel() }
+        try await until(within: .seconds(15)) { errorC != nil || (c.mode == .queued && c.wait == .site("localhost")) }
+        if let errorC { throw errorC }
         #expect(Browser.shared.sortedActive.map(\.chatTitle) == ["Alpha", "Beta", "Waits for Beta"])
 
         Browser.shared.stopAll()
@@ -182,7 +214,6 @@ import WebKit
         #expect([a, b, c].allSatisfy { t in t.trace.allSatisfy { $0.state != "running" } })
         #expect(Browser.shared.activeTasks.isEmpty)
         #expect(!s.paths.contains("/sent"))
-        withExtendedLifetime(s) {}
     }
 
     @Test func deskKeepsRoomOneTaskPerSiteAndWords() async throws {
@@ -197,6 +228,7 @@ import WebKit
         try await desk.claim(a, "one.example") { _ in Issue.record("the first task waits for nothing") }
         let waits = WaitBox()
         let other = Task { @MainActor in try await desk.claim(b, "two.example") { waits.list.append($0) } }
+        defer { other.cancel() }
         try await until { waits.list == [.room] }
         desk.leave(a)
         try await other.value
@@ -207,8 +239,10 @@ import WebKit
         try await sites.claim(x, "same.example") { _ in }
         let firstWait = WaitBox(), secondWait = WaitBox()
         let yTask = Task { @MainActor in try await sites.claim(y, "same.example") { firstWait.list.append($0) } }
+        defer { yTask.cancel() }
         try await until { firstWait.list == [.site("same.example")] }
         let zTask = Task { @MainActor in try await sites.claim(z, "same.example") { secondWait.list.append($0) } }
+        defer { zTask.cancel() }
         try await until { secondWait.list == [.site("same.example")] }
         sites.leave(x)
         try await yTask.value

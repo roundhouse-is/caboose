@@ -126,18 +126,22 @@ import Testing
         let s = try StandIn()
         fixture(s, "/book", "<title>Rooms</title><body><button type='submit'>Book now</button></body>")
         let t = try await readyTask(s)
-        defer { t.finish() }
+        defer { t.finish(); withExtendedLifetime(s) {} }
         _ = try await t.open("\(s.url)/book")
-        let pressing = Task { @MainActor in try await t.click(0) }
+        var clickError: Error?
+        let pressing = Task { @MainActor in
+            do { return try await t.click(0) }
+            catch { clickError = error; changed(); throw error }
+        }
         defer { pressing.cancel() }
-        try await until(within: .seconds(10)) { t.approval != nil }
+        try await until(within: .seconds(15)) { clickError != nil || t.approval != nil }
+        if let clickError { throw clickError }
         let card = try #require(t.approval)
         #expect(card.title == "SUBMIT A FORM - NEEDS YOUR OK")
         #expect(card.lines == ["Press \"Book now\" on 127.0.0.1?"])
         #expect(card.consequence == "This may make a change on the site.")
         t.answer(card, BrowserTask.no)
         _ = await #expect(throws: ToolFault.self) { _ = try await pressing.value }
-        withExtendedLifetime(s) {}
     }
 
     @Test func buyCheckoutFormAsksWithBuyVerbAndOrderSummary() async throws {
@@ -148,18 +152,22 @@ import Testing
         <button type="submit">Place order</button></form></body>
         """)
         let t = try await readyTask(s)
-        defer { t.finish() }
+        defer { t.finish(); withExtendedLifetime(s) {} }
         _ = try await t.open("\(s.url)/buy")
-        let buying = Task { @MainActor in try await t.click(0) }
+        var clickError: Error?
+        let buying = Task { @MainActor in
+            do { return try await t.click(0) }
+            catch { clickError = error; changed(); throw error }
+        }
         defer { buying.cancel() }
-        try await until(within: .seconds(10)) { t.approval != nil }
+        try await until(within: .seconds(15)) { clickError != nil || t.approval != nil }
+        if let clickError { throw clickError }
         let card = try #require(t.approval)
         #expect(card.title == "BUY - NEEDS YOUR OK")
         #expect(card.lines == ["Buy this on 127.0.0.1?", "1 x Day pass, Line 4 · Total 9.50 EUR"])
         #expect(card.consequence == "This will place the order or take a payment.")
         t.answer(card, BrowserTask.no)
         _ = await #expect(throws: ToolFault.self) { _ = try await buying.value }
-        withExtendedLifetime(s) {}
     }
 
     @Test func formWithPasswordNeverShowsPasswordValue() async throws {
@@ -171,7 +179,7 @@ import Testing
         <button type="submit">Send message</button></form></body>
         """)
         let t = try await readyTask(s)
-        defer { t.finish() }
+        defer { t.finish(); withExtendedLifetime(s) {} }
         var openError: Error?
         let opening = Task { @MainActor in
             do { return try await t.open("\(s.url)/secret-send") }
@@ -189,9 +197,14 @@ import Testing
 
         let snap = try #require(await t.page.snapshot())
         let btn = try #require(snap.els.first { $0.tag == "button" })
-        let clicking = Task { @MainActor in try await t.click(btn.i) }
+        var clickError: Error?
+        let clicking = Task { @MainActor in
+            do { return try await t.click(btn.i) }
+            catch { clickError = error; changed(); throw error }
+        }
         defer { clicking.cancel() }
-        try await until(within: .seconds(10)) { t.approval != nil }
+        try await until(within: .seconds(15)) { clickError != nil || t.approval != nil }
+        if let clickError { throw clickError }
         let card = try #require(t.approval)
         #expect(card.title == "SEND - NEEDS YOUR OK")
         #expect(card.lines == ["Send this on 127.0.0.1?", "The email: \"alex@rooms.example\""])
@@ -199,6 +212,5 @@ import Testing
         #expect(!joined.contains("invented-pass-99"))
         t.answer(card, BrowserTask.no)
         _ = await #expect(throws: ToolFault.self) { _ = try await clicking.value }
-        withExtendedLifetime(s) {}
     }
 }

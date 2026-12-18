@@ -658,7 +658,7 @@ enum Debug {
                 BrowserJar.prepare()
                 for host in ["fares.example", "tickets.example"] {
                     if let cookie = HTTPCookie(properties: [.domain: host, .path: "/", .name: "session", .value: "invented", .secure: "TRUE", .expires: Date.now.addingTimeInterval(3600)]) {
-                        await BrowserJar.store.httpCookieStore.setCookie(cookie)
+                        _ = await BrowserJar.setCookie(cookie)
                     }
                 }
                 router.settingsFocus = .browser

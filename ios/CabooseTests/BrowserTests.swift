@@ -62,9 +62,14 @@ import WebKit
         _ = try await t.open("\(s.url)/form")
         let typed = try await t.type(0, "Hello from the panel")
         #expect(typed == "Typed 20 characters into [0].")
-        let sending = Task { @MainActor in try await t.click(1) }
-        defer { sending.cancel() }
-        try await until { t.approval != nil }
+        var clickError: Error?
+        let sending = Task { @MainActor in
+            do { return try await t.click(1) }
+            catch { clickError = error; changed(); throw error }
+        }
+        defer { sending.cancel(); withExtendedLifetime(s) {} }
+        try await until(within: .seconds(15)) { clickError != nil || t.approval != nil }
+        if let clickError { throw clickError }
         let card = try #require(t.approval)
         #expect(card.title == "SEND - NEEDS YOUR OK" && card.act == .send && card.host == "127.0.0.1")
         #expect(card.lines == ["Send this on 127.0.0.1?", "The note: \"Hello from the panel\""])
@@ -72,7 +77,6 @@ import WebKit
         #expect(t.mode == .waiting)
         t.answer(card, BrowserTask.once)
         let out = try await sending.value
-        defer { withExtendedLifetime(s) {} }
         #expect(out.contains("Clicked [1].") && out.contains("Your note was sent."))
         #expect(s.paths.contains("/sent"))
         #expect(t.mode != .waiting && t.approval == nil)
@@ -85,12 +89,16 @@ import WebKit
         let t = task(s)
         defer { t.closePage() }
         _ = try await t.open("\(s.url)/form")
-        let sending = Task { @MainActor in try await t.click(0) }
-        defer { sending.cancel() }
-        try await until { t.approval != nil }
+        var clickError: Error?
+        let sending = Task { @MainActor in
+            do { return try await t.click(0) }
+            catch { clickError = error; changed(); throw error }
+        }
+        defer { sending.cancel(); withExtendedLifetime(s) {} }
+        try await until(within: .seconds(15)) { clickError != nil || t.approval != nil }
+        if let clickError { throw clickError }
         t.answer(try #require(t.approval), BrowserTask.no)
         let failed = await #expect(throws: ToolFault.self) { _ = try await sending.value }
-        defer { withExtendedLifetime(s) {} }
         #expect(failed?.errorDescription == "The user declined. Do not try to do this another way.")
         #expect(!s.paths.contains("/sent") && t.mode == .running)
     }
@@ -163,12 +171,16 @@ import WebKit
         let t = task(s)
         defer { t.closePage() }
         _ = try await t.open("\(s.url)/form")
-        let sending = Task { @MainActor in try await t.click(0) }
-        defer { sending.cancel() }
-        try await until { t.approval != nil }
+        var clickError: Error?
+        let sending = Task { @MainActor in
+            do { return try await t.click(0) }
+            catch { clickError = error; changed(); throw error }
+        }
+        defer { sending.cancel(); withExtendedLifetime(s) {} }
+        try await until(within: .seconds(15)) { clickError != nil || t.approval != nil }
+        if let clickError { throw clickError }
         t.stop()
         _ = await #expect(throws: ToolFault.self) { _ = try await sending.value }
-        defer { withExtendedLifetime(s) {} }
         #expect(t.mode == .stopped && t.approval == nil)
     }
 
@@ -225,6 +237,8 @@ import WebKit
             }
         }
         #expect(rc == 0)
+        var rcvTimeout = timeval(tv_sec: 5, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &rcvTimeout, socklen_t(MemoryLayout<timeval>.size))
         let first = "GET /book HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: keep-alive\r\n\r\n"
         _ = first.withCString { Darwin.send(fd, $0, strlen($0), 0) }
         try await Task.sleep(for: .milliseconds(10))
@@ -251,13 +265,14 @@ import WebKit
         s.hold("/slow")
         fixture(s, "/slow", "<title>Slow</title><body><p>Slow</p></body>")
         fixture(s, "/book", "<title>Rooms</title><body><button type='submit'>Book now</button></body>")
-        defer { s.release("/slow") }
+        defer { s.release("/slow"); withExtendedLifetime(s) {} }
 
         let t = task(s)
         defer { t.closePage() }
         let p = t.page
         let stale = p.web.load(URLRequest(url: URL(string: "\(s.url)/slow")!))
         let loading = Task { @MainActor in await p.load(URL(string: "\(s.url)/book")!) }
+        defer { loading.cancel() }
         await Task.yield()
         p.webView(p.web, didFailProvisionalNavigation: stale, withError: URLError(.networkConnectionLost))
         #expect(await loading.value == true)
@@ -266,7 +281,8 @@ import WebKit
         defer { t2.closePage() }
         let p2 = t2.page
         let stuck = Task { @MainActor in await p2.load(URL(string: "\(s.url)/slow")!, timeout: .seconds(20)) }
-        try await until { s.waiting("/slow") == 1 }
+        defer { stuck.cancel() }
+        try await until(within: .seconds(15)) { s.waiting("/slow") == 1 }
         p2.discard()
         let ended = try await done("discard ends load", within: .seconds(3)) { await stuck.value }
         #expect(ended == false)
@@ -279,6 +295,5 @@ import WebKit
         let fault = await #expect(throws: ToolFault.self) { _ = try await t3.open("\(s.url)/silent") }
         let desc = fault?.errorDescription ?? ""
         #expect(desc.hasPrefix("The page did not open (") && desc.contains("callbacks:"), "FAULT:\(desc)")
-        withExtendedLifetime(s) {}
     }
 }

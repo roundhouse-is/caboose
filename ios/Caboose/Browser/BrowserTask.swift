@@ -7,6 +7,7 @@ import Observation
     let id = UUID()
     @ObservationIgnored private var pageStore: BrowserPage?
     private(set) var privateTask: Bool
+    var hasPage: Bool { pageStore != nil }
     var page: BrowserPage {
         if let p = pageStore { return p }
         let p = BrowserPage(dataStore: privateTask ? .nonPersistent() : BrowserJar.store)
@@ -272,7 +273,19 @@ import Observation
 
     private func awaitHandBack() async -> Bool {
         if mode != .yours { return mode != .stopped }
-        return await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in pendingHandBack = c }
+        if Task.isCancelled { return false }
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
+                if Task.isCancelled || mode != .yours {
+                    c.resume(returning: mode != .yours ? mode != .stopped : false)
+                    return
+                }
+                resumeHandBack(false)
+                pendingHandBack = c
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.resumeHandBack(false) }
+        }
     }
 
     private func step(_ verb: String, _ target: String) {
@@ -293,8 +306,10 @@ import Observation
         var last = "", same = 0
         while clock.now < end {
             try? await Task.sleep(for: .milliseconds(120))
-            if mode == .stopped { return }
-            let now = await page.js("document.readyState+' '+location.href")
+            if mode == .stopped || Task.isCancelled { return }
+            let left = end - clock.now
+            guard left > .zero else { return }
+            let now = await page.js("document.readyState+' '+location.href", timeout: min(.seconds(2), max(.milliseconds(200), left)))
             if now == last, now.contains("complete") { same += 1; if same >= 2 { return } } else { same = 0 }
             last = now
         }
@@ -433,11 +448,18 @@ import Observation
     }
 
     private func ask(_ card: BrowserApproval) async -> String {
-        if mode == .stopped { return BrowserTask.no }
+        if mode == .stopped || Task.isCancelled { return BrowserTask.no }
         mode = .waiting
         approval = card
         let r = await withTaskCancellationHandler {
-            await withCheckedContinuation { (c: CheckedContinuation<String, Never>) in pendingAsk = c }
+            await withCheckedContinuation { (c: CheckedContinuation<String, Never>) in
+                if Task.isCancelled || mode == .stopped {
+                    c.resume(returning: BrowserTask.no)
+                    return
+                }
+                resumeAsk(BrowserTask.no)
+                pendingAsk = c
+            }
         } onCancel: {
             Task { @MainActor [weak self] in self?.answer(card, BrowserTask.no) }
         }

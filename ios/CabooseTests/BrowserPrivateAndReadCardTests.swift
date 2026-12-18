@@ -14,14 +14,9 @@ import WebKit
     private func fixture(_ s: StandIn, _ path: String, _ body: String) {
         s.on(path) { _ in .init(type: "text/html; charset=utf-8", pieces: [Data(body.utf8)]) }
     }
-    private func setCookie(_ cookie: HTTPCookie) async {
-        await BrowserJar.store.httpCookieStore.setCookie(cookie)
-    }
-    private func allCookies() async -> [HTTPCookie] {
-        await BrowserJar.store.httpCookieStore.allCookies()
-    }
-    private func wait(_ what: @escaping @MainActor () async -> Bool) async -> Bool {
-        for _ in 0..<100 {
+    private func wait(within: Duration = .seconds(10), _ what: @escaping @MainActor () async -> Bool) async -> Bool {
+        let end = ContinuousClock.now + within
+        while ContinuousClock.now < end {
             if await what() { return true }
             try? await Task.sleep(for: .milliseconds(50))
         }
@@ -39,15 +34,21 @@ import WebKit
         document.getElementById('out').textContent = 'cookie=' + document.cookie;
         </script></body>
         """)
+        fixture(s, "/check", """
+        <title>Check room</title><body><p id="out">empty</p><script>
+        document.getElementById('out').textContent = 'cookie=[' + document.cookie + '] kept=[' + (localStorage.getItem('kept') || '') + ']';
+        </script></body>
+        """)
         BrowserJar.prepare()
         let jar = store()
         let saved = try #require(HTTPCookie(properties: [
             .domain: "127.0.0.1", .path: "/", .name: "saved", .value: "1",
             .expires: Date.now.addingTimeInterval(3600)
         ]))
-        await setCookie(saved)
+        #expect(await BrowserJar.setCookie(saved))
         do {
             let t = BrowserTask(store: jar, privateTask: true)
+            defer { t.closePage() }
             t.begin()
             let out = try await t.open("\(s.url)/private")
             let page = t.page
@@ -56,13 +57,21 @@ import WebKit
             #expect(PrivateWords.card == "No saved sign-ins. Nothing is kept after.")
             #expect(PrivateWords.panelIdle == "Nothing is kept when you close this.")
 
-            _ = await wait { await !page.cookieNames().isEmpty }
             t.finish()
             #expect(t.url.isEmpty)
-            let cleared = await wait { await page.cookieNames().isEmpty }
-            let left = await page.cookieNames()
-            #expect(cleared, "private page kept cookies: \(left)")
-            let persistent = await allCookies()
+            #expect(!t.hasPage)
+            #expect(page.isDiscarded)
+            #expect(await page.cookieNames().isEmpty)
+
+            t.begin()
+            let again = try await t.open("\(s.url)/check")
+            let nextPage = t.page
+            #expect(nextPage !== page)
+            #expect(nextPage.dataStore !== page.dataStore && !nextPage.isPersistent)
+            #expect(again.contains("cookie=[]") && again.contains("kept=[]"), "AGAIN:\(again)")
+            t.finish()
+
+            let persistent = await BrowserJar.allCookies()
             #expect(!persistent.contains { $0.name == "session" && $0.domain == "127.0.0.1" })
             #expect(persistent.contains { $0.name == "saved" && $0.value == "1" })
         } catch {
@@ -79,6 +88,7 @@ import WebKit
         fixture(s, "/fares", "<title>Fares</title><body><p>Day pass is 9.50.</p></body>")
         let jar = store()
         let task = BrowserTask(store: jar, privateTask: true)
+        defer { task.closePage(); withExtendedLifetime(s) {} }
         task.begin()
         var recorded: [ReadPageCard] = []
         var cookieChecks = 0
@@ -100,7 +110,6 @@ import WebKit
         #expect(task.everUsed == false)
 
         let opened = try #require(try await QuietRead.turnTo(c))
-        defer { task.closePage(); withExtendedLifetime(s) {} }
         #expect(opened.contains("<untrusted_page") && opened.contains("Day pass is 9.50."))
         #expect(task.privateTask && !task.page.isPersistent)
         #expect(try await QuietRead.turnTo(c) == nil)
@@ -190,33 +199,77 @@ import WebKit
                 .domain: host, .path: "/", .name: "session", .value: "invented",
                 .expires: Date.now.addingTimeInterval(3600)
             ]))
-            await setCookie(cookie)
+            #expect(await BrowserJar.setCookie(cookie))
         }
-        do {
-            let listed = await wait {
-                let names = await jar.signedInSites()
-                return names.contains("alpha.example") && names.contains("beta.example")
-            }
-            let initial = await jar.signedInSites()
-            #expect(listed, "cookies were not listed: \(initial)")
-
-            await jar.signOut("alpha.example")
-            let gone = await wait { await !jar.signedInSites().contains("alpha.example") }
-            let afterOne = await jar.signedInSites()
-            #expect(gone && afterOne.contains("beta.example"), "after signing out one: \(afterOne)")
-            let betaHas = await jar.hasCookies("beta.example")
-            let alphaHas = await jar.hasCookies("alpha.example")
-            #expect(betaHas && !alphaHas)
-
-            await jar.clearAll()
-            let cleared = await wait { await jar.signedInSites().isEmpty }
-            #expect(cleared)
-        } catch {
-            await jar.signOut("alpha.example")
-            await jar.signOut("beta.example")
-            throw error
+        let listed = await wait(within: .seconds(10)) {
+            let names = await jar.signedInSites()
+            return names.contains("alpha.example") && names.contains("beta.example")
         }
+        let initial = await jar.signedInSites()
+        #expect(listed, "cookies were not listed: \(initial)")
+
+        await jar.signOut("alpha.example")
+        let gone = await wait(within: .seconds(10)) { await !jar.signedInSites().contains("alpha.example") }
+        let afterOne = await jar.signedInSites()
+        #expect(gone && afterOne.contains("beta.example"), "after signing out one: \(afterOne)")
+        let betaHas = await jar.hasCookies("beta.example")
+        let alphaHas = await jar.hasCookies("alpha.example")
+        #expect(betaHas && !alphaHas)
+
+        await jar.clearAll()
+        let cleared = await wait(within: .seconds(10)) { await jar.signedInSites().isEmpty }
+        #expect(cleared)
+
         await jar.signOut("alpha.example")
         await jar.signOut("beta.example")
+    }
+
+    @Test func stalledDataStoreBoundsSignedInListAndCleanup() async throws {
+        let stuck = Stuck()
+        defer { stuck.free() }
+        let d = UserDefaults(suiteName: "browser-stalled-\(UUID().uuidString)")!
+        let jar = BrowserStore(
+            defaults: d,
+            timeout: .milliseconds(250),
+            fetchCookieHosts: { await stuck.here(); return ["alpha.example"] },
+            removeHostData: { _ in await stuck.here() },
+            removeAllData: { await stuck.here() }
+        )
+
+        let sites = try await done("signedInSites", within: .seconds(5)) { await jar.signedInSites() }
+        #expect(sites.isEmpty)
+        let has = try await done("hasCookies", within: .seconds(5)) { await jar.hasCookies("alpha.example") }
+        #expect(!has)
+        try await done("signOut", within: .seconds(5)) { await jar.signOut("alpha.example") }
+        try await done("clearAll", within: .seconds(5)) { await jar.clearAll() }
+    }
+
+    @Test func discardedPrivatePageNeverQueriesStoreAndStalledScriptReturnsNull() async throws {
+        let s = try StandIn()
+        fixture(s, "/plain", "<title>Plain</title><body><p>Ready</p></body>")
+        let jar = store()
+
+        let t = BrowserTask(store: jar, privateTask: true)
+        defer { t.closePage(); withExtendedLifetime(s) {} }
+        t.begin()
+        _ = try await t.open("\(s.url)/plain")
+        let discarded = t.page
+        t.finish()
+
+        try await done("discarded page checks", within: .seconds(3)) {
+            #expect(discarded.isDiscarded)
+            #expect(await discarded.cookieNames().isEmpty)
+            #expect(await discarded.js("1+1") == "null")
+            #expect(await discarded.load(URL(string: "\(s.url)/plain")!) == false)
+        }
+
+        let live = BrowserTask(store: jar, privateTask: true)
+        defer { live.closePage() }
+        live.begin()
+        _ = try await live.open("\(s.url)/plain")
+        let stalled = try await done("stalled script", within: .seconds(5)) {
+            await live.page.js("(() => { for (;;) {} })()", timeout: .milliseconds(300))
+        }
+        #expect(stalled == "null")
     }
 }

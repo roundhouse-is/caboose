@@ -12,6 +12,8 @@ final class BrowserPage: NSObject {
     private var waiting: CheckedContinuation<Bool, Never>?
     private var navigation: WKNavigation?
     private var timer: Task<Void, Never>?
+    private var loadToken = 0
+    private(set) var isDiscarded = false
     private(set) var lastLoadError: String?
     private(set) var lastLoadCallbacks: [String] = []
 
@@ -47,24 +49,47 @@ final class BrowserPage: NSObject {
 
     /// Loads [url] and comes back when the page finished, failed or 20 seconds passed.
     func load(_ url: URL, timeout: Duration = .seconds(20)) async -> Bool {
+        guard !isDiscarded else {
+            lastLoadError = "discarded"
+            return false
+        }
+        guard !Task.isCancelled else {
+            lastLoadError = "cancelled"
+            return false
+        }
         ensureInWindow()
         finish(false, reason: "superseded")
         lastLoadError = nil
         lastLoadCallbacks = []
         if web.window == nil { lastLoadCallbacks.append("no-window") }
+        loadToken += 1
+        let token = loadToken
         let secs = max(1.0, Double(timeout.components.seconds) + Double(timeout.components.attoseconds) / 1e18)
-        return await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
-            waiting = c
-            timer?.cancel()
-            timer = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: timeout)
-                guard !Task.isCancelled else { return }
-                self?.finish(false, reason: "timeout")
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
+                if Task.isCancelled || isDiscarded {
+                    lastLoadError = isDiscarded ? "discarded" : "cancelled"
+                    c.resume(returning: false)
+                    return
+                }
+                waiting = c
+                timer?.cancel()
+                timer = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: timeout)
+                    guard !Task.isCancelled, let self, self.loadToken == token, self.waiting != nil else { return }
+                    self.finish(false, reason: "timeout")
+                }
+                if let nav = web.load(URLRequest(url: url, timeoutInterval: secs)) {
+                    navigation = nav
+                } else {
+                    finish(false, reason: "load-nil")
+                }
             }
-            if let nav = web.load(URLRequest(url: url, timeoutInterval: secs)) {
-                navigation = nav
-            } else {
-                finish(false, reason: "load-nil")
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                guard let self, self.loadToken == token, self.waiting != nil else { return }
+                self.web.stopLoading()
+                self.finish(false, reason: "cancelled")
             }
         }
     }
@@ -76,21 +101,26 @@ final class BrowserPage: NSObject {
 
     /// Leaves nothing behind for a private task.
     func discard() {
+        guard !isDiscarded else { return }
+        isDiscarded = true
         web.stopLoading()
         finish(false, reason: "discarded")
         web.navigationDelegate = nil
         web.uiDelegate = nil
         web.removeFromSuperview()
-        let dataStore = dataStore
-        Task { await dataStore.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) }
+        if !dataStore.isPersistent {
+            let store = dataStore
+            Task { await BrowserJar.removeAll(from: store) }
+        }
     }
 
     var isPersistent: Bool { dataStore.isPersistent }
 
-    /// The cookie hosts held by this page's store, for tests that check a private task writes nothing.
-    func cookieNames() async -> [String] {
-        let records = (try? await dataStore.dataRecords(ofTypes: [WKWebsiteDataTypeCookies])) ?? []
-        return records.map(\.displayName).filter { !$0.isEmpty }.sorted()
+    /// The cookie hosts held by this page's store, bounded and never querying a discarded store.
+    func cookieNames(within: Duration = BrowserJar.timeout) async -> [String] {
+        guard !isDiscarded else { return [] }
+        let names = await BrowserJar.recordNames(ofTypes: [WKWebsiteDataTypeCookies], in: dataStore, within: within)
+        return names.filter { !$0.isEmpty }.sorted()
     }
 
     private func finish(_ ok: Bool, reason: String? = nil) {
@@ -101,13 +131,17 @@ final class BrowserPage: NSObject {
         c?.resume(returning: ok)
     }
 
-    /// Runs a script of `PageJs` and returns what it says as a string. WebKit callbacks all arrive on the main actor.
-    func js(_ code: String) async -> String {
+    /// Runs a script of `PageJs` and returns what it says as a string, bounded so a stalled WebContent process cannot hang callers.
+    func js(_ code: String, timeout: Duration = .seconds(10)) async -> String {
+        guard !isDiscarded else { return "null" }
         ensureInWindow()
-        do {
-            let value = try await web.callAsyncJavaScript("return " + code, arguments: [:], contentWorld: .defaultClient)
-            return value as? String ?? "null"
-        } catch { return "null" }
+        let web = web
+        return await first(within: timeout) { @MainActor in
+            do {
+                let value = try await web.callAsyncJavaScript("return " + code, arguments: [:], contentWorld: .defaultClient)
+                return value as? String ?? "null"
+            } catch { return "null" }
+        } ?? "null"
     }
 
     func snapshot() async -> Snapshot? { Snapshots.parse(await js(PageJs.list)) }
