@@ -140,6 +140,6 @@ import UIKit
         let small = ToolKit(Tools.all.filter { !MailTools.names.contains($0.name) }, Budget.of(window: 8_192)).tools.map(\.name)
         #expect(small.suffix(5) == [CodeRun.name, "bill_read", LetterTool.name, Clip.name, ReadOut.name], "\(small.suffix(5))")
         let k = ToolKit(Tools.all, Budget.of(window: 8_192)), spec = k.next()
-        #expect(k.find(CodeRun.name) == nil && spec.last?.encoded.contains("Caboose: \(CodeRun.name)") == true && k.takes(CodeRun.name))
+        #expect(k.find(CodeRun.name) == nil && spec.last?.encoded.contains(MoreTools.name) == true && k.takes(CodeRun.name))
     }
 }

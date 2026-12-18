@@ -265,7 +265,7 @@ final class Secrets {
             c.names(list).map { name, t in
                 let title = ToolWords.title(t)
                 return Tool(name: name, label: "\(title) on \(c.name)", icon: "point.3.connected.trianglepath.dotted", description: String(t.description.prefix(500)), usual: .ask, parameters: [],
-                            ask: { a in ["\(title) on \(c.name)", ToolWords.values(a.json)].filter { !$0.isEmpty }.joined(separator: "\n") }, schema: t.schema, server: c.name) { [weak self] a, _ in
+                            ask: { a in ["\(title) on \(c.name)", ToolWords.values(a.json)].filter { !$0.isEmpty }.joined(separator: "\n") }, schema: t.schema, server: c.name, reads: t.readOnly && !t.destructive) { [weak self] a, _ in
                     guard let self else { throw CancellationError() }
                     do { return try await tools.client(c).call(t.name, a.json) } catch {
                         if (error as? MCPFault)?.code == 401 { signIns.report(c.id, error) }

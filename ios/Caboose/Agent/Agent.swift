@@ -73,7 +73,7 @@ struct Agent {
 
     /// `front` is the system message, the history and the newest message with its tail. `first` holds the answer back where the question needs a tool, and has the call that the model left out.
     /// `plain` is the front without the calls of earlier turns, when there are any.
-    func run(_ front: [JSON], plain: [JSON]? = nil, first: FirstTool? = nil, emit: (AgentEvent) -> Void) async throws {
+    func run(_ front: [JSON], plain: [JSON]? = nil, first: FirstTool? = nil, emit: @escaping (AgentEvent) -> Void) async throws {
         // `head` is how many of the messages are the front, as it was last sent.
         var messages = front, head = front.count, plain = plain, refused: ServerError?, shortened = false
         var log: [KeptRound] = []
@@ -286,13 +286,15 @@ struct Agent {
     }
 
     /// Runs one call, after the user's answer where it needs one, and returns what the model reads.
-    func perform(_ c: ToolCall, _ tool: Tool?, _ steps: inout [Step], _ emit: (AgentEvent) -> Void) async throws -> String {
+    func perform(_ c: ToolCall, _ tool: Tool?, _ steps: inout [Step], _ emit: @escaping (AgentEvent) -> Void) async throws -> String {
         var step = Step(id: c.id, tool: c.name, arguments: c.arguments)
         if let tool, !tool.server.isEmpty { step.title = tool.label }
         let at = steps.count
-        steps.append(step)
-        func show(_ s: Step) { steps[at] = s; emit(.steps(steps)) }
-        func end(_ state: Step.State, _ words: String) { step.state = state; step.result = String(StepText.mail(step.tool, Kept.step(step.tool, words, state)).prefix(400)); show(step) }
+        var live = steps
+        defer { steps = live }
+        live.append(step)
+        func show(_ s: Step) { live[at] = s; emit(.steps(live)) }
+        func end(_ state: Step.State, _ words: String) { step.state = state; step.result = String(StepText.mail(step.tool, WebText.plain(Kept.step(step.tool, words, state))).prefix(400)); show(step) }
 
         guard let tool, level(tool) != .off else { end(.failed, "This tool is switched off or gone."); return "Error: that tool is not available." }
         guard var args = Arguments(c.arguments) else { end(.failed, "The model asked in a way that Caboose could not read."); return "Error: the arguments were not valid JSON." }
@@ -300,6 +302,8 @@ struct Agent {
         var events: [String]?, undo: String?, foundTrace: SearchTrace?, foundProblem: SearchProblem?, readNote: String?, context = context { alarm = $0 }
         context.events = { events = $0 }; context.call = c.id; context.setUndo = { undo = $0 }; context.onRead = { readNote = $0 }
         context.onSearch = { trace, problem in foundTrace = trace; foundProblem = problem }
+        context.progress = { line in step.result = String(line.prefix(400)); show(step) }
+        context.setParts = { parts in step.parts = parts; show(step) }
         var selfGate: SelfHelp.Gate?
         if tool.name == SelfHelp.changeName {
             let g = SelfHelp.gate(args.text("action"), target: args.text("target"), value: args.text("value"), billedSearch: context.billedSearch, personText: context.userText)

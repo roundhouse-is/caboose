@@ -33,13 +33,28 @@ struct TrackView: View {
     @State private var picks = false
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
+        let jobs = steps.filter { !($0.parts ?? []).isEmpty }
+        let rest = steps.filter { ($0.parts ?? []).isEmpty }
+        VStack(alignment: .leading, spacing: 12) {
+            if !rest.isEmpty || jobs.isEmpty { track(rest.isEmpty ? steps : rest) }
+            ForEach(jobs) { s in
+                if live && PartWords.above(s) {
+                    HStack(spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text("Working on \(PartWords.title(s)), see the card above").voice(.small, Ink.faint) }
+                } else {
+                    PartsView(step: s, live: live && s.state == .running)
+                }
+            }
+        }
+        .choices($picks, "Add to a folder") { picking }
+    }
+    @ViewBuilder private func track(_ shown: [Step]) -> some View {
         // In large text a word beside the name would break the name in the middle of its words.
         let line = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
         VStack(alignment: .leading, spacing: 4) {
             Button { withAnimation(.snappy(duration: 0.22)) { open.toggle() } } label: {
                 HStack(spacing: 8) {
-                    Lamp(color: lamp, pulse: live && lamp == Ink.amber)
-                    Text(summary).voice(.small, Ink.soft).multilineTextAlignment(.leading)
+                    Lamp(color: lamp(shown), pulse: live && lamp(shown) == Ink.amber)
+                    Text(summary(shown)).voice(.small, Ink.soft).multilineTextAlignment(.leading)
                     Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).rotationEffect(.degrees(open ? 90 : 0)).accessibilityHidden(true)
                 }
                 .target()
@@ -47,7 +62,7 @@ struct TrackView: View {
             .buttonStyle(.plain).accessibilityValue(open ? "Expanded" : "Collapsed")
             if open {
                 VStack(alignment: .leading, spacing: 12) {
-                    ForEach(steps) { s in
+                    ForEach(shown) { s in
                         VStack(alignment: .leading, spacing: 2) {
                             line {
                                 Text(s.heading).voice(.smallStrong)
@@ -73,20 +88,19 @@ struct TrackView: View {
                 .background(alignment: .leading) { HStack(spacing: 3) { ForEach(0..<2, id: \.self) { _ in Rectangle().fill(Ink.line).frame(width: 2) } }.padding(.leading, 4).padding(.vertical, 4) }
             }
         }
-        .choices($picks, "Add to a folder") { picking }
     }
     private var picking: [Choice] {
         guard let s = adding, let add else { return [] }
         return folders.map { f in Choice(label: f.shown, icon: "tray.full") { add(s, f) } }
     }
-    private var lamp: Color {
-        if steps.contains(where: { $0.state == .running || $0.state == .waiting }) { return Ink.amber }
-        return steps.allSatisfy { $0.state == .skipped } ? Ink.faint : steps.allSatisfy { $0.state != .done } ? Ink.red : Ink.green
+    private func lamp(_ list: [Step]) -> Color {
+        if list.contains(where: { $0.state == .running || $0.state == .waiting }) { return Ink.amber }
+        return list.allSatisfy { $0.state == .skipped } ? Ink.faint : list.allSatisfy { $0.state != .done } ? Ink.red : Ink.green
     }
-    private var summary: String {
-        if live, let now = steps.last, now.state == .running { return now.label }
-        let failed = steps.count { $0.state == .failed }
-        return steps.count == 1 ? steps[0].heading : "\(steps.count) steps" + (failed > 0 ? ", \(failed) failed" : "")
+    private func summary(_ list: [Step]) -> String {
+        if live, let now = list.last, now.state == .running { return now.label }
+        let failed = list.count { $0.state == .failed }
+        return list.count == 1 ? list[0].heading : "\(list.count) steps" + (failed > 0 ? ", \(failed) failed" : "")
     }
 }
 

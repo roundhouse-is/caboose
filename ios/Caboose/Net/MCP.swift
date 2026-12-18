@@ -28,7 +28,8 @@ nonisolated struct MCPFault: Told, Equatable {
 
 nonisolated struct MCPTool: Equatable, Sendable {
     var name: String, title = "", description = "", schema = JSON.obj(("type", .string("object")))
-    /// The server says that the tool changes or deletes something for good.
+    /// The server marks the tool as reading only, and does not say that it changes or deletes something.
+    var readOnly = false
     var destructive = false
 }
 
@@ -76,7 +77,7 @@ final class MCPClient {
     private static func tool(_ o: JSON) -> MCPTool? {
         guard let name = o["name"]?.text, !name.isEmpty else { return nil }
         let notes = o["annotations"], title = [o["title"]?.text, notes?["title"]?.text].compactMap(\.self).first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        var t = MCPTool(name: name, title: title ?? "", description: o["description"]?.text ?? "", destructive: notes?["destructiveHint"]?.flag == true)
+        var t = MCPTool(name: name, title: title ?? "", description: o["description"]?.text ?? "", readOnly: notes?["readOnlyHint"]?.flag == true, destructive: notes?["destructiveHint"]?.flag == true)
         if let s = o["inputSchema"], s.fields != nil { t.schema = s }
         return t
     }

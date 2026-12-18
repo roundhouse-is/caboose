@@ -235,7 +235,7 @@ import SwiftData
             let agent = Agent(backend: app.chatBackend(of: ""), model: "", session: chat.id.uuidString.lowercased(), budget: app.budget, tools: [tool],
                 context: { [app] alarm in ToolContext(draw: { _, _ in "" }, alarm: alarm, search: { _ in "" }, calendarsOff: app.settings.calendarsOff, chat: chat.id, calendars: app.calendars) }, level: { _ in .ask }, autoMode: { false }, ask: { [unowned self] in await ask($0) })
             var log: [Step] = []
-            _ = try? await agent.perform(ToolCall(id: "card-\(UUID().uuidString)", name: tool.name, arguments: arguments.encoded), tool, &log) { if case .steps(let s) = $0 { steps = s } }
+            _ = try? await agent.perform(ToolCall(id: "card-\(UUID().uuidString)", name: tool.name, arguments: arguments.encoded), tool, &log) { [self] in if case .steps(let s) = $0 { steps = s } }
             if let s = log.last, s.state != .skipped {
                 let e = Entry(order: 0, role: .system, text: "")
                 e.steps = log
@@ -447,6 +447,12 @@ import SwiftData
         approvalAt = .now
         work = Task { try? await Task.sleep(for: .seconds(3600)) }
     }
+    /// Shows a job in parts that is still running for the screenshots.
+    func seedParts(_ steps: [Step], _ text: String) {
+        self.steps = steps
+        streaming = text
+        work = Task { try? await Task.sleep(for: .seconds(3600)) }
+    }
     #endif
     func stop() { work?.cancel(); tidying?.cancel() }
     /// The server went silent and the person asks again: the turn stops, and its question is answered once more.
@@ -521,7 +527,8 @@ import SwiftData
             let searching = app.searching(), earlier = entries[..<at].last { $0.role == .assistant && !$0.text.isEmpty }?.text
             var agent = Agent(
                 backend: app.chatBackend(of: model, on: on), model: model, session: another == nil ? id : "\(id).think", budget: budget, tools: tools, extra: carried, once: another != nil, strict: caps.strict, inWords: !caps.native, words: words, question: question, decide: { [app] in await app.decide($0, $1, seconds: $2) }, documents: documents,
-                context: { [unowned self] alarm in ToolContext(memories: temporary ? nil : app.memories, draw: { try await self.draw(for: $0, $1) }, alarm: alarm, search: { try await searching.text($0) }, searchNotice: { (searching.lastTrace, searching.lastProblem ?? self.app.searchProblem) }, room: budget.pageChars,
+                context: { [unowned self] alarm in
+                    var c = ToolContext(memories: temporary ? nil : app.memories, draw: { try await self.draw(for: $0, $1) }, alarm: alarm, search: { try await searching.text($0) }, searchNotice: { (searching.lastTrace, searching.lastProblem ?? self.app.searchProblem) }, room: budget.pageChars,
                         chats: { [app, store] words, from, to in
                             // A model often gives a single word. What the user asked says more about what it should be.
                             let like = words.isBlank ? nil : await app.asked(question.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500) + "\n" + words)
@@ -565,7 +572,22 @@ import SwiftData
                                 if let st = await app.selfHelpReport(part) { statusCards[st.title] = SelfHelp.encodeState(st) }
                             }
                             return r
-                        }, billedSearch: app.settings.search.billed, userText: question) },
+                        }, billedSearch: app.settings.search.billed, userText: question)
+                    let provider = on ?? app.settings.of(.chat), serverList = app.states[provider.url].list
+                    let short = serverList?.helper ?? model
+                    let helperModel = serverList?.models.first { $0.id == short }?.tools == false ? model : short
+                    c.delegate = DelegateSetup(
+                        model: helperModel, backend: app.chatBackend(of: helperModel, on: on), offered: tools, carries: Set(carried),
+                        perm: { [app] in app.settings.level($0) }, on: { [app] in app.settings.level($0) != .off },
+                        temporary: temporary, skills: app.skilled(temporary), resultChars: budget.resultChars,
+                        budget: app.budget(of: helperModel, on: on), home: on == nil && app.program(of: helperModel) != nil)
+                    if has(SkillTool.name), !temporary {
+                        let helperTurn = SkillTurn(app.skills, window: app.window(of: model, on: on), sent: [], tools: tools, others: app.mem.usable, fetch: { [app] in await app.mem.read($0) }) { [app] in app.settings.level($0) }
+                        helperTurn.helper = true
+                        c.skillHelper = { await helperTurn.answer($0) }
+                    }
+                    return c
+                },
                 level: { [app] in app.settings.level($0) }, autoMode: { [app] in app.settings.autoMode }, ask: { [unowned self] in await ask($0) })
             func run(photos: Bool) async throws {
                 if another == nil { agent.shorter = { [unowned self] e in
@@ -577,7 +599,7 @@ import SwiftData
                 let silence = Silence { q in Task { @MainActor [weak self] in self?.quiet = q } }
                 let watcher = Task { await silence.watch() }
                 defer { watcher.cancel(); quiet = false }
-                try await Silence.$current.withValue(silence) { try await agent.run(front(photos, calls), plain: calls ? front(photos, false) : nil, first: first) { e in
+                try await Silence.$current.withValue(silence) { try await agent.run(front(photos, calls), plain: calls ? front(photos, false) : nil, first: first) { [self] e in
                     // Everything but this comes after the server has read the prompt.
                     if case .added = e {} else { app.connections.tools.sent(id); reached?() }
                     switch e {

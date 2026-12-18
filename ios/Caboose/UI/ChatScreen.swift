@@ -323,7 +323,8 @@ struct ChatScreen: View {
 
     private func go(to place: UUID, _ reader: ScrollViewProxy) {
         let e = chat.entries.first { $0.id == place }
-        reader.scrollTo(e.flatMap { chat.takes($0).first?.id } ?? place, anchor: [.bill, .folder, .letter].contains(e?.kind) ? .top : .center)
+        let parts = e?.steps.contains { !($0.parts ?? []).isEmpty } == true
+        reader.scrollTo(e.flatMap { chat.takes($0).first?.id } ?? place, anchor: [.bill, .folder, .letter].contains(e?.kind) || parts ? .top : .center)
     }
     private func follow() { chat.place = nil; follows = true }
     /// To a place and not to the edge, which also moves the thread sideways when rows above have grown. iOS puts the place below the top bar.

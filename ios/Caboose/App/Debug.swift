@@ -213,6 +213,7 @@ enum Debug {
     static var messagesSeed: String? { env["CABOOSE_SEED_MESSAGES"].flatMap { $0.isEmpty ? nil : $0 } }
     static var searchSeed: String? { env["CABOOSE_SEARCH_SEED"].flatMap { $0.isEmpty ? nil : $0 } }
     static var pagesSeed: String? { env["CABOOSE_SEED_PAGES"].flatMap { $0.isEmpty ? nil : $0 } }
+    static var partsSeed: String? { env["CABOOSE_SEED_PARTS"].flatMap { $0.isEmpty ? nil : $0 } }
 
     /// Seeds invented web search states for screenshots (`CABOOSE_SEARCH_SEED=free|key|service|source|none`).
     @MainActor
@@ -436,6 +437,49 @@ enum Debug {
         }
         try? ctx.save()
         router.open(router.model(chat))
+    }
+
+    /// Seeds a job in parts in a chat for screenshots (`CABOOSE_SEED_PARTS=running|done`).
+    @MainActor
+    static func seedParts(_ app: AppModel, router: Router) {
+        guard let mode = partsSeed else { return }
+        let url = "http://127.0.0.1:1/"
+        app.settings.servers = [ModelServer(id: ModelServer.first, url: url, name: "Roundhouse")]
+        app.settings.out = false; app.greeting = false
+        app.states.set(url, list: ModelList(models: [ServerModel(id: "auto", tools: true)], url: url))
+        app.states.set(url, link: .ok)
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        let ctx = app.store.context
+        for c in (try? ctx.fetch(FetchDescriptor<Chat>())) ?? [] { ctx.delete(c) }
+        let chat = Chat(title: "Weekend at the sea", system: "")
+        ctx.insert(chat)
+        let question = "Weekend at the coast?"
+        let user = Entry(order: 0, role: .user, text: question); ctx.insert(user); user.chat = chat
+        let running = mode != "done"
+        let trains = Part(name: "Trains", state: running ? Part.working : Part.done, line: running ? "Reading rail.example" : "Read 3 pages",
+                          said: "Direct trains on Friday 14:10 and back Sunday 16:25, 39 euros each way.", key: "seed-parts-0")
+        let rooms = Part(name: "Stay", state: running ? Part.working : Part.done, line: running ? "Reading rooms.example" : "Read 4 pages",
+                         said: "Harbour House has a flat for four at 118 euros a night, 5 minutes from the beach.", key: "seed-parts-1")
+        let calendar = Part(name: "Calendar", state: Part.done, line: "Read 3 days", said: "You are free from Friday to Sunday.", key: "seed-parts-2")
+        if running {
+            let step = Step(id: "seed-parts", tool: Delegate.name, arguments: #"{"tasks":["Trains: from 15 to 17 January, two adults","Stay: four people, near the beach","Calendar: 15 to 17 January"]}"#,
+                            state: .running, parts: [trains, rooms, calendar])
+            try? ctx.save()
+            let model = router.model(chat)
+            model.place = user.id
+            router.open(model)
+            model.seedParts([step], "I will look at three things.")
+        } else {
+            let step = Step(id: "seed-parts", tool: Delegate.name, arguments: #"{"tasks":["Trains: from 15 to 17 January, two adults","Stay: four people, near the beach","Calendar: 15 to 17 January"]}"#,
+                            state: .done, seconds: 48, parts: [trains, rooms, calendar])
+            let answer = Entry(order: 1, role: .assistant, text: "Yes, it works. You are free from Friday to Sunday.\n\n**Train:** Friday 14:10, back Sunday 16:25, 39 euros each way.\n\n**Stay:** Harbour House has a flat for four at 118 euros a night, 5 minutes from the beach.")
+            answer.steps = [step]
+            ctx.insert(answer); answer.chat = chat
+            try? ctx.save()
+            let model = router.model(chat)
+            model.place = answer.id
+            router.open(model)
+        }
     }
 
     @MainActor private static func chartJPEG() -> Data {

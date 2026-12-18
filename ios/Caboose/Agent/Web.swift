@@ -25,6 +25,35 @@ nonisolated struct PageAnswered: Error, Told {
     var errorDescription: String? { "The page could not be opened (\(status))." }
 }
 
+/// Text from another source is put between markers, so it stays data in later turns. The words and marks are those of Android.
+nonisolated enum WebText {
+    static let webTag = "web_text", serviceTag = "service_text"
+    private static let safeMark = Finder(#"(?i)<(/?)\s*(web_text|service_text)"#)
+    private static let open = Finder(#"^<(?:web_text|service_text) trust="untrusted">\n"#)
+    private static let anyOpen = Finder(#"<(?:web_text|service_text) trust="untrusted">\n?"#)
+    private static let close = Finder(#"\n</(?:web_text|service_text)>"#)
+
+    static func safe(_ s: String) -> String { safeMark.replacing(s) { "&lt;\($0[1])\($0[2])" } }
+    static func web(_ shown: String) -> String { "<\(webTag) trust=\"untrusted\">\n\(safe(shown))\n</\(webTag)>" }
+    static func service(_ shown: String) -> String { "<\(serviceTag) trust=\"untrusted\">\n\(safe(shown))\n</\(serviceTag)>" }
+    static let marks = web("").count
+
+    static func wrap(_ tool: String, _ shown: String) -> String {
+        if !["web_search", "web_fetch", "research"].contains(tool) || shown.hasPrefix("Error:") { return shown }
+        return web(shown)
+    }
+    @MainActor static func wrap(_ tool: Tool, _ shown: String) -> String {
+        if tool.reads != nil || tool.name == MemTools.search || !tool.server.isEmpty { return service(shown) }
+        return wrap(tool.name, shown)
+    }
+    /// For the screen: `s` without a mark at its start.
+    static func plain(_ s: String) -> String {
+        let t = open.replacing(s) { _ in "" }
+        return t == s ? s : close.replacing(t) { _ in "" }
+    }
+    static func unfenced(_ s: String) -> String { close.replacing(anyOpen.replacing(s) { _ in "" }) { _ in "" } }
+}
+
 /// Web search without an account, and reading of a page. Both go from the phone straight to the site and not through the server.
 nonisolated enum Web {
     static let agent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1"

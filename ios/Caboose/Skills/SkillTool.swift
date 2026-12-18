@@ -4,11 +4,16 @@ import Foundation
 enum SkillTool {
     nonisolated static let name = "skill"
     static let description = "Reusable procedures. op=list q=words finds skills; op=load name=X returns its steps, follow them; op=file name=X file=P reads a bundled file; op=draft proposes a new or changed skill with name, description, body, why. The user reviews every draft. A skill never grants tool access."
-    static let schema: JSON = {
+    static let helperDescription = "Reusable procedures. op=list q=words finds skills; op=load name=X returns its steps; op=file name=X file=P reads a bundled file. Read only."
+    static let schema: JSON = schema(helper: false)
+    static let helperSchema: JSON = schema(helper: true)
+    private static func schema(helper: Bool) -> JSON {
         let word = JSON.obj(("type", .string("string")))
+        let ops = helper ? ["list", "load", "file"] : ["list", "load", "file", "draft"]
+        let fields = helper ? ["name", "q", "file"] : ["name", "q", "file", "description", "body", "why"]
         return .obj(("type", .string("object")), ("required", .array([.string("op")])), ("properties", .object(
-            [.init("op", .obj(("type", .string("string")), ("enum", .array(["list", "load", "file", "draft"].map { .string($0) }))))] + ["name", "q", "file", "description", "body", "why"].map { .init($0, word) })))
-    }()
+            [.init("op", .obj(("type", .string("string")), ("enum", .array(ops.map { .string($0) }))))] + fields.map { .init($0, word) })))
+    }
     nonisolated static let drafted = "draft shown. Wait for the user."
 
     /// The name and version that a result of a load has, and about what it takes.
@@ -32,6 +37,8 @@ enum SkillTool {
 /// The skills in one turn of a chat. What the chat has loaded is read from the calls that it still sends, so a skill can be loaded again once
 /// its text is gone.
 final class SkillTurn {
+    /// A part of a job gets the read-only variant: no draft, and only skills whose tools it may use.
+    var helper = false
     private let library: SkillLibrary, budget: SkillBudget, tools: [Tool], level: (Tool) -> Permission
     private(set) var loaded: [String: Int] = [:]
     /// The skills that this turn loaded.
@@ -52,7 +59,13 @@ final class SkillTurn {
     /// For the end of the newest message.
     func hint(_ question: String) -> String { SkillIndex.hint(SkillIndex.hints(pool, question, loaded: Set(loaded.keys), budget)) }
 
-    private var pool: [SkillLine] { library.ready.map(\.line) + others.map(\.line) }
+    private func helperOk(_ t: SkillText) -> Bool {
+        t.tools.allSatisfy { n in PartTools.open.contains { $0 == n || $0 == n.replacing(".", with: "_") } }
+    }
+    private var pool: [SkillLine] {
+        let phone = library.ready.filter { !helper || ($0.text.map(helperOk) ?? false) }.map(\.line)
+        return phone + others.map(\.line)
+    }
     /// Reads a skill of Nowledge Mem first, when the call is for one.
     func answer(_ a: Arguments) async -> String {
         if a.text("op") == "load", let s = others.first(where: { $0.name == a.text("name") }), loaded[s.name] != s.version { texts[s.name] = await fetch(s) }
@@ -60,6 +73,7 @@ final class SkillTurn {
     }
     func run(_ a: Arguments) -> String {
         let name = a.text("name")
+        if helper, a.text("op") == "draft" { return "error: op must be list, load, file or draft." }
         return switch a.text("op") {
         case "list": list(a.text("q"))
         case "load": load(name)
@@ -74,14 +88,16 @@ final class SkillTurn {
     }
     private func load(_ name: String) -> String {
         if let o = others.first(where: { $0.name == name }) {
+            if helper, let t = texts[name], !helperOk(t) { return "error: skill \(name) needs a tool helpers cannot use." }
             if loaded[name] == o.version { return "already loaded: \(name) v\(o.version)" }
-            return texts[name].map { give($0, o.version, "mem") } ?? "error: skill \(name) could not be read, Nowledge Mem did not answer."
+            return texts[name].map { helperOk($0) || !helper ? give($0, o.version, "mem") : "error: skill \(name) needs a tool helpers cannot use." } ?? "error: skill \(name) could not be read, Nowledge Mem did not answer."
         }
         guard let s = library.named(name), let t = s.text else {
             let near = SkillIndex.ranked(pool, SkillIndex.words(name)).filter { $0.score > 0 }.prefix(2).map(\.skill.name)
             return "error: no skill named \(name)." + (near.isEmpty ? "" : " Closest: \(near.joined(separator: ", ")).")
         }
         guard s.ready else { return "error: skill \(name) is off." }
+        if helper, !helperOk(t) { return "error: skill \(name) needs a tool helpers cannot use." }
         if loaded[name] == s.head { return "already loaded: \(name) v\(s.head)" }
         return give(t, s.head, s.source == .mine ? "mine" : "imported")
     }
@@ -115,9 +131,13 @@ final class SkillTurn {
         return left.isEmpty ? "" : "\n\nNot done in this reply: \(left.joined(separator: ", "))."
     }
     private func file(_ name: String, _ path: String) -> String {
-        if others.contains(where: { $0.name == name }) { return "error: no file \(path) in \(name). Files: none." }
+        if others.contains(where: { $0.name == name }) {
+            if helper, let t = texts[name], !helperOk(t) { return "error: skill \(name) needs a tool helpers cannot use." }
+            return "error: no file \(path) in \(name). Files: none."
+        }
         guard let s = library.named(name), let t = s.text else { return "error: no skill named \(name)." }
         guard s.ready else { return "error: skill \(name) is off." }
+        if helper, !helperOk(t) { return "error: skill \(name) needs a tool helpers cannot use." }
         guard let f = t.files.first(where: { $0.path == path }) else { return "error: no file \(path) in \(name). Files: \(t.files.isEmpty ? "none" : t.files.map(\.path).joined(separator: ", "))." }
         let shown = SkillIndex.cut(f.text, budget.file)
         return room((shown.count + 3) / 4) ? "file: \(path)\n\(shown)" : "error: skill budget used. Work with what is loaded."

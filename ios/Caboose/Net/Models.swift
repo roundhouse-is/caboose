@@ -39,6 +39,8 @@ nonisolated struct Caps: Equatable {
     var loop: Bool { (hear || ear != .no) && aloud }
     /// Nobody listens yet, and the iPhone can after a download.
     var earToLoad: Bool { !hear && ear == .load }
+    /// The server has a model that can call tools: web_fetch, delegate and research need one.
+    var research = true
 
     /// Whether the tool called `name` can work with this server and phone.
     func offers(_ name: String) -> Bool {
@@ -46,6 +48,7 @@ nonisolated struct Caps: Equatable {
         case "image_generate": images
         case Clip.name: speak
         case ReadOut.name: aloud
+        case "web_fetch", "delegate", Research.name: research
         default: true
         }
     }
@@ -57,9 +60,11 @@ nonisolated struct Caps: Equatable {
             return Caps(images: jobs.contains(.images), hear: jobs.contains(.hear), speak: jobs.contains(.speak))
         }
         let chat = list.models.first { $0.id == chatModel }
+        let mayTool = list.models(for: .chat).contains { $0.tools != false }
         return Caps(
             images: !list.models(for: .images).isEmpty, hear: !list.models(for: .hear).isEmpty, speak: !list.models(for: .speak).isEmpty,
-            vision: chat?.vision != false, native: chat?.tools != false, strict: chat?.strict == true, visionKnown: chat?.vision != nil)
+            vision: chat?.vision != false, native: chat?.tools != false, strict: chat?.strict == true, visionKnown: chat?.vision != nil,
+            research: mayTool)
     }
 }
 

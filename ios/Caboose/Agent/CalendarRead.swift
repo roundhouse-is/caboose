@@ -167,7 +167,8 @@ nonisolated struct CalendarRead {
     private struct PhoneRead: Sendable { let events: [Occurrence]; let any: Bool; let used: Bool }
 
     /// `off` holds the calendars the user switched off for Caboose. [desk] adds calendars through a mail account and Proton links.
-    @concurrent static func run(_ from: String, _ to: String, _ words: String, off: Set<String>, desk: CalendarDesk? = nil) async throws -> String {
+    /// `askUser` is false inside a part of a job, which never asks: without permission it says so.
+    @concurrent static func run(_ from: String, _ to: String, _ words: String, off: Set<String>, desk: CalendarDesk? = nil, askUser: Bool = true) async throws -> String {
         let read = CalendarRead()
         // Before the question, so that a bad call does not bring it up.
         let w = try read.window(from, to, searching: !words.isEmpty)
@@ -180,7 +181,7 @@ nonisolated struct CalendarRead {
             }
         }
         if !allowed && !remote.active {
-            guard await ask() else { throw ToolFault(missing, settings: true) }
+            guard askUser, await ask() else { throw ToolFault(missing, settings: true) }
         }
         var all: [Occurrence] = []
         var missed: [String] = []
