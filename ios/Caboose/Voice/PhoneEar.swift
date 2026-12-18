@@ -72,7 +72,7 @@ nonisolated final class EarRun: @unchecked Sendable {
     @ObservationIgnored private var files: EarFiles!
     @ObservationIgnored private var defaults = UserDefaults.standard
     @ObservationIgnored private var config: () -> URLSessionConfiguration = { .default }
-    @ObservationIgnored private var line: EarLine?
+    @ObservationIgnored nonisolated(unsafe) private var line: EarLine?
     @ObservationIgnored private var tries: [String: Int] = [:]
     @ObservationIgnored private var work: Task<Void, Never>?
     /// What is asked of `line` comes one after the other, so that a Stop does not end what a later tap began.
@@ -115,7 +115,7 @@ nonisolated final class EarRun: @unchecked Sendable {
         else if mobile != nil { go(fresh: false) }
         else { settle(files.here && defaults.bool(forKey: Self.proved) ? .ready : .none) }
     }
-    deinit { paths.cancel(); heard.forEach(NotificationCenter.default.removeObserver) }
+    deinit { paths.cancel(); heard.forEach(NotificationCenter.default.removeObserver); line?.invalidate() }
 
     // MARK: The download
 
@@ -168,7 +168,8 @@ nonisolated final class EarRun: @unchecked Sendable {
         case .again(let p):
             at = .waiting
             tries[p.mark, default: 0] += 1
-            line?.ask(p, mobile: mobile, after: min(pause * Double(tries[p.mark]!), 300))
+            let wait = min(pause * Double(tries[p.mark]!), 300)
+            if let line { then { if let mobile = self.mobile { await line.ask(p, mobile: mobile, after: wait) } } }
         case .fault(let f):
             stop(); settle(.broken, f.text)
         }

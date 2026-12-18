@@ -93,17 +93,26 @@ nonisolated final class StandIn: @unchecked Sendable {
     func waiting(_ path: String) -> Int { lock.withLock { held[path]?.count ?? 0 } }
     func release(_ path: String) { lock.withLock { held.removeValue(forKey: path) ?? [] }.forEach { queue.async(execute: $0) } }
 
-    private func read(_ c: NWConnection, _ had: Data) {
+    private func read(_ c: NWConnection, _ had: Data, continued: Bool = false) {
         c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { [weak self] data, _, end, error in
             guard let self else { c.cancel(); return }
             if error != nil { close(c); return }
             var all = had
             if let data { all.append(data) }
-            guard let head = all.range(of: Data("\r\n\r\n".utf8)) else { if end { close(c) } else { read(c, all) }; return }
+            guard let head = all.range(of: Data("\r\n\r\n".utf8)) else { if end { close(c) } else { read(c, all, continued: continued) }; return }
             let lines = String(decoding: all[..<head.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
             let headers = Dictionary(lines.dropFirst().compactMap { l in l.firstIndex(of: ":").map { (l[..<$0].lowercased(), l[l.index(after: $0)...].trimmingCharacters(in: .whitespaces)) } }, uniquingKeysWith: { a, _ in a })
             let body = all[head.upperBound...]
-            guard body.count >= Int(headers["content-length"] ?? "0") ?? 0 else { if end { close(c) } else { read(c, all) }; return }
+            guard body.count >= Int(headers["content-length"] ?? "0") ?? 0 else {
+                if end { close(c); return }
+                if !continued, headers["expect"]?.lowercased() == "100-continue" {
+                    c.send(content: Data("HTTP/1.1 100 Continue\r\n\r\n".utf8), completion: .contentProcessed { _ in })
+                    read(c, all, continued: true)
+                } else {
+                    read(c, all, continued: continued)
+                }
+                return
+            }
             let first = lines[0].split(separator: " ").map(String.init)
             let request = Request(method: first.first ?? "", path: first.dropFirst().first ?? "", headers: headers, body: String(decoding: body, as: UTF8.self), bytes: Data(body))
             if request.path.hasPrefix("/v1/realtime"), headers["upgrade"]?.lowercased() == "websocket", let talks = realtime {

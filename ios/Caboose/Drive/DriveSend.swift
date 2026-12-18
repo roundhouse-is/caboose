@@ -21,44 +21,103 @@ final class DriveSend: NSObject, DriveCarrier, URLSessionDataDelegate {
         return c
     }())
 
-    private struct Wait { let progress: (Int) -> Void, done: CheckedContinuation<DriveAnswer, Error> }
+    private nonisolated struct Tasks: @unchecked Sendable { let list: [URLSessionTask] }
+
+    private final class Wait {
+        let progress: (Int) -> Void
+        var done: CheckedContinuation<DriveAnswer, Error>?
+        var last = ContinuousClock.now
+        var clock: Task<Void, Never>?
+
+        init(progress: @escaping (Int) -> Void, done: CheckedContinuation<DriveAnswer, Error>) {
+            self.progress = progress
+            self.done = done
+        }
+        func finish(_ result: Result<DriveAnswer, Error>) {
+            clock?.cancel(); clock = nil
+            guard let c = done else { return }
+            done = nil
+            c.resume(with: result)
+        }
+    }
+
     private var waits: [Int: Wait] = [:], data: [Int: Data] = [:]
     /// What ended while nobody waited for it.
     private var over: Set<Int> = []
+    nonisolated private let sessionLock = NSLock()
+    nonisolated(unsafe) private var _session: URLSession?
     private let configuration: URLSessionConfiguration
-    private lazy var session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
-    init(_ configuration: URLSessionConfiguration) { self.configuration = configuration }
+    private let quiet: Duration
+    private let listTasks: (@Sendable () async -> [URLSessionTask])?
+    private var session: URLSession {
+        sessionLock.withLock {
+            if let _session { return _session }
+            let s = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
+            _session = s
+            return s
+        }
+    }
+    init(_ configuration: URLSessionConfiguration, quiet: Duration = .seconds(30), allTasks: (@Sendable () async -> [URLSessionTask])? = nil) {
+        self.configuration = configuration
+        self.quiet = quiet
+        self.listTasks = allTasks
+    }
+    nonisolated func invalidate() {
+        sessionLock.withLock { defer { _session = nil }; return _session }?.invalidateAndCancel()
+    }
 
     func put(_ r: URLRequest, _ file: URL, progress: @escaping (Int) -> Void) async throws -> DriveAnswer {
         let t = session.uploadTask(with: r, fromFile: file)
         return try await wait(t, progress) { t.resume() }
     }
     func settle(_ url: URL, _ progress: @escaping (Int) -> Void) async {
-        for t in await session.allTasks where t.originalRequest?.url == url && (t.state == .running || t.state == .suspended) && !over.contains(t.taskIdentifier) {
+        let fetch: @Sendable () async -> [URLSessionTask] = listTasks ?? { [s = session] in await s.allTasks }
+        let all = (await first(within: quiet) { Tasks(list: await fetch()) })?.list ?? []
+        for t in all where t.originalRequest?.url == url && (t.state == .running || t.state == .suspended) && !over.contains(t.taskIdentifier) {
             // The count of such a task begins where its file does.
             let from = t.originalRequest?.value(forHTTPHeaderField: "Content-Range")?.split(separator: " ").last?.split(separator: "-").first.flatMap { Int($0) } ?? 0
             _ = try? await wait(t, { progress(from + $0) }) {}
         }
     }
-    func drop() { session.getAllTasks { @Sendable in $0.forEach { $0.cancel() } } }
+    func drop() { sessionLock.withLock { _session }?.getAllTasks { @Sendable in $0.forEach { $0.cancel() } } }
 
     private func wait(_ t: URLSessionTask, _ progress: @escaping (Int) -> Void, _ begin: () -> Void) async throws -> DriveAnswer {
-        let id = t.taskIdentifier
+        let id = t.taskIdentifier, quiet = self.quiet
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { c in
                 if Task.isCancelled { return c.resume(throwing: CancellationError()) }
-                waits[id] = Wait(progress: progress, done: c)
+                let w = Wait(progress: progress, done: c)
+                w.clock = Task { [weak self] in
+                    while !Task.isCancelled {
+                        let until = w.last + quiet
+                        if until <= .now { break }
+                        try? await Task.sleep(until: until, clock: .continuous)
+                    }
+                    guard !Task.isCancelled, let self, self.waits[id] === w else { return }
+                    self.waits.removeValue(forKey: id)
+                    self.data.removeValue(forKey: id)
+                    t.cancel()
+                    w.finish(.failure(DriveFault(.offline)))
+                }
+                waits[id] = w
                 begin()
             }
-        } onCancel: { Task { @MainActor in self.waits.removeValue(forKey: id)?.done.resume(throwing: CancellationError()) } }
+        } onCancel: { Task { @MainActor in self.waits.removeValue(forKey: id)?.finish(.failure(CancellationError())) } }
     }
 
     // The queue of the delegate is the main one.
     nonisolated func urlSession(_ s: URLSession, task: URLSessionTask, didSendBodyData n: Int64, totalBytesSent all: Int64, totalBytesExpectedToSend: Int64) {
-        MainActor.assumeIsolated { waits[task.taskIdentifier]?.progress(Int(all)) }
+        MainActor.assumeIsolated {
+            guard let w = waits[task.taskIdentifier] else { return }
+            w.last = .now
+            w.progress(Int(all))
+        }
     }
     nonisolated func urlSession(_ s: URLSession, dataTask: URLSessionDataTask, didReceive new: Data) {
-        MainActor.assumeIsolated { data[dataTask.taskIdentifier, default: Data()] += new }
+        MainActor.assumeIsolated {
+            waits[dataTask.taskIdentifier]?.last = .now
+            data[dataTask.taskIdentifier, default: Data()] += new
+        }
     }
     nonisolated func urlSession(_ s: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(SameHost.next(task.originalRequest, newRequest))
@@ -68,7 +127,15 @@ final class DriveSend: NSObject, DriveCarrier, URLSessionDataDelegate {
         MainActor.assumeIsolated {
             let id = task.taskIdentifier, body = data.removeValue(forKey: id) ?? Data()
             guard let w = waits.removeValue(forKey: id) else { over.insert(id); return }
-            if let e { w.done.resume(throwing: e) } else { w.done.resume(returning: DriveAnswer(response, body)) }
+            if let e { w.finish(.failure(e)) } else { w.finish(.success(DriveAnswer(response, body))) }
+        }
+    }
+    nonisolated func urlSession(_ s: URLSession, didBecomeInvalidWithError e: Error?) {
+        MainActor.assumeIsolated {
+            let all = waits
+            waits.removeAll()
+            data.removeAll()
+            for w in all.values { w.finish(.failure(e ?? DriveFault(.offline))) }
         }
     }
 }

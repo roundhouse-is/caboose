@@ -6,7 +6,9 @@ import Testing
 /// The cases of DriveTest on Android.
 @MainActor final class DriveTests {
     private let web: StandIn, google: DriveStandIn, secrets = Secrets(saved: false), drive: Drive, folder = URL.temporaryDirectory.appending(path: "drive-\(UUID().uuidString)")
-    private let bytes = Data((0..<700_000).map { UInt8(truncatingIfNeeded: $0 &* 2_654_435_761 >> 13) })
+    nonisolated(unsafe) private let carrier: DriveSend
+    private static let bytes = Data((0..<700_000).map { UInt8(truncatingIfNeeded: $0 &* 2_654_435_761 >> 13) })
+    private var bytes: Data { Self.bytes }
     private var kept: DriveUpload?
     private var file: URL { folder.appending(path: "b.cbk") }
     private final class Clock { var now = Date(timeIntervalSince1970: 1_000_000), pauses = 0 }
@@ -24,14 +26,15 @@ import Testing
     init() async throws {
         web = try StandIn(); google = DriveStandIn(web)
         let c = clock
-        drive = Drive(secrets, hosts: DriveHosts(standIn: web.url), client: "1-a.apps.googleusercontent.com", carrier: DriveSend(.ephemeral)) { c.now }
+        carrier = DriveSend(.ephemeral)
+        drive = Drive(secrets, hosts: DriveHosts(standIn: web.url), client: "1-a.apps.googleusercontent.com", carrier: carrier) { c.now }
         drive.pause = { _ in c.pauses += 1 }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try bytes.write(to: file)
         #expect(await drive.signIn(Self.browser))
         google.forget()
     }
-    deinit { try? FileManager.default.removeItem(at: folder) }
+    deinit { carrier.invalidate(); try? FileManager.default.removeItem(at: folder) }
 
     private func up(_ at: TimeInterval = 50) async throws -> DriveUpload { DriveUpload(name: "caboose-\(Int(at)).cbk", size: bytes.count, md5: try await DriveApi.md5(file), at: Date(timeIntervalSince1970: at), counts: "c", print: "p", byHand: true) }
     @discardableResult private func keep(_ u: DriveUpload? = nil, progress: @escaping (Int) -> Void = { _ in }) async throws -> DriveFile {
@@ -87,10 +90,51 @@ import Testing
     }
     /// The session of iOS that goes on without the app. The simulator has it, but never ends the app for it.
     @Test func theSessionInTheBackgroundSendsTheSame() async throws {
-        let c = URLSessionConfiguration.background(withIdentifier: "test-\(UUID().uuidString)"), carrier = DriveSend(c)
+        let c = URLSessionConfiguration.background(withIdentifier: "test-\(UUID().uuidString)")
+        c.sessionSendsLaunchEvents = false
+        let carrier = DriveSend(c)
+        defer { carrier.invalidate() }
         let d = Drive(secrets, hosts: drive.hosts, client: drive.client, carrier: carrier) { [clock] in clock.now }
+        d.pause = { _ in }
         let f = try await DriveKeeper(api: d.api, phone: "this") { _ in }.keep(file, up(), in: d.api.home())
         #expect(google.stored(f.id) == bytes)
+    }
+    @Test func aStalledUploadAndStalledSettleDoNotWaitForever() async throws {
+        let up = try await up()
+        let session = try await drive.api.begin(up, in: try await drive.api.home(), device: "iPhone", phone: "this")
+        let path = try #require(URL(string: session)?.path)
+        web.hold(path)
+        defer { web.release(path) }
+
+        var req = URLRequest(url: try #require(URL(string: session)))
+        req.httpMethod = "PUT"
+        req.setValue("bytes 0-\(bytes.count - 1)/\(bytes.count)", forHTTPHeaderField: "Content-Range")
+        req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+
+        let stalled = DriveSend(.ephemeral, quiet: .milliseconds(250))
+        defer { stalled.invalidate() }
+        let putError = try await done("stalled put", within: .seconds(5)) {
+            await self.fault { _ = try await stalled.put(req, self.file) { _ in } }
+        }
+        #expect(putError?.kind == .offline)
+
+        let stuck = Stuck()
+        let hung = DriveSend(.ephemeral, quiet: .milliseconds(250), allTasks: { await stuck.here(); return [] })
+        defer { hung.invalidate(); stuck.free() }
+        try await done("stalled settle", within: .seconds(5)) {
+            await hung.settle(try #require(URL(string: session))) { _ in }
+        }
+
+        let before = web.waiting(path)
+        let inv = DriveSend(.ephemeral, quiet: .seconds(30))
+        defer { inv.invalidate() }
+        let pending = Task { () -> Bool in
+            do { _ = try await inv.put(req, self.file) { _ in }; return false }
+            catch { return true }
+        }
+        try await until { self.web.waiting(path) == before + 1 }
+        inv.invalidate()
+        #expect(try await done("invalidated put", within: .seconds(5)) { await pending.value })
     }
 
     // MARK: What stays

@@ -166,31 +166,46 @@ nonisolated struct EarFiles: Sendable {
 
 /// Asks for the parts. iOS goes on with it while Caboose is closed, and hands over what came when it is opened again.
 nonisolated final class EarLine: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    private struct Tasks: @unchecked Sendable { let list: [URLSessionTask] }
     enum News: Sendable { case come(Int64), part, again(EarPart), fault(EarFault) }
     private let files: EarFiles, base: String, tell: @Sendable (News) -> Void
+    private let timeout: Duration
+    private let listTasks: (@Sendable () async -> [URLSessionTask])?
     private let queue = OperationQueue()
     private var session: URLSession!
     // Only on `queue`.
     private var running: [Int: Int64] = [:], taken: Set<Int> = [], told: Int64 = 0
 
-    init(_ files: EarFiles, base: String, _ config: URLSessionConfiguration, tell: @escaping @Sendable (News) -> Void) {
-        self.files = files; self.base = base; self.tell = tell
+    init(_ files: EarFiles, base: String, _ config: URLSessionConfiguration, timeout: Duration = .seconds(10), allTasks: (@Sendable () async -> [URLSessionTask])? = nil, tell: @escaping @Sendable (News) -> Void) {
+        self.files = files; self.base = base; self.timeout = timeout; self.listTasks = allTasks; self.tell = tell
         super.init()
         queue.maxConcurrentOperationCount = 1
         config.urlCache = nil
         session = URLSession(configuration: config, delegate: self, delegateQueue: queue)
+    }
+    func invalidate() { session.invalidateAndCancel() }
+
+    private func tasks() async -> [URLSessionTask] {
+        let fetch: @Sendable () async -> [URLSessionTask] = listTasks ?? { [s = session!] in await s.allTasks }
+        return (await first(within: timeout) { Tasks(list: await fetch()) })?.list ?? []
     }
 
     /// Asks for what is missing and not on its way yet. `fresh` ends what is on its way, because it has other rules for mobile data. Only
     /// `all` asks for more than a few at a time: one connection takes as many as it gets, and then Stop would lose a piece of each.
     func ask(mobile: Bool, fresh: Bool, all whole: Bool) async {
         // One that has just ended can still be in the list, and nothing would come after it.
-        let all = await session.allTasks.filter { $0.state == .running || $0.state == .suspended }
+        let all = await tasks().filter { $0.state == .running || $0.state == .suspended }
         if fresh { all.forEach { $0.cancel() } }
         let on = fresh ? [] : Set(all.compactMap(\.taskDescription))
-        for p in files.missing().filter({ !on.contains($0.mark) }).prefix(whole ? .max : max(0, 3 - on.count)) { ask(p, mobile: mobile, after: 0) }
+        for p in files.missing().filter({ !on.contains($0.mark) }).prefix(whole ? .max : max(0, 3 - on.count)) { start(p, mobile: mobile, after: 0) }
     }
-    func ask(_ p: EarPart, mobile: Bool, after wait: Double) {
+    func ask(_ p: EarPart, mobile: Bool, after wait: Double) async {
+        let all = await tasks().filter { $0.state == .running || $0.state == .suspended }
+        let on = Set(all.compactMap(\.taskDescription))
+        guard !on.contains(p.mark), files.missing().contains(p) else { return }
+        start(p, mobile: mobile, after: wait)
+    }
+    private func start(_ p: EarPart, mobile: Bool, after wait: Double) {
         guard let url = URL(string: base + p.file.name) else { return }
         var r = URLRequest(url: url)
         r.allowsCellularAccess = mobile; r.allowsExpensiveNetworkAccess = mobile
@@ -200,7 +215,7 @@ nonisolated final class EarLine: NSObject, URLSessionDownloadDelegate, @unchecke
         if wait > 0 { t.earliestBeginDate = .now + wait }
         t.resume()
     }
-    func stop() async { for t in await session.allTasks { t.cancel() } }
+    func stop() async { for t in await tasks() { t.cancel() } }
 
     func urlSession(_ s: URLSession, downloadTask t: URLSessionDownloadTask, didWriteData _: Int64, totalBytesWritten n: Int64, totalBytesExpectedToWrite _: Int64) {
         guard let p = files.part(t.taskDescription) else { return }
