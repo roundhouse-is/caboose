@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.1](https://github.com/roundhouse-is/caboose/compare/v0.10.0...v0.10.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **android:** add release stubs for two seeds ([bc57a6a](https://github.com/roundhouse-is/caboose/commit/bc57a6ac343832a552e0f9a92c5740f94f2f2cb1))
+* **ios:** bound drive uploads and ear retries ([f2fb52d](https://github.com/roundhouse-is/caboose/commit/f2fb52d47612c04ff0fcf53c605cc4185edc29e7))
+
 ## [0.10.0](https://github.com/roundhouse-is/caboose/compare/v0.9.0...v0.10.0) (2026-12-18)
 
 
