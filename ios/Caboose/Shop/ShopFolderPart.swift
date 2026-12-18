@@ -218,7 +218,7 @@ struct ShopFolderPart: View {
                             return ret.lastDay != nil && p.keepingAt == nil ? ret.line : ""
                         }
                         if let exp = summary.expected {
-                            return "\(exp.by) expects it \(OrderWords.spanText(exp.from, exp.to))"
+                            return OrderWords.expectedText(exp, fallbackShop: summary.shopName)
                         }
                         return ""
                     }()

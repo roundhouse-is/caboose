@@ -53,7 +53,7 @@ struct ShopAllOrdersView: View {
                                 Text(summary.firstItemName.isEmpty ? f.shown : summary.firstItemName).voice(.strong)
                                 Text("\(summary.shopName) · \(summary.step.label)").voice(.small, Ink.soft)
                                 if let exp = summary.expected {
-                                    Text("\(exp.by) expects it \(OrderWords.spanText(exp.from, exp.to))").voice(.small, Ink.soft)
+                                    Text(OrderWords.expectedText(exp, fallbackShop: summary.shopName)).voice(.small, Ink.soft)
                                 }
                             }
                             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)

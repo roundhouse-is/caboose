@@ -62,7 +62,7 @@ struct DealCardSheet: View {
                             series: [Card.Series(name: shopLabel, y: ys)],
                             unit: latest?.currency ?? watch.currency
                         )
-                        ChartView(chart: chart)
+                        ChartView(chart: chart, source: "Caboose's daily checks")
                     }
 
                     if let at = watch.checkedAt ?? latest?.at {

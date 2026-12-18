@@ -36,15 +36,23 @@ struct CardFrame<Content: View, Actions: View>: View {
     let card: Card
     /// False when the content shows the title itself.
     let titled: Bool
+    let source: String?
     let content: Content, actions: Actions
-    init(card: Card, titled: Bool = true, @ViewBuilder content: () -> Content, @ViewBuilder actions: () -> Actions = { EmptyView() }) { self.card = card; self.titled = titled; self.content = content(); self.actions = actions() }
+    init(card: Card, titled: Bool = true, source: String? = "From the assistant", @ViewBuilder content: () -> Content, @ViewBuilder actions: () -> Actions = { EmptyView() }) { self.card = card; self.titled = titled; self.source = source; self.content = content(); self.actions = actions() }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             // Large text has no room for both on one line.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 14) { label; Spacer(minLength: 0); actions }
-                VStack(alignment: .leading, spacing: 0) { label; HStack(spacing: 18) { actions } }
-                VStack(alignment: .leading, spacing: 0) { label; actions }
+            if let source, !source.isEmpty {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 14) { Stencil(source); Spacer(minLength: 0); actions }
+                    VStack(alignment: .leading, spacing: 0) { Stencil(source); HStack(spacing: 18) { actions } }
+                    VStack(alignment: .leading, spacing: 0) { Stencil(source); actions }
+                }
+            } else if Actions.self != EmptyView.self {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 18) { actions }
+                    VStack(alignment: .leading, spacing: 0) { actions }
+                }
             }
             if titled, !card.head.title.isEmpty { Text(card.head.title).voice(.strong).accessibilityAddTraits(.isHeader) }
             content
@@ -53,7 +61,6 @@ struct CardFrame<Content: View, Actions: View>: View {
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
         .accessibilityElement(children: .contain).accessibilityLabel("Card: \(Cards.summary(card))")
     }
-    private var label: some View { Stencil("From the assistant") }
 }
 
 /// Hollow when nothing confirmed what it says. It always stands beside a word.

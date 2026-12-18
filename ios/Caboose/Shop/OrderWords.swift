@@ -23,6 +23,14 @@ nonisolated enum OrderWords {
         return "\(ActionRules.dayText(from)) and \(ActionRules.dayText(to))"
     }
 
+    static func expectedText(_ expected: Expected, fallbackShop: String = "") -> String {
+        let by = expected.by.isEmpty ? (fallbackShop.isEmpty ? "the shop" : fallbackShop) : expected.by
+        if expected.from == expected.to {
+            return "\(by) expects it \(ActionRules.dayText(expected.from))"
+        }
+        return "\(by) expects delivery between \(spanText(expected.from, expected.to))"
+    }
+
     static func of(
         shop: String,
         carrier: String,
@@ -92,12 +100,7 @@ nonisolated enum OrderWords {
 
         let second: String
         if let expected {
-            let by = expected.by.isEmpty ? shopName : expected.by
-            if expected.from == expected.to {
-                second = "\(by) expects it \(ActionRules.dayText(expected.from))."
-            } else {
-                second = "\(by) expects delivery between \(spanText(expected.from, expected.to))."
-            }
+            second = "\(expectedText(expected, fallbackShop: shopName))."
         } else {
             second = "No delivery day given yet."
         }

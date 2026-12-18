@@ -5,6 +5,23 @@ nonisolated enum OrderStep {
     static let six = ["ordered", "paid", "packed", "carrier", "out", "delivered"]
     static let terminal: Set<String> = ["cancelled", "return_sent", "refunded"]
 
+    enum StepState: Equatable, Sendable {
+        case reached
+        case noMail
+        case notYet
+    }
+
+    static func stepStates(reached: [String]) -> [(key: String, state: StepState)] {
+        let reachedSet = Set(reached)
+        let latestIdx = six.indices.last { reachedSet.contains(six[$0]) } ?? -1
+        return six.enumerated().map { idx, key in
+            if reachedSet.contains(key) {
+                return (key, .reached)
+            }
+            return (key, idx < latestIdx ? .noMail : .notYet)
+        }
+    }
+
     struct Stage: Equatable, Sendable {
         var step: String
         var at: Date

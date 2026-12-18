@@ -11,10 +11,11 @@ private struct Look: Equatable {
 /// A chart of docs/architecture/generative-ui.md. Names go down the side with their value beside them, time goes from left to right.
 struct ChartView: View {
     let chart: Card.Chart
+    var source: String? = "From the assistant"
     @State private var look = Look()
     @State private var large = false
     var body: some View {
-        CardFrame(card: .chart(chart)) { ChartBody(chart: chart, look: $look, whole: false); SortChips(chart: chart, look: $look) } actions: {
+        CardFrame(card: .chart(chart), source: source) { ChartBody(chart: chart, look: $look, whole: false); SortChips(chart: chart, look: $look) } actions: {
             Button(look.table ? "Chart" : "Table") { look.table.toggle() }.buttonStyle(WordButton(color: Ink.text))
             Button("Large") { large = true }.buttonStyle(WordButton(color: Ink.text))
         }

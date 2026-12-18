@@ -1,14 +1,16 @@
 import Foundation
 
-/// Money formatting matching the shared shopping rules (`90 €`, `84.90 €`).
+/// Money formatting matching the shared shopping rules (`90\u{00A0}€`, `84.90\u{00A0}€`).
 nonisolated enum ShopMoney {
+    static let nbsp = "\u{00A0}"
+
     static func euro(_ cents: Int) -> String {
         if cents % 100 == 0 {
-            return "\(cents / 100) €"
+            return "\(cents / 100)\(nbsp)€"
         }
         let whole = cents / 100
         let frac = abs(cents % 100)
-        return String(format: "%d.%02d €", whole, frac)
+        return String(format: "%d.%02d%@€", whole, frac, nbsp)
     }
 
     static func display(_ amount: String) -> String {
@@ -20,7 +22,7 @@ nonisolated enum ShopMoney {
                 return euro(cents)
             }
         }
-        return trimmed
+        return trimmed.split(whereSeparator: \.isWhitespace).joined(separator: nbsp)
     }
 
     /// Parses decimal currency strings such as `"104.90"`, `"84,90"`, `"90"`, `"554.90 EUR"` into integer cents.

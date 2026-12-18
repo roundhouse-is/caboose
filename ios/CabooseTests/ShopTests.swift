@@ -171,7 +171,7 @@ import Testing
             let got = OrderStep.of(stages: stages, receivedAt: receivedAt, shop: shop, carrier: carrier, zone: utc)
             let exp = try #require(c["expect"])
             #expect(got.step == (exp["step"]?.text ?? ""), Comment(rawValue: "\(name): step"))
-            #expect(got.label == (exp["label"]?.text ?? ""), Comment(rawValue: "\(name): label \(got.label)"))
+            #expect(got.label.replacingOccurrences(of: ShopMoney.nbsp, with: " ") == (exp["label"]?.text ?? ""), Comment(rawValue: "\(name): label \(got.label)"))
             if let w = exp["words"]?.text {
                 #expect(got.words == w, Comment(rawValue: "\(name): words"))
             }
@@ -184,6 +184,24 @@ import Testing
             let expReached = exp["reached"]?.items?.compactMap(\.text) ?? []
             #expect(got.reached == expReached, Comment(rawValue: "\(name): reached \(got.reached)"))
         }
+    }
+
+    @Test func orderStepStatesDistinguishReachedNoMailAndNotYet() {
+        let delivered = OrderStep.stepStates(reached: ["ordered", "delivered"])
+        #expect(delivered.map(\.key) == OrderStep.six)
+        #expect(delivered.map(\.state) == [.reached, .noMail, .noMail, .noMail, .noMail, .reached])
+
+        let packed = OrderStep.stepStates(reached: ["ordered", "packed"])
+        #expect(packed.map(\.state) == [.reached, .noMail, .reached, .notYet, .notYet, .notYet])
+
+        let ordered = OrderStep.stepStates(reached: ["ordered"])
+        #expect(ordered.map(\.state) == [.reached, .notYet, .notYet, .notYet, .notYet, .notYet])
+
+        let empty = OrderStep.stepStates(reached: [])
+        #expect(empty.map(\.state) == [.notYet, .notYet, .notYet, .notYet, .notYet, .notYet])
+
+        let onlyDelivered = OrderStep.stepStates(reached: ["delivered"])
+        #expect(onlyDelivered.map(\.state) == [.noMail, .noMail, .noMail, .noMail, .noMail, .reached])
     }
 
     @Test func orderWordsMatchSharedVectors() throws {
@@ -205,6 +223,35 @@ import Testing
             let got = OrderWords.of(shop: shop, carrier: carrier, step: step, stageAt: stageAt, expected: expected, arrived: arrived, lastReturnDay: lastReturn, zone: utc)
             #expect(got == (c["expect"]?.text ?? ""), Comment(rawValue: "\(name): got '\(got)'"))
         }
+    }
+
+    @Test func orderWordsExpectedTextMatchesSingleAndSpan() throws {
+        let mon = try #require(Day("2026-12-21"))
+        let wed = try #require(Day("2026-12-23"))
+        let thu = try #require(Day("2026-12-31"))
+        let jan = try #require(Day("2027-01-04"))
+        #expect(OrderWords.expectedText(.init(from: mon, to: mon, by: "Parcelway")) == "Parcelway expects it Mon 21 Dec")
+        #expect(OrderWords.expectedText(.init(from: mon, to: wed, by: "Voltwerk")) == "Voltwerk expects delivery between Mon 21 and Wed 23 Dec")
+        #expect(OrderWords.expectedText(.init(from: thu, to: jan, by: "Voltwerk")) == "Voltwerk expects delivery between Thu 31 Dec and Mon 4 Jan")
+        #expect(OrderWords.expectedText(.init(from: mon, to: wed, by: ""), fallbackShop: "Voltwerk") == "Voltwerk expects delivery between Mon 21 and Wed 23 Dec")
+    }
+
+    @Test func shopMoneyUsesNoBreakSpaceForDisplay() throws {
+        #expect(ShopMoney.euro(9000) == "90\u{00A0}€")
+        #expect(ShopMoney.euro(8490) == "84.90\u{00A0}€")
+        #expect(ShopMoney.display("554.90 EUR") == "554.90\u{00A0}€")
+        #expect(ShopMoney.display("59.90 USD") == "59.90\u{00A0}USD")
+        let d = try #require(Day("2026-12-18"))
+        let verdict = Verdict.of(record: [.init(day: d, cents: 8490, deliveryCents: 0)], markCents: 9000, listCents: -1, toldCents: [])
+        #expect(verdict.words == "Under your 90\u{00A0}€.")
+        let refund = OrderStep.of(
+            stages: [.init(step: "refunded", at: try localDate("2027-01-07T09:00"), from: "shop", words: "Refunded", amount: "554.90 EUR")],
+            receivedAt: nil,
+            shop: "Voltwerk",
+            carrier: "",
+            zone: TimeZone(identifier: "UTC")!
+        )
+        #expect(refund.label.contains("554.90\u{00A0}€"))
     }
 
     @Test func trackLinksMatchSharedVectors() throws {
@@ -507,9 +554,9 @@ import Testing
             let got = Verdict.of(record: record, markCents: markCents, listCents: listCents, toldCents: toldCents)
             let exp = try #require(c["expect"])
             #expect(got.verdict == (exp["verdict"]?.text ?? ""), Comment(rawValue: "\(name): verdict '\(got.verdict)'"))
-            #expect(got.words == (exp["words"]?.text ?? ""), Comment(rawValue: "\(name): words '\(got.words)'"))
+            #expect(got.words.replacingOccurrences(of: ShopMoney.nbsp, with: " ") == (exp["words"]?.text ?? ""), Comment(rawValue: "\(name): words '\(got.words)'"))
             #expect(got.deal == (exp["deal"]?.flag ?? false), Comment(rawValue: "\(name): deal"))
-            #expect(got.flag == (exp["flag"]?.text ?? ""), Comment(rawValue: "\(name): flag '\(got.flag)'"))
+            #expect(got.flag.replacingOccurrences(of: ShopMoney.nbsp, with: " ") == (exp["flag"]?.text ?? ""), Comment(rawValue: "\(name): flag '\(got.flag)'"))
         }
     }
 

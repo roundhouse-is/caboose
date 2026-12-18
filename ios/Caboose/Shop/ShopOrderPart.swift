@@ -319,23 +319,30 @@ struct ShopOrderPart: View {
     }
 
     private func sixSteps(_ s: OrderSummary) -> some View {
-        let reachedSet = Set(s.step.reached)
+        let rows = OrderStep.stepStates(reached: s.step.reached)
         return VStack(alignment: .leading, spacing: 8) {
             Stencil("Steps", Ink.soft).accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(OrderStep.six.enumerated()), id: \.element) { idx, key in
+                ForEach(Array(rows.enumerated()), id: \.element.key) { idx, row in
                     if idx > 0 { Rule() }
-                    let hit = reachedSet.contains(key)
+                    let key = row.key
+                    let hit = row.state == .reached
                     let name = OrderStep.stepName(key)
                     let dateText = s.reachedDates[key].map { ActionRules.dayText(Day($0, .current)) } ?? ""
                     let src = s.reachedSources[key] ?? ""
-                    let detail = hit ? [dateText, src].filter { !$0.isEmpty }.joined(separator: ", ") : "not yet"
+                    let detail: String = {
+                        switch row.state {
+                        case .reached: [dateText, src].filter { !$0.isEmpty }.joined(separator: ", ")
+                        case .noMail: "no mail about it"
+                        case .notYet: "not yet"
+                        }
+                    }()
                     let spoken = "Step \(idx + 1) of 6, \(name), \(detail)."
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Lamp(color: hit ? Ink.green : Ink.line)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(name).voice(.strong, hit ? Ink.text : Ink.soft)
-                            Text(detail).voice(.small, Ink.soft)
+                            Text(detail).voice(.small, row.state == .noMail ? Ink.faint : Ink.soft)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
