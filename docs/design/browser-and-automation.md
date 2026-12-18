@@ -108,7 +108,7 @@ There is no setting for how many tasks run. The rules are in [Tasks](../architec
 
 One message can start several: "compare the price in these three shops" becomes [a job in parts](subtasks.md), and each part has a page, a question and a *Stop* of its own. The card shows the parts as rows, and the one that needs the person is first with its question. The answer comes once, when all have ended.
 
-**Open:** the same on the iPhone, and tasks side by side with the screen lane.
+**Open:** tasks side by side with the screen lane.
 
 ### 2.3 Sign-ins and the cookie jar
 

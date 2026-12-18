@@ -49,5 +49,5 @@ When a page is only read, the chat shows a read card with its title, site, a sho
 
 ## What is not built yet
 
-- On the iPhone the signed-in browser serves one task of the chat at a time; several tasks side by side and browser parts of a delegated job are Android only for now.
+- On the iPhone, a browser part of a delegated job cannot use the browser.
 - Screenshots of each step and the animated red target ring are not built; the element gets a short outline before a click or type.

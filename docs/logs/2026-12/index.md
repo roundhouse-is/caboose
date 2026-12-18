@@ -16,3 +16,4 @@ Entries from December 2026.
 - [Plain words on browser approval cards](18-browser-approval-plain-words.md)
 - [Private tasks, read card and signed-in sites on iPhone](18-ios-browser-private-and-read-card.md)
 - [Plain tool labels in iPhone browser steps](18-browser-step-plain-labels.md)
+- [Several browser tasks and the switcher on iPhone](18-ios-browser-tasks.md)
