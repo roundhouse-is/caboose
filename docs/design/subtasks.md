@@ -8,7 +8,7 @@ tags: [design, agents, tools]
 
 # A job in parts
 
-**Built on Android.** The iPhone app has no parts yet. A bigger job shows as a short list in the chat that ticks itself off. One part can be stopped and the others go on. A part may read what the chat may read without a question. It changes nothing, except in the browser, where the app asks the person for each part. Mock: `design/mocks/subtasks.html`. How it is built is in [research and sub-agents](../architecture/research-and-subagents.md#sub-agents-and-the-fusion-rule).
+**Built on Android and iPhone.** A bigger job shows as a short list in the chat that ticks itself off. One part can be stopped and the others go on. A part may read what the chat may read without a question. It changes nothing, except in the browser, where the app asks the person for each part (Android only, as the iPhone has no browser tools). Mock: `design/mocks/subtasks.html`. How it is built is in [research and sub-agents](../architecture/research-and-subagents.md#sub-agents-and-the-fusion-rule).
 
 On the screen the word is **part**. Nobody meets a helper, an agent, a role or a new setting.
 
@@ -89,7 +89,7 @@ No clock ends a part. Its rounds and the person do. The numbers under the answer
 | Temporary chat | The same list. A part has no memory, past chats or mail, as the chat has none. Nothing is kept and the notice has no name |
 | Scheduled run | A part may use only what the run may use. No list is seen while it works. The chat of the run has the folded line |
 | Live | One quiet line, "1 of 3 parts done". Stop ends all of them. The list is in the chat afterwards |
-| iPhone | It has no helpers yet. It should get the list with shared test cases. iOS lets an answer go on after leaving but names no time, so parts have to keep what they found |
+| iPhone | The same list and shared test cases. Parts keep what they found while iOS lets an answer go on after leaving |
 | Ask another model | The answer comes from the other model. Its parts stay on the usual chat server, as helpers do today |
 | No model that can use tools | No parts, and no word about it |
 
@@ -124,7 +124,7 @@ From public pages, read on 12 December 2026.
 
 ## Steps to build
 
-Steps 1 to 3 and Live are built. The iPhone app is open.
+Steps 1 to 4 and the iPhone app are built.
 
 1. A scheduled run holds its helpers to its own list of tools, text from others is marked, the answers share one result, and more than three tasks are named.
 2. The list: state and stop for each part, the folded line, the notice, TalkBack, large text. In turn at home.

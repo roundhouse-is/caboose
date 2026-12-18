@@ -140,7 +140,7 @@ question -> clarify? (decision model score, else model for short jobs) -> up to 
 
 ## On iPhone
 
-The engine, depth budgets, grounding checks, report format and shared test vectors are the same (`ios/Caboose/Agent/ResearchGround.swift`, `DeepResearch.swift`, `ResearchReport.swift`, `ResearchPlan.swift`, `ios/Caboose/App/ResearchRun.swift`, and `ios/Caboose/UI/ResearchCard.swift`). There is no `delegate`.
+The engine, depth budgets, grounding checks, report format and shared test vectors are the same (`ios/Caboose/Agent/ResearchGround.swift`, `DeepResearch.swift`, `ResearchReport.swift`, `ResearchPlan.swift`, `ios/Caboose/App/ResearchRun.swift`, and `ios/Caboose/UI/ResearchCard.swift`). `delegate` has the same tool bytes, read-only tool set, depth 1, three-at-a-time limit, failure words, step parts and folded or expanded list (`ios/Caboose/Agent/Sub.swift`, `ios/Caboose/UI/PartsView.swift`, shared `delegate.json`). Its parts use the same model choice for short jobs, backend and window budget as the chat server, run in parallel except on a known program at home, and stop one part without stopping the others. The iPhone has no browser tools, so parts have no browser exception; a tool set to ask is not offered to them, and `calendar_read` says it has no permission instead of asking. `Caps.research` is false when no text model on the server can call tools, and then `web_fetch`, `delegate` and `research` are hidden from chats and Settings.
 
 | Concern | Handling |
 |---|---|
@@ -152,3 +152,4 @@ The engine, depth budgets, grounding checks, report format and shared test vecto
 | The tool | `research` only opens the card, also when it needs no approval: then the plan starts by itself. It stands last in `Tools.all`. While a chat has unfinished research, another call gets the same note. It is not in temporary chats, in scheduled runs or for a second model. |
 | Report | Put at the end of the chat as a `Citations.lead` verdict message and a Markdown document (`docId`), after any answer currently streaming. Uncut wrapping title, color-tinted verdict/light-report callouts with actions, stacked table cards at accessibility text sizes, and collapsible **How this was checked**. |
 | Backup | Research that was being planned or done is written as `stopped` with no notes left behind. |
+| Delegate | The same tool block and shape as Android, with parts in the step (`ios/Caboose/Agent/Sub.swift`, `ios/Caboose/UI/PartsView.swift`). Shared cases are in `delegate.json`. |

@@ -8,3 +8,4 @@ Entries from December 2026.
 - [Read-out drops markup, hidden parts and code](18-read-out-skips-markup-and-code.md)
 - [Backlog #24: reading pages by refusal and pictures](18-reading-a-page-and-its-pictures.md)
 - [Kagi OAuth sign-in and live spike](18-kagi-sign-in-spike.md)
+- [Parts on iPhone](18-ios-delegate-parts.md)

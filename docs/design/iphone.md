@@ -67,7 +67,8 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | Codes and passwords are not saved with an answer, a dead link is its name, faults in plain words | The same | Built |
 | Skills: saved from a chat, written, opened from a file, with versions | The same [files](../architecture/skills.md#on-iphone), without scripts, test runs and suggestions from use | Built |
 | Backup and restore with a passphrase, every week by itself, to a folder or Google Drive | The same file and [rules](../architecture/drive-backup.md#on-iphone). Weekly only, at a time that iOS picks, and no key made by the app | Built |
-| Research with a plan that a person starts, and a report with numbered sources | The same [rules](../architecture/research-and-subagents.md#on-iphone), with a pause when iOS ends it. Without jobs in parts (`delegate`), which were slower than the chat's own searches when measured | Built |
+| Research with a plan that a person starts, and a report with numbered sources | The same [rules](../architecture/research-and-subagents.md#on-iphone), with a pause when iOS ends it | Built |
+| A job in parts (`delegate`), with the list, stop, folded line and shared cases | The same [rules](../architecture/research-and-subagents.md#on-iphone), read only and without the browser | Built |
 | Scheduled runs with a list, the last runs and the tools of each | The same [rules](../architecture/scheduling.md#on-iphone), with a notification at the time instead of an exact start | Built |
 | The phone listens by itself when the server cannot, or when the person wants it | The same model and [rules](../architecture/speech.md#the-iphone-listens), in Live. The keyboard has the dictation key | Built |
 | Nowledge Mem in the place of the memory of the phone, its skills, and chats that go there | The same [rules](../architecture/memory-source.md#on-iphone). A memory named in Working Memory is not opened with a tap | Built |
