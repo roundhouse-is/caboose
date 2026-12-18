@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.caboose.folders.FolderFile
 import app.caboose.folders.FolderFiles
+import app.caboose.folders.HealthWords
 import app.caboose.folders.FolderPapers
 import app.caboose.folders.PaperMarkFiles
 import app.caboose.folders.PaperMarkFiles.Mark
@@ -143,7 +144,9 @@ private fun menu(g: FolderPapers.Group, acts: PaperActs, onClose: () -> Unit): L
         PaperLook.WORDS -> MsgAction(l, note = "The words that were read in it") { onClose(); w?.let(acts.words) }
         PaperLook.OUT -> MsgAction(l, note = if (g.mails <= 1) "Takes out the paper and what it says" else "Takes out this paper from ${g.mails} mails") { onClose(); g.rows.forEach(acts.out) }
         else -> MsgAction(l) { f?.let { sharePaper(ctx, it, false) } }
-    } } + listOfNotNull(f?.let { MsgAction("Open in another app") { sharePaper(ctx, it, true) } })
+    } } + listOfNotNull(
+        acts.explain?.takeIf { canExplain(ctx, w ?: g.latest, listOfNotNull(f)) }?.let { ex -> MsgAction(HealthWords.EXPLAIN_REPORT) { onClose(); ex(w ?: g.latest) } },
+        f?.let { MsgAction("Open in another app") { sharePaper(ctx, it, true) } })
 }
 
 private fun sharePaper(ctx: android.content.Context, f: FolderFile, view: Boolean) {
@@ -181,8 +184,11 @@ private fun PaperBar(g: FolderPapers.Group, acts: PaperActs, onClose: () -> Unit
         Text(ManyWords.from(g), style = T.small, color = C.text2)
         PaperWords.missing(g.latest)?.let { Text(it, style = T.small, color = C.amberText) }
         val bar = PaperLook.bar(f != null, g.words != null)
-        if (bar.isNotEmpty()) FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (bar.isNotEmpty() || acts.explain != null) FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             bar.forEach { l -> OutlineButton(l) { if (l == PaperLook.WORDS) { onClose(); g.words?.let(acts.words) } else f?.let { sharePaper(ctx, it, false) } } }
+            acts.explain?.takeIf { canExplain(ctx, g.words ?: g.latest, listOfNotNull(f)) }?.let { ex ->
+                OutlineButton(HealthWords.EXPLAIN_REPORT) { onClose(); ex(g.words ?: g.latest) }
+            }
         }
     }
 }

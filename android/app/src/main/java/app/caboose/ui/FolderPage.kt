@@ -30,7 +30,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.caboose.data.AppDb
@@ -57,7 +57,7 @@ class FolderVm(app: Application) : AndroidViewModel(app) {
 }
 
 @Composable
-fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: () -> Unit) {
+fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplain: (FolderMail, List<FolderFile>) -> Unit = { _, _ -> }, onBack: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     // A folder that is opened from another one takes over its place in the navigation, with everything in it.
     val vm: FolderVm = viewModel(key = "folder $id"); vm.id = id
@@ -68,7 +68,26 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
     val entriesRead by remember(id) { dao.entries(id) }.collectAsStateWithLifecycle(null); val entries = entriesRead.orEmpty()
     val filesRead by remember(id) { dao.files(id) }.collectAsStateWithLifecycle(null); val files = filesRead.orEmpty()
     val busy by FolderDesk.busy.collectAsStateWithLifecycle()
-    LifecycleStartEffect(id) { FolderDesk.look(ctx, id); onStopOrDispose { } }
+    // Every time the page opens, a locked folder asks again; staying away for five minutes does too.
+    var lockGate by remember(id) {
+        val locked = FolderLock.locked(ctx, id)
+        if (locked) FolderLock.closed(ctx, id, System.currentTimeMillis())
+        mutableStateOf(locked)
+    }
+    var lockAsk by remember(id) { mutableIntStateOf(if (lockGate) 1 else 0) }
+    LifecycleResumeEffect(id) {
+        val now = System.currentTimeMillis()
+        val need = FolderLock.locked(ctx, id) && !FolderLock.unlocked(ctx, id, now)
+        if (need && !lockGate) { lockGate = true; lockAsk++ }
+        if (!need) lockGate = false
+        if (!need) FolderDesk.look(ctx, id)
+        onPauseOrDispose { FolderLock.left(ctx, id, System.currentTimeMillis()) }
+    }
+    LaunchedEffect(lockAsk, id) {
+        if (lockGate && lockAsk > 0 && FolderLock.hasScreenLock(ctx)) {
+            FolderLockUi.ask(ctx) { ok -> if (ok) { FolderLock.unlock(ctx, id, System.currentTimeMillis()); lockGate = false; FolderDesk.look(ctx, id) } }
+        }
+    }
     /** The mail that is open, with the sentence to show in it. */
     var open by rememberSaveable { mutableStateOf<Pair<Long, String>?>(null) }
     var fixing by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -107,18 +126,40 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
     var sharing by rememberSaveable { mutableStateOf(false) }
     if (sharing && f != null) FolderShare(f, state, files) { sharing = false }
     var renaming by rememberSaveable { mutableStateOf(false) }
+    var medSheet by rememberSaveable { mutableStateOf<Long?>(null) }
+    var linking by remember { mutableStateOf<FolderEntry?>(null) }
+    var ordering by remember { mutableStateOf<FolderEntry?>(null) }
+    var practiceSheet by rememberSaveable { mutableStateOf(false) }
+    var diagnosisSheet by remember { mutableStateOf<List<FolderEntry>?>(null) }
+    LaunchedEffect(entriesRead, at) {
+        if (at.startsWith("order:") && entriesRead != null) {
+            val id = at.removePrefix("order:").toLongOrNull()
+            entriesRead?.firstOrNull { it.id == id }?.let { ordering = it }
+        }
+    }
+    val isHealth = f?.kind == Folder.HEALTH
+    val region = HealthOrders.region()
+    val today = remember(f?.id) { LocalDate.now() }
     Box(Modifier.fillMaxSize().background(C.bg)) { Column(Modifier.fillMaxSize()) {
         val gone = f == null || f.state == Folder.REMOVED; val closed = f?.state == Folder.CLOSED
         fun reopen() { scope.launch { dao.setState(id, Folder.KEPT); FolderDesk.look(ctx, id, now = true) } }
         ScreenBar(f?.shown ?: "Folder", calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) }) {
-            if (!gone) MoreMenu(listOf(
-                MsgAction("Rename", spoken = "Rename folder ${f.shown}") { renaming = true },
-                MsgAction("Share as PDF", note = "One document. You see it first") { sharing = true },
+            if (!gone) MoreMenu(listOfNotNull(
+                MsgAction("Rename", spoken = "Rename folder ${f.shown}") { renaming = true }.takeUnless { isHealth && lockGate },
+                MsgAction("Share as PDF", note = "One document. You see it first") { sharing = true }.takeUnless { isHealth && lockGate },
                 if (closed) MsgAction("Open again", note = "It looks for new mails again") { reopen() } else MsgAction("Close folder", note = "It stays here to read and looks for no new mails") { scope.launch { dao.setState(id, Folder.CLOSED) } },
                 MsgAction("Delete folder", note = "Your mailbox and chats stay as they are") { if (copies.any { !it.gone && it.source != Filed.DIR }) deleting = true else delete(false) }), C.text, "More for this folder")
         }
         Column(Modifier.weight(1f).then(spot.top).verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             if (f == null) { Text("This folder is no longer here.", style = T.body, color = C.text); return@Column }
+            if (isHealth && lockGate && f.state != Folder.REMOVED) {
+                LockedFolder(
+                    onUnlock = { lockAsk++ },
+                    hasScreenLock = FolderLock.hasScreenLock(ctx),
+                    onSettings = { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)) } },
+                )
+                return@Column
+            }
             if (gone) {
                 Text("This folder is deleted, with all copies in it. The mails in your mailbox and your chats stay.", style = T.body, color = C.text, modifier = Told)
                 Text("You can undo it until you leave this page.", style = T.small, color = C.text2)
@@ -138,8 +179,8 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
             val trip = state.trip
             val inside = remember(state) { Conversations.of(state.inside) }
             val groups = remember(state, files) { FolderPapers.groups(state.papers, files) }
-            if (trip == null) Summary(if (entries.isNotEmpty()) f.said.trim().ifBlank { state.own() } else null, state.numbers, inside, groups.size, now?.running == true, if (closed) null else { e -> fixing = e.id })
-            if (trip == null) {
+            if (trip == null && !isHealth) Summary(if (entries.isNotEmpty()) f.said.trim().ifBlank { state.own() } else null, state.numbers, inside, groups.size, now?.running == true, if (closed) null else { e -> fixing = e.id })
+            if (trip == null && !isHealth) {
                 if (closed) OutlineButton("Ask about this") { onAsk(f) }
                 else if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlineButton("Ask about this", Modifier.fillMaxWidth()) { onAsk(f) }
@@ -173,6 +214,19 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
                 }
             }
             state.next?.let { Column(spot.mark(FolderSpot.NEXT), verticalArrangement = Arrangement.spacedBy(8.dp)) { Next(it, show); if (!closed) TurnButtons(id, it, remind, ::away) } }
+            if (isHealth) {
+                CheckThesePart(state, region, onKeep = { e -> FolderDesk.word(ctx, id) { it.keepEntry(id, e.id) } },
+                    onNotRight = { e -> away(HealthWords.NOT_RIGHT) { w -> val old = w.notRightEntry(id, e.id); { it.undo(id, entries = old) } } },
+                    onOpenPaper = { e -> if (e.sourceId > 0) open = e.sourceId to "" })
+                MedicinesPart(state, region, today,
+                    onAdd = { medSheet = 0L },
+                    onEdit = { medSheet = it.id },
+                    onOrderNow = { ordering = it },
+                    onPractice = { practiceSheet = true },
+                    onLink = { linking = it },
+                    onOpenPaper = { e -> if (e.sourceId > 0) open = e.sourceId to "" })
+                DiagnosesPart(state, onOpen = { diagnosisSheet = it })
+            }
             if (!closed) ReminderParts(f, mails, remind, at, spot, snack, ::away)
             if (!closed && state.asks.isNotEmpty()) Part("You decide") { state.asks.forEachIndexed { i, e -> if (i > 0) Rule(); AskRow(state, e, { show(e) }, { away("Left as it was") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }) { sure(e) } } }
             val news = remember(state, vm.since) { state.news(vm.since ?: 0) }
@@ -198,7 +252,8 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
             // The bookings of a trip have their days above.
             val rest = if (trip == null) state.timeline else state.timeline.filter { it.kind != Leg.KIND || !it.sure }
             if (rest.isNotEmpty()) Part("Timeline") { Some(rest, spot.room(rest, 5), whole = true) { e -> Box(spot.mark(FolderSpot.entry(e.id))) { TimelineRow(state, e, does) } } }
-            PapersPart(id, groups, if (now?.running == true || closed) 0 else FolderFiles.missing(mails).size, PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis), showAddButton = true) { snack.showSnackbar(it) }
+            val paperActs = PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis, if (isHealth) ({ p: FolderMail -> onExplain(p, files) }) else null)
+            PapersPart(id, groups, if (now?.running == true || closed) 0 else FolderFiles.missing(mails).size, paperActs, showAddButton = true) { snack.showSnackbar(it) }
             ThreadsPart(inside, !closed, { t -> open = t.latest.id to "" }) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) }
             if (!closed && state.waiting.isNotEmpty()) Part("Not sure about") {
                 Some(state.waiting) { m ->
@@ -212,7 +267,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
                 }
             }
             if (!closed) ReminderSwitch(f, remind)
-            FilingPart(f, state, copies, ready = now?.running != true)
+            if (!isHealth) FilingPart(f, state, copies, ready = now?.running != true)
         }
     }
         PassingMessage(snack, Modifier.align(Alignment.BottomCenter))
@@ -226,6 +281,55 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onBack: 
             fixing = null
             away("Saved") { w -> val old = w.correct(id, new); { it.undo(id, entries = old) } }
         }
+    }
+    medSheet?.let { sid ->
+        val initial = if (sid > 0L) entries.firstOrNull { it.id == sid } else null
+        MedicineSheet(folderId = id, state = state, initial = initial, region = region, today = today,
+            onClose = { medSheet = null },
+            onSaved = { name, strength, info ->
+                medSheet = null
+                FolderDesk.word(ctx, id) { w ->
+                    if (initial == null) {
+                        w.addHealth(id, FolderEntry(folderId = id, kind = "medicine", value = name, words = strength, quote = "",
+                            source = FolderEntry.ADDED, sourceId = 0, at = System.currentTimeMillis(), plan = HealthOrders.encodeInfo(info)))
+                    } else {
+                        w.saveHealth(id, initial, HealthOrders.encodeInfo(info), words = strength, value = name)
+                    }
+                    Unit
+                }
+            },
+            onLink = { linking = it },
+            onTakeOut = { e -> medSheet = null; away(HealthWords.MED_TAKEN_OUT) { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } },
+            onOpenPaper = { e -> medSheet = null; if (e.sourceId > 0) open = e.sourceId to "" })
+    }
+    if (practiceSheet) {
+        val current = entries.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
+        PracticeSheet(onClose = { practiceSheet = false }, current = current) { name, phone ->
+            practiceSheet = false
+            FolderDesk.word(ctx, id) { it.savePractice(id, name, phone); Unit }
+        }
+    }
+    linking?.let { med ->
+        LinkMedicineSheet(med, state, today, onClose = { linking = null }) { diag ->
+            linking = null
+            FolderDesk.word(ctx, id) { it.linkMedicine(id, med.id, diag.id, today); Unit }
+        }
+    }
+    ordering?.let { med ->
+        val fresh = entries.firstOrNull { it.id == med.id } ?: med
+        OrderNowSheet(fresh, state, region, today, onClose = { ordering = null }) {
+            ordering = null
+            away(HealthWords.ORDERED_SNACK) { w -> val old = w.medicineOrdered(id, med.id); { if (old != null) it.restoreEntry(id, old) } }
+        }
+    }
+    diagnosisSheet?.let { list ->
+        val fresh = list.mapNotNull { l -> entries.firstOrNull { it.id == l.id } ?: l }
+        val paperEntry = fresh.firstOrNull { it.sourceId > 0 && state.mail(it) != null }
+        val paper = paperEntry?.let { state.mail(it) }
+        DiagnosisSheet(fresh, state, onClose = { diagnosisSheet = null },
+            onChronic = { on -> diagnosisSheet = null; FolderDesk.word(ctx, id) { it.chronicDiagnosis(id, fresh.map { e -> e.id }, on); Unit } },
+            onOpenPaper = { diagnosisSheet = null; paperEntry?.let { open = it.sourceId to "" } },
+            onExplain = paper?.let { p -> { onExplain(p, files) } })
     }
     val addChoice = addingAt
     if (addChoice != null && f != null) {

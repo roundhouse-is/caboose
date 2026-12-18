@@ -53,7 +53,7 @@ internal object PaperWords {
 }
 
 /** What can be done on the part with the papers. */
-internal class PaperActs(val open: Boolean, val view: (FolderFile) -> Unit, val words: (FolderMail) -> Unit, val out: (FolderMail) -> Unit)
+internal class PaperActs(val open: Boolean, val view: (FolderFile) -> Unit, val words: (FolderMail) -> Unit, val out: (FolderMail) -> Unit, val explain: ((FolderMail) -> Unit)? = null)
 
 /** Every paper that the folder keeps once, with where it is from. [missing] is how many mails were not asked for theirs yet. */
 @Composable

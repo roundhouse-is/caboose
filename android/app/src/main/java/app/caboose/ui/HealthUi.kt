@@ -1,0 +1,437 @@
+package app.caboose.ui
+
+import android.app.DatePickerDialog
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.caboose.agent.Catalog
+import app.caboose.agent.ExplainChats
+import app.caboose.agent.ExplainInfo
+import app.caboose.agent.Jobs
+import app.caboose.agent.Router
+import app.caboose.agent.Tri
+import app.caboose.data.ModelJob
+import app.caboose.data.Prefs
+import app.caboose.folders.*
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** Whether this phone can offer **Explain this report** on [paper]. */
+internal fun canExplain(ctx: Context, paper: FolderMail, files: List<FolderFile>): Boolean {
+    val s = Prefs.get(ctx).value
+    val use = Jobs.use(s, ModelJob.Chat) ?: return false
+    if (use.model.isBlank()) return false
+    if (paper.text.isBlank()) {
+        val f = files.firstOrNull { it.id == paper.file && paper.file != 0L }
+        val picture = f?.mime?.startsWith("image/") == true || paper.subject.substringAfterLast('.', "").lowercase() in setOf("jpg", "jpeg", "png", "webp", "heic")
+        if (picture && Router.vision(s.chatModel, Catalog.lists.value[s.of(ModelJob.Chat).id]) == Tri.No) return false
+    }
+    return true
+}
+
+/** The read date from an entry's source paper. */
+private fun sourceDay(state: FolderState, e: FolderEntry): LocalDate {
+    val m = state.mail(e)
+    return (m?.at ?: e.at).let { java.time.Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() }
+}
+
+@Composable
+private fun SourceLine(state: FolderState, e: FolderEntry, onOpenPaper: (() -> Unit)? = null) {
+    if (e.source == FolderEntry.ADDED || e.source == FolderEntry.SAID) return
+    val m = state.mail(e)
+    val day = HealthOrders.plainDate(sourceDay(state, e))
+    val label = if (m?.isPaper == true) "${HealthWords.MED_SOURCE_PAPER} $day" else "${HealthWords.MED_SOURCE} $day"
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, style = T.small, color = C.text2)
+        if (onOpenPaper != null) TextAction(HealthWords.MED_OPEN_PAPER, C.text, spoken = "${HealthWords.OPEN_ITS_PAPER}") { onOpenPaper() }
+    }
+}
+
+@Composable
+internal fun MedicinesPart(
+    state: FolderState,
+    region: String,
+    today: LocalDate,
+    onAdd: () -> Unit,
+    onEdit: (FolderEntry) -> Unit,
+    onOrderNow: (FolderEntry) -> Unit,
+    onPractice: () -> Unit,
+    onLink: (FolderEntry) -> Unit,
+    onOpenPaper: (FolderEntry) -> Unit,
+) {
+    val meds = state.health.filter { it.kind == "medicine" && it.sure && !it.gone }
+    val keptDiags = state.health.filter { it.kind == "diagnosis" && it.sure && !it.gone }
+    val practice = state.health.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
+    val ordered = meds.sortedWith(compareBy<FolderEntry> {
+        val info = HealthOrders.parseInfo(it); val o = HealthOrders.order(it.value, info, region)
+        when {
+            o.turn != null -> 0
+            info.as_needed -> 1
+            else -> 2
+        }
+    }.thenBy {
+        val info = HealthOrders.parseInfo(it); val o = HealthOrders.order(it.value, info, region)
+        (o.orderBy ?: o.turn?.due)?.toEpochDay() ?: Long.MAX_VALUE
+    }.thenBy { it.id })
+    Part(HealthWords.MEDICINES) {
+        if (ordered.isEmpty()) {
+            Text(HealthWords.NO_MEDICINES, style = T.body, color = C.text2, modifier = Modifier.padding(14.dp))
+        }
+        ordered.forEachIndexed { i, e ->
+            if (i > 0) Rule()
+            val info = HealthOrders.parseInfo(e)
+            val order = HealthOrders.order(e.value, info, region)
+            Column(
+                Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "edit medicine") { onEdit(e) }
+                    .semantics(mergeDescendants = true) { contentDescription = HealthOrders.spoken(e, info, region, today) }
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                val title = listOf(e.value, e.words).filter { it.isNotBlank() }.joinToString(" ")
+                Text(title, style = T.bold, color = C.text)
+                val line = HealthOrders.rowLine(e, info, region, today)
+                if (line.isNotBlank()) Text(line, style = T.body, color = C.text2)
+                val link = HealthRead.medicineLinks(e, keptDiags)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(link, style = T.small, color = C.text2, modifier = Modifier.weight(1f, fill = false))
+                    if (info.links.none { l -> keptDiags.any { it.id == l.diagnosis } }) TextAction(HealthWords.MED_LINK, C.text) { onLink(e) }
+                }
+                if (order.turn != null && info.stage != "collect") {
+                    OutlineButton(HealthWords.ORDER_NOW, Modifier.heightIn(min = 48.dp)) { onOrderNow(e) }
+                }
+            }
+        }
+        Rule()
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (ordered.isNotEmpty()) {
+                ButtonPair {
+                    OutlineButton(HealthWords.ADD_MEDICINE) { onAdd() }
+                    if (practice == null) OutlineButton(HealthWords.ADD_PRACTICE) { onPractice() } else Spacer(Modifier)
+                }
+            } else {
+                ButtonPair {
+                    PrimaryButton(HealthWords.ADD_MEDICINE) { onAdd() }
+                    if (practice == null) OutlineButton(HealthWords.ADD_PRACTICE) { onPractice() } else Spacer(Modifier)
+                }
+            }
+            if (practice != null) {
+                val phone = HealthOrders.parsePractice(practice).phone
+                TextAction(HealthWords.yourPractice(practice.value, phone), C.text, spoken = HealthWords.yourPractice(practice.value, phone)) { onPractice() }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CheckThesePart(
+    state: FolderState,
+    region: String,
+    onKeep: (FolderEntry) -> Unit,
+    onNotRight: (FolderEntry) -> Unit,
+    onOpenPaper: (FolderEntry) -> Unit,
+) {
+    val waiting = state.health.filter { (it.kind == "medicine" || it.kind == "diagnosis") && it.doubt == FolderEntry.AWAITS && !it.confirmed && !it.gone }
+    if (waiting.isEmpty()) return
+    val keptMeds = state.health.filter { it.kind == "medicine" && it.sure && !it.gone }
+    Part(HealthWords.CHECK_THESE) {
+        Text(HealthWords.CHECK_LINE, style = T.body, color = C.text2, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+        waiting.forEachIndexed { i, e ->
+            if (i > 0) Rule()
+            val m = state.mail(e)
+            val paper = m?.subject?.ifBlank { null } ?: HealthWords.OPEN_THE_PAPER
+            val day = HealthOrders.plainDate(sourceDay(state, e))
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (e.kind == "medicine") {
+                    val info = HealthOrders.parseInfo(e)
+                    val same = keptMeds.firstOrNull { it.id != e.id && it.value.trim().equals(e.value.trim(), ignoreCase = true) }
+                    val head = if (same != null) HealthWords.again(e.value.ifBlank { e.words }, "letter", day)
+                    else {
+                        val dose = if (info.as_needed) HealthWords.MED_AS_NEEDED_ROW else HealthOrders.dosePerDay(info)
+                        listOf(e.value, e.words, dose).filter { it.isNotBlank() }.joinToString(", ").let { if (it.isBlank()) e.quote else it }
+                    }
+                    Text(head, style = T.bold, color = C.text)
+                } else {
+                    val d = HealthOrders.parseDiagnosis(e)
+                    val cert = HealthRead.certaintyWords(d.certainty)
+                    val head = listOf(e.value.ifBlank { e.quote }, d.code, cert).filter { it.isNotBlank() }.joinToString(", ")
+                    Text(head, style = T.bold, color = C.text)
+                }
+                Text(paper, style = T.small, color = C.text2)
+                ButtonPair {
+                    OutlineButton(HealthWords.NOT_RIGHT) { onNotRight(e) }
+                    OutlineButton(HealthWords.OPEN_ITS_PAPER) { onOpenPaper(e) }
+                    PrimaryButton(HealthWords.KEEP) { onKeep(e) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DiagnosesPart(
+    state: FolderState,
+    onOpen: (List<FolderEntry>) -> Unit,
+) {
+    val rows = HealthRead.diagnoses(state.health)
+    val meds = state.health.filter { it.kind == "medicine" && it.sure && !it.gone }
+    Part(HealthWords.DIAGNOSES) {
+        if (rows.isEmpty()) {
+            Text(HealthWords.NO_DIAGNOSES, style = T.body, color = C.text2, modifier = Modifier.padding(14.dp))
+        }
+        rows.forEachIndexed { i, row ->
+            if (i > 0) Rule()
+            val linked = meds.filter { e -> HealthOrders.parseInfo(e).links.any { l -> row.entries.any { it.id == l.diagnosis } } }
+            Column(
+                Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "open diagnosis") { onOpen(row.entries) }
+                    .semantics(mergeDescendants = true) { contentDescription = listOf(row.words, row.translation, row.status, row.timeline.orEmpty()).filter { it.isNotBlank() }.joinToString(". ") }
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(row.words, style = T.bold, color = C.text)
+                if (row.translation.isNotBlank()) Text("${HealthWords.TRANSLATION} ${row.translation}", style = T.body, color = C.text2)
+                if (row.status.isNotBlank()) Text(row.status, style = T.body, color = C.text)
+                row.timeline?.let { Text(it, style = T.small, color = C.text2) }
+                if (linked.isNotEmpty()) Text("${HealthWords.MEDICINES_FOR} ${linked.joinToString(", ") { it.value.ifBlank { it.words } }}", style = T.small, color = C.text2)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MedicineSheet(
+    folderId: Long,
+    state: FolderState,
+    initial: FolderEntry?,
+    region: String,
+    today: LocalDate,
+    onClose: () -> Unit,
+    onSaved: (name: String, strength: String, info: MedicineInfo) -> Unit,
+    onLink: (FolderEntry) -> Unit,
+    onTakeOut: (FolderEntry) -> Unit,
+    onOpenPaper: (FolderEntry) -> Unit,
+) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    val info = remember(initial?.id) { initial?.let { HealthOrders.parseInfo(it) } ?: MedicineInfo() }
+    val key = initial?.id ?: 0L
+    var name by rememberSaveable(key) { mutableStateOf(initial?.value.orEmpty()) }
+    var strength by rememberSaveable(key) { mutableStateOf(initial?.words.orEmpty()) }
+    var perDay by rememberSaveable(key) { mutableStateOf(info.per_day) }
+    var asNeeded by rememberSaveable(key) { mutableStateOf(info.as_needed) }
+    var pack by rememberSaveable(key) { mutableStateOf(info.pack) }
+    var began by rememberSaveable(key) { mutableStateOf(info.began.ifBlank { today.toString() }) }
+    var needs by rememberSaveable(key) { mutableStateOf(info.needs) }
+    var left by rememberSaveable(key) { mutableStateOf(info.left) }
+    val sourcePaper = remember(initial?.id, state) { initial?.let { state.mail(it) } }
+    fun pickDate(now: String, set: (String) -> Unit) {
+        val d = FolderCheck.date(now) ?: today
+        DatePickerDialog(ctx, { _, y, m, x -> set(LocalDate.of(y, m + 1, x).toString()) }, d.year, d.monthValue - 1, d.dayOfMonth).show()
+    }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Display(if (initial == null) HealthWords.ADD_MEDICINE else HealthWords.TITLE, 28)
+                Stencil(HealthWords.MED_NAME); Field(name, "Ramipril", label = HealthWords.MED_NAME) { name = it.replace("\n", " ") }
+                Stencil(HealthWords.MED_STRENGTH); Field(strength, HealthWords.MED_STRENGTH_HINT, label = HealthWords.MED_STRENGTH) { strength = it.replace("\n", " ") }
+                Stencil(HealthWords.MED_DOSE); Field(perDay, HealthWords.MED_DOSE_HINT, label = HealthWords.MED_DOSE) { perDay = it.replace("\n", " ") }
+                SwitchRow(HealthWords.MED_AS_NEEDED, asNeeded) { asNeeded = it }
+                Stencil(HealthWords.MED_PACK); Field(pack, HealthWords.MED_PACK_HINT, label = HealthWords.MED_PACK) { pack = it.replace("\n", " ") }
+                Stencil(HealthWords.MED_BEGAN)
+                OutlineButton(FolderCheck.date(began)?.let(FolderState::on) ?: today.toString(), spoken = "${HealthWords.MED_BEGAN}, ${FolderCheck.date(began)?.let(FolderState::on) ?: today}") { pickDate(began) { began = it } }
+                Stencil(HealthWords.MED_NEEDS); Field(needs, HealthWords.MED_NEEDS_HINT, label = HealthWords.MED_NEEDS) { needs = it.replace("\n", " ") }
+                if (initial != null) {
+                    Stencil(HealthWords.MED_PILL_COUNT)
+                    Field(left, HealthWords.MED_LEFT, label = HealthWords.MED_LEFT) { left = it.replace("\n", " ") }
+                    SourceLine(state, initial) { if (initial.sourceId > 0) onOpenPaper(initial) }
+                    ButtonPair {
+                        OutlineButton(HealthWords.MED_LINK) { onClose(); onLink(initial) }
+                        OutlineButton(HealthWords.MED_TAKE_OUT) { onClose(); onTakeOut(initial) }
+                    }
+                }
+            }
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ButtonPair {
+                    OutlineButton(HealthWords.CANCEL, Modifier.heightIn(min = 52.dp), onClick = onClose)
+                    PrimaryButton(HealthWords.SAVE, Modifier.heightIn(min = 52.dp), enabled = name.isNotBlank()) {
+                        val counted = if (left.isNotBlank()) {
+                            if (left != info.left || info.counted.isBlank()) today.toString() else info.counted
+                        } else ""
+                        val out = info.copy(
+                            per_day = perDay.trim(), as_needed = asNeeded, pack = pack.trim(), began = began.trim(),
+                            left = left.trim(), counted = counted, needs = needs.trim(),
+                        )
+                        onSaved(name.trim(), strength.trim(), out)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PracticeSheet(
+    onClose: () -> Unit,
+    current: FolderEntry?,
+    onSaved: (String, String) -> Unit,
+) {
+    val old = current?.let { HealthOrders.parsePractice(it) }
+    var name by rememberSaveable { mutableStateOf(current?.value.orEmpty()) }
+    var phone by rememberSaveable { mutableStateOf(old?.phone.orEmpty()) }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Display(HealthWords.PRACTICE, 28)
+                Stencil(HealthWords.PRACTICE_NAME); Field(name, "Praxis Beispiel", label = HealthWords.PRACTICE_NAME) { name = it.replace("\n", " ") }
+                Stencil(HealthWords.PRACTICE_PHONE); Field(phone, "0221 5550100", label = HealthWords.PRACTICE_PHONE) { phone = it.replace("\n", " ") }
+            }
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ButtonPair {
+                    OutlineButton(HealthWords.CANCEL, Modifier.heightIn(min = 52.dp), onClick = onClose)
+                    PrimaryButton(HealthWords.SAVE, Modifier.heightIn(min = 52.dp), enabled = name.isNotBlank() && phone.isNotBlank()) { onSaved(name.trim(), phone.trim()) }
+                }
+            }
+        }
+    }
+}
+
+private fun canDial(ctx: Context, phone: String): Boolean =
+    phone.isNotBlank() && Intent(Intent.ACTION_DIAL, android.net.Uri.fromParts("tel", phone, null)).resolveActivity(ctx.packageManager) != null
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun OrderNowSheet(
+    e: FolderEntry,
+    state: FolderState,
+    region: String,
+    today: LocalDate,
+    onClose: () -> Unit,
+    onOrdered: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val info = HealthOrders.parseInfo(e)
+    val words = HealthOrders.words(e, state.health, region, today)
+    val practice = state.health.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
+    val phone = practice?.let { HealthOrders.parsePractice(it).phone }.orEmpty()
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Display("Order ${e.value}", 28)
+                words.lines.forEach { line -> Text(line, style = T.bold.copy(fontSize = 20.sp, lineHeight = 27.sp), color = C.text) }
+                words.card?.let { Text(it, style = T.body, color = C.text2) }
+                ButtonPair {
+                    OutlineButton(HealthWords.COPY) {
+                        copyText(ctx, words.lines.joinToString("\n"))
+                    }
+                    if (phone.isNotBlank() && canDial(ctx, phone)) OutlineButton(HealthWords.CALL_PRACTICE) { dial(ctx, phone) }
+                }
+            }
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ButtonPair {
+                    OutlineButton(HealthWords.CANCEL, Modifier.heightIn(min = 52.dp), onClick = onClose)
+                    PrimaryButton(HealthWords.I_ORDERED, Modifier.heightIn(min = 52.dp)) { onOrdered() }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DiagnosisSheet(
+    entries: List<FolderEntry>,
+    state: FolderState,
+    onClose: () -> Unit,
+    onChronic: (Boolean) -> Unit,
+    onOpenPaper: () -> Unit,
+    onExplain: (() -> Unit)?,
+) {
+    val row = remember(entries) { HealthRead.diagnoses(entries.filter { it.kind == "diagnosis" }).firstOrNull() }
+        ?: HealthRead.diagnoses(entries).firstOrNull() ?: return
+    val chronicBy = row.chronicBy
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Display(row.words, 28)
+                if (row.translation.isNotBlank()) Text("${HealthWords.TRANSLATION} ${row.translation}", style = T.body, color = C.text)
+                if (row.status.isNotBlank()) Text(row.status, style = T.bold, color = C.text)
+                row.timeline?.let { Text(it, style = T.body, color = C.text2) }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ButtonPair {
+                        if (chronicBy == "person") OutlineButton(HealthWords.NOT_CHRONIC) { onClose(); onChronic(false) }
+                        else OutlineButton(HealthWords.MARK_CHRONIC) { onClose(); onChronic(true) }
+                        if (row.entries.any { state.mail(it) != null }) OutlineButton(HealthWords.OPEN_ITS_PAPER) { onClose(); onOpenPaper() } else Spacer(Modifier)
+                    }
+                    if (onExplain != null) OutlineButton(HealthWords.EXPLAIN_LETTER, Modifier.fillMaxWidth()) { onClose(); onExplain() }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+internal fun LinkMedicineSheet(
+    e: FolderEntry,
+    state: FolderState,
+    today: LocalDate,
+    onClose: () -> Unit,
+    onPick: (FolderEntry) -> Unit,
+) {
+    val rows = HealthRead.diagnoses(state.health)
+    PickSheet(HealthWords.MED_LINK, onClose) {
+        if (rows.isEmpty()) Text(HealthWords.NO_DIAGNOSES, style = T.body, color = C.text2)
+        rows.forEach { r -> SheetRow(r.words, r.status) { onClose(); onPick(r.entries.first()) } }
+    }
+}
+
+@Composable
+internal fun ExplainCard(info: ExplainInfo?, region: String, onCall: (String) -> Unit, onOpenReport: (() -> Unit)?) {
+    val rows = HealthWords.explainCard(region)
+    Panel(border = C.line, fill = C.surface) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(HealthWords.WHOM_TO_CALL, style = T.bold, color = C.text, modifier = Modifier.semantics { heading() })
+            rows.forEach { (label, number) ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(label, style = T.body, color = C.text, modifier = Modifier.weight(1f))
+                    if (number != null) OutlineButton(HealthWords.call(number), Modifier.heightIn(min = 48.dp)) { onCall(number) }
+                }
+            }
+            Text(HealthWords.EXPLAIN_NOTE, style = T.small, color = C.text2)
+            if (onOpenReport != null) OutlineButton(HealthWords.OPEN_THE_REPORT) { onOpenReport() }
+        }
+    }
+}
+
+@Composable
+internal fun LockedFolder(onUnlock: () -> Unit, hasScreenLock: Boolean, onSettings: () -> Unit) {
+    Panel {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(HealthWords.LOCKED_TITLE, style = T.bold.copy(fontSize = 20.sp), color = C.text)
+            Text(HealthWords.LOCKED_BODY, style = T.body, color = C.text2)
+            if (hasScreenLock) PrimaryButton(HealthWords.UNLOCK, Modifier.fillMaxWidth()) { onUnlock() }
+            else {
+                Text(HealthWords.SET_LOCK_FIRST, style = T.body, color = C.text)
+                OutlineButton(HealthWords.OPEN_SETTINGS, Modifier.fillMaxWidth()) { onSettings() }
+            }
+        }
+    }
+}

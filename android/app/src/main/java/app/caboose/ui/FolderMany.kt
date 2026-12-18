@@ -134,10 +134,14 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
     Part("Papers") {
         Some(groups, 3, whole = true) { g ->
             val f = g.file; val gone = PaperWords.missing(g.latest)
+            val ctx = LocalContext.current
+            val ex = acts.explain?.takeIf { canExplain(ctx, g.words ?: g.latest, listOfNotNull(f)) }
             val menu = buildList {
                 g.words?.let { w -> add(MsgAction("What it says", note = "The words that were read in it") { acts.words(w) }) }
+                if (ex != null) add(MsgAction(HealthWords.EXPLAIN_REPORT) { ex(g.words ?: g.latest) })
                 if (acts.open) add(MsgAction("Not this", note = if (g.mails <= 1) "Takes out the paper and what it says" else "Takes out this paper from ${g.mails} mails") { g.rows.forEach(acts.out) })
             }
+            // Known once the first page is drawn, and kept with its picture.
             // Known once the first page is drawn, and kept with its picture.
             var pages by remember(f?.id) { mutableStateOf<Int?>(null) }
             WithMenu(menu, "More for the paper ${ManyWords.title(g)}") { row ->
