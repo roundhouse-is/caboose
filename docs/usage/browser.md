@@ -43,9 +43,11 @@ The browser has its own jar for cookies and site storage, kept apart from other 
 
 Sign in yourself in the panel. Caboose never reads a password, one-time code or card field and never types into one. The agent sees only that a password field is there, with the label hidden. When you are done, tap **Continue** and Caboose reads the page again. A code or card field gives the same turn; a captcha waits for you too.
 
+On the iPhone, Settings has a Browser section with **Private tasks** and the sites whose sign-ins the browser holds, with **Sign out** per site and **Clear all sign-ins**. A private task starts with no saved sign-ins and keeps nothing after: "No saved sign-ins. Nothing is kept after." You can also ask for a private page with the `private` option on `browser_open`, or use a temporary chat.
+
+When a page is only read, the chat shows a read card with its title, site, a short summary, **Open in browser** and **Copy link**.
+
 ## What is not built yet
 
-- Settings does not list the sites with a session or offer **Sign out** and **Clear all sign-ins**.
-- On the iPhone the signed-in browser serves one task of the chat at a time; several tasks side by side, browser parts of a delegated job, the private tasks setting and temporary chat isolation are Android only for now.
-- The read card in chat for a quiet read is Android only for now.
+- On the iPhone the signed-in browser serves one task of the chat at a time; several tasks side by side and browser parts of a delegated job are Android only for now.
 - Screenshots of each step and the animated red target ring are not built; the element gets a short outline before a click or type.

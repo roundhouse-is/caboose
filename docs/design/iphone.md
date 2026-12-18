@@ -57,7 +57,7 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | What tools found stays in the chat for the next question, with a new paragraph after a tool | The same | Built |
 | What was said in past chats is found by words, by meaning and by time, with the way to the chat | The same | Built |
 | A long web page in parts, with its headings and a search in it | The same. A page that its scripts draw is [loaded unseen](../architecture/browser-lane.md#on-iphone) and read too | Built |
-| The browser that the agent uses with the user's sign-ins | [The same](../usage/browser.md) in WKWebView, with its own cookie jar kept out of backups. You sign in yourself in the panel; Settings has no site list yet | Built |
+| The browser that the agent uses with the user's sign-ins | [The same](../usage/browser.md) in WKWebView, with its own cookie jar kept out of backups, Settings Private tasks, signed-in site list with Sign out and Clear all sign-ins, private tasks with no saved sign-ins kept after, and the read card in chat | Built |
 | Summary of a long chat, a window that is learned from a refusal | The same [rules](../architecture/context-engine.md#on-iphone) | Built |
 | Messages that wait for the server | The same, see [my own computer on iPhone](iphone-home-computer.md#the-message-that-waits) | Built |
 | Another server that stands in while one's own computer is away | [The same question](../usage/own-computer.md#on-iphone), asked once | Built |

@@ -14,3 +14,4 @@ Entries from December 2026.
 - [Private browser tasks and read card in chat on Android](18-browser-private-and-read-card.md)
 - [The agent's browser on iPhone](18-ios-browser-panel.md)
 - [Plain words on browser approval cards](18-browser-approval-plain-words.md)
+- [Private tasks, read card and signed-in sites on iPhone](18-ios-browser-private-and-read-card.md)
