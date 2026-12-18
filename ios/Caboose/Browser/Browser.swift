@@ -24,11 +24,21 @@ import Observation
         guard let task = shown else { return }
         shown = nil
         task.closed()
+        if task.privateTask, !task.active { task.discardPrivate() }
     }
 
     func drop(_ task: BrowserTask) {
         if shown === task { shown = nil }
+        if task.privateTask { task.discardPrivate() }
         tasks.removeAll { $0 === task }
+    }
+
+    /// Opens [raw] in the panel with the person driving, with an empty jar when private.
+    func openForUser(_ raw: String, privateTask: Bool = false) {
+        let task = BrowserTask(privateTask: privateTask)
+        adopt(task)
+        show(task)
+        Task { try? await task.openAsUser(raw) }
     }
 
     /// For tests and a fresh run: forget every task and close its page.

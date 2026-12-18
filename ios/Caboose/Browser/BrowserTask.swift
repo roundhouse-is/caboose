@@ -6,7 +6,7 @@ import Observation
 @Observable final class BrowserTask: Identifiable {
     let id = UUID()
     @ObservationIgnored private var pageStore: BrowserPage?
-    @ObservationIgnored private var privateTask = false
+    private(set) var privateTask: Bool
     var page: BrowserPage {
         if let p = pageStore { return p }
         let p = BrowserPage(dataStore: privateTask ? .nonPersistent() : BrowserJar.store)
@@ -25,6 +25,7 @@ import Observation
     var turn: YourTurn?
     var drawn = false
     var everUsed = false
+    var openedByUser = false
     var blockedNote: String?
     @ObservationIgnored var decide: ([Question], JSON, Double) async -> Scored = { _, _, _ in .missing }
     @ObservationIgnored var autoMode: () -> Bool = { false }
@@ -48,8 +49,9 @@ import Observation
         return j
     }
 
-    init(store: BrowserStore = .shared) {
+    init(store: BrowserStore = .shared, privateTask: Bool = false) {
         self.store = store
+        self.privateTask = privateTask
     }
 
     var host: String { URLComponents(string: url)?.host?.lowercased() ?? "" }
@@ -86,8 +88,7 @@ import Observation
         // A page that nobody is looking at leaves the window until the panel or the next step brings it back.
         if Browser.shared.shown !== self {
             if privateTask {
-                pageStore?.discard()
-                pageStore = nil
+                discardPrivate()
             } else {
                 pageStore?.web.removeFromSuperview()
             }
@@ -98,12 +99,33 @@ import Observation
     func closePage() {
         stop()
         if let p = pageStore {
-            p.stop()
-            p.web.removeFromSuperview()
-            p.web.navigationDelegate = nil
-            p.web.uiDelegate = nil
+            if privateTask { p.discard() } else {
+                p.stop()
+                p.web.removeFromSuperview()
+                p.web.navigationDelegate = nil
+                p.web.uiDelegate = nil
+            }
         }
         pageStore = nil
+        if privateTask { emptiedPrivate() }
+    }
+
+    /// A private task keeps nothing after it ends, and a page in the panel goes when the panel closes.
+    func discardPrivate() {
+        guard privateTask else { return }
+        if let p = pageStore {
+            p.discard()
+            pageStore = nil
+        }
+        emptiedPrivate()
+    }
+
+    private func emptiedPrivate() {
+        guard privateTask else { return }
+        snap = nil
+        url = ""
+        title = ""
+        drawn = false
     }
 
     func stop() {
@@ -114,7 +136,11 @@ import Observation
         trace = trace.map { $0.state == "running" ? TraceStep(verb: $0.verb, target: $0.target, state: "stopped") : $0 }
         resumeAsk(BrowserTask.no)
         resumeHandBack(false)
-        page.stop()
+        if privateTask, Browser.shared.shown !== self {
+            discardPrivate()
+        } else {
+            pageStore?.stop()
+        }
     }
 
     func takeOver() {
@@ -132,6 +158,7 @@ import Observation
     /// The person closed the page. If they had only touched it, the agent goes on. A question still waits.
     func closed() {
         if turn == nil { handBack() }
+        if privateTask, !active { discardPrivate() }
     }
 
     /// [to] is the question that was on the card, so a tap that comes late never answers the next one.
@@ -221,7 +248,13 @@ import Observation
     func open(_ raw: String, private privateMode: Bool = false) async throws -> String {
         try need()
         everUsed = true
-        if privateMode, pageStore == nil { privateTask = true }
+        if privateMode, !privateTask {
+            if let p = pageStore {
+                p.discard()
+                pageStore = nil
+            }
+            privateTask = true
+        }
         let target = try BrowserUrl.check(raw)
         let h = target.host?.lowercased() ?? ""
         step("Open", h)
@@ -240,6 +273,27 @@ import Observation
         let out = try await readNow(mail: false)
         done("done")
         return (blockedNote.map { "Blocked: \($0)\n" } ?? "") + out
+    }
+
+    /// Opens [raw] for the person to drive from a read card, with no agent site gates.
+    func openAsUser(_ raw: String) async throws {
+        let target = try BrowserUrl.check(raw)
+        everUsed = true
+        openedByUser = true
+        driving = false
+        approval = nil
+        turn = nil
+        blockedNote = nil
+        snap = nil
+        mode = .idle
+        url = target.absoluteString
+        title = target.host?.lowercased() ?? ""
+        step = 1
+        trace = [TraceStep(verb: "Open", target: hostOf(url), state: "running")]
+        let ok = await page.load(target)
+        drawn = true
+        done(ok ? "done" : "failed")
+        if !ok { blockedNote = "The page did not open." }
     }
 
     func read(mail: Bool = false) async throws -> String {

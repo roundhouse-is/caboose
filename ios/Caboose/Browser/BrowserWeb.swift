@@ -7,7 +7,7 @@ import WebKit
 /// in the panel. It is shown in the panel and works while the panel is closed.
 final class BrowserPage: NSObject {
     let web: WKWebView
-    private let dataStore: WKWebsiteDataStore
+    let dataStore: WKWebsiteDataStore
     weak var task: BrowserTask?
     private var waiting: CheckedContinuation<Bool, Never>?
     private var timer: Task<Void, Never>?
@@ -63,6 +63,14 @@ final class BrowserPage: NSObject {
         web.removeFromSuperview()
         let dataStore = dataStore
         Task { await dataStore.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) }
+    }
+
+    var isPersistent: Bool { dataStore.isPersistent }
+
+    /// The cookie hosts held by this page's store, for tests that check a private task writes nothing.
+    func cookieNames() async -> [String] {
+        let records = (try? await dataStore.dataRecords(ofTypes: [WKWebsiteDataTypeCookies])) ?? []
+        return records.map(\.displayName).filter { !$0.isEmpty }.sorted()
     }
 
     private func finish(_ ok: Bool) {
@@ -134,6 +142,6 @@ struct BrowserWebView: UIViewRepresentable {
         task.page.web
     }
     func updateUIView(_ web: WKWebView, context: Context) {
-        web.isUserInteractionEnabled = task.mode == .yours
+        web.isUserInteractionEnabled = task.mode == .yours || task.openedByUser
     }
 }

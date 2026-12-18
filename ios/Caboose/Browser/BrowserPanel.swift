@@ -72,9 +72,9 @@ struct BrowserPanel: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: task.mode == .yours ? "lock.open" : "lock")
+            Image(systemName: task.mode == .yours || task.openedByUser ? "lock.open" : "lock")
                 .font(.footnote.weight(.semibold)).foregroundStyle(Ink.soft)
-                .accessibilityLabel(task.mode == .yours ? "You have the page" : "Read only while the agent drives")
+                .accessibilityLabel(task.mode == .yours || task.openedByUser ? "You have the page" : "Read only while the agent drives")
         }
         .padding(.horizontal, 8)
         .padding(.top, 4)
@@ -86,9 +86,10 @@ struct BrowserPanel: View {
         case .running, .waiting, .yours: Ink.amber
         default: Ink.faint
         }
-        let tag = task.mode == .idle ? "Done" : task.mode.tag
+        let base = task.mode == .idle ? "Done" : task.mode.tag
+        let tag = task.privateTask ? "Private · \(base)" : base
         let copy: String = switch task.mode {
-        case .idle: "The answer is in the chat."
+        case .idle: task.privateTask ? PrivateWords.panelIdle : "The answer is in the chat."
         case .running: "Step \(task.step)."
         case .waiting: "Needs your OK."
         case .yours: task.turn.map { $0.copy("page", "tap Continue") } ?? BrowserUiWords.driving
@@ -215,6 +216,11 @@ enum BrowserUiWords {
     static let driving = "You have the page. Caboose goes on when you tap Hand back or close it."
 }
 
+enum PrivateWords {
+    static let card = "No saved sign-ins. Nothing is kept after."
+    static let panelIdle = "Nothing is kept when you close this."
+}
+
 /// The card in chat while a reply uses the browser: site, step, Open and Stop.
 struct BrowserCard: View {
     let task: BrowserTask
@@ -222,8 +228,11 @@ struct BrowserCard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 Lamp(color: task.mode == .running ? Ink.amber : task.mode == .yours || task.mode == .waiting ? Ink.amber : Ink.faint, pulse: task.mode == .running)
-                Stencil("Browser", Ink.soft)
+                Stencil(task.privateTask ? "Private browser" : "Browser", Ink.soft)
                 Spacer(minLength: 0)
+            }
+            if task.privateTask, task.approval == nil {
+                Text(PrivateWords.card).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
             }
             Text(task.mode == .running ? "Working in \(task.host.isEmpty ? "a page" : task.host). Step \(task.step)."
                  : task.mode == .waiting ? "Needs your OK in \(task.host)."

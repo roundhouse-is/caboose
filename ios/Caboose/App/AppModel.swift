@@ -20,6 +20,8 @@ nonisolated struct Settings: Codable, Equatable {
     var autoMode = false
     /// Reads each answer when it is there.
     var readAnswers = false
+    /// Starts every browser task with no saved sign-ins and nothing kept after.
+    var privateBrowser = false
     var levels: [String: Permission] = [:]
     var look = Look.system
     var calendarsOff: Set<String> = []
@@ -77,6 +79,7 @@ nonisolated struct Settings: Codable, Equatable {
         language = read(.language, usual.language); saidIn = read(.saidIn, usual.saidIn)
         autoMode = read(.autoMode, usual.autoMode); levels = read(.levels, usual.levels); look = read(.look, usual.look); calendarsOff = read(.calendarsOff, usual.calendarsOff)
         readAnswers = read(.readAnswers, usual.readAnswers)
+        privateBrowser = read(.privateBrowser, usual.privateBrowser)
         searchBy = read(.searchBy, usual.searchBy); searchURLs = read(.searchURLs, usual.searchURLs)
         searchOff = read(.searchOff, usual.searchOff); searchFreeFallback = read(.searchFreeFallback, usual.searchFreeFallback)
         searchRests = read(.searchRests, usual.searchRests); searchLast = read(.searchLast, usual.searchLast)
