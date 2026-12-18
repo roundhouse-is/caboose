@@ -13,6 +13,9 @@ data class ScreenCard(val title: String, val app: String, val lines: List<String
 
 data class ScreenStep(val verb: String, val target: String, val state: String = "running", val ms: Long = 0)
 
+enum class RouteKind(val tag: String) { Direct("DIRECT ROUTE"), Fallback("USED THE SCREEN"), Screen("USED THE SCREEN") }
+data class ScreenRoute(val kind: RouteKind, val line: String)
+
 data class ScreenUi(
     val mode: ScreenMode = ScreenMode.Idle, val app: String = "", val step: Int = 0, val trace: List<ScreenStep> = emptyList(),
     val card: ScreenCard? = null, val attention: Attention? = null, val sent: List<String> = emptyList(), val startedAt: Long = 0,
@@ -20,6 +23,7 @@ data class ScreenUi(
     val question: Boolean = false,
     /** When the user last chose on a card, in `SystemClock.uptimeMillis()`. */
     val choseAt: Long = 0,
+    val route: ScreenRoute? = null,
 ) {
     /** The last line of a task says what did and did not happen. */
     fun endLine(): String {
@@ -45,7 +49,8 @@ sealed interface ScreenEvent {
     data class Begin(val at: Long) : ScreenEvent
     data class Using(val app: String) : ScreenEvent
     data class Step(val verb: String, val target: String) : ScreenEvent
-    data class StepEnd(val state: String, val ms: Long = 0) : ScreenEvent
+    data class StepEnd(val state: String, val ms: Long = 0, val target: String? = null) : ScreenEvent
+    data class Route(val route: ScreenRoute) : ScreenEvent
     data class Ask(val card: ScreenCard) : ScreenEvent
     data object Answered : ScreenEvent
     /** The user touched the screen while the agent was driving. */
@@ -74,7 +79,8 @@ fun ScreenUi.on(e: ScreenEvent): ScreenUi {
         is ScreenEvent.Begin -> if (mode.active) this else ScreenUi(ScreenMode.Running, startedAt = e.at)
         is ScreenEvent.Using -> copy(app = e.app)
         is ScreenEvent.Step -> if (mode != ScreenMode.Running) this else copy(step = step + 1, trace = (trace + ScreenStep(e.verb, e.target)).takeLast(MAX_TRACE))
-        is ScreenEvent.StepEnd -> copy(trace = trace.mapIndexed { i, s -> if (i == trace.lastIndex && s.state == "running") s.copy(state = e.state, ms = e.ms) else s })
+        is ScreenEvent.StepEnd -> copy(trace = trace.mapIndexed { i, s -> if (i == trace.lastIndex && s.state == "running") s.copy(state = e.state, ms = e.ms, target = e.target ?: s.target) else s })
+        is ScreenEvent.Route -> if (mode.active) copy(route = e.route) else this
         is ScreenEvent.Ask -> if (mode == ScreenMode.Running) copy(mode = ScreenMode.Waiting, card = e.card) else this
         ScreenEvent.Answered -> if (mode == ScreenMode.Waiting) copy(mode = ScreenMode.Running, card = null) else this
         // While the chat asks, nothing is being driven, and the user has to touch the phone to answer.

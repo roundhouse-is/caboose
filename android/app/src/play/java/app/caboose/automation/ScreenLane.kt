@@ -17,6 +17,7 @@ object ScreenLane {
 
     @Suppress("UNUSED_PARAMETER") fun state(ctx: Context): String = ""
     @Suppress("UNUSED_PARAMETER") fun open(ctx: Context) {}
+    @Suppress("UNUSED_PARAMETER") fun stepTitle(s: app.caboose.agent.ToolStep): String? = null
 
     @Composable
     fun SettingsRow() {}

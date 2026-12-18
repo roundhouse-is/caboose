@@ -222,7 +222,7 @@ fun Receipt(step: ToolStep, onAskAgain: (() -> Unit)? = null, onUndo: (() -> Uni
 }
 
 /** What a finished step did, where that says more than its name and its result. */
-private fun stepTitle(s: ToolStep): String? = app.caboose.docs.DocTool.title(s) ?: PastChats.title(s) ?: CalendarAdd.title(s)
+private fun stepTitle(s: ToolStep): String? = app.caboose.docs.DocTool.title(s) ?: PastChats.title(s) ?: CalendarAdd.title(s) ?: app.caboose.automation.ScreenLane.stepTitle(s)
 
 /** The way to a saved chat that a search found. Quiet, because it stands under an answer and is not a part of it. */
 @Composable

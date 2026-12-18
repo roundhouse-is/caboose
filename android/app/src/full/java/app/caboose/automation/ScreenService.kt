@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
@@ -114,6 +115,25 @@ class ServiceDevice(private val ctx: Context) : ScreenDevice {
         val i = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: return false
         return start(i)
     }
+
+    override fun resolve(req: DirectRequest): List<ResolvedHandler> {
+        val pm = ctx.packageManager
+        val intent = ScreenIntents.probeIntent(req)
+        val defPkg = pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            ?.activityInfo?.packageName
+            ?.takeUnless { it == "android" || it == "com.android.intentresolver" }
+        return pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            .filter { it.activityInfo.exported }
+            .distinctBy { it.activityInfo.packageName }
+            .map { info ->
+                val pkg = info.activityInfo.packageName
+                val appLabel = info.loadLabel(pm).toString().ifBlank { label(pkg) }
+                ResolvedHandler(pkg, appLabel, pkg == defPkg)
+            }
+    }
+
+    override fun startDirect(req: DirectRequest, pkg: String): Boolean =
+        start(ScreenIntents.buildIntent(req, pkg))
 
     override fun ended(e: Ending) { service?.overlay?.end(e) }
     override fun inFront() = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)

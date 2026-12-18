@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import app.caboose.actions.ActionBoard
 import app.caboose.actions.ActionsBuild
+import app.caboose.automation.ScreenRouteBuild
 import app.caboose.calendar.CalendarSeed
 import app.caboose.actions.ActionsStore
 import app.caboose.browser.Browser
@@ -161,6 +162,8 @@ class MainActivity : ComponentActivity() {
         var pagesTheme: String? = null
         var partsSeed: String? = null
         var partsTheme: String? = null
+        var screenRouteSeed: String? = null
+        var screenRouteTheme: String? = null
         var calendarScreen: String? = null
         if (BuildConfig.DEBUG) intent?.let { i ->
             app.caboose.drive.DriveBuild.read(this, i)
@@ -185,9 +188,12 @@ class MainActivity : ComponentActivity() {
             pagesTheme = i.getStringExtra("seed_pages_theme")?.takeIf { it.isNotBlank() }
             partsSeed = i.getStringExtra("seed_parts")?.takeIf { it.isNotBlank() }
             partsTheme = i.getStringExtra("parts_theme")?.takeIf { it.isNotBlank() }
+            screenRouteSeed = i.getStringExtra("seed_screen_route")?.takeIf { it.isNotBlank() }
+            screenRouteTheme = i.getStringExtra("screen_route_theme")?.takeIf { it.isNotBlank() }
             if (searchSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             if (pagesSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             if (partsSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
+            if (screenRouteSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             CalendarSeed.read(this, i)
             if (CalendarSeed.active) calendarScreen = i.getStringExtra("seed_calendar_screen")?.takeIf { it.isNotBlank() } ?: "tools"
             if (connSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
@@ -327,6 +333,10 @@ class MainActivity : ComponentActivity() {
                     } }
                     partsSeed?.let { mode -> LaunchedEffect(mode, partsTheme) {
                         PartsBuild.apply(this@MainActivity, mode, partsTheme, chat)
+                        goChat()
+                    } }
+                    screenRouteSeed?.let { mode -> LaunchedEffect(mode, screenRouteTheme) {
+                        ScreenRouteBuild.apply(this@MainActivity, mode, screenRouteTheme, chat)
                         goChat()
                     } }
                     searchSeed?.let { mode -> LaunchedEffect(mode, searchTheme, searchDetail) {

@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
@@ -29,6 +31,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.caboose.agent.ToolDef
+import app.caboose.agent.ToolStep
 import app.caboose.ui.C
 import app.caboose.ui.Lamp
 import app.caboose.ui.OutlineButton
@@ -86,7 +89,21 @@ object ScreenLane {
         }
     }
 
+    /** Short route-aware summary for a saved [ToolStep] of the screen tool. */
+    fun stepTitle(s: ToolStep): String? {
+        if (s.name != ScreenTool.NAME) return null
+        val first = s.result.trim().lineSequence().firstOrNull()?.trim().orEmpty()
+        if (first.isEmpty()) return null
+        return when {
+            first.endsWith(" (direct route).") -> first.removeSuffix(" (direct route).")
+            first.contains("Used the screen") -> "Used the screen"
+            first.startsWith("Opened ") -> "Used the screen: " + first.removeSuffix(".")
+            else -> null
+        }
+    }
+
     /** The task as the chat shows it: state, steps and a Stop. The steps also stay in the thread as tool steps. */
+    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     fun TaskCard() {
         val ctx = LocalContext.current
@@ -97,25 +114,55 @@ object ScreenLane {
         LaunchedEffect(ui.startedAt) { while (true) { now = System.currentTimeMillis(); delay(LANE_TICK_MS) } }
         var open by remember { mutableStateOf(false) }
         // The text gives way and scrolls, so that Stop and the box below stay whole on a small screen with large text.
-        val high = LocalConfiguration.current.screenHeightDp.dp / if (rememberWin().bigFont) 3 else 2
-        Panel(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).heightIn(max = high), border = C.amber) {
+        val win = rememberWin()
+        val high = LocalConfiguration.current.screenHeightDp.dp * if (win.bigFont) 0.62f else 0.5f
+        val direct = ui.route?.kind == RouteKind.Direct
+        val directDone = direct && ui.trace.lastOrNull()?.state == "done"
+        val lamp = if (directDone) C.green else C.amber
+        val border = if (directDone) C.green else C.amber
+        Panel(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).heightIn(max = high), border = border) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite; contentDescription = "Using ${ui.app}. ${ui.mode.tag}" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Lamp(C.amber, pulse = ui.mode == ScreenMode.Running)
-                        Stencil("Using ${ui.app.ifBlank { "an app" }}", color = C.text, modifier = Modifier.weight(1f))
-                        Stencil(ui.mode.tag)
+                    val headerText = if (direct) "Direct route" else "Using ${ui.app.ifBlank { "an app" }}"
+                    val spoken = if (direct) "${ui.route?.line.orEmpty()}. ${ui.mode.tag}" else "Using ${ui.app}. ${ui.mode.tag}"
+                    Row(
+                        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite; contentDescription = spoken },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Lamp(lamp, pulse = !directDone && ui.mode == ScreenMode.Running)
+                        FlowRow(
+                            Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Stencil(headerText, color = C.text)
+                            Stencil(ui.mode.tag)
+                        }
                     }
-                    Text(if (now - ui.startedAt > 180_000) "Step ${ui.step}. Taking longer than expected." else "Step ${ui.step}. About 1 to 2 minutes. You can leave. Stop is on the overlay.", style = T.small, color = C.text2)
+                    when (ui.route?.kind) {
+                        RouteKind.Direct -> {
+                            Text(ui.route!!.line, style = T.bold, color = C.text)
+                            Text("Opened directly without screen control.", style = T.small, color = C.text2)
+                        }
+                        RouteKind.Fallback -> {
+                            Text("Used the screen", style = T.bold, color = C.text)
+                            Text(ui.route!!.line.removePrefix("Used the screen. ").ifBlank { "Fell back to screen control." }, style = T.small, color = C.text2)
+                            Text(if (now - ui.startedAt > 180_000) "Step ${ui.step}. Taking longer than expected." else "Step ${ui.step}. About 1 to 2 minutes. You can leave. Stop is on the overlay.", style = T.small, color = C.text2)
+                        }
+                        RouteKind.Screen, null -> {
+                            Text(if (now - ui.startedAt > 180_000) "Step ${ui.step}. Taking longer than expected." else "Step ${ui.step}. About 1 to 2 minutes. You can leave. Stop is on the overlay.", style = T.small, color = C.text2)
+                        }
+                    }
                     if (ui.trace.isNotEmpty()) {
                         Track {
-                            ui.trace.takeLast(if (open) 12 else 2).forEach { s ->
+                            ui.trace.takeLast(if (open) 12 else 3).forEach { s ->
                                 TrackStop(when (s.state) { "running" -> C.amber; "done" -> C.green; "failed" -> C.accent; else -> C.text3 }) {
-                                    Text("${s.verb} ${s.target}".take(120) + "  " + if (s.ms > 0) "%.1fs".format(s.ms / 1000f) else s.state, style = T.mono, color = C.text2, maxLines = 2)
+                                    Text("${s.verb}: ${s.target}".take(140) + "  " + if (s.ms > 0) "%.1fs".format(s.ms / 1000f) else s.state, style = T.mono, color = C.text2)
                                 }
                             }
                         }
-                        if (ui.trace.size > 2) TextAction(if (open) "Hide steps" else "Show steps") { open = !open }
+                        if (ui.trace.size > 3) TextAction(if (open) "Hide steps" else "Show steps") { open = !open }
                     }
                 }
                 ButtonPair {

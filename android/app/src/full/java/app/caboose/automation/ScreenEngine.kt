@@ -41,10 +41,17 @@ interface ScreenDevice {
     fun inFront(): Boolean
     /** Brings Caboose to the front, at [chat] unless it is blank. */
     fun toApp(chat: String)
+    /** Resolves activities from Android's PackageManager for a direct intent or deep link. */
+    fun resolve(req: DirectRequest): List<ResolvedHandler> = emptyList()
+    /** Launches a resolved direct route for [pkg] without using screen control. */
+    fun startDirect(req: DirectRequest, pkg: String): Boolean = false
 }
 
 /** One call of the tool, already read from its arguments. */
-data class ScreenCall(val action: String, val app: String = "", val element: Int? = null, val text: String = "", val down: Boolean = true)
+data class ScreenCall(
+    val action: String, val app: String = "", val element: Int? = null, val text: String = "", val down: Boolean = true,
+    val route: String = "", val target: String = "", val subject: String = "", val time: String = "",
+)
 
 /** What the app knows about the request. [chat] asked for it. [browser]: Caboose's own browser could do it. [quiet]: a temporary chat, which leaves no closing notice. */
 data class ScreenTask(val words: String = "", val browser: Boolean = false, val quiet: Boolean = false, val chat: String = "")
@@ -78,6 +85,7 @@ class ScreenEngine(
     private var handled: Attention? = null
     private var still = 0
     private var answered = false
+    private var directUsed = false
 
     // ---- the user's controls ----
 
@@ -123,8 +131,8 @@ class ScreenEngine(
         val was = _ui.value.mode.active
         on(ScreenEvent.Finish)
         // A task that never got into an app has nothing to report.
-        val used = target != null
-        owner = null; target = null
+        val used = target != null || directUsed
+        owner = null; target = null; directUsed = false
         if (!was) return
         dev.hideStop()
         if (!used) return
@@ -156,7 +164,7 @@ class ScreenEngine(
     private suspend fun begin(job: Job, t: ScreenTask) {
         if (dev.locked()) throw RhException("The phone is locked. Ask the user to unlock it.")
         signal = CompletableDeferred(); pending = null; task = t; target = null
-        allowed.clear(); shown.clear(); next = 1; handled = null; still = 0; answered = false
+        allowed.clear(); shown.clear(); next = 1; handled = null; still = 0; answered = false; directUsed = false
         if (!dev.showStop()) throw RhException("The stop button could not be shown, so nothing was started.")
         on(ScreenEvent.Begin(now()))
         owner = job
@@ -175,7 +183,7 @@ class ScreenEngine(
         // A pause ends here. What the agent wanted may no longer fit, so it only looks and is told to choose again.
         if (!clear() && c.action != "open" && c.action != "read") return resumed()
         return when (c.action) {
-            "open" -> open(c.app)
+            "open" -> open(c)
             "read" -> { needApp(); timed("Read", target!!.second) { look() } }
             "tap" -> press(c, "Tap")
             "enter" -> press(c, "Enter")
@@ -216,22 +224,84 @@ class ScreenEngine(
 
     // ---- opening an app ----
 
-    private suspend fun open(name: String): String {
+    private suspend fun open(c: ScreenCall): String {
+        val direct = ScreenIntents.parse(c)
+        if (direct != null) return tryDirect(direct, c.app)
+        return openScreen(c.app, null)
+    }
+
+    private suspend fun tryDirect(req: DirectRequest, preferredApp: String): String {
+        on(ScreenEvent.Step("Direct route", ScreenIntents.attemptLabel(req)))
+        val t0 = now()
+        val picked = try {
+            ScreenIntents.pick(dev.resolve(req), preferredApp, dev.apps(), book.data.value, dev.ownPkg)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            on(ScreenEvent.StepEnd("failed", now() - t0))
+            throw e
+        }
+        if (picked == null) {
+            on(ScreenEvent.StepEnd("no route", now() - t0))
+            if (preferredApp.isBlank()) throw RhException("No installed app could handle that direct route.")
+            return openScreen(preferredApp, "No direct route resolved")
+        }
+        if (req.kind.asks && !auto() && ScreenRules.rule(book.data.value, picked.pkg)?.trusted != true) {
+            val choice = try {
+                ask(ScreenIntents.card(req, picked))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                on(ScreenEvent.StepEnd("failed", now() - t0))
+                throw e
+            }
+            when (choice) {
+                "once" -> Unit
+                "always" -> book.update { d -> ScreenRules.trust(ScreenRules.add(d, picked.pkg, picked.label), picked.pkg, true) }
+                else -> {
+                    on(ScreenEvent.StepEnd("declined", now() - t0))
+                    throw Declined("The user declined. Do not try to do this another way.")
+                }
+            }
+        }
+        clear()
+        if (!dev.startDirect(req, picked.pkg)) {
+            on(ScreenEvent.StepEnd("failed", now() - t0))
+            if (preferredApp.isBlank()) throw RhException("${picked.label} could not open that direct route.")
+            return openScreen(preferredApp, "Direct route failed")
+        }
+        directUsed = true
+        val summary = ScreenIntents.summary(req, picked.label)
+        if (req.kind.asks) on(ScreenEvent.Acted(ScreenIntents.acted(req, picked.label)))
+        on(ScreenEvent.Using(picked.label))
+        on(ScreenEvent.Route(ScreenRoute(RouteKind.Direct, summary)))
+        on(ScreenEvent.StepEnd("done", now() - t0, target = summary))
+        return "$summary (direct route)."
+    }
+
+    private suspend fun openScreen(name: String, fallbackReason: String?): String {
         if (name.isBlank()) throw RhException("Say which app to open.")
         val app = ScreenRules.match(dev.apps(), name)
         val rule = app?.let { ScreenRules.rule(book.data.value, it.first) }
         // An app that is off and one that is not there read the same: the agent is not told the app exists.
         if (app == null || rule?.mode == AppMode.Off) throw RhException("There is no app called \"${name.take(40)}\" that Caboose can use.")
         if (ScreenPolicy.blocked(app.first, app.second, dev.ownPkg)) throw RhException("${app.second} is never available to screen control.")
-        return timed("Open", app.second) {
+        val verb = if (fallbackReason != null) "Used the screen" else "Open"
+        val what = if (fallbackReason != null) "Open ${app.second}" else app.second
+        return timed(verb, what) {
             if (!permit(app, rule)) return@timed "The user chose Caboose's own browser for this. Use the browser tools if this chat has them, otherwise say what you would need. Do not open ${app.second}."
             clear()
             target = app; on(ScreenEvent.Using(app.second))
+            on(ScreenEvent.Route(ScreenRoute(if (fallbackReason != null) RouteKind.Fallback else RouteKind.Screen, if (fallbackReason != null) "Used the screen. $fallbackReason." else "Used the screen.")))
             if (!dev.launch(app.first)) throw RhException("${app.second} could not be opened.")
             waitFor(app.first)
-            "Opened ${app.second}.\n" + look()
+            if (fallbackReason != null) "$fallbackReason. Used the screen: opened ${app.second}.\n" + look()
+            else "Opened ${app.second}.\n" + look()
         }
     }
+
+    /** Debug builds only: display a synthetic [ScreenUi] state for layout and screenshot checks. */
+    internal fun debugSeed(ui: ScreenUi) { _ui.value = ui }
 
     /** False when the user would rather have Caboose's own browser. Declining throws. */
     private suspend fun permit(app: Pair<String, String>, rule: AppRule?): Boolean {
