@@ -79,6 +79,8 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         if (bank.id.isEmpty() || desk.gone()) { ask = BillAsk.Bank; return }
         when (desk.ways(n).firstOrNull()) { null -> ask = BillAsk.Copy; Way.saved -> ask = BillAsk.Leave; else -> desk.hand(m, desk.ways(n).first()) }
     }
+    val kept by produceState<Boolean?>(null, b.payee, b.account, m.content) { value = if (temporary || b.payee == null || b.account == null) true else desk.kept(b) }
+    val asksKeep = b.kind == Bill.PAY && !temporary && !n.keepAsked && b.differs.isEmpty() && b.payee != null && b.account != null && kept == false
 
     Column(Modifier.fillMaxWidth().padding(start = gutter()).clip(CardShape).background(C.surface).border(2.dp, if (n.paidOn != null) C.green else C.edge, CardShape).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         when {
@@ -134,6 +136,13 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         }
         // One line at most: the account that changed says more than the country.
         if (n.before != null) PaperLine(BillSay.changed(n.before), C.amber) else b.abroad?.let { Text(BillSay.abroad(it), style = T.small, color = C.text2) }
+        if (asksKeep) {
+            Text(BillSay.keep(b.payee!!), style = T.body, color = C.text)
+            ButtonPair {
+                OutlineButton("Not now") { desk.notNow(m) }
+                PrimaryButton("Keep") { desk.keep(m) }
+            }
+        }
         val asksNow = n.way != null
 
         if (asksNow) After(m, n, desk, prefs.value.bank.name, temporary, ::remind, { ask = BillAsk.Copy }, ::go, { ask = BillAsk.Leave })

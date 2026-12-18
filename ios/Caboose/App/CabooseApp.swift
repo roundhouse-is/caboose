@@ -467,15 +467,13 @@ struct RootView: View {
         .task {
             #if DEBUG
             if Debug.researchSeed == nil && Debug.connSeed == nil && Debug.mailAddSeed == nil && Debug.selfHelpSeed == nil && Debug.probeSeed == nil && Debug.messagesSeed == nil && Debug.searchSeed == nil && Debug.calendarSeed == nil && Debug.pagesSeed == nil && Debug.partsSeed == nil && Debug.browserSeed == nil && Debug.orderSeed == nil && Debug.navSeed != "chats" {
+                if let look = ProcessInfo.processInfo.environment["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) {
+                    app.settings.look = l
+                }
                 if !app.ready { await Debug.connect(app); Debug.search(app) }
                 Debug.seed(app, router: router)
                 if Debug.seedScreen == nil { await app.refresh() }
-                if Debug.navSeed == "live" {
-                    if let look = ProcessInfo.processInfo.environment["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) {
-                        app.settings.look = l
-                    }
-                    try? router.grant(.live)
-                }
+                if Debug.navSeed == "live" { try? router.grant(.live) }
                 Debug.ask()
             }
             #else

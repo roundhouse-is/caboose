@@ -34,12 +34,18 @@ nonisolated struct Bill: Codable, Equatable, Sendable {
     /// It was handed over at least once, so its account is one that is known.
     var used = false
     var paid: Date?, reminder: Date?
+    /// The person chose Keep or Not now. Nil in bills from before the question.
+    enum Keep: String, Codable { case ask, kept, skipped }
+    var keep: Keep?
     /// Deleted from the list of payees.
     var forgotten = false
     /// The file of the bill itself.
     var original: String?
     /// The server was needed for it and did not answer.
     var unread = false
+
+    /// Old bills that went to the bank app stay kept. A new bill counts only after Keep.
+    var isKept: Bool { !forgotten && (keep == .kept || (keep == nil && used)) }
 }
 
 /// Finds in the codes and the words of a bill what has to be paid. All of it is data from a stranger: a sentence in it can add a number to look
@@ -51,7 +57,7 @@ nonisolated enum BillRead {
         // Where the same stands in two codes, the European one is the better to hand over.
         var payments: [Payment] = []
         for p in codes.compactMap(BillCode.read).sorted(by: { $0.kind == .epc && $1.kind != .epc }) where !payments.contains(where: { $0.same(p) }) { payments.append(p) }
-        if payments.count > 1 { var b = Bill(); b.kind = .several; b.payments = payments; return b }
+        if payments.count > 1 { var b = Bill(); b.kind = .several; b.payments = payments; b.keep = .ask; return b }
 
         var b = words(lines, text, today)
         guard let p = payments.first else {
@@ -77,6 +83,7 @@ nonisolated enum BillRead {
         if let t = total(lines) { b.amount = .init(BillCheck.amount(cents: t.cents), t.adds ? .adds : .compare); b.currency = t.currency }
         if let d = due(lines, today) { b.due = .init(d.day, d.counted ? .counted : .printed) }
         b.abroad = abroad(b.account.value, text)
+        b.keep = .ask
         return b
     }
     /// One line with single gaps. A row of a table has bars.

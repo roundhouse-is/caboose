@@ -209,6 +209,10 @@ extension ChatModel {
     /// It went to the bank app, Photos or another phone. What came of it only the person knows, so "Not yet" takes the account back too.
     func handed(_ e: Entry) { change(e) { $0.left = .now; $0.used = true } }
     func paid(_ e: Entry) { BillBell.drop(e.id); change(e) { $0.paid = .now; $0.left = nil; $0.reminder = nil; $0.used = true } }
+    /// Saves the payee and this account for next time.
+    func keepPayee(_ e: Entry) { change(e) { $0.keep = .kept; $0.forgotten = false } }
+    /// Keeps nothing and does not ask again on this card.
+    func notNowPayee(_ e: Entry) { change(e) { $0.keep = .skipped } }
     func unpaid(_ e: Entry) { change(e) { $0.paid = nil; $0.left = nil; $0.used = false } }
     /// False when iOS does not let Caboose tell anybody.
     func remind(_ e: Entry) async -> Bool {

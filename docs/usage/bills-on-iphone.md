@@ -34,6 +34,8 @@ It reads codes on German, Austrian, other euro, Swiss and Slovak bills. A bill w
 
 When something is missing, tap **Type the details**. An account number with a mistake in it is not taken.
 
+When a bill comes from a payee and account that are not kept yet, the card asks once: "Keep Musterstrom and this account for next time?" **Keep** saves them for next time. **Not now** keeps nothing and does not ask again on this bill. The next bill from that payee asks again.
+
 ## Hand it to the bank
 
 **Open in my bank app** makes a picture with a payment code and opens the share list. Pick your bank app there. iOS does not let Caboose pick it, and not every bank app is in the list. Then tap **Save Image** and open the picture in your bank app. A Slovak bill with a payment link opens the bank app directly.
@@ -48,7 +50,7 @@ When something is missing, tap **Type the details**. An account number with a mi
 
 **Did you pay it?** stands on the card until you answer. After **Not yet** Caboose offers a reminder two days before the bill is due, or in a week when it has no date. The reminder names nobody and no amount, because it can be read on a locked iPhone.
 
-Caboose warns you when a sender you have paid before has another account, and when you marked the same bill as paid. It knows the payees from the bills in your chats. They are under **Payees** in **Memory**, where you can forget each one. Deleting a chat deletes its bills, reminders and payees.
+Caboose warns you when a kept payee has another account, and when you marked the same bill as paid. It keeps only the payees and accounts you chose to **Keep**. They are under **Kept payees** in **Memory**, where you can forget each one. Payees stored by an earlier version stay kept. A payee you said **Not now** to is asked about again on the next bill. Deleting a chat deletes its bills, reminders and payees.
 
 A [temporary chat](temporary-chat.md) keeps no payees and sets no reminders.
 

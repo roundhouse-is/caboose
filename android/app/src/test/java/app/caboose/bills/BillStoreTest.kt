@@ -1,6 +1,9 @@
 package app.caboose.bills
 
 import app.caboose.data.ChatFiles
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.LocalDate
@@ -10,6 +13,45 @@ class BillStoreTest {
     private val de = "DE71110220330123456789"; private val other = "DE89370400440532013000"
     private val bill = Bill(payee = "Musterstrom GmbH", account = de, amount = "84.30", currency = "EUR", reference = "RF18539007547034", due = "2026-12-28", marks = Marks(Mark.code, Mark.code, Mark.code, Mark.code, Mark.printed), raw = BillCode.make("Musterstrom GmbH", de, "84.30", "EUR", "RF18539007547034"))
     private fun row(payee: String, account: String, at: Long, paid: String = "") = BillRow(at, payee, account, "84.30", "EUR", "RF18539007547034", "2026-12-28", paid, at)
+
+    private class Rows : BillDao {
+        val rows = mutableListOf<BillRow>()
+        private var next = 1L
+        override fun all(): Flow<List<BillRow>> = flowOf(rows.toList())
+        override suspend fun allOnce(): List<BillRow> = rows.toList()
+        override suspend fun insert(r: BillRow): Long { val id = if (r.id != 0L) r.id else next++; rows.removeAll { it.id == id }; rows += r.copy(id = id); return id }
+        override suspend fun update(r: BillRow) { rows.replaceAll { if (it.id == r.id) r else it } }
+        override suspend fun forget(payee: String, account: String) { rows.removeAll { it.payee == payee && it.account == account } }
+        override suspend fun deleteOf(chat: String) { rows.removeAll { it.chat == chat } }
+        override suspend fun clear() = rows.clear()
+    }
+
+    @Test fun `a new payee is not kept until Keep`() = runBlocking {
+        val dao = Rows()
+        BillMemory.note(dao, bill, null, 1, "c")
+        assertTrue("a bill handed or paid before Keep keeps nothing", dao.allOnce().isEmpty())
+        BillMemory.keep(dao, bill, null, 2, "c")
+        assertEquals(listOf(Payee("Musterstrom GmbH", de, 1, 2)), BillMemory.payees(dao.allOnce()))
+        assertTrue(BillMemory.kept(dao.allOnce(), "MUSTERSTROM GMBH", de))
+        BillMemory.note(dao, bill, LocalDate.of(2026, 12, 14), 3, "c")
+        assertEquals("2026-12-14", BillMemory.paid(dao.allOnce(), bill))
+    }
+
+    @Test fun `an account that changed warns only against a kept payee`() = runBlocking {
+        val dao = Rows()
+        BillMemory.note(dao, bill, null, 1, "c")
+        assertNull("a payee never kept gives no warning", BillMemory.changed(dao.allOnce(), "Musterstrom GmbH", other))
+        BillMemory.keep(dao, bill, null, 2, "c")
+        assertEquals(de, BillMemory.changed(dao.allOnce(), "Musterstrom GmbH", other))
+    }
+
+    @Test fun `existing stored payees stay kept`() {
+        val seen = listOf(row("Musterstrom GmbH", de, 1))
+        assertTrue(BillMemory.kept(seen, "Musterstrom GmbH", de))
+        assertEquals(listOf(Payee("Musterstrom GmbH", de, 1, 1)), BillMemory.payees(seen))
+    }
+
+    @Test fun `the keep question names the payee`() = assertEquals("Keep Musterstrom and this account for next time?", BillSay.keep("Musterstrom"))
 
     @Test fun `another account than last time is told, one that was seen before is not`() {
         val seen = listOf(row("MUSTERSTROM GMBH", other, 1))

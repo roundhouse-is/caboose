@@ -333,9 +333,9 @@ struct MemoryView: View {
             let payees = BillBook.payees(bills.compactMap { e in e.chat == nil ? nil : e.bill.map { (e, $0) } })
             if !payees.isEmpty {
                 Section {
-                    Text("From the bills you paid, to warn you when an account changes. This list is never sent to your server.").voice(.small, Ink.soft).plainRow().listRowSeparator(.hidden)
+                    Text("Payees and accounts you chose to keep from bills, to warn you when an account changes. This list is never sent to your server.").voice(.small, Ink.soft).plainRow().listRowSeparator(.hidden)
                     ForEach(payees) { PayeeRow(payee: $0) }
-                } header: { PlainSectionHeader("Payees") }
+                } header: { PlainSectionHeader("Kept payees") }
             }
         }
         .listStyle(.plain).scrollContentBackground(.hidden).grounded()

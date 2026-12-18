@@ -78,11 +78,50 @@ import UIKit
     }
 
     private func paid(_ c: ChatModel, _ code: String = BillEyeTests.epc) -> Entry { let e = c.put(BillRead.read([], codes: [code], today: "2026-12-14")); c.handed(e); c.paid(e); return e }
+    @Test func aNewPayeeIsNotKeptUntilKeep() throws {
+        let s = try StandIn(), (a, c) = try saved(s), book = BillBook(store: a.store)
+        let e = paid(c)
+        #expect(e.bill?.keep == .ask && !e.bill!.isKept && book.payees.isEmpty && !book.keeps(payee: "Musterstrom GmbH", account: "DE71110220330123456789", excluding: e.id), "handing over and paying keeps nothing until Keep")
+        c.keepPayee(e)
+        #expect(e.bill?.keep == .kept && book.payees.count == 1 && book.keeps(payee: "Musterstrom GmbH", account: "DE71110220330123456789"))
+        let next = c.put(BillRead.read([], codes: [BillEyeTests.epc], today: "2026-12-15"))
+        #expect(next.bill?.keep == .ask && book.keeps(payee: "Musterstrom GmbH", account: "DE71110220330123456789", excluding: next.id), "the next bill does not ask again")
+    }
+    @Test func notNowKeepsNothingAndTheNextBillAsksAgain() throws {
+        let s = try StandIn(), (a, c) = try saved(s), book = BillBook(store: a.store)
+        let e = c.put(BillRead.read([], codes: [BillEyeTests.epc], today: "2026-12-14"))
+        c.notNowPayee(e)
+        #expect(e.bill?.keep == .skipped && !e.bill!.isKept && book.payees.isEmpty)
+        c.handed(e); c.paid(e)
+        #expect(book.payees.isEmpty, "Not now keeps nothing, also when handed over or paid")
+        let next = c.put(BillRead.read([], codes: [BillEyeTests.epc], today: "2026-12-14"))
+        #expect(next.bill?.keep == .ask && !next.bill!.isKept && !book.keeps(payee: "Musterstrom GmbH", account: "DE71110220330123456789", excluding: next.id))
+    }
+    @Test func aChangedAccountWarnsOnlyAgainstAKeptPayee() throws {
+        let s = try StandIn(), (a, c) = try saved(s), book = BillBook(store: a.store)
+        let first = paid(c)
+        var changed = try #require(BillRead.read([], codes: [BillEyeTests.epc.replacingOccurrences(of: "DE71110220330123456789", with: "DE89370400440532013000").replacingOccurrences(of: "Musterstrom GmbH", with: "MUSTERSTROM GMBH")], today: "2026-12-14") as Bill?)
+        #expect(book.other(than: changed, UUID()) == nil, "a payee never kept gives no warning")
+        c.keepPayee(first)
+        #expect(book.other(than: changed, UUID()) == "DE71110220330123456789")
+        changed.payee.value = "Somebody else"
+        #expect(book.other(than: changed, UUID()) == nil, "the first bill of a sender says nothing")
+    }
+    @Test func existingStoredPayeesStayKept() throws {
+        var old = BillRead.read([], codes: [BillEyeTests.epc], today: "2026-12-14")
+        old.used = true
+        old.keep = nil
+        let back = try #require(Bill(old.text))
+        #expect(back.keep == nil && back.isKept)
+        #expect(BillBook.payees([(entry: Entry(order: 0, role: .assistant, kind: .bill, text: old.text), bill: back)]).count == 1)
+        #expect(BillWords.keep("Musterstrom") == "Keep Musterstrom and this account for next time?")
+    }
     @Test func aChangedAccountAndAPaidBillAreNoticed() throws {
         let s = try StandIn(), (a, c) = try saved(s), book = BillBook(store: a.store)
         let looked = c.put(BillRead.read([], codes: [BillEyeTests.epc], today: "2026-12-14"))
         #expect(book.payees.isEmpty, "looking at a bill teaches nothing")
         let first = paid(c)
+        c.keepPayee(first)
         var b = try #require(BillRead.read([], codes: [BillEyeTests.epc.replacingOccurrences(of: "DE71110220330123456789", with: "DE89370400440532013000").replacingOccurrences(of: "Musterstrom GmbH", with: "MUSTERSTROM GMBH")], today: "2026-12-14") as Bill?)
         #expect(book.other(than: b, UUID()) == "DE71110220330123456789" && book.paid(b, UUID()) == nil)
         #expect(try book.other(than: #require(looked.bill), looked.id) == nil && book.paid(#require(looked.bill), looked.id) != nil && book.paid(#require(first.bill), first.id) == nil)
@@ -90,7 +129,8 @@ import UIKit
         #expect(book.other(than: b, UUID()) == nil, "the first bill of a sender says nothing")
         book.forget(try #require(book.payees.first))
         #expect(book.payees.isEmpty && first.bill?.paid != nil, "the bill stays in its chat")
-        _ = paid(c)
+        let second = paid(c)
+        c.keepPayee(second)
         #expect(book.payees.count == 1)
         a.store.delete(try #require(c.chat))
         #expect(book.payees.isEmpty)

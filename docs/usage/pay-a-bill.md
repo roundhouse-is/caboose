@@ -34,10 +34,12 @@ A bill with a payment code needs no server. A bill with only words is read on th
 
 **They match** confirms the amber lines. Then **Open in my bank app** appears.
 
+The first time a bill comes from a payee and account that are not kept yet, the card asks once: "Keep Musterstrom and this account for next time?" **Keep** saves them for next time. **Not now** keeps nothing and does not ask again on this bill. The next bill from that payee asks again.
+
 | The card says | What to do |
 |---|---|
 | The code and the print do not match | Look at the bill, or call the sender on a number you already have. Nothing opens until you pick one |
-| New account. Last time it ended in ... | Call the sender before you pay. Changed accounts are a common fraud |
+| New account. Last time it ended in ... | Call the sender before you pay. Changed accounts are a common fraud. This compares only with payees you kept |
 | The account number was not read correctly | Type it from the bill. Caboose does not guess a digit |
 | This page has two payments | Pick one |
 | The money is collected by itself | You may not need to pay. **Show the details** goes on anyway |
@@ -65,7 +67,7 @@ Back in Caboose, say whether the details were there and whether you paid. **Paid
 
 ## What Caboose remembers
 
-Payees, accounts, amounts and the day you paid stay on the phone, so that a changed account can be noticed. See and delete them in [Library](library.md), **Memory**, **Payees**. They are in a [backup](backup-and-restore.md) only when it is locked. Deleting the chat of a bill deletes what it said. A [temporary chat](temporary-chat.md) remembers nothing and offers no reminder.
+Only payees and accounts you chose to **Keep** stay on the phone, so that a changed account can be noticed. See and remove them in [Library](library.md), **Memory**, **Kept payees**. Payees stored by an earlier version stay kept. They are in a [backup](backup-and-restore.md) only when it is locked. Deleting the chat of a bill deletes what it said. A [temporary chat](temporary-chat.md) remembers nothing and offers no reminder.
 
 ## What it reads
 

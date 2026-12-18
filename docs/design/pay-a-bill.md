@@ -190,6 +190,7 @@ The card is drawn by the app, not through [`ui_show`](../architecture/generative
 | Camera | "Caboose tells which one it is. For a bill, the code is enough." |
 | A PDF or picture is shared with Caboose and holds a payment code | The card appears by itself. Nothing is sent |
 | Card | "Pay Musterstrom GmbH", the amount large, account, reference, "Due 28 December". Button **Open in my bank app**. Below: **Copy details**, **Remind me**, **Show the code** |
+| Card, payee and account not kept yet | "Keep Musterstrom and this account for next time?" **Keep**, **Not now**. One line, once per bill |
 | Some fields need a look | "Compare the amber lines with your bill." Button **They match**, then the first one |
 | First time, Android | "Which app is your bank?" Apps that take pictures, known banks first. "You can change this in Settings." |
 | First time, iPhone | "Pick your bank app in the next list. If it is missing, tap Save Image and open the picture in your bank app." |
@@ -219,9 +220,9 @@ One line above the button, once, without red unless two facts disagree. Criminal
 | Seen | Words | Button |
 |---|---|---|
 | Code and printed account or amount differ | "The code and the print do not match. The code says account ...606, the bill says ...789." Red | Hidden until one is picked |
-| Other account than on the last bill of this sender | "New account. Last time it ended in 606. Call them on a number you already have." Amber | Stays |
+| Other account than on the last bill of a kept payee | "New account. Last time it ended in 606. Call them on a number you already have." Amber | Stays |
 | Account in another country than the sender's address | "This account is in France, the sender is in Germany. That can be right." Plain | Stays |
-| First bill of a sender | Nothing | Stays |
+| First bill of a sender, or a payee never kept | Nothing | Stays |
 
 Euro area banks must compare name and account since 9 October 2025, others in the EU from 9 July 2027 [31]. So the payee is handed over exactly as printed, and the card adds: "Your bank checks the name. Stop if it warns you."
 
@@ -237,8 +238,11 @@ Euro area banks must compare name and account since 9 October 2025, others in th
 ## Build
 
 **First version**: EPC, BezahlCode, Swiss and payme codes, and [bills with only words](#bills-without-a-code), as a PDF or a photo. Payment picture, payme link, copying, "Did you pay it?", reminder, account changed, code against print. Built on both phones. It needs no server for a bill with a code.
+**First version**: EPC, BezahlCode, Swiss and payme codes, and [bills with only words](#bills-without-a-code), as a PDF or a photo. Payment picture, payme link, copying, "Did you pay it?", reminder, account changed, code against print. Built on Android and iPhone. It needs no server for a bill with a code.
 
 **Decided on 14 December 2026**: bills without a code belong to the first version, and Caboose keeps a list of payees and accounts on the phone. Germany and the euro code come first. N26 read the payment picture on a real phone.
+
+**Decided on 18 December 2026**: a bill from a payee and account that are not kept yet asks once on its card, "Keep Musterstrom and this account for next time?" with **Keep** and **Not now**. Keep stores the payee and account on the phone. Not now stores nothing and does not ask again on that card. The next bill from that payee asks again. The account-changed warning and the Kept payees list use only kept payees. Payees already stored before this change stay kept, with no question. Both apps follow the same rules and words.
 
 **Before that, one hour on two phones**: share the payment picture with the bank apps at hand and cancel there. This decides whether the picture or the original bill goes first.
 
@@ -268,7 +272,7 @@ Euro area banks must compare name and account since 9 October 2025, others in th
 
 - "When you scan a bill, Caboose reads the payment code on the phone. The words are read on the phone too. If something is missing then, the words of the bill go to your AI server, but not the picture."
 - "When you tap Open in my bank app, the payee, account, amount and reference go to the app you pick. Caboose cannot see your account and does not learn whether you paid unless you say so."
-- "Caboose keeps the payee, account, amount, due date and what you said about paying, to warn you when an account changes. They stay on your phone and in a backup that you locked, until you delete the chat or delete them in Library."
+- "When a bill is from a payee and account Caboose does not keep yet, it asks once whether to keep them. If you tap Keep, Caboose keeps the payee, account, amount, due date and what you said about paying, to warn you when an account changes. If you tap Not now, it keeps nothing for that payee. They stay on your phone and in a backup that you locked, until you delete the chat or remove the payee in Library."
 - Camera: "and for bills you scan".
 
 ## Decisions

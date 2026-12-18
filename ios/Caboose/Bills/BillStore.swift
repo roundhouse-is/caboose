@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 import UserNotifications
 
-/// What the bills in the saved chats say about payees and their accounts. There is no second list: deleting a chat deletes what its bills said.
+/// What the bills in the saved chats say about the kept payees and their accounts. There is no second list: deleting a chat deletes what its bills said.
 /// None of it goes to the server.
 struct BillBook {
     struct Payee: Identifiable, Equatable { let name: String, account: String, last: Date, paid: Date?; var id: String { "\(BillBook.key(name)) \(account)" } }
@@ -16,15 +16,22 @@ struct BillBook {
     /// The same sender writes its name in more than one way.
     nonisolated static func key(_ name: String) -> String { String(name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).unicodeScalars.filter(CharacterSet.alphanumerics.contains)) }
 
-    /// Only a bill that went to the bank app counts, so that looking at a false one teaches nothing.
+    /// Only a kept payee counts. Old bills that went to the bank app stay kept; new ones only after Keep.
     static func payees(_ bills: [(entry: Entry, bill: Bill)]) -> [Payee] {
-        bills.filter { $0.bill.used && !$0.bill.forgotten }.reduce(into: []) { out, b in
+        bills.filter { $0.bill.isKept }.reduce(into: []) { out, b in
             guard let n = b.bill.payee.value, let a = b.bill.account.value else { return }
             let p = Payee(name: n, account: a, last: b.entry.created, paid: b.bill.paid)
             if !out.contains(where: { $0.id == p.id }) { out.append(p) }
         }
     }
     var payees: [Payee] { Self.payees(all) }
+
+    /// Whether this payee and account were kept.
+    func keeps(payee: String?, account: String?, excluding id: UUID? = nil) -> Bool {
+        guard let payee, let account else { return false }
+        let name = Self.key(payee)
+        return all.contains { e, b in e.id != id && b.isKept && b.account.value == account && b.payee.value.map(Self.key) == name }
+    }
 
     /// The account of the last bill of this sender, when this one was never used for it.
     func other(than b: Bill, _ id: UUID) -> String? {
@@ -41,7 +48,7 @@ struct BillBook {
         }?.bill.paid
     }
     func forget(_ p: Payee) {
-        for (e, b) in all where b.account.value == p.account && b.payee.value.map(Self.key) == Self.key(p.name) { var b = b; b.forgotten = true; e.bill = b }
+        for (e, b) in all where b.account.value == p.account && b.payee.value.map(Self.key) == Self.key(p.name) { var b = b; b.forgotten = true; b.keep = .skipped; e.bill = b }
         try? store.context.save()
     }
     /// The reminders that are still to come.

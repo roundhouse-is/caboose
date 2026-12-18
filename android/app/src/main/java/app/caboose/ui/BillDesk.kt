@@ -143,6 +143,21 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
 
     fun tell(s: String) = say(s)
 
+    /** Whether this payee and account are kept. A temporary chat keeps nothing. */
+    suspend fun kept(b: Bill): Boolean {
+        val p = here(); if (p.temp) return false
+        return BillMemory.kept(p.db.bills().allOnce(), b.payee, b.account)
+    }
+
+    /** Saves the payee and this account for next time. */
+    fun keep(m: Message) = change(m) { n, p ->
+        if (!p.temp && n.bill.payee != null && n.bill.account != null) BillMemory.keep(p.db.bills(), n.bill, n.paidOn?.let(LocalDate::parse), System.currentTimeMillis(), m.conversationId)
+        n.copy(keepAsked = true)
+    }
+
+    /** Keeps nothing and does not ask again on this card. */
+    fun notNow(m: Message) = change(m) { n, _ -> n.copy(keepAsked = true) }
+
     /** Puts the bill of the card [m] into the folder [f], as the file it came in or else as the words of the card. Gives what went wrong. */
     suspend fun file(m: Message, f: Folder): String? {
         val b = BillNote.of(m)?.bill ?: return "The paper could not be kept."; val name = listOfNotNull("Bill", b.payee).joinToString(" of ")

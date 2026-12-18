@@ -210,8 +210,8 @@ fun LibraryScreen(chat: ChatVm, beside: MutableState<LibraryOpen?>? = null, onDo
                     if (mems.isEmpty()) Empty("Nothing remembered", "Caboose saves lasting facts it learns, and tells you when it does. You can add your own.")
                     mems.forEach { m -> key(m.id) { mem(m) } }
                     if (payees.isNotEmpty()) {
-                        Section("Payees · ${payees.size}", modifier = Modifier.padding(top = 12.dp))
-                        Text("From bills you handed to your bank app or marked as paid. They warn you when an account changes. They stay on this phone and in a locked backup, and no server gets them.", style = T.small, color = C.text2)
+                        Section("Kept payees · ${payees.size}", modifier = Modifier.padding(top = 12.dp))
+                        Text("Payees and accounts you chose to keep from bills. They warn you when an account changes. They stay on this phone and in a locked backup, and no server gets them.", style = T.small, color = C.text2)
                         payees.forEach { p -> key(p.name, p.account) { PayeeRow(p) { scope.launch { AppDb.get(ctx).bills().forget(p.name, p.account) } } } }
                     }
                     Spacer(Modifier.height(16.dp))

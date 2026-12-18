@@ -54,7 +54,18 @@ struct BillCard: View {
         case .credit: noNeed("This bill says that you get money back. You may not need to pay.")
         case .pay, .nothing:
             BillFields(bill: bill, store: chat.store)
+            if bill.kind == .pay { keepQuestion }
             next
+        }
+    }
+    @ViewBuilder private var keepQuestion: some View {
+        if !chat.temporary, bill.keep == .ask, bill.differs.isEmpty, let payee = bill.payee.value, let account = bill.account.value,
+           !BillBook(store: app.store).keeps(payee: payee, account: account, excluding: entry.id) {
+            Text(BillWords.keep(payee)).voice(.body)
+            Pair {
+                Button("Not now") { chat.notNowPayee(entry) }.buttonStyle(OutlineButton())
+                Button("Keep") { chat.keepPayee(entry) }.buttonStyle(MainButton())
+            }
         }
     }
     private func noNeed(_ words: String) -> some View {
@@ -265,6 +276,7 @@ enum BillSheet: Identifiable {
 /// What a card says about what does not fit.
 enum BillWords {
     static let leaving = "Your bank app shows the transfer. Check it there. Only you can send it. Your bank checks the name. Stop if it warns you."
+    static func keep(_ payee: String) -> String { "Keep \(payee) and this account for next time?" }
     static func end(_ account: String) -> String { "...\(account.suffix(3))" }
     static func differ(_ d: Bill.Differ, _ currency: String) -> String {
         d.field == "account" ? "The code says account \(end(d.code)), the bill says \(end(d.print))." : "The code says \(Bill.money(d.code, currency) ?? d.code), the bill says \(Bill.money(d.print, currency) ?? d.print)."

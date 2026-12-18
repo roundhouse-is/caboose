@@ -44,6 +44,12 @@ object BillMemory {
     private fun same(a: String, b: String) = key(a) == key(b)
     private fun key(s: String) = s.lowercase().filter(Char::isLetterOrDigit)
 
+    /** Whether this payee and account were kept. Every row is a kept payee; Not now stores none. */
+    fun kept(seen: List<BillRow>, payee: String?, account: String?): Boolean {
+        if (payee == null || account == null) return false
+        return seen.any { same(it.payee, payee) && it.account == account }
+    }
+
     /** The account that this payee had last time, when it is another one now. Null for a new payee and for an account that was seen with it before. */
     fun changed(seen: List<BillRow>, payee: String?, account: String?): String? {
         if (payee == null || account == null) return null
@@ -56,12 +62,21 @@ object BillMemory {
     /** The day the same bill was marked as paid. A bill with the same amount and reference for another month has another date to pay by. */
     fun paid(seen: List<BillRow>, b: Bill): String? = row(seen, b)?.paidOn?.ifEmpty { null }
 
-    /** Keeps [b] once, with the day it was paid if the person said so. */
-    suspend fun note(dao: BillDao, b: Bill, paidOn: LocalDate?, now: Long, chat: String) {
+    private suspend fun save(dao: BillDao, b: Bill, paidOn: LocalDate?, now: Long, chat: String) {
         val account = b.account ?: return; val payee = b.payee ?: return
         val old = row(dao.allOnce(), b); val on = paidOn?.toString().orEmpty()
         if (old == null) dao.insert(BillRow(payee = payee, account = account, amount = b.amount.orEmpty(), currency = b.currency.orEmpty(), reference = b.reference.orEmpty(), due = b.due.orEmpty(), paidOn = on, at = now, chat = chat))
         else dao.update(old.copy(payee = payee, paidOn = on.ifEmpty { old.paidOn }, at = now, chat = chat))
+    }
+
+    /** Saves the payee and this account when the person chose Keep. */
+    suspend fun keep(dao: BillDao, b: Bill, paidOn: LocalDate?, now: Long, chat: String) = save(dao, b, paidOn, now, chat)
+
+    /** Keeps [b] once, with the day it was paid if the person said so. A payee that was not kept is not stored. */
+    suspend fun note(dao: BillDao, b: Bill, paidOn: LocalDate?, now: Long, chat: String) {
+        val payee = b.payee ?: return; val account = b.account ?: return
+        if (!kept(dao.allOnce(), payee, account)) return
+        save(dao, b, paidOn, now, chat)
     }
 
     fun payees(rows: List<BillRow>): List<Payee> = rows.groupBy { it.payee to it.account }.map { (k, l) -> Payee(k.first, k.second, l.size, l.maxOf { it.at }) }.sortedByDescending { it.last }
@@ -89,6 +104,8 @@ data class BillNote(
     val way: Way? = null, val app: String = "", /** The bank app showed the details. Null while that is not known. */ val took: Boolean? = null,
     /** A picture in the photos of the phone, which goes when the bill is paid. */
     val saved: String = "",
+    /** The person answered Keep or Not now on this card. */
+    val keepAsked: Boolean = false,
     val notYet: Boolean = false, val paidOn: String? = null, /** When the reminder comes, as a date, and its row in the Timetable. */ val remindOn: String? = null, val reminder: Long = 0,
 ) {
     val ready get() = with(bill) { kind == Bill.PAY && account != null && payee != null && amount != null && differs.isEmpty() && (matched || look.isEmpty()) }
@@ -146,6 +163,7 @@ object BillSay {
     fun abroad(a: Abroad): String = "This account is in ${land(a.account)}, the sender is in ${land(a.sender)}. That can be right."
     private fun land(code: String) = java.util.Locale.Builder().setRegion(code).build().getDisplayCountry(java.util.Locale.ENGLISH).ifEmpty { code }
     fun changed(before: String) = "New account. Last time it ended in ${before.takeLast(3)}. Call them on a number you already have."
+    fun keep(payee: String) = "Keep $payee and this account for next time?"
     fun differs(d: Differ, currency: String?): String = if (d.field == "account") "The code and the print do not match. The code says account ${tail(d.code)}, the bill says ${tail(d.print)}."
         else "The code and the print do not match. The code says ${amount(d.code, currency)}, the bill says ${amount(d.print, currency)}."
 

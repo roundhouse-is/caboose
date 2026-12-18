@@ -3,7 +3,15 @@ import XCTest
 
 /// A bill from the camera to the share list. Drawn pages stand in for the camera, which a simulator does not have.
 final class BillUITests: ScreenTest {
-    private func shot(_ name: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
+    private func shot(_ name: String) {
+        let image = XCUIScreen.main.screenshot()
+        let a = XCTAttachment(screenshot: image); a.name = name; a.lifetime = .keepAlways; add(a)
+        if let dir = ProcessInfo.processInfo.environment["SHOTS_DIR"] {
+            let url = URL(filePath: dir, directoryHint: .isDirectory)
+            try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            try? image.pngRepresentation.write(to: url.appending(path: "\(name).png"))
+        }
+    }
     private func page(_ lines: [String], code: String? = nil) throws -> String {
         let box = CGRect(x: 0, y: 0, width: 1_240, height: 1_754), file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).jpg"), format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -20,6 +28,29 @@ final class BillUITests: ScreenTest {
         return file.path()
     }
     private let epc = "BCD\n002\n1\nSCT\n\nMusterstrom GmbH\nDE71110220330123456789\nEUR84.30\n\nRF18539007547034"
+    private var musterstrom: String { epc.replacingOccurrences(of: "Musterstrom GmbH", with: "Musterstrom") }
+    private func drag(_ up: Bool, _ span: CGFloat = 0.36, slow: Bool = false) {
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: up ? 0.32 + span : 0.40))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: up ? 0.32 : 0.40 + span))
+        if slow { from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.4) } else { from.press(forDuration: 0.05, thenDragTo: to) }
+    }
+    private func scroll(_ up: Bool) { drag(up, 0.36) }
+    private func reveal(_ text: String) {
+        let e = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        for _ in 0..<12 {
+            if e.exists, e.isHittable, e.frame.midY > 130, e.frame.midY < app.frame.height * 0.60 { return }
+            scroll(true)
+        }
+        XCTAssert(e.exists && e.isHittable, "\(text) is not on the screen")
+    }
+    private func bring(_ start: String) {
+        let b = button(start)
+        for _ in 0..<15 {
+            if b.exists, b.isHittable, b.frame.minY > 110, b.frame.maxY < app.frame.height - 150 { return }
+            scroll(true)
+        }
+        XCTAssert(b.exists && b.isHittable, "\(start) is not on the screen")
+    }
     private let craft = ["Handwerk Beispiel GmbH", "Rechnungsnummer: RE-2026-0417", "Arbeitszeit 2 Stunden   120,00 €", "Material   45,50 €", "MwSt. 19 %   31,45 €", "Gesamtbetrag   196,95 €", "Kontoinhaber: Handwerk Beispiel GmbH", "IBAN: DE89 3704 0044 0532 0130 00"]
 
     func testABillGoesToTheBankApp() throws {
@@ -28,8 +59,10 @@ final class BillUITests: ScreenTest {
         turnOn("Scan a bill or letter"); tap("Take a photo")
         seen("Pay Musterstrom GmbH")
         XCTAssert(button("Open in my bank app").waitForExistence(timeout: patience))
-        XCTAssertFalse(button("Go to the end").exists, "the whole card is on the screen")
+        seen("Keep Musterstrom GmbH and this account for next time?")
         shot("card")
+        tap("Keep")
+        XCTAssert(app.staticTexts["Keep Musterstrom GmbH and this account for next time?"].waitForNonExistence(timeout: patience))
         tap("Open in my bank app"); seen("If it is missing, tap Save Image"); shot("first-time")
         tap("Go on")
         XCTAssert(app.cells["Save Image"].firstMatch.waitForExistence(timeout: patience)); shot("share-list")
@@ -39,8 +72,38 @@ final class BillUITests: ScreenTest {
         seen("Did you pay it?"); shot("did-you-pay")
         tap("Paid"); seen("Noted as paid on"); shot("paid")
         app.navigationBars.firstMatch.buttons.element(boundBy: 0).tap()
-        button("Memory").tap(); seen("Musterstrom GmbH"); shot("payees")
+        button("Memory").tap(); seen("Kept payees"); seen("Musterstrom GmbH"); shot("payees")
+        tap("Forget: Musterstrom GmbH")
+        XCTAssert(app.staticTexts["Musterstrom GmbH"].waitForNonExistence(timeout: patience))
         XCTAssert(server.chats.isEmpty, "nothing was sent")
+    }
+    func testKeepQuestionAndKeptPayees() throws {
+        let tag = ProcessInfo.processInfo.environment["SHOT_TAG"] ?? "light-normal"
+        let theme = tag.hasPrefix("dark") ? "dark" : "light"
+        if let size = ProcessInfo.processInfo.environment["CABOOSE_TEXT_SIZE"] { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
+        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        app.launchEnvironment["CABOOSE_CAMERA"] = try page(["Musterstrom", "Rechnungsbetrag   84,30 €"], code: musterstrom)
+        open()
+        turnOn("Scan a bill or letter"); tap("Take a photo")
+        seen("Pay Musterstrom")
+        seen("Keep Musterstrom and this account for next time?")
+        bring("Keep")
+        let q = app.staticTexts["Keep Musterstrom and this account for next time?"].firstMatch
+        if q.exists, q.frame.minY < 155 { drag(false, 0.10, slow: true) }
+        shot("bill-card-question-\(tag)")
+        bring("Keep")
+        button("Keep").tap()
+        if !q.waitForNonExistence(timeout: 3) { button("Keep").tap() }
+        XCTAssert(q.waitForNonExistence(timeout: patience))
+        app.navigationBars.buttons.firstMatch.tap()
+        let memory = button("Memory")
+        for _ in 0..<4 { if memory.exists && memory.isHittable { break }; scroll(false) }
+        if !memory.exists || !memory.isHittable { bring("Memory") }
+        memory.tap()
+        reveal("Kept payees")
+        reveal("Musterstrom")
+        shot("bill-kept-payees-\(tag)")
     }
     func testInTheLargestTextTheCardStartsWithWhomAndHowMuch() throws {
         app.launchEnvironment["CABOOSE_CAMERA"] = try page(["Musterstrom GmbH", "Rechnungsbetrag   84,30 €"], code: epc)

@@ -64,7 +64,7 @@ The list of apps is needed for the question which one is the bank. It stays on t
 | What | Where |
 |---|---|
 | The bill and the cut-outs | Files of the chat, deleted with it |
-| Payee, account, amount, reference, due date, day of payment | Table `bills`, until its chat is deleted or the payee is deleted in Library. Only in a locked backup |
+| Kept payee, account, amount, reference, due date, day of payment | Table `bills`, only after Keep, until its chat is deleted or the payee is removed in Library. Not now stores no row, so the next bill asks again. Only in a locked backup. Rows from before the question stay kept |
 | Bank app and the ways that worked | Settings, not in a backup |
 | Saved payment picture | `Pictures/Caboose` until the person says that they paid |
 | Reminder | [Plain reminder](scheduling.md#plain-reminders), deleted with **Paid** |
