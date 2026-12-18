@@ -50,7 +50,9 @@ One service with your own key, such as Brave, Kagi, Mojeek, Staan or your own Se
 
 Open the **Web search** list. Tap a free service to see what leaves the phone, add your key for more searches, or choose **Do not use**. Tap **With your own account** to open a service page with **What it costs**, **What leaves the phone**, **Open the key page** and **Paste key**.
 
-**Save and check** makes one search; the service is in use only when that works. Keys are sealed on the phone, like the other keys, and never logged. A [backup](backup-and-restore.md) holds the choice and the **Do not use** choices, never a key.
+On **Kagi**, **What it costs** shows **$12 for 1,000 searches** (about 1.2 cents each), billed apart from your Kagi plan (`Settings, API, Billing` at Kagi), and research plans estimate the extra cost before starting. The guided key flow (**Open the key page**, **Paste key**, **Check this key**, which sends zero searches) supports Kagi keys directly, including Family and Team member keys supplied by the account owner. In debug spike builds, **Agree and sign in with Kagi** also offers OAuth PKCE sign-in against Kagi's MCP server with **Sign out** and **When Kagi fails, use the free ones**.
+
+**Save and check** makes one search; the service is in use only when that works. Keys and tokens are sealed on the phone, like the other keys, and never logged. A [backup](backup-and-restore.md) holds the choice and the **Do not use** choices, never a key or token.
 
 ## Under an answer
 

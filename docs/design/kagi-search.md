@@ -178,6 +178,18 @@ Decided on 18 December 2026:
 4. **Leave `kagi_extract` and the session link out.** Built-in page reading stays separate, and session links are not used.
 5. **Store links.** Store builds link `kagi.com/api/keys` (sells nothing) and name billing in words ("Settings, API, Billing at Kagi").
 
+## Running the spike
+
+Run only on a debug build (`fullDebug` on Android or a `Debug` iPhone build; store release builds hide Kagi OAuth sign-in and **Kagi spike** until Kagi is contacted):
+
+1. Open **Web search** (`Tools > Web search` or `Settings > Connections > Web search`) and tap **Kagi**.
+2. Check **What it costs** (`$12 for 1,000 searches`, about `1.2 cents` each) and **What leaves the phone**, then tap **Agree and sign in with Kagi**.
+3. Sign in on `account.kagi.com` and approve access. If Kagi returns to `127.0.0.1`, Caboose checks the MCP connection (`initialize` + `tools/list`, zero searches billed) and shows **In use**. If the browser does not come back, tap **The browser did not come back** to try the device-code flow at `account.kagi.com/device`.
+4. Open **Kagi spike** at the bottom of the Kagi page. Tap **Run one MCP search** (calls `kagi_search_fetch` with `limit = 6` and no `extract_count`) to settle the loopback and MCP search/billing rows.
+5. Tap **Check token on REST API** to see whether Kagi accepts the OAuth bearer token on `kagi.com/api/v1/search`, and tap **Check refused key** to see whether a bad token fails at `initialize` or `tools/list`.
+6. Read the five spike rows or tap **Copy spike report**. Safe logs (step ids, states and HTTP codes only; never tokens, verifiers or queries) are also written under `CabooseKagi` (`adb logcat -s CabooseKagi`) on Android and `is.roundhouse.caboose` category `kagi` in Console on iPhone.
+7. Tap **Sign out** when the spike check is done (revokes the token at Kagi when a revocation endpoint is offered and clears local sealed storage).
+
 ## Sources
 
 Read on 17 December 2026.
