@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.jsonObject
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -31,6 +32,8 @@ class FolderWork(
     internal val cards: suspend (Long) -> Set<String> = { emptySet() },
     /** Whether two words for a step ask for the same thing, by the decision model. Null when it has no answer. */
     internal val same: suspend (before: String, now: String) -> Boolean? = { _, _ -> null },
+    /** True for an order page inside Your shopping, which has its own reading. */
+    internal val isOrder: suspend (Long) -> Boolean = { false },
 ) {
     private fun row(l: Linked, box: String, f: Full): FolderMail {
         val h = f.header; val own = h.from.equals(l.address, true); val check = f.parsed.header("authentication-results")
@@ -58,6 +61,14 @@ class FolderWork(
         }
         out
     }
+    /** Mails that the shopping look reads, searched in the mailboxes from [since] on, at most [most]. */
+    suspend fun candidates(terms: List<String>, since: String, most: Int = 200): List<FolderMail> {
+        if (terms.isEmpty()) return emptyList()
+        val per = maxOf(20, most / terms.size)
+        val got = same(search(terms.map { ImapSearch.build(text = it, after = since) }, per).first).sortedByDescending { it.at }.take(most)
+        return got
+    }
+
     /** One of them, with its account. */
     suspend fun mail(raw: String): Pair<String, Full>? = withContext(Dispatchers.IO) { val (id, l) = MsgId.parse(raw, accounts()); l.open().get(id.folder, id.uid)?.let { l.id to it } }
 
@@ -577,6 +588,7 @@ class FolderWork(
     suspend fun read(id: Long, progress: suspend (Int, Int) -> Unit = { _, _ -> }) {
         if (dao.one(id)?.state != Folder.KEPT) return
         val todo = dao.mailsOnce(id).let { all -> all.filter { it.place == FolderMail.IN && it.readAt == 0L && FolderPapers.ready(it, all) } }.sortedBy { it.at }
+        if (isOrder(id)) { readOrder(id, todo, progress); return }
         if (todo.isNotEmpty()) {
             progress(0, todo.size)
             val boxes = accounts().associateBy { it.id }
@@ -678,6 +690,40 @@ class FolderWork(
                 settled(id)
             }
         }
+    }
+
+    /** An order page reads each mail with OrderRead, its fixed request and no tools, and keeps no model-written sentences. */
+    private suspend fun readOrder(id: Long, todo: List<FolderMail>, progress: suspend (Int, Int) -> Unit) {
+        if (todo.isNotEmpty()) {
+            progress(0, todo.size)
+            val boxes = accounts().associateBy { it.id }
+            val fetched = todo.map { m -> whole(m, boxes[m.account]) }
+            val texts = fetched.associate { (m, _) -> m.id to m }
+            writing.withLock { dao.updateMails(dao.mailsOnce(id).filter { it.id in texts }.map { texts.getValue(it.id) }) }
+            val m = model(); val zone = zone
+            val entries = ArrayList<FolderEntry>(); val readIds = ArrayList<Long>()
+            for ((i, mail) in todo.withIndex()) {
+                if (dao.one(id)?.state != Folder.KEPT) return
+                val cur = texts.getValue(mail.id)
+                val sent = Instant.ofEpochMilli(cur.at).atZone(zone).toLocalDateTime().toString().take(16)
+                val input = app.caboose.shop.OrderRead.input(cur.sender, sent, cur.text)
+                val raw = m.ask(app.caboose.shop.OrderRead.ASK, input) ?: m.ask(app.caboose.shop.OrderRead.ASK, input)
+                if (raw != null) {
+                    val o = runCatching {
+                        val from = raw.indexOf('{'); val to = raw.lastIndexOf('}')
+                        if (from < 0 || to < from) null else kotlinx.serialization.json.Json.parseToJsonElement(raw.substring(from, to + 1)).jsonObject
+                    }.getOrNull()
+                    if (o != null) entries += app.caboose.shop.OrderRead.accept(cur.text, cur.sender, sent, o, id, cur.id, cur.at).entries
+                }
+                readIds += cur.id
+                progress(i + 1, todo.size)
+            }
+            writing.withLock {
+                if (entries.isNotEmpty()) dao.insertEntries(entries)
+                dao.updateMails(dao.mailsOnce(id).filter { it.id in readIds }.map { it.copy(readAt = clock()) })
+                dao.setSaid(id, Folder.NONE)
+            }
+        } else if (dao.one(id)?.said.isNullOrEmpty()) dao.setSaid(id, Folder.NONE)
     }
 
     /**

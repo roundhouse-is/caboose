@@ -1,0 +1,204 @@
+package app.caboose.shop
+
+import androidx.room.*
+import app.caboose.folders.Folder
+import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.Serializable
+
+/** One page of Your shopping or one order inside it. */
+@Serializable @Entity(tableName = "shop_pages", indices = [Index("parentId")],
+    foreignKeys = [ForeignKey(entity = Folder::class, parentColumns = ["id"], childColumns = ["folderId"], onDelete = ForeignKey.CASCADE)])
+data class ShopPage(
+    @PrimaryKey val folderId: Long,
+    val role: String,
+    val parentId: Long = 0,
+    val number: String = "",
+    val shop: String = "",
+    val findAsked: Int = 0,
+    val paused: Boolean = false,
+    val receivedAt: Long = 0,
+    val keepingAt: Long = 0,
+    val foundAt: Long = 0,
+) {
+    companion object {
+        const val SHOPPING = "shopping"
+        const val ORDER = "order"
+        const val ASK_NOT = 0
+        const val ASK_YES = 1
+        const val ASK_NO = 2
+    }
+}
+
+@Serializable @Entity(tableName = "shop_watches", indices = [Index("folderId")],
+    foreignKeys = [ForeignKey(entity = Folder::class, parentColumns = ["id"], childColumns = ["folderId"], onDelete = ForeignKey.CASCADE)])
+data class ShopWatch(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val folderId: Long,
+    val url: String,
+    val host: String,
+    val title: String,
+    val currency: String = "EUR",
+    val markCents: Long = -1,
+    val state: String = ON,
+    val createdAt: Long,
+    val checkedAt: Long = 0,
+    val etag: String = "",
+    val modified: String = "",
+    val fault: String = "",
+    val faultSince: Long = 0,
+) {
+    companion object {
+        const val ON = "on"
+        const val STOPPED = "stopped"
+        const val BOUGHT = "bought"
+        const val ROBOTS = "robots"
+        const val NOPRICE = "noprice"
+        const val ANSWERED = "answered"
+    }
+}
+
+@Serializable @Entity(tableName = "shop_prices", indices = [Index("watchId")],
+    foreignKeys = [ForeignKey(entity = ShopWatch::class, parentColumns = ["id"], childColumns = ["watchId"], onDelete = ForeignKey.CASCADE)])
+data class ShopPrice(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val watchId: Long,
+    val at: Long,
+    val cents: Long,
+    val deliveryCents: Long = -1,
+    val listCents: Long = -1,
+    val currency: String = "EUR",
+    val source: String = PAGE,
+) {
+    companion object { const val PAGE = "page"; const val SAME = "same"; const val PERSON = "person" }
+}
+
+@Serializable @Entity(tableName = "shop_deals", indices = [Index("watchId")],
+    foreignKeys = [ForeignKey(entity = ShopWatch::class, parentColumns = ["id"], childColumns = ["watchId"], onDelete = ForeignKey.CASCADE)])
+data class ShopDeal(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val watchId: Long,
+    val priceId: Long,
+    val cents: Long,
+    val at: Long,
+    val toldAt: Long = 0,
+    val lookedAt: Long = 0,
+    val laterUntil: Long = 0,
+    val gone: Boolean = false,
+    val verdict: String = "mark",
+)
+
+@Serializable @Entity(tableName = "shop_robots")
+data class ShopRobots(
+    @PrimaryKey val host: String,
+    val status: Int,
+    val at: Long,
+    val body: String,
+)
+
+@Serializable
+class ShopCopy(
+    val pages: List<ShopPage> = emptyList(),
+    val watches: List<ShopWatch> = emptyList(),
+    val prices: List<ShopPrice> = emptyList(),
+    val deals: List<ShopDeal> = emptyList(),
+    val robots: List<ShopRobots> = emptyList(),
+)
+
+@Dao
+interface ShopDao {
+    @Query("SELECT f.* FROM folders f JOIN shop_pages p ON p.folderId = f.id WHERE p.role = 'shopping' AND f.state != 'removed' ORDER BY f.id DESC LIMIT 1")
+    fun shoppingFlow(): Flow<Folder?>
+    @Query("SELECT f.* FROM folders f JOIN shop_pages p ON p.folderId = f.id WHERE p.role = 'shopping' AND f.state != 'removed' ORDER BY f.id DESC LIMIT 1")
+    suspend fun shoppingOnce(): Folder?
+    @Query("SELECT p.* FROM shop_pages p JOIN folders f ON f.id = p.folderId WHERE p.role = 'order' AND p.parentId = :parentId AND f.state != 'removed' ORDER BY f.createdAt DESC")
+    fun ordersFlow(parentId: Long): Flow<List<ShopPage>>
+    @Query("SELECT p.* FROM shop_pages p JOIN folders f ON f.id = p.folderId WHERE p.role = 'order' AND p.parentId = :parentId AND f.state != 'removed' ORDER BY f.createdAt DESC")
+    suspend fun ordersOnce(parentId: Long): List<ShopPage>
+    @Query("SELECT p.* FROM shop_pages p JOIN folders f ON f.id = p.folderId WHERE p.role = 'order' AND p.folderId != :skip AND f.state != 'removed' AND (p.number != '' OR p.parentId != 0)")
+    suspend fun allOrderPagesOnce(skip: Long = -1): List<ShopPage>
+    @Query("SELECT * FROM shop_pages WHERE folderId = :folderId") fun pageFlow(folderId: Long): Flow<ShopPage?>
+    @Query("SELECT * FROM shop_pages WHERE folderId = :folderId") suspend fun page(folderId: Long): ShopPage?
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putPage(p: ShopPage)
+    @Query("UPDATE shop_pages SET findAsked = :v WHERE folderId = :folderId") suspend fun setFindAsked(folderId: Long, v: Int)
+    @Query("UPDATE shop_pages SET paused = :paused WHERE folderId = :folderId") suspend fun setPaused(folderId: Long, paused: Boolean)
+    @Query("UPDATE shop_pages SET receivedAt = :at WHERE folderId = :folderId") suspend fun setReceivedAt(folderId: Long, at: Long)
+    @Query("UPDATE shop_pages SET keepingAt = :at WHERE folderId = :folderId") suspend fun setKeepingAt(folderId: Long, at: Long)
+    @Query("UPDATE shop_pages SET foundAt = :at WHERE folderId = :folderId") suspend fun setFoundAt(folderId: Long, at: Long)
+    @Query("UPDATE shop_pages SET number = :number, shop = :shop, parentId = :parentId WHERE folderId = :folderId") suspend fun setOrder(folderId: Long, number: String, shop: String, parentId: Long)
+
+    @Query("SELECT * FROM shop_watches WHERE folderId = :folderId AND state = 'on' ORDER BY createdAt DESC") fun watchesFlow(folderId: Long): Flow<List<ShopWatch>>
+    @Query("SELECT * FROM shop_watches WHERE folderId = :folderId ORDER BY createdAt DESC") suspend fun watchesOnce(folderId: Long): List<ShopWatch>
+    @Query("SELECT * FROM shop_watches ORDER BY createdAt DESC") suspend fun allWatchesOnce(): List<ShopWatch>
+    @Query("SELECT * FROM shop_watches WHERE id = :id") suspend fun watch(id: Long): ShopWatch?
+    @Query("SELECT * FROM shop_watches WHERE id = :id") fun watchFlow(id: Long): Flow<ShopWatch?>
+    @Insert suspend fun insertWatch(w: ShopWatch): Long
+    @Update suspend fun updateWatch(w: ShopWatch)
+    @Query("UPDATE shop_watches SET state = :state WHERE id = :id") suspend fun setWatchState(id: Long, state: String)
+    @Query("UPDATE shop_watches SET checkedAt = :at, etag = :etag, modified = :modified, fault = :fault, faultSince = :faultSince, title = :title, currency = :currency WHERE id = :id")
+    suspend fun setWatchChecked(id: Long, at: Long, etag: String, modified: String, fault: String, faultSince: Long, title: String, currency: String)
+
+    @Query("SELECT * FROM shop_prices WHERE watchId = :watchId ORDER BY at, id") suspend fun pricesOnce(watchId: Long): List<ShopPrice>
+    @Query("SELECT * FROM shop_prices WHERE watchId = :watchId ORDER BY at, id") fun pricesFlow(watchId: Long): Flow<List<ShopPrice>>
+    @Insert suspend fun insertPrice(p: ShopPrice): Long
+    @Query("UPDATE shop_prices SET cents = :cents, deliveryCents = :delivery, listCents = :list, currency = :currency WHERE id = :id")
+    suspend fun setPrice(id: Long, cents: Long, delivery: Long, list: Long, currency: String)
+
+    @Query("SELECT * FROM shop_deals WHERE watchId = :watchId ORDER BY at") suspend fun dealsOnce(watchId: Long): List<ShopDeal>
+    @Query("SELECT * FROM shop_deals WHERE id = :id") suspend fun deal(id: Long): ShopDeal?
+    @Query("SELECT * FROM shop_deals WHERE watchId = :watchId ORDER BY at") fun dealsFlow(watchId: Long): Flow<List<ShopDeal>>
+    @Query("SELECT d.* FROM shop_deals d JOIN shop_watches w ON w.id = d.watchId WHERE w.folderId = :folderId AND d.gone = 0 AND d.lookedAt = 0 ORDER BY d.at DESC") fun openDealsFlow(folderId: Long): Flow<List<ShopDeal>>
+    @Query("SELECT * FROM shop_watches") fun allWatchesFlow(): Flow<List<ShopWatch>>
+    @Query("SELECT d.* FROM shop_deals d JOIN shop_watches w ON w.id = d.watchId JOIN folders f ON f.id = w.folderId WHERE d.gone = 0 ORDER BY d.at DESC") suspend fun openDealsOnce(): List<ShopDeal>
+    @Insert suspend fun insertDeal(d: ShopDeal): Long
+    @Update suspend fun updateDeal(d: ShopDeal)
+    @Query("UPDATE shop_deals SET toldAt = :at WHERE id = :id") suspend fun setDealTold(id: Long, at: Long)
+    @Query("UPDATE shop_deals SET lookedAt = :at WHERE id = :id") suspend fun setDealLooked(id: Long, at: Long)
+    @Query("UPDATE shop_deals SET laterUntil = :day WHERE id = :id") suspend fun setDealLater(id: Long, day: Long)
+    @Query("UPDATE shop_deals SET gone = 1 WHERE watchId = :watchId AND cents < :cents AND gone = 0") suspend fun goneBelow(watchId: Long, cents: Long)
+    @Query("UPDATE shop_deals SET gone = 1 WHERE watchId = :watchId") suspend fun goneAll(watchId: Long)
+
+    @Query("SELECT * FROM shop_robots WHERE host = :host") suspend fun robots(host: String): ShopRobots?
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putRobots(r: ShopRobots)
+
+    @Query("SELECT COUNT(*) FROM shop_watches") suspend fun watchCount(): Int
+    @Query("DELETE FROM shop_pages") suspend fun clearPages()
+    @Query("DELETE FROM shop_robots") suspend fun clearRobots()
+    @Transaction suspend fun copy(ids: Set<Long>): ShopCopy {
+        val pages = allPages().filter { it.folderId in ids }
+        val watches = allWatches().filter { it.folderId in ids }
+        val watchIds = watches.map { it.id }.toSet()
+        val prices = allPrices().filter { it.watchId in watchIds }
+        val deals = allDeals().filter { it.watchId in watchIds }
+        return ShopCopy(pages, watches, prices, deals, allRobots())
+    }
+    @Transaction suspend fun replace(c: ShopCopy, folderIds: Set<Long>) {
+        clearPages(); clearWatches(); clearPrices(); clearDeals(); clearRobots()
+        c.pages.filter { it.folderId in folderIds }.forEach { putPage(it) }
+        val watches = c.watches.filter { it.folderId in folderIds }
+        watches.forEach { insertWatch(it) }
+        val watchIds = watches.map { it.id }.toSet()
+        c.prices.filter { it.watchId in watchIds }.forEach { insertPrice(it) }
+        c.deals.filter { it.watchId in watchIds }.forEach { insertDeal(it) }
+        c.robots.forEach { putRobots(it) }
+    }
+    @Query("SELECT * FROM shop_pages") suspend fun allPages(): List<ShopPage>
+    @Query("SELECT * FROM shop_watches") suspend fun allWatches(): List<ShopWatch>
+    @Query("SELECT * FROM shop_prices") suspend fun allPrices(): List<ShopPrice>
+    @Query("SELECT * FROM shop_deals") suspend fun allDeals(): List<ShopDeal>
+    @Query("SELECT * FROM shop_robots") suspend fun allRobots(): List<ShopRobots>
+    @Query("DELETE FROM shop_watches") suspend fun clearWatches()
+    @Query("DELETE FROM shop_prices") suspend fun clearPrices()
+    @Query("DELETE FROM shop_deals") suspend fun clearDeals()
+}
+
+internal val MIGRATION_22_23 = listOf(
+    "CREATE TABLE IF NOT EXISTS `shop_pages` (`folderId` INTEGER NOT NULL, `role` TEXT NOT NULL, `parentId` INTEGER NOT NULL, `number` TEXT NOT NULL, `shop` TEXT NOT NULL, `findAsked` INTEGER NOT NULL, `paused` INTEGER NOT NULL, `receivedAt` INTEGER NOT NULL, `keepingAt` INTEGER NOT NULL, `foundAt` INTEGER NOT NULL, PRIMARY KEY(`folderId`), FOREIGN KEY(`folderId`) REFERENCES `folders`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+    "CREATE INDEX IF NOT EXISTS `index_shop_pages_parentId` ON `shop_pages` (`parentId`)",
+    "CREATE TABLE IF NOT EXISTS `shop_watches` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `folderId` INTEGER NOT NULL, `url` TEXT NOT NULL, `host` TEXT NOT NULL, `title` TEXT NOT NULL, `currency` TEXT NOT NULL, `markCents` INTEGER NOT NULL, `state` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `checkedAt` INTEGER NOT NULL, `etag` TEXT NOT NULL, `modified` TEXT NOT NULL, `fault` TEXT NOT NULL, `faultSince` INTEGER NOT NULL, FOREIGN KEY(`folderId`) REFERENCES `folders`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+    "CREATE INDEX IF NOT EXISTS `index_shop_watches_folderId` ON `shop_watches` (`folderId`)",
+    "CREATE TABLE IF NOT EXISTS `shop_prices` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `watchId` INTEGER NOT NULL, `at` INTEGER NOT NULL, `cents` INTEGER NOT NULL, `deliveryCents` INTEGER NOT NULL, `listCents` INTEGER NOT NULL, `currency` TEXT NOT NULL, `source` TEXT NOT NULL, FOREIGN KEY(`watchId`) REFERENCES `shop_watches`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+    "CREATE INDEX IF NOT EXISTS `index_shop_prices_watchId` ON `shop_prices` (`watchId`)",
+    "CREATE TABLE IF NOT EXISTS `shop_deals` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `watchId` INTEGER NOT NULL, `priceId` INTEGER NOT NULL, `cents` INTEGER NOT NULL, `at` INTEGER NOT NULL, `toldAt` INTEGER NOT NULL, `lookedAt` INTEGER NOT NULL, `laterUntil` INTEGER NOT NULL, `gone` INTEGER NOT NULL, `verdict` TEXT NOT NULL, FOREIGN KEY(`watchId`) REFERENCES `shop_watches`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+    "CREATE INDEX IF NOT EXISTS `index_shop_deals_watchId` ON `shop_deals` (`watchId`)",
+    "CREATE TABLE IF NOT EXISTS `shop_robots` (`host` TEXT NOT NULL, `status` INTEGER NOT NULL, `at` INTEGER NOT NULL, `body` TEXT NOT NULL, PRIMARY KEY(`host`))",
+)

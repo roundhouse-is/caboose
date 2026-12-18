@@ -117,8 +117,8 @@ data class FolderEntry(
     val due: String = "",
     val quote: String,
     val source: String = MAIL,
-    val sourceId: Long,
-    val at: Long,
+    val sourceId: Long = 0,
+    val at: Long = 0,
     /** Blank, [COMPARE] when it does not agree with its sentence, [NEW] when a stranger could have asked for it, or [ASKS] when it speaks against a decision of the person. */
     val doubt: String = "",
     /** The person looked at a doubtful one and said that it is right. */
@@ -196,8 +196,8 @@ class FolderCopy(val folders: List<Folder>, val mails: List<FolderMail>, val ent
 
 @Dao
 interface FolderDao {
-    /** Those on the shelf, the open ones first. */
-    @Query("SELECT * FROM folders WHERE state IN ('kept', 'closed') ORDER BY state = 'closed', createdAt DESC") fun shelf(): Flow<List<Folder>>
+    /** Those on the shelf, the open ones first. Shopping order pages stay inside Your shopping. */
+    @Query("SELECT * FROM folders WHERE state IN ('kept', 'closed') AND id NOT IN (SELECT folderId FROM shop_pages WHERE role = 'order') ORDER BY state = 'closed', createdAt DESC") fun shelf(): Flow<List<Folder>>
     @Query("SELECT EXISTS(SELECT 1 FROM folders WHERE state IN ('kept', 'closed'))") suspend fun any(): Boolean
     /** The open ones. */
     @Query("SELECT * FROM folders WHERE state = 'kept'") suspend fun keptOnce(): List<Folder>

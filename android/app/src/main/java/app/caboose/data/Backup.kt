@@ -49,6 +49,8 @@ object Backup {
 
     private fun mediaDir(ctx: Context) = File(ctx.filesDir, "media")
 
+    private fun keptIds(c: app.caboose.folders.FolderCopy): Set<Long> = c.folders.map { it.id }.toSet()
+
     /** Bytes of generated images and saved files on this phone, for the "include" toggle. */
     suspend fun mediaSize(ctx: Context): Long = (mediaDir(ctx).listFiles()?.sumOf { it.length() } ?: 0) + app.caboose.folders.FolderFiles.saved(ctx, AppDb.get(ctx).folders().copy().files).values.sumOf { it.length() }
 
@@ -93,6 +95,7 @@ object Backup {
                 documents = documents, documentVersions = texts,
                 bills = if (pass.isNullOrEmpty()) null else AppDb.get(ctx).bills().allOnce(),
                 folders = if (pass.isNullOrEmpty()) null else AppDb.get(ctx).folders().copy(),
+                shop = if (pass.isNullOrEmpty()) null else AppDb.get(ctx).shop().copy(keptIds(AppDb.get(ctx).folders().copy())),
                 suggestionsOn = s.suggestionsOn,
                 suggestionLedger = s.suggestionLedger,
             )
@@ -142,6 +145,7 @@ object Backup {
         d.memories.forEach { dao.insert(it) }
         d.bills?.let { l -> AppDb.get(ctx).bills().let { b -> b.clear(); l.forEach { b.insert(it) } } }
         d.folders?.let { app.caboose.folders.FolderDesk.replace(ctx, it) }
+        d.shop?.let { app.caboose.shop.ShopDesk.replace(ctx, it) }
         if (d.skillsIncluded) app.caboose.skills.SkillRuntime.repo(ctx).replaceAll(d.skills, d.skillVersions, d.skillFiles)
         onStage(RestoreStage.Automations)
         dao.clearAutomations(); dao.clearServers()
