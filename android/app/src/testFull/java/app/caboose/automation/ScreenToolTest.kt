@@ -43,4 +43,13 @@ class ScreenToolTest {
         }
         assertEquals(30, ScreenTool.rounds(131_072, 12_000))
     }
+
+    @Test fun stepTitleShowsWhetherDirectRouteOrScreenRan() {
+        val direct = ToolStep("1", ScreenTool.NAME, "{}", "done", "Opened Maps at 12 Harbour Road (direct route).")
+        val fallback = ToolStep("2", ScreenTool.NAME, "{}", "done", "No direct route resolved. Used the screen: opened Maps.")
+        val screen = ToolStep("3", ScreenTool.NAME, "{}", "done", "Opened Chrome.\nScreen content follows.")
+        assertEquals("Opened Maps at 12 Harbour Road", ScreenLane.stepTitle(direct))
+        assertEquals("Used the screen", ScreenLane.stepTitle(fallback))
+        assertEquals("Used the screen: Opened Chrome", ScreenLane.stepTitle(screen))
+    }
 }

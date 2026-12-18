@@ -48,6 +48,14 @@ class ScreenEngineTest {
         var own = false
         override fun ended(e: Ending) { endings += e }
         override fun inFront() = own
+        val handlers = HashMap<DirectKind, List<ResolvedHandler>>()
+        var directOk = true
+        override fun resolve(req: DirectRequest): List<ResolvedHandler> = handlers[req.kind].orEmpty()
+        override fun startDirect(req: DirectRequest, pkg: String): Boolean {
+            if (!directOk) return false
+            did += "direct ${req.kind.id} $pkg"
+            return true
+        }
     }
     private class Book(d: ScreenData = ScreenData()) : AppBook {
         override val data = MutableStateFlow(d)
@@ -305,6 +313,87 @@ class ScreenEngineTest {
         fun c(s: String) = ScreenTool.call(kotlinx.serialization.json.Json.parseToJsonElement(s) as kotlinx.serialization.json.JsonObject)
         assertEquals(ScreenCall("tap", element = 3), c("""{"action":"TAP","element":"[3]"}""")); assertEquals(3, c("""{"action":"tap","element":3.0}""").element)
         assertFalse(c("""{"action":"scroll","direction":"up"}""").down)
+        assertEquals(ScreenCall("open", app = "Maps", route = "maps", target = "12 Harbour Road"), c("""{"action":"open","app":"Maps","route":"maps","target":"12 Harbour Road"}"""))
         assertThrows(RhException::class.java) { c("""{"action":"explode"}""") }
+    }
+
+    @Test fun directViewRouteOpensWithoutCardOrScreenRead() = turn {
+        phone.handlers[DirectKind.Maps] = listOf(ResolvedHandler("com.example.maps", "Maps", isDefault = true))
+        val out = act(ScreenCall("open", app = "Maps", route = "maps", target = "12 Harbour Road"))
+        assertEquals("Opened Maps at 12 Harbour Road (direct route).", out)
+        assertEquals(listOf("direct maps com.example.maps"), phone.did)
+        assertNull(eng.ui.value.card)
+        assertEquals(RouteKind.Direct, eng.ui.value.route?.kind)
+        assertEquals("Opened Maps at 12 Harbour Road", eng.ui.value.route?.line)
+        assertEquals(ScreenStep("Direct route", "Opened Maps at 12 Harbour Road", "done", 0), eng.ui.value.trace.single())
+        fails("Use action open") { act(ScreenCall("read")) }
+        eng.answered("")
+    }.also {
+        assertEquals(listOf(Ending.Answer), phone.endings)
+    }
+
+    @Test fun directSendRouteAsksOnceThenHonorsTrustAndAuto() = turn {
+        phone.handlers[DirectKind.Mail] = listOf(ResolvedHandler("com.example.mail", "Mail", isDefault = true))
+        val r1 = later(ScreenCall("open", route = "mail", target = "sam@example.com", subject = "Arrival", text = "At 6"))
+        val c = card()
+        assertEquals("COMPOSE MAIL - NEEDS YOUR OK", c.title)
+        assertTrue(c.lines.contains("To: sam@example.com"))
+        assertTrue(phone.did.isEmpty())
+        eng.answer("once")
+        assertTrue(r1.await().getOrThrow().contains("Opened Mail to compose mail to sam@example.com (direct route)."))
+        assertEquals(listOf("opened mail draft in Mail"), eng.ui.value.sent)
+
+        val r2 = later(ScreenCall("open", route = "mail", target = "sam@example.com"))
+        card(); eng.answer("always"); assertTrue(r2.await().isSuccess)
+        assertTrue(ScreenRules.rule(book.data.value, "com.example.mail")!!.trusted)
+
+        // Subsequent calls to trusted app skip the approval card.
+        assertTrue(act(ScreenCall("open", route = "mail", target = "sam@example.com")).contains("direct route"))
+        assertEquals(3, phone.did.count { it == "direct mail com.example.mail" })
+    }
+
+    @Test fun decliningDirectRouteDoesNotFallBackToScreen() = turn {
+        phone.handlers[DirectKind.Dial] = listOf(ResolvedHandler("chat", "Chat", isDefault = true))
+        val r = later(ScreenCall("open", app = "Chat", route = "dial", target = "+49305550199"))
+        assertEquals("DIAL - NEEDS YOUR OK", card().title)
+        eng.answer("no")
+        val err = r.await().exceptionOrNull()!!
+        assertTrue(err.message!!.contains("declined"))
+        assertTrue(phone.did.isEmpty())
+        assertEquals("declined", eng.ui.value.trace.single().state)
+    }
+
+    @Test fun directRouteAutoModeSkipsCardAndRecordsSent() = turn {
+        auto = true
+        phone.handlers[DirectKind.Message] = listOf(ResolvedHandler("chat", "Chat", isDefault = true))
+        val out = act(ScreenCall("open", route = "message", target = "+49305550199", text = "Hello"))
+        assertEquals("Opened Chat to compose message to +49305550199 (direct route).", out)
+        assertNull(eng.ui.value.card)
+        assertEquals(listOf("opened message draft in Chat"), eng.ui.value.sent)
+    }
+
+    @Test fun unresolvableDirectRouteFallsBackToScreenWithRouteMarker() = turn {
+        val out = act(ScreenCall("open", app = "Chat", route = "maps", target = "12 Harbour Road"))
+        assertTrue(out.startsWith("No direct route resolved. Used the screen: opened Chat."))
+        assertTrue(out.contains("Alice"))
+        assertEquals(RouteKind.Fallback, eng.ui.value.route?.kind)
+        assertTrue(eng.ui.value.route!!.line.startsWith("Used the screen"))
+        assertEquals(listOf("Direct route", "Used the screen"), eng.ui.value.trace.map { it.verb })
+        assertEquals(listOf("no route", "done"), eng.ui.value.trace.map { it.state })
+    }
+
+    @Test fun failedDirectLaunchFallsBackToScreen() = turn {
+        phone.handlers[DirectKind.Url] = listOf(ResolvedHandler("chat", "Chat", isDefault = true))
+        phone.directOk = false
+        val out = act(ScreenCall("open", app = "Chat", route = "url", target = "https://example.org"))
+        assertTrue(out.startsWith("Direct route failed. Used the screen: opened Chat."))
+        assertEquals(RouteKind.Fallback, eng.ui.value.route?.kind)
+        assertEquals(listOf("failed", "done"), eng.ui.value.trace.map { it.state })
+    }
+
+    @Test fun directRouteWithoutAppFailsCleanlyWhenNoHandlerResolves() = turn {
+        fails("No installed app") { act(ScreenCall("open", route = "maps", target = "12 Harbour Road")) }
+        assertEquals("no route", eng.ui.value.trace.single().state)
+        assertTrue(phone.did.isEmpty())
     }
 }

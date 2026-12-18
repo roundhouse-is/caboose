@@ -61,4 +61,16 @@ class ScreenStateTest {
         val u = run(begin, ScreenEvent.Step("Tap", "x"), ScreenEvent.Stop, ScreenEvent.Begin(9))
         assertEquals(ScreenUi(ScreenMode.Running, startedAt = 9), u)
     }
+
+    @Test fun routeAndStepEndTargetUpdateState() {
+        val u = run(
+            begin,
+            ScreenEvent.Step("Direct route", "Maps at 12 Harbour Road"),
+            ScreenEvent.Route(ScreenRoute(RouteKind.Direct, "Opened Maps at 12 Harbour Road")),
+            ScreenEvent.StepEnd("done", 120, target = "Opened Maps at 12 Harbour Road"),
+        )
+        assertEquals(RouteKind.Direct, u.route?.kind)
+        assertEquals("Opened Maps at 12 Harbour Road", u.route?.line)
+        assertEquals(ScreenStep("Direct route", "Opened Maps at 12 Harbour Road", "done", 120), u.trace.single())
+    }
 }
