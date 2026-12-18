@@ -2,6 +2,7 @@
 
 - [Context engine](context-engine.md) - How each turn is kept small and its prompt prefix stable for KV-cache reuse.
 - [Web search chain](web-search.md) - One web_search tool, the free services in a fixed order, rests kept on the phone, an own keyed service first, normalised hits with dates and service, the source line, stand-in tests and shared vectors.
+- [Page reading and pictures](page-reading.md) - The phone reader and browser, the public fallback chain with shared rests and the Kagi hook, picture markup rules, vision looks in separate calls, read-out lookahead and chat answer pictures.
 - [Finding past chats](past-chats.md) - How the model searches the saved chats by words, by meaning and by time, and what leaves the phone.
 - [Model servers](model-servers.md) - How servers, keys and jobs are stored, how old settings move over, and how lists, link state and features are kept per server.
 - [Programs on one's own computer](own-computer.md) - How Lemonade, Ollama and LM Studio are found and recognized, when a model is loaded, and where the size of its window comes from.

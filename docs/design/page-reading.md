@@ -12,7 +12,7 @@ tags: [design, web, reading, images, vision, voice, kagi]
 
 **Recommendation, the pictures.** The reader keeps the pictures of the page's main part, in their place, with their alt text and caption. When the server has a model that looks at pictures, the app asks it about the first 6 that are not decoration, in page order, and the model that answers gets one short description each. A read-out says it once, briefly: "A chart shows ...". A chat answer can show the chart itself under the paragraph that uses it. With no such model, the captions are used and the card and the answer say so plainly. The prompt prefix does not change: no new tool, no new argument, descriptions only in tool results.
 
-Mock: `design/mocks/page-reading.html`, light and dark, at the normal and the largest text size. Nothing of this is built.
+Built on both apps as described in [Reading a web page and its pictures](../../usage/page-reading.md) and [Page reading and pictures](../../architecture/page-reading.md). Mock: `design/mocks/page-reading.html`, light and dark, at the normal and the largest text size.
 
 ## The owner's questions
 

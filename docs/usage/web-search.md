@@ -19,7 +19,7 @@ With nothing set up, the free services answer in a fixed order set by a measured
 - An answer with no results is an answer. The next service is not asked, so one question costs one search.
 - An answer that cannot be read is a fault of that service, not "nothing found".
 - Wikipedia is always there, so the tool is never hidden. Wikipedia is searched in the person's language.
-- Free services that may train on search words say so on their row, with **Do not use** beside it.
+- Free services that may train on search words say so on their row, with **Do not use** beside it. The same **Do not use** also turns off reading a page after the phone was turned away.
 
 ## Rests
 

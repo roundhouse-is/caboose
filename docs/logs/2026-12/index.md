@@ -6,3 +6,4 @@ Entries from December 2026.
 - [WhatsApp kept, summarised and drafted on demand](17-whatsapp-on-demand.md)
 - [Calendars by CalDAV and Proton links](17-caldav-and-proton-calendar.md)
 - [Read-out drops markup, hidden parts and code](18-read-out-skips-markup-and-code.md)
+- [Backlog #24: reading pages by refusal and pictures](18-reading-a-page-and-its-pictures.md)

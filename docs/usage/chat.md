@@ -34,6 +34,9 @@ The first time a chat needs Python to calculate, the same kind of card offers th
 | To see the page: "Open youtube.com" | A button. One tap opens it in your own browser, or in the app of that site |
 | Something done there: sign in, fill in, press | Caboose uses its own browser, and asks first when the site is not on your list |
 | A page that shows nothing without a browser or a sign-in | The same question, then the browser |
+| A page that turned the phone away | Caboose tries the free readers of the search chain, with their rests and **Do not use**, and names who read it under the answer |
+| Pictures on the page | Kept in place with alt text and caption; up to 6 per part read are described by your server's vision model, said once in a read-out, and a chart can be shown under an answer with "described by your server" |
+| No vision model on your server | Only captions and alt text are used, and the tool result and read-out card say so once plainly |
 | A site you allowed and used in Caboose's browser | That browser opens without a question, since you may be signed in there |
 
 To be asked before any page is read, set **Read a web page** to Ask in Tools.
