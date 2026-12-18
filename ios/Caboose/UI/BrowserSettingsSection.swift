@@ -12,12 +12,10 @@ struct BrowserSettingsSection: View {
         @Bindable var app = app
         Section {
             Toggle(isOn: $app.settings.privateBrowser) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Private tasks").voice(.body)
-                    Text(PrivateWords.card).voice(.small, Ink.soft)
-                }
+                Text("Private tasks").voice(.body)
             }
             .tint(Ink.green)
+            .accessibilityHint(PrivateWords.card)
             if sites.isEmpty {
                 Text("No saved sign-ins.").voice(.small, Ink.soft)
             } else {
@@ -35,7 +33,7 @@ struct BrowserSettingsSection: View {
                     .voice(.body, Ink.redText).accessibilityLabel("Clear all sign-ins, sign out of all sites")
             }
         } header: { head("Browser") } footer: {
-            foot("Caboose keeps sign-ins in its own browser, not in Safari.")
+            foot(PrivateWords.card)
         }
         .id("browser")
         .listRowBackground(Ink.surface)

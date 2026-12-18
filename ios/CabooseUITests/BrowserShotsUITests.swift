@@ -93,6 +93,7 @@ final class BrowserShotsUITests: ScreenTest {
             app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
             app.launch()
             seen(ready)
+            if tag == "sites" { seen("Clear all sign-ins") }
             sleep(2)
             shot("browser-\(size)-\(theme)-\(tag)")
         }
