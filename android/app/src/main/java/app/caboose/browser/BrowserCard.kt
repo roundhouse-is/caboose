@@ -133,7 +133,7 @@ internal fun TaskBody(t: BrowserTask, ui: BrowserUi, name: String?, more: (@Comp
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (ui.site.isNotBlank() && ui.approval == null) Text(ui.site, style = T.mono, color = C.text2, maxLines = if (big) 2 else 1, overflow = TextOverflow.Ellipsis)
-                        if (ui.privateTask && ui.approval == null) Text("Empty jar. No saved sign-ins. Nothing kept after.", style = T.small, color = C.text2)
+                        if (ui.privateTask && ui.approval == null) Text(PRIVATE_CARD_NOTICE, style = T.small, color = C.text2)
                         val a = ui.approval
                         if (a == null) Text(ui.doing(), style = if (ui.mode.needsYou) T.bold else T.small, color = C.text)
                         else { (listOf(a.head) + a.rest).forEach { Text(it, style = T.bold, color = C.text) }; Text(a.consequence, style = T.small, color = C.text2) }
@@ -159,6 +159,7 @@ internal fun TaskBody(t: BrowserTask, ui: BrowserUi, name: String?, more: (@Comp
 }
 
 private const val TWICE_MS = 400L
+internal const val PRIVATE_CARD_NOTICE = "No saved sign-ins. Nothing is kept after."
 
 /** What the line about other chats says. [more]: this chat has a task of its own above it. */
 internal fun othersLine(modes: List<Mode>, more: Boolean): String {

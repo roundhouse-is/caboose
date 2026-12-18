@@ -53,7 +53,7 @@ Tools, approvals, **Always for this tool**, auto mode, web search and reading pa
 
 ## What is not covered
 
-In a temporary chat on Android, the in-app browser runs as a private task with an empty cookie jar and discards its cookies, storage and cache when the task ends; only the allowed site list still gates which hosts may open. The gateway sees the messages of a temporary chat like any other chat, and applies its own retention. Android may keep a thumbnail of the screen in the recent-apps view.
+In a temporary chat on Android, the in-app browser runs as a private task with no saved sign-ins and discards its cookies, storage and cache when the task ends; only the allowed site list still gates which hosts may open. The gateway sees the messages of a temporary chat like any other chat, and applies its own retention. Android may keep a thumbnail of the screen in the recent-apps view.
 
 ## When it is discarded
 

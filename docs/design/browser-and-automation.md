@@ -189,7 +189,7 @@ Rules for all variants:
 - **Quiet read**: Skips saved-cookie checks when private, so it never assumes a signed-in session.
 - **Teardown**: When the task finishes or is stopped, its cookies, web storage, cache, history and form data are cleared, the WebView is destroyed, the profile is deleted, and no last URL is kept for the next message. Any profile left by a hard kill is swept on the next app start.
 - **Fail closed**: If the device WebView lacks Multi-Profile, private browsing fails with an error rather than falling back to saved sign-ins.
-- **Visibility**: The chat card header reads `PRIVATE BROWSER` with the line `"Empty jar. No saved sign-ins. Nothing kept after."`. The browser panel state strip shows `PRIVATE`.
+- **Visibility**: The chat card header reads `PRIVATE BROWSER` with the line `"No saved sign-ins. Nothing is kept after."`. The browser panel state strip shows `PRIVATE`.
 - **Approvals and tool bytes**: Approvals follow [ADR 0003](../adr/0003-approvals-are-the-users-to-set.md) unchanged. The optional `private` field on `browser_open` is fixed at compile time (Invariant 1).
 
 #### Read card in chat

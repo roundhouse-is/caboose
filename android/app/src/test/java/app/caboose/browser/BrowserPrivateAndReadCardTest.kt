@@ -110,7 +110,14 @@ class BrowserPrivateAndReadCardTest {
 
     private fun at(path: String) = web.url(path).toString()
 
-    // ---- private tasks: empty jar and nothing kept after ----
+    // ---- private tasks: no saved sign-ins and nothing is kept after ----
+
+    @Test
+    fun privateBrowserCopyUsesPlainWordingWithoutJargon() {
+        assertEquals("No saved sign-ins. Nothing is kept after.", PRIVATE_CARD_NOTICE)
+        assertFalse(PRIVATE_CARD_NOTICE.contains("jar", ignoreCase = true))
+        assertFalse(PRIVATE_PANEL_IDLE.contains("jar", ignoreCase = true))
+    }
 
     @Test
     fun privateTaskStartsWithEmptyJarAndDeletesProfileOnFinish() {

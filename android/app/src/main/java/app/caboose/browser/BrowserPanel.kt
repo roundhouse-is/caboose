@@ -125,6 +125,8 @@ private fun PagePanel(t: BrowserTask, up: Int, frame: Array<ViewGroup?>) {
     }
 }
 
+internal const val PRIVATE_PANEL_IDLE = "Nothing is kept when you close this."
+
 @Composable
 private fun StateStrip(ui: BrowserUi) {
     val color = when (ui.mode) { Mode.Running, Mode.Waiting, Mode.Yours -> C.amber; else -> C.text3 }
@@ -132,7 +134,7 @@ private fun StateStrip(ui: BrowserUi) {
     val baseTag = if (ui.mode == Mode.Idle) "Done" else ui.mode.tag
     val tag = if (ui.privateTask) "Private · $baseTag" else baseTag
     val copy = when (ui.mode) {
-        Mode.Idle -> if (ui.privateTask) "Empty jar. Nothing is kept when you close this." else "The answer is in the chat."
+        Mode.Idle -> if (ui.privateTask) PRIVATE_PANEL_IDLE else "The answer is in the chat."
         Mode.Running -> "Working. Step ${ui.step}."
         Mode.Waiting -> "Needs your OK."
         else -> ui.doing()

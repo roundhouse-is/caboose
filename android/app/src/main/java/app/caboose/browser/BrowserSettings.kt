@@ -43,7 +43,7 @@ fun BrowserSettings() {
         SwitchRow(
             "Private tasks",
             settings.privateBrowser,
-            "Start every browser task with an empty jar, no saved sign-ins, and discard its cookies and storage when it ends.",
+            "Start every browser task with no saved sign-ins, and discard its cookies and storage when it ends.",
         ) { v -> prefs.update { it.copy(privateBrowser = v) } }
         Rule()
         sites.forEach { h ->
