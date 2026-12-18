@@ -26,6 +26,236 @@ enum Debug {
     }
 
     static var seedScreen: String? { env["CABOOSE_SEED_SCREEN"] }
+    static var healthSeed: String? { env["CABOOSE_SEED_HEALTH"] }
+    static var healthOpenSheet: String?
+    static var healthScrollToDiagnoses = false
+
+    /// Seeds invented Your health states for screenshots and UI tests (`CABOOSE_SEED_HEALTH`).
+    @MainActor
+    static func seedHealth(_ app: AppModel, router: Router) {
+        guard let mode = healthSeed else { return }
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) {
+            app.settings.look = l
+        }
+        if !app.ready {
+            app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]
+            app.settings.out = false
+        }
+        app.greeting = false
+        let ctx = app.store.context
+        let zone = TimeZone.current
+        let today = Day(.now, zone)
+        let region = HealthRegion.current
+
+        for old in app.store.everyFolder where old.isHealth { ctx.delete(old) }
+
+        func makeHealthFolder(locked: Bool = false) -> Folder {
+            let f = Folder(name: HealthWords.yourHealth, at: .now)
+            f.kindName = Folder.healthKind
+            f.locked = locked
+            f.state = .kept
+            f.said = Folder.none
+            ctx.insert(f)
+            app.store.number(f)
+            return f
+        }
+
+        func ramiprilBeganForOrderToday() -> String {
+            // runsOut = today + 5 working days, began = runsOut - 27 days (pack 28, 1/day).
+            let runsOut = HealthOrders.stepForwardWorking(today, 5)
+            return runsOut.plus(days: -27).iso
+        }
+
+        func medicineEntry(_ f: Folder, name: String, strength: String, info: MedicineInfo, mailId: Int = 0, doubt: FolderEntry.Doubt? = nil, confirmed: Bool = false, quote: String = "Added by you", at: Date = .now) -> FolderEntry {
+            FolderEntry(
+                id: f.numbered(),
+                kind: .medicine,
+                words: strength,
+                value: name,
+                quote: quote,
+                mail: mailId,
+                at: at,
+                doubt: doubt,
+                confirmed: confirmed,
+                plan: HealthOrders.encode(info)
+            )
+        }
+
+        func diagnosisEntry(_ f: Folder, words: String, translation: String, info: DiagnosisInfo, mailId: Int, doubt: FolderEntry.Doubt? = nil, confirmed: Bool = true) -> FolderEntry {
+            let at = Day(info.date).map { Moment($0, 720).date(zone) } ?? .now
+            return FolderEntry(
+                id: f.numbered(),
+                kind: .diagnosis,
+                words: translation,
+                value: words,
+                quote: words,
+                mail: mailId,
+                at: at,
+                doubt: doubt,
+                confirmed: confirmed,
+                plan: HealthRead.encode(info)
+            )
+        }
+
+        func addSamplePapers(_ f: Folder) -> (letter1: FolderMail, letter2: FolderMail) {
+            let d1 = today.plus(days: -42)
+            let d2 = today.plus(days: -14)
+            let p1 = FolderMail(
+                id: f.numbered(), box: 0, uid: 0,
+                subject: "Arztbrief Hausarzt.pdf",
+                at: Moment(d1, 600).date(zone),
+                text: "Praxis Beispiel\n\(d1.day).\(d1.month).\(d1.year)\nDiagnosen:\nArterielle Hypertonie I10.90 G (Dauerdiagnose)\nMedikation:\nRamipril 5 mg 1-0-0 bei arterieller Hypertonie",
+                place: .inside, byPerson: true, read: true, readAt: .now, paper: .shared, filed: .now
+            )
+            let p2 = FolderMail(
+                id: f.numbered(), box: 0, uid: 0,
+                subject: "Befund Radiologie.pdf",
+                at: Moment(d2, 600).date(zone),
+                text: "Klinik Example, Radiologie\n\(d2.day).\(d2.month).\(d2.year)\nBeurteilung: Bandscheibenprotrusion L4/5 links M51.2 G ohne Nervenkompression.\nEmpfehlung: Keine dringende Maßnahme genannt.",
+                place: .inside, byPerson: true, read: true, readAt: .now, paper: .shared, filed: .now
+            )
+            f.mails = [p1, p2]
+            return (p1, p2)
+        }
+
+        func populateRich(_ f: Folder) {
+            let (p1, p2) = addSamplePapers(f)
+            let practice = FolderEntry(
+                id: f.numbered(), kind: .person, label: "practice", words: "",
+                value: "Praxis Beispiel", quote: "Added by you", mail: 0, at: .now,
+                plan: HealthOrders.encodePractice(PracticeInfo(phone: "0221 5550100"))
+            )
+
+            var htInfo = DiagnosisInfo()
+            htInfo.code = "I10.90"; htInfo.certainty = "G"; htInfo.chronic = "letter"; htInfo.date = today.plus(days: -42).iso
+            let ht = diagnosisEntry(f, words: "Arterielle Hypertonie", translation: "High blood pressure", info: htInfo, mailId: p1.id)
+
+            var dVInfo = DiagnosisInfo()
+            dVInfo.code = "M51.2"; dVInfo.certainty = "V"; dVInfo.side = "links"; dVInfo.date = today.plus(days: -90).iso
+            let dV = diagnosisEntry(f, words: "V. a. Bandscheibenprotrusion L4/5 links", translation: "Suspected bulging disc at L4/5, left", info: dVInfo, mailId: p2.id)
+
+            var dGInfo = DiagnosisInfo()
+            dGInfo.code = "M51.2"; dGInfo.certainty = "G"; dGInfo.side = "links"; dGInfo.date = today.plus(days: -14).iso
+            let dG = diagnosisEntry(f, words: "Bandscheibenprotrusion L4/5 links", translation: "Bulging disc at L4/5, left", info: dGInfo, mailId: p2.id)
+
+            var gInfo = DiagnosisInfo()
+            gInfo.code = "K29.7"; gInfo.certainty = "A"; gInfo.date = today.plus(days: -60).iso
+            let g = diagnosisEntry(f, words: "Verdacht auf Gastritis", translation: "Suspected stomach lining inflammation", info: gInfo, mailId: p1.id)
+
+            var ramInfo = MedicineInfo()
+            ramInfo.perDay = 1; ramInfo.pack = 28; ramInfo.began = ramiprilBeganForOrderToday(); ramInfo.needs = 5; ramInfo.stage = "order"
+            ramInfo.links = [MedicineLink(diagnosis: ht.id, by: "letter", day: htInfo.date)]
+            let ram = medicineEntry(f, name: "Ramipril", strength: "5 mg", info: ramInfo, mailId: p1.id, confirmed: true, quote: "Ramipril 5 mg 1-0-0")
+
+            var metInfo = MedicineInfo()
+            metInfo.perDay = 2; metInfo.pack = 100; metInfo.began = today.plus(days: -45).iso; metInfo.needs = 5; metInfo.stage = "collect"; metInfo.ordered = today.iso
+            let met = medicineEntry(f, name: "Metformin", strength: "500 mg", info: metInfo)
+
+            var panInfo = MedicineInfo()
+            panInfo.asNeeded = true; panInfo.pack = 14
+            let pan = medicineEntry(f, name: "Pantoprazol", strength: "20 mg", info: panInfo)
+
+            f.entries = [practice, ram, met, pan, ht, dV, dG, g]
+            var told = f.told
+            told.health = [p1.id, p2.id]
+            f.told = told
+            f.settle(zone)
+        }
+
+        switch mode {
+        case "start":
+            app.folders.start = FolderStart()
+            router.path = [.newFolder]
+        case "card":
+            app.folders.start = FolderStart(healthCard: true)
+            router.path = [.newFolder]
+        case "page", "page-diagnoses", "order", "medicine":
+            let f = makeHealthFolder()
+            populateRich(f)
+            if mode == "order" { healthOpenSheet = "order" }
+            if mode == "medicine" { healthOpenSheet = "medicine" }
+            if mode == "page-diagnoses" { healthScrollToDiagnoses = true }
+            router.path = [.folder(f.id)]
+        case "check":
+            let f = makeHealthFolder()
+            let (p1, _) = addSamplePapers(f)
+            var ramInfo = MedicineInfo()
+            ramInfo.perDay = 1; ramInfo.pack = 28; ramInfo.began = ramiprilBeganForOrderToday(); ramInfo.needs = 5; ramInfo.stage = "order"
+            let ram = medicineEntry(f, name: "Ramipril", strength: "5 mg", info: ramInfo, confirmed: true)
+
+            var waitMedInfo = MedicineInfo()
+            waitMedInfo.perDay = 0.5; waitMedInfo.pack = 30
+            let waitMed = medicineEntry(f, name: "Bisoprolol", strength: "2.5 mg", info: waitMedInfo, mailId: p1.id, doubt: .awaits, confirmed: false, quote: "Bisoprolol 2.5 mg 1/2-0-0")
+
+            var waitDiagInfo = DiagnosisInfo()
+            waitDiagInfo.code = "I10.90"; waitDiagInfo.certainty = "G"; waitDiagInfo.date = today.plus(days: -14).iso
+            let waitDiag = diagnosisEntry(f, words: "Arterielle Hypertonie", translation: "High blood pressure", info: waitDiagInfo, mailId: p1.id, doubt: .awaits, confirmed: false)
+
+            f.entries = [ram, waitMed, waitDiag]
+            var told = f.told
+            told.health = [p1.id]
+            f.told = told
+            f.settle(zone)
+            router.path = [.folder(f.id)]
+        case "turn":
+            let f = makeHealthFolder()
+            var ramInfo = MedicineInfo()
+            ramInfo.perDay = 1; ramInfo.pack = 28; ramInfo.began = ramiprilBeganForOrderToday(); ramInfo.needs = 5; ramInfo.stage = "order"
+            let ram = medicineEntry(f, name: "Ramipril", strength: "5 mg", info: ramInfo, confirmed: true)
+
+            var metInfo = MedicineInfo()
+            metInfo.perDay = 2; metInfo.pack = 100; metInfo.began = today.plus(days: -45).iso; metInfo.needs = 5; metInfo.stage = "collect"; metInfo.ordered = today.iso
+            let met = medicineEntry(f, name: "Metformin", strength: "500 mg", info: metInfo, confirmed: true)
+
+            f.entries = [ram, met]
+            f.settle(zone)
+            router.path = []
+            _ = region
+        case "explain":
+            let f = makeHealthFolder()
+            let (_, p2) = addSamplePapers(f)
+            let title = HealthWords.explainTitle(FolderWords.subject(p2))
+            let chat = Chat(title: title, system: "")
+            ctx.insert(chat)
+            let q = Entry(order: 0, role: .user, text: HealthWords.explainAsk)
+            let a = Entry(order: 1, role: .assistant, text: """
+            ### 1. The paper
+            A radiology report (`Befund Radiologie.pdf`) from Klinik Example.
+
+            ### 2. In short
+            The report describes a bulging disc at L4/5 on the left (`Bandscheibenprotrusion L4/5 links`) with no sign of nerve compression (`ohne Nervenkompression`).
+
+            ### 3. Urgency
+            The report does not say how urgent this is. Your doctor can.
+
+            ### 4. Questions for your doctor
+            - Should I continue my current exercises or change anything?
+            - When should we follow up on the back symptoms?
+            """)
+            q.chat = chat; a.chat = chat
+            ctx.insert(q); ctx.insert(a)
+            ExplainChats.mark(chat.id, folder: f.id, mail: p2.id, app.links)
+            let cm = router.model(chat)
+            router.path = [.chat(cm)]
+        case "locked":
+            let f = makeHealthFolder(locked: true)
+            var ramInfo = MedicineInfo()
+            ramInfo.perDay = 1; ramInfo.pack = 28; ramInfo.began = ramiprilBeganForOrderToday(); ramInfo.needs = 5; ramInfo.stage = "order"
+            f.entries = [medicineEntry(f, name: "Ramipril", strength: "5 mg", info: ramInfo, confirmed: true)]
+            f.settle(zone)
+            router.path = []
+        case "locked-page":
+            let f = makeHealthFolder(locked: true)
+            var ramInfo = MedicineInfo()
+            ramInfo.perDay = 1; ramInfo.pack = 28; ramInfo.began = ramiprilBeganForOrderToday(); ramInfo.needs = 5; ramInfo.stage = "order"
+            f.entries = [medicineEntry(f, name: "Ramipril", strength: "5 mg", info: ramInfo, confirmed: true)]
+            f.settle(zone)
+            router.path = [.folder(f.id)]
+        default:
+            break
+        }
+        try? ctx.save()
+    }
 
     /// Seeds invented Your turn items for screenshots and manual checks (`CABOOSE_SEED_ACTIONS=demo|empty`).
     @MainActor

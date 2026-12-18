@@ -365,6 +365,7 @@ Tables `folders`, `folder_mails`, `folder_entries` and `folder_files` in `caboos
 | After leaving the app | The reading has the half minute that iOS gives, and goes on when the page is opened again |
 | A small window | An answer may take half of the window, because the list of entries is long |
 | The tool | The same text. `start` needs a mailbox that may be read. With a folder on the phone every chat has the tool from its next question on, and a temporary chat never has it |
+| Your health | `Folder.kindName` (`"health"`) and `Folder.locked` travel in `FolderCopy.Row` (`kind`, `locked`). Medicines (`MedicineInfo`) and diagnoses (`DiagnosisInfo`) live as `FolderEntry` rows (`medicine`, `diagnosis`) with `Doubt.awaits`. `HealthOrders` computes repeat order days, Your turn rows (`ActionsDesk`) and two 09:00 medicine reminders (`FolderRemind`, `FolderBell`, plain text only when locked). `HealthRead` and `HealthCheck` read health papers once more against `health.json` rules into **Check these** and **Diagnoses**. `ExplainTail` sends the exact guide once at the tail of the first message of an Explain chat (stored separately in `ExplainChats` inside `folder-links.json`), with the fixed **Whom to call** card in `UI/HealthViews.swift`. `HealthLock` gates locked folders and Explain chats with `LocalAuthentication` (`.deviceOwnerAuthentication`) and a 5-minute away timer; health papers use `.completeFileProtection`, locked folders stay out of `FolderTail`, and `FolderTool` answers `"the folder is locked"` |
 
 ## Known limits
 

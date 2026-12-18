@@ -234,6 +234,7 @@ struct HealthDiagnosesPart: View {
             .accessibilityAddTraits(.isHeader)
             .plainRow()
             .listRowSeparator(.hidden)
+            .id(HealthWords.diagnosesTitle)
 
         if rows.isEmpty {
             Text(HealthWords.diagnosesEmpty)

@@ -81,6 +81,17 @@ struct FolderPage: View {
                 withAnimation { reader.scrollTo(goal, anchor: .top) }
                 router.spot = nil
             }
+            #if DEBUG
+            .onAppear {
+                if Debug.healthScrollToDiagnoses {
+                    Debug.healthScrollToDiagnoses = false
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(450))
+                        withAnimation { reader.scrollTo(HealthWords.diagnosesTitle, anchor: .top) }
+                    }
+                }
+            }
+            #endif
         }
     }
     private static let top = "top"
@@ -179,7 +190,12 @@ struct FolderPage: View {
         .onAppear {
             if let folder, folder.locked {
                 if app.healthLock.isLocked(folder) {
-                    if !promptedLock {
+                    #if DEBUG
+                    let skipPrompt = Debug.healthSeed == "locked-page"
+                    #else
+                    let skipPrompt = false
+                    #endif
+                    if !promptedLock && !skipPrompt {
                         promptedLock = true
                         Task { _ = await app.healthLock.unlock(folder.id) }
                     }
@@ -187,6 +203,23 @@ struct FolderPage: View {
                     app.healthLock.noteActive(folder.id)
                 }
             }
+            #if DEBUG
+            if let folder, let sheet = Debug.healthOpenSheet {
+                Debug.healthOpenSheet = nil
+                let target = HealthOrders.sorted(FolderState(folder.mails, folder.entries).medicines, region: HealthRegion.current).first
+                if sheet == "order", let target {
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(350))
+                        orderingMedicine = target
+                    }
+                } else if sheet == "medicine", let target {
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(350))
+                        editingMedicine = MedicineSheetTarget(entry: target)
+                    }
+                }
+            }
+            #endif
             if let n = desk.notes.removeValue(forKey: id) { back = Back(said: n, undo: nil) }
             if app.folders.addPaper == id { app.folders.addPaper = nil; addRequest = AddRequest(choice: .photo) }
             if let dealId = router.spotDeal, shopPage?.isShopping == true {
