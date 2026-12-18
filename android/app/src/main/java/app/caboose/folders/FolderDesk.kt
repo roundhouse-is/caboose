@@ -43,7 +43,7 @@ data class FolderStart(val step: Int = 1, val about: String = "", val off: Set<S
     /** The start card of Your health is open on step 1. */
     val healthCard: Boolean = false,
     /** Lock this folder when it is started. */
-    val healthLock: Boolean = false)
+    val healthLock: Boolean = true)
 
 /** The folders of the app: their work goes on when the page is closed. */
 object FolderDesk {

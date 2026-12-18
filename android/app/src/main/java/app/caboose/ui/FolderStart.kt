@@ -72,9 +72,9 @@ private fun NewFolder(s: FolderStart) {
                         Text(HealthWords.START_TEXT, style = T.body, color = C.text)
                         Text(HealthWords.startLine(server), style = T.body, color = C.text)
                         Text(HealthWords.LOCK_FOLDER, style = T.bold, color = C.text)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (s.healthLock) PrimaryButton(HealthWords.LOCK_IT) {} else OutlineButton(HealthWords.LOCK_IT) { set { it.copy(healthLock = true) } }
-                            if (!s.healthLock) PrimaryButton(HealthWords.NOT_NOW) {} else OutlineButton(HealthWords.NOT_NOW) { set { it.copy(healthLock = false) } }
+                        ButtonPair {
+                            PrimaryButton(HealthWords.LOCK_IT) { set { it.copy(healthLock = true) } }
+                            OutlineButton(HealthWords.NOT_NOW) { set { it.copy(healthLock = false) } }
                         }
                     } }
                 }

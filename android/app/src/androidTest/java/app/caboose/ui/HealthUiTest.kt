@@ -84,6 +84,16 @@ class HealthUiTest {
         page.onNodeWithText("Open Your health").assertExists()
     }
 
+    @Test fun theLockQuestionLocksByDefaultAndPutsLockItFirst() {
+        assertTrue("the health start card locks by default", FolderStart(healthCard = true).healthLock)
+        show("light", 1f) { NewFolderHost() }
+        page.runOnIdle { FolderDesk.start.value = FolderStart(healthCard = true) }
+        page.waitUntil(5_000) { page.onAllNodesWithText(HealthWords.LOCK_FOLDER).fetchSemanticsNodes().isNotEmpty() }
+        val lock = page.onNodeWithText(HealthWords.LOCK_IT).fetchSemanticsNode().boundsInRoot
+        val notNow = page.onNodeWithText(HealthWords.NOT_NOW).fetchSemanticsNode().boundsInRoot
+        assertTrue("Lock it stands before Not now", lock.left < notNow.left)
+    }
+
     @Test fun aHealthPageHasNoSentencesOnTop() {
         seedHealth()
         runBlocking { dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "event", words = "Kontrolle", quote = "x", source = FolderEntry.ADDED, sourceId = 0, at = System.currentTimeMillis(), fix = FolderEntry.MINE))) }
