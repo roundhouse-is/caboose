@@ -168,13 +168,15 @@ A spike with a real Kagi account settles these before anything is built. Each ha
 | What Kagi answers for a Family or Team member, and for an account with no card | Words that cover both cases |
 | Whether `tools/list` with a refused key fails at `initialize` | Fall back to one search, said as billed |
 
-## Questions for the owner
+## Decisions
 
-1. **May Caboose use Kagi's public OAuth client id, or should we ask Kagi for one of our own?** Recommended: use Kagi's for the spike, since Kagi's README tells MCP clients to use it, and write to Kagi before a store build to ask that it is fine for a phone app, or for a client with Caboose's name.
-2. **Will you run the spike with your Kagi account: one sign-in, one search, then sign out?** Recommended: yes, on the test phone. It is the only way to settle the unknowns, and costs about one cent.
-3. **Should Caboose read pages through `kagi_extract` when its own reader is turned away?** Recommended: not now. It costs 0.4 cents a page, adds a money question, and the reader's fallback works for most pages.
-4. **Use the session link to search without API billing?** Recommended: no. It is not an API, Kagi's terms do not cover it, and it breaks with Kagi's pages.
-5. **The store build links `kagi.com/api/keys` and names the billing page in words. Fine?** Recommended: yes, as for Mistral and Mammouth in [hosted and home servers](hosted-providers.md).
+Decided on 18 December 2026:
+
+1. **Build the design.** Sign in with Kagi via Kagi's hosted MCP OAuth (`https://mcp.kagi.com/mcp`, `account.kagi.com`), keep the guided key path behind it for Family and Team members, and do not offer Kagi's MCP server as a second service in Tools.
+2. **Use Kagi's public OAuth client id for the spike.** Use `393794653092071821` from Kagi's MCP README for the spike. Write to Kagi before any store build, and keep Kagi sign-in behind a debug or internal flag (not in store releases) until then.
+3. **Owner runs the spike.** The owner runs one sign-in, one search and sign out on the test phone to settle the rows under **Not known yet**.
+4. **Leave `kagi_extract` and the session link out.** Built-in page reading stays separate, and session links are not used.
+5. **Store links.** Store builds link `kagi.com/api/keys` (sells nothing) and name billing in words ("Settings, API, Billing at Kagi").
 
 ## Sources
 
