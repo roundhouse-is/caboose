@@ -21,7 +21,10 @@ import Foundation
     /// What a service said about models it keeps for its own app stays when a new list comes.
     func set(_ url: String, list: ModelList) {
         var list = list
-        if list.closedUntil == nil, let was = all[url]?.list, was.url == list.url { list.closedUntil = was.closedUntil }
+        if let was = all[url]?.list, was.url == list.url {
+            if list.closedUntil == nil { list.closedUntil = was.closedUntil }
+            if list.checks == nil { list.checks = was.checks?.filter { id, _ in list.models.contains { $0.id == id } } }
+        }
         guard all[url]?.list != list else { return }
         all[url, default: State()].list = list; save()
     }

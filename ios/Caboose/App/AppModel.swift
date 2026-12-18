@@ -254,12 +254,22 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     /// with that job.
     func caps(of chat: String, on s: ModelServer? = nil) -> Caps {
         let s = s ?? settings.of(.chat)
-        var c = Caps.of(states[s.url].list, chatModel: chat, service: s.service)
+        let list = states[s.url].list
+        var c = Caps.of(list, chatModel: chat, service: s.service)
+        if let check = list?.check(chat) {
+            c.native = check.tools == ModelCheck.yes
+            c.tools = check.toolsWork
+            c.research = check.toolsWork
+            c.vision = check.vision
+            c.visionKnown = true
+        }
         if let until = blind[sight(chat, s)], until > .now { c.vision = false }
-        if let known = takesTools[sight(chat, s)], known.until > .now { c.native = known.yes }
+        if let known = takesTools[sight(chat, s)], known.until > .now { c.native = known.yes; c.tools = known.yes || (inWords[sight(chat, s)].map { $0.until < .now || $0.fails < ToolProtocol.giveUp } ?? true); c.research = c.tools }
         if let known = strictTools[sight(chat, s)], known.until > .now { c.strict = known.yes }
-        // Without the interface, tools go in words until that failed too.
-        c.tools = c.native || (inWords[sight(chat, s)].map { $0.until < .now || $0.fails < ToolProtocol.giveUp } ?? true)
+        // Without the interface, tools go in words until that failed too, or a check said no.
+        if takesTools[sight(chat, s)]?.until ?? .distantPast <= .now, list?.check(chat) == nil {
+            c.tools = c.native || (inWords[sight(chat, s)].map { $0.until < .now || $0.fails < ToolProtocol.giveUp } ?? true)
+        }
         c.images = does(.images); c.hear = does(.hear); c.speak = does(.speak)
         c.phone = phone.ready; c.ear = ear.can
         c.realtime = talker() != nil
@@ -285,6 +295,13 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     /// request that went through only without tools rules them out for a day.
     private var takesTools: [String: Edits] = [:] { didSet { save(takesTools, "tools") } }
     func learnTools(_ model: String, _ yes: Bool, on s: ModelServer? = nil) { takesTools[sight(model, s)] = Edits(yes: yes, until: .now + (yes ? 7 : 1) * 86_400) }
+    /// Keeps what a tap measured about `model` with the list of its server.
+    func recordCheck(_ model: String, _ check: ModelCheck, on s: ModelServer) {
+        var list = states[s.url].list ?? ModelList(url: s.url)
+        list.url = s.url
+        list.checks = (list.checks ?? [:]).merging([model: check]) { $1 }
+        states.set(s.url, list: list)
+    }
     /// Which chat models the server takes tools for in strict mode, for as long as whether they take tools.
     private var strictTools: [String: Edits] = [:] { didSet { save(strictTools, "strict") } }
     func learnStrict(_ model: String, _ yes: Bool, on s: ModelServer? = nil) { strictTools[sight(model, s)] = Edits(yes: yes, until: .now + (yes ? 7 : 1) * 86_400) }

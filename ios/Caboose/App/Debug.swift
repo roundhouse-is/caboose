@@ -210,6 +210,8 @@ enum Debug {
     }
 
     static var selfHelpSeed: String? { env["CABOOSE_SEED_SELFHELP"].flatMap { $0.isEmpty ? nil : $0 } }
+    static var probeSeed: String? { env["CABOOSE_SEED_PROBE"].flatMap { $0.isEmpty ? nil : $0 } }
+    static var probeBusy: Bool { env["CABOOSE_SEED_PROBE"] == "running" }
     static var messagesSeed: String? { env["CABOOSE_SEED_MESSAGES"].flatMap { $0.isEmpty ? nil : $0 } }
     static var searchSeed: String? { env["CABOOSE_SEARCH_SEED"].flatMap { $0.isEmpty ? nil : $0 } }
     static var pagesSeed: String? { env["CABOOSE_SEED_PAGES"].flatMap { $0.isEmpty ? nil : $0 } }
@@ -571,6 +573,28 @@ enum Debug {
             router.settingsFocus = .suggestions
             router.showSettings = true
         }
+    }
+
+    /// Seeds an invented server and a measured check for the probe screenshots (`CABOOSE_SEED_PROBE=before|running|done`).
+    @MainActor
+    static func seedProbe(app: AppModel, router: Router) {
+        guard let mode = probeSeed else { return }
+        let url = "http://127.0.0.1:1"
+        app.settings.servers = [ModelServer(id: ModelServer.first, url: url, name: "Roundhouse")]
+        app.settings.out = false
+        app.settings.jobs["chat"] = JobPick(server: ModelServer.first, model: "lantern-call")
+        app.greeting = false
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        var row = ServerModel(id: "lantern-call")
+        row.title = "Lantern Call"; row.tools = false; row.vision = false
+        var list = ModelList(models: [row], url: url)
+        if mode == "done" {
+            list.checks = ["lantern-call": ModelCheck(tools: ModelCheck.yes, json: true, photo: ModelCheck.serverNo)]
+        }
+        app.states.set(url, list: list)
+        app.states.set(url, link: .ok)
+        router.settingsFocus = nil
+        router.showSettings = true
     }
 
     static func seedResearch(app: AppModel, router: Router) {

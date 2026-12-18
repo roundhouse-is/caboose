@@ -28,10 +28,10 @@ struct SettingsView: View {
                         Section {
                             ForEach(Job.allCases.filter(shown)) { job in
                                 NavigationLink { ModelPicker(job: job) } label: { row(job) }
-                                if job == .chat { spares }
+                                if job == .chat { ModelCheckRow(); spares }
                             }
                             if let lacking = app.lacking { missingRow(lacking) }
-                        } header: { head("Models") } footer: { foot((app.unlisted ? "Your server has no list of its models. Give the name of one to use it for pictures or speech. " : "") + "Every chat uses the chat model, also chats that are open.") }
+                        } header: { head("Models") } footer: { foot((app.unlisted ? "Your server has no list of its models. Give the name of one to use it for pictures or speech. " : "") + "Every chat uses the chat model, also chats that are open.") }.id("models")
 
                         ConnectionsSection(onAddMail: { connSheet = .mail }, onAddService: { connSheet = .service })
 
@@ -111,6 +111,15 @@ struct SettingsView: View {
                 }
                 .sheet(isPresented: $works) { ReadySheet { works = false } }
                 .onAppear {
+                    #if DEBUG
+                    if let seed = Debug.probeSeed, focus == nil {
+                        let doneLarge = seed == "done" && type.isAccessibilitySize
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                            if doneLarge { proxy.scrollTo("probe-row", anchor: .bottom) }
+                            else { proxy.scrollTo("models", anchor: .top) }
+                        }
+                    }
+                    #endif
                     guard let focus else { return }
                     switch focus {
                     case .connections:
@@ -131,7 +140,7 @@ struct SettingsView: View {
         }
         .task {
             #if DEBUG
-            if Debug.mailAddSeed != nil || Debug.calendarSeed != nil { return }
+            if Debug.mailAddSeed != nil || Debug.calendarSeed != nil || Debug.probeSeed != nil { return }
             #endif
             await app.refresh()
         }
@@ -360,5 +369,41 @@ struct Searching: ViewModifier {
     @Binding var words: String
     func body(content: Content) -> some View {
         if on { content.scrollDismissesKeyboard(.interactively).safeAreaInset(edge: .bottom, spacing: 0) { SearchBox(label: "Search models", words: $words).padding(.horizontal, 16).padding(.vertical, 8).background(Ink.ground) } } else { content }
+    }
+}
+
+/// One tap measures what the chat model can do, for the settings row and the self-help report.
+private struct ModelCheckRow: View {
+    @Environment(AppModel.self) private var app
+    @State private var busy: Bool = {
+        #if DEBUG
+        return Debug.probeBusy
+        #else
+        return false
+        #endif
+    }()
+    var body: some View {
+        let sv = app.settings.of(.chat), model = app.model(.chat), check = app.states[sv.url].list?.check(model)
+        if !model.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Sends a few small requests to your server for this model. It costs a few tokens.").voice(.small, Ink.faint)
+                Button(busy ? "Checking" : "Check what this model can do") {
+                    guard !busy else { return }
+                    busy = true
+                    Task {
+                        _ = await ToolCheck.checkAndStore(app, server: sv, model: model)
+                        busy = false
+                    }
+                }
+                .buttonStyle(WordButton(color: Ink.text)).disabled(busy).target().accessibilityAddTraits(.isButton)
+                if let check {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(check.lines, id: \.self) { Text($0).voice(.body).foregroundStyle(Ink.text).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.vertical, 4).id("probe-row")
+        }
     }
 }

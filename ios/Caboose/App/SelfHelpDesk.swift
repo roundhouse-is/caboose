@@ -85,11 +85,16 @@ extension AppModel {
                 let choices = options(job, s).map(\.id)
                 if choices.count == 1 { fixes.append(FixOpt(action: "set_model", target: "\(job.rawValue):\(choices[0])", label: "Use \(choices[0]) for \(job.noun)", asks: true)) }
             } else {
-                let vision = list?.models.first { $0.id == m }?.vision
-                let says = vision == true ? "the list says it takes images" : vision == false ? "the list says it does not take images" : "the list does not say whether it takes images"
-                rows.append("\(label): \(m). \(says).")
-                let short = vision == true ? "the list says it takes images" : vision == false ? "the list says it does not take images" : "the list does not say about images"
-                cards.append([label, "\(m) · \(short)"])
+                if let check = list?.check(m) {
+                    rows.append("\(label): \(m). Checked: \(check.summary)")
+                    cards.append([label, "\(m) · checked: \(check.summary)"])
+                } else {
+                    let vision = list?.models.first { $0.id == m }?.vision
+                    let says = vision == true ? "the list says it takes images" : vision == false ? "the list says it does not take images" : "the list does not say whether it takes images"
+                    rows.append("\(label): \(m). \(says).")
+                    let short = vision == true ? "the list says it takes images" : vision == false ? "the list says it does not take images" : "the list does not say about images"
+                    cards.append([label, "\(m) · \(short)"])
+                }
             }
         }
         if fixes.count == 1 && fixes[0].action == "download_ear" {

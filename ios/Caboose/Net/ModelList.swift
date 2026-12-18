@@ -68,9 +68,13 @@ nonisolated struct ModelList: Codable, Equatable {
     var bare: Bool?
     /// Models that the service keeps for its own app, and until when that counts, see `Service.closes`.
     var closedUntil: [String: Date]?
+    /// What one tap measured for each model, see `ModelCheck`.
+    var checks: [String: ModelCheck]?
 
     /// Whether the service said that Caboose may not use `id`.
     func closed(_ id: String, now: Date = .now) -> Bool { closedUntil?[id].map { now < $0 } ?? false }
+    /// What a tap measured about `id`, when it was checked.
+    func check(_ id: String) -> ModelCheck? { checks?[id] }
 
     var service: Service? { Service.at(url) }
 

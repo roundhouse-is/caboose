@@ -60,10 +60,16 @@ nonisolated struct Caps: Equatable {
             return Caps(images: jobs.contains(.images), hear: jobs.contains(.hear), speak: jobs.contains(.speak))
         }
         let chat = list.models.first { $0.id == chatModel }
-        let mayTool = list.models(for: .chat).contains { $0.tools != false }
+        let check = list.check(chatModel)
+        let mayTool = list.models(for: .chat).contains { m in
+            if let c = list.check(m.id) { return c.toolsWork }
+            return m.tools != false
+        }
         return Caps(
             images: !list.models(for: .images).isEmpty, hear: !list.models(for: .hear).isEmpty, speak: !list.models(for: .speak).isEmpty,
-            vision: chat?.vision != false, native: chat?.tools != false, strict: chat?.strict == true, visionKnown: chat?.vision != nil,
+            vision: check.map(\.vision) ?? (chat?.vision != false), tools: check?.toolsWork ?? true,
+            native: check.map { $0.tools == ModelCheck.yes } ?? (chat?.tools != false),
+            strict: chat?.strict == true, visionKnown: check != nil || chat?.vision != nil,
             research: mayTool)
     }
 }
