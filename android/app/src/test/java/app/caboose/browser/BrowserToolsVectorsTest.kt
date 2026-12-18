@@ -1,5 +1,6 @@
 package app.caboose.browser
 
+import app.caboose.agent.ToolNames
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -15,6 +16,9 @@ class BrowserToolsVectorsTest {
         for ((i, w) in want.withIndex()) {
             val t = BrowserTools.all[i]
             assertEquals(w.s("label"), t.label)
+            val plain = w.s("plain")
+            assertEquals(plain, ToolNames.plain(t.label))
+            assertFalse(plain.contains('.') || plain.contains('_'))
             assertEquals(w.s("description"), t.description)
             assertEquals(w.s("risk"), t.risk)
             assertEquals(w.s("defaultPerm"), t.defaultPerm)

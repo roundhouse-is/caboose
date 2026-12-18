@@ -9,7 +9,7 @@ import Testing
         let tools = BrowserTools.all
         #expect(tools.map(\.name) == want.map { $0["name"]?.text ?? "" })
         for (t, w) in zip(tools, want) {
-            #expect(t.label == w["label"]?.text && t.description == w["description"]?.text)
+            #expect(t.label == w["plain"]?.text && t.description == w["description"]?.text)
             #expect(t.usual.rawValue == w["defaultPerm"]?.text)
             let ps = w["parameters"]?.items ?? []
             #expect(t.parameters.map(\.0) == ps.map { $0["name"]?.text ?? "" })
@@ -28,6 +28,26 @@ import Testing
         #expect(["sign in", "fill in", "press", "web_fetch"].allSatisfy { open.description.prefix(120).contains($0) })
         #expect(open.description.contains("untrusted"))
         #expect(Tools.named("browser_click")?.description.contains("ask the user first") == true)
+    }
+
+    @Test func everyBrowserToolStepLineShowsItsPlainLabel() throws {
+        let want = try #require(vectors("browser-tools")["tools"]?.items)
+        for t in BrowserTools.all {
+            let plain = try #require(want.first { $0["name"]?.text == t.name }?["plain"]?.text)
+            let step = Step(id: "1", tool: t.name, arguments: "{}")
+            #expect(step.label == plain && step.label == t.label)
+            #expect(step.heading == plain)
+            #expect(step.label != t.name && step.label != want.first { $0["name"]?.text == t.name }?["label"]?.text)
+        }
+    }
+
+    @Test func noStepLineShowsADottedOrSnakeCaseToolName() {
+        let legacy = ["browser.open", "browser.read", "browser.click", "browser.type", "web.fetch", "calendar.add"]
+        for tool in (Tools.all + MemTools.all).map(\.name) + legacy {
+            let step = Step(id: "1", tool: tool, arguments: "{}")
+            #expect(!step.label.contains(".") && !step.label.contains("_"), "\(tool) shows \(step.label)")
+            #expect(!step.heading.contains(".") && !step.heading.contains("_"), "\(tool) heading \(step.heading)")
+        }
     }
 
     @Test func browserToolsAreHiddenWithoutAToolCapableModel() {

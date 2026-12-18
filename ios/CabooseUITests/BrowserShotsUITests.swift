@@ -128,6 +128,8 @@ final class BrowserShotsUITests: ScreenTest {
         app.launchEnvironment["CABOOSE_SEED_BROWSER"] = "readcard"
         app.launch()
         seen("Departures and fares, Line 4")
+        seen("Open a page")
+        XCTAssertFalse(app.staticTexts["browser.open"].exists)
         seen("Open in browser")
         tap("Copy link")
         seen("Copied")

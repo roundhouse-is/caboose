@@ -316,7 +316,7 @@ enum Tools {
         },
     ]
     private static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
-    static func named(_ name: String) -> Tool? { byName[name] ?? MemTools.named(name) }
+    static func named(_ name: String) -> Tool? { byName[name] ?? MemTools.named(name) ?? byName[name.replacingOccurrences(of: ".", with: "_")] }
     /// What a temporary chat does not get.
     static let saved: Set<String> = MailTools.names.union([NearTool.name, "memory_save", "memory_search", PastChats.name, SkillTool.name, Research.name])
 
