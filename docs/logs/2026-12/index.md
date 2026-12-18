@@ -28,3 +28,4 @@ Entries from December 2026.
 - [A design for People](18-people-design.md)
 - [Folders and your Mem, both ways](18-mem-sync-both-ways.md)
 - [A design for a reading list](18-reading-list-design.md)
+- [Health folder: the phase 1 build spec](18-health-phase1-build.md)
