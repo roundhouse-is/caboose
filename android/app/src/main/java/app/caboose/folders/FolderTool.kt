@@ -63,6 +63,7 @@ object FolderTool {
             "When the user asks to add something to a folder or a trip, or to change or remove something in it, use this and not the calendar. " +
             "A found mail goes in with add. Add it to the calendar as well only when they name the calendar. " +
             "Use it when they ask where a matter stands or about a day, a number or a booking in it, such as when their flight leaves, when they tell what happened in it, and when they want to keep track of one, also before any search in their mails. " +
+            "If no folder clearly matches the matter, do not use this tool; search mail directly. " +
             "A folder holds what the mails about the matter and the user's own words say, also when the mailbox cannot be reached.",
         schema, "read", "auto", MailTools.GROUP
     ) { a, env -> run(a, env) }
@@ -106,15 +107,10 @@ object FolderTool {
         }
     }
 
-    /** The active folder of this chat, from FolderChats or a single folder card shown in the chat. */
-    private suspend fun activeInChat(all: List<FolderWhole>, env: ToolEnv): FolderWhole? {
-        if (env.chat.isEmpty()) return null
-        val own = FolderChats.of(env.ctx, env.chat)
-        all.firstOrNull { of(own, it.folder) }?.let { return it }
-        return env.db.dao().messagesOnce(env.chat).filter { it.kind == KIND }
-            .mapNotNull { m -> all.firstOrNull { of(m.content, it.folder) } }
-            .distinctBy { it.folder.id }.singleOrNull()
-    }
+    /** The active folder of this chat, only from FolderChats when the person began the chat about it. */
+    internal fun active(own: String, all: List<FolderWhole>): FolderWhole? = if (own.isEmpty()) null else all.firstOrNull { of(own, it.folder) }
+    private suspend fun activeInChat(all: List<FolderWhole>, env: ToolEnv): FolderWhole? =
+        if (env.chat.isEmpty()) null else active(FolderChats.of(env.ctx, env.chat), all)
 
     private val deictic = setOf("this trip", "this folder", "here", "the trip", "the folder", "this", "it")
 
@@ -429,7 +425,7 @@ object FolderTool {
         return null
     }
 
-    private val msgClock = Regex("(?<![\\d.,:])(\\d{1,2})[:h.](\\d{2})(?![\\d:])")
+    private val msgClock = Regex("(?<![0-9.,:])([0-9]{1,2})[h:.]([0-9]{2})(?![0-9:])")
     private fun extractTimeFromMessage(text: String): String? = msgClock.findAll(text).lastOrNull()?.let { m ->
         val h = m.groupValues[1].toIntOrNull() ?: return@let null
         val min = m.groupValues[2].toIntOrNull() ?: return@let null

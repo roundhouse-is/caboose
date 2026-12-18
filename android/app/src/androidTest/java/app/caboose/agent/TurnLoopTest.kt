@@ -10,6 +10,11 @@ import app.caboose.data.JobPick
 import app.caboose.data.Prefs
 import app.caboose.data.SavedSteps
 import app.caboose.data.Settings
+import app.caboose.folders.Folder
+import app.caboose.folders.FolderChats
+import app.caboose.folders.FolderDesk
+import app.caboose.folders.FolderMail
+import app.caboose.folders.FolderTool
 import app.caboose.mail.MailAccount
 import app.caboose.mail.MailHub
 import app.caboose.net.parseModels
@@ -183,6 +188,40 @@ class TurnLoopTest {
         assertEquals("Nothing else.", second.text)
         assertEquals(3, chats.size)
         assertEquals(thought, chats[2].messages().first { it.str("role") == "assistant" }.str("reasoning_content"))
+    }
+
+    /** A lone Leipzig trip folder is not read for an order question and the chat is not attached to it. */
+    @Test fun anUnmatchedFolderIsNotReadOrAttached() = runBlocking {
+        val dao = FolderDesk.dao(ctx)
+        dao.allOnce().filter { it.name == "Leipzig trip" }.forEach { dao.drop(it.id) }
+        val now = System.currentTimeMillis()
+        val id = dao.insert(Folder(name = "Leipzig trip", state = Folder.KEPT, createdAt = now, checkedAt = now))
+        dao.insertMail(FolderMail(folderId = id, account = "1", box = "all", uid = 1, sender = "hotel@leipzig.example", senderName = "Hotel", subject = "Leipzig stay", at = now,
+            text = "Your room in Leipzig is booked.", place = FolderMail.IN))
+        try {
+            serve("schema", SCHEMA)
+            chat = { _, n ->
+                when (n) {
+                    0 -> calls(call("call_1", "folder", """{"action":"read"}"""))
+                    1 -> words("No folder is about that order.")
+                    2 -> words("Let me check.")
+                    else -> none(n)
+                }
+            }
+            val first = say("order-folder", "What's the latest update on my Proshop purchase of the RTX Pro 2000?")
+            assertEquals("folder", first.steps.single().name)
+            val listed = chats[1].messages().last().str("content")
+            assertTrue(listed, listed.startsWith("These are the user's folders.") && "Leipzig trip" in listed)
+            assertFalse(listed, "Your room in Leipzig is booked." in listed || "email_data id=\"f$id\"" in listed)
+            assertTrue("no folder card in the turn", first.events.none { it is AgentEvent.Offer && FolderTool.folder(it.card) == id })
+            assertFalse("no folder card in the chat", db.dao().messagesOnce("order-folder").any { it.kind == FolderTool.KIND })
+            assertEquals("", FolderChats.of(ctx, "order-folder"))
+            say("order-folder", "I think the tracking number was in a non PayPal email.")
+            val second = chats[2].messages().last().str("content")
+            assertTrue(second, "I think the tracking number" in second)
+            assertFalse("the chat is not about the trip folder", "The user is in a chat about this folder" in second)
+            assertTrue("the trip mail was never read", dao.mailsOnce(id).all { it.readAt == 0L })
+        } finally { dao.drop(id) }
     }
 
     @Test fun aStrictRefusalTurnsStrictOffAndSendsOnceMore() = runBlocking {

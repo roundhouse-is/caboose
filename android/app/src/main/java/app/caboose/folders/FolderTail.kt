@@ -54,8 +54,7 @@ class FolderTail internal constructor(private val cards: List<Card>, internal va
             val why = all.associateWith { w -> if (FolderTool.of(own, w.folder)) Why.Chat else meant[w.folder.id]?.let { if (it) Why.Named else Why.Sender } ?: Why.Shown }
             val first = why.filterValues { it != Why.Shown }.entries.sortedBy { it.value }.take(MOST).map { it.key }
             val msgs = chats.messagesOnce(chat)
-            val active = first.firstOrNull { why[it] == Why.Chat }?.id ?: msgs.filter { it.kind == FolderTool.KIND }
-                .mapNotNull { m -> all.firstOrNull { FolderTool.of(m.content, it.folder) } }.distinctBy { it.folder.id }.singleOrNull()?.id
+            val active = first.firstOrNull { why[it] == Why.Chat }?.id
             return FolderTail((first + all.filter { why[it] == Why.Shown }).map { w ->
                 val y = why.getValue(w); val looks = y == Why.Chat || y == Why.Named; val id = w.folder.id
                 if (looks && work.due(id)) emit(AgentEvent.Working("Looking for new mails"))

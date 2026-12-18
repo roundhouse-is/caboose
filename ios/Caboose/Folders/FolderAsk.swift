@@ -19,7 +19,7 @@ enum FolderAsk {
     /// name: then it is nobody, and the model gets the real names to choose from.
     static func pick(_ name: String, _ all: [FolderWhole]) -> [FolderWhole] {
         let key = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if key.isEmpty { return all.count == 1 ? all : [] }
+        if key.isEmpty { return [] }
         if let one = all.first(where: { $0.id == key.lowercased() }) { return [one] }
         let same = all.filter { $0.folder.shown.lowercased() == key.lowercased() || $0.folder.name.lowercased() == key.lowercased() }
         if !same.isEmpty { return same }

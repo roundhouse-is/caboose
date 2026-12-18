@@ -111,6 +111,19 @@ class FolderChatTest {
         assertEquals(600, FolderTail.room(8_192)); assertEquals(1_200, FolderTail.room(16_384)); assertEquals("", FolderTail.None.of(emptyList()))
     }
 
+
+    @Test fun onlyAWholeNameOrNumberPicksAFolderAndACardNeverAttachesIt() {
+        val m = FolderMail(id = 1, account = "1", box = "all", uid = 1, sender = "hotel@leipzig.example", senderName = "Hotel", subject = "Leipzig stay", at = 1_000L, text = "Your room in Leipzig is booked.")
+        val trip = FolderWhole(Folder(id = 7, name = "Leipzig trip", createdAt = 1, state = Folder.KEPT), listOf(m), emptyList(), c.zone)
+        assertTrue(FolderAsk.pick("", listOf(trip)).isEmpty())
+        assertTrue(FolderAsk.pick("Proshop order", listOf(trip)).isEmpty())
+        assertEquals(7L, FolderAsk.pick("Leipzig trip", listOf(trip)).single().folder.id)
+        assertEquals(emptyMap<Long, Boolean>(), FolderAsk.meant("What is the latest update on my Proshop purchase of the RTX Pro 2000?", listOf(trip)))
+        assertNull("no chat binding, no active folder", FolderTool.active("", listOf(trip)))
+        assertEquals(7L, FolderTool.active(FolderTool.card(trip.folder), listOf(trip))?.folder?.id)
+        assertEquals("a card alone is not an active folder", "", FolderTail(listOf(FolderTail.card(trip, FolderTail.Why.Shown, "", 32_000, true)), active = null).of(emptyList()))
+    }
+
     @Test fun whatTheAppRemembersAboutChatsStaysOnThePhone() {
         for (f in listOf("folder_chats", "folder_offers")) for ((x, n) in listOf("backup_rules" to 1, "data_extraction_rules" to 2))
             assertEquals("$f in $x", n, java.io.File("src/main/res/xml/$x.xml").readText().split("path=\"$f.xml\"").size - 1)

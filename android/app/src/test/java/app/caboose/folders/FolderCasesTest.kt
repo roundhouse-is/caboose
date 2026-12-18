@@ -267,7 +267,7 @@ class FolderCasesTest {
         val other = dao.insert(Folder(name = "Laptop bag", createdAt = 1, state = Folder.CLOSED)); val all = work.all(); assertEquals(listOf(id, other), all.map { it.folder.id })
         for (n in listOf("laptop repair", "f$id", "KL-4471902", "kl 4471902")) assertEquals(n, listOf(id), FolderAsk.pick(n, all).map { it.folder.id })
         for (n in listOf("laptop", "my notebook", "", "4471")) assertEquals(n, emptyList<FolderWhole>(), FolderAsk.pick(n, all))
-        assertEquals("the only one needs no name", 1, FolderAsk.pick("", all.take(1)).size)
+        assertEquals("a lone folder is not picked without a name", 0, FolderAsk.pick("", all.take(1)).size)
         val names = FolderAsk.names(all); assertTrue("f$id: Laptop repair, with Kestrel Laptops" in names); assertTrue("f$other: Laptop bag (closed)" in names)
         dao.insert(Folder(name = "Laptop repair", createdAt = 2, state = Folder.KEPT)); assertEquals("two with one name", 2, FolderAsk.pick("Laptop repair", work.all()).size)
     }

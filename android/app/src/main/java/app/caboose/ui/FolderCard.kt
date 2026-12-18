@@ -131,20 +131,15 @@ fun FolderCard(card: String, onUndo: () -> Unit = {}, onPage: (Long) -> Unit = t
     }
 }
 
-/** Resolves the active open folder in a chat (from its binding or a single folder card), or null if none is open. */
+/** Resolves the open folder that the chat is bound to, or null when the person did not begin it about one. */
 @Composable
 internal fun activeChatFolder(ctx: android.content.Context, convId: String?, about: String, messages: List<app.caboose.data.Message>): Folder? {
     val ownCard = remember(convId, about) { about.ifEmpty { convId?.let { FolderChats.of(ctx, it) }.orEmpty() } }
-    val candidateId = remember(ownCard, messages) {
-        if (ownCard.isNotEmpty()) FolderTool.folder(ownCard)
-        else messages.filter { it.kind == FolderTool.KIND }
-            .mapNotNull { m -> FolderTool.folder(m.content).takeIf { it > 0L } }
-            .distinct().singleOrNull() ?: 0L
-    }
+    val candidateId = remember(ownCard) { if (ownCard.isNotEmpty()) FolderTool.folder(ownCard) else 0L }
     if (candidateId <= 0L) return null
     val dao = remember { FolderDesk.dao(ctx) }
     val f by remember(candidateId) { dao.flow(candidateId) }.collectAsStateWithLifecycle(null)
-    return f?.takeIf { it.state == Folder.KEPT && (ownCard.isEmpty() || FolderTool.of(ownCard, it)) }
+    return f?.takeIf { it.state == Folder.KEPT && FolderTool.of(ownCard, it) }
 }
 
 private fun calendarStopFor(e: FolderEntry): Stop? {

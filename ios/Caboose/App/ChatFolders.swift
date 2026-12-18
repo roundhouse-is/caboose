@@ -12,8 +12,7 @@ extension ChatModel {
         let window = app.window(of: model, on: on), calls = tool && !app.plain(model, on: on)
         let all = desk.work.all
         let meant = FolderTail.meant(text, all, own: about)
-        let cardIds = entries.filter { $0.kind == .folder }.compactMap { e in FolderSlip(e.text).flatMap { s in all.first { $0.folder.id == s.folder }?.id } }.grouped { $0 }.map(\.key)
-        let active = meant.first { $0.why == .chat }?.w.id ?? (cardIds.count == 1 ? cardIds[0] : nil)
+        let active = meant.first { $0.why == .chat }?.w.id
         var cards: [FolderTail.Card] = [], named: [FolderSlip] = []
         for (w, why) in meant {
             let id = w.folder.id, looks = why == .chat || why == .named

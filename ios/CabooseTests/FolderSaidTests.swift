@@ -108,7 +108,7 @@ extension FolderTests {
         #expect(all.map(\.folder) == [folder, other])
         for n in ["laptop repair", "F\(folder.code)", "KL-4471902", "kl 4471902"] { #expect(FolderAsk.pick(n, all).map(\.folder) == [folder], Comment(rawValue: n)) }
         for n in ["laptop", "my notebook", "", "4471"] { #expect(FolderAsk.pick(n, all).isEmpty, Comment(rawValue: n)) }
-        #expect(FolderAsk.pick("", [all[0]]).count == 1, "the only one needs no name")
+        #expect(FolderAsk.pick("", [all[0]]).isEmpty, "a lone folder is not picked without a name")
         let names = FolderAsk.names(all)
         #expect(names.contains("f\(folder.code): Laptop repair, with Kestrel Laptops") && names.contains("f\(other.code): Laptop bag (closed)"))
         _ = add("Laptop repair", .kept)
@@ -175,7 +175,7 @@ extension FolderTests {
         #expect(f.entries.allSatisfy { $0.message == mine.id } && !server.chats.contains { $0.body.contains("500 euros") })
         await #expect(throws: ToolFault.self) { try await run(a, #"{"action":"note","words":"x"}"#, [mine], keeps: false) }
         f.state = .closed
-        let closed = try await run(a, #"{"action":"note","words":"x"}"#, [mine])
+        let closed = try await run(a, #"{"action":"note","name":"Laptop repair","words":"x"}"#, [mine])
         #expect(closed.words.hasPrefix("Nothing was noted: the folder Laptop repair is closed.") && closed.slips == [FolderSlip(f.id)])
         await a.folders.look(f.id).value
     }

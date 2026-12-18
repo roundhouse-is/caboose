@@ -805,11 +805,9 @@ import SwiftData
         if !s.call.isEmpty { for row in entries { if let was = row.kept, let now = was.answering(s.call, FolderTool.undone) { row.kept = now } } }
         try? store.context.save()
     }
-    /// Active open folder in this chat (from chat binding or a single folder card), if kept.
+    /// Active open folder in this chat, only from the chat binding when the person began it about one.
     var activeOpenFolder: Folder? {
-        if let id = about, let f = app.folders.folder(id), f.state == .kept { return f }
-        let ids = entries.filter { $0.kind == .folder }.compactMap { FolderSlip($0.text)?.folder }.grouped { $0 }.map(\.key)
-        guard ids.count == 1, let f = app.folders.folder(ids[0]), f.state == .kept else { return nil }
+        guard let id = about, let f = app.folders.folder(id), f.state == .kept else { return nil }
         return f
     }
     /// Copies events from a calendar receipt step `s` into `f`.

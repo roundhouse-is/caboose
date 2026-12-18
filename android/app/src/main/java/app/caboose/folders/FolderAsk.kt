@@ -31,7 +31,7 @@ object FolderAsk {
      */
     fun pick(name: String, all: List<FolderWhole>): List<FolderWhole> {
         val key = name.trim()
-        if (key.isEmpty()) return all.takeIf { it.size == 1 }.orEmpty()
+        if (key.isEmpty()) return emptyList()
         all.firstOrNull { it.id.equals(key, true) }?.let { return listOf(it) }
         all.filter { it.folder.shown.equals(key, true) || it.folder.name.equals(key, true) }.let { if (it.isNotEmpty()) return it }
         val number = plain(key).takeIf { n -> n.length >= 4 && n.any(Char::isDigit) } ?: return emptyList()

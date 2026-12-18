@@ -29,6 +29,7 @@ enum FolderTool {
             "When the user asks to add something to a folder or a trip, or to change or remove something in it, use this and not the calendar. " +
             "A found mail goes in with add. Add it to the calendar as well only when they name the calendar. " +
             "Use it when they ask where a matter stands or about a day, a number or a booking in it, such as when their flight leaves, when they tell what happened in it, and when they want to keep track of one, also before any search in their mails. " +
+            "If no folder clearly matches the matter, do not use this tool; search mail directly. " +
             "A folder holds what the mails about the matter and the user's own words say, also when the mailbox cannot be reached.",
         usual: .auto, parameters: [], schema: schema) { a, c in try await c.folder(a, c.call) }
 
@@ -69,12 +70,11 @@ enum FolderTool {
 
     private static let deictic: Set = ["this trip", "this folder", "here", "the trip", "the folder", "this", "it"]
 
-    private static func activeInChat(_ all: [FolderWhole], _ c: Chat) -> FolderWhole? {
-        if let about = c.about, let hit = all.first(where: { $0.folder.id == about }) { return hit }
-        let ids = c.cards().map(\.folder).grouped { $0 }.map(\.key)
-        guard ids.count == 1 else { return nil }
-        return all.first { $0.folder.id == ids[0] }
+    static func active(_ about: UUID?, _ all: [FolderWhole]) -> FolderWhole? {
+        guard let about else { return nil }
+        return all.first { $0.folder.id == about }
     }
+    private static func activeInChat(_ all: [FolderWhole], _ c: Chat) -> FolderWhole? { active(c.about, all) }
 
     /// The folder that is meant, or what the model gets to find it out.
     private static func choose(_ name: String, _ all: [FolderWhole], _ c: Chat) -> (hit: FolderWhole?, ask: String) {
