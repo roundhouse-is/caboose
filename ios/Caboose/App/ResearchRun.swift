@@ -483,6 +483,7 @@ extension Entry {
             for c in open.allObjects where c.chat == chat { c.got(new) }
         }
         chat.changed = .now
+        if app.viewing?(chat.id) == false { chat.unseen = true }
         try? store.context.save()
         if !app.away.open() { _ = await app.away.tell(.report(found, mins), chat.id) }
         return true

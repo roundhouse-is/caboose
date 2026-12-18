@@ -23,6 +23,8 @@ import SwiftData
     var halfAt: String?
     /// A scheduled run wrote it.
     var scheduled = false
+    /// An answer finished while this chat was not open on screen.
+    var unseen = false
     @Relationship(deleteRule: .cascade, inverse: \Entry.chat) var entries: [Entry] = []
     @Relationship(deleteRule: .cascade, inverse: \Waiting.chat) var waiting: [Waiting] = []
     @Relationship(deleteRule: .cascade, inverse: \Document.chat) var documents: [Document] = []

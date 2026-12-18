@@ -11,6 +11,40 @@ nonisolated struct Quiet {
     func over(_ now: Date) -> Bool { left.map { now.timeIntervalSince(max($0, word)) >= Quiet.most } ?? false }
 }
 
+/// Where Live was opened from, which decides where back and End land.
+nonisolated enum LiveOrigin: Equatable, Sendable {
+    case chat
+    case chats
+}
+
+/// Single rule for back in Live across both ways (Talk anytime and One at a time).
+nonisolated enum LiveBack {
+    enum Action: Equatable {
+        case closeWaySheet
+        case closeVoiceSheet
+        case closeLookSheet
+        case closeApprovalSheet
+        case endTalk
+    }
+    struct State: Equatable {
+        var waySheetOpen: Bool = false
+        var voiceSheetOpen: Bool = false
+        var lookSheetOpen: Bool = false
+        var approvalSheetOpen: Bool = false
+    }
+    static func decide(_ state: State) -> Action {
+        if state.waySheetOpen { return .closeWaySheet }
+        if state.voiceSheetOpen { return .closeVoiceSheet }
+        if state.lookSheetOpen { return .closeLookSheet }
+        if state.approvalSheetOpen { return .closeApprovalSheet }
+        return .endTalk
+    }
+    /// Leading-edge horizontal swipe right on the full-screen Live cover.
+    static func isBackSwipe(startX: CGFloat, dx: CGFloat, dy: CGFloat) -> Bool {
+        startX <= 40 && dx >= 60 && abs(dy) < dx * 0.7
+    }
+}
+
 /// The spoken loop: listen, write down, answer, speak. What was said goes into the chat it was opened from.
 @Observable final class LiveModel {
     enum Phase { case idle, listening, thinking, speaking, fault }
@@ -39,6 +73,7 @@ nonisolated struct Quiet {
     let drive: LiveDrive
 
     let chat: ChatModel
+    let origin: LiveOrigin
     let look: LookSession
     /// The first line: which chat the words go to. It stays as it was when Live began.
     let into: String
@@ -68,8 +103,8 @@ nonisolated struct Quiet {
     private var thinksAloud = false
     var level: Double { max(microphone.level, speaker.level, realtime?.level ?? 0) }
 
-    init(_ chat: ChatModel, look: LookSession = LookSession(), now: @escaping () -> Date = { .now }) {
-        self.chat = chat; self.look = look; self.now = now
+    init(_ chat: ChatModel, origin: LiveOrigin = .chat, look: LookSession = LookSession(), now: @escaping () -> Date = { .now }) {
+        self.chat = chat; self.origin = origin; self.look = look; self.now = now
         drive = LiveDrive(chosen: { [unowned chat] in chat.app.settings.liveWay }, keep: { [unowned chat] in chat.app.settings.choose($0) })
         quiet = Quiet(word: now()); into = Self.into(chat)
     }
@@ -156,6 +191,7 @@ nonisolated struct Quiet {
     func end() {
         beside.forEach { $0.cancel() }; beside = []
         opened = false; look.off(); sign.end(); chat.reached = nil; chat.talking = nil
+        realtime?.keepNow()
         loop?.cancel(); ear?.cancel(); microphone.close()
         chat.heard = nil; chat.unheard = nil
         chat.resolve(.stopped); chat.stop()
@@ -174,10 +210,10 @@ nonisolated struct Quiet {
         if let line, !Task.isCancelled { problem = line; phase = .fault }
     }
 
-    /// The loop until it is cancelled: by End, or by a pick of the other way. An answer on its way stops then, and a question that waits gets a no.
+    /// The loop until it is cancelled: by End, or by a pick of the other way. An answer on its way stops then, and a waiting question is stopped without answering yes or no.
     private func turns() async {
         await withTaskCancellationHandler { await listen() } onCancel: {
-            Task { @MainActor in self.ear?.cancel(); self.hush?(); if self.chat.approval != nil { self.chat.resolve(.no) }; self.chat.stop(); self.wake() }
+            Task { @MainActor in self.ear?.cancel(); self.hush?(); if self.chat.approval != nil { self.chat.resolve(.stopped) }; self.chat.stop(); self.wake() }
         }
     }
 

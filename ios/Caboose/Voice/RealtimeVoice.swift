@@ -56,6 +56,18 @@ import os
     /// Ends the session and moves Live to the loop with this line.
     func leave(_ line: String) { leaving = line; socket?.close() }
 
+    /// Flushes any spoken words in the active session into the chat before Live closes.
+    func keepNow() {
+        guard var activeTalk = talk else { return }
+        talk = nil
+        endLog()
+        let played = audio.playedMs
+        _ = activeTalk.take(.played(ms: played))
+        for case .turn(let t) in activeTalk.close() {
+            if let setup { chat.realtimeKeep(t, steps: steps, setup) }
+        }
+    }
+
     private enum Outcome { case ended, refused(RealtimeFault), dropped, left(String) }
 
     func run() async -> End {
@@ -105,9 +117,8 @@ import os
             if !Task.isCancelled, self?.talk?.ready == false { socket.close() }
         }
         defer {
-            // What was answered so far is kept, also when End cut it short.
-            endLog()
-            if talk != nil { let played = audio.playedMs; _ = talk?.take(.played(ms: played)); for case .turn(let t) in talk?.close() ?? [] { if let setup = self.setup { chat.realtimeKeep(t, steps: steps, setup) } } }
+            // What was answered so far is kept, also when End or back cut it short.
+            keepNow()
             bound.cancel(); box.finish(); writing.cancel(); socket.close(); audio.stop(); self.socket = nil; outbox = nil
         }
         do {

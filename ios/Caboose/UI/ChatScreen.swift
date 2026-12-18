@@ -7,7 +7,6 @@ struct ChatScreen: View {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @State private var aloud = ReadAloud()
-    @State private var live: LiveModel?
     @State private var picture: Entry?
     @State private var settings = false
     @State private var settingsFocus: ConnectionsFocus? = nil
@@ -34,7 +33,7 @@ struct ChatScreen: View {
         Group { if chat.empty { start } else { thread } }
             .grounded()
             .safeAreaInset(edge: .top, spacing: 0) { notices }
-            .safeAreaInset(edge: .bottom, spacing: 0) { Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty ? nil : { follow(); withAnimation { toEnd() } }, onConnections: { chat.watchSettings(); settingsFocus = .connections; settings = true }) { live = LiveModel(chat) } }
+            .safeAreaInset(edge: .bottom, spacing: 0) { Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty ? nil : { follow(); withAnimation { toEnd() } }, onConnections: { chat.watchSettings(); settingsFocus = .connections; settings = true }) { router.startLive(in: chat, origin: .chat) } }
             .navigationBarTitleDisplayMode(.inline).navigationTitle(chat.title)
             .toolbar {
                 ToolbarItem(placement: .principal) { Text(chat.empty ? "" : chat.title).voice(.smallStrong).lineLimit(1).accessibilityAddTraits(.isHeader).accessibilityHidden(chat.empty) }
@@ -49,7 +48,6 @@ struct ChatScreen: View {
                     ToolbarItem(placement: .topBarTrailing) { Button("New chat", systemImage: "square.and.pencil") { router.new() }.tint(Ink.text) }
                 }
             }
-            .fullScreenCover(item: $live) { LiveView(live: $0) }
             .sheet(item: $picture, content: opened)
             .sheet(item: $chat.reading) { _ in DocumentSheet(chat: chat, removal: chat.removal) }
             .sheet(isPresented: $settings, onDismiss: { settingsFocus = nil }) { SettingsView(focus: settingsFocus) }
@@ -89,7 +87,7 @@ struct ChatScreen: View {
             }
             .onChange(of: chat.finished) {
                 // What was made to be heard plays already.
-                if app.settings.readAnswers, app.caps.aloud, live == nil, phase == .active, !app.audio.player.playing, let e = chat.answer { aloud.toggle(e, chat); return }
+                if app.settings.readAnswers, app.caps.aloud, router.live == nil, phase == .active, !app.audio.player.playing, let e = chat.answer { aloud.toggle(e, chat); return }
                 if let hint = chat.hint { AccessibilityNotification.Announcement(hint).post() }
                 else if let said = chat.entries.last(where: { $0.role == .assistant }) { AccessibilityNotification.Announcement("Caboose: \(said.text.prefix(600))").post() }
             }
@@ -101,7 +99,7 @@ struct ChatScreen: View {
     }
     /// What was asked for outside the app.
     private func begin() {
-        if chat.startsLive { chat.startsLive = false; live = LiveModel(chat) }
+        if chat.startsLive { chat.startsLive = false; router.startLive(in: chat, origin: chat.liveOrigin) }
         if chat.startsTyping { chat.startsTyping = false; typing = true }
     }
 

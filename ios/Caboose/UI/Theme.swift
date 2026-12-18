@@ -117,3 +117,20 @@ struct Stencil: View {
     init(_ text: String, _ color: Color = Ink.faint) { self.text = text; self.color = color }
     var body: some View { Text(text.uppercased()).voice(.label, color).kerning(1.2).accessibilityLabel(text) }
 }
+
+/// Section header for a plain list on a solid ground so scrolled rows never show through.
+struct PlainSectionHeader: View {
+    let title: String
+    init(_ title: String) { self.title = title }
+    var body: some View {
+        Stencil(title)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 6)
+            .background(Ink.ground)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Ink.ground)
+            .accessibilityAddTraits(.isHeader)
+    }
+}

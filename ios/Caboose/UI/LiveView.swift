@@ -50,6 +50,7 @@ struct LiveView: View {
     @State private var large = false
     @State private var voice: PowerSheet?
     @State private var choosing = false
+    @State private var hiddenApproval: UUID?
 
     // In several parts with a function for each action, because the compiler of Xcode 26 gives up on one long expression.
     var body: some View {
@@ -67,6 +68,19 @@ struct LiveView: View {
             .onChange(of: filming, smaller)
             .onChange(of: live.look.state.lamp, tellLamp)
             .onChange(of: live.look.line, tellLine)
+            .onChange(of: live.chat.approval?.id) { _, now in
+                if now == nil || now != hiddenApproval { hiddenApproval = nil }
+            }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 30)
+                    .onEnded { v in
+                        if LiveBack.isBackSwipe(startX: v.startLocation.x, dx: v.translation.width, dy: v.translation.height) {
+                            handleBack()
+                        }
+                    }
+            )
+            .accessibilityAction(.escape) { handleBack() }
+            .onKeyPress(.escape) { handleBack(); return .handled }
     }
     private var asking: some View {
         page
@@ -75,7 +89,37 @@ struct LiveView: View {
             .sheet(item: $voice) { $0 }
             .sheet(isPresented: $choosing) { LiveWaySheet(way: way, names: names) { live.drive.pick($0); choosing = false } }
     }
-    private var approval: Binding<Approval?> { Binding { live.chat.approval } set: { if $0 == nil { live.chat.resolve(.no) } } }
+    /// Closing the sheet hides the question without answering yes or no; the question still waits.
+    private var approval: Binding<Approval?> {
+        Binding {
+            guard let a = live.chat.approval, a.id != hiddenApproval else { return nil }
+            return a
+        } set: {
+            if $0 == nil, let a = live.chat.approval {
+                hiddenApproval = a.id
+            }
+        }
+    }
+    private var waitingApprovalHidden: Bool {
+        live.chat.approval != nil && hiddenApproval == live.chat.approval?.id
+    }
+    private var backState: LiveBack.State {
+        LiveBack.State(
+            waySheetOpen: choosing,
+            voiceSheetOpen: voice != nil,
+            lookSheetOpen: live.look.asks,
+            approvalSheetOpen: live.chat.approval != nil && !waitingApprovalHidden
+        )
+    }
+    private func handleBack() {
+        switch LiveBack.decide(backState) {
+        case .closeWaySheet: choosing = false
+        case .closeVoiceSheet: voice = nil
+        case .closeLookSheet: live.look.decline()
+        case .closeApprovalSheet: hiddenApproval = live.chat.approval?.id
+        case .endTalk: end()
+        }
+    }
     private var introduces: Binding<Bool> { Binding { live.look.asks } set: { if !$0, live.look.asks { live.look.decline() } } }
     private func card(_ a: Approval) -> some View {
         ScrollView { ApprovalCard(approval: a) { live.chat.resolve($0) }.padding(16) }
@@ -215,7 +259,19 @@ struct LiveView: View {
             if live.speaksOver { Button("Speak over the answer") { live.speakOver() }.buttonStyle(WordButton(color: Ink.text)) }
             words.multilineTextAlignment(.center)
             if !live.chat.steps.isEmpty { TrackView(steps: Array(live.chat.steps.suffix(3)), live: true) }
-            if !live.chat.busy { LiveFolder(chat: live.chat) { id in end(); if let id { router.path.append(.folder(id)) } } }
+            if waitingApprovalHidden {
+                Button { hiddenApproval = nil } label: {
+                    HStack(spacing: 8) {
+                        Lamp(color: Ink.amber)
+                        Text("Needs your OK").voice(.strong, Ink.text)
+                    }
+                }
+                .buttonStyle(OutlineButton())
+            }
+            if !live.chat.busy { LiveFolder(chat: live.chat) { id in
+                if router.live === live { router.endLive(toFolder: id, openChat: id == nil) }
+                else { end(); if let id { router.path.append(.folder(id)) } }
+            } }
             if live.look.state.sent > 0 { HStack(spacing: 8) { Lamp(color: Ink.green); Text("Looked at \(LiveLook.pictures(live.look.state.sent))").voice(.small, Ink.soft) }.accessibilityElement(children: .combine) }
             if type.isAccessibilitySize, sees { LookWords(look: live.look) }
             if type.isAccessibilitySize, live.said.isEmpty || live.muted { note }
@@ -223,7 +279,9 @@ struct LiveView: View {
     }
     /// The largest text has room for it only when nobody is talking.
     private var note: some View { Text("Goes on with the screen off. Ends after 5 minutes without a word.").voice(.small, Ink.faint).multilineTextAlignment(.center) }
-    private func end() { live.end(); dismiss() }
+    private func end() {
+        if router.live === live { router.endLive() } else { live.end(); dismiss() }
+    }
     private var phase: String {
         if live.muted { return "" }
         return switch live.phase { case .listening: "Listening"; case .thinking: "Thinking"; case .speaking: "Speaking"; default: "" }

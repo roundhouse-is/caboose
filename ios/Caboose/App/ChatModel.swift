@@ -25,6 +25,8 @@ import SwiftData
     var hint: String?
     /// Set when a Shortcut asked for Live. The screen of the chat takes it once.
     @ObservationIgnored var startsLive = false
+    /// Where Live was opened from when `startsLive` opens it.
+    @ObservationIgnored var liveOrigin: LiveOrigin = .chat
     /// Opens with the keyboard up.
     @ObservationIgnored var startsTyping = false
     /// Live that is on in this chat. Its sound keeps Caboose running, so nothing here has to ask iOS for time.
@@ -443,6 +445,9 @@ import SwiftData
             }
             stay.end(done: done)
             chat?.half = nil; chat?.halfBy = nil
+            if done, !temporary, talking == nil, let chat, app.viewing?(chat.id) == false {
+                chat.unseen = true
+            }
             try? store.context.save()
             flush?.cancel(); flush = nil
             streaming = ""; full = ""; steps = []; cards = []; papers = []; drawing = nil; drawNote = nil; asking = nil; askingAt = nil; waitsFor = nil

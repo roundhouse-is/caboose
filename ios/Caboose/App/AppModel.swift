@@ -157,6 +157,8 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
 
     @ObservationIgnored var away = Away()
     @ObservationIgnored let warm = Warm()
+    /// Whether this chat is open on screen right now, set by `Router`.
+    @ObservationIgnored var viewing: ((UUID) -> Bool)?
     @ObservationIgnored var position = Position()
     let near = NearAlerts()
     @ObservationIgnored private(set) lazy var backups = Backups(self, secrets: secrets)

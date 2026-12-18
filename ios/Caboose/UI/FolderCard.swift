@@ -388,7 +388,7 @@ struct FolderShelf: View {
                     }
                     ForEach(shown) { row($0) }
                     if shown.count < folders.count { Button("Show \(folders.count - shown.count) more closed") { whole = true }.buttonStyle(WordButton(color: Ink.text)).plainRow() }
-                } header: { Stencil("Folders").padding(.top, 8) }
+                } header: { PlainSectionHeader("Folders") }
             }
         }
     }

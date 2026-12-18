@@ -9,14 +9,33 @@ extension ChatModel: Hashable {
 
 /// Which chat is open. Chats are the root and an open chat stands on top, so a swipe back leads to the history.
 @Observable final class Router {
+    enum ReturnMark: Hashable {
+        case chat(UUID)
+        case temporary
+    }
     var showSettings = false
     var settingsFocus: ConnectionsFocus? = nil
+    var live: LiveModel?
     let app: AppModel
     enum Page: Hashable { case files, timetable, run(Int), chat(ChatModel), folder(UUID), mail(FolderPlace), newFolder }
     var path: [Page] = [] {
         didSet {
-            for case .chat(let c) in oldValue where !path.contains(.chat(c)) { left(c) }
+            let openChats = path.compactMap { if case .chat(let c) = $0 { c } else { nil } }
+            if let t = temporary {
+                if openChats.contains(t) {
+                    temporary = nil
+                } else if !openChats.isEmpty {
+                    temporary = nil
+                    if lastLeft == .temporary { lastLeft = nil }
+                    t.close()
+                }
+            }
+            for case .chat(let c) in oldValue where !path.contains(.chat(c)) { left(c, openingAnother: !openChats.isEmpty) }
             for case .folder(let id) in oldValue where !path.contains(.folder(id)) { app.folders.left(id) }
+            if let chat = now?.chat, chat.unseen {
+                chat.unseen = false
+                try? app.store.context.save()
+            }
             // A chat knows only what was deleted in itself.
             if now != nil, deleted == nil { removal.finish() }
         }
@@ -24,12 +43,49 @@ extension ChatModel: Hashable {
     /// The open chat.
     var now: ChatModel? { if case .chat(let c) = path.last { c } else { nil } }
     /// Also one that a folder was opened from, which stands on top of it.
-    private var chats: [ChatModel] { running + path.compactMap { if case .chat(let c) = $0 { c } else { nil } } }
+    private var chats: [ChatModel] {
+        let inPath = path.compactMap { if case .chat(let c) = $0 { c } else { nil } }
+        let held = temporary.flatMap { t in inPath.contains(t) ? nil : t }
+        return running + [held].compactMap(\.self) + inPath
+    }
     var activeChats: [ChatModel] { chats }
     /// Chats that were left while an answer was still coming. It goes on, and opening the chat again shows it.
     private var running: [ChatModel] = []
+    /// A temporary chat with messages, kept in memory while Chats is shown until another chat opens.
+    private(set) var temporary: ChatModel?
+    /// The row in Chats that the person just left (or the saved talk from Live), marked and focused on return.
+    private(set) var lastLeft: ReturnMark?
+    /// Increments when Chats should scroll and move accessibility focus onto `lastLeft`.
+    private(set) var returned = 0
     /// Keeps a chat whose answer began without being opened.
     func hold(_ c: ChatModel) { running.removeAll { !$0.busy }; if !running.contains(c) { running.append(c) } }
+    func isViewing(_ id: UUID) -> Bool { now?.chat?.id == id }
+    func isWriting(_ chat: Chat) -> Bool { activeChats.contains { $0.chat?.id == chat.id && $0.busy && $0.work?.isCancelled != true } }
+    func markReturned(_ mark: ReturnMark?) { lastLeft = mark; if mark != nil { returned += 1 } }
+    func startLive(in chat: ChatModel, origin: LiveOrigin = .chat) {
+        guard live == nil else { return }
+        live = LiveModel(chat, origin: origin)
+    }
+    /// Ends Live, keeps its words, and lands in the chat it came from or on Chats with the saved talk's row marked.
+    func endLive(toFolder folderId: UUID? = nil, openChat: Bool = false) {
+        guard let current = live else { return }
+        current.end()
+        if let folderId {
+            path.append(.folder(folderId))
+        } else if !openChat, current.origin == .chats {
+            let savedId = current.chat.temporary ? nil : current.chat.chat?.id
+            path = []
+            markReturned(savedId.map(ReturnMark.chat))
+        }
+        live = nil
+    }
+    func dropTemporary() {
+        guard let t = temporary else { return }
+        temporary = nil
+        if lastLeft == .temporary { lastLeft = nil }
+        t.close()
+    }
+    func openTemporary() { guard let t = temporary else { return }; open(t) }
     @ObservationIgnored private(set) lazy var timetable = Timetable(self)
     @ObservationIgnored private(set) lazy var actions = ActionsDesk()
     func actionsBoard(today: Day = Day(.now, .current)) -> ActionBoard {
@@ -50,6 +106,7 @@ extension ChatModel: Hashable {
         self.app = app; removal = Removal { app.store.delete($0) }
         app.research.hidden = { [weak self] in self?.deleted }
         app.warm.answering = { [weak self] in self?.answers ?? false }
+        app.viewing = { [weak self] id in self?.isViewing(id) ?? false }
     }
     func takeWishes() {
         Router.current = self
@@ -133,18 +190,19 @@ extension ChatModel: Hashable {
     /// A place alert has rung.
     static func arrived() { if let a = current?.app { Task { await a.near.look() } } }
     /// An answer is on its way that somebody can be told about.
-    var answers: Bool { app.research.works || chats.contains { $0.busy || $0.talking != nil } }
+    var answers: Bool { app.research.works || live != nil || chats.contains { $0.busy || $0.talking != nil } }
     func grant(_ w: Wish) throws {
-        if w == .yourTurn { path = [.timetable]; granted += 1; return }
-        if w == .live, now?.talking != nil { return }
-        if w == .last, let last = app.store.newest(but: deleted) { if now?.chat != last { open(last) }; granted += 1; return }
+        if w == .yourTurn { live?.end(); live = nil; path = [.timetable]; granted += 1; return }
+        if w == .live, live != nil || now?.talking != nil { return }
+        if w == .last, let last = app.store.newest(but: deleted) { live?.end(); live = nil; if now?.chat != last { open(last) }; granted += 1; return }
+        if w != .live { live?.end(); live = nil }
         let c = ChatModel(app, store: w == .temporary ? try Store.temporary() : nil)
         if w == .live, !app.caps.live {
             // The widget and Control Center show no fault of an action, so the app says it too.
             c.hint = String(localized: IntentFault.noLive.localizedStringResource); path = [.chat(c)]; granted += 1
             throw IntentFault.noLive
         }
-        c.startsLive = w == .live; c.startsTyping = w == .new || w == .last
+        c.startsLive = w == .live; c.liveOrigin = w == .live ? .chats : .chat; c.startsTyping = w == .new || w == .last
         // What is typed and not sent stays.
         if w == .new, let now, now.empty, !now.temporary { c.continues(now) }
         path = [.chat(c)]; granted += 1
@@ -180,10 +238,24 @@ extension ChatModel: Hashable {
     }
 
     /// Also when a document was read without its chat.
-    func left(_ c: ChatModel) {
+    func left(_ c: ChatModel, openingAnother: Bool = false) {
         app.warm.left(c.id)
         c.removal.finish()
-        if c.temporary { c.close() } else if c.busy { hold(c) }
+        if c.temporary {
+            if c.empty || openingAnother {
+                if temporary === c { temporary = nil }
+                c.close()
+                if path.isEmpty { lastLeft = nil }
+            } else {
+                temporary = c
+                if path.isEmpty { markReturned(.temporary) }
+            }
+        } else {
+            if c.busy, c.work?.isCancelled != true { hold(c) }
+            if path.isEmpty {
+                markReturned(c.chat.map { .chat($0.id) })
+            }
+        }
     }
     func new() { path = [.chat(ChatModel(app))] }
     /// After a start the app comes back to the chat that still has something to send.
@@ -242,6 +314,7 @@ extension ChatModel: Hashable {
             if answers { throw busy }
             if app.backups.packs { throw ToolFault("A backup is being made. Wait for it or cancel it first.") }
             removal.finish(); now?.removal.finish()
+            dropTemporary()
             path = []
         }
         // Its plan sets the reminders of the bills and letters again, in the room that iOS keeps. The restore does not wait for iOS to take them.
@@ -253,6 +326,7 @@ extension ChatModel: Hashable {
     /// Takes the chat out of sight at once and out of the store when the time for Undo is over.
     func delete(_ chat: Chat) {
         running.filter { $0.chat?.id == chat.id }.forEach { $0.stop() }
+        if lastLeft == .chat(chat.id) { lastLeft = nil }
         app.research.drop(chat.entries)
         removal.start(.chat(chat))
     }
@@ -339,6 +413,9 @@ struct CabooseApp: App {
         if Debug.browserSeed != nil {
             Debug.seedBrowser(app, router: router)
         }
+        if Debug.navSeed == "chats" {
+            Debug.seedNav(app, router: router)
+        }
         #endif
         _router = State(initialValue: router)
         Self.wakes()
@@ -378,7 +455,7 @@ struct RootView: View {
                 }
                 .onAppear {
                     #if DEBUG
-                    let seededScreen = Debug.seedScreen != nil || Debug.mailAddSeed != nil || Debug.selfHelpSeed != nil || Debug.probeSeed != nil || Debug.messagesSeed != nil || Debug.searchSeed != nil || Debug.calendarSeed != nil || Debug.pagesSeed != nil || Debug.partsSeed != nil || Debug.browserSeed != nil || Debug.orderSeed != nil
+                    let seededScreen = Debug.seedScreen != nil || Debug.mailAddSeed != nil || Debug.selfHelpSeed != nil || Debug.probeSeed != nil || Debug.messagesSeed != nil || Debug.searchSeed != nil || Debug.calendarSeed != nil || Debug.pagesSeed != nil || Debug.partsSeed != nil || Debug.browserSeed != nil || Debug.orderSeed != nil || Debug.navSeed != nil
                     #else
                     let seededScreen = false
                     #endif
@@ -389,10 +466,16 @@ struct RootView: View {
         }
         .task {
             #if DEBUG
-            if Debug.researchSeed == nil && Debug.connSeed == nil && Debug.mailAddSeed == nil && Debug.selfHelpSeed == nil && Debug.probeSeed == nil && Debug.messagesSeed == nil && Debug.searchSeed == nil && Debug.calendarSeed == nil && Debug.pagesSeed == nil && Debug.partsSeed == nil && Debug.browserSeed == nil && Debug.orderSeed == nil {
+            if Debug.researchSeed == nil && Debug.connSeed == nil && Debug.mailAddSeed == nil && Debug.selfHelpSeed == nil && Debug.probeSeed == nil && Debug.messagesSeed == nil && Debug.searchSeed == nil && Debug.calendarSeed == nil && Debug.pagesSeed == nil && Debug.partsSeed == nil && Debug.browserSeed == nil && Debug.orderSeed == nil && Debug.navSeed != "chats" {
                 if !app.ready { await Debug.connect(app); Debug.search(app) }
                 Debug.seed(app, router: router)
                 if Debug.seedScreen == nil { await app.refresh() }
+                if Debug.navSeed == "live" {
+                    if let look = ProcessInfo.processInfo.environment["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) {
+                        app.settings.look = l
+                    }
+                    try? router.grant(.live)
+                }
                 Debug.ask()
             }
             #else
@@ -405,6 +488,7 @@ struct RootView: View {
         .modifier(BrowserPanelHost())
         .task { app.tidyPlans(); await app.chatGpt.sweep() }
         .sheet(isPresented: $router.tellsBackups) { NavigationStack { BackupView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { router.tellsBackups = false }.tint(Ink.button) } } } }
+        .fullScreenCover(item: $router.live) { LiveView(live: $0) }
         .alert("Read your calendar?", isPresented: Binding(get: { consent.asking }, set: { if !$0 { consent.answer(false) } })) {
             Button("Not now", role: .cancel) { consent.answer(false) }
             Button("Allow") { consent.answer(true) }
@@ -416,7 +500,7 @@ struct RootView: View {
             if now == .active, app.link == .ok { app.research.wake() }
             if now == .active { Task { await app.backups.wake() }; app.mem.wake(); Task { await app.folders.pass(); router.timetable.plan() } }
             #if DEBUG
-            let seededPages = Debug.pagesSeed != nil || Debug.partsSeed != nil || Debug.browserSeed != nil || Debug.orderSeed != nil
+            let seededPages = Debug.pagesSeed != nil || Debug.partsSeed != nil || Debug.browserSeed != nil || Debug.orderSeed != nil || Debug.navSeed == "chats"
             #else
             let seededPages = false
             #endif

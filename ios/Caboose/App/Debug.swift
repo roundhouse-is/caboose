@@ -152,6 +152,83 @@ enum Debug {
     static var connSeed: String? { env["CABOOSE_SEED_CONNECTIONS"].flatMap { $0.isEmpty ? nil : $0 } }
     static var mailAddSeed: String? { env["CABOOSE_MAIL_ADD_SEED"].flatMap { $0.isEmpty ? nil : $0 } }
     static var calendarSeed: String? { env["CABOOSE_SEED_CALENDARS"].flatMap { $0.isEmpty ? nil : $0 } }
+    static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
+
+    /// Seeds invented chats, a linked folder, an unseen answer, a marked row and a kept temporary chat (`CABOOSE_SEED_NAV=chats`).
+    @MainActor
+    static func seedNav(_ app: AppModel, router: Router) {
+        guard navSeed == "chats" else { return }
+        let offline = "http://127.0.0.1:1/"
+        app.settings.servers = [ModelServer(id: ModelServer.first, url: offline, name: "Roundhouse")]
+        app.settings.out = false
+        app.greeting = false
+        app.states.set(offline, list: ModelList(models: [ServerModel(id: "auto", tools: true)], url: offline))
+        app.states.set(offline, link: .ok)
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        let ctx = app.store.context
+        for c in (try? ctx.fetch(FetchDescriptor<Chat>())) ?? [] { ctx.delete(c) }
+        for f in app.store.folders { ctx.delete(f) }
+        let now = Date.now
+
+        let folder = Folder(name: "Boiler repair", at: now)
+        folder.state = .kept
+        ctx.insert(folder)
+
+        let quote = Chat(title: "Boiler service quote", system: "")
+        quote.created = now.addingTimeInterval(-600)
+        quote.changed = now.addingTimeInterval(-600)
+        ctx.insert(quote)
+        let qEntry = Entry(order: 0, role: .user, text: "Is 240 EUR fair for a yearly boiler service?")
+        ctx.insert(qEntry); qEntry.chat = quote
+
+        let letter = Chat(title: "Tax letter", system: "")
+        letter.created = now.addingTimeInterval(-1800)
+        letter.changed = now.addingTimeInterval(-1800)
+        letter.unseen = true
+        ctx.insert(letter)
+        let lUser = Entry(order: 0, role: .user, text: "What does this tax letter ask for?")
+        let lAns = Entry(order: 1, role: .assistant, text: "It asks you to confirm your bank details by 8 January.")
+        ctx.insert(lUser); lUser.chat = letter
+        ctx.insert(lAns); lAns.chat = letter
+
+        let about = Chat(title: "Boiler check", system: "")
+        about.created = now.addingTimeInterval(-3600)
+        about.changed = now.addingTimeInterval(-3600)
+        ctx.insert(about)
+        let aEntry = Entry(order: 0, role: .user, text: "Do I need to be home for the whole slot?")
+        ctx.insert(aEntry); aEntry.chat = about
+
+        let tickets = Chat(title: "Train tickets to Graz", system: "")
+        tickets.created = now.addingTimeInterval(-3 * 86400)
+        tickets.changed = now.addingTimeInterval(-3 * 86400)
+        ctx.insert(tickets)
+        let tEntry = Entry(order: 0, role: .user, text: "Which train leaves before nine?")
+        ctx.insert(tEntry); tEntry.chat = tickets
+
+        let dentist = Chat(title: "Dentist appointment", system: "")
+        dentist.created = now.addingTimeInterval(-5 * 86400)
+        dentist.changed = now.addingTimeInterval(-5 * 86400)
+        ctx.insert(dentist)
+        let dEntry = Entry(order: 0, role: .user, text: "Move Thursday's checkup to Friday")
+        ctx.insert(dEntry); dEntry.chat = dentist
+
+        try? ctx.save()
+        FolderChats.mark(about.id, folder.id, app.links)
+
+        if let tempStore = try? Store.temporary() {
+            let tc = Chat(title: "Temporary chat", system: "")
+            tempStore.context.insert(tc)
+            let tu = Entry(order: 0, role: .user, text: "Check train times to Leipzig")
+            let ta = Entry(order: 1, role: .assistant, text: "Trains leave at 07:42 and 08:42.")
+            tempStore.context.insert(tu); tu.chat = tc
+            tempStore.context.insert(ta); ta.chat = tc
+            try? tempStore.context.save()
+            let held = ChatModel(app, store: tempStore, chat: tc)
+            router.path = [.chat(held)]
+            router.path = []
+        }
+        router.markReturned(.chat(quote.id))
+    }
 
     @MainActor
     static func seedMailAdd(app: AppModel, router: Router) {

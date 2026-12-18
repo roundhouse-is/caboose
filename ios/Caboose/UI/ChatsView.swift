@@ -1,6 +1,27 @@
 import SwiftData
 import SwiftUI
 
+enum ChatListRules {
+    static func folderName(for chatId: UUID, folders: [Folder], links: FolderLinks) -> String? {
+        guard let folderId = FolderChats.of(chatId, links),
+              let folder = folders.first(where: { $0.id == folderId && ($0.state == .kept || $0.state == .closed) }) else {
+            return nil
+        }
+        return folder.shown
+    }
+
+    static func matchingChats(_ chats: [Chat], textHits: Set<UUID>, query: String, folders: [Folder], links: FolderLinks) -> [Chat] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return chats }
+        let matchingFolders = Set(folders.filter { ($0.state == .kept || $0.state == .closed) && ($0.shown.localizedStandardContains(q) || $0.name.localizedStandardContains(q)) }.map(\.id))
+        return chats.filter { chat in
+            if textHits.contains(chat.id) { return true }
+            if let folderId = FolderChats.of(chat.id, links), matchingFolders.contains(folderId) { return true }
+            return false
+        }
+    }
+}
+
 /// The history. It is the root of the app, under the open chat.
 struct ChatsView: View {
     /// One request when the typing stops, not one for each letter.
@@ -27,6 +48,7 @@ struct ChatsView: View {
     @State private var back: Back?
     @State private var renaming: Folder?
     @State private var sharing: Folder?
+    @AccessibilityFocusState private var focusedRow: Router.ReturnMark?
     private struct Back: Identifiable { let id = UUID(), said: String, undo: () -> Void }
     @ScaledMetric(relativeTo: .body) private var scaled = 48
     /// The button grows with the text, up to where it would take the line from the field.
@@ -39,46 +61,59 @@ struct ChatsView: View {
 
     var body: some View {
         let typed = words.trimmingCharacters(in: .whitespaces), files = app.store.files(words).filter(router.shows), there = chats.filter { $0 != router.deleted }
-        let found = typed.isEmpty ? there : app.store.search(words).filter { $0 != router.deleted }, known = typed.isEmpty ? [] : memories.filter { $0.text.localizedStandardContains(typed) }
+        let textHits = typed.isEmpty ? Set<UUID>() : Set(app.store.search(words).map(\.id))
+        let found = ChatListRules.matchingChats(there, textHits: textHits, query: typed, folders: folders, links: app.links), known = typed.isEmpty ? [] : memories.filter { $0.text.localizedStandardContains(typed) }
         let matters = (folders.filter { $0.state == .kept } + folders.filter { $0.state == .closed }).filter { typed.isEmpty || $0.shown.localizedStandardContains(typed) || $0.name.localizedStandardContains(typed) }, none = found.isEmpty && files.isEmpty && known.isEmpty && matters.isEmpty
         let closeFiles = near.map { Meanings.similar($0.files, (documents.map(Filed.document) + attached.map(Filed.file)).filter(router.shows), found: files) } ?? []
         let closeChats = near.map { Meanings.similar($0.chats, there, found: found) } ?? [], closeMemories = near.map { Meanings.similar($0.memories, memories, found: known) } ?? []
         let close = !closeFiles.isEmpty || !closeChats.isEmpty || !closeMemories.isEmpty
         let board = router.actionsBoard()
-        List {
-            if words.isEmpty {
-                VStack(alignment: .leading, spacing: 10) { Display("Chats", 44); Rule(heavy: true) }.padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
-                YourTurnSection(board: board, limit: 3) { msg, undo in turnUndo = YourTurnUndo(message: msg, undo: undo) }
-                NavigationLink { MemoryView() } label: { way("Memory", "bookmark", memories.count, "saved") }.plainRow()
-                NavigationLink(value: Router.Page.files) { way("Files", "folder", (documents.map(Filed.document) + attached.map(Filed.file) + pictures.map(Filed.picture)).filter(router.shows).count, "kept") }.plainRow()
-                let waits = runs.contains { $0.last?.end == .open } || router.timetable.live.values.contains { $0.approval != nil }
-                let news = board.overdueCount > 0 ? "\(board.overdueCount) overdue" : (waits ? "Needs you" : nil)
-                NavigationLink(value: Router.Page.timetable) { way("Timetable", "clock", board.count, "for your turn", news) }.plainRow()
+        ScrollViewReader { proxy in
+            List {
+                if words.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Display("Chats", 44).accessibilityIdentifier("chats-title")
+                        Rule(heavy: true)
+                    }
+                    .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+                    .id("chats-top")
+                    if let temp = router.temporary {
+                        temporaryRow(temp)
+                    }
+                    YourTurnSection(board: board, limit: 3) { msg, undo in turnUndo = YourTurnUndo(message: msg, undo: undo) }
+                    NavigationLink { MemoryView() } label: { way("Memory", "bookmark", memories.count, "saved") }.plainRow()
+                    NavigationLink(value: Router.Page.files) { way("Files", "folder", (documents.map(Filed.document) + attached.map(Filed.file) + pictures.map(Filed.picture)).filter(router.shows).count, "kept") }.plainRow()
+                    let waits = runs.contains { $0.last?.end == .open } || router.timetable.live.values.contains { $0.approval != nil }
+                    let news = board.overdueCount > 0 ? "\(board.overdueCount) overdue" : (waits ? "Needs you" : nil)
+                    NavigationLink(value: Router.Page.timetable) { way("Timetable", "clock", board.count, "for your turn", news) }.plainRow()
+                }
+                FolderShelf(folders: matters, searching: !typed.isEmpty, rename: { renaming = $0 }, share: { sharing = $0 })
+                ForEach(groups(found), id: \.0) { name, rows in
+                    Section { ForEach(rows) { row($0) } } header: { PlainSectionHeader(name) }
+                }
+                if !files.isEmpty {
+                    Section {
+                        ForEach(files) { file($0, $0.near(words)) }
+                    } header: { PlainSectionHeader("Files") }
+                }
+                if !known.isEmpty { Section { ForEach(known) { MemoryRow(memory: $0) } } header: { PlainSectionHeader("Memory") } }
+                if close {
+                    Section {
+                        if none { Text("Nothing has these words. This comes closest.").voice(.body, Ink.soft).padding(.vertical, 8).plainRow() }
+                        ForEach(closeFiles) { file($0, nil) }
+                        ForEach(closeChats) { row($0) }
+                        ForEach(closeMemories) { MemoryRow(memory: $0) }
+                    } header: { PlainSectionHeader("Similar") }
+                }
+                if none, !close {
+                    Text(words.isEmpty ? "No chats yet. What you ask is kept here, on this iPhone." : "Nothing found for \"\(words)\".").voice(.body, Ink.soft).padding(.vertical, 20).plainRow().listRowSeparator(.hidden)
+                }
             }
-            FolderShelf(folders: matters, searching: !typed.isEmpty, rename: { renaming = $0 }, share: { sharing = $0 })
-            ForEach(groups(found), id: \.0) { name, rows in
-                Section { ForEach(rows) { row($0) } } header: { Stencil(name).padding(.top, 8) }
-            }
-            if !files.isEmpty {
-                Section {
-                    ForEach(files) { file($0, $0.near(words)) }
-                } header: { Stencil("Files").padding(.top, 8) }
-            }
-            if !known.isEmpty { Section { ForEach(known) { MemoryRow(memory: $0) } } header: { Stencil("Memory").padding(.top, 8) } }
-            if close {
-                Section {
-                    if none { Text("Nothing has these words. This comes closest.").voice(.body, Ink.soft).padding(.vertical, 8).plainRow() }
-                    ForEach(closeFiles) { file($0, nil) }
-                    ForEach(closeChats) { row($0) }
-                    ForEach(closeMemories) { MemoryRow(memory: $0) }
-                } header: { Stencil("Similar").padding(.top, 8) }
-            }
-            if none, !close {
-                Text(words.isEmpty ? "No chats yet. What you ask is kept here, on this iPhone." : "Nothing found for \"\(words)\".").voice(.body, Ink.soft).padding(.vertical, 20).plainRow().listRowSeparator(.hidden)
-            }
+            .listStyle(.plain).scrollContentBackground(.hidden).grounded()
+            .scrollDismissesKeyboard(.interactively)
+            .onAppear { focusReturned(proxy) }
+            .onChange(of: router.returned) { focusReturned(proxy) }
         }
-        .listStyle(.plain).scrollContentBackground(.hidden).grounded()
-        .scrollDismissesKeyboard(.interactively)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { Button("Settings", systemImage: "gearshape") { settings = true }.tint(Ink.text) }
         }
@@ -129,22 +164,105 @@ struct ChatsView: View {
         .frame(minHeight: 44)
     }
 
+    private func focusReturned(_ proxy: ScrollViewProxy) {
+        guard router.path.isEmpty, let mark = router.lastLeft else { return }
+        if mark == .temporary {
+            proxy.scrollTo("chats-top", anchor: .top)
+        } else {
+            proxy.scrollTo(mark)
+        }
+        Task { @MainActor in focusedRow = mark }
+    }
+
+    private func temporaryRow(_ temp: ChatModel) -> some View {
+        let marked = router.lastLeft == .temporary
+        let writing = temp.busy
+        return Button { router.openTemporary() } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                if writing {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Lamp(color: Ink.amber, pulse: true, size: 8)
+                        Text("Temporary chat").voice(.strong).lineLimit(3).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+                    }
+                } else {
+                    Text("Temporary chat").voice(.strong).lineLimit(3).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+                }
+                Text(writing ? "Writing an answer" : "Not saved. Gone when you open another chat").voice(.small, Ink.soft).lineLimit(4).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+            }
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .padding(.leading, marked ? 4 : 0)
+            .background(marked ? Ink.raised : Ink.surface, in: .rect(cornerRadius: 12))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12).strokeBorder(Ink.edge, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+            }
+            .overlay(alignment: .leading) {
+                if marked {
+                    UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 12, bottomTrailingRadius: 0, topTrailingRadius: 0)
+                        .fill(Ink.text).frame(width: 4)
+                }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(marked ? .isSelected : [])
+        .accessibilityFocused($focusedRow, equals: .temporary)
+        .accessibilityIdentifier("temporary-chat-row")
+        .plainRow().listRowSeparator(.hidden)
+        .id(Router.ReturnMark.temporary)
+    }
+
     private func file(_ f: Filed, _ near: String?) -> some View {
         FileRow(file: f, desk: desk, near: near).plainRow().swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { router.removal.start(f) }.tint(Ink.button) }
     }
     private func row(_ c: Chat) -> some View {
-        HStack(spacing: 4) {
+        let writing = router.isWriting(c)
+        let unseen = !writing && c.unseen
+        let marked = router.lastLeft == .chat(c.id)
+        let folderName = ChatListRules.folderName(for: c.id, folders: folders, links: app.links)
+        return HStack(spacing: 4) {
             Button { router.open(c) } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(c.title).voice(.strong).lineLimit(2).multilineTextAlignment(.leading)
-                    Text(detail(c)).voice(.small, Ink.faint).lineLimit(2).multilineTextAlignment(.leading)
+                VStack(alignment: .leading, spacing: 4) {
+                    if writing {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Lamp(color: Ink.amber, pulse: true, size: 8)
+                            Text(c.title).voice(.strong).lineLimit(3).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+                        }
+                    } else if unseen {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Lamp(color: Ink.red, pulse: false, size: 8)
+                            Text(c.title).voice(.strong).lineLimit(3).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+                        }
+                    } else {
+                        Text(c.title).voice(.strong).lineLimit(3).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+                    }
+                    Text(writing ? "Writing an answer" : unseen ? "An answer is ready" : detail(c)).voice(.small, writing || unseen ? Ink.soft : Ink.faint).lineLimit(3).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+                    if let folderName {
+                        Text(folderName).voice(.label, Ink.soft).lineLimit(2).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(Ink.surface, in: .rect(cornerRadius: 6))
+                            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Ink.edge, lineWidth: 1) }
+                            .accessibilityLabel("Folder: \(folderName)")
+                    }
                 }
                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .accessibilityAddTraits(marked ? .isSelected : [])
+            .accessibilityFocused($focusedRow, equals: .chat(c.id))
             Button("More for \(c.title)", systemImage: "ellipsis") { more = c; asks = true }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Ink.soft).target()
         }
+        .padding(.leading, marked ? 12 : 0)
+        .padding(.vertical, marked ? 4 : 0)
+        .background(marked ? Ink.raised : .clear, in: .rect(cornerRadius: 10))
+        .overlay(alignment: .leading) {
+            if marked {
+                UnevenRoundedRectangle(topLeadingRadius: 10, bottomLeadingRadius: 10, bottomTrailingRadius: 0, topTrailingRadius: 0)
+                    .fill(Ink.text).frame(width: 4)
+            }
+        }
         .plainRow()
+        .id(Router.ReturnMark.chat(c.id))
         .swipeActions(edge: .leading) { Button(c.pinned ? "Unpin" : "Pin", systemImage: c.pinned ? "pin.slash" : "pin") { pin(c) }.tint(Ink.soft) }
         .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { router.delete(c) }.tint(Ink.button) }
     }
@@ -205,7 +323,7 @@ struct MemoryView: View {
                 Section {
                     Text("From the bills you paid, to warn you when an account changes. This list is never sent to your server.").voice(.small, Ink.soft).plainRow().listRowSeparator(.hidden)
                     ForEach(payees) { PayeeRow(payee: $0) }
-                } header: { Stencil("Payees").padding(.top, 8) }
+                } header: { PlainSectionHeader("Payees") }
             }
         }
         .listStyle(.plain).scrollContentBackground(.hidden).grounded()
