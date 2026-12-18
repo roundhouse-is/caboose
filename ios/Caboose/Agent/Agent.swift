@@ -299,8 +299,8 @@ struct Agent {
         guard let tool, level(tool) != .off else { end(.failed, "This tool is switched off or gone."); return "Error: that tool is not available." }
         guard var args = Arguments(c.arguments) else { end(.failed, "The model asked in a way that Caboose could not read."); return "Error: the arguments were not valid JSON." }
         var alarm: UUID?
-        var events: [String]?, undo: String?, foundTrace: SearchTrace?, foundProblem: SearchProblem?, readNote: String?, context = context { alarm = $0 }
-        context.events = { events = $0 }; context.call = c.id; context.setUndo = { undo = $0 }; context.onRead = { readNote = $0 }
+        var events: [String]?, undo: String?, foundTrace: SearchTrace?, foundProblem: SearchProblem?, readNote: String?, readPage: ReadPageCard?, context = context { alarm = $0 }
+        context.events = { events = $0 }; context.call = c.id; context.setUndo = { undo = $0 }; context.onRead = { readNote = $0 }; context.onReadPage = { readPage = $0 }
         context.onSearch = { trace, problem in foundTrace = trace; foundProblem = problem }
         context.progress = { line in step.result = String(line.prefix(400)); show(step) }
         context.setParts = { parts in step.parts = parts; show(step) }
@@ -342,7 +342,7 @@ struct Agent {
             let result = try await tool.run(args, context)
             try Task.checkCancellation()
             step.seconds = Date.now.timeIntervalSince(start); step.alarm = alarm; step.events = events; step.undo = undo
-            step.sources = foundTrace?.sources; step.searchNote = foundTrace?.note; step.searchProblem = foundProblem; step.readNote = readNote
+            step.sources = foundTrace?.sources; step.searchNote = foundTrace?.note; step.searchProblem = foundProblem; step.readNote = readNote; step.readPage = readPage
             end(.done, result)
             if tool.name == "memory_save" { emit(.remembered(args.text("text"))) }
             return result
@@ -352,7 +352,7 @@ struct Agent {
             try Task.checkCancellation()
             step.seconds = Date.now.timeIntervalSince(start)
             if (error as? ToolFault)?.settings == true { step.settings = true }
-            step.sources = foundTrace?.sources; step.searchNote = foundTrace?.note; step.searchProblem = foundProblem; step.readNote = readNote
+            step.sources = foundTrace?.sources; step.searchNote = foundTrace?.note; step.searchProblem = foundProblem; step.readNote = readNote; step.readPage = readPage
             // The model gets the whole reason and puts it into words.
             let said = (error as? Told)?.said ?? "", why = error.told("It did not work.")
             end(.failed, why)

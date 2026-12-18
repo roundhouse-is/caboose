@@ -404,6 +404,7 @@ struct EntryView: View {
             if !entry.steps.isEmpty { TrackView(steps: entry.steps, track: chat.tracks ? { chat.keepTrack(of: $0) } : nil, folders: chat.temporary ? [] : chat.app.store.folders, add: { chat.add($0, to: $1) }) }
             receipts(gone: false)
             if !entry.text.isEmpty { MarkdownView(text: CalendarText.shown(entry.text), charts: true) }
+            ReadCards(steps: entry.steps, browserActive: chat.browserTask.map { $0.everUsed && $0.mode.active } ?? false, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser)
             SearchSourceLine(steps: entry.steps)
             receipts(gone: true)
             ChatLinks(ways: PastChats.unlinked(entry.text, entry.steps))

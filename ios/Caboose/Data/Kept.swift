@@ -39,6 +39,13 @@ nonisolated enum Kept {
             return s
         }
         s.result = step(s.tool, s.result, s.state)
+        if let c = s.readPage {
+            var card = c
+            card.title = keys(c.title)
+            card.excerpt = keys(c.excerpt)
+            card.reason = keys(c.reason)
+            s.readPage = card
+        }
         return s
     }
 

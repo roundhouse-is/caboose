@@ -177,7 +177,7 @@ nonisolated enum Web {
     }
     /// `cut` is set when the page went on after what was read.
     /// `why` says why a page drawn by its scripts gave no words, for a debug build.
-    struct Page: Equatable, Sendable { var url: String, title = "", text: String, links: [Link] = [], cut = false, why = "", pictures: [Picture] = [], readBy = "" }
+    struct Page: Equatable, Sendable { var url: String, title = "", text: String, links: [Link] = [], cut = false, why = "", pictures: [Picture] = [], readBy = "", signIn = false }
 
     /// Takes any http or https address, also one in the home network: the phone is the user's own. `WebPages` is the tool around it. A page
     /// without a word in its markup is opened by `DrawnPage`.
@@ -203,7 +203,13 @@ nonisolated enum Web {
     }
     @concurrent static func read(html: String, at: URL, cut: Bool) async -> Page {
         let t = text(html: html, at: at)
-        return Page(url: at.absoluteString, title: t.title, text: t.text, links: t.links, cut: cut, pictures: t.pictures)
+        return Page(url: at.absoluteString, title: t.title, text: t.text, links: t.links, cut: cut, pictures: t.pictures, signIn: hasSignIn(html, t.text))
+    }
+
+    private static let passwordField = Pattern(#"(?i)<input\b[^>]*\btype\s*=\s*["']?password\b"#)
+    /// A page that wants a password and has little else is for the browser, where the person signs in.
+    nonisolated static func hasSignIn(_ html: String, _ text: String) -> Bool {
+        text.count < 1_500 && passwordField.matches(html)
     }
 
     /// Letters or digits outside markdown picture lines, so a page with only unlabelled pictures still counts as no words.

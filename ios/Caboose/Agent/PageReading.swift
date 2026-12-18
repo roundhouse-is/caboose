@@ -195,7 +195,7 @@ extension PageReadingHost {
         throw PageUnread()
     }
 
-    nonisolated private static func isSignIn(_ p: Web.Page) -> Bool { false }
+    nonisolated private static func isSignIn(_ p: Web.Page) -> Bool { p.signIn }
 
     // MARK: Pictures
 

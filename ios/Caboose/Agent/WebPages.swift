@@ -23,7 +23,7 @@ enum WebPages {
         return b.steps(of: b.pageChars)
     }
 
-    static func read(_ address: String, search: String, parts: String, room: Int, host: PageReadingHost? = nil, onRead: (String) -> Void = { _ in }) async throws -> String {
+    static func read(_ address: String, search: String, parts: String, room: Int, host: PageReadingHost? = nil, onRead: (String) -> Void = { _ in }, onPage: (Web.Page) -> Void = { _ in }) async throws -> String {
         let url = String(address.prefix { $0 != "#" })
         // Without a place to look for, the page is wanted as it is now.
         if !(search + parts).isEmpty, let had = seen.last(where: { $0.url == url && $0.at > .now - 1_800 }) {
@@ -33,6 +33,7 @@ enum WebPages {
         let p = try await PageReading.read(url, host)
         keep(url, p)
         if !p.readBy.isEmpty { onRead(PageReading.sourceLine(p.readBy)) }
+        onPage(p)
         return await withLooks(p, search, parts, room, host: host)
     }
 

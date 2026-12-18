@@ -37,6 +37,8 @@ import SwiftData
     @ObservationIgnored var reached: (() -> Void)?
     /// The browser of the reply that uses the browser. Kept while the chat is open, so the panel can show its page.
     private(set) var browserTask: BrowserTask?
+    /// Distinguishes one reply from the next for quiet reads.
+    @ObservationIgnored private var replyToken = UUID()
 
     private(set) var work: Task<Void, Never>?
     private(set) var streaming = ""
@@ -233,6 +235,8 @@ import SwiftData
     func run(_ tool: Tool, _ arguments: JSON) -> Bool {
         guard !busy, let chat else { return false }
         streaming = ""; looked = []; cards = []; papers = []; hint = nil
+        replyToken = UUID()
+        QuietRead.forget(id.uuidString)
         work = Task {
             let agent = Agent(backend: app.chatBackend(of: ""), model: "", session: chat.id.uuidString.lowercased(), budget: app.budget, tools: [tool],
                 context: { [app] alarm in ToolContext(draw: { _, _ in "" }, alarm: alarm, search: { _ in "" }, calendarsOff: app.settings.calendarsOff, chat: chat.id, calendars: app.calendars) }, level: { _ in .ask }, autoMode: { false }, ask: { [unowned self] in await ask($0) })
@@ -375,11 +379,25 @@ import SwiftData
     }
 
     /// `wishes` is false where the app does not look for what the question needs. `again` are the documents of the answer that this one replaces.
+#if DEBUG
+    /// Shows a live private browser task in the chat for screenshots.
+    func startPrivateSeed() {
+        let t = browser(privateTask: true)
+        t.everUsed = true
+        t.url = "https://rooms.example/search"
+        t.title = "Rooms"
+        t.step = 2
+        t.trace = [TraceStep(verb: "Open", target: "rooms.example", state: "done"), TraceStep(verb: "Read page", target: "rooms.example", state: "running")]
+        t.drawn = true
+        work = Task { _ = try? await Task.sleep(for: .seconds(3600)) }
+    }
+#endif
+
     /// The browser task of the reply, made on the first browser tool call.
-    func browser() -> BrowserTask {
+    func browser(privateTask: Bool? = nil) -> BrowserTask {
         let fresh = browserTask == nil
         if fresh {
-            let t = BrowserTask()
+            let t = BrowserTask(privateTask: privateTask ?? (temporary || app.settings.privateBrowser))
             t.decide = { [weak self] q, s, seconds in
                 guard let self else { return .missing }
                 return await self.app.decide(q, s, seconds: seconds)
@@ -397,6 +415,8 @@ import SwiftData
     private func start(_ mode: Mode, another: String? = nil, at: ModelServer? = nil, wishes: Bool = true, again: [UUID] = [], spoken: Bool = false) {
         // What was deleted is not sent again.
         removal.finish()
+        replyToken = UUID()
+        QuietRead.forget(id.uuidString)
         browserTask?.begin()
         app.warm.answer(in: id)
         spokenTurn = spoken
@@ -597,6 +617,12 @@ import SwiftData
                             return r
                         }, billedSearch: app.settings.search.billed, userText: question)
                     c.browser = { [unowned self] in self.browser() }
+                    c.mayQuietRead = Tools.named(WebPages.name).map { app.settings.level($0) == .auto } ?? true
+                    c.privateByDefault = temporary || app.settings.privateBrowser
+                    c.quietPage = { [app] in try await app.page($0) }
+                    c.knowsCookies = { host in await BrowserStore.shared.hasCookies(host) }
+                    c.browserInUse = { [unowned self] in self.browserTask != nil }
+                    c.reply = replyToken
                     let provider = on ?? app.settings.of(.chat), serverList = app.states[provider.url].list
                     let short = serverList?.helper ?? model
                     let helperModel = serverList?.models.first { $0.id == short }?.tools == false ? model : short

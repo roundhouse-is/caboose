@@ -31,6 +31,8 @@ nonisolated struct Step: Codable, Identifiable, Equatable {
     var searchProblem: SearchProblem?
     /// The parts of a job that runs side by side, see `Delegate`.
     var parts: [Part]?
+    /// What a quiet read or a page fetch found, for the read card in chat.
+    var readPage: ReadPageCard?
 }
 
 /// What a tool can reach. A temporary chat gives no memory.
@@ -103,6 +105,20 @@ struct ToolContext {
     var skillHelper: @MainActor (Arguments) async -> String = { _ in "error: skills are not available here." }
     /// The browser task of the reply that uses the browser, made when a browser tool is called.
     var browser: @MainActor () -> BrowserTask? = { nil }
+    /// Whether web_fetch is set to read without asking, so browser_open may read quietly too.
+    var mayQuietRead = false
+    /// Settings > Browser > Private tasks, or a temporary chat.
+    var privateByDefault = false
+    /// Reads a page without the browser's jar.
+    var quietPage: @MainActor (String) async throws -> Web.Page = { try await Web.page($0) }
+    /// Whether the user may be signed in on this site in the browser jar.
+    var knowsCookies: @MainActor (String) async -> Bool = { _ in false }
+    /// Records the read card of the step that runs.
+    var onReadPage: @MainActor (ReadPageCard) -> Void = { _ in }
+    /// The reply that this call belongs to.
+    var reply = UUID()
+    /// Whether this reply already uses the browser.
+    var browserInUse: @MainActor () -> Bool = { false }
 }
 
 /// What a sound is made of: the source of `read_out`, or the words of `clip_make`.
@@ -174,7 +190,19 @@ enum Tools {
         },
         Tool(name: WebPages.name, label: "Read a web page", icon: "doc.text", description: "Open and read a web page as text, without asking. A long page comes in parts: use search to find a place in it.", usual: .auto,
              parameters: [("url", "Full https address", true), ("search", "Words to find on a long page, in its language", false), ("parts", "Parts to read, like 5 or 3-9", false)],
-             ask: { a in "Read \(a.text("url"))" + (a.text("search").isEmpty ? "" : "\nLook for \"\(a.text("search"))\"") }) { a, c in try await WebPages.read(a.text("url"), search: a.text("search"), parts: a.text("parts"), room: c.room, onRead: { c.onRead($0) }) },
+             ask: { a in "Read \(a.text("url"))" + (a.text("search").isEmpty ? "" : "\nLook for \"\(a.text("search"))\"") }) { a, c in
+            let url = a.text("url"), first = a.text("search").isEmpty && a.text("parts").isEmpty
+            do {
+                return try await WebPages.read(url, search: a.text("search"), parts: a.text("parts"), room: c.room, onRead: { c.onRead($0) }, onPage: { p in
+                    if first, !url.isEmpty {
+                        c.onReadPage(ReadPageCard.done(p, readBy: PageReading.sourceLine(p.readBy), privateTask: c.privateByDefault))
+                    }
+                })
+            } catch let e as PageAnswered {
+                if !url.isEmpty { c.onReadPage(ReadPageCard.failed(url, status: e.status, detail: e.errorDescription ?? "", privateTask: c.privateByDefault)) }
+                throw e
+            }
+        },
         Tool(name: "memory_save", label: "Save to memory", icon: "bookmark", description: "Remember a lasting fact or preference about the user. Keep it to one short sentence.", usual: .auto,
              parameters: [("text", "The fact to remember", true)], ask: { "Remember: \($0.text("text"))" }) { a, c in
             let t = a.text("text")
