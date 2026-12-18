@@ -400,4 +400,10 @@ struct ConnRulesTests {
         await temp.wait()
         #expect(temp.mailOfferEntries.isEmpty)
     }
+
+    @Test func wrapWordsEmailInsertsBreakOpportunitiesOnlyAtAtAndDot() {
+        #expect(WrapWords.email("alex@example.com") == "alex@\u{200B}example\u{200B}.com")
+        #expect(WrapWords.email("Web search") == "Web search")
+        #expect(WrapWords.email("alphaXiv") == "alphaXiv")
+    }
 }

@@ -52,10 +52,10 @@ struct TrackView: View {
         let line = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
         VStack(alignment: .leading, spacing: 4) {
             Button { withAnimation(.snappy(duration: 0.22)) { open.toggle() } } label: {
-                HStack(spacing: 8) {
-                    Lamp(color: lamp(shown), pulse: live && lamp(shown) == Ink.amber)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Lamp(color: lamp(shown), pulse: live && lamp(shown) == Ink.amber).firstLine(of: .small)
                     Text(summary(shown)).voice(.small, Ink.soft).multilineTextAlignment(.leading)
-                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).rotationEffect(.degrees(open ? 90 : 0)).accessibilityHidden(true)
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).rotationEffect(.degrees(open ? 90 : 0)).firstLine(of: .small).accessibilityHidden(true)
                 }
                 .target()
             }
@@ -139,7 +139,7 @@ struct ApprovalCard: View {
     var body: some View {
         let lines = approval.summary.split(separator: "\n", maxSplits: 1).map(String.init)
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) { Lamp(color: Ink.amber, pulse: true); Stencil("Needs your OK", Ink.text); Spacer(minLength: 0) }
+            HStack(alignment: .firstTextBaseline, spacing: 10) { Lamp(color: Ink.amber, pulse: true).firstLine(of: .label); Stencil("Needs your OK", Ink.text); Spacer(minLength: 0) }
                 .padding(.horizontal, 14).padding(.vertical, 10).background(Ink.amberFill)
             if let plan = approval.plan {
                 EventPlanView(plan: plan, focus: $focus)
@@ -199,8 +199,8 @@ private struct PlainReceipt: View {
         let bad = step.state == .failed || step.tool == SelfHelp.changeName && step.result.hasPrefix("Still not working")
         let edge = step.state == .done && !bad ? Ink.green : bad ? Ink.red : Ink.line
         l {
-            HStack(spacing: 10) {
-                Lamp(color: step.state == .done && !bad ? Ink.green : bad ? Ink.red : Ink.faint)
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Lamp(color: step.state == .done && !bad ? Ink.green : bad ? Ink.red : Ink.faint).firstLine(of: .small)
                 Text(words).voice(.small).frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityLabel(stuck ? words : ReceiptView.spoken(words, answer))
             }
@@ -278,7 +278,7 @@ struct EntryView: View {
             .clipShape(.rect(bottomTrailingRadius: 14, topTrailingRadius: 14))
         case .fault:
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) { Lamp(color: Ink.red); Stencil(entry.service?.title ?? (entry.cut ? "Cut off" : "Did not run"), Ink.redText) }
+                HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.red).firstLine(of: .label); Stencil(entry.service?.title ?? (entry.cut ? "Cut off" : "Did not run"), Ink.redText) }
                 Text(entry.text).voice(.small)
                 if newest, !chat.busy {
                     Wrap(gap: 18) {

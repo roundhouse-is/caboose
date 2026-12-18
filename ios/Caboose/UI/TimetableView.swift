@@ -8,7 +8,7 @@ extension RunState {
 }
 
 /// How one run stands: a lamp, its word and what comes next.
-private struct RunFace {
+struct RunFace {
     let state: RunState, line: String
     init(_ a: Automation, _ t: Timetable, _ app: AppModel) {
         let now = t.phone.now(), chat = t.running(a)?.chat
@@ -21,8 +21,13 @@ private struct RunFace {
         case .failed: a.last?.text.split(separator: "\n").first.map { CalendarText.shown(String($0)) } ?? "Failed"
         case .paused: "\(a.times.label)\(ran)"
         case .done: "Once\(ran)"
-        case .next, .on: "\(a.times.label) · next \(a.due.map { When.stamp($0) } ?? "")"
+        case .next, .on: a.due.map { "\(a.times.label) · next \(When.stamp($0))" } ?? a.times.label
         }
+    }
+    static func nextRun(_ a: Automation, done: Bool) -> String {
+        if let due = a.due { return When.stamp(due) }
+        if done { return "None. That time has passed." }
+        return a.on ? "Not scheduled." : "None while paused."
     }
 }
 
@@ -83,7 +88,7 @@ struct TimetableView: View {
     private func row(_ a: Automation) -> some View {
         let f = RunFace(a, router.timetable, app)
         return VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) { Lamp(color: f.state.color, pulse: f.state == .running); Stencil(f.state.word, Ink.soft) }
+            HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: f.state.color, pulse: f.state == .running).firstLine(of: .label); Stencil(f.state.word, Ink.soft) }
             Text(a.name).voice(.strong).lineLimit(2)
             Text(f.line).voice(.small, Ink.soft).lineLimit(3)
         }
@@ -113,7 +118,7 @@ struct RunView: View {
                     Text(a.name).voice(.title).accessibilityAddTraits(.isHeader)
                     Rule(heavy: true)
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Lamp(color: f.state.color, pulse: f.state == .running)
+                        Lamp(color: f.state.color, pulse: f.state == .running).firstLine(of: .label)
                         VStack(alignment: .leading, spacing: 4) { Stencil(f.state.word, Ink.soft); Text(f.line).voice(.small, Ink.soft) }
                     }
                     .accessibilityElement(children: .combine)
@@ -127,7 +132,7 @@ struct RunView: View {
                 }
                 .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
                 fact("When", a.rhythm)
-                fact("Next run", a.due.map { When.stamp($0) } ?? (done ? "None. That time has passed." : "None while paused."))
+                fact("Next run", RunFace.nextRun(a, done: done))
                 fact("What to do", a.prompt)
                 fact("Does", RunWords.does(a.tools, tools ?? []))
                 fact("Access", RunTools.access(a.tools.map { n in (tools ?? []).filter { n.contains($0.name) } }, app.settings.level, auto: app.settings.autoMode))

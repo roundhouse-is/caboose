@@ -304,4 +304,44 @@ import UserNotifications
         r.app.store.keepRuns()
         #expect(one.end == .fault && one.text == "Caboose was closed before the run was finished." && t.next === a)
     }
+    @Test func activeRunWithoutDueRepairsNextRunOnWake() async throws {
+        let s = try StandIn(), (r, t, _) = try table(s)
+        let a = Automation(number: 1)
+        a.name = "What is on today?"
+        a.prompt = "Tell me what is on my calendar today."
+        a.kind = Repeat.daily.kind
+        a.hour = 7
+        a.minute = 30
+        a.on = true
+        a.due = nil
+        r.app.store.context.insert(a)
+        try r.app.store.context.save()
+        await t.wake()
+        #expect(a.due == at("2026-12-14T07:30") && t.next === a)
+    }
+    @Test func runFaceNeverShowsDanglingNextOrPausedWhenOn() throws {
+        let s = try StandIn(), (r, t, _) = try table(s)
+        let a = Automation(number: 1)
+        a.name = "What is on today?"
+        a.kind = Repeat.daily.kind
+        a.hour = 7
+        a.minute = 30
+        a.on = true
+        a.due = nil
+        r.app.store.context.insert(a)
+        let unscheduled = RunFace(a, t, r.app)
+        #expect(!unscheduled.line.hasSuffix("next") && !unscheduled.line.hasSuffix("next "))
+        #expect(unscheduled.line == "Daily")
+        #expect(RunFace.nextRun(a, done: false) == "Not scheduled.")
+
+        let nextDue = at("2026-12-14T07:30")
+        a.due = nextDue
+        let scheduled = RunFace(a, t, r.app)
+        #expect(scheduled.line == "Daily · next \(When.stamp(nextDue))")
+        #expect(RunFace.nextRun(a, done: false) == When.stamp(nextDue))
+
+        a.on = false
+        a.due = nil
+        #expect(RunFace.nextRun(a, done: false) == "None while paused.")
+    }
 }

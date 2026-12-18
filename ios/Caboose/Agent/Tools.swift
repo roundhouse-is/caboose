@@ -373,6 +373,14 @@ nonisolated enum When {
     }
     private static func day(_ d: Date) -> String { d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) }
     static func full(_ d: Date) -> String { d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute()) }
+    /// "18 Dec 2026", the same in every region, like the rest of the app.
+    static func dayYear(_ d: Date, _ zone: TimeZone = .current) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = zone
+        f.dateFormat = "d MMM yyyy"
+        return f.string(from: d)
+    }
     static func clock(_ h: Int, _ m: Int) -> String { String(format: "%02d:%02d", h, m) }
     static func next(hour: Int, minute: Int, after now: Date = .now, calendar: Calendar = .current) -> Date {
         calendar.nextDate(after: now, matching: DateComponents(hour: hour, minute: minute, second: 0), matchingPolicy: .nextTime) ?? now.addingTimeInterval(86_400)

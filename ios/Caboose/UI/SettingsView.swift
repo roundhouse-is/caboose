@@ -159,8 +159,9 @@ struct SettingsView: View {
             ForEach(app.settings.servers) { s in NavigationLink { ServerView(id: s.id) } label: { ServerLine(server: s) } }
             add
         } header: { head("Servers") } footer: { room } } else { Section {
-            HStack(spacing: 12) {
-                Lamp(color: state.0, pulse: app.link == .checking, size: 10)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                let hasName = (app.service?.name ?? app.list?.program?.label) != nil
+                Lamp(color: state.0, pulse: app.link == .checking, size: 10).firstLine(of: hasName ? .body : .mono)
                 VStack(alignment: .leading, spacing: 2) { if let name = app.service?.name ?? app.list?.program?.label { Text(name).voice(.body) } else { Text(Address.host(app.settings.url)).voice(.mono) }; Text(state.1).voice(.small, Ink.faint) }
             }
             .accessibilityElement(children: .combine)
@@ -172,9 +173,14 @@ struct SettingsView: View {
                 .choices($signOut, "Sign out?", note: plan ? ChatGptLogin.signOut : "The key is deleted from this iPhone. Chats, memory and connections stay.") { [Choice(label: "Sign out", red: true) { dismiss(); app.signOut() }] }
         } header: { head("Server") } footer: { room } }
     }
+    static func modelValue(for job: Job, model: String, title: String) -> String {
+        if !model.isEmpty { return title }
+        if job == .second { return ModelPicker.notSet }
+        return SettingsQuiet.state(job == .research ? "Same as chat" : "Not chosen")
+    }
     private func row(_ job: Job) -> some View {
-        let m = app.model(job), s = app.settings.of(job), none = job == .second ? ModelPicker.notSet : job == .research ? "Same as chat" : "Not chosen"
-        return valueRow(job.label, SettingsQuiet.state(m.isEmpty ? none : app.title(m, on: s)), under: s.id == app.settings.of(.chat).id ? "" : app.settings.label(s), note: app.gone(job))
+        let m = app.model(job), s = app.settings.of(job)
+        return valueRow(job.label, Self.modelValue(for: job, model: m, title: app.title(m, on: s)), under: s.id == app.settings.of(.chat).id ? "" : app.settings.label(s), note: app.gone(job))
     }
     private var spares: some View {
         ForEach(app.sparesAsked, id: \.server.id) { s in
@@ -231,8 +237,21 @@ func foot(_ t: String) -> some View { Text(t).voice(.small, Ink.faint) }
 func valueRow(_ name: String, _ value: String, under: String = "", note: String? = nil) -> some View {
     VStack(alignment: .leading, spacing: 2) {
         ViewThatFits(in: .horizontal) {
-            HStack { Text(name).voice(.body).lineLimit(1); Spacer(minLength: 12); VStack(alignment: .trailing, spacing: 2) { Text(value).voice(.small, Ink.faint); if !under.isEmpty { Text(under).voice(.small, Ink.faint) } }.lineLimit(1) }
-            VStack(alignment: .leading, spacing: 2) { Text(name).voice(.body); Text(value).voice(.small, Ink.faint); if !under.isEmpty { Text(under).voice(.small, Ink.faint) } }
+            HStack {
+                Text(name).voice(.body).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 12)
+                VStack(alignment: .trailing, spacing: 2) {
+                    if !value.isEmpty { Text(value).voice(.small, Ink.faint) }
+                    if !under.isEmpty { Text(under).voice(.small, Ink.faint) }
+                }
+                .lineLimit(1).fixedSize(horizontal: true, vertical: false)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).voice(.body)
+                if !value.isEmpty { Text(value).voice(.small, Ink.faint) }
+                if !under.isEmpty { Text(under).voice(.small, Ink.faint) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         if let note { Text(note).voice(.small, Ink.soft) }
     }
@@ -263,7 +282,7 @@ private struct LanguagePicker: View {
 }
 
 struct ModelPicker: View {
-    static let notSet = "Not set"
+    static let notSet = "Off"
     let job: Job
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss

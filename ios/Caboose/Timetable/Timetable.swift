@@ -194,7 +194,10 @@ import SwiftData
     /// Of several times that have passed only the newest is still run. The others are one line.
     private func catchUp(_ a: Automation) {
         let now = phone.now()
-        guard let first = a.due else { return }
+        guard let first = a.due else {
+            if a.on { a.due = a.next(after: now) }
+            return
+        }
         // The time zone may be another one now.
         guard first <= now else { a.due = a.next(after: now); return }
         var due = first, last: Date?, count = 0

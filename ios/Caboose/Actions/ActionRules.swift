@@ -98,6 +98,14 @@ nonisolated struct ActionBoard: Sendable {
     var empty: Bool { sections.isEmpty }
 }
 
+nonisolated struct TurnCounts: Equatable, Sendable {
+    let count: Int
+    let overdue: Int
+    let headerText: String?
+    let seeAllText: String?
+    let timetableCount: Int
+}
+
 nonisolated struct MorningCandidate: Identifiable, Sendable {
     let id: String
     let label: String
@@ -274,6 +282,14 @@ nonisolated enum ActionRules {
 
     static func widgetLine(count: Int, overdue: Int) -> String {
         TurnBadge.line(count: count, overdue: overdue)
+    }
+
+    static func turnCounts(_ board: ActionBoard, limit: Int) -> TurnCounts {
+        let header: String? = board.count > 0
+            ? (board.overdueCount > 0 ? "\(board.count) · \(board.overdueCount) overdue" : "\(board.count)")
+            : nil
+        let seeAll: String? = board.rows.count > limit ? "See all" : nil
+        return TurnCounts(count: board.count, overdue: board.overdueCount, headerText: header, seeAllText: seeAll, timetableCount: board.count)
     }
 
     static func displayWhen(_ row: ActionRow, grouped: Bool = true) -> String {

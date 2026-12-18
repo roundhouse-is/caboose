@@ -63,8 +63,9 @@ struct OutlineButton: ButtonStyle {
 /// A quiet action in words.
 struct WordButton: ButtonStyle {
     var color = Ink.redText
+    @Environment(\.isEnabled) private var on
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.voice(.smallStrong, color).target().opacity(configuration.isPressed ? 0.6 : 1)
+        configuration.label.voice(.smallStrong, on ? color : Ink.faint).target().opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 /// The page of Caboose in the Settings app, for what iOS refused.
@@ -321,4 +322,41 @@ enum Keyboard {
         await withCheckedContinuation { gone.append($0) }
     }
     private static func done() { let waiting = gone; gone = []; waiting.forEach { $0.resume() } }
+}
+
+nonisolated enum WrapWords {
+    /// Allows an email address to wrap at "@" or "." without splitting words mid-token.
+    static func email(_ text: String) -> String {
+        guard text.contains("@"), !text.contains(where: \.isWhitespace) else { return text }
+        return text
+            .replacingOccurrences(of: "@", with: "@\u{200B}")
+            .replacingOccurrences(of: ".", with: "\u{200B}.")
+    }
+}
+
+private struct FirstLineAlign: ViewModifier {
+    let voice: Voice
+    @ScaledMetric private var fontSize: CGFloat
+    init(_ voice: Voice) {
+        self.voice = voice
+        _fontSize = ScaledMetric(wrappedValue: voice.size, relativeTo: voice.style)
+    }
+    private var capHeight: CGFloat {
+        let weight: Int = switch voice {
+        case .display: 900
+        case .label: 800
+        case .title, .strong, .smallStrong: 700
+        case .lead, .body, .small, .mono, .monoSmall: 400
+        }
+        return Face.capHeight(fontSize, weight)
+    }
+    func body(content: Content) -> some View {
+        content.alignmentGuide(.firstTextBaseline) { d in
+            d[VerticalAlignment.center] + capHeight / 2
+        }
+    }
+}
+
+extension View {
+    func firstLine(of voice: Voice) -> some View { modifier(FirstLineAlign(voice)) }
 }

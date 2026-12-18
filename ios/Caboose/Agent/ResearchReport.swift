@@ -47,10 +47,7 @@ nonisolated enum ResearchReport {
     private static let multiSpace = Pattern(#"\s+"#)
 
     static func formatDate(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "d MMM yyyy"
-        return f.string(from: date)
+        When.dayYear(date)
     }
 
     static func title(_ proposed: String?, question: String) -> String {

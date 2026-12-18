@@ -101,4 +101,37 @@ import UIKit
         func some(_ n: Int) -> [Filed] { (0..<n).map { i in let e = Entry(order: 0, role: .user, text: ""); e.created = Date(timeIntervalSince1970: 1_790_000_000 - Double(i) * 86_400 * 5); return .picture(e) } }
         #expect(Filed.byMonth([]).isEmpty && Filed.byMonth(some(12)).map(\.month) == [""] && Filed.byMonth(some(13)).count > 1 && Filed.byMonth(some(13)).flatMap(\.files).count == 13)
     }
+    @Test func documentFromDateMatchesReportDateFormat() throws {
+        let (a, _, c, _) = try made()
+        let fixed = try #require(When.date("2026-12-18T12:00:00Z"))
+        let reportText = ResearchReport.assemble(ReportAssembly(
+            question: "Which account?",
+            proposedTitle: "Checking account comparison",
+            depth: .normal,
+            pagesRead: 4,
+            minutes: 2,
+            date: fixed,
+            light: LightResult(isLight: false, reasons: []),
+            confidence: "clear",
+            verdict: "Summary.",
+            sections: [],
+            table: nil,
+            claims: [],
+            disagreements: [],
+            unknowns: [],
+            sources: [],
+            extractedCount: 0,
+            unfoundedCount: 0,
+            notConfirmedCount: 0,
+            modelName: "test-model"
+        ))
+        let doc = Document(name: "Checking account comparison", about: DocCall.about(of: Citations.bare(reportText)), kind: .markdown)
+        doc.changed = fixed
+        a.store.context.insert(doc)
+        doc.chat = c
+        try a.store.context.save()
+        let filed = Filed.document(doc)
+        #expect(filed.from == "The flat, 18 Dec 2026")
+        #expect(filed.line.contains("18 Dec 2026"))
+    }
 }

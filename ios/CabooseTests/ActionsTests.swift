@@ -358,4 +358,37 @@ import UserNotifications
             }
         }
     }
+
+    @Test func turnCountsMatchesSingleCountDefinition() {
+        let today = Day("2026-12-18")!
+        let mixed = ActionRules.build([
+            ActionInput(id: "r1", kind: .run, title: "Run", fromKind: "Timetable", fromName: "", at: 1, dueMinute: 450),
+            ActionInput(id: "b1", kind: .bill, title: "Elm Power", fromKind: "Bill", fromName: "Elm Power", at: 2, dueDay: today.plus(days: -2)),
+            ActionInput(id: "f1", kind: .folderStep, title: "E-sign", fromKind: "Folder", fromName: "Flat", at: 3, dueDay: today),
+            ActionInput(id: "l1", kind: .letterStep, title: "Confirm", fromKind: "Letter", fromName: "Office", at: 4, dueDay: today.plus(days: 1)),
+            ActionInput(id: "b2", kind: .bill, title: "Streamly", fromKind: "Bill", fromName: "Streamly", at: 5, dueDay: today.plus(days: 5)),
+            ActionInput(id: "d1", kind: .folderDecide, title: "Check", fromKind: "Folder", fromName: "Flat", at: 6),
+        ], today: today)
+        let mc = ActionRules.turnCounts(mixed, limit: 3)
+        #expect(mixed.rows.count == 6)
+        #expect(mc.count == 3)
+        #expect(mc.overdue == 1)
+        #expect(mc.headerText == "3 · 1 overdue")
+        #expect(mc.seeAllText == "See all")
+        #expect(mc.timetableCount == 3)
+
+        let futureOnly = ActionRules.build([
+            ActionInput(id: "f1", kind: .folderStep, title: "A", fromKind: "Folder", fromName: "F", at: 1, dueDay: today.plus(days: 1)),
+            ActionInput(id: "f2", kind: .folderStep, title: "B", fromKind: "Folder", fromName: "F", at: 2, dueDay: today.plus(days: 2)),
+            ActionInput(id: "f3", kind: .folderStep, title: "C", fromKind: "Folder", fromName: "F", at: 3, dueDay: today.plus(days: 3)),
+            ActionInput(id: "f4", kind: .folderDecide, title: "D", fromKind: "Folder", fromName: "F", at: 4),
+        ], today: today)
+        let fc = ActionRules.turnCounts(futureOnly, limit: 3)
+        #expect(futureOnly.rows.count == 4)
+        #expect(fc.count == 0)
+        #expect(fc.overdue == 0)
+        #expect(fc.headerText == nil)
+        #expect(fc.seeAllText == "See all")
+        #expect(fc.timetableCount == 0)
+    }
 }

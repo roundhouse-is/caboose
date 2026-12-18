@@ -31,13 +31,25 @@ struct YourTurnSection: View {
             .listRowSeparator(.hidden)
         } else if let limit {
             let preview = Array(allRows.prefix(limit))
-            HStack(alignment: .firstTextBaseline) {
-                Text("Your turn").voice(.title).accessibilityAddTraits(.isHeader)
-                Spacer()
-                if board.count > 0 {
-                    Text(board.overdueCount > 0 ? "\(board.count) · \(board.overdueCount) overdue" : "\(board.count)")
-                        .voice(.monoSmall, board.overdueCount > 0 ? Ink.redText : Ink.amberText)
+            let counts = ActionRules.turnCounts(board, limit: limit)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Your turn").voice(.title).fixedSize(horizontal: true, vertical: false).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 12)
+                    if let headerText = counts.headerText {
+                        Text(headerText)
+                            .voice(.monoSmall, counts.overdue > 0 ? Ink.redText : Ink.amberText)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
                 }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Your turn").voice(.title).accessibilityAddTraits(.isHeader)
+                    if let headerText = counts.headerText {
+                        Text(headerText)
+                            .voice(.monoSmall, counts.overdue > 0 ? Ink.redText : Ink.amberText)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.top, 6)
             .plainRow()
@@ -48,9 +60,9 @@ struct YourTurnSection: View {
                     .plainRow()
             }
 
-            if allRows.count > limit {
+            if let seeAll = counts.seeAllText {
                 NavigationLink(value: Router.Page.timetable) {
-                    Text("See all \(allRows.count)")
+                    Text(seeAll)
                         .voice(.smallStrong, Ink.redText)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, 8)
@@ -89,14 +101,25 @@ struct YourTurnSection: View {
            let chat = router.activeChats.first(where: { $0.approval?.id == gateId }),
            let approval = chat.approval {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    Lamp(color: Ink.amber)
+                let fromLabel = HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Lamp(color: Ink.amber).firstLine(of: .smallStrong)
                     Text(row.fromText).voice(.smallStrong, Ink.amberText)
-                    Spacer()
-                    Button("Open chat") {
-                        router.open(chat)
+                }
+                let openBtn = Button("Open chat") {
+                    router.open(chat)
+                }
+                .buttonStyle(WordButton(color: Ink.text))
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline) {
+                        fromLabel.fixedSize(horizontal: true, vertical: false)
+                        Spacer(minLength: 8)
+                        openBtn.fixedSize(horizontal: true, vertical: false)
                     }
-                    .buttonStyle(WordButton(color: Ink.text))
+                    VStack(alignment: .leading, spacing: 2) {
+                        fromLabel
+                        openBtn
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 ApprovalCard(approval: approval, focusOnAppear: false) { answer in
                     _ = router.actions.resolveGate(row, answer: answer, chats: router.activeChats)
@@ -238,12 +261,13 @@ private struct YourTurnRowCard: View {
         let whenShown = ActionRules.displayWhen(row, grouped: grouped)
         let info = VStack(alignment: .leading, spacing: 4) {
             if !whenShown.isEmpty {
-                HStack(spacing: 6) {
+                let whenVoice: Voice = row.overdue || row.group == .today || row.group == .ok ? .smallStrong : .small
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     if row.overdue || row.group == .ok {
-                        Lamp(color: row.overdue ? Ink.red : Ink.amber)
+                        Lamp(color: row.overdue ? Ink.red : Ink.amber).firstLine(of: whenVoice)
                     }
                     Text(whenShown)
-                        .voice(row.overdue || row.group == .today || row.group == .ok ? .smallStrong : .small, accentColor)
+                        .voice(whenVoice, accentColor)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

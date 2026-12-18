@@ -14,8 +14,8 @@ struct PartsView: View {
         if !live {
             let bad = parts.contains { $0.state != Part.done }
             Button { open.toggle() } label: {
-                HStack(spacing: 8) {
-                    Lamp(color: bad ? Ink.amber : Ink.green)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Lamp(color: bad ? Ink.amber : Ink.green).firstLine(of: .small)
                     Text(PartWords.folded(step) + took).voice(.small, Ink.soft).multilineTextAlignment(.leading)
                     Text(open ? "hide" : "show").voice(.small, Ink.faint)
                 }

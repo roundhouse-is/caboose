@@ -24,19 +24,19 @@ struct SearchSourceLine: View {
             ))
             .sheet(isPresented: $askKey) { NavigationStack { SearchView() } }
         } else if searches.isEmpty, !readNote.isEmpty {
-            HStack(spacing: 8) {
-                Image(systemName: "globe").font(.subheadline).foregroundStyle(Ink.soft).accessibilityHidden(true)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "globe").font(.subheadline).foregroundStyle(Ink.soft).firstLine(of: .smallStrong).accessibilityHidden(true)
                 Text(readNote).voice(.smallStrong, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }.frame(minHeight: 48)
         } else if !src.isEmpty || !note.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 Button { open.toggle() } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "globe").font(.subheadline).foregroundStyle(Ink.soft).accessibilityHidden(true)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Image(systemName: "globe").font(.subheadline).foregroundStyle(Ink.soft).firstLine(of: .smallStrong).accessibilityHidden(true)
                         Text(line).voice(.smallStrong, Ink.soft).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).rotationEffect(.degrees(open ? 90 : 0)).accessibilityHidden(true)
+                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).rotationEffect(.degrees(open ? 90 : 0)).firstLine(of: .smallStrong).accessibilityHidden(true)
                     }.frame(minHeight: 48).contentShape(.rect)
                 }
                 .buttonStyle(.plain).accessibilityLabel(spoken).accessibilityHint("Opens the sources")
@@ -61,7 +61,6 @@ struct SearchSourceLine: View {
         if iso.isEmpty { return "no date" }
         let p = DateFormatter(); p.locale = Locale(identifier: "en_US_POSIX"); p.dateFormat = "yyyy-MM-dd"
         guard let d = p.date(from: iso) else { return iso }
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "d MMM yyyy"
-        return f.string(from: d)
+        return When.dayYear(d)
     }
 }

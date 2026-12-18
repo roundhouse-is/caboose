@@ -108,6 +108,7 @@ enum Debug {
                 let a = Automation(number: nextNum)
                 a.name = "Morning mail digest"
                 a.prompt = "Summarize urgent mail"
+                a.due = a.next(after: router.timetable.phone.now())
                 ctx.insert(a)
                 let r = AutomationRun(at: .now, .open, "Ready to send confirmation?")
                 r.automation = a
@@ -279,6 +280,7 @@ enum Debug {
             a.name = "What is on today?"
             a.prompt = "Tell me what is on my calendar today."
             a.kind = Repeat.daily.kind; a.hour = 7; a.minute = 30; a.tools = [CalendarRead.name]
+            a.due = a.next(after: router.timetable.phone.now())
             ctx.insert(a)
             let r = AutomationRun(at: .now, .ok, "Mon 19 Oct 2026:\n- 09:00 to 09:30: Standup, at Room 2 [Work] {id: standup@example.test}")
             r.automation = a

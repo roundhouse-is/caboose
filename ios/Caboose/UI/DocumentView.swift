@@ -5,13 +5,16 @@ struct DocumentCard: View {
     let name: String, line: String
     var busy = false
     var open: (() -> Void)?
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         Button { open?() } label: {
-            HStack(spacing: 14) {
-                Image(systemName: "doc.text").font(.title3).foregroundStyle(open == nil ? Ink.faint : Ink.text)
+            HStack(spacing: type.isAccessibilitySize ? 8 : 14) {
+                if !type.isAccessibilitySize {
+                    Image(systemName: "doc.text").font(.title3).foregroundStyle(open == nil ? Ink.faint : Ink.text)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name).voice(.strong, open == nil ? Ink.soft : Ink.text)
-                    if !line.isEmpty { HStack(spacing: 8) { if busy { Lamp(color: Ink.amber, pulse: true) }; Text(line).voice(.small, Ink.soft) } }
+                    if !line.isEmpty { HStack(alignment: .firstTextBaseline, spacing: 8) { if busy { Lamp(color: Ink.amber, pulse: true).firstLine(of: .small) }; Text(line).voice(.small, Ink.soft) } }
                 }
                 .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                 if open != nil { Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint) }

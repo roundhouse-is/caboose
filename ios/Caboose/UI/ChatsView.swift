@@ -92,8 +92,9 @@ struct ChatsView: View {
                     NavigationLink { MemoryView() } label: { way("Memory", "bookmark", memories.count, "saved") }.plainRow()
                     NavigationLink(value: Router.Page.files) { way("Files", "folder", (documents.map(Filed.document) + attached.map(Filed.file) + pictures.map(Filed.picture)).filter(router.shows).count, "kept") }.plainRow()
                     let waits = runs.contains { $0.last?.end == .open } || router.timetable.live.values.contains { $0.approval != nil }
-                    let news = board.overdueCount > 0 ? "\(board.overdueCount) overdue" : (waits ? "Needs you" : nil)
-                    NavigationLink(value: Router.Page.timetable) { way("Timetable", "clock", board.count, "for your turn", news) }.plainRow()
+                    let turnCounts = ActionRules.turnCounts(board, limit: 3)
+                    let news = turnCounts.overdue > 0 ? "\(turnCounts.overdue) overdue" : (waits ? "Needs you" : nil)
+                    NavigationLink(value: Router.Page.timetable) { way("Timetable", "clock", turnCounts.timetableCount, "for your turn", news, newsColor: turnCounts.overdue > 0 ? Ink.red : Ink.amber) }.plainRow()
                 }
                 FolderShelf(folders: matters, searching: !typed.isEmpty, rename: { renaming = $0 }, share: { sharing = $0 })
                 ForEach(groups(found), id: \.0) { name, rows in
@@ -161,13 +162,24 @@ struct ChatsView: View {
     }
 
     /// The way to what is kept beside the chats.
-    private func way(_ name: String, _ icon: String, _ count: Int, _ what: String, _ news: String? = nil) -> some View {
-        HStack(spacing: 12) {
-            // In large text the words need the line.
-            if !type.isAccessibilitySize { Image(systemName: icon).foregroundStyle(Ink.soft).frame(minWidth: 24).accessibilityHidden(true) }
-            Text(name).voice(.strong).frame(maxWidth: .infinity, alignment: .leading)
-            if let news { Lamp(color: Ink.amber); Text(news).voice(.small) }
+    private func way(_ name: String, _ icon: String, _ count: Int, _ what: String, _ news: String? = nil, newsColor: Color = Ink.amber) -> some View {
+        let meta = HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if let news { Lamp(color: newsColor).firstLine(of: .small); Text(news).voice(.small) }
             Text("\(count)").voice(.small, Ink.faint).accessibilityLabel("\(count) \(what)")
+        }
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                // In large text the words need the line.
+                if !type.isAccessibilitySize { Image(systemName: icon).foregroundStyle(Ink.soft).frame(minWidth: 24).accessibilityHidden(true) }
+                Text(name).voice(.strong).fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 8)
+                meta.fixedSize(horizontal: true, vertical: false)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(name).voice(.strong)
+                meta
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(minHeight: 44)
     }
@@ -315,6 +327,7 @@ struct MemoryView: View {
     @Query(sort: \Memory.created, order: .reverse) private var memories: [Memory]
     @Query(filter: #Predicate<Entry> { $0.kindName == "bill" }, sort: \Entry.created, order: .reverse) private var bills: [Entry]
     @State private var new = ""
+    @FocusState private var typing: Bool
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         List {
@@ -324,12 +337,21 @@ struct MemoryView: View {
             }
             .padding(.trailing, 8)
             .plainRow().listRowSeparator(.hidden)
-            let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+            let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
             l {
-                TextField("Add something to remember", text: $new, prompt: Text("Add something to remember").foregroundStyle(Ink.faint), axis: .vertical).voice(.body).lineLimit((type.isAccessibilitySize ? 2 : 1)...4).accessibilityLabel("Something to remember").submitLabel(.done).onSubmit(add)
-                Button("Add", action: add).buttonStyle(WordButton()).disabled(new.trimmingCharacters(in: .whitespaces).isEmpty)
+                TextField("Add something to remember", text: $new, prompt: Text("Add something to remember").foregroundStyle(Ink.faint), axis: .vertical).voice(.body).lineLimit((type.isAccessibilitySize ? 2 : 1)...4).focused($typing).padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).card(typing ? Ink.text : Ink.edge).accessibilityLabel("Something to remember").submitLabel(.done).onSubmit(add)
+                Button("Add", action: add).buttonStyle(WordButton()).disabled(new.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
+            .padding(.trailing, 8)
             .plainRow().listRowSeparator(.hidden, edges: .bottom)
+            if memories.isEmpty {
+                Text("Nothing remembered yet. Add a fact above, or Caboose will save what it learns.")
+                    .voice(.small, Ink.soft)
+                    .padding(.top, 4)
+                    .padding(.trailing, 8)
+                    .plainRow()
+                    .listRowSeparator(.hidden)
+            }
             ForEach(memories) { MemoryRow(memory: $0) }
             let payees = BillBook.payees(bills.compactMap { e in e.chat == nil ? nil : e.bill.map { (e, $0) } })
             if !payees.isEmpty {
@@ -342,7 +364,12 @@ struct MemoryView: View {
         .listStyle(.plain).scrollContentBackground(.hidden).grounded()
         .navigationTitle("Memory").toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
     }
-    private func add() { app.memories.save(new, learned: false); new = "" }
+    private func add() {
+        let trimmed = new.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        app.memories.save(trimmed, learned: false)
+        new = ""
+    }
 }
 
 private struct PayeeRow: View {

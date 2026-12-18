@@ -11,6 +11,7 @@ struct LetterCard: View {
     /// What became of the last tap, when the card does not show it by itself.
     @State private var told: String?
     @State private var looks: URL?
+    @Environment(\.dynamicTypeSize) private var type
 
     private var letter: Letter { note.letter }
     private var today: Day { Day(.now, .current) }
@@ -96,11 +97,11 @@ struct LetterCard: View {
                 if i.counted { Text(LetterSay.rule(letter, i)).voice(.small, Ink.soft) }
                 if let why { LetterLine(words: why, color: Ink.amber) }
                 if several || i.counted || undated {
-                    Wrap(gap: 18) {
-                        if several { Button("Done") { chat.done(entry, i) }.buttonStyle(BillWord()).accessibilityLabel("Done: \(LetterSay.what(i))") }
-                        if i.counted, letter.countryBy != Letter.paper { Button(Self.other) { lands = true }.buttonStyle(BillWord()) }
-                        if i.counted { Button("Another date") { sheet = .dated }.buttonStyle(BillWord()) }
-                        if undated { Button("Type the date of the letter") { sheet = .dated }.buttonStyle(BillWord()) }
+                    actionGroup {
+                        if several { Button("Done") { chat.done(entry, i) }.buttonStyle(BillWord(wide: type.isAccessibilitySize)).accessibilityLabel("Done: \(LetterSay.what(i))") }
+                        if i.counted, letter.countryBy != Letter.paper { Button(Self.other) { lands = true }.buttonStyle(BillWord(wide: type.isAccessibilitySize)) }
+                        if i.counted { Button("Another date") { sheet = .dated }.buttonStyle(BillWord(wide: type.isAccessibilitySize)) }
+                        if undated { Button("Type the date of the letter") { sheet = .dated }.buttonStyle(BillWord(wide: type.isAccessibilitySize)) }
                     }
                 }
             }
@@ -114,9 +115,9 @@ struct LetterCard: View {
             Text(LetterSay.doubt(i)).voice(.small)
             ForEach(from, id: \.self) { v in Button(LetterSay.option(i, v, today)) { fix { $0.right(i, v) } }.buttonStyle(OutlineButton()) }
             if !from.contains(i.value) {
-                Wrap(gap: 18) {
-                    Button("It is right") { fix { var n = $0.right(i); n.letter = LetterCheck.counted(n.letter); return n } }.buttonStyle(BillWord(color: Ink.text))
-                    if dated { Button("Type the day") { sheet = .day(i) }.buttonStyle(BillWord(color: Ink.text)) }
+                actionGroup {
+                    Button("It is right") { fix { var n = $0.right(i); n.letter = LetterCheck.counted(n.letter); return n } }.buttonStyle(BillWord(color: Ink.text, wide: type.isAccessibilitySize))
+                    if dated { Button("Type the day") { sheet = .day(i) }.buttonStyle(BillWord(color: Ink.text, wide: type.isAccessibilitySize)) }
                 }
             }
         }
@@ -164,13 +165,20 @@ struct LetterCard: View {
         if note.kept { Text("Kept in its folder.").voice(.small, Ink.soft) }
         if bellOff { Text("Notifications are off for Caboose.").voice(.small, Ink.redText); OpenSettings().buttonStyle(BillWord()) }
     }
+    @ViewBuilder private func actionGroup<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        if type.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) { content() }
+        } else {
+            Wrap(gap: 18) { content() }
+        }
+    }
     private var tools: some View {
-        Wrap(gap: 18) {
-            if !chat.temporary, times.isEmpty, !LetterSteps.plan(letter, Moment(.now, .current)).isEmpty { Button("Remind me") { Task { bellOff = await !chat.remindLetter(entry) } }.buttonStyle(BillWord()) }
-            if !chat.temporary, !note.kept, let folder { Button("Keep in \"\(folder)\"") { chat.file(entry) }.buttonStyle(BillWord()) }
-            if letter.wants || !times.isEmpty { Button(several ? "All done" : "Done") { chat.done(entry) }.buttonStyle(BillWord()) }
-            if !note.files.isEmpty { Button("Show the letter", action: look).buttonStyle(BillWord()) }
-            if !explains { Button("How this was read") { explains = true }.buttonStyle(BillWord(color: Ink.soft)) }
+        actionGroup {
+            if !chat.temporary, times.isEmpty, !LetterSteps.plan(letter, Moment(.now, .current)).isEmpty { Button("Remind me") { Task { bellOff = await !chat.remindLetter(entry) } }.buttonStyle(BillWord(wide: type.isAccessibilitySize)) }
+            if !chat.temporary, !note.kept, let folder { Button("Keep in \"\(folder)\"") { chat.file(entry) }.buttonStyle(BillWord(wide: type.isAccessibilitySize)) }
+            if letter.wants || !times.isEmpty { Button(several ? "All done" : "Done") { chat.done(entry) }.buttonStyle(BillWord(wide: type.isAccessibilitySize)) }
+            if !note.files.isEmpty { Button("Show the letter", action: look).buttonStyle(BillWord(wide: type.isAccessibilitySize)) }
+            if !explains { Button("How this was read") { explains = true }.buttonStyle(BillWord(color: Ink.soft, wide: type.isAccessibilitySize)) }
         }
     }
     private func look() { looks = note.files.first.flatMap(chat.store.data).flatMap { BillFile.write($0, "Letter.pdf") } }

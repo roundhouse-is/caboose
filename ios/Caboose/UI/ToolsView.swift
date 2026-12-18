@@ -12,18 +12,10 @@ struct ToolsView: View {
             Group {
                 Section {
                     NavigationLink { SearchView() } label: {
-                        HStack {
-                            Text("Web search").voice(.body)
-                            Spacer()
-                            Text(app.settings.search.label).voice(.small, Ink.faint)
-                        }
+                        valueRow("Web search", app.settings.search.label)
                     }
                     NavigationLink { MemView() } label: {
-                        HStack {
-                            Text("Memory").voice(.body)
-                            Spacer()
-                            Text(app.settings.mem.url.isEmpty ? "On this phone" : (app.settings.mem.on ? "Nowledge Mem" : "Off")).voice(.small, Ink.faint)
-                        }
+                        valueRow("Memory", app.settings.mem.url.isEmpty ? "On this phone" : (app.settings.mem.on ? "Nowledge Mem" : "Off"))
                     }
                 } header: { head("In Connections") } footer: { foot("Choose what searches the web and where long-term memory lives.") }
 

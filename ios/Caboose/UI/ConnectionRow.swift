@@ -112,11 +112,12 @@ struct ConnectionRowView: View {
 
     private var mainBody: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            ConnLamp(state: row.state, checking: row.checking)
+            ConnLamp(state: row.state, checking: row.checking).firstLine(of: row.monoName ? .mono : .body)
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.name)
+                Text(WrapWords.email(row.name))
                     .voice(row.monoName ? .mono : .body, Ink.text)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(row.name)
                 if !row.line.isEmpty {
                     Text(row.line)
                         .voice(.small, Ink.faint)

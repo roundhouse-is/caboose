@@ -22,6 +22,7 @@ struct ChatScreen: View {
     @State private var bar: CGFloat = 0
     /// Neither a finger nor an animation moves it.
     @State private var rests = true
+    @State private var approvalAnchor: UUID?
     @FocusState private var typing: Bool
     @Environment(\.webAuthenticationSession) private var web
     @State private var signingIn = false
@@ -130,7 +131,7 @@ struct ChatScreen: View {
                 // In large text the words need the whole line.
                 let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 10))
                 l {
-                    HStack(spacing: 10) { Lamp(color: Ink.green); Text("Connected to \(app.serverLineName).").voice(.small).frame(maxWidth: .infinity, alignment: .leading) }
+                    HStack(alignment: .firstTextBaseline, spacing: 10) { Lamp(color: Ink.green).firstLine(of: .small); Text("Connected to \(app.serverLineName).").voice(.small).frame(maxWidth: .infinity, alignment: .leading) }
                     Button("What works") { readySheet = true }.buttonStyle(WordButton(color: Ink.text))
                 }
                 .padding(.horizontal, 16).padding(.vertical, 2).background(Ink.raised)
@@ -160,7 +161,7 @@ struct ChatScreen: View {
         // In large text the words need the whole line.
         let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 10))
         return l {
-            HStack(spacing: 10) { Lamp(color: lamp); Text(text).voice(.small).frame(maxWidth: .infinity, alignment: .leading) }
+            HStack(alignment: .firstTextBaseline, spacing: 10) { Lamp(color: lamp).firstLine(of: .small); Text(text).voice(.small).frame(maxWidth: .infinity, alignment: .leading) }
             if settings { Button("Settings") { self.settings = true }.buttonStyle(WordButton()) }
             if choose { Button("Choose") { choosing = true }.buttonStyle(WordButton()) }
             if let open { Button("Open") { router.open(open) }.buttonStyle(WordButton()) }
@@ -170,8 +171,8 @@ struct ChatScreen: View {
     }
 
     private var room: some View {
-        HStack(spacing: 10) {
-            Lamp(color: Ink.amber)
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Lamp(color: Ink.amber).firstLine(of: .small)
             VStack(alignment: .leading, spacing: 0) {
                 Text(HomeWords.tight).voice(.small).padding(.top, 10)
                 Button("What to do") { app.closeTight(); settings = true }.buttonStyle(WordButton())
@@ -183,8 +184,8 @@ struct ChatScreen: View {
     }
 
     private var kagiEnded: some View {
-        HStack(spacing: 4) {
-            Lamp(color: Ink.amber, pulse: signingIn).padding(.trailing, 6)
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Lamp(color: Ink.amber, pulse: signingIn).firstLine(of: .small).padding(.trailing, 6)
             VStack(alignment: .leading, spacing: 0) {
                 Text("Kagi signed out. Sign in again.").voice(.small).padding(.top, 10)
                 Button("Sign in again") {
@@ -202,8 +203,8 @@ struct ChatScreen: View {
     /// One server at a time, so that the chat is not covered with lines.
     private func ended(_ c: Connection) -> some View {
         let detail = app.connections.signIns.status(c.id).detail
-        return HStack(spacing: 4) {
-            Lamp(color: Ink.amber, pulse: signingIn).padding(.trailing, 6)
+        return HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Lamp(color: Ink.amber, pulse: signingIn).firstLine(of: .small).padding(.trailing, 6)
             VStack(alignment: .leading, spacing: 0) {
                 Text("Sign-in expired for \(c.name).").voice(.small).padding(.top, 10)
                 if !signingIn, !detail.isEmpty, detail != SignIns.ended { Text(detail).voice(.small, Ink.soft) }
@@ -232,8 +233,8 @@ struct ChatScreen: View {
                     Button {
                         chat.watchSettings(["runs"]); router.path = [.timetable]
                     } label: {
-                        HStack(spacing: 8) {
-                            Lamp(color: board.overdueCount > 0 ? Ink.red : Ink.amber)
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Lamp(color: board.overdueCount > 0 ? Ink.red : Ink.amber).firstLine(of: .smallStrong)
                             Text(ActionRules.widgetLine(count: board.count, overdue: board.overdueCount))
                                 .voice(.smallStrong, Ink.text)
                         }
@@ -290,19 +291,30 @@ struct ChatScreen: View {
             .onScrollPhaseChange { _, now, seen in
                 rests = now == .idle
                 if !rests { chat.place = nil }
-                if now == .interacting { follows = false } else if rests, chat.place == nil, end - seen.geometry.contentOffset.y < 60 { follows = true }
+                if now == .interacting { approvalAnchor = nil; follows = false } else if rests, chat.place == nil, approvalAnchor == nil, end - seen.geometry.contentOffset.y < 60 { follows = true }
             }
             // Also when only the place changes, because iOS moves the thread once more after the keyboard has gone.
             .onScrollGeometryChange(for: [CGFloat].self) { [Self.end($0), $0.contentOffset.y, $0.contentInsets.top] } action: { old, now in
                 end = now[0]; bar = now[2]
                 // The thread goes to its first place by itself, also after a jump that came too soon, so it is sent to this one until it scrolls.
-                if let p = chat.place { follows = now[0] - now[1] < 60; Task { if chat.place == p { go(to: p, reader) } } }
+                if let a = approvalAnchor { follows = false; Task { if approvalAnchor == a { atOnce { reader.scrollTo(a, anchor: .top) } } } }
+                else if let p = chat.place { follows = now[0] - now[1] < 60; Task { if chat.place == p { go(to: p, reader) } } }
                 else if follows, rests || now[0] != old[0] { atOnce(toEnd) }
                 // A card that got shorter can bring the end to where the reader is.
                 else if rests, now[0] - now[1] < 60 { follows = true }
             }
-            .onChange(of: chat.busy) { if chat.busy { follow(); atOnce(toEnd) } }
-            .onChange(of: chat.approval?.id) { if chat.approval != nil { follow(); withAnimation { toEnd() } } }
+            .onChange(of: chat.busy) { if chat.busy, chat.approval == nil { follow(); atOnce(toEnd) } }
+            .onChange(of: chat.approval?.id, initial: true) {
+                if let id = chat.approval?.id {
+                    approvalAnchor = id
+                    follows = false
+                    chat.place = nil
+                    Task { if approvalAnchor == id { atOnce { reader.scrollTo(id, anchor: .top) } } }
+                } else {
+                    approvalAnchor = nil
+                    if chat.busy { follow(); atOnce(toEnd) }
+                }
+            }
         }
     }
 
@@ -345,7 +357,7 @@ struct ChatScreen: View {
             ForEach(chat.papers, id: \.key) { d in DocumentCard(name: d.name, line: d.line, busy: d.busy) { chat.reading = .init(doc: d.doc, key: d.key) } }
             if let task = chat.browserTask, task.everUsed { BrowserCard(task: task) }
             BrowserOthersLine(own: chat.browserTask)
-            if let a = chat.approval { ApprovalCard(approval: a) { chat.resolve($0) } }
+            if let a = chat.approval { ApprovalCard(approval: a) { chat.resolve($0) }.id(a.id) }
             if let drawing = chat.drawing {
                 working(drawing)
                 if let note = chat.drawNote { Text(note).voice(.small, Ink.soft) }
@@ -360,7 +372,7 @@ struct ChatScreen: View {
         Text(Silence.line).voice(.small, Ink.soft)
         Button("Try again") { chat.tryAgain() }.buttonStyle(WordButton())
     }
-    private func working(_ word: String) -> some View { HStack(spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text(word).voice(.small, Ink.faint) }.frame(minHeight: 44) }
+    private func working(_ word: String) -> some View { HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber, pulse: true).firstLine(of: .small); Text(word).voice(.small, Ink.faint) }.frame(minHeight: 44) }
 }
 
 extension ChatModel.Mode {

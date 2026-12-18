@@ -305,7 +305,12 @@ enum BillWords {
 /// A quiet action under the card, as high as a thumb needs it.
 struct BillWord: ButtonStyle {
     var color = Ink.redText
-    func makeBody(configuration: Configuration) -> some View { configuration.label.voice(.smallStrong, color).multilineTextAlignment(.leading).padding(.vertical, 8).frame(minWidth: 48, minHeight: 48, alignment: .leading).contentShape(.rect).opacity(configuration.isPressed ? 0.6 : 1) }
+    var wide = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.voice(.smallStrong, color).multilineTextAlignment(.leading).padding(.vertical, 8)
+            .frame(minWidth: 48, maxWidth: wide ? .infinity : nil, minHeight: 48, alignment: .leading)
+            .contentShape(.rect).opacity(configuration.isPressed ? 0.6 : 1)
+    }
 }
 
 /// Who gets how much, and how sure each line is.

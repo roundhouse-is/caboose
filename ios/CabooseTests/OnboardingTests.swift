@@ -57,6 +57,11 @@ import Testing
         #expect(SettingsQuiet.state("Connected") == "Connected")
         #expect(SettingsQuiet.state("Installed") == "Installed")
     }
+    @Test func secondOpinionShowsOffOrChosenModel() {
+        #expect(SettingsView.modelValue(for: .second, model: "", title: "") == "Off")
+        #expect(SettingsView.modelValue(for: .second, model: "small-9b", title: "Small 9B") == "Small 9B")
+        #expect(SettingsView.modelValue(for: .research, model: "", title: "") == "Same as chat")
+    }
     @Test func theModelProbeTriesEachNameWithOneWord() async throws {
         let s = try StandIn()
         s.on("/v1/chat/completions") { req in
