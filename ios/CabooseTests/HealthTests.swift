@@ -527,4 +527,125 @@ import Testing
             }
         }
     }
+
+    // MARK: Slice 5: The lock
+
+    @Test func lockedFlagSurvivesBackupRoundTripAndDefaultsFalse() throws {
+        let app = try phone()
+        let work = FolderWork(store: app.store, mail: app.mail.desk, model: { FolderModel(room: 8_000) { _, _ in "{}" } }, language: "English")
+        let f = work.startHealth()
+        f.locked = true
+        try app.store.context.save()
+
+        let packed = FolderCopy.of([f], [:])
+        let json = try JSONEncoder().encode(packed.copy)
+        let decoded = try JSONDecoder().decode(FolderCopy.self, from: json)
+        let restored = decoded.all([:])
+        #expect(restored.count == 1)
+        #expect(restored[0].locked == true)
+
+        // Legacy backup without locked key defaults to false.
+        let legacyJSON = #"{"folders":[{"id":1,"name":"Your health","state":"kept","createdAt":1000,"kind":"health"}],"mails":[],"entries":[]}"#
+        let legacy = try JSONDecoder().decode(FolderCopy.self, from: Data(legacyJSON.utf8)).all([:])
+        #expect(legacy.first?.locked == false)
+    }
+
+    @Test func lockedFolderExcludedFromFolderTailMeant() throws {
+        let app = try phone()
+        let work = FolderWork(store: app.store, mail: app.mail.desk, model: { FolderModel(room: 8_000) { _, _ in "{}" } }, language: "English")
+        let f = work.startHealth()
+        f.locked = true
+        try app.store.context.save()
+
+        let whole = FolderWhole(f, zone: zone)
+        #expect(FolderAsk.meant("When do I order from Your health?", [whole]).isEmpty)
+    }
+
+    @Test func folderToolRefusesLockedFolderWithoutLeaking() async throws {
+        let app = try phone()
+        let work = FolderWork(store: app.store, mail: app.mail.desk, model: { FolderModel(room: 8_000) { _, _ in "{}" } }, language: "English")
+        let f = work.startHealth()
+        f.locked = true
+        _ = work.addTyped(f, FolderEntry(kind: .medicine, words: "5 mg", value: "Ramipril", quote: "Added by you", mail: 0, at: .now))
+        try app.store.context.save()
+
+        var shown: [FolderSlip] = []
+        let line = ChatLine(id: UUID(), at: .now, text: "Check Ramipril in Your health", mine: true)
+        let chat = FolderTool.Chat(
+            lines: [line],
+            keeps: true,
+            room: 4_000,
+            call: "c1",
+            shown: { shown },
+            show: { shown.append($0) },
+            isLocked: { $0.locked }
+        )
+        for action in ["read", "note", "add", "change", "remove"] {
+            let args = try #require(Arguments(#"{"action":"\#(action)","name":"Your health","words":"Check Ramipril in Your health"}"#))
+            let reply = try await FolderTool.run(args, chat, app.folders)
+            #expect(reply == "the folder is locked", "action \(action)")
+            #expect(!reply.contains("Ramipril"), "leaked for \(action)")
+        }
+        #expect(shown.isEmpty)
+    }
+
+    @Test func healthLockFiveMinuteTimerAndFailedAuth() async throws {
+        var now = Date(timeIntervalSince1970: 1_000)
+        var shouldSucceed = false
+        let lock = HealthLock(now: { now }, evaluate: { _ in shouldSucceed })
+        let id = UUID()
+
+        #expect(lock.isLocked(folderId: id, locked: true) == true)
+        let failed = await lock.unlock(id)
+        #expect(!failed)
+        #expect(lock.isLocked(folderId: id, locked: true) == true)
+
+        shouldSucceed = true
+        let ok = await lock.unlock(id)
+        #expect(ok)
+        #expect(lock.isLocked(folderId: id, locked: true) == false)
+
+        lock.noteLeft(id)
+        now = now.addingTimeInterval(299)
+        #expect(lock.isLocked(folderId: id, locked: true) == false)
+
+        now = now.addingTimeInterval(1) // +300s total
+        #expect(lock.isLocked(folderId: id, locked: true) == true)
+
+        // Re-entering before timeout cancels expiration.
+        lock.markUnlocked(id)
+        lock.noteLeft(id)
+        now = now.addingTimeInterval(200)
+        lock.noteActive(id)
+        now = now.addingTimeInterval(200)
+        #expect(lock.isLocked(folderId: id, locked: true) == false)
+
+        // Backgrounding starts timeout for unlocked folders.
+        lock.noteBackground()
+        now = now.addingTimeInterval(299)
+        #expect(lock.isLocked(folderId: id, locked: true) == false)
+        now = now.addingTimeInterval(1)
+        #expect(lock.isLocked(folderId: id, locked: true) == true)
+    }
+
+    @Test func explainChatLinkedToLockedFolderReportsLocked() throws {
+        var now = Date(timeIntervalSince1970: 1_000)
+        let lock = HealthLock(now: { now }, evaluate: { _ in true })
+        let app = try phone()
+        let work = FolderWork(store: app.store, mail: app.mail.desk, model: { FolderModel(room: 8_000) { _, _ in "{}" } }, language: "English")
+        let f = work.startHealth()
+        f.locked = true
+        try app.store.context.save()
+
+        let chatId = UUID()
+        ExplainChats.mark(chatId, folder: f.id, mail: 1, app.links)
+        #expect(lock.isLocked(chatId: chatId, store: app.store, links: app.links) == true)
+
+        lock.markUnlocked(f.id)
+        #expect(lock.isLocked(chatId: chatId, store: app.store, links: app.links) == false)
+
+        lock.noteLeft(f.id)
+        now = now.addingTimeInterval(300)
+        #expect(lock.isLocked(chatId: chatId, store: app.store, links: app.links) == true)
+    }
 }

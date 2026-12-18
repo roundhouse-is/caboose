@@ -632,7 +632,7 @@ import SwiftData
                                 return await self.app.folders.bring(f, .document(doc)) == nil
                             }
                             return false
-                        }), app.folders) }, mem: temporary ? nil : app.mem, research: { [unowned self] q in
+                        }, isLocked: { [app] in app.healthLock.isLocked($0) }), app.folders) }, mem: temporary ? nil : app.mem, research: { [unowned self] q in
                             if planned == nil, !app.research.taken(chat) { planned = q }
                             return app.research.itself && planned != nil ? Research.starts : Research.planned
                         }, audio: { [unowned self] in try await audio($0) },

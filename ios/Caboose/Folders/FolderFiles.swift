@@ -39,11 +39,11 @@ enum FolderFiles {
         return max(p[kCGImagePropertyPixelWidth] as? Int ?? 0, p[kCGImagePropertyPixelHeight] as? Int ?? 0) < edge
     }
 
-    /// Puts `d` into the folder of the papers under a name of its own.
-    static func put(_ store: Store, _ d: Data, _ kind: String) throws -> PaperFile {
+    /// Puts `d` into the folder of the papers under a name of its own. Health folders use `.completeFileProtection`.
+    static func put(_ store: Store, _ d: Data, _ kind: String, complete: Bool = false) throws -> PaperFile {
         let f = PaperFile(name: "\(UUID().uuidString.lowercased()).\(PaperFile.ends[kind] ?? "bin")", kind: kind, size: d.count)
         try FileManager.default.createDirectory(at: folder(store), withIntermediateDirectories: true)
-        try d.write(to: url(store, f), options: .completeFileProtectionUnlessOpen)
+        try d.write(to: url(store, f), options: complete ? .completeFileProtection : .completeFileProtectionUnlessOpen)
         return f
     }
 
@@ -131,7 +131,7 @@ extension FolderWork {
                 save()
                 continue
             }
-            let file = try FolderFiles.put(store, d, kind)
+            let file = try FolderFiles.put(store, d, kind, complete: f.isHealth)
             if let row { f.mails = f.mails.map { o in var o = o; if o.id == row.id { o.file = file }; return o } } else { add(f, FolderPapers.of(m, name, file, nil, now: now())) }
             save()
         }
@@ -187,7 +187,7 @@ extension FolderWork {
         if FolderFiles.used(f.mails) + d.count > FolderPapers.room { throw ToolFault("The papers of this folder take \(FolderPapers.roomMB) MB already. Take some out to make room.") }
         let title = String(MailText.header(name).prefix(120)), at = now()
         let file: PaperFile
-        do { file = try FolderFiles.put(store, d, kind) } catch { throw ToolFault("This iPhone has too little free space for the paper.") }
+        do { file = try FolderFiles.put(store, d, kind, complete: f.isHealth) } catch { throw ToolFault("This iPhone has too little free space for the paper.") }
         add(f, FolderPapers.added(how, title.isBlank ? FolderPapers.name(Day(at, zone), Set(f.mails.map(\.subject))) : title, file, now: at))
         save()
     }

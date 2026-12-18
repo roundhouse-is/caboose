@@ -30,11 +30,24 @@ struct ChatScreen: View {
     @Environment(\.dynamicTypeSize) private var type
     @Query(sort: \Waiting.typed) private var waiting: [Waiting]
 
+    private var lockedHealthFolder: Folder? {
+        _ = app.healthLock.revision
+        return app.healthLock.lockedFolder(for: chat.chat?.id, store: app.store, links: app.links)
+    }
+
     var body: some View {
-        Group { if chat.empty { start } else { thread } }
+        Group {
+            if let locked = lockedHealthFolder {
+                lockedChatView(locked)
+            } else if chat.empty {
+                start
+            } else {
+                thread
+            }
+        }
             .grounded()
-            .safeAreaInset(edge: .top, spacing: 0) { notices }
-            .safeAreaInset(edge: .bottom, spacing: 0) { Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty ? nil : { follow(); withAnimation { toEnd() } }, onConnections: { chat.watchSettings(); settingsFocus = .connections; settings = true }) { router.startLive(in: chat, origin: .chat) } }
+            .safeAreaInset(edge: .top, spacing: 0) { if lockedHealthFolder == nil { notices } }
+            .safeAreaInset(edge: .bottom, spacing: 0) { if lockedHealthFolder == nil { Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty ? nil : { follow(); withAnimation { toEnd() } }, onConnections: { chat.watchSettings(); settingsFocus = .connections; settings = true }) { router.startLive(in: chat, origin: .chat) } } }
             .navigationBarTitleDisplayMode(.inline).navigationTitle(chat.title)
             .toolbar {
                 ToolbarItem(placement: .principal) { Text(chat.empty ? "" : chat.title).voice(.smallStrong).lineLimit(1).accessibilityAddTraits(.isHeader).accessibilityHidden(chat.empty) }
@@ -92,6 +105,25 @@ struct ChatScreen: View {
                 if let hint = chat.hint { AccessibilityNotification.Announcement(hint).post() }
                 else if let said = chat.entries.last(where: { $0.role == .assistant }) { AccessibilityNotification.Announcement("Caboose: \(said.text.prefix(600))").post() }
             }
+    }
+
+    private func lockedChatView(_ f: Folder) -> some View {
+        VStack(spacing: 16) {
+            Image(systemName: "lock.fill")
+                .font(.largeTitle)
+                .foregroundStyle(Ink.soft)
+                .accessibilityHidden(true)
+            Text(HealthWords.lockedChatHint)
+                .voice(.body)
+                .multilineTextAlignment(.center)
+            Button(HealthWords.unlock) {
+                Task { _ = await app.healthLock.unlock(f.id) }
+            }
+            .buttonStyle(MainButton())
+            .frame(maxWidth: 260)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func opened(_ e: Entry) -> PictureSheet {

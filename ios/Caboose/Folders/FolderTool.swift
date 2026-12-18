@@ -42,6 +42,7 @@ enum FolderTool {
         var about: UUID? = nil
         var voice = false
         var addPaper: ((Folder, String) async throws -> Bool)? = nil
+        var isLocked: (Folder) -> Bool = { $0.locked }
         /// Where a card is. Live shows what was noted, and a way to the rest.
         var at: String { voice ? "in the chat" : "on the screen" }
     }
@@ -95,12 +96,18 @@ enum FolderTool {
         return "Nothing was \(verb): the folder \(MailText.header(f.shown)) is closed. It is \(c.at), and Open again on its page lets it take things in. Tell the user that."
     }
 
+    private static func isBlockedLocked(_ f: Folder, _ c: Chat) -> Bool {
+        f.locked && (c.about != f.id || c.isLocked(f))
+    }
+
     private static func read(_ name: String, _ search: String, _ c: Chat, _ desk: FolderDesk) async throws -> String {
         let (hit, ask) = choose(name, desk.work.all, c)
         guard let hit else { return ask }
+        if isBlockedLocked(hit.folder, c) { return HealthWords.folderIsLockedTool }
         let id = hit.folder.id, news = await desk.fresh(id)
         try Task.checkCancellation()
         guard let f = desk.folder(id) else { throw gone }
+        if isBlockedLocked(f, c) { return HealthWords.folderIsLockedTool }
         let w = FolderWhole(f), card = FolderSlip(id)
         if !c.shown().contains(where: { $0.folder == id }) { c.show(card) }
         let head = FolderAsk.about(w, news: news, checked: FolderWords.checked(f.checked)) + "\n"
@@ -119,6 +126,7 @@ enum FolderTool {
         guard let said = mine.suffix(recent).last(where: { !words.isEmpty && FolderCheck.find($0.text, words) != nil }) ?? mine.last else { throw ToolFault("There is no message of the user to note.") }
         let (hit, ask) = choose(name, desk.work.all, c)
         guard let f = hit?.folder else { return ask }
+        if isBlockedLocked(f, c) { return HealthWords.folderIsLockedTool }
         if f.state == .closed { return closedReply(f, c, verb: "noted") }
         guard let told = try await desk.work.tell(f.id, said) else { throw gone }
         return noted(f.id, told, c, desk) ?? "Nothing was noted: the user's message states nothing about \(MailText.header(f.shown)). If they said it in an earlier message, call this again and copy that sentence into words."
@@ -138,6 +146,7 @@ enum FolderTool {
         guard c.keeps else { throw ToolFault("This chat keeps nothing, so nothing can be added from it.") }
         let (hit, ask) = choose(name, desk.work.all, c)
         guard let f = hit?.folder else { return ask }
+        if isBlockedLocked(f, c) { return HealthWords.folderIsLockedTool }
         if f.state == .closed { return closedReply(f, c, verb: "noted") }
         if !mailArg.isEmpty { return try await addMails(f, mailArg, c, desk) }
         if !paperArg.isEmpty { return try await addPaper(f, paperArg, c, desk) }
@@ -215,6 +224,7 @@ enum FolderTool {
         guard let said = mine.suffix(recent).last(where: { !wordsArg.isEmpty && FolderCheck.find($0.text, wordsArg) != nil }) ?? mine.last else { throw ToolFault("There is no message of the user to read.") }
         let (hit, ask) = choose(name, desk.work.all, c)
         guard let f = hit?.folder else { return ask }
+        if isBlockedLocked(f, c) { return HealthWords.folderIsLockedTool }
         if f.state == .closed { return closedReply(f, c, verb: "noted") }
         let live = f.entries.filter { !$0.gone && $0.replaced == nil }
         let (target, reply) = pickEntry(entryRef, fallback: said.text, live: live)
@@ -237,6 +247,7 @@ enum FolderTool {
         let (hit, ask) = choose(name, desk.work.all, c)
         guard let whole = hit else { return ask }
         let f = whole.folder, title = MailText.header(f.shown)
+        if isBlockedLocked(f, c) { return HealthWords.folderIsLockedTool }
         if f.state == .closed { return closedReply(f, c, verb: "noted") }
         if !mailRef.isEmpty {
             let mails = whole.state.inside + whole.state.papers

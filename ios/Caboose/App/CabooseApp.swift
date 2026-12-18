@@ -550,7 +550,7 @@ struct RootView: View {
             let seededPages = false
             #endif
             if now == .active, app.link != .unknown, !seededPages { Task { await app.refresh(quiet: true) } }
-            if now == .background { router.removal.finish(); router.now?.removal.finish() }
+            if now == .background { router.removal.finish(); router.now?.removal.finish(); app.healthLock.noteBackground() }
             if now == .background, router.answers, NoticeTiming.offer(leftDuringAnswer: true, alreadyAnswered: false) { app.noticeOffer = true }
         }
     }

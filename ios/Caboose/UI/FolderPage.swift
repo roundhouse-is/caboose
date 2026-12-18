@@ -59,6 +59,7 @@ struct FolderPage: View {
     @State private var linkingMedicine: FolderEntry?
     @State private var editingPractice = false
     @State private var selectedDiagnosis: HealthRead.DiagnosisRow?
+    @State private var promptedLock = false
 
     init(id: UUID) { self.id = id; _found = Query(filter: #Predicate { $0.id == id }) }
     private var folder: Folder? { found.first }
@@ -88,11 +89,23 @@ struct FolderPage: View {
         guard let s = router.spot, s.folder == id, remind != nil else { return nil }
         return switch s.part { case .next: .next; case .quiet: quiet == nil ? nil : .quiet; case .news: state.news(since ?? nil).none ? nil : .news }
     }
+    private var isHealthLocked: Bool {
+        _ = app.healthLock.revision
+        guard let folder, folder.locked else { return false }
+        return app.healthLock.isLocked(folder)
+    }
+
     var body: some View {
-        list.listStyle(.plain).scrollContentBackground(.hidden).grounded()
+        Group {
+            if isHealthLocked, let folder {
+                lockedGate(folder)
+            } else {
+                list.listStyle(.plain).scrollContentBackground(.hidden).grounded()
+            }
+        }
         .choices($missing, "This letter is not on this iPhone any more.")
-        .refreshable { if folder?.state == .kept { desk.look(id, asked: true) } }
-        .navigationTitle(folder?.shown ?? "Folder").toolbarTitleDisplayMode(.inline).toolbar { bar }
+        .refreshable { if folder?.state == .kept && !isHealthLocked { desk.look(id, asked: true) } }
+        .navigationTitle(isHealthLocked ? (folder?.shown ?? "Folder") : (folder?.shown ?? "Folder")).toolbarTitleDisplayMode(.inline).toolbar { bar }
         .background { Color.clear.choices($more, folder?.shown ?? "") { folder.map(choices) ?? [] } }
         .background { Color.clear.choices($asks, row?.title ?? "") { row.map(choices) ?? [] } }
         .background { Color.clear.choices($stopAsks, stop.map { $0.leg.title($0.entry.words) } ?? "") { stop.map(choices) ?? [] } }
@@ -164,6 +177,16 @@ struct FolderPage: View {
         .sheet(isPresented: $editingPractice) { practiceSheet }
         .safeAreaInset(edge: .bottom) { if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }) } }
         .onAppear {
+            if let folder, folder.locked {
+                if app.healthLock.isLocked(folder) {
+                    if !promptedLock {
+                        promptedLock = true
+                        Task { _ = await app.healthLock.unlock(folder.id) }
+                    }
+                } else {
+                    app.healthLock.noteActive(folder.id)
+                }
+            }
             if let n = desk.notes.removeValue(forKey: id) { back = Back(said: n, undo: nil) }
             if app.folders.addPaper == id { app.folders.addPaper = nil; addRequest = AddRequest(choice: .photo) }
             if let dealId = router.spotDeal, shopPage?.isShopping == true {
@@ -172,6 +195,9 @@ struct FolderPage: View {
                     openCard = OpenShopCard(watch: watch, deal: deal)
                 }
             }
+        }
+        .onDisappear {
+            if let folder, folder.locked { app.healthLock.noteLeft(folder.id) }
         }
         .onChange(of: folder?.turns, initial: true) { show() }
         .onChange(of: phase, initial: true) { if phase == .active { desk.look(id); Task { await ask() } } }
@@ -282,8 +308,30 @@ struct FolderPage: View {
     @ToolbarContentBuilder private var bar: some ToolbarContent {
         ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
         ToolbarItem(placement: .topBarTrailing) {
-            if let folder, folder.state != .removed { Button("More for this folder", systemImage: "ellipsis") { more = true }.tint(Ink.text) }
+            if let folder, folder.state != .removed, !isHealthLocked { Button("More for this folder", systemImage: "ellipsis") { more = true }.tint(Ink.text) }
         }
+    }
+    private func lockedGate(_ f: Folder) -> some View {
+        VStack(spacing: 16) {
+            Image(systemName: "lock.fill")
+                .font(.largeTitle)
+                .foregroundStyle(Ink.soft)
+                .accessibilityHidden(true)
+            Text(HealthWords.lockedRow(f.shown))
+                .voice(.title)
+                .accessibilityAddTraits(.isHeader)
+            Text(HealthWords.lockedFolderHint)
+                .voice(.body, Ink.soft)
+                .multilineTextAlignment(.center)
+            Button(HealthWords.unlock) {
+                Task { _ = await app.healthLock.unlock(f.id) }
+            }
+            .buttonStyle(MainButton())
+            .frame(maxWidth: 260)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .grounded()
     }
     private func title(_ f: Folder) -> some View {
         VStack(alignment: .leading, spacing: 10) { Text(f.shown).voice(.title).accessibilityAddTraits(.isHeader); Rule(heavy: true) }.padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(Self.top)
@@ -298,7 +346,22 @@ struct FolderPage: View {
             : Choice(label: closeLabel, detail: closeDetail, icon: "archivebox") { desk.close(f) }
         let trip = state.trip.flatMap { t in tripActs(f.state == .kept).calendar && !t.over(.now) ? t : nil }
         let all = trip.map { t in [Choice(label: "Add the trip to your calendar", detail: "It shows what goes in and asks first", icon: "calendar.badge.plus") { adding = TripAdd(stops: t.days.flatMap(\.rows).filter { !$0.ends }.map(\.stop)) }] } ?? []
-        return [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }, Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + all + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
+        let lockChoices: [Choice] = f.isHealth ? [
+            f.locked
+                ? Choice(label: HealthWords.removeLock, icon: "lock.open") {
+                    f.locked = false
+                    app.healthLock.lockNow(f.id)
+                    desk.work.save()
+                }
+                : Choice(label: HealthWords.lockFolder, icon: "lock") {
+                    if app.healthLock.canUseDeviceLock {
+                        f.locked = true
+                        app.healthLock.markUnlocked(f.id)
+                        desk.work.save()
+                    }
+                }
+        ] : []
+        return [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }, Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + lockChoices + all + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
     }
     private func choices(_ s: Stop) -> [Choice] {
         let acts = tripActs(folder?.state == .kept)

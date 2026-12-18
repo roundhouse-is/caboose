@@ -344,9 +344,11 @@ private struct FolderLines: View {
     let folder: Folder, line: String
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(folder.shown).voice(.strong)
-            Text(line).voice(.small, Ink.soft)
-            if folder.state == .kept, folder.fresh > 0 { HStack(spacing: 8) { Lamp(color: Ink.amber); Text(FolderWords.news(folder.fresh)).voice(.smallStrong) } }
+            Text(folder.locked ? HealthWords.lockedRow(folder.shown) : folder.shown).voice(.strong)
+            if !folder.locked {
+                Text(line).voice(.small, Ink.soft)
+                if folder.state == .kept, folder.fresh > 0 { HStack(spacing: 8) { Lamp(color: Ink.amber); Text(FolderWords.news(folder.fresh)).voice(.smallStrong) } }
+            }
         }
         .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -396,7 +398,7 @@ struct FolderShelf: View {
         HStack(spacing: 4) {
             Button { router.path.append(.folder(f.id)) } label: {
                 HStack(spacing: 12) {
-                    if !type.isAccessibilitySize { Image(systemName: "tray.full").foregroundStyle(Ink.soft).frame(minWidth: 24).accessibilityHidden(true) }
+                    if !type.isAccessibilitySize { Image(systemName: f.locked ? "lock.fill" : "tray.full").foregroundStyle(Ink.soft).frame(minWidth: 24).accessibilityHidden(true) }
                     FolderLines(folder: f, line: line(f))
                 }
                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
@@ -415,7 +417,9 @@ struct FolderShelf: View {
         Button("Rename", systemImage: "pencil") { rename(f) }
         if f.state == .closed { Button("Open again", systemImage: "tray.full") { app.folders.open(f) } }
         else { Button("Close folder", systemImage: "archivebox") { app.folders.close(f) } }
-        Button("Share as PDF", systemImage: "square.and.arrow.up") { share(f) }
+        if !f.locked {
+            Button("Share as PDF", systemImage: "square.and.arrow.up") { share(f) }
+        }
         Button("Delete folder", systemImage: "trash", role: .destructive) { app.folders.remove(f) }
     }
     private func line(_ f: Folder) -> String {

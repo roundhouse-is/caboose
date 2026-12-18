@@ -18,6 +18,8 @@ import SwiftData
     var given = ""
     /// Empty for regular folders, "health" for Your health.
     var kindName = ""
+    /// True when opening this folder (and chats on its papers) requires device biometrics or passcode.
+    var locked = false
     var stateName = State.offer.rawValue
     var created = Date.now
     /// When every mailbox was last looked at for it. One that could not be reached leaves it as it was.
