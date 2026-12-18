@@ -129,6 +129,57 @@ internal val Told = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
 /** A [Stencil] over a part of a page. A screen reader goes from one to the next. */
 @Composable fun Section(text: String, modifier: Modifier = Modifier) = Stencil(text, modifier = modifier.semantics { heading() })
 
+/** A heading and the action beside it: side by side when both fit, else the action on its own line under the heading. The heading keeps its size. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable fun HeadingAction(modifier: Modifier = Modifier, heading: @Composable () -> Unit, action: (@Composable () -> Unit)? = null) {
+    if (action == null) { Box(modifier) { heading() }; return }
+    FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(2.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.padding(end = 8.dp)) { heading() }
+        Box { action() }
+    }
+}
+
+/**
+ * A list row with a leading icon and controls at the end. When the words beside the icon would get less than about 12
+ * characters, the icon stands above them so the words get the width.
+ */
+@Composable internal fun IconListRow(
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    tint: Color = C.text,
+    trailing: @Composable () -> Unit = {},
+    trailingReserve: Dp = 48.dp,
+    spacing: Dp = 12.dp,
+    verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(2.dp),
+    contentModifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    BoxWithConstraints(modifier) {
+        val fontScale = androidx.compose.ui.platform.LocalConfiguration.current.fontScale
+        val iconDp = iconSize()
+        val gaps = if (trailingReserve > 0.dp) spacing * 2 else spacing
+        val room = maxWidth - iconDp - gaps - trailingReserve
+        val least = (12f * 16f * 0.55f * fontScale).dp
+        val above = room < least
+        if (above) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f).then(contentModifier), verticalArrangement = verticalArrangement) {
+                    Image(rememberVectorPainter(icon), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(tint), modifier = Modifier.size(iconSize()))
+                    Spacer(Modifier.height(4.dp))
+                    content()
+                }
+                trailing()
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing), verticalAlignment = Alignment.CenterVertically) {
+                Image(rememberVectorPainter(icon), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(tint), modifier = Modifier.size(iconSize()))
+                Column(Modifier.weight(1f).then(contentModifier), verticalArrangement = verticalArrangement, content = content)
+                trailing()
+            }
+        }
+    }
+}
+
 /** The title of a page or a sheet. */
 @Composable fun Display(text: String, size: Int, color: Color = C.text, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE, align: TextAlign? = null) =
     Text(text.uppercase(), style = T.display(Adaptive.headingSp(size, androidx.compose.ui.platform.LocalConfiguration.current.fontScale)), color = color, modifier = modifier.semantics { heading() }, maxLines = maxLines, textAlign = align, overflow = TextOverflow.Ellipsis)

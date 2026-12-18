@@ -113,10 +113,8 @@ internal fun LibraryFiles(all: List<LibraryEntry>, chosen: Set<String>?, act: Li
 private fun LazyListScope.section(title: String, l: List<LibraryEntry>, chosen: Set<String>?, act: LibraryActions, onSelect: (() -> Unit)?, cols: Int, most: Int = l.size) {
     if (l.isEmpty()) return
     item("h$title") {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Section("$title \u00b7 ${l.size}", Modifier.weight(1f))
-            if (chosen == null && onSelect != null) TextAction("Select", onClick = onSelect)
-        }
+        HeadingAction(Modifier.fillMaxWidth().heightIn(min = 48.dp), heading = { Section("$title \u00b7 ${l.size}") },
+            action = if (chosen == null && onSelect != null) ({ TextAction("Select", onClick = onSelect) }) else null)
     }
     byMonth(if (most < l.size) l.sortedByDescending { it.at }.take(most) else l) { it.at }.forEach { (month, some) ->
         if (month.isNotEmpty()) item("h$title$month") { Text(month, style = T.bold, color = C.text, modifier = Modifier.padding(top = 10.dp, bottom = 8.dp).semantics { heading() }) }
@@ -160,13 +158,22 @@ internal fun LibraryRow(e: LibraryEntry, near: String = "", chosen: Boolean?, ac
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).combinedClickable(onClickLabel = if (chosen == null) "open" else "choose", onLongClickLabel = "choose several", onLongClick = { act.choose(e) }) { if (chosen == null) act.open(e) else act.choose(e) }
         .then(if (chosen == null) Modifier else Modifier.semantics(mergeDescendants = true) { selected = chosen }).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (chosen != null) Mark(chosen) else Image(rememberVectorPainter(e.icon), null, colorFilter = ColorFilter.tint(C.text), modifier = Modifier.size(iconSize()))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(e.name, style = T.bold, color = C.text)
-            near.ifBlank { e.doc?.about ?: e.media?.let { m -> if (m.isClip) "Clip" else if (m.isText) "File you attached" else humanSize(m.size) }.orEmpty() }.let { if (it.isNotBlank()) Text(it, style = T.small, color = C.text2) }
-            Text(e.from, style = T.small, color = C.text2)
+        if (chosen != null) {
+            Mark(chosen)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(e.name, style = T.bold, color = C.text)
+                near.ifBlank { e.doc?.about ?: e.media?.let { m -> if (m.isClip) "Clip" else if (m.isText) "File you attached" else humanSize(m.size) }.orEmpty() }.let { if (it.isNotBlank()) Text(it, style = T.small, color = C.text2) }
+                Text(e.from, style = T.small, color = C.text2)
+            }
+        } else {
+            IconListRow(e.icon, Modifier.fillMaxWidth(), tint = C.text, trailing = {
+                MoreMenu(listOfNotNull(e.place?.let { p -> MsgAction("Open chat") { act.chat(p) } }, if (e.folders) MsgAction("Add to a folder", note = "A copy goes into it") { act.folder(e) } else null, MsgAction("Share") { act.share(listOf(e)) }, MsgAction("Delete") { act.delete(listOf(e)) }), C.text2, "More for ${e.name}", menu)
+            }) {
+                Text(e.name, style = T.bold, color = C.text)
+                near.ifBlank { e.doc?.about ?: e.media?.let { m -> if (m.isClip) "Clip" else if (m.isText) "File you attached" else humanSize(m.size) }.orEmpty() }.let { if (it.isNotBlank()) Text(it, style = T.small, color = C.text2) }
+                Text(e.from, style = T.small, color = C.text2)
+            }
         }
-        if (chosen == null) MoreMenu(listOfNotNull(e.place?.let { p -> MsgAction("Open chat") { act.chat(p) } }, if (e.folders) MsgAction("Add to a folder", note = "A copy goes into it") { act.folder(e) } else null, MsgAction("Share") { act.share(listOf(e)) }, MsgAction("Delete") { act.delete(listOf(e)) }), C.text2, "More for ${e.name}", menu)
     }
     Rule()
 }

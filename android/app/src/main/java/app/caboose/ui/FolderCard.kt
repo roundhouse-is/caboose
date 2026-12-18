@@ -329,10 +329,7 @@ fun FolderShelf(modifier: Modifier = Modifier, snack: SnackbarHostState? = null)
     var renaming by remember { mutableStateOf<Folder?>(null) }
     var sharing by remember { mutableStateOf<Folder?>(null) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Section("Folders", Modifier.weight(1f))
-            if (l.isNotEmpty()) TextAction("New folder", C.text, "New folder") { newFolder() }
-        }
+        HeadingAction(heading = { Section("Folders") }, action = if (l.isNotEmpty()) ({ TextAction("New folder", C.text, "New folder") { newFolder() } }) else null)
         if (l.isEmpty()) Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("A folder keeps one matter, such as a repair or a trip, up to date from your mail and papers.", style = T.body, color = C.text)
             OutlineButton("New folder") { newFolder() }
@@ -382,9 +379,8 @@ private fun FolderShelfRow(f: Folder, mails: List<FolderMail>, entries: List<Fol
                 contentDescription = spoken
                 customActions = listOf(CustomAccessibilityAction("Rename") { onRename(); true }, CustomAccessibilityAction("More") { menu.value = true; true })
             }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Image(rememberVectorPainter(Ic.Library), null, colorFilter = ColorFilter.tint(C.text), modifier = Modifier.size(iconSize()))
             // The description above says all three, so they are not read a second time.
-            Column(Modifier.weight(1f).clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            IconListRow(Ic.Library, Modifier.fillMaxWidth(), tint = C.text, trailingReserve = 0.dp, spacing = 12.dp, contentModifier = Modifier.clearAndSetSemantics {}) {
                 Text(f.shown, style = T.bold, color = C.text)
                 if (line.isNotBlank()) Text(line, style = T.small, color = C.text2)
                 if (news.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Lamp(C.accent); Text(news, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text) }

@@ -32,3 +32,4 @@ Entries from December 2026.
 - [A design for a reading list](18-reading-list-design.md)
 - [Health folder: the phase 1 build spec](18-health-phase1-build.md)
 - [Bills ask before keeping a payee](18-bills-ask-before-keeping-a-payee.md)
+- [Largest text fixes on Android](18-largest-text-fixes.md)

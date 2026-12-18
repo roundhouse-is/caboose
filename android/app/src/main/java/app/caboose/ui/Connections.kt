@@ -83,18 +83,20 @@ fun ConnectionLamp(state: ConnState, checking: Boolean = false) {
 }
 
 /**
- * Heading for the Connections list. Counts only rows in [ConnState.NeedsYou].
+ * Heading for the Tools list. Counts only rows in [ConnState.NeedsYou].
  */
 @Composable
 fun ConnectionsHeading(needsYou: Int, modifier: Modifier = Modifier) {
     val countText = if (needsYou > 0) ConnRules.heading(needsYou).removePrefix("Connections") else ""
     if (bigText() && countText.isNotEmpty()) {
         Column(modifier.semantics(mergeDescendants = true) { heading() }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("CONNECTIONS", style = T.label, color = C.text)
+            Text("TOOLS", style = T.label, color = C.text)
             Text(
                 countText.trimStart(' ', '·'),
                 style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
                 color = C.amberText,
+                maxLines = 1,
+                softWrap = false,
             )
         }
     } else {
@@ -103,12 +105,14 @@ fun ConnectionsHeading(needsYou: Int, modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text("CONNECTIONS", style = T.label, color = C.text)
+            Text("TOOLS", style = T.label, color = C.text)
             if (countText.isNotEmpty()) {
                 Text(
                     countText,
                     style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
                     color = C.amberText,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
         }
@@ -188,7 +192,7 @@ fun ConnectionRow(
     Rule()
 }
 
-/** Pointer card shown at the top of a tool group page (such as Web search or Memory) linking back to Connections. */
+/** Pointer card shown at the top of a tool group page (such as Web search or Memory) linking back to Tools. */
 @Composable
 fun ConnectionPointerCard(
     state: ConnState,
@@ -213,7 +217,7 @@ fun ConnectionPointerCard(
         ConnectionLamp(state, checking)
         Column(Modifier.weight(1f)) {
             Text(title, style = T.bold, color = C.text)
-            Text("Set in Connections", style = T.small, color = C.text2)
+            Text("Set in Tools", style = T.small, color = C.text2)
         }
         Text(action, style = T.bold, color = C.accentText)
     }
@@ -260,7 +264,8 @@ fun ConnectionsSection(
     servers: List<McpServer>, statuses: Map<Long, ServerStatus>, model: ConnModel, mem: Settings,
     onAdd: () -> Unit, onOpen: (McpServer) -> Unit, onMem: () -> Unit,
 ) {
-    Row(Modifier.padding(top = 20.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) { Section("Services", modifier = Modifier.weight(1f)); if (servers.isNotEmpty()) TextAction("Add", onClick = onAdd) }
+    HeadingAction(Modifier.padding(top = 20.dp, bottom = 4.dp), heading = { Section("Services") },
+        action = if (servers.isNotEmpty()) ({ TextAction("Add", onClick = onAdd) }) else null)
     if (servers.isEmpty()) {
         Text("A service gives Caboose more tools, such as your notes or research papers.", style = T.small, color = C.text2, modifier = Modifier.padding(vertical = 8.dp))
         PrimaryButton("Add a service", Modifier.fillMaxWidth().padding(bottom = 8.dp), onClick = onAdd)
@@ -378,7 +383,7 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
                         ServerKey.problem(header, token)?.let { Text(it, style = T.small, color = C.accentText) }
                     }
                     PrimaryButton("Add service", Modifier.fillMaxWidth(), enabled = ConnectionsLogic.validUrl(url) && ServerKey.problem(header, token) == null) { start(url, name, ServerKey.store(header, token)) }
-                    Text("Nowledge Mem and search services such as Kagi are set up under Connections.", style = T.small.copy(fontSize = 13.sp), color = C.text3)
+                    Text("Nowledge Mem and search services such as Kagi are set up under Tools.", style = T.small.copy(fontSize = 13.sp), color = C.text3)
                 }
                 is AddStage.Working -> TaskLine(st.line)
                 is AddStage.Confirm -> {

@@ -166,6 +166,7 @@ When a chat could have used a connection that is not set up, one quiet suggestio
 - Plus menu (17 December 2026): a fixed last row **Connections** in the chat plus menu on both phones.
 - No tab dot (17 December 2026): no dot on the Tools tab; chats surface problems where needed and the Connections heading counts what needs the user.
 - Unconfigured Memory row (17 December 2026): always shown, reading "On this phone" with **Use Nowledge Mem** when Mem has no address.
+- Android label (18 December 2026): the Tools page heading, its list heading and the Settings row all say **Tools**; iPhone keeps **Connections**.
 
 ## Services in detail
 

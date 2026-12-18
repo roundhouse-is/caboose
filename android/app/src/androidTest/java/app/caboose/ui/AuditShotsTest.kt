@@ -259,10 +259,10 @@ class AuditShotsTest {
         val docs = db.documents()
         val today = LocalDate.now()
 
-        suspend fun conversation(id: String, title: String, at: Long, q: String, a: String, tool: String? = null): Long {
+        suspend fun conversation(id: String, title: String, at: Long, q: String, a: String, steps: List<ToolStep> = emptyList()): Long {
             dao.upsert(Conversation(id = id, title = title, createdAt = at - 120_000L, updatedAt = at))
             dao.insert(Message(conversationId = id, role = "user", content = q, createdAt = at - 60_000L))
-            return dao.insert(Message(conversationId = id, role = "assistant", content = a, createdAt = at, toolJson = tool))
+            return dao.insert(Message(conversationId = id, role = "assistant", content = a, createdAt = at, toolJson = SavedSteps.encode(steps)))
         }
 
         val sources = listOf(
@@ -277,7 +277,7 @@ class AuditShotsTest {
             "audit-ferry", "Ferry to Example Island", now + 180_000L,
             "When does the ferry leave on Sunday?",
             "On Sundays the ferry leaves at 9:15 and 16:40 from the north pier. Tickets are sold on board.",
-            SavedSteps.encode(listOf(step)),
+            listOf(step),
         )
         conversation("audit-tax", "Tax letter from the city", now + 150_000L, "What does the letter want?", "It asks for last year's statement by 31 January. You can upload it in the city portal.")
         conversation("audit-boiler", "Boiler service quote", now - 86_400_000L, "Is 240 EUR fair?", "For a gas boiler with a flue check, quotes in your area mostly run from 180 to 260 EUR.")
@@ -467,7 +467,7 @@ class AuditShotsTest {
                 shot("timetable-$tag")
 
                 clickTab("Tools")
-                waitText("CONNECTIONS", substring = true)
+                waitText("Other services", substring = true)
                 waitNoText("TIMETABLE")
                 waitDesc("Roundhouse", substring = true)
                 shot("connections-$tag")
@@ -479,14 +479,14 @@ class AuditShotsTest {
                 waitNoText("WHAT CABOOSE MAY DO")
                 shot("settings-$tag")
                 clickDesc("Back")
-                waitText("CONNECTIONS", substring = true)
+                waitText("Other services", substring = true)
                 waitNoText("SETTINGS")
 
                 GatewayLink.set(ModelServer.FIRST, app.caboose.ui.Link.Ok, "45 models")
                 clickTab("Live")
                 waitText("Say something")
                 waitDesc("End live session")
-                waitNoText("CONNECTIONS")
+                waitNoText("Other services")
                 shot("live-$tag")
                 runCatching { rule.onNodeWithContentDescription("End live session").performClick(); rule.waitForIdle() }
             }

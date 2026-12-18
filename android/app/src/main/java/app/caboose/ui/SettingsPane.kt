@@ -42,7 +42,7 @@ class SettingsIndex(selected: String) {
 
     companion object {
         private val groups = listOf(
-            "" to listOf("Connections", "Models", "Voice", "Your instructions", "Skills"),
+            "" to listOf("Tools", "Models", "Voice", "Your instructions", "Skills"),
             "On this phone" to listOf("Bank app", "Reply help", "Calls", "Browser", "Screen control", "Python"),
             "App" to listOf("Suggestions", "Look", "Backup", "About"),
         )
@@ -68,8 +68,39 @@ fun sectionShown(title: String, info: SectionInfo = SectionInfo()): Boolean {
     return ix.shown == title
 }
 
+/** A Settings row title and its state: side by side when both fit, otherwise the state stands below as one unit. No word is broken. */
+@Composable
+private fun SettingsRowMain(title: String, info: SectionInfo, modifier: Modifier = Modifier) =
+    androidx.compose.ui.layout.Layout(content = {
+        Text(title, style = T.body, color = C.text)
+        if (info.state.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (info.alert) Lamp(C.accent) else if (info.amber) Lamp(C.amber) else if (info.green) Lamp(C.green)
+            Text(info.state, style = T.small, color = if (info.alert) C.accentText else if (info.amber) C.amberText else C.text2)
+        }
+    }, modifier = modifier) { measurables, constraints ->
+        val gap = 10.dp.roundToPx()
+        val children = measurables.map { it.measure(androidx.compose.ui.unit.Constraints(maxWidth = constraints.maxWidth)) }
+        if (children.size == 1) {
+            layout(constraints.maxWidth, children[0].height) { children[0].placeRelative(0, 0) }
+        } else {
+            val (head, state) = children
+            if (head.width + gap + state.width <= constraints.maxWidth) {
+                val h = maxOf(head.height, state.height)
+                layout(constraints.maxWidth, h) {
+                    head.placeRelative(0, (h - head.height) / 2)
+                    state.placeRelative(constraints.maxWidth - state.width, (h - state.height) / 2)
+                }
+            } else {
+                val space = 4.dp.roundToPx()
+                layout(constraints.maxWidth, head.height + space + state.height) {
+                    head.placeRelative(0, 0)
+                    state.placeRelative(0, head.height + space)
+                }
+            }
+        }
+    }
+
 /** The first page on a phone: every section on one line with its state. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsList(ix: SettingsIndex, onPick: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
@@ -79,14 +110,7 @@ fun SettingsList(ix: SettingsIndex, onPick: (String) -> Unit) {
             val info = ix.info[t] ?: SectionInfo()
             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).focusRing(CardShape).clickable(role = Role.Button) { info.open?.invoke() ?: onPick(t) }.padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Side by side where both fit, otherwise the state stands below. No word is broken.
-                FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(t, style = T.body, color = C.text, modifier = Modifier.padding(end = 10.dp))
-                    if (info.state.isNotEmpty()) Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (info.alert) Lamp(C.accent) else if (info.amber) Lamp(C.amber) else if (info.green) Lamp(C.green)
-                        Text(info.state, style = T.small, color = if (info.alert) C.accentText else if (info.amber) C.amberText else C.text2)
-                    }
-                }
+                SettingsRowMain(t, info, Modifier.weight(1f))
                 Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
             }
         }

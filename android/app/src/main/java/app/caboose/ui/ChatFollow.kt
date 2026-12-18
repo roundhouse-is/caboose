@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -28,6 +29,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** A scroll that lasts longer than this is a person's, since the app's own is one jump. */
@@ -49,6 +52,8 @@ class Follow(on: Boolean = true) {
     fun toEnd() { on = true }
     /** The reader's own scrolling has come to rest. */
     fun rested(atEnd: Boolean) { on = atEnd }
+    /** Takes the thread as it is now without moving it, after a chat has opened where it was told to. */
+    fun park(s: ThreadShape) { shape = s; settling = 0L }
 
     /** True when the thread must move to its end after this layout. [live] is true while an answer is being written. */
     fun moves(s: ThreadShape, live: Boolean, now: Long): Boolean {
@@ -79,17 +84,37 @@ private fun LazyListState.atEnd(slop: Int): Boolean {
  * Keeps [list] at its end while [Follow.on]. It answers to layouts and not to new messages: a message is in the data before it is
  * in the layout, and the keyboard changes the height with no new message at all. [sent] is the last thing the user sent, [ask] is
  * true while the user has something to approve. [keep] says that the newest message did not come from here, so it moves only a
- * reader who was at the end.
+ * reader who was at the end. [newestAnswer] is where a chat opens: a tall newest answer shows its start, not its tail.
  */
 @Composable
-fun rememberFollow(list: LazyListState, live: Boolean, sent: Any?, ask: Boolean, chat: String?, keep: () -> Boolean = { false }): Follow {
+fun rememberFollow(list: LazyListState, live: Boolean, sent: Any?, ask: Boolean, chat: String?, keep: () -> Boolean = { false }, newestAnswer: Int = -1): Follow {
     val f = rememberSaveable(saver = Follow.Saver) { Follow() }
     var seen by rememberSaveable { mutableStateOf<String?>(null) }
+    var opened by rememberSaveable(chat) { mutableStateOf(false) }
     val key = "$chat/$sent"
-    LaunchedEffect(key) { if (seen != key) { seen = key; if (!keep() || f.on) { f.toEnd(); list.toEnd() } } }
+    LaunchedEffect(key) { if (seen != key) { seen = key; if (opened && (!keep() || f.on)) { f.toEnd(); list.toEnd() } } }
     LaunchedEffect(ask) { if (ask) { f.toEnd(); list.toEnd() } }
     val writing by rememberUpdatedState(live)
-    LaunchedEffect(list) {
+    LaunchedEffect(chat, opened, newestAnswer) {
+        if (opened) return@LaunchedEffect
+        val first = snapshotFlow { list.layoutInfo }.filter { it.totalItemsCount > 0 && it.visibleItemsInfo.isNotEmpty() }.first()
+        var atStart = false
+        if (newestAnswer >= 0 && newestAnswer == first.totalItemsCount - 1) {
+            list.scrollToItem(newestAnswer, 0)
+            val at = snapshotFlow { list.layoutInfo }.first { li -> li.visibleItemsInfo.any { it.index == newestAnswer } }
+            val tall = at.visibleItemsInfo.first { it.index == newestAnswer }.size > at.viewportSize.height
+            if (tall) atStart = true else list.toEnd()
+        } else {
+            list.toEnd()
+        }
+        withFrameNanos { }
+        val s = list.layoutInfo.let { i -> val l = i.visibleItemsInfo.lastOrNull(); ThreadShape(i.totalItemsCount, l?.key, (l?.offset ?: 0) + (l?.size ?: 0), i.viewportSize.height) }
+        f.park(s)
+        if (atStart) f.back()
+        opened = true
+    }
+    LaunchedEffect(list, opened) {
+        if (!opened) return@LaunchedEffect
         snapshotFlow { list.layoutInfo.let { i -> val l = i.visibleItemsInfo.lastOrNull(); ThreadShape(i.totalItemsCount, l?.key, (l?.offset ?: 0) + (l?.size ?: 0), i.viewportSize.height) } }.collect { s ->
             if (!f.moves(s, writing, System.currentTimeMillis()) || !list.canScrollForward || list.isScrollInProgress) return@collect
             // A finger on the thread wins over this, and that must not end the watch.

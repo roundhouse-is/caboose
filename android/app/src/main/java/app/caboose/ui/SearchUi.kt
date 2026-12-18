@@ -123,9 +123,9 @@ internal fun SearchSourceLine(steps: List<ToolStep>, onRetryNow: (() -> Unit)? =
     val line = SearchLine.text(sources, note)
     val spoken = SearchLine.spoken(sources, note)
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = { open = !open })
-            .semantics { contentDescription = spoken }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(line, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text2, modifier = Modifier.weight(1f))
+        FlowRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = { open = !open })
+            .semantics { contentDescription = spoken }, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
+            Text(line, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text2)
             Text(if (open) "hide sources" else "show sources", style = T.small, color = C.text3)
         }
         if (open) {

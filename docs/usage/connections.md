@@ -8,7 +8,7 @@ tags: [mcp, memory, consent]
 
 # Connections
 
-Everything Caboose connects to lives under **Connections**. On Android, the **Tools** tab opens on Connections (`Server`, `Web search`, `Memory`, `Mail`, `Other services`, `This phone`), with Skills and **What Caboose may do** below it; **Settings** keeps a **Connections** pointer row at the top that opens Tools. On iPhone, the same groups (`Web search`, `Memory`, `Mail`, `Other services`, `This phone`) form one **Connections** section directly under **Models** in Settings. Design: [Connections](../design/connections.md). Sign-in protocol: [MCP sign-in](../architecture/mcp-auth.md).
+Everything Caboose connects to lives on one list. On Android, the **Tools** tab opens on it (`Server`, `Web search`, `Memory`, `Mail`, `Other services`, `This phone`), with Skills and **What Caboose may do** below it; **Settings** keeps a **Tools** row at the top that opens the tab. On iPhone, the same groups (`Web search`, `Memory`, `Mail`, `Other services`, `This phone`) form one **Connections** section directly under **Models** in Settings. Design: [Connections](../design/connections.md). Sign-in protocol: [MCP sign-in](../architecture/mcp-auth.md).
 
 ## Rows and states
 
@@ -20,7 +20,7 @@ Everything Caboose connects to lives under **Connections**. On Android, the **To
 | `Not working` | Unreachable online while a fallback still answers where one exists |
 | `Set up` / `Not asked` | Not configured yet (shows a setup button) or a phone permission not yet asked |
 
-The **Connections** heading counts only rows in `Needs you` (`Connections · 2 need you`); `Not working` and `Set up` do not raise the count, and the Tools tab shows no dot. In a chat, the **+** menu always keeps **Connections** as its fixed last row, and a missing search or mail connection is offered through the quiet suggestion ledger at most once per kind under the newest answer when the chat is idle (at most 1 suggestion a day and 2 a week, dropping to 1 a week after two **No thanks** in a row, never again for a kind after **No thanks**, never in a temporary chat, and off when **Suggestions** in Settings is turned off). When a suggestion is suppressed after a refused search, the plain fault line still appears without a button.
+On Android the **Tools** heading counts only rows in `Needs you` (`Tools · 2 need you`), and the Settings row shows the same count (`2 need you`); `Not working` and `Set up` do not raise the count, and the Tools tab shows no dot. In a chat, the **+** menu always keeps **Connections** as its fixed last row, and a missing search or mail connection is offered through the quiet suggestion ledger at most once per kind under the newest answer when the chat is idle (at most 1 suggestion a day and 2 a week, dropping to 1 a week after two **No thanks** in a row, never again for a kind after **No thanks**, never in a temporary chat, and off when **Suggestions** in Settings is turned off). When a suggestion is suppressed after a refused search, the plain fault line still appears without a button.
 
 ## Servers
 
@@ -68,7 +68,7 @@ A tool is shown by the title its server gives it. Without one it is shown by its
 
 ## Nowledge Mem
 
-Open Tools, **Connections**, **Memory** on Android (or Settings, **Connections**, **Memory** on iPhone). When Mem has no address yet, the row reads **On this phone** with **Use Nowledge Mem**. Once an address is set, it holds one global switch, the address and a write-only key sealed like the gateway key and excluded from backups.
+Open Tools, **Memory** on Android (or Settings, **Connections**, **Memory** on iPhone). When Mem has no address yet, the row reads **On this phone** with **Use Nowledge Mem**. Once an address is set, it holds one global switch, the address and a write-only key sealed like the gateway key and excluded from backups.
 
 When your Mem has more than one space, the row **Space** lists them. "Default" is chosen at first. Tap another one, and the card, searches and what is saved use that space from then on. A chat that is open keeps what it read from Mem at its start. Chats that are already in Mem stay in their space, and new ones go to the chosen one. If the space is deleted in Mem, Caboose goes back to the default space and says so. If Mem cannot list its spaces, you can type a name.
 

@@ -275,7 +275,7 @@ fun TimetableScreen(
                         Column(Modifier.weight(1f)) {
                             if (over) Text(timeLabel(a).replace("\n", " "), style = T.mono.copy(fontSize = 19.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp), color = DarkC.amber)
                             Text(a.name, style = T.bold, color = DarkC.text, maxLines = upTo(1), overflow = TextOverflow.Ellipsis)
-                            Text(meta, style = T.mono.copy(fontSize = 12.sp), color = DarkC.text3, maxLines = upTo(1), overflow = TextOverflow.Ellipsis)
+                            Text(meta, style = T.mono.copy(fontSize = 12.sp), color = DarkC.text3)
                             if (stacked) RunStatus(status, lamp)
                         }
                         if (!stacked) RunStatus(status, lamp, Modifier.width(80.dp))

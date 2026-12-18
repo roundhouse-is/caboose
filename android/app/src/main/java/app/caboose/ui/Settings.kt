@@ -144,7 +144,7 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
         ScreenBar(only.ifEmpty { "Settings" }, leading = if (ix?.beside == true) null else ({ IconBtn(Ic.Back, "Back", onClick = onBack) }))
         Column(Modifier.weight(1f).verticalScroll(if (only.isEmpty()) listScroll else key(only) { rememberScrollState() }).padding(horizontal = 16.dp).navigationBarsPadding().imePadding()) {
             if (ix != null && only.isEmpty()) SettingsList(ix, onPick)
-            Section("Connections", "$ptrText · in Tools", amber = ptrAmber, green = !ptrAmber, open = onConnections) {}
+            Section("Tools", ptrText, amber = ptrAmber, green = !ptrAmber, open = onConnections) {}
             val (modelsState, modelsFault) = ServerLogic.summary(s, links)
             Section("Models", modelsState, alert = modelsFault) { ModelsSettings(app, onServer) }
 

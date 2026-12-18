@@ -302,7 +302,11 @@ private fun ColumnScope.SkillDiffScreen(vm: SkillsVm, id: String) {
             if (stale) Text("Skill changed since this was proposed", style = T.small, color = C.accentText)
         } }
         if (descChanged) Column {
-            Row(verticalAlignment = Alignment.CenterVertically) { Stencil("When to use", modifier = Modifier.weight(1f)); Chip("Keep", keepDesc, Modifier.heightIn(min = 48.dp)) { keepDesc = true }; Spacer(Modifier.width(6.dp)); Chip("Drop", !keepDesc, Modifier.heightIn(min = 48.dp)) { keepDesc = false } }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                Stencil("When to use", modifier = Modifier.padding(end = 6.dp))
+                Chip("Keep", keepDesc, Modifier.heightIn(min = 48.dp)) { keepDesc = true }
+                Chip("Drop", !keepDesc, Modifier.heightIn(min = 48.dp)) { keepDesc = false }
+            }
             DiffView(SkillDiff.lines(b.content.description, p.second.description), null)
         }
         Stencil("Steps")
@@ -339,7 +343,7 @@ private fun ColumnScope.SkillReview(vm: SkillsVm, form: SkillForm) {
         if (import) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Tag("NOT REVIEWED", C.amberText) }; Text("Imported. Read it before it can run.", style = T.small, color = C.text2) }
         Stencil("Name")
         if (form.mode == "EDIT" || import && form.id != null) Text(name, style = T.monoB, color = C.text) else { Field(name, "weekly-report", mono = true, label = "Name") { name = it }; Text("Lowercase letters, digits and hyphens. 64 at most.", style = T.small, color = C.text3) }
-        Row(verticalAlignment = Alignment.CenterVertically) { Stencil("When to use", modifier = Modifier.weight(1f)); Text("${desc.length} / 100", style = T.mono, color = if (desc.length > 100) C.amberText else C.text3) }
+        HeadingAction(heading = { Stencil("When to use") }, action = { Text("${desc.length} / 100", style = T.mono, color = if (desc.length > 100) C.amberText else C.text3) })
         Field(desc, "Build the weekly status report. Use when asked for a weekly update.", singleLine = false, label = "When to use") { desc = it }
         Text("Caboose reads only this to decide. Say what it does, then \"Use when\" and what you would ask.", style = T.small, color = C.text3)
         if (desc.length > 240) Text("Too long. Caboose may not see the end.", style = T.small, color = C.amberText) else if (desc.length > 100) Text("A model with little room sees only the first 100 letters.", style = T.small, color = C.amberText)

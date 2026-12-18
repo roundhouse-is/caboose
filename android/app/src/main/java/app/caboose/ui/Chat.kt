@@ -171,9 +171,9 @@ fun FileImage(path: String, modifier: Modifier = Modifier, maxPx: Int = 1024, de
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -> Unit = {}, stealFocus: Boolean = true) {
-    // The choice must be in view whatever the window: the thread itself only scrolls to the top of its last item.
-    val buttons = remember { BringIntoViewRequester() }
-    if (stealFocus) InViewOnceTheKeyboardLeaves(buttons, rememberWin())
+    // The heading and question must be in view whatever the window: the thread itself only scrolls to the top of its last item.
+    val top = remember { BringIntoViewRequester() }
+    if (stealFocus) InViewOnceTheKeyboardLeaves(top, rememberWin())
     val always = GateRule.canAlways(g.step.risk) && g.tool.isNotBlank()
     val picked = g.picks?.state?.collectAsState()?.value
     val ready = picked == null || picked.open == 0
@@ -183,18 +183,20 @@ fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -
             if (stealFocus) liveRegion = LiveRegionMode.Assertive
             contentDescription = "Permission request. ${picked?.summary ?: g.summary}" + if (picked != null && !ready) " ${DayPicks.asks(picked.open)}" else ""
         }) {
-        Row(Modifier.fillMaxWidth().background(C.amberBg).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Lamp(C.amber, pulse = true)
-            Stencil(if (g.step.risk == "phone") "Phone action · needs your OK" else "Needs your OK", color = C.text)
+        Column(if (stealFocus) Modifier.bringIntoViewRequester(top) else Modifier) {
+            Row(Modifier.fillMaxWidth().background(C.amberBg).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Lamp(C.amber, pulse = true)
+                Stencil(if (g.step.risk == "phone") "Phone action · needs your OK" else "Needs your OK", color = C.text)
+            }
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                val head = (picked?.summary ?: g.summary).substringBefore('\n')
+                Text(head, style = T.bold, color = C.text)
+                if (g.step.name != CalendarAdd.LABEL) gateToolLine(head, g.step.name)?.let { Text(it, style = T.small, color = C.text2) }
+                if (g.step.name == CalendarAdd.LABEL) EventLines(g.summary, g.picks)
+                else g.summary.substringAfter('\n', "").lines().filter { it.isNotBlank() }.forEach { Text(it, style = T.small, color = C.text, modifier = Modifier.padding(top = 4.dp)) }
+            }
         }
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-            val head = (picked?.summary ?: g.summary).substringBefore('\n')
-            Text(head, style = T.bold, color = C.text)
-            if (g.step.name != CalendarAdd.LABEL) gateToolLine(head, g.step.name)?.let { Text(it, style = T.small, color = C.text2) }
-            if (g.step.name == CalendarAdd.LABEL) EventLines(g.summary, g.picks)
-            else g.summary.substringAfter('\n', "").lines().filter { it.isNotBlank() }.forEach { Text(it, style = T.small, color = C.text, modifier = Modifier.padding(top = 4.dp)) }
-        }
-        ApprovalButtons(if (stealFocus) Modifier.bringIntoViewRequester(buttons) else Modifier, "Always for this tool".takeIf { always }, g.yes, ready, onDeny, onAlways, onAllow)
+        ApprovalButtons(Modifier, "Always for this tool".takeIf { always }, g.yes, ready, onDeny, onAlways, onAllow)
     }
 }
 
@@ -542,9 +544,9 @@ private fun UserRow(m: Message, vm: ChatVm, onImage: (Viewing) -> Unit) {
 @Composable
 private fun MemoryChip(m: Message, onUndo: () -> Unit) {
     val bar = C.accent
-    Row(Modifier.fillMaxWidth().padding(start = gutter()).clip(RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp)).background(C.surface).drawBehind { drawRect(bar, size = Size(4.dp.toPx(), size.height)) }.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) { Stencil("Remembered · on this phone"); Text(m.content, style = T.small, color = C.text, modifier = Modifier.padding(top = 4.dp)) }
-        TextAction("Undo", onClick = onUndo)
+    Column(Modifier.fillMaxWidth().padding(start = gutter()).clip(RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp)).background(C.surface).drawBehind { drawRect(bar, size = Size(4.dp.toPx(), size.height)) }.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)) {
+        HeadingAction(heading = { Stencil("Remembered · on this phone") }, action = { TextAction("Undo", onClick = onUndo) })
+        Text(m.content, style = T.small, color = C.text, modifier = Modifier.padding(top = 4.dp, end = 8.dp))
     }
 }
 
@@ -753,7 +755,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     LaunchedEffect(Unit) { vm.notice.collect { vm.notice.resetReplayCache(); snack.showSnackbar(it, duration = if (it.length > 60) androidx.compose.material3.SnackbarDuration.Long else androidx.compose.material3.SnackbarDuration.Short) } }
     LaunchedEffect(s.memSpaceGone) { if (s.memSpaceGone.isNotBlank()) { snack.showSnackbar(MemSpaces.goneLine(s.memSpaceGone), duration = androidx.compose.material3.SnackbarDuration.Long); app.prefs.update { it.copy(memSpaceGone = "") } } }
-    val follow = rememberFollow(list, live != null, sent = waiting.lastOrNull()?.id ?: messages.lastOrNull { it.role == "user" }?.id, ask = live?.gate != null, chat = convId) { vm.talked.also { vm.talked = false } }
+    val newestAnswerAt = if (messages.lastOrNull()?.role == "assistant") messages.lastIndex else -1
+    val follow = rememberFollow(list, live != null, sent = waiting.lastOrNull()?.id ?: messages.lastOrNull { it.role == "user" }?.id, ask = live?.gate != null, chat = convId, newestAnswer = newestAnswerAt, keep = { vm.talked.also { vm.talked = false } })
 
     val place by vm.place.collectAsStateWithLifecycle()
     LaunchedEffect(place, messages) {
@@ -1045,7 +1048,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                 BoxWithConstraints(Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = if (big) 4.dp else 10.dp), contentAlignment = Alignment.CenterStart) {
                     val narrow = maxWidth < 150.dp * LocalDensity.current.fontScale
                     // Large text has one word here. The card or the line above says why a message waits.
-                    if (input.isEmpty()) Text(when { recording -> if (big) "Listening" else "Listening, tap the mic to finish"; transcribing -> "Transcribing"; mode == "Image" && attach.isEmpty() && vm.changing(messages) != null -> "Say what to change"; mode == "Image" -> "Describe an image"; mode == "Audio" -> "Text to speak"; mode == "Search" -> "Ask the web"; mode == "Phone" -> "What should the phone do"; mode == "Research" -> "What should I look into?"; offline && !big && spare !is Spare.Use -> if (atHome && network) "Sends when your computer is back" else if (awayName.isBlank()) "Sends when you are online" else "Sends when $awayName answers"; else -> if (big || narrow) "Message" else "Message Caboose" }, style = T.body, color = C.text3, modifier = Modifier.padding(start = 3.dp))
+                    if (input.isEmpty()) Text(when { recording -> if (big) "Listening" else "Listening, tap the mic to finish"; transcribing -> "Transcribing"; mode == "Image" && attach.isEmpty() && vm.changing(messages) != null -> "Say what to change"; mode == "Image" -> "Describe an image"; mode == "Audio" -> "Text to speak"; mode == "Search" -> "Ask the web"; mode == "Phone" -> "What should the phone do"; mode == "Research" -> "What should I look into?"; offline && !big && spare !is Spare.Use -> if (atHome && network) "Sends when your computer is back" else if (awayName.isBlank()) "Sends when you are online" else "Sends when $awayName answers"; else -> if (big || narrow) "Message" else "Message Caboose" }, style = T.body, color = C.text3, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 3.dp))
                     // Text that was shared, dictated or picked is there to be gone on with, so the cursor stands after it.
                     var field by remember { mutableStateOf(TextFieldValue(input, TextRange(input.length))) }
                     BasicTextField(if (field.text == input) field else TextFieldValue(input, TextRange(input.length)), { field = it; vm.typed(it.text) }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), maxLines = 6,

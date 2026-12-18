@@ -41,7 +41,7 @@ class PanesTest {
     }
 
     @Test fun settingsListKeepsScreenOrderWhateverOrderSectionsArrive() {
-        assertEquals(listOf("Connections", "Models", "Look", "Something new", "About"), SettingsIndex.order(listOf("About", "Something new", "Look", "Models", "Connections", "Look")))
+        assertEquals(listOf("Tools", "Models", "Look", "Something new", "About"), SettingsIndex.order(listOf("About", "Something new", "Look", "Models", "Tools", "Look")))
     }
 
     @Test fun settingsListDropsMovedMemAndWebSearchSections() {
@@ -50,8 +50,8 @@ class PanesTest {
 
     @Test fun splitSettingsSkipsPointerSectionWhenPickingDefault() {
         val ix = SettingsIndex("")
-        ix.found += listOf("Connections", "Models", "Look")
-        ix.info["Connections"] = SectionInfo("All on · in Tools", green = true, open = {})
+        ix.found += listOf("Tools", "Models", "Look")
+        ix.info["Tools"] = SectionInfo("All on", green = true, open = {})
         ix.beside = true
         assertEquals("Models", ix.shown)
     }
