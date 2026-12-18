@@ -3,6 +3,10 @@ package app.caboose.ui
 import app.caboose.bills.BillNote
 import app.caboose.documents.DocCard
 import app.caboose.folders.FolderTool
+import app.caboose.folders.FolderLock
+import app.caboose.folders.HealthOrders
+import app.caboose.folders.HealthWords
+import app.caboose.agent.ExplainChats
 import app.caboose.documents.Reports
 
 import androidx.compose.ui.text.input.TextFieldValue
@@ -124,6 +128,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.focus.focusRequester
 import app.caboose.speech.PhoneEar
 import app.caboose.surfaces.Handoff
+import app.caboose.surfaces.Links
+import app.caboose.surfaces.Place
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -798,6 +804,26 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val about by vm.about.collectAsStateWithLifecycle()
     val lastAssistant = messages.lastOrNull { it.role == "assistant" }?.id
     LaunchedEffect(convId, lastAssistant, temporary) { if (!temporary && lastAssistant != null) vm.see(convId, lastAssistant) }
+    val explainInfo = remember(convId) { ExplainChats.of(ctx, convId) }
+    var lockTick by remember(convId) { mutableIntStateOf(0) }
+    val nowLock = remember(lockTick, convId) { System.currentTimeMillis() }
+    val chatLocked = explainInfo != null && FolderLock.locked(ctx, explainInfo.folderId) && !FolderLock.unlocked(ctx, explainInfo.folderId, nowLock)
+    if (chatLocked && explainInfo != null) {
+        Box(Modifier.fillMaxSize().background(C.bg)) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                ScreenBar(HealthWords.LOCKED_TITLE, calm = true, leading = onLibrary?.let { go -> { IconBtn(Ic.Back, "Back to chats", onClick = go) } })
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
+                    LockedFolder(
+                        onUnlock = { FolderLockUi.ask(ctx) { ok -> if (ok) { FolderLock.unlock(ctx, explainInfo.folderId, System.currentTimeMillis()); lockTick++ } } },
+                        hasScreenLock = FolderLock.hasScreenLock(ctx),
+                        onSettings = { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)) } },
+                    )
+                    Text(HealthWords.LOCKED_CHAT, style = T.small, color = C.text2, modifier = Modifier.padding(top = 10.dp))
+                }
+            }
+        }
+        return
+    }
 
     val win = rememberWin(); val short = win.short; val big = win.bigFont
     Box(Modifier.fillMaxSize().background(C.bg)) {
@@ -953,6 +979,10 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                                 suggestionResearchRunning = researchBusy,
                                 suggestionComposerNotEmpty = input.isNotEmpty(),
                                 suggestionComposerFocused = typing || focused) { viewImage = it }
+                            if (m.id == lastAssistant && live == null && explainInfo != null && m.kind != "error") {
+                                ExplainCard(explainInfo, HealthOrders.region(), onCall = { dial(ctx, it) },
+                                    onOpenReport = { Links.wanted.value = Place.Folder(explainInfo.folderId) })
+                            }
                         }
                     }
                     under.filterValues { it == m.id }.keys.forEach { id -> messages.firstOrNull { it.id == id }?.let { Box(Modifier.padding(start = gutter())) { DeletedLine(it.content) } } }

@@ -62,10 +62,10 @@ class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(
     // ---- tail ----------------------------------------------------------------------------------
 
     /** The volatile bits for this one message. Never written into the system prompt. [spoken]: the words of a loop Live turn, heard through the microphone. */
-    suspend fun tail(convId: String, userText: String, system: String, skillHint: String = "", spoken: Boolean = false): String {
+    suspend fun tail(convId: String, userText: String, system: String, skillHint: String = "", spoken: Boolean = false, guide: String = ""): String {
         val s = prefs.value
-        return if (!temporary && MemHub.active(s) && convId !in MemSyncStore.get(ctx).value.offline) buildTail(userText, system, recall.matches(userText), ZonedDateTime.now(), ranked = true, skillHint = skillHint, spoken = spoken)
-        else buildTail(userText, system, recall.local(), ZonedDateTime.now(), skillHint = skillHint, spoken = spoken)
+        return if (!temporary && MemHub.active(s) && convId !in MemSyncStore.get(ctx).value.offline) buildTail(userText, system, recall.matches(userText), ZonedDateTime.now(), ranked = true, skillHint = skillHint, spoken = spoken, guide = guide)
+        else buildTail(userText, system, recall.local(), ZonedDateTime.now(), skillHint = skillHint, spoken = spoken, guide = guide)
     }
 
     // ---- compaction ----------------------------------------------------------------------------

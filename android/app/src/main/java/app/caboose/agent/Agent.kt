@@ -6,8 +6,10 @@ import app.caboose.calendar.CalendarAdd
 import app.caboose.data.*
 import app.caboose.docs.DocTool
 import app.caboose.documents.*
+import app.caboose.folders.FolderLock
 import app.caboose.folders.FolderTail
 import app.caboose.folders.FolderTool
+import app.caboose.folders.HealthWords
 import app.caboose.net.*
 import kotlinx.coroutines.CompletableDeferred
 import app.caboose.ui.splitDocs
@@ -120,6 +122,14 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         conversationId: String, stored: List<Message>, lastUser: JsonElement?, useTools: Boolean, model: String?, interactive: Boolean, action: Action, only: Set<String>?, server: String?, inChat: Boolean, spoken: Boolean, docs: DocTurn, begun: (KeptLog) -> Unit, emit: suspend (AgentEvent) -> Unit, warm: Boolean = false,
     ) {
         val usual = prefs.value
+        // A chat on a locked folder's paper is locked with it: nothing of it reaches the server before it is unlocked.
+        if (!temporary) {
+            val info = ExplainChats.of(ctx, conversationId)
+            if (info != null && FolderLock.locked(ctx, info.folderId) && !FolderLock.unlocked(ctx, info.folderId, System.currentTimeMillis())) {
+                if (warm) return
+                throw RhException(HealthWords.LOCKED_CHAT)
+            }
+        }
         // For this one turn only, chats run on the server that was asked for. Its list, its key and what was learned about it are used.
         val s = if (server == null || model == null) usual else usual.choose(ModelJob.Chat, model, server)
         val elsewhere = s.of(ModelJob.Chat).id != usual.of(ModelJob.Chat).id
@@ -224,9 +234,11 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         val folders = if (temporary || action == Action.Scheduled || action == Action.Background) FolderTail.None else FolderTail.of(registry, db.dao(), conversationId, userTexts.lastOrNull().orEmpty(), ctxWindow, kit.defs.any { it.name == FolderTool.NAME }, action == Action.Live, emit)
 
         // The request's front half: system, replayed history, newest message with its tail. Rebuilt only after a compaction.
+        var explainGuide: String? = null
         suspend fun base(): List<JsonElement> = front(photos).request(lastUser) {
+            val hinted = explainGuide ?: ExplainTail.consume(ctx, conversationId).also { explainGuide = it }
             val hint = if (skillRepo == null) "" else SkillText.hintLine(SkillText.hint(skillRepo.pool(), userTexts.lastOrNull().orEmpty(), skillSes.loaded.keys, skillBudget))
-            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, hint, spoken) + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + SelfHelpTail.consume(ctx, conversationId) + found.tail + wordsMore()).also(log::tail)
+            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, hint, spoken, guide = hinted) + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + SelfHelpTail.consume(ctx, conversationId) + found.tail + wordsMore()).also(log::tail)
         }
         val msgs = base().toMutableList()
         var baseSize = msgs.size

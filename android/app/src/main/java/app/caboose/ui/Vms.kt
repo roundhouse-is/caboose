@@ -156,6 +156,21 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     }
     /** A new chat about the folder [f]. Nothing is sent. */
     fun askFolder(f: app.caboose.folders.Folder) { newChat(); pickAbout(FolderTool.card(f)); ComposerFocus.wanted.value = true }
+
+    /** Opens a new chat to explain [paper] of a health folder, with the paper attached and the guide at the tail of its first message. */
+    fun explainPaper(folderId: Long, paper: app.caboose.folders.FolderMail, files: List<app.caboose.folders.FolderFile>) {
+        newChat()
+        val file = files.firstOrNull { it.id == paper.file && paper.file != 0L }
+        val name = paper.subject.ifBlank { if (file != null) file.name else "paper" }
+        val shown = if (file != null) file.name else if (name.contains('.')) name else "$name.txt"
+        val text = app.caboose.docs.DocText.ofPages(listOf(paper.text.ifBlank { "(no words were found in it)" }))
+        val att = listOf(Attachment.Doc(shown, text, pdf = file?.let { app.caboose.folders.FolderFiles.file(ctx, it) }?.takeIf { it.isFile }))
+        val info = ExplainInfo(folderId, paper.id, "Your health", name)
+        val ok = send(app.caboose.folders.HealthWords.EXPLAIN_ASK, att, "Text", title = app.caboose.folders.HealthWords.explainTitle(name)) { id ->
+            ExplainChats.mark(ctx, id, info)
+        }
+        if (!ok) notice.tryEmit("The report could not be sent now. Try again.")
+    }
     private fun pickSkill(f: SkillFull?) { skill.value = f; keep["skill"] = f?.row?.id }
     private val desk = FileDesk()
     /** The document that is open, see [DocDesk]. */
@@ -513,7 +528,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
      * [ref] tags a typed message with the card it answers (`ui:`); Search and Phone tag themselves with `mode:`. [count] is for Make a picture.
      * [about] is the quote above the text box. It goes in front of the words, and only the composer sends one.
      */
-    fun send(text: String, attach: List<Attachment>, mode: String, ref: String? = null, count: Int = 1, about: String = ""): Boolean {
+    fun send(text: String, attach: List<Attachment>, mode: String, ref: String? = null, count: Int = 1, about: String = "", title: String? = null, prepare: ((String) -> Unit)? = null): Boolean {
         val typed = text.trim()
         if (typed.isEmpty() && attach.isEmpty()) return false
         if (busy) return false
@@ -526,12 +541,13 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         val name = typed.ifBlank { docs.firstOrNull()?.name ?: "Photo" }
         val s = here()
         if (mode == "Image") { if (needsGateway(ModelJob.Images)) return false; tapped.value = null }
-        else if (SendQueue.waits(offline, queue.value.filter { it.conversationId == convId.value }, System.currentTimeMillis())) return enqueue(s, name, t, typed, attach, mode, tag).also { if (it) used(about) }
+        else if (SendQueue.waits(offline, queue.value.filter { it.conversationId == convId.value }, System.currentTimeMillis())) return enqueue(s, name, t, typed, attach, mode, tag, title, prepare).also { if (it) used(about) }
         used(about); drafts.hold(attach.copies)
         Turns.start(s.turn) {
             // A drawing never goes on without the photo it was to be made from.
             val paths = savePhotos(typed, attach, mode, s) ?: return@start
-            val id = ensureConversation(s, name)
+            val id = ensureConversation(s, title ?: name)
+            prepare?.invoke(id)
             turn(s, id, t, paths, tag, if (mode == "Image") count else 0)
         }
         return true
@@ -711,13 +727,14 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         viewModelScope.launch { saved.queue().first()?.let { if (!moved && temp == null && convId.value == null) open(it.conversationId) } }
     }
 
-    private fun enqueue(s: Here, name: String, t: String, typed: String, attach: List<Attachment>, mode: String, tag: String?): Boolean {
+    private fun enqueue(s: Here, name: String, t: String, typed: String, attach: List<Attachment>, mode: String, tag: String?, title: String? = null, prepare: ((String) -> Unit)? = null): Boolean {
         if (queue.value.size >= SendQueue.MAX) { notice.tryEmit(SendQueue.FULL); return false }
         drafts.hold(attach.copies)
         viewModelScope.launch(Dispatchers.IO) {
             enqueueing.withLock {
                 val paths = savePhotos(typed, attach, mode, s) ?: return@withLock
-                val id = ensureConversation(s, name)
+                val id = ensureConversation(s, title ?: name)
+                prepare?.invoke(id)
                 s.db.queue().insert(QueuedMessage(conversationId = id, content = t, photos = paths.joinToString("\n"), ref = tag, typedAt = System.currentTimeMillis()))
                 touch(s.dao, id)
             }
