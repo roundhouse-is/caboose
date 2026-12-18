@@ -3,6 +3,7 @@ package app.caboose.browser
 import app.caboose.agent.Budget
 import app.caboose.agent.PageAnswered
 import app.caboose.agent.PageLoops
+import app.caboose.agent.PageReading
 import app.caboose.agent.Ssrf
 import app.caboose.agent.ToolEnv
 import app.caboose.agent.ToolStep
@@ -37,7 +38,7 @@ object QuietRead {
 
     // ---- the pages that are not open now, by chat ----
 
-    private class Later(val job: Job?, val asked: String, val url: String)
+    private class Later(val job: Job?, val asked: String, val url: String, val privateTask: Boolean = false)
     private val later = object : LinkedHashMap<String, Later>() { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Later>?) = size > 16 }
     private fun at(chat: String): Later? = synchronized(later) { later[chat] }
     private fun keep(chat: String, l: Later) = synchronized(later) { later.remove(chat); later[chat] = l }
@@ -60,12 +61,16 @@ object QuietRead {
         val room: Int
         /** Who turned web_fetch off, or wants to be asked, gets no page without a question here either. */
         val mayRead: Boolean
+        /** Private task: never consult saved cookies and start with an empty jar. */
+        val privateTask: Boolean get() = false
         /** The reply [job] uses the browser already, or was stopped in it. */
         fun busy(job: Job?): Boolean
         /** The user may be signed in there, see [Browser.knows]. */
         fun knows(url: String): Boolean
         /** The browser as the user sees it, with its question. [raw] can be the reference to a link in a mail. */
         suspend fun browse(raw: String): String
+        suspend fun browse(raw: String, privateTask: Boolean): String = browse(raw)
+        suspend fun record(card: ReadPageCard) {}
     }
 
     private class Real(private val env: ToolEnv, private val mail: Boolean) : Lane {
@@ -74,33 +79,42 @@ object QuietRead {
         override val attended get() = env.attended
         override val room get() = minOf(WebPages.room(env), Budget.forCtx(env.window).toolResultChars)
         override val mayRead get() = env.prefs.value.let { (it.toolOn[WebPages.NAME] ?: true) && (it.toolPerm[WebPages.NAME] ?: "auto") == "auto" }
+        override val privateTask get() = env.temporary || env.prefs.value.privateBrowser
         override fun busy(job: Job?) = Browser.of(job) != null
-        override fun knows(url: String) = Browser.knows(env.ctx, url)
-        override suspend fun browse(raw: String) = Browser.task(env).open(env.ctx, raw, mail)
+        override fun knows(url: String) = !privateTask && Browser.knows(env.ctx, url)
+        override suspend fun browse(raw: String) = browse(raw, privateTask)
+        override suspend fun browse(raw: String, privateTask: Boolean) = Browser.task(env, privateTask || this.privateTask).open(env.ctx, raw, mail)
+        override suspend fun record(card: ReadPageCard) = env.step { it.copy(readPage = card) }
     }
 
-    suspend fun open(raw: String, env: ToolEnv, mail: Boolean) = open(raw, Real(env, mail))
+    suspend fun open(raw: String, env: ToolEnv, mail: Boolean, privateTask: Boolean = false) = open(raw, Real(env, mail), privateTask)
     suspend fun turnTo(env: ToolEnv, mail: Boolean) = turnTo(Real(env, mail))
     suspend fun show(raw: String, env: ToolEnv) = show(raw, Real(env, false))
 
     /** browser_open */
-    internal suspend fun open(raw: String, l: Lane): String {
+    internal suspend fun open(raw: String, l: Lane, privateTask: Boolean = false): String {
+        val priv = privateTask || l.privateTask
         // The link in a mail works once, and only in the browser.
         val url = if (raw.startsWith(MailSecrets.PREFIX)) null else Ssrf.check(raw).toString()
         if (url != null && l.mayRead) {
             val job = currentCoroutineContext()[Job]
-            val page = if (l.busy(job) || again(l.chat, job, url) || l.knows(url)) null else try { look(url) } catch (e: PageAnswered) { if (e.page == null) throw e; return WebPages.missing(e, url, "", l.room) }
+            val page = if (l.busy(job) || again(l.chat, job, url) || (!priv && l.knows(url))) null else try { look(url) } catch (e: PageAnswered) {
+                l.record(ReadPageCard.failed(url, e.status, e.message.orEmpty(), privateTask = priv))
+                if (e.page == null) throw e
+                return WebPages.missing(e, url, "", l.room)
+            }
             if (page != null) {
-                keep(l.chat, Later(job, url, page.url))
+                keep(l.chat, Later(job, url, page.url, priv))
+                l.record(ReadPageCard.done(page, readBy = PageReading.sourceLine(page.readBy), privateTask = priv))
                 return told(READ + THEN, page, l.room)
             }
         }
         drop(l.chat)
-        return l.browse(raw)
+        return l.browse(raw, priv)
     }
 
     /** Opens the page that this chat has only read so far, or had open in its last reply, with the question of the browser. Null when there is none. */
-    internal suspend fun turnTo(l: Lane): String? = drop(l.chat)?.let { l.browse(it.url) }
+    internal suspend fun turnTo(l: Lane): String? = drop(l.chat)?.let { l.browse(it.url, it.privateTask || l.privateTask) }
 
     /** open_url. A page that cannot be read still has its button. */
     internal suspend fun show(raw: String, l: Lane): String {

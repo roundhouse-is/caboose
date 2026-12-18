@@ -32,7 +32,7 @@ Two lanes, one safety model. Visual language and the gate rule come from [Design
 
 ### 2.1 Fetch-and-read card (phase 1)
 
-**Not built:** this card. A page read shows as one step in the track.
+**Not built:** the "Used N of them" count. On Android the read card is shown under the answer with up to 3 cleaned lines from the page.
 
 A one-shot read. The card sits in the thread under the answer, as a `card` with a stencil header.
 
@@ -112,7 +112,7 @@ One message can start several: "compare the price in these three shops" becomes 
 
 ### 2.3 Sign-ins and the cookie jar
 
-**Not built:** the list of sites with a session, `Other cookies`, Private tasks, the line `Using your sign-in` and the confirm sheets. Settings lists the sites the agent may open, each with Sign out and Remove, and has Clear all sign-ins.
+**Not built:** the list of sites with a session, `Other cookies`, the line `Using your sign-in` and the confirm sheets. Settings lists the sites the agent may open, each with Sign out and Remove, and has Clear all sign-ins.
 
 The browser has its own cookie jar inside Caboose. It is not shared with Chrome or Firefox and is excluded from backups.
 
@@ -172,6 +172,37 @@ Rules for all variants:
 - After the choice the card collapses to a receipt line: "Placed order, 9.50 EUR" (green) or "Not sent" (neutral).
 - If the user does not answer, the task waits. It never times out into an approval.
 - Decline ends that step. The agent is told "declined" and is not told how to retry.
+
+### 2.5 Private tasks and read card (draft)
+
+**Draft:** for owner review.
+
+#### Private tasks with an empty jar
+
+| Trigger | How it applies |
+|---|---|
+| Settings > Browser > **Private tasks** | Every browser task starts with an empty jar. No new setting beyond this switch. |
+| `browser_open` with `private: true` | Per-task option when the person asks to browse privately or without saved sign-ins. |
+| Temporary chat | Every browser call in a temporary chat runs in a private task. |
+
+- **Empty jar**: On Android, each private task runs in its own WebView profile (`private-<taskId>`) via AndroidX WebKit Multi-Profile. It starts with zero cookies and zero web storage and never reads or writes the default jar.
+- **Quiet read**: Skips saved-cookie checks when private, so it never assumes a signed-in session.
+- **Teardown**: When the task finishes or is stopped, its cookies, web storage, cache, history and form data are cleared, the WebView is destroyed, the profile is deleted, and no last URL is kept for the next message. Any profile left by a hard kill is swept on the next app start.
+- **Fail closed**: If the device WebView lacks Multi-Profile, private browsing fails with an error rather than falling back to saved sign-ins.
+- **Visibility**: The chat card header reads `PRIVATE BROWSER` with the line `"Empty jar. No saved sign-ins. Nothing kept after."`. The browser panel state strip shows `PRIVATE`.
+- **Approvals and tool bytes**: Approvals follow [ADR 0003](../adr/0003-approvals-are-the-users-to-set.md) unchanged. The optional `private` field on `browser_open` is fixed at compile time (Invariant 1).
+
+#### Read card in chat
+
+Shown under an answer for read-only `browser_open` quiet reads and `web_fetch` reads when the full browser panel was not used (up to 3 unique pages).
+
+| Part | Rule |
+|---|---|
+| Header | Lamp and stencil tag: `READING` (amber), `DONE` (green), `FAILED` (red); plus `PRIVATE` when private. |
+| Title and host | Page title when present, then host only (no path secrets, query string, or credentials). |
+| Summary | Word count (plus reader source note when another reader read it) and up to 3 cleaned lines from the page, or one plain failure line such as `"Could not read this page. It needs a sign-in."`. |
+| **Open in browser** | Opens the page in Caboose's browser panel with the person driving (in a private jar when private or temporary). Non-plain addresses ask first in a dialog showing the full address. |
+| **Copy link** | Copies the page address to the clipboard. |
 
 ## 3. Screen lane (`full` flavor only)
 

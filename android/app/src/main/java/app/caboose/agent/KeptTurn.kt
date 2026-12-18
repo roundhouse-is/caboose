@@ -172,14 +172,15 @@ object KeepRules {
     /** [s] as it goes into the chat and into a backup. An error is kept in its first line, which is the app's own: what the screen showed can follow it. */
     fun saved(s: ToolStep): ToolStep {
         val tool = tool(s.name); val line = lines[tool]; val args = args(tool, s.args)
-        if (s.parts.isNotEmpty()) return s.copy(args = args, result = "", keep = null, parts = s.parts.map { it.copy(name = blank(it.name), said = blank(it.said).take(400)) })
-        if (s.result.isBlank()) return s.copy(args = args, keep = null)
+        val cleanRead = s.readPage?.let { rp -> rp.copy(title = keys(rp.title), excerpt = keys(rp.excerpt), reason = keys(rp.reason)) }
+        if (s.parts.isNotEmpty()) return s.copy(args = args, result = "", keep = null, readPage = cleanRead, parts = s.parts.map { it.copy(name = blank(it.name), said = blank(it.said).take(400)) })
+        if (s.result.isBlank()) return s.copy(args = args, keep = null, readPage = cleanRead)
         val text = when {
             line == null -> s.keep ?: result(tool, s.result)
             s.status == "failed" || s.status == "denied" -> blank(s.result.lineSequence().first())
             else -> line
         }
-        return s.copy(args = args, result = text, keep = null)
+        return s.copy(args = args, result = text, keep = null, readPage = cleanRead)
     }
 
     /** The name behind [label], which is what a step has. An added server's tool stays as it is, and so is not [sorted]. */

@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import app.caboose.agent.PartLane
 import app.caboose.agent.ToolEnv
+import app.caboose.data.Prefs
 import app.caboose.turns.Away
 import app.caboose.turns.Turns
 import kotlinx.coroutines.CoroutineScope
@@ -53,16 +54,27 @@ object Browser {
     // ---- whose task it is ----
 
     /** The task of the reply [job]. One that was stopped is still its task. */
-    internal fun of(job: Job?): BrowserTask? = if (job == null) null else _tasks.value.firstOrNull { it.ownedBy(job) }
+    internal fun of(job: Job?, privateTask: Boolean? = null): BrowserTask? {
+        if (job == null) return null
+        _tasks.value.firstOrNull { it.ownedBy(job) && it.stopped() }?.let { return it }
+        return if (privateTask == null) _tasks.value.lastOrNull { it.ownedBy(job) }
+        else _tasks.value.lastOrNull { it.ownedBy(job) && it.privateTask == privateTask }
+    }
     fun find(id: String): BrowserTask? = _tasks.value.firstOrNull { it.id == id }
 
     /** The task of the reply that runs here. */
-    internal suspend fun task(env: ToolEnv): BrowserTask = begin(currentCoroutineContext().job, env.chat, env.ctx.applicationContext, env.temporary, env.attended, env.lane)
+    internal suspend fun task(env: ToolEnv, privateTask: Boolean? = null): BrowserTask {
+        if (privateTask == null) of(currentCoroutineContext().job)?.let { it.wake(); return it }
+        val priv = (privateTask == true) || env.temporary || env.prefs.value.privateBrowser
+        return begin(currentCoroutineContext().job, env.chat, env.ctx.applicationContext, env.temporary, env.attended, env.lane, priv)
+    }
 
-    @Synchronized internal fun begin(job: Job, chat: String = "", ctx: Context? = null, temporary: Boolean = false, attended: Boolean = true, lane: PartLane? = null): BrowserTask {
-        of(job)?.let { it.wake(); return it }
-        // A page the person kept open after the last reply of this chat goes on with the next one.
-        val t = _tasks.value.firstOrNull { lane == null && it.lane == null && chat.isNotEmpty() && it.chat == chat && it.over } ?: BrowserTask(ctx, chat, temporary, attended, lane).also { n -> _tasks.update { it + n } }
+    @Synchronized internal fun begin(job: Job, chat: String = "", ctx: Context? = null, temporary: Boolean = false, attended: Boolean = true, lane: PartLane? = null, privateTask: Boolean = false): BrowserTask {
+        val priv = privateTask || temporary
+        of(job, priv)?.let { it.wake(); return it }
+        // A page the person kept open after the last reply of this chat goes on with the next one, unless private.
+        val t = (if (!priv) _tasks.value.firstOrNull { !it.privateTask && lane == null && it.lane == null && chat.isNotEmpty() && it.chat == chat && it.over } else null)
+            ?: BrowserTask(ctx, chat, temporary, attended, lane, priv).also { n -> _tasks.update { it + n } }
         t.begin(job)
         if (ctx != null && notice?.isActive != true) {
             room = ActivityManager.MemoryInfo().also { ctx.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.let { room(it.totalMem) }
@@ -73,7 +85,7 @@ object Browser {
     }
 
     /** The reply [job] goes on in parts, see [BrowserTask.rest]. */
-    internal fun rest(job: Job) { of(job)?.rest() }
+    internal fun rest(job: Job) { _tasks.value.filter { it.ownedBy(job) }.forEach { it.rest() } }
 
     /** Lets go of the page of a task that is over or was stopped, unless somebody is looking at it. */
     @Synchronized internal fun tidy(t: BrowserTask) {
@@ -83,10 +95,30 @@ object Browser {
     }
 
     /** The person may be signed in there: they allowed this site and the browser holds cookies of it. */
-    internal fun knows(ctx: Context, url: String): Boolean {
+    internal fun knows(ctx: Context, url: String, privateTask: Boolean = false): Boolean {
+        if (privateTask || Prefs.get(ctx).value.privateBrowser) return false
         val host = BrowserUrl.check(url).host.lowercase(); val store = BrowserStore.get(ctx)
         return SiteList.allows(store.sites.value, host) && store.hasCookies(host)
     }
+
+    /** Names of private profiles still held by live tasks. */
+    internal fun activePrivateProfiles(): Set<String> = _tasks.value.mapNotNull { it.profileName }.toSet()
+
+    /** Opens [url] in Caboose's browser panel with the person driving, in an empty jar when private. */
+    fun openForUser(ctx: Context, chat: String, url: String, privateTask: Boolean = false) {
+        val checked = BrowserUrl.check(url).toString()
+        val appCtx = ctx.applicationContext
+        val priv = privateTask || Prefs.get(appCtx).value.privateBrowser
+        val t = BrowserTask(appCtx, chat, temporary = false, attended = true, lane = null, privateTask = priv)
+        _tasks.update { it + t }
+        show(t)
+        scope.launch { runCatching { t.openAsUser(appCtx, checked) } }
+    }
+
+    internal fun debugSetTask(t: BrowserTask?) {
+        _tasks.update { cur -> cur.filterNot { it.id == debugSeedId } + listOfNotNull(t?.also { debugSeedId = it.id }) }
+    }
+    @Volatile private var debugSeedId: String? = null
 
     // ---- the page on the screen ----
 

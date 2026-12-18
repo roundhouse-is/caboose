@@ -54,10 +54,17 @@ import kotlin.coroutines.resume
  * answer to a question are plain methods that the panel, the card and the notification call; nothing the page or the model says can reach
  * them, and each holds for this task only. [lane] is set for a part of a job: several of them work for one reply, and Stop ends the part.
  */
-class BrowserTask internal constructor(private val home: Context?, val chat: String, val temporary: Boolean, private val attended: Boolean, val lane: PartLane? = null) {
+class BrowserTask internal constructor(
+    private val home: Context?,
+    val chat: String,
+    val temporary: Boolean,
+    private val attended: Boolean,
+    val lane: PartLane? = null,
+    val privateTask: Boolean = false,
+) {
     /** New in every process, so a notification that outlived its task leads to no other one. */
     val id: String = UUID.randomUUID().toString()
-    private val _ui = MutableStateFlow(BrowserUi())
+    private val _ui = MutableStateFlow(BrowserUi(privateTask = privateTask))
     val ui: StateFlow<BrowserUi> get() = _ui
     /** The page, null until there is one. */
     private val _page = MutableStateFlow<WebView?>(null)
@@ -93,8 +100,11 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
     @Volatile private var mailed: String? = null
     /** Sites the user allowed once. They end with the task. */
     private val oneShot = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    @Volatile private var jar: JarHandle? = null
+    internal val profileName: String? get() = jar?.name
 
     private fun update(f: (BrowserUi) -> BrowserUi) = _ui.update(f)
+    internal fun debugSeed(ui: BrowserUi) { _ui.value = ui }
 
     fun stopped() = _ui.value.mode == Mode.Stopped
     internal fun ownedBy(job: Job) = owner === job
@@ -148,10 +158,17 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
 
     // ---- WebView ----
 
+    internal fun openJar(): JarHandle {
+        if (!PrivateJar.backend.supported()) throw RhException("Private browsing needs a newer Android System WebView so your saved sign-ins stay separate.")
+        val pname = PrivateJar.profileName(id)
+        home?.let { PrivateJar.recordOpen(it, pname) }
+        return PrivateJar.backend.open(pname).also { jar = it }
+    }
+
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
-    private suspend fun webView(ctx: Context): WebView = withContext(Dispatchers.Main) {
+    private suspend fun webView(ctx: Context, allowOver: Boolean = false): WebView = withContext(Dispatchers.Main) {
         need()
-        if (over) throw CancellationException("the reply is over")
+        if (!allowOver && over) throw CancellationException("the reply is over")
         web ?: WebView(ctx.applicationContext).also { w ->
             w.settings.apply {
                 javaScriptEnabled = true; domStorageEnabled = true
@@ -161,7 +178,11 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
                 setSupportMultipleWindows(false); javaScriptCanOpenWindowsAutomatically = false
                 setGeolocationEnabled(false)
             }
-            CookieManager.getInstance().setAcceptThirdPartyCookies(w, false)
+            if (privateTask) {
+                openJar().attach(w)
+            } else {
+                CookieManager.getInstance().setAcceptThirdPartyCookies(w, false)
+            }
             w.setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_DOWN) takeOver(); false }
             w.webViewClient = client()
             size(w); crashed = false
@@ -197,9 +218,27 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
     internal fun release() {
         oneShot.clear(); snap = null; _still.value = null
         val at = _ui.value.url
-        if (over && !temporary && lane == null && at.isNotEmpty() && at != mailed) QuietRead.leave(chat, at)
+        if (over && !temporary && !privateTask && lane == null && at.isNotEmpty() && at != mailed) QuietRead.leave(chat, at)
         mailed = null
-        if (web != null) main.launch { _page.value?.let { w -> _page.value = null; drop(w); CookieManager.getInstance().flush() } }
+        val handle = jar; jar = null
+        if (web != null) {
+            main.launch {
+                _page.value?.let { w ->
+                    _page.value = null
+                    if (privateTask) handle?.clear(w)
+                    drop(w)
+                    if (privateTask && handle != null) {
+                        PrivateJar.backend.delete(handle.name)
+                        home?.let { PrivateJar.recordClosed(it, handle.name) }
+                    } else if (!privateTask) {
+                        CookieManager.getInstance().flush()
+                    }
+                }
+            }
+        } else if (privateTask && handle != null) {
+            PrivateJar.backend.delete(handle.name)
+            home?.let { PrivateJar.recordClosed(it, handle.name) }
+        }
         update { it.emptied() }
     }
 
@@ -382,6 +421,21 @@ class BrowserTask internal constructor(private val home: Context?, val chat: Str
         val w = web ?: throw RhException("No page is open. Use browser_open first.")
         claim(currentHost()); need(); driving = true
         return w
+    }
+
+    /** Opens [raw] directly in the panel for the person to drive, without agent site-list gates. */
+    internal suspend fun openAsUser(ctx: Context, raw: String) {
+        val url = BrowserUrl.check(raw)
+        val u = url.toString()
+        driving = false
+        place = u
+        update { it.copy(url = u, trace = listOf(TraceStep("Open", url.host.lowercase(), "done"))) }
+        try {
+            val w = webView(ctx, allowOver = true)
+            withContext(Dispatchers.Main) { w.loadUrl(u) }
+        } catch (e: RhException) {
+            update { it.copy(mode = Mode.Stopped, trace = listOf(TraceStep("Open", url.host.lowercase(), e.message ?: "failed"))) }
+        }
     }
 
     /** Opens [raw]. [mail]: the agent can look for a one-time code in the user's mail, so a code field is not at once the user's turn. */

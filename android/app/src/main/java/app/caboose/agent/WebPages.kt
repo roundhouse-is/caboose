@@ -56,12 +56,18 @@ object WebPages {
         fun s(k: String) = (a[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
         val url = s("url").substringBefore('#'); val search = s("search"); val parts = s("parts")
         if (isAbsent(url)) return "Error: $AGAIN"
+        val priv = env != null && (env.temporary || env.prefs.value.privateBrowser)
         // Without a place to look for, the page is wanted as it is now.
         val p = (if (search.isEmpty() && parts.isEmpty()) null else known(url)) ?: try { page(url) } catch (e: PageAnswered) {
+            if (env != null && url.isNotBlank()) env.step { it.copy(readPage = app.caboose.browser.ReadPageCard.failed(url, e.status, e.message.orEmpty(), privateTask = priv)) }
             if (e.page != null) return missing(e, url, search, room)
             throw if (e.status in shut) RhException("${e.message} $BROWSER") else e
         }
-        if (env != null && p.readBy.isNotBlank()) env.step { it.copy(readNote = PageReading.sourceLine(p.readBy)) }
+        if (env != null) {
+            val sourceLine = PageReading.sourceLine(p.readBy)
+            val card = if (search.isEmpty() && parts.isEmpty()) app.caboose.browser.ReadPageCard.done(p, readBy = sourceLine, privateTask = priv) else null
+            env.step { it.copy(readNote = sourceLine.ifBlank { it.readNote }, readPage = card ?: it.readPage) }
+        }
         val host = PageReading.host
         val h = host
         val caps = h?.caps ?: Caps.of(app.caboose.data.Settings())

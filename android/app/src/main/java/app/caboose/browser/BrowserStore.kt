@@ -12,7 +12,8 @@ import kotlinx.coroutines.flow.StateFlow
  * private data directory for the process makes the jar its own: it is not Chrome's and not shared with anything.
  */
 class BrowserStore private constructor(ctx: Context) {
-    private val sp = ctx.applicationContext.getSharedPreferences("browser_sites", Context.MODE_PRIVATE)
+    private val appCtx = ctx.applicationContext
+    private val sp = appCtx.getSharedPreferences("browser_sites", Context.MODE_PRIVATE)
     private val _sites = MutableStateFlow(sp.getStringSet("sites", emptySet()).orEmpty().toSortedSet())
     val sites: StateFlow<Set<String>> get() = _sites
 
@@ -39,7 +40,12 @@ class BrowserStore private constructor(ctx: Context) {
         cm.flush()
     }
 
-    fun clearAll() { CookieManager.getInstance().removeAllCookies(null); WebStorage.getInstance().deleteAllData(); CookieManager.getInstance().flush() }
+    fun clearAll() {
+        CookieManager.getInstance().removeAllCookies(null)
+        WebStorage.getInstance().deleteAllData()
+        CookieManager.getInstance().flush()
+        PrivateJar.sweep(appCtx, Browser.activePrivateProfiles())
+    }
 
     companion object {
         @Volatile private var inst: BrowserStore? = null

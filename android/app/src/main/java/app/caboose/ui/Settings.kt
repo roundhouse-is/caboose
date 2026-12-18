@@ -168,7 +168,13 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
             if (CallLane.available) Section("Calls", onReturn { CallLane.state(ctx) }, open = { CallLane.open(ctx) }) { CallLane.SettingsRow() }
             if (caps.research) {
                 val sites by remember { BrowserStore.get(ctx) }.sites.collectAsStateWithLifecycle()
-                Section("Browser", SettingsQuiet.state(if (sites.isEmpty()) "No sites" else plural(sites.size, "site"))) { BrowserSettings() }
+                val browserState = when {
+                    sites.isEmpty() && s.privateBrowser -> "Private"
+                    sites.isEmpty() -> "No sites"
+                    s.privateBrowser -> "${plural(sites.size, "site")}, private"
+                    else -> plural(sites.size, "site")
+                }
+                Section("Browser", SettingsQuiet.state(browserState)) { BrowserSettings() }
                 if (ScreenLane.available) Section("Screen control", onReturn { ScreenLane.state(ctx) }, open = { ScreenLane.open(ctx) }) { ScreenLane.SettingsRow() }
             }
             Section("Python", SettingsQuiet.state(onReturn { if (PyRuntime(ctx.applicationContext).installed()) "Installed" else "Not installed" })) { PythonSettings() }

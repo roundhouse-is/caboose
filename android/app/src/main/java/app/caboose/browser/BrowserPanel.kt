@@ -129,9 +129,10 @@ private fun PagePanel(t: BrowserTask, up: Int, frame: Array<ViewGroup?>) {
 private fun StateStrip(ui: BrowserUi) {
     val color = when (ui.mode) { Mode.Running, Mode.Waiting, Mode.Yours -> C.amber; else -> C.text3 }
     // The panel is on screen only once the browser was used, so idle means finished here.
-    val tag = if (ui.mode == Mode.Idle) "Done" else ui.mode.tag
+    val baseTag = if (ui.mode == Mode.Idle) "Done" else ui.mode.tag
+    val tag = if (ui.privateTask) "Private · $baseTag" else baseTag
     val copy = when (ui.mode) {
-        Mode.Idle -> "The answer is in the chat."
+        Mode.Idle -> if (ui.privateTask) "Empty jar. Nothing is kept when you close this." else "The answer is in the chat."
         Mode.Running -> "Working. Step ${ui.step}."
         Mode.Waiting -> "Needs your OK."
         else -> ui.doing()
@@ -139,8 +140,15 @@ private fun StateStrip(ui: BrowserUi) {
     Row(Modifier.fillMaxWidth().background(if (color == C.amber) C.amberBg else C.surface2).padding(horizontal = 14.dp, vertical = 8.dp)
         .clearAndSetSemantics { liveRegion = LiveRegionMode.Polite; contentDescription = "$tag. $copy" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Lamp(color, pulse = ui.mode == Mode.Running)
-        Stencil(tag, color = C.text)
-        Text(copy, style = T.small, color = C.text2, modifier = Modifier.weight(1f))
+        if (app.caboose.ui.bigText()) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Stencil(tag, color = C.text)
+                Text(copy, style = T.small, color = C.text2)
+            }
+        } else {
+            Stencil(tag, color = C.text)
+            Text(copy, style = T.small, color = C.text2, modifier = Modifier.weight(1f))
+        }
     }
 }
 

@@ -12,6 +12,8 @@ import app.caboose.net.CostMeter
 import app.caboose.mem.MemHub
 import app.caboose.mem.MemSpaces
 import app.caboose.browser.BrowserCard
+import app.caboose.browser.ReadCards
+import app.caboose.browser.ReadPageCard
 import app.caboose.actions.ActionBoard
 import app.caboose.actions.ActionRules
 import app.caboose.agent.ImageChange
@@ -374,7 +376,11 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
                         },
                         onSettings = { onConnections("search") },
                     )
-                    PageButtons(steps, m.content)
+                    val rowChat by vm.convId.collectAsStateWithLifecycle()
+                    val rowTemp by vm.temporary.collectAsStateWithLifecycle()
+                    val readUrls = remember(steps) { ReadPageCard.shownUrls(steps) }
+                    ReadCards(steps, rowChat, rowTemp)
+                    PageButtons(steps, m.content, skip = readUrls)
                     if (last) AllowButton(steps) { vm.regenerate() }
                     remember(m.content, steps) { PastChats.unlinked(m.content, steps) }.takeIf { it.isNotEmpty() }?.let { l -> Column { l.forEach { (title, to) -> ChatLink(title, to) } } }
                     if (unsearched) Text(SearchCheck.NOTE, style = T.small, color = C.text3)
@@ -960,7 +966,9 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                                 StepsView(lt.steps, startOpen = true, live = true)
                                 lt.steps.filter { it.decision.isNotBlank() && it.status != "running" && it.status != "waiting" }.forEach { step -> Receipt(step, onUndo = if (step.undo.isNotBlank()) ({ vm.undoChange(null, step) }) else null) }
                                 remember(lt.text) { CalendarText.shown(CardText.soFar(lt.text)) }.let { if (it.isNotBlank()) Markdown(it) }
-                                PageButtons(lt.steps, lt.text)
+                                val liveReadUrls = remember(lt.steps) { ReadPageCard.shownUrls(lt.steps) }
+                                ReadCards(lt.steps, convId, temporary)
+                                PageButtons(lt.steps, lt.text, skip = liveReadUrls)
                                 lt.docs.forEach { d -> DocumentCard(d.name, DocWords.line(d), busy = d.busy) { vm.papers.open(d) } }
                                 WorkingLine(lt.line)
                                 if (lt.quiet) QuietLine { vm.tryAgain() }

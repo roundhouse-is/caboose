@@ -23,6 +23,7 @@ data class BrowserUi(
     val mode: Mode = Mode.Idle, val url: String = "", val title: String = "",
     val step: Int = 0, val trace: List<TraceStep> = emptyList(), val approval: Approval? = null,
     val turn: YourTurn? = null, val wait: Wait? = null, val drawn: Boolean = false,
+    val privateTask: Boolean = false,
 ) {
     val host: String get() = url.substringAfter("://").substringBefore('/').substringBefore('?')
     /** The site to name on a card: the one that is asked for or waited for, before the page is there. */

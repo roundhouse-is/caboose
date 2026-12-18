@@ -173,6 +173,8 @@ data class Settings(
     val suggestionLedger: app.caboose.suggestions.SuggestionLedger = app.caboose.suggestions.SuggestionLedger(),
     /** Android permissions that Caboose has asked for at least once. Not in a backup. */
     val askedPerms: Set<String> = emptySet(),
+    /** Whether browser tasks always start in a private, empty cookie jar. */
+    val privateBrowser: Boolean = false,
 ) {
     val searchKind: app.caboose.agent.SearchKind get() = app.caboose.agent.SearchKind.of(searchBy)
     fun searchLogin(k: app.caboose.agent.SearchKind): SearchLogin = searchLogins[k.id] ?: SearchLogin()
@@ -328,6 +330,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         suggestionsOn = sp.getBoolean("suggestionsOn", true),
         suggestionLedger = runCatching { Json.decodeFromString<app.caboose.suggestions.SuggestionLedger>(sp.getString("suggestionLedger", "").orEmpty()) }.getOrDefault(app.caboose.suggestions.SuggestionLedger()),
         askedPerms = sp.getStringSet("askedPerms", emptySet()).orEmpty().toSet(),
+        privateBrowser = sp.getBoolean("privateBrowser", false),
     )
 
     /** One change at a time: workers write here too, and one that started from older settings must not undo a new key. */
@@ -337,6 +340,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putLong("secondOffer", n.secondOffer).putString("askedServer", n.lastAsked.server).putString("askedModel", n.lastAsked.model)
             .putString("spares", Json.encodeToString(n.spares)).putString("bank", Json.encodeToString(n.bank)).putString("researchMinutes", Json.encodeToString(n.researchMinutes))
             .putStringSet("askedPerms", n.askedPerms)
+            .putBoolean("privateBrowser", n.privateBrowser)
             .putBoolean("suggestionsOn", n.suggestionsOn).putString("suggestionLedger", Json.encodeToString(n.suggestionLedger))
             .putString("ttsVoice", n.ttsVoice).putFloat("ttsSpeed", n.ttsSpeed).putString("theme", n.theme)
             .putBoolean("phoneSpeaks", n.phoneSpeaks).putBoolean("phoneSpeaksTold", n.phoneSpeaksTold).putBoolean("phoneHears", n.phoneHears).putBoolean("phoneHearsTold", n.phoneHearsTold).putString("phoneVoices", Json.encodeToString(n.phoneVoices)).putString("liveWays", Json.encodeToString(n.liveWays))

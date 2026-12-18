@@ -43,6 +43,8 @@ data class ToolStep(
     val readNote: String = "",
     /** Words for the fault card when no service answered. */
     val searchProblem: app.caboose.agent.SearchProblem? = null,
+    /** Summary for the one-shot read card when the full browser panel was not used. */
+    val readPage: app.caboose.browser.ReadPageCard? = null,
 )
 
 /** [model] is the chat's model; [step] changes the running tool step. */

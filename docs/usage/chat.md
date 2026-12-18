@@ -30,7 +30,7 @@ The first time a chat needs Python to calculate, the same kind of card offers th
 
 | You want | What happens |
 |---|---|
-| To know what a page says | The answer. A button under it can open the page |
+| To know what a page says | The answer. A read card under it shows the title, host, word count and a short excerpt, with **Open in browser** and **Copy link** |
 | To see the page: "Open youtube.com" | A button. One tap opens it in your own browser, or in the app of that site |
 | Something done there: sign in, fill in, press | Caboose uses its own browser, and asks first when the site is not on your list |
 | A page that shows nothing without a browser or a sign-in | The same question, then the browser |
@@ -44,6 +44,8 @@ To be asked before any page is read, set **Read a web page** to Ask in Tools.
 ## While the browser works
 
 You do not have to watch. A card above the messages shows the site, what Caboose is doing there and a small picture of the page. **Open** shows the page, and **Close** lets Caboose go on. **Stop** ends it at once, and an approval card that is still open closes as not done; your next message can use the browser again.
+
+To run without saved sign-ins and discard cookies and site storage when a task ends, turn on **Private tasks** in Settings > Browser, ask Caboose to browse privately, or use a [temporary chat](temporary-chat.md). A private task card is marked `PRIVATE BROWSER` and says that nothing is kept after.
 
 When Caboose wants to open a new site, or to buy, send, post or delete, it asks on that card. When a page wants a password, a code, card details or a captcha, the card says `YOUR TURN` and the reason. Tap **Open**, do it on the page, then tap **Continue**. Caboose does not see what you type.
 

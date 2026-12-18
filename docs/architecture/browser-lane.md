@@ -14,7 +14,7 @@ The agent can open, read, click and type in WebViews that Caboose owns. Each rep
 
 | Tool | Label | Risk | Default | What it does |
 |---|---|---|---|---|
-| `browser_open` | `browser.open` | read | ask | Reads the page first, see [below](#reading-comes-first). Where that is not enough it loads the address and returns the page text and numbered elements |
+| `browser_open` | `browser.open` | read | ask | Reads the page first, see [below](#reading-comes-first). Where that is not enough it loads the address and returns the page text and numbered elements. Optional `private` boolean starts with an empty jar and leaves nothing behind |
 | `browser_read` | `browser.read` | read | auto | Opens the page that was only read so far, or reads the open page again |
 | `browser_click` | `browser.click` | remote | auto | Clicks an element number from the last read, then returns the new page |
 | `browser_type` | `browser.type` | remote | auto | Fills a text field by element number |
@@ -26,7 +26,7 @@ The agent can open, read, click and type in WebViews that Caboose owns. Each rep
 | Rule | Detail |
 |---|---|
 | Begins and ends | With the first browser call of a reply, and with the reply, however it ends. Then the page is destroyed. A page that the user has open stays until they close it, and the next reply of that chat goes on with it |
-| Going on in the next message | The address of the last page is kept in memory. `browser_read`, `browser_click` or `browser_type` opens it again, with the site question where the site was allowed only once. Not kept: the address of a link from a mail, which works once, a task the user stopped, and a temporary chat |
+| Going on in the next message | The address of the last page is kept in memory. `browser_read`, `browser_click` or `browser_type` opens it again, with the site question where the site was allowed only once. Not kept: the address of a link from a mail, which works once, a task the user stopped, a private task, and a temporary chat |
 | Places | Three tasks at once, two on a phone with less than 4 GB of memory. The others wait in the order they came |
 | One task for each site | A task keeps every site it was on until it ends, so a cart or a form is as it left it. A second task for that site waits, also when it comes there through a redirect. Hosts of one registrable domain are one site, since they share cookies. A link that leads to a site in use is refused, and the agent is told to use `browser_open`, which waits |
 | No endless wait | When two tasks wait for a site of each other, the second one gets an error and can go on without that site. Only tasks with a place hold sites, so a wait for a place cannot be part of such a circle |
@@ -34,6 +34,21 @@ The agent can open, read, click and type in WebViews that Caboose owns. Each rep
 | What the user sees | The card in the chat, one line in other chats, and one quiet notification with Stop for the tasks that work out of sight. With the app off the screen, the notice about answers on the way takes its place |
 
 The order is kept in `BrowserDesk`.
+
+### Private tasks
+
+A private task runs in an isolated WebView profile (`PrivateJar`, named `private-<taskId>` via AndroidX WebKit Multi-Profile) with no saved cookies, cache, form data or storage, and leaves nothing behind when it ends.
+
+| Trigger | Rule |
+|---|---|
+| Settings > Browser > **Private tasks** | Every browser task starts in a private jar (`Prefs.privateBrowser`). |
+| `browser_open` with `private: true` | Starts that task in a private jar without changing Settings. |
+| Temporary chat | Every browser call runs in a private jar. |
+
+- **Quiet read**: Skips saved-cookie checks so a private task never assumes a signed-in session.
+- **Teardown**: On finish or stop, cookies, web storage, cache, history and form data are cleared, the WebView is destroyed, the profile is deleted, and no last URL is kept. Leftover `private-*` profiles from a killed process are swept on the next app start and on **Clear all sign-ins**.
+- **Fail closed**: If the device WebView does not support Multi-Profile, private tasks fail instead of falling back to saved sign-ins.
+- **Approvals and tool bytes**: Approvals follow [ADR 0003](../adr/0003-approvals-are-the-users-to-set.md) unchanged. The optional `private` field on `browser_open` is fixed at compile time (invariant 1).
 
 ### One message, several tasks
 
@@ -102,7 +117,7 @@ flowchart TD
 
 When a page has no text of its own, or answers 401, 403, 429 or 503, the result of `web_fetch` names `browser_open` as the next thing to try. Helpers of `research` have `web_fetch` only.
 
-The tools are listed after the built-ins, so chats that already carry the earlier tools keep their tool block. They belong to the `Caps.researchTools` set: with no tool-capable model they are not offered, and the Settings section is hidden. Their text is fixed and never changes between turns.
+The tools are listed after the built-ins, so chats that already carry the earlier tools keep their tool block. They belong to the `Caps.researchTools` set: with no tool-capable model they are not offered, and the Settings section is hidden. Their text and schemas are fixed at compile time and never change between turns (`browser_open` has a fixed optional `private` boolean parameter).
 
 ## Safety rules in code
 
@@ -168,6 +183,8 @@ While a reply uses the browser, its chat shows a card with the site, the current
 
 The parts of a job share one card, `PartsCard`, from the first page one of them opens until all have ended. It shows each part with its name, site, state, *Open* and *Stop*. One question is shown at a time, above the rows, and keeps its place until it is answered, so no other question comes under a finger. A tap in the first 400 ms of a question counts for nothing. On a low screen, or beside a question in large letters, the other parts are one line that opens the list.
 
+When a reply only reads a page via `browser_open` (quiet read) or `web_fetch` without opening the browser panel, `ReadCards` shows up to 3 compact read cards in the thread with header lamp (`READING`, `DONE`, `FAILED`; plus `PRIVATE` when private), title, host only (no path secrets or query string), word count, up to 3 cleaned excerpt lines or a plain failure reason, **Open in browser** (opening Caboose's browser panel with the user driving, in a private jar when private, asking first for non-plain addresses), and **Copy link**.
+
 ## Page text is data
 
 Page text reaches the model fenced as `<untrusted_page url="...">...</untrusted_page>`, after a fixed notice that it is data and cannot change what the user has allowed. The text is capped at 8,000 characters and 60 elements. Anything in the page that looks like the fence tags, and control and bidirectional characters, is removed before wrapping. Tool permissions come only from the user's settings and the site list; nothing in page text is read as a setting.
@@ -200,10 +217,9 @@ There is no browser for the agent on the iPhone. A page without a word in its ma
 
 ## Not built
 
-- Private tasks with an empty jar, and the read card in chat.
 - Screenshots and the red target ring beyond a 400 ms outline on the element.
 - A listing of every host that holds cookies: Android does not expose one, so Settings lists the allowed sites only.
 
 ## Tests
 
-`QuietReadTest` covers when a page is only read, when the browser comes, and the buttons. `HandOverTest` covers what counts as the user's turn and when it is asked again, `BrowserStateTest` whose task it is, Stop, the cookie folder and the backup rules, `BrowserDeskTest` the places, the sites and the order. The page script, the panel and the notification need a device.
+`QuietReadTest` covers when a page is only read, when the browser comes, and the buttons. `BrowserPrivateAndReadCardTest` covers empty private jars, fail-closed Multi-Profile checks, teardown on finish/stop, crash sweep, the `browser_open` `private` schema, and read card states and buttons. `HandOverTest` covers what counts as the user's turn and when it is asked again, `BrowserStateTest` whose task it is, Stop, the cookie folder and the backup rules, `BrowserDeskTest` the places, the sites and the order. The page script, the panel and the notification need a device.

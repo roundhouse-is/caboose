@@ -39,6 +39,7 @@ import app.caboose.calendar.CalendarSeed
 import app.caboose.actions.ActionsStore
 import app.caboose.browser.Browser
 import app.caboose.browser.BrowserPanelHost
+import app.caboose.browser.BrowserPrivateBuild
 import app.caboose.data.Prefs
 import app.caboose.documents.DocWrite
 import app.caboose.net.ChatGptSignIn
@@ -75,6 +76,11 @@ class CabooseApp : Application() {
         if (app.caboose.speech.EarService.isHere()) return
         // First: Python and Settings also reach the web engine, and whoever comes first fixes the cookie folder.
         app.caboose.browser.BrowserStore.prepareJar()
+        if (app.caboose.browser.PrivateJar.hasPending(this)) {
+            app.caboose.agent.ContextEngine.scope.launch(kotlinx.coroutines.Dispatchers.Main) {
+                runCatching { app.caboose.browser.PrivateJar.sweep(this@CabooseApp) }
+            }
+        }
         Notif.channels(this)
         ServiceBuild.attach(this)
         app.caboose.net.KagiSignIn.attach(this)
@@ -164,6 +170,8 @@ class MainActivity : ComponentActivity() {
         var partsTheme: String? = null
         var screenRouteSeed: String? = null
         var screenRouteTheme: String? = null
+        var browserPrivateSeed: String? = null
+        var browserPrivateTheme: String? = null
         var calendarScreen: String? = null
         if (BuildConfig.DEBUG) intent?.let { i ->
             app.caboose.drive.DriveBuild.read(this, i)
@@ -190,10 +198,13 @@ class MainActivity : ComponentActivity() {
             partsTheme = i.getStringExtra("parts_theme")?.takeIf { it.isNotBlank() }
             screenRouteSeed = i.getStringExtra("seed_screen_route")?.takeIf { it.isNotBlank() }
             screenRouteTheme = i.getStringExtra("screen_route_theme")?.takeIf { it.isNotBlank() }
+            browserPrivateSeed = i.getStringExtra("seed_browser_private")?.takeIf { it.isNotBlank() }
+            browserPrivateTheme = i.getStringExtra("browser_private_theme")?.takeIf { it.isNotBlank() }
             if (searchSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             if (pagesSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             if (partsSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             if (screenRouteSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
+            if (browserPrivateSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             CalendarSeed.read(this, i)
             if (CalendarSeed.active) calendarScreen = i.getStringExtra("seed_calendar_screen")?.takeIf { it.isNotBlank() } ?: "tools"
             if (connSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
@@ -337,6 +348,10 @@ class MainActivity : ComponentActivity() {
                     } }
                     screenRouteSeed?.let { mode -> LaunchedEffect(mode, screenRouteTheme) {
                         ScreenRouteBuild.apply(this@MainActivity, mode, screenRouteTheme, chat)
+                        goChat()
+                    } }
+                    browserPrivateSeed?.let { mode -> LaunchedEffect(mode, browserPrivateTheme) {
+                        BrowserPrivateBuild.apply(this@MainActivity, mode, browserPrivateTheme, chat)
                         goChat()
                     } }
                     searchSeed?.let { mode -> LaunchedEffect(mode, searchTheme, searchDetail) {

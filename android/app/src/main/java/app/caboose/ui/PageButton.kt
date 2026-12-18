@@ -24,8 +24,8 @@ internal fun plainAddress(url: String): Boolean = url.toHttpUrlOrNull()?.let { u
 
 /** The pages an answer was asked to open. The app opens none by itself, so the tap is the person's. */
 @Composable
-internal fun PageButtons(steps: List<ToolStep>, answer: String, modifier: Modifier = Modifier) {
-    val urls = remember(steps, answer) { QuietRead.links(steps, answer) }
+internal fun PageButtons(steps: List<ToolStep>, answer: String, modifier: Modifier = Modifier, skip: Set<String> = emptySet()) {
+    val urls = remember(steps, answer, skip) { QuietRead.links(steps, answer).filterNot { it in skip } }
     if (urls.isEmpty()) return
     val ctx = LocalContext.current
     var ask by remember { mutableStateOf<String?>(null) }

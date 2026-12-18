@@ -99,7 +99,7 @@ internal fun TaskBody(t: BrowserTask, ui: BrowserUi, name: String?, more: (@Comp
         big -> (screen - 530.dp).coerceIn(110.dp, screen * 0.4f)
         else -> screen * 0.4f
     }
-    val about = name ?: "Browser"
+    val about = name ?: if (ui.privateTask) "Private browser" else "Browser"
     // The next question can come to the place of this one at once, under a finger that taps twice.
     val since = remember(ui.approval) { SystemClock.uptimeMillis() }
     fun say(a: Approval, r: String) { if (SystemClock.uptimeMillis() - since > TWICE_MS) t.answer(a, r) }
@@ -113,16 +113,27 @@ internal fun TaskBody(t: BrowserTask, ui: BrowserUi, name: String?, more: (@Comp
     Column {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Column(Modifier.heightIn(max = high).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(Modifier.fillMaxWidth().clearAndSetSemantics { liveRegion = LiveRegionMode.Polite; contentDescription = "$about. ${ui.mode.tag.lowercase()}" + if (ui.mode.needsYou) ". ${ui.doing()}" else "" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Lamp(if (ui.mode == Mode.Queued) C.text3 else C.amber, pulse = ui.mode == Mode.Running)
-                    if (name == null || big) Stencil(if (name == null) about else "", color = C.text, modifier = Modifier.weight(1f)) else Text(name, style = T.bold, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Stencil(ui.mode.tag, color = C.text2)
+                if (big) {
+                    Column(Modifier.fillMaxWidth().clearAndSetSemantics { liveRegion = LiveRegionMode.Polite; contentDescription = "$about. ${ui.mode.tag.lowercase()}" + if (ui.mode.needsYou) ". ${ui.doing()}" else "" }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Lamp(if (ui.mode == Mode.Queued) C.text3 else C.amber, pulse = ui.mode == Mode.Running)
+                            if (name == null) Stencil(about, color = C.text, modifier = Modifier.weight(1f))
+                            else Text(name, style = T.bold, color = C.text, modifier = Modifier.weight(1f))
+                        }
+                        Stencil(ui.mode.tag, color = C.text2)
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth().clearAndSetSemantics { liveRegion = LiveRegionMode.Polite; contentDescription = "$about. ${ui.mode.tag.lowercase()}" + if (ui.mode.needsYou) ". ${ui.doing()}" else "" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Lamp(if (ui.mode == Mode.Queued) C.text3 else C.amber, pulse = ui.mode == Mode.Running)
+                        if (name == null) Stencil(about, color = C.text, modifier = Modifier.weight(1f))
+                        else Text(name, style = T.bold, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Stencil(ui.mode.tag, color = C.text2)
+                    }
                 }
-                // Beside the state there is no room for a name in large letters, and the names tell the tasks apart.
-                if (name != null && big) Text(name, style = T.bold, color = C.text, modifier = Modifier.clearAndSetSemantics { })
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (ui.site.isNotBlank() && ui.approval == null) Text(ui.site, style = T.mono, color = C.text2, maxLines = if (big) 2 else 1, overflow = TextOverflow.Ellipsis)
+                        if (ui.privateTask && ui.approval == null) Text("Empty jar. No saved sign-ins. Nothing kept after.", style = T.small, color = C.text2)
                         val a = ui.approval
                         if (a == null) Text(ui.doing(), style = if (ui.mode.needsYou) T.bold else T.small, color = C.text)
                         else { (listOf(a.head) + a.rest).forEach { Text(it, style = T.bold, color = C.text) }; Text(a.consequence, style = T.small, color = C.text2) }

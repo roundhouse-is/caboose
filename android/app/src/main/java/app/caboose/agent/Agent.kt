@@ -617,9 +617,10 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         val t0 = System.currentTimeMillis()
         return try {
             if (download) Builtins.python(ctx).install()
-            val env = registry.env(chat = chat, tools = all, voice = voice) { emit(it) }
+            var cur = step
+            val env = registry.env(chat = chat, tools = all, step = { change -> cur = change(cur) }, voice = voice) { emit(it) }
             val r = def.run(args, env)
-            step.copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, r).take(400), keep = StepText.mail(def.label, KeepRules.result(def.name, r)).take(400), decision = decision, ms = System.currentTimeMillis() - t0, undo = env.undo) to r
+            cur.copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, r).take(400), keep = StepText.mail(def.label, KeepRules.result(def.name, r)).take(400), decision = decision, ms = System.currentTimeMillis() - t0, undo = env.undo) to r
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: Exception) { no(step.copy(status = "failed", result = e.told("It did not work."), decision = decision)) }
     }
