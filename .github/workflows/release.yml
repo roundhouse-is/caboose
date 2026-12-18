@@ -225,9 +225,17 @@ jobs:
           (umask 077 && printf '%s\n' "$KEY" > "$key")
           unset KEY
           plutil -insert teamID -string "$TEAM" in/store.plist
+          # On a failure xcodebuild says little ("Authentication failed"). Its distribution logs hold what
+          # Apple answered. Print their error lines, never a line with a token, a header or a long code
+          # (the repository is public), then fail.
           send() {
             xcodebuild -exportArchive -archivePath in/Caboose.xcarchive -exportPath "$1" -exportOptionsPlist in/store.plist \
-              -allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$KEY_ISSUER"
+              -allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$KEY_ISSUER" \
+              && return
+            find "${TMPDIR:-/tmp}" -name '*.xcdistributionlogs' -prune -print 2>/dev/null | while read -r logs; do
+              grep -h -i -E 'error|fail|denied|forbidden|agreement|status code|unauthor' "$logs"/*.log | grep -v -i -E 'authenticationkey|bearer|authorization|token|cookie|[A-Za-z0-9_+/=.-]{40,}' | cut -c1-300 | tail -n 60
+            done
+            return 1
           }
           send signed
           # Without the group in both, sharing to Caboose would fail in silence.
