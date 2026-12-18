@@ -177,7 +177,7 @@ Rules for all variants:
 
 ### 3.1 What Android allows
 
-**Not built:** intents and deep links as a first route of the lane. The tool's text tells the model to use a direct tool or the browser when it can.
+The tool's text tells the model to use a direct tool, a direct route, or the browser when it can.
 
 Android has no way to control your installed Chrome or Firefox directly. Chrome's debugging socket is reachable only over adb, and Firefox has no outside control protocol. The one route is an accessibility service, which reads what is on screen and taps and types for you. Caboose uses that route in the sideload build only, and prefers a direct route when an app offers one.
 
@@ -188,6 +188,31 @@ Order Caboose tries, shown in the trace as the first stop:
 | 1 | Intent or deep link | Open a map route, compose a message draft |
 | 2 | Caboose's own browser | Any web task that does not need your Chrome tabs |
 | 3 | Screen control of an allowed app | Your Chrome with your open tabs, or an app with no other route |
+
+### 3.1.1 Direct routes: intents and deep links (draft)
+
+**Draft:** for owner review.
+
+Before opening an app on screen, `screen` (`action: "open"`) tries a direct route whenever a `route` or URI `target` is given.
+
+| Route | Intent or URI | Approval | Example trace line |
+|---|---|---|---|
+| `link` | `ACTION_VIEW` custom deep link | Open view: none (communication schemes upgrade to their gated route) | Opened link in Shop |
+| `maps` | `ACTION_VIEW` `geo:` URI | None | Opened Maps at 12 Harbour Road |
+| `url` | `ACTION_VIEW` `http:` or `https:` URI | None | Opened Browser at example.org |
+| `dial` | `ACTION_DIAL` `tel:` URI | Asks first | Opened Phone to dial +49 30 5550199 |
+| `mail` | `ACTION_SENDTO` `mailto:` URI | Asks first | Opened Mail to compose mail to sam@example.com |
+| `message` | `ACTION_SENDTO` `smsto:` URI | Asks first | Opened Messages to compose message to +49 30 5550199 |
+| `alarm` | `AlarmClock.ACTION_SET_ALARM` | Asks first | Set alarm in Clock for 07:30 |
+| `timer` | `AlarmClock.ACTION_SET_TIMER` | Asks first | Set timer in Clock for 5m |
+| `calendar` | `ACTION_INSERT` calendar event | Asks first | Opened Calendar to add Harbour meeting |
+| `share` | `ACTION_SEND` `text/plain` | Asks first | Shared text with Notes |
+
+- **Resolution:** chosen solely from what Android's `PackageManager` (`queryIntentActivities` and `resolveActivity`) reports as resolvable, never from a hardcoded list of app names. Caboose itself, blocked apps (`ScreenPolicy.blocked`), and apps set to *Off* are excluded. Dangerous URI schemes (`file`, `content`, `intent`, `javascript`, `data`, `android-app`) are rejected.
+- **Approvals (ADR 0003):** opening a view runs without a card; anything that dials, composes, shares, or changes phone state asks with the screen-lane card (`Not now`, `Always in this app`, `Allow once`) and honours per-app trust and auto mode. Declining ends the step without falling back.
+- **Route visibility:** the trace card and saved step show which route ran (`"Opened Maps at 12 Harbour Road"` for a direct route vs `"Used the screen"` on screen open or fallback).
+- **Fallback:** if no allowed handler resolves or launching the intent fails and an `app` was named, the trace records the missed direct route and falls back to driving `app` by its screen.
+- **Prompt stability (Invariant 1):** `route`, `target`, `subject`, and `time` are fixed compile-time optional fields on `screen`; no installed app list ever enters the tool text.
 
 ### 3.2 Honesty copy: Chrome and Firefox
 
