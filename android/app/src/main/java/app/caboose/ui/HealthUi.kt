@@ -16,10 +16,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.caboose.agent.Catalog
@@ -404,17 +408,47 @@ internal fun LinkMedicineSheet(
 }
 
 @Composable
+private fun CallRow(label: String, number: String?, onCall: (String) -> Unit) {
+    if (number == null) {
+        Text(label, style = T.body, color = C.text, modifier = Modifier.fillMaxWidth())
+        return
+    }
+    val call = HealthWords.call(number)
+    val gap = 8.dp
+    if (bigText() || Adaptive.bigFont(LocalDensity.current.fontScale)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
+            Text(label, style = T.body, color = C.text, modifier = Modifier.fillMaxWidth())
+            OutlineButton(call, Modifier.fillMaxWidth()) { onCall(number) }
+        }
+        return
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val measurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val buttonWidth = measurer.measure(call, T.bold.copy(fontWeight = FontWeight.ExtraBold), density = density).size.width + with(density) { 40.dp.roundToPx() }
+        val labelWidth = (constraints.maxWidth - buttonWidth - with(density) { gap.roundToPx() }).coerceAtLeast(1)
+        val lines = measurer.measure(label, T.body, constraints = Constraints(maxWidth = labelWidth), density = density).lineCount
+        if (lines > 2) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                Text(label, style = T.body, color = C.text, modifier = Modifier.fillMaxWidth())
+                OutlineButton(call, Modifier.fillMaxWidth()) { onCall(number) }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
+                Text(label, style = T.body, color = C.text, modifier = Modifier.weight(1f))
+                OutlineButton(call, Modifier.heightIn(min = 48.dp)) { onCall(number) }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun ExplainCard(info: ExplainInfo?, region: String, onCall: (String) -> Unit, onOpenReport: (() -> Unit)?) {
     val rows = HealthWords.explainCard(region)
     Panel(border = C.line, fill = C.surface) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(HealthWords.WHOM_TO_CALL, style = T.bold, color = C.text, modifier = Modifier.semantics { heading() })
-            rows.forEach { (label, number) ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(label, style = T.body, color = C.text, modifier = Modifier.weight(1f))
-                    if (number != null) OutlineButton(HealthWords.call(number), Modifier.heightIn(min = 48.dp)) { onCall(number) }
-                }
-            }
+            rows.forEach { (label, number) -> CallRow(label, number, onCall) }
             Text(HealthWords.EXPLAIN_NOTE, style = T.small, color = C.text2)
             if (onOpenReport != null) OutlineButton(HealthWords.OPEN_THE_REPORT) { onOpenReport() }
         }

@@ -4,12 +4,15 @@ import android.app.Application
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.actions.ActionBoard
@@ -92,6 +95,23 @@ class HealthUiTest {
         val lock = page.onNodeWithText(HealthWords.LOCK_IT).fetchSemanticsNode().boundsInRoot
         val notNow = page.onNodeWithText(HealthWords.NOT_NOW).fetchSemanticsNode().boundsInRoot
         assertTrue("Lock it stands before Not now", lock.left < notNow.left)
+    }
+
+    @Test fun theWhomToCallCardStacksEveryCallBelowItsLabelAtLargeText() {
+        show("light", 2f) {
+            Box(Modifier.width(320.dp).testTag("card")) {
+                ExplainCard(null, "DE", onCall = {}, onOpenReport = null)
+            }
+        }
+        page.waitUntil(5_000) { page.onAllNodesWithText(HealthWords.WHOM_TO_CALL).fetchSemanticsNodes().isNotEmpty() }
+        val card = page.onNodeWithTag("card").fetchSemanticsNode().boundsInRoot
+        val dp = ctx.resources.displayMetrics.density
+        for ((label, button) in listOf(HealthWords.ROW_EMERGENCY to HealthWords.call("112"), HealthWords.ROW_OUT_OF_HOURS to HealthWords.call("116117"))) {
+            val l = page.onNodeWithText(label).fetchSemanticsNode().boundsInRoot
+            val b = page.onNode(hasText(button) and hasClickAction()).fetchSemanticsNode().boundsInRoot
+            assertTrue("$button stands under $label", b.top >= l.bottom - 1f)
+            assertTrue("$button is full width: ${b.width} of ${card.width}", b.width >= card.width - 30f * dp)
+        }
     }
 
     @Test fun aHealthPageHasNoSentencesOnTop() {
