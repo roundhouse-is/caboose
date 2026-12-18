@@ -372,17 +372,21 @@ struct NewFolderPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Stencil("Step \(s.step) of 3", Ink.soft)
-                Group {
-                    switch s.step {
-                    case 1: about
-                    case 2: look
-                    default: span
+                if s.healthCard {
+                    healthStartCard
+                } else {
+                    Stencil("Step \(s.step) of 3", Ink.soft)
+                    Group {
+                        switch s.step {
+                        case 1: about
+                        case 2: look
+                        default: span
+                        }
                     }
+                    .disabled(busy)
+                    if busy { HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text(s.line).voice(.body, Ink.soft) }.accessibilityElement(children: .combine) }
+                    if !s.fault.isEmpty { NoteCard(color: Ink.amber, title: s.fault) }
                 }
-                .disabled(busy)
-                if busy { HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text(s.line).voice(.body, Ink.soft) }.accessibilityElement(children: .combine) }
-                if !s.fault.isEmpty { NoteCard(color: Ink.amber, title: s.fault) }
             }
             .padding(20).frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -416,6 +420,52 @@ struct NewFolderPage: View {
                 }
             }
             shoppingButton
+            healthRowButton
+        }
+    }
+
+    private var existingHealth: Folder? { app.store.folders.first(where: \.isHealth) }
+
+    private var healthRowButton: some View {
+        let existing = existingHealth
+        return Button {
+            if let existing {
+                openFolder(existing)
+            } else {
+                set { $0.healthCard = true }
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "cross.case").font(.body).foregroundStyle(Ink.text).accessibilityHidden(true)
+                Text(existing == nil ? HealthWords.yourHealth : HealthWords.openYourHealth).voice(.strong).frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .card(Ink.edge).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(existing == nil ? HealthWords.startSpoken : HealthWords.openYourHealth)
+    }
+
+    private var healthServerName: String {
+        let chatServer = app.settings.of(.chat)
+        return chatServer.name.isBlank ? app.serverLineName : chatServer.name
+    }
+
+    private var healthStartCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Display(HealthWords.yourHealth, 30).accessibilityAddTraits(.isHeader)
+            Text(HealthWords.startBody).voice(.body).fixedSize(horizontal: false, vertical: true)
+            Text(HealthWords.startServerLine(healthServerName)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).card(Ink.edge)
+    }
+
+    private func openFolder(_ f: Folder) {
+        if let i = router.path.lastIndex(of: .newFolder) {
+            router.path[i] = .folder(f.id)
+        } else {
+            router.path.append(.folder(f.id))
         }
     }
 
@@ -499,16 +549,21 @@ struct NewFolderPage: View {
 
     private var buttons: some View {
         Pair {
-            switch s.step {
-            case 1:
-                Button("Start empty") { gather(empty: true) }.buttonStyle(OutlineButton())
-                Button("Next") { set { $0.step = 2 } }.buttonStyle(MainButton()).disabled(s.about.isBlank)
-            case 2:
-                Button("Back") { set { $0.step = 1 } }.buttonStyle(OutlineButton())
-                if any { Button("Next") { set { $0.step = 3 } }.buttonStyle(MainButton()) } else { Button("Start empty") { gather() }.buttonStyle(MainButton()) }
-            default:
-                Button("Back") { set { $0.step = 2 } }.buttonStyle(OutlineButton())
-                Button("Gather") { gather() }.buttonStyle(MainButton())
+            if s.healthCard {
+                Button(HealthWords.back) { set { $0.healthCard = false } }.buttonStyle(OutlineButton())
+                Button(HealthWords.start) { openFolder(desk.startHealth()) }.buttonStyle(MainButton())
+            } else {
+                switch s.step {
+                case 1:
+                    Button("Start empty") { gather(empty: true) }.buttonStyle(OutlineButton())
+                    Button("Next") { set { $0.step = 2 } }.buttonStyle(MainButton()).disabled(s.about.isBlank)
+                case 2:
+                    Button("Back") { set { $0.step = 1 } }.buttonStyle(OutlineButton())
+                    if any { Button("Next") { set { $0.step = 3 } }.buttonStyle(MainButton()) } else { Button("Start empty") { gather() }.buttonStyle(MainButton()) }
+                default:
+                    Button("Back") { set { $0.step = 2 } }.buttonStyle(OutlineButton())
+                    Button("Gather") { gather() }.buttonStyle(MainButton())
+                }
             }
         }
         .disabled(busy)

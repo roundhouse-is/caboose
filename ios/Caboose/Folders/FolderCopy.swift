@@ -3,7 +3,7 @@ import Foundation
 /// The folders in a backup, as Android keeps them in its tables. Dates are milliseconds, 0 for none. The ids count through all folders, because
 /// the tables hold the rows of every folder together.
 nonisolated struct FolderCopy: Codable {
-    struct Row: Codable { var id: Int, name: String, state: String, createdAt: Int, checkedAt: Int?, said: String?, seenAt: Int?, told: String?, given: String? }
+    struct Row: Codable { var id: Int, name: String, state: String, createdAt: Int, checkedAt: Int?, said: String?, seenAt: Int?, told: String?, given: String?, kind: String? }
     struct Mail: Codable {
         var id: Int, folderId: Int, account: String, box: String, uid: Int, messageId: String?, refs: String?, sender: String, senderName: String?, subject: String, at: Int, text: String, hosts: String?
         var own: Bool?, newsletter: Bool?, failed: Bool?, fits: String?, number: String?, place: String?, why: String?, byPerson: Bool?, readAt: Int?, foundAt: Int?
@@ -49,7 +49,7 @@ nonisolated struct FolderCopy: Codable {
             return n
         }
         for f in all {
-            c.folders.append(.init(id: f.code, name: f.name, state: f.stateName, createdAt: f.created.milliseconds, checkedAt: f.checked.milliseconds, said: f.said, seenAt: f.seen?.milliseconds ?? 0, told: nil, given: f.given.isEmpty ? nil : f.given))
+            c.folders.append(.init(id: f.code, name: f.name, state: f.stateName, createdAt: f.created.milliseconds, checkedAt: f.checked.milliseconds, said: f.said, seenAt: f.seen?.milliseconds ?? 0, told: nil, given: f.given.isEmpty ? nil : f.given, kind: f.kindName.isEmpty ? nil : f.kindName))
             var mails: [Int: Int] = [:], ids: [Int: Int] = [:]
             let rows = f.mails
             for (i, m) in rows.enumerated() { mails[m.id] = c.mails.count + i + 1 }
@@ -67,7 +67,7 @@ nonisolated struct FolderCopy: Codable {
             let l = f.entries
             for (i, e) in l.enumerated() { ids[e.id] = c.entries.count + i + 1 }
             for e in l {
-                c.entries.append(.init(id: ids[e.id] ?? 0, folderId: f.code, kind: e.kind.rawValue, label: e.label, words: e.words, value: e.value, who: e.kind == .step ? e.yours ? mine : "them" : (e.who ?? ""), due: e.due, quote: e.quote, source: e.said ? said : e.posted ? letter : written, sourceId: e.message.map(message) ?? (e.posted ? card(e, f) : mails[e.mail] ?? 0), at: e.at.milliseconds,
+                c.entries.append(.init(id: ids[e.id] ?? 0, folderId: f.code, kind: e.kind.rawValue, label: e.label, words: e.words, value: e.value, who: e.kind == .step ? e.yours ? mine : "them" : (e.who ?? ""), due: e.due, quote: e.quote, source: e.said ? said : e.added ? added : e.posted ? letter : written, sourceId: e.message.map(message) ?? (e.posted ? card(e, f) : mails[e.mail] ?? 0), at: e.at.milliseconds,
                     doubt: e.doubt?.rawValue ?? "", confirmed: e.confirmed, replacedBy: e.replaced.flatMap { ids[$0] }, fix: e.fix?.rawValue ?? "", fixedAt: e.fixed?.milliseconds ?? 0, was: e.was ?? "", plan: e.plan ?? ""))
             }
             numbers[f.id] = ids
@@ -82,12 +82,12 @@ nonisolated struct FolderCopy: Codable {
         let known = self.mails, ids = Set(known.map(\.id)), files = Dictionary((self.files ?? []).map { ($0.id, $0) }) { a, _ in a }
         let mails = Dictionary(grouping: known, by: \.folderId)
         // What a paper said has nothing here that it could be looked up in.
-        let entries = Dictionary(grouping: self.entries.filter { [Self.said, Self.letter].contains($0.source) || $0.source ?? Self.written == Self.written && ids.contains($0.sourceId) }, by: \.folderId)
+        let entries = Dictionary(grouping: self.entries.filter { [Self.said, Self.letter, Self.added].contains($0.source) || $0.source ?? Self.written == Self.written && ids.contains($0.sourceId) }, by: \.folderId)
         var gone: [Int: UUID] = [:]
         func message(_ n: Int) -> UUID { if let id = messages[n] ?? gone[n] { return id }; let id = UUID(); gone[n] = id; return id }
         return folders.filter { [Folder.State.kept, .closed].contains(Folder.State(rawValue: $0.state)) }.map { r in
             let f = Folder(name: r.name, at: Date(milliseconds: r.createdAt))
-            f.code = r.id; f.stateName = r.state; f.checked = Self.time(r.checkedAt) ?? f.created; f.given = r.given ?? ""
+            f.code = r.id; f.stateName = r.state; f.checked = Self.time(r.checkedAt) ?? f.created; f.given = r.given ?? ""; f.kindName = r.kind ?? ""
             if let seen = Self.time(r.seenAt) { f.saw(seen) }
             f.mails = (mails[r.id] ?? []).map { m in var o = Self.mail(m); if let n = m.file, let r = files[n] { o.file = file(r) }; return o }
             f.entries = (entries[r.id] ?? []).compactMap { e in Self.entry(e) { message(e.sourceId) } }

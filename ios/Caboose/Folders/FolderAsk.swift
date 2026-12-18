@@ -25,7 +25,7 @@ enum FolderAsk {
         if !same.isEmpty { return same }
         let number = plain(key)
         guard number.count >= 4, number.contains(where: \.isNumber) else { return [] }
-        return all.filter { w in w.state.numbers.contains { $0.kind == .number && $0.sure && plain($0.value) == number } || w.state.inside.contains { plain($0.number) == number } }
+        return all.filter { w in !w.folder.isHealth && (w.state.numbers.contains { $0.kind == .number && $0.sure && plain($0.value) == number } || w.state.inside.contains { plain($0.number) == number }) }
     }
 
     private static func on(_ d: Date, _ w: FolderWhole) -> String { w.state.day(d).long }

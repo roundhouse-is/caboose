@@ -121,6 +121,18 @@ struct FolderWork {
         save()
         return f
     }
+    /// A kept health folder with no mail search and no sentences on top.
+    @discardableResult func startHealth() -> Folder {
+        if let existing = store.folders.first(where: \.isHealth) { return existing }
+        let f = Folder(name: HealthWords.yourHealth, at: now())
+        f.kindName = Folder.healthKind
+        f.state = .kept
+        f.said = Folder.none
+        store.context.insert(f)
+        store.number(f)
+        save()
+        return f
+    }
     static func capital(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
     enum PutStatus { case added, already, movedFromWaits }
     struct AddMailResult {
@@ -282,7 +294,7 @@ struct FolderWork {
     /// Looks for mails that came since the last look and places them by the rules. What fits is in and gets read next, the rest waits. Gives why
     /// a mailbox could not be asked, one sentence for each.
     func look(_ id: UUID) async throws -> [String] {
-        guard let f = open(id) else { return [] }
+        guard let f = open(id), !f.isHealth else { return [] }
         let at = now(), name = f.shown, old = f.mails, key = FolderKey(old), others = others(but: id)
         // A search goes by whole days in the time of the mail server.
         let since = Day(f.checked, zone).plus(days: -2).iso, known = try Self.around(key, since: since, numbersToo: true)
@@ -659,8 +671,8 @@ struct FolderWork {
             return
         }
         let f = try one(id), name = f.shown, today = Day(now(), zone), state = FolderState(f.mails, f.entries, zone: zone), facts = state.facts(name, today: today)
-        // A trip says by itself what comes next.
-        if state.trip != nil { f.said = Folder.none; save(); return }
+        // Health folders and trips show no model-written sentences on top.
+        if f.isHealth || state.trip != nil { f.said = Folder.none; save(); return }
         guard state.timeline.contains(where: \.current) else { return }
         let m = try await model()
         var said: String?

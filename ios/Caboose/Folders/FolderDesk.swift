@@ -4,7 +4,7 @@ import SwiftData
 /// The guided start of a folder while it is under way, see "Three steps" in docs/design/folder-many.md. It outlives the page, so that the
 /// person can connect a mailbox and come back to the same step. `off` are the mailboxes switched off, `months` is 0 for any time and nil until
 /// the person picks one, and `line` is what gathering says now.
-struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], photos = false, months: Int?, line = "", fault = "" }
+struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], photos = false, months: Int?, line = "", fault = "", healthCard = false }
 
 /// The folders of the app. Their work goes on when the page is closed, and what was not finished goes on when the page is opened again.
 @Observable final class FolderDesk {
@@ -95,6 +95,13 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
                 start?.line = ""; start?.fault = told(error)
             }
         }
+    }
+    /// Starts the person's health folder (or returns the existing kept one) and clears the guided start.
+    func startHealth() -> Folder {
+        let f = work.startHealth()
+        carried = nil
+        start = nil
+        return f
     }
     /// What the page of a folder says once when it opens, such as why something could not go in while it was started.
     var notes: [UUID: String] = [:]

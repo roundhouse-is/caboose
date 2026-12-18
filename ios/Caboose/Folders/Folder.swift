@@ -9,12 +9,15 @@ import SwiftData
     enum State: String { case offer, kept, closed, removed }
     /// The model was asked for the sentences and nothing that it wrote holds.
     static let none = " "
+    static let healthKind = "health"
     var id = UUID()
     /// What a backup and a chat call it, where the `id` is too long. 0 until it has one, see `Store.number`.
     var code = 0
     var name = ""
     /// The name the person gave it. Empty when it goes by `name`. Later naming never writes it.
     var given = ""
+    /// Empty for regular folders, "health" for Your health.
+    var kindName = ""
     var stateName = State.offer.rawValue
     var created = Date.now
     /// When every mailbox was last looked at for it. One that could not be reached leaves it as it was.
@@ -41,6 +44,7 @@ import SwiftData
     init(name: String, at: Date) { self.name = name; created = at; checked = at }
     /// The name that is shown, sent to a model, matched and searched: the person's when there is one, else the app's.
     var shown: String { let g = given.trimmingCharacters(in: .whitespacesAndNewlines); return g.isEmpty ? name : g }
+    var isHealth: Bool { kindName == Self.healthKind }
     var state: State { get { State(rawValue: stateName) ?? .removed } set { stateName = newValue.rawValue } }
 
     /// What was said of its reminders, and the switch for them.

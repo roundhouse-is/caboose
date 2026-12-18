@@ -356,13 +356,23 @@ struct FolderPage: View {
                 asked(acts); news(acts)
             }
             if let trip = state.trip { days(trip, tripActs(open)) }
+            if f.isHealth {
+                part(HealthWords.medicinesTitle) {
+                    Text(HealthWords.medicinesEmpty).voice(.body, Ink.soft).padding(.vertical, 8).plainRow().listRowSeparator(.hidden)
+                }
+                part(HealthWords.diagnosesTitle) {
+                    Text(HealthWords.diagnosesEmpty).voice(.body, Ink.soft).padding(.vertical, 8).plainRow().listRowSeparator(.hidden)
+                }
+            }
             FolderExpensesView(folder: f, state: state, open: open, onAddExpense: { addRequest = AddRequest(choice: .expense) }) { fixing = $0 }
-            checked(f).plainRow().listRowSeparator(.hidden)
+            if !f.isHealth || !threads.isEmpty || !state.waiting.isEmpty {
+                checked(f).plainRow().listRowSeparator(.hidden)
+            }
         }
-        // The numbers that the summary offers to copy are not said twice. A trip has no summary.
-        let hideNumbers = state.trip != nil || sp?.isShopping == true || sp?.isOrder == true
+        // The numbers that the summary offers to copy are not said twice. A trip and a health folder have no summary.
+        let hideNumbers = state.trip != nil || f.isHealth || sp?.isShopping == true || sp?.isOrder == true
         let shown = hideNumbers ? [] : Set(ManyWords.key(state.numbers).map(\.id))
-        let more = sp?.isShopping == true || sp?.isOrder == true ? [] : state.numbers.filter { !shown.contains($0.id) }
+        let more = sp?.isShopping == true || sp?.isOrder == true ? [] : state.numbers.filter { !shown.contains($0.id) && !(f.isHealth && $0.kind == .person && $0.label == "practice") }
         if !more.isEmpty { part("Numbers and people") { FirstFew(all: more, first: 8) { FolderNumberRow(state: state, entry: $0, acts: acts).plainRow() } } }
         // The bookings of a trip have their days above.
         let rest = state.trip == nil ? state.timeline : state.timeline.filter { $0.kind != .plan || !$0.sure }
@@ -380,7 +390,7 @@ struct FolderPage: View {
     private func top(_ f: Folder, _ threads: [Conversation]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             if f.state == .closed { closed(f) } else if let b = desk.busy[f.id] { if b.runs { busy(b) } else { fault(f, b) } }
-            if let trip = state.trip { TimelineView(.periodic(from: .now, by: 30)) { TripTop(trip: trip, now: $0.date, acts: tripActs(f.state == .kept)) } } else {
+            if let trip = state.trip { TimelineView(.periodic(from: .now, by: 30)) { TripTop(trip: trip, now: $0.date, acts: tripActs(f.state == .kept)) } } else if !f.isHealth {
                 FolderSummary(said: state.empty ? nil : f.said.isBlank ? state.own() : f.said, numbers: state.numbers, threads: threads, papers: FolderPapers.groups(state.papers).count, reading: f.state == .kept && desk.busy[f.id]?.runs == true, fix: f.state == .kept ? { fixing = $0 } : nil)
             }
             if let n = state.next {
