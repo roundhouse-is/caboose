@@ -15,6 +15,9 @@ import Observation
         return p
     }
     @ObservationIgnored let store: BrowserStore
+    let chatID: UUID?
+    var chatTitle: String
+    let temporary: Bool
 
     var mode: Mode = .idle
     var url = ""
@@ -23,6 +26,7 @@ import Observation
     var trace: [TraceStep] = []
     var approval: BrowserApproval?
     var turn: YourTurn?
+    var wait: BrowserWait?
     var drawn = false
     var everUsed = false
     var openedByUser = false
@@ -49,14 +53,42 @@ import Observation
         return j
     }
 
-    init(store: BrowserStore = .shared, privateTask: Bool = false) {
+    init(store: BrowserStore = .shared, privateTask: Bool = false, chatID: UUID? = nil, chatTitle: String = "", temporary: Bool = false) {
         self.store = store
         self.privateTask = privateTask
+        self.chatID = chatID
+        self.chatTitle = chatTitle
+        self.temporary = temporary
     }
 
     var host: String { URLComponents(string: url)?.host?.lowercased() ?? "" }
     var active: Bool { mode.active }
     var from: String { url.hasPrefix("http") ? url : "" }
+    var name: String { temporary ? "Temporary chat" : chatTitle.isEmpty ? "A chat" : chatTitle }
+    /// The site to name on a card: the one that is asked for or waited for, before the page is there.
+    var site: String {
+        if let a = approval, !a.host.isEmpty { return a.host }
+        if case .site(let s) = wait { return s }
+        if !host.isEmpty { return host }
+        return trace.last { $0.verb == "Open" }?.target ?? ""
+    }
+
+    /// One line for the card and the list: what the agent does now, or what it waits for.
+    var doing: String {
+        switch mode {
+        case .yours: return turn?.copy("page", "tap Continue") ?? BrowserUiWords.driving
+        case .waiting: return approval?.head ?? "Needs your OK."
+        case .queued:
+            if case .site = wait { return "Another task is using this site. This one goes on after it." }
+            return "Other browser tasks are running. This one goes on after them."
+        case .running:
+            guard let last = trace.last else { return "Starting." }
+            let line = String((last.verb + ": " + last.target).prefix(120))
+            return last.state == "running" ? line : line + ", " + last.state
+        case .idle: return "Ready."
+        case .stopped: return "Stopped. Nothing more will be done."
+        }
+    }
 
     func hostOf(_ raw: String) -> String { URLComponents(string: raw)?.host?.lowercased() ?? raw }
 
@@ -70,7 +102,7 @@ import Observation
     /// A reply starts to use the browser. This also ends an earlier Stop for the next message.
     func begin() {
         mode = .running
-        step = 0; trace = []; approval = nil; turn = nil; blockedNote = nil
+        step = 0; trace = []; approval = nil; turn = nil; wait = nil; blockedNote = nil
         handOver.reset()
         driving = true
     }
@@ -78,12 +110,14 @@ import Observation
     /// The reply is over. An open card goes, and the page is kept while the panel shows it.
     func finish() {
         if mode.active {
-            mode = .idle; approval = nil; turn = nil
+            mode = .idle; approval = nil; turn = nil; wait = nil
             trace = trace.map { $0.state == "running" ? TraceStep(verb: $0.verb, target: $0.target, state: "stopped") : $0 }
         }
         driving = false
         resumeAsk(BrowserTask.no)
         resumeHandBack(false)
+        Browser.shared.desk.leave(self)
+        wait = nil
         if !active { pageStore?.stop() }
         // A page that nobody is looking at leaves the window until the panel or the next step brings it back.
         if Browser.shared.shown !== self {
@@ -133,9 +167,11 @@ import Observation
         mode = .stopped
         approval = nil
         turn = nil
+        wait = nil
         trace = trace.map { $0.state == "running" ? TraceStep(verb: $0.verb, target: $0.target, state: "stopped") : $0 }
         resumeAsk(BrowserTask.no)
         resumeHandBack(false)
+        Browser.shared.desk.leave(self)
         if privateTask, Browser.shared.shown !== self {
             discardPrivate()
         } else {
@@ -185,6 +221,38 @@ import Observation
         snap = nil
         drawn = false
         blockedNote = "The page stopped working and was closed. Open it again with browser_open and look."
+    }
+
+    // MARK: Waiting for other tasks
+
+    /// Comes back when no other task is at work on the site of `rawHost` and there is room for this one. True when it had to wait.
+    private func claim(_ rawHost: String) async throws -> Bool {
+        let host = rawHost.lowercased().components(separatedBy: ":").first ?? rawHost
+        if host.isEmpty { return false }
+        let site = BrowserDesk.site(host)
+        var waited = false
+        do {
+            try await Browser.shared.desk.claim(self, site) { [weak self] w in
+                guard let self else { return }
+                waited = true
+                wait = w
+                if mode == .running || mode == .queued { mode = .queued }
+            }
+        } catch let e as StuckSite {
+            wait = nil
+            throw ToolFault("Another task is using \(e.site) and waits for this one. Go on without \(e.site), or tell the user what is left.")
+        } catch {
+            wait = nil
+            if mode == .stopped || !mode.active { throw ToolFault("The user stopped the browser. Nothing more was done.") }
+            throw error
+        }
+        wait = nil
+        if mode == .queued { mode = .running }
+        if mode == .stopped || !mode.active {
+            Browser.shared.desk.leave(self)
+            throw ToolFault("The user stopped the browser. Nothing more was done.")
+        }
+        return waited
     }
 
     // MARK: Agent operations
@@ -268,6 +336,7 @@ import Observation
             if r == BrowserTask.no { done("declined"); throw ToolFault("The user declined to open \(h).") }
             if r == BrowserTask.always { store.add(h) } else { oneShot.insert(h) }
         }
+        _ = try await claim(h)
         try await load(target)
         if mode == .stopped { throw ToolFault("The user stopped the browser. Nothing more was done.") }
         let out = try await readNow(mail: false)
@@ -301,6 +370,7 @@ import Observation
         everUsed = true
         try await ensureDriving()
         guard !url.isEmpty else { throw ToolFault("No page is open. Use browser_open first.") }
+        _ = try await claim(host)
         step("Read page", host)
         let out = try await readNow(mail: mail)
         done("done")
@@ -327,6 +397,8 @@ import Observation
             let s = try await look()
             let t = s.turn
             let h = hostOf(s.url)
+            // A redirect or a sign-in can lead to a site that another task is using. What it does there comes first, so the page is read after it.
+            if s.url.hasPrefix("http"), try await claim(h) { continue }
             switch handOver.meet(t, host: h, mail: mail) {
             case .go:
                 keep(s)
@@ -379,6 +451,7 @@ import Observation
         everUsed = true
         try await ensureDriving()
         guard !url.isEmpty else { throw ToolFault("No page is open. Use browser_open first.") }
+        _ = try await claim(host)
         guard let shown = snap?.els.first(where: { $0.i == index }) else {
             throw ToolFault("Read the page first, then use an element number from it.")
         }
@@ -428,6 +501,7 @@ import Observation
         everUsed = true
         try await ensureDriving()
         guard !url.isEmpty else { throw ToolFault("No page is open. Use browser_open first.") }
+        _ = try await claim(host)
         guard let shown = snap?.els.first(where: { $0.i == index }) else {
             throw ToolFault("Read the page first, then use an element number from it.")
         }

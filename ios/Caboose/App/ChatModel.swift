@@ -380,6 +380,9 @@ import SwiftData
 
     /// `wishes` is false where the app does not look for what the question needs. `again` are the documents of the answer that this one replaces.
 #if DEBUG
+    /// Keeps the chat looking busy while a screenshot seed holds its browser tasks open.
+    func holdForBrowserSeed() { work = Task { _ = try? await Task.sleep(for: .seconds(3600)) } }
+
     /// Shows a live private browser task in the chat for screenshots.
     func startPrivateSeed() {
         let t = browser(privateTask: true)
@@ -397,7 +400,8 @@ import SwiftData
     func browser(privateTask: Bool? = nil) -> BrowserTask {
         let fresh = browserTask == nil
         if fresh {
-            let t = BrowserTask(privateTask: privateTask ?? (temporary || app.settings.privateBrowser))
+            let t = BrowserTask(privateTask: privateTask ?? (temporary || app.settings.privateBrowser), chatID: chat?.id,
+                                chatTitle: temporary ? "Temporary chat" : chat?.title ?? "New chat", temporary: temporary)
             t.decide = { [weak self] q, s, seconds in
                 guard let self else { return .missing }
                 return await self.app.decide(q, s, seconds: seconds)
@@ -408,6 +412,7 @@ import SwiftData
             browserTask = t
         }
         let t = browserTask!
+        if !t.temporary { t.chatTitle = chat?.title ?? "New chat" }
         if fresh || t.mode == .idle || t.mode == .stopped { t.begin() }
         return t
     }
@@ -417,7 +422,6 @@ import SwiftData
         removal.finish()
         replyToken = UUID()
         QuietRead.forget(id.uuidString)
-        browserTask?.begin()
         app.warm.answer(in: id)
         spokenTurn = spoken
         streaming = ""; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; thought = ""; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil; readBills = []; readLetters = []; slips = []

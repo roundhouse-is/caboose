@@ -4,19 +4,27 @@ import WebKit
 /// Opens the browser panel over the app when the person asks for it. The panel never opens by itself.
 struct BrowserPanelHost: ViewModifier {
     func body(content: Content) -> some View {
-        let task = Browser.shared.shown
-        return content.fullScreenCover(item: Binding(get: { task }, set: { next in
-            if next == nil { Browser.shared.hide() }
-        })) { shown in
-            BrowserPanel(task: shown)
+        content.fullScreenCover(isPresented: Binding(get: { Browser.shared.shown != nil }, set: { if !$0 { Browser.shared.hide() } })) {
+            BrowserPanel()
         }
     }
 }
 
-/// The page of one task over the app. Only the person opens it.
+/// The page of the task that is shown over the app. Switching tasks swaps the page inside the same panel.
 struct BrowserPanel: View {
+    var body: some View {
+        if let task = Browser.shared.shown {
+            BrowserPanelPage(task: task).id(task.id)
+        } else {
+            Ink.ground.ignoresSafeArea()
+        }
+    }
+}
+
+private struct BrowserPanelPage: View {
     let task: BrowserTask
     @Environment(\.dynamicTypeSize) private var type
+    @State private var listed = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -57,28 +65,63 @@ struct BrowserPanel: View {
         .background(Ink.ground.ignoresSafeArea())
         .sensoryFeedback(.warning, trigger: task.approval?.id, condition: { _, now in now != nil })
         .onAppear { BrowserJar.prepare() }
+        .sheet(isPresented: $listed) {
+            BrowserTasksSheet { Browser.shared.show($0); listed = false }
+        }
     }
 
     private var top: some View {
-        HStack(spacing: 8) {
-            Button("Close", systemImage: "xmark") { Browser.shared.hide() }
-                .labelStyle(.iconOnly).font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text).target()
-                .accessibilityLabel("Close the browser")
-            VStack(alignment: .leading, spacing: 0) {
-                if !task.host.isEmpty { Text(task.title.isEmpty ? task.host : task.title).voice(.smallStrong).lineLimit(2) }
-                if !task.url.isEmpty {
-                    Text(task.url.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "").prefix(64))
-                        .voice(.monoSmall, Ink.soft).lineLimit(1)
+        let many = Browser.shared.activeTasks.count > 1
+        let page = task.title.isEmpty ? task.host : task.title
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                Button("Close", systemImage: "xmark") { Browser.shared.hide() }
+                    .labelStyle(.iconOnly).font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text).target()
+                    .accessibilityLabel("Close the browser")
+                if type.isAccessibilitySize {
+                    Spacer(minLength: 0)
+                    if many {
+                        Button("Tasks") { listed = true }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("Browser tasks")
+                    }
+                    lock
+                } else {
+                    labels(many: many, page: page)
+                    if many {
+                        Button("Tasks") { listed = true }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("Browser tasks")
+                    }
+                    lock
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: task.mode == .yours || task.openedByUser ? "lock.open" : "lock")
-                .font(.footnote.weight(.semibold)).foregroundStyle(Ink.soft)
-                .accessibilityLabel(task.mode == .yours || task.openedByUser ? "You have the page" : "Read only while the agent drives")
+            if type.isAccessibilitySize { labels(many: many, page: page).padding(.horizontal, 8) }
         }
         .padding(.horizontal, 8)
         .padding(.top, 4)
         .background(Ink.ground)
+    }
+
+    private func labels(many: Bool, page: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // With one task there is nothing to mix up.
+            if many, task.name != page {
+                Text(task.name).voice(.smallStrong).lineLimit(type.isAccessibilitySize ? 2 : 1)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !task.host.isEmpty {
+                Text(page).voice(.smallStrong).lineLimit(type.isAccessibilitySize ? 2 : 1)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !task.url.isEmpty {
+                Text(task.url.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "").prefix(64))
+                    .voice(.monoSmall, Ink.soft).lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var lock: some View {
+        Image(systemName: task.mode == .yours || task.openedByUser ? "lock.open" : "lock")
+            .font(.footnote.weight(.semibold)).foregroundStyle(Ink.soft)
+            .accessibilityLabel(task.mode == .yours || task.openedByUser ? "You have the page" : "Read only while the agent drives")
     }
 
     private var strip: some View {
@@ -92,9 +135,7 @@ struct BrowserPanel: View {
         case .idle: task.privateTask ? PrivateWords.panelIdle : "The answer is in the chat."
         case .running: "Step \(task.step)."
         case .waiting: "Needs your OK."
-        case .yours: task.turn.map { $0.copy("page", "tap Continue") } ?? BrowserUiWords.driving
-        case .queued: "Waiting for its turn."
-        case .stopped: "Stopped. Nothing more will be done."
+        default: task.doing
         }
         return Group {
             if type.isAccessibilitySize {
@@ -200,11 +241,7 @@ struct BrowserPanel: View {
                 EmptyView()
             }
             if task.mode.active {
-                Button { task.stop() } label: {
-                    Text("STOP").voice(.strong, Ink.onRed).frame(maxWidth: .infinity, minHeight: 56)
-                        .background(Ink.button, in: .capsule)
-                }
-                .buttonStyle(.plain).accessibilityLabel("Stop Caboose")
+                BrowserStopPill(height: 56, label: "Stop Caboose") { task.stop() }
             }
         }
         .padding(10)
@@ -230,22 +267,31 @@ struct BrowserCard: View {
                 Lamp(color: task.mode == .running ? Ink.amber : task.mode == .yours || task.mode == .waiting ? Ink.amber : Ink.faint, pulse: task.mode == .running)
                 Stencil(task.privateTask ? "Private browser" : "Browser", Ink.soft)
                 Spacer(minLength: 0)
+                Stencil(task.mode.tag, Ink.soft)
             }
             if task.privateTask, task.approval == nil {
                 Text(PrivateWords.card).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
             }
-            Text(task.mode == .running ? "Working in \(task.host.isEmpty ? "a page" : task.host). Step \(task.step)."
-                 : task.mode == .waiting ? "Needs your OK in \(task.host)."
-                 : task.mode == .yours ? (task.turn?.title ?? "You have the page.").capitalized
-                 : task.mode == .stopped ? "Stopped. Nothing more will be done."
-                 : "The answer is in the chat.")
-                .voice(.small).fixedSize(horizontal: false, vertical: true)
+            if let a = task.approval {
+                BrowserApprovalWords(a: a)
+                Pair {
+                    Button("Not now") { task.answer(a, BrowserTask.no) }.buttonStyle(OutlineButton())
+                    Button("Allow once") { task.answer(a, BrowserTask.once) }.buttonStyle(MainButton())
+                }
+                if a.always {
+                    Button { task.answer(a, BrowserTask.always) } label: {
+                        Text("Always for this site").voice(.smallStrong, Ink.text).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    }.buttonStyle(WordButton(color: Ink.text))
+                }
+            } else {
+                if !task.site.isEmpty { Text(task.site).voice(.mono, Ink.soft).lineLimit(2) }
+                Text(task.doing).voice(task.mode.needsYou ? .strong : .small)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Pair {
                 Button("Open") { Browser.shared.show(task) }.buttonStyle(OutlineButton())
                 if task.mode.active {
-                    Button { task.stop() } label: {
-                        Text("STOP").voice(.strong, Ink.onRed).frame(maxWidth: .infinity, minHeight: 44).background(Ink.button, in: .capsule)
-                    }.buttonStyle(.plain).accessibilityLabel("Stop Caboose")
+                    BrowserStopPill(height: 44, label: "Stop Caboose") { task.stop() }
                 }
             }
         }

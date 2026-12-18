@@ -100,8 +100,13 @@ extension BrowserPage: WKNavigationDelegate, WKUIDelegate {
         guard a.targetFrame?.isMainFrame != false else { return .allow }
         // A server redirect is followed without a question, also to another site. Links and forms stay on the allowed list.
         if task.driving, a.navigationType == .linkActivated || a.navigationType == .formSubmitted {
-            if !task.allows(url.host ?? "") {
-                task.blockedNote = "\(url.host ?? "") is not on your list. Open it with browser_open to ask."
+            let host = url.host ?? ""
+            if !task.allows(host) {
+                task.blockedNote = "\(host) is not on your list. Open it with browser_open to ask."
+                return .cancel
+            }
+            if !Browser.shared.desk.take(task, BrowserDesk.site(host)) {
+                task.blockedNote = "another task is using \(host). Open it with browser_open to wait for it."
                 return .cancel
             }
         }
