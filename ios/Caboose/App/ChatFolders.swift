@@ -44,7 +44,11 @@ extension ChatModel {
         guard FolderOffer.near(seen, turn), let rows = try? await app.folders.work.rows(seen.prefix(FolderOffers.most).map(\.id)) else { return }
         var by: [Int: FolderOffer.Seen] = [:]
         for r in rows { if let s = seen.first(where: { $0.id == r.id }) { by[r.mail.id] = s } }
-        guard let m = FolderOffer.matter(rows.map(\.mail), opened: Set(by.filter { $0.value.opened }.keys), now: Set(by.filter { $0.value.turns.contains(turn) }.keys)) else { return }
+        guard let m = FolderOffer.matter(rows.map(\.mail), opened: Set(by.filter { $0.value.opened }.keys), now: Set(by.filter { $0.value.turns.contains(turn) }.keys)) else {
+            await checkOrderOffer(chat: chat, answerId: answer.id, rows: rows.map(\.mail), by: by)
+            return
+        }
+        if await checkOrderOffer(chat: chat, answerId: answer.id, rows: rows.map(\.mail), by: by) { return }
         let marks = FolderOffer.marks(m), offers = app.folders.offers
         let nowMs = Int64(Date.now.timeIntervalSince1970 * 1_000)
         guard SuggestionRules.mayConsider(ledger: app.settings.suggestionLedger, kind: .folder, suggestionsEnabled: app.settings.suggestionsOn, nowMs: nowMs),
@@ -61,5 +65,43 @@ extension ChatModel {
         guard entries.last(where: { $0.role == .user })?.id == turn, let seed = rows.first(where: { $0.mail.id == m.seed.id }) else { return }
         offers.put(chat, .init(answer: answer.id, mail: seed.id), marks)
         app.settings.suggestionLedger = app.settings.suggestionLedger.recordShown(kind: SuggestionKind.folder.rawValue, offeredAt: nowMs, chatId: chat.uuidString, messageId: answer.id.uuidString)
+    }
+
+    @discardableResult
+    private func checkOrderOffer(chat: UUID, answerId: UUID, rows: [FolderMail], by: [Int: FolderOffer.Seen]) async -> Bool {
+        guard !app.shop.chatOffers.dismissed.contains(chat),
+              let newest = rows.filter({ by[$0.id]?.opened == true && !$0.own && !$0.failed && !MailText.suspicious($0.subject, $0.text) }).max(by: { $0.at < $1.at }) else {
+            return false
+        }
+        let modelName = app.list?.helper ?? app.model(.chat)
+        let server = app.server
+        let budget = app.budget(of: modelName)
+        let maxOut = max(budget.maxOut, min(4_096, budget.window / 2))
+        let input = MailText.wrap(id: "m", from: newest.name.isBlank ? newest.sender : newest.name, subject: newest.subject, date: Day(newest.at, .current).iso, body: String(newest.text.prefix(4_000)))
+        guard let raw = try? await server.once(modelName, OrderRead.system, input, session: "shop-offer", maxOut: maxOut, intent: "background").text,
+              let answer = OrderRead.decode(raw) else { return false }
+        let kind = answer.kind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !kind.isEmpty, kind != "none" else { return false }
+        let accepted = OrderRead.accept(text: newest.text, sender: newest.sender, sentAt: newest.at, answer: answer, mailId: newest.id)
+        guard accepted.doubt.isEmpty,
+              let orderNo = accepted.kept.first(where: { $0.kind == .number && $0.label == "order" })?.value,
+              !orderNo.isEmpty else { return false }
+        let domain = Providers.domain(newest.sender).lowercased()
+        let shopName = answer.shop.isBlank ? (newest.name.isBlank ? domain : newest.name) : answer.shop
+        let firstItem = accepted.kept.first { $0.kind == .item }?.words ?? ""
+        let matching = rows.filter { FolderFit.has($0, orderNo) && Providers.domain($0.sender).lowercased() == domain }
+        let existingId = app.store.orderPages().first { $0.1.number == orderNo && (domain.isEmpty || TrackLink.hostMatches(domain, domain: $0.1.shop)) }?.0.id
+        app.shop.chatOffers.put(
+            chatId: chat,
+            answerId: answerId,
+            shopName: shopName,
+            shopDomain: domain,
+            orderNumber: orderNo,
+            firstItem: firstItem,
+            mails: matching.isEmpty ? [newest] : matching,
+            entries: accepted.kept,
+            existingFolderId: existingId
+        )
+        return true
     }
 }

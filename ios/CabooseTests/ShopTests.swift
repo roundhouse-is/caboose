@@ -241,4 +241,86 @@ import Testing
             #expect(got == (c["expect"]?.text ?? ""), Comment(rawValue: "\(name): got '\(got)'"))
         }
     }
+
+    // MARK: Slice 3 (ShopLook routing & ShopOrderOffers)
+
+    @Test func shopLookRoutesKnownCarrierAndNewOrders() throws {
+        let (app, _) = try makeApp()
+        let shopping = app.shop.openOrCreateShopping()
+        let now = try localDate("2026-12-18T12:00")
+
+        var existingMail = FolderMail(id: 1, box: 1, uid: 1, sender: "orders@voltwerk.example", name: "Voltwerk", subject: "Order VW-418833", at: now, text: "Order VW-418833\nParcel PW 0148 2271 9935\nhttps://parcelway.example/track?parcel=PW014822719935")
+        existingMail.place = .inside
+        existingMail.number = "VW-418833"
+        let trackingEntry = FolderEntry(id: 1, kind: .number, label: "tracking", value: "PW 0148 2271 9935", quote: "PW 0148 2271 9935", mail: 1, at: now, who: "Parcelway")
+        let orderFolder = app.shop.createOrderFolder(
+            shoppingId: shopping.id,
+            shopName: "Voltwerk",
+            shopDomain: "voltwerk.example",
+            orderNumber: "VW-418833",
+            firstItem: "Halden Arc 7700 16 GB",
+            mails: [existingMail],
+            entries: [trackingEntry],
+            foundAt: nil
+        )
+        let existing = app.store.orderPages(parent: shopping.id)
+
+        // 1. Known order number routes to existing order folder.
+        let updateMail = FolderMail(id: 2, box: 1, uid: 2, sender: "orders@voltwerk.example", name: "Voltwerk", subject: "Packed VW-418833", at: now, text: "Order VW-418833\nStatus: Packed and ready for dispatch")
+        let updateAns = OrderRead.Answer(kind: "dispatch", order: "VW-418833", shop: "Voltwerk", step: "packed", words: "Packed and ready for dispatch")
+        let updateAcc = OrderRead.accept(text: updateMail.text, sender: updateMail.sender, sentAt: now, answer: updateAns, mailId: 2)
+        #expect(ShopLook.route(mail: updateMail, accepted: updateAcc, answer: updateAns, existing: existing) == .existing(orderFolder.id))
+
+        // 2. Carrier mail joins by parcel number.
+        let carrierMail = FolderMail(id: 3, box: 1, uid: 3, sender: "news@parcelway.example", name: "Parcelway", subject: "On the way", at: now, text: "Your parcel PW 0148 2271 9935 is on its way.")
+        let carrierAns = OrderRead.Answer(kind: "carrier", step: "carrier", words: "Your parcel PW 0148 2271 9935 is on its way.", carrier: "Parcelway", parcel: "PW 0148 2271 9935")
+        let carrierAcc = OrderRead.accept(text: carrierMail.text, sender: carrierMail.sender, sentAt: now, answer: carrierAns, mailId: 3)
+        #expect(ShopLook.route(mail: carrierMail, accepted: carrierAcc, answer: carrierAns, existing: existing) == .carrier(orderFolder.id))
+
+        // 3. New order number makes a new order route.
+        let newMail = FolderMail(id: 4, box: 1, uid: 4, sender: "orders@fjellbrook.example", name: "Fjellbrook", subject: "Order FB-20931", at: now, text: "Order FB-20931\nMerino socks, 1 x 59.90 EUR")
+        let newAns = OrderRead.Answer(kind: "order", order: "FB-20931", shop: "Fjellbrook", step: "ordered", words: "Order FB-20931", items: [.init(name: "Merino socks", qty: 1, amount: "59.90 EUR")])
+        let newAcc = OrderRead.accept(text: newMail.text, sender: newMail.sender, sentAt: now, answer: newAns, mailId: 4)
+        #expect(ShopLook.route(mail: newMail, accepted: newAcc, answer: newAns, existing: existing) == .newOrder(shopName: "Fjellbrook", shopDomain: "fjellbrook.example", number: "FB-20931", firstItem: "Merino socks"))
+    }
+
+    @Test func chatOrderOfferKeepsAndDismissesPerChat() throws {
+        let (app, _) = try makeApp()
+        let chatId = UUID()
+        let answerId = UUID()
+        let now = try localDate("2026-12-18T12:00")
+        let mail = FolderMail(id: 1, box: 1, uid: 1, sender: "orders@voltwerk.example", name: "Voltwerk", subject: "Order VW-418833", at: now, text: "Order VW-418833\nHalden Arc 7700 16 GB, 1 x 549.00 EUR")
+        let ans = OrderRead.Answer(kind: "order", order: "VW-418833", shop: "Voltwerk", step: "ordered", words: "Order VW-418833", items: [.init(name: "Halden Arc 7700 16 GB", qty: 1, amount: "549.00 EUR")])
+        let acc = OrderRead.accept(text: mail.text, sender: mail.sender, sentAt: now, answer: ans, mailId: 1)
+
+        app.shop.chatOffers.put(
+            chatId: chatId,
+            answerId: answerId,
+            shopName: "Voltwerk",
+            shopDomain: "voltwerk.example",
+            orderNumber: "VW-418833",
+            firstItem: "Halden Arc 7700 16 GB",
+            mails: [mail],
+            entries: acc.kept,
+            existingFolderId: nil
+        )
+        let shown = try #require(app.shop.chatOffers.offer(for: chatId, answerId: answerId))
+        #expect(shown.existingFolderId == nil)
+        #expect(shown.keptFolderId == nil)
+
+        // Keeping starts Your shopping and creates the order folder.
+        let undo = app.shop.keepChatOffer(chatId: chatId)
+        #expect(app.store.shoppingFolder() != nil)
+        let afterKeep = try #require(app.shop.chatOffers.offer(for: chatId, answerId: answerId))
+        let createdId = try #require(afterKeep.keptFolderId)
+        #expect(app.store.folder(createdId)?.state == .kept)
+
+        // Undo removes the order folder.
+        undo()
+        #expect(app.store.folder(createdId)?.state == .removed)
+
+        // Dismiss hides the line for this chat.
+        app.shop.chatOffers.dismiss(chatId: chatId)
+        #expect(app.shop.chatOffers.offer(for: chatId, answerId: answerId) == nil)
+    }
 }

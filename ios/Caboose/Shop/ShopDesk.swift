@@ -6,6 +6,7 @@ import SwiftData
     static let shoppingName = "Your shopping"
 
     @ObservationIgnored unowned let app: AppModel
+    @ObservationIgnored private(set) lazy var chatOffers = ShopOrderOffers()
     var revision = 0
 
     init(_ app: AppModel) {

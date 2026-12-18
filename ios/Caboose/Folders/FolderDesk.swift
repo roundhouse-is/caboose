@@ -245,10 +245,11 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
         }
         let leave = await FolderBell.Leave.now()
         guard leave.may, !Task.isCancelled else { return }
-        for f in app.store.folders {
+        for f in app.store.folders where app.store.shopPage(for: f.id)?.isShopping != true {
             guard let n = work.notice(f, looked: f.checked >= start || !work.due(f)) else { continue }
             await FolderBell.post(FolderBell.name(f.id, Day(.now, .current)), FolderBell.content(f.shown, n.nudges, n.lines, plain: n.plain, named: leave.named, moves: n.moves, quiet: n.quiet))
         }
+        if !Task.isCancelled { await app.shop.lookForNewOrders() }
     }
     /// The time that iOS gave is over.
     func timeUp() { passes?.cancel(); jobs.values.forEach { $0.task.cancel() } }

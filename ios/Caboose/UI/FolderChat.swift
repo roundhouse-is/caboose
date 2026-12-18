@@ -5,7 +5,9 @@ struct FolderOfferLine: View {
     let chat: ChatModel, answer: Entry
     var body: some View {
         let offers = chat.app.folders.offers
-        if let id = chat.chat?.id, let l = offers.lines[id], l.answer == answer.id, chat.tracks {
+        if let id = chat.chat?.id, let orderOffer = chat.app.shop.chatOffers.offer(for: id, answerId: answer.id) {
+            ShopOrderOfferLine(chatId: id, offer: orderOffer)
+        } else if let id = chat.chat?.id, let l = offers.lines[id], l.answer == answer.id, chat.tracks {
             SuggestionCardView(line: "Keep track of this? Caboose can make a folder for these mails.", button: "Make a folder", onAccept: {
                 chat.acceptSuggestion(.folder, entryId: answer.id)
                 chat.keepTrack(l)

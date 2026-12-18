@@ -1,0 +1,130 @@
+import Foundation
+
+/// Routing rules for new order and carrier mails arriving after Your shopping is open.
+nonisolated enum ShopLook {
+    enum Route: Equatable, Sendable {
+        case existing(UUID)
+        case carrier(UUID)
+        case newOrder(shopName: String, shopDomain: String, number: String, firstItem: String)
+        case ignore
+    }
+
+    static func route(
+        mail: FolderMail,
+        accepted: OrderRead.Accepted,
+        answer: OrderRead.Answer,
+        existing: [(Folder, ShopPage)]
+    ) -> Route {
+        let kind = answer.kind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !kind.isEmpty, kind != "none" else { return .ignore }
+
+        let domain = Providers.domain(mail.sender).lowercased()
+        let orderNo = accepted.kept.first { $0.kind == .number && $0.label == "order" }?.value ?? ""
+
+        if !orderNo.isEmpty {
+            if let hit = existing.first(where: { !$0.1.number.isEmpty && $0.1.number == orderNo && (domain.isEmpty || $0.1.shop.isEmpty || TrackLink.hostMatches(domain, domain: $0.1.shop)) }) {
+                return .existing(hit.0.id)
+            }
+            if !mail.failed && accepted.doubt.isEmpty {
+                let shopName = answer.shop.isBlank ? (mail.name.isBlank ? domain : mail.name) : answer.shop
+                let firstItem = accepted.kept.first { $0.kind == .item }?.words ?? ""
+                return .newOrder(shopName: shopName, shopDomain: domain, number: orderNo, firstItem: firstItem)
+            }
+            return .ignore
+        }
+
+        let fitOrders = existing.compactMap { folder, page -> OrderFit.Order? in
+            let parcel = folder.entries.first { $0.kind == .number && $0.label == "tracking" && !$0.gone }?.value ?? ""
+            guard !parcel.isEmpty else { return nil }
+            let carrierDomains = folder.mails.filter { !$0.own && !$0.failed }.flatMap { m -> [String] in
+                let links = MailOrderLinks.extract(from: m.text)
+                return links.compactMap { URLComponents(string: $0)?.host?.lowercased() }.filter { $0 != page.shop }
+            }
+            return OrderFit.Order(id: folder.id.uuidString, parcel: parcel, carrierDomains: carrierDomains)
+        }
+        let matched = OrderFit.carrier(sender: mail.sender, text: mail.text, orders: fitOrders)
+        if let id = UUID(uuidString: matched) {
+            return .carrier(id)
+        }
+        return .ignore
+    }
+}
+
+extension ShopDesk {
+    /// Checks new mails since Your shopping was last checked, routing updates and creating new order pages with `foundAt`.
+    func lookForNewOrders() async {
+        guard let (shopping, page) = app.store.shoppingFolder(), shopping.state == .kept, hasMailbox, app.ready else { return }
+        let start = Date.now
+        let since = Day(shopping.checked, .current).plus(days: -2).iso
+        let terms = ["order", "bestellung", "dispatch", "shipped", "versand", "parcel", "paket", "delivery", "lieferung", "tracking", "sendung", "refund", "return", "retoure"]
+        guard let criteria = try? terms.map({ try ImapSearch.build(text: $0, after: since) }),
+              let (rawMails, missed) = try? await app.mail.desk.look(criteria, 20, only: nil) else { return }
+
+        let existing = app.store.orderPages(parent: shopping.id)
+        var knownIds = Set(existing.flatMap { $0.0.mails.map(\.messageId) }.filter { !$0.isEmpty })
+        let unique = rawMails.grouped(by: { $0.1.id.isBlank ? "\($0.0.id):\($0.1.uid)" : $0.1.id }).map { $0.all[0] }
+        let modelName = app.list?.helper ?? app.model(.chat)
+        guard (try? await app.startModel(modelName) { _ in }) != nil else { return }
+        let server = app.server
+        let budget = app.budget(of: modelName)
+        let maxOut = max(budget.maxOut, min(4_096, budget.window / 2))
+
+        for (box, m) in unique where !m.id.isBlank && !knownIds.contains(m.id) {
+            guard !Task.isCancelled else { break }
+            var fm = Self.folderMail(box, m)
+            fm.id = 1
+            if MailText.suspicious(fm.subject, fm.text) { continue }
+            let input = MailText.wrap(id: "m", from: fm.name.isBlank ? fm.sender : fm.name, subject: fm.subject, date: Day(fm.at, .current).iso, body: String(fm.text.prefix(4_000)))
+            guard let raw = try? await server.once(modelName, OrderRead.system, input, session: "shop-look", maxOut: maxOut, intent: "background").text,
+                  let answer = OrderRead.decode(raw) else { continue }
+            let accepted = OrderRead.accept(text: fm.text, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id)
+            let current = app.store.orderPages(parent: shopping.id)
+            switch ShopLook.route(mail: fm, accepted: accepted, answer: answer, existing: current) {
+            case .existing(let folderId):
+                guard let target = app.store.folder(folderId) else { continue }
+                var copy = fm
+                copy.id = target.numbered()
+                copy.place = .inside
+                copy.read = true
+                copy.readAt = start
+                target.mails = target.mails + [copy]
+                target.entries += accepted.kept.map { e in var e = e; e.id = target.numbered(); e.mail = copy.id; return e }
+                target.said = Folder.none
+                knownIds.insert(m.id)
+            case .carrier(let folderId):
+                guard let target = app.store.folder(folderId) else { continue }
+                var copy = fm
+                copy.id = target.numbered()
+                copy.place = .inside
+                copy.byPerson = true
+                copy.why = nil
+                copy.read = true
+                copy.readAt = start
+                target.mails = target.mails + [copy]
+                target.entries += accepted.kept.map { e in var e = e; e.id = target.numbered(); e.mail = copy.id; return e }
+                target.said = Folder.none
+                knownIds.insert(m.id)
+            case .newOrder(let shopName, let shopDomain, let number, let firstItem):
+                _ = createOrderFolder(
+                    shoppingId: shopping.id,
+                    shopName: shopName,
+                    shopDomain: shopDomain,
+                    orderNumber: number,
+                    firstItem: firstItem,
+                    mails: [fm],
+                    entries: accepted.kept,
+                    foundAt: start
+                )
+                knownIds.insert(m.id)
+            case .ignore:
+                break
+            }
+        }
+        _ = page
+        if missed.isEmpty {
+            shopping.checked = start
+        }
+        try? app.store.context.save()
+        bump()
+    }
+}
