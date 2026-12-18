@@ -12,6 +12,7 @@
 - [Location](location.md) - Ask where you are, what is near, how far or how to get there, follow a trip, allow it, and see where your position goes.
 - [Mail](email.md) - Connect one or several mailboxes with a Google or Microsoft sign-in or an app password, the mail tools, approvals, rules and what is kept.
 - [Folders](folders.md) - Keep track of a repair, a claim or a trip: the card, the page, the days of a trip, papers, sharing as a PDF, copies in your Drive, new mails, corrections, closing, and what is kept.
+- [Your shopping](shopping.md) - Track orders, parcels and return days from your mail, and watch product pages once a day for price drops.
 - [Chat, approvals and attachments](chat.md) - Approval cards, message actions, sharing and saving, asking about a part of an answer, attachments, Live cues and accessibility.
 - [Library](library.md) - Documents, pictures and files: open their chat, share, delete, and search.
 - [Documents](documents.md) - Reports, plans, lists and tables to keep: read them, ask for a change, go back to an earlier version.
