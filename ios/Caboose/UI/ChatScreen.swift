@@ -144,6 +144,7 @@ struct ChatScreen: View {
             else if let c = elsewhere { notice(Ink.amber, c.1 == 1 ? "1 message waits in another chat." : "\(c.1) messages wait in another chat.", open: c.0) }
             else if app.showsTight { room }
             else if let c = app.connections.ended, app.caps.tools { ended(c) }
+            else if app.kagi.lost, app.settings.search == .kagi, KagiAuth.signInEnabled, app.caps.tools { kagiEnded }
             // Without it a line that scrolls away looks cut.
             if !chat.empty { Rule() }
         }
@@ -179,6 +180,23 @@ struct ChatScreen: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button("Close", systemImage: "xmark") { app.closeTight() }.labelStyle(.iconOnly).foregroundStyle(Ink.soft).target().accessibilityLabel("Close the line about long chats")
+        }
+        .padding(.leading, 16).padding(.trailing, 4).background(Ink.raised)
+    }
+
+    private var kagiEnded: some View {
+        HStack(spacing: 4) {
+            Lamp(color: Ink.amber, pulse: signingIn).padding(.trailing, 6)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Kagi signed out. Sign in again.").voice(.small).padding(.top, 10)
+                Button("Sign in again") {
+                    signingIn = true
+                    Task { await app.kagi.begin(browser: web.signIn); signingIn = false }
+                }
+                .buttonStyle(WordButton()).disabled(signingIn)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Close", systemImage: "xmark") { app.kagi.dismissLost() }.labelStyle(.iconOnly).foregroundStyle(Ink.soft).target().accessibilityLabel("Close the line about Kagi")
         }
         .padding(.leading, 16).padding(.trailing, 4).background(Ink.raised)
     }

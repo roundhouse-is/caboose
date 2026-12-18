@@ -22,7 +22,7 @@ private func searchRestLine(_ r: SearchRest) -> String {
 private func costLine(_ k: SearchKind) -> String {
     switch k {
     case .brave: return "$5 of searches a month, then billed by Brave"
-    case .kagi: return "About 1.2 cents a search, billed by Kagi"
+    case .kagi: return KagiAuth.signInEnabled ? "With your Kagi account. Kagi bills about 1.2 cents a search, apart from your plan." : "About 1.2 cents a search, billed by Kagi"
     case .mojeek: return "About 0.2 pence a search. Keeps no searches for training."
     case .searxng: return "Free. One you run."
     case .staan: return "Billed per search by Staan"
@@ -93,6 +93,7 @@ struct SearchView: View {
     @Environment(\.openURL) private var open
     @Environment(\.dynamicTypeSize) private var type
     @State private var detail: SearchKind?
+    @State private var detailTitle: String?
     @State private var addKeyFor: SearchKind?
     @State private var key = ""
     @State private var url = ""
@@ -109,7 +110,7 @@ struct SearchView: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
-        .settingsPage(detail?.label ?? "Web search")
+        .settingsPage(detailTitle ?? detail?.label ?? "Web search")
         .onAppear { if detail == nil, let start = app.searchStartDetail { detail = start; app.searchStartDetail = nil } }
     }
 
@@ -129,9 +130,14 @@ struct SearchView: View {
             if own != .builtIn {
                 Stencil("Your own", Ink.soft).padding(.top, 8)
                 let last = app.settings.searchLast[own.id]
-                let line: String = app.searchLogin(own).key.isEmpty && own.needsKey ? "\(own.label) needs a key." : app.searchStatus == .keyRefused ? "Did not accept the key." : last.map { "Answered last, \(searchAgo($0, now))" } ?? "In use, first"
+                let hasLogin = !app.searchLogin(own).key.isEmpty || (own == .kagi && app.kagi.isSignedIn)
+                let line: String = own == .kagi && app.kagi.lost ? "Sign in again."
+                    : !hasLogin && own.needsKey ? (own == .kagi && KagiAuth.signInEnabled ? "Sign in again" : "\(own.label) needs a key.")
+                    : app.searchStatus == .keyRefused ? "Did not accept the key."
+                    : last.map { "Answered last, \(searchAgo($0, now))" } ?? "In use, first"
+                let lamp: Color = (own == .kagi && app.kagi.lost) || app.searchStatus == .keyRefused || (own.needsKey && !hasLogin) ? Ink.red : Ink.green
                 Button { openDetail(own) } label: {
-                    SearchRowView(lamp: app.searchStatus == .keyRefused || (own.needsKey && app.searchLogin(own).key.isEmpty) ? Ink.red : Ink.green, name: own.label, line: line)
+                    SearchRowView(lamp: lamp, name: own.label, line: line)
                 }.buttonStyle(.plain)
                 Rule()
             }
@@ -155,21 +161,27 @@ struct SearchView: View {
             }
             Stencil("With your own account", Ink.soft).padding(.top, 8)
             ForEach(SearchKind.ownChoices.filter { $0 != own }) { k in
-                let has = !app.searchLogin(k).key.isEmpty
-                Button { openDetail(k) } label: { SearchRowView(lamp: nil, name: k.label, line: has ? "Key saved. Not in use." : costLine(k)) }.buttonStyle(.plain)
+                let hasKey = !app.searchLogin(k).key.isEmpty
+                let hasKagi = k == .kagi && app.kagi.isSignedIn
+                let rowLine = hasKagi ? "Signed in. Not in use." : hasKey ? "Key saved. Not in use." : costLine(k)
+                Button { openDetail(k) } label: { SearchRowView(lamp: nil, name: k.label, line: rowLine) }.buttonStyle(.plain)
                 Rule()
             }
             Text("The words searched for go from this phone to the service that answers, never through your server.").voice(.small, Ink.faint).padding(.top, 8)
         }
     }
 
-    private func openDetail(_ k: SearchKind) { detail = k; addKeyFor = nil; key = ""; url = app.searchLogin(k).url; said = nil }
+    private func openDetail(_ k: SearchKind) { detail = k; detailTitle = k.label; addKeyFor = nil; key = ""; url = app.searchLogin(k).url; said = nil }
 
     private func detailView(_ k: SearchKind) -> some View {
         let own = app.settings.search == k
         let now = Date.now
         return Group {
-            if addKeyFor == k {
+            if k == .kagi {
+                KagiSearchView(title: Binding(get: { detailTitle ?? k.label }, set: { detailTitle = $0 })) {
+                    detail = nil; detailTitle = nil; addKeyFor = nil
+                }
+            } else if addKeyFor == k {
                 keyEntry(k)
             } else if own {
                 SearchToneCard(tone: "green", title: "In use, first", words: "Every web search in chats, Live, runs and research goes to \(k.label) first.")

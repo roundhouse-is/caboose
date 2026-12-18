@@ -121,7 +121,7 @@ struct ConnectionsSection: View {
 
     private var searchRow: ConnRow? {
         let kind = app.settings.search
-        let hasKey = !kind.needsKey || !app.searchLogin(kind).key.isEmpty
+        let hasKey = !kind.needsKey || !app.searchLogin(kind).key.isEmpty || (kind == .kagi && app.kagi.isSignedIn)
         return ConnRules.searchRow(
             kind: kind,
             hasKey: hasKey,

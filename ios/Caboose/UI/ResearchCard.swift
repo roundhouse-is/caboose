@@ -157,7 +157,13 @@ struct ResearchCard: View {
             if !run.forYou.isEmpty {
                 Text(run.forYou).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
             }
-            if !run.paidBy.isEmpty {
+            if run.paidBy == SearchKind.kagi.label {
+                let lineCount = max(1, run.lines.isEmpty ? run.subs.count : run.lines.count)
+                let est = lineCount * run.parsedDepth.avenuesPerLine + 1
+                Text(KagiPrice.planLine(est))
+                    .voice(.small, Ink.faint)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if !run.paidBy.isEmpty {
                 Text("\(run.paidBy) bills each web search to your account.")
                     .voice(.small, Ink.faint)
                     .fixedSize(horizontal: false, vertical: true)

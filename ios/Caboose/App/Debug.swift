@@ -242,6 +242,57 @@ enum Debug {
         case "service":
             app.searchStartDetail = SearchKind(rawValue: env["CABOOSE_SEARCH_DETAIL"] ?? "brave") ?? .brave
             router.settingsFocus = .search; router.showSettings = true
+        case "kagi_before":
+            app.kagi.seed(nil, state: .idle)
+            KagiAuth.spike.reset()
+            app.searchStartDetail = .kagi
+            app.kagiStartSpike = false
+            router.settingsFocus = .search; router.showSettings = true
+        case "kagi_signed_in":
+            let sess = KagiSession(
+                mcpURL: KagiAuth.defaultMcpURL,
+                resource: KagiAuth.defaultMcpURL,
+                issuer: KagiAuth.defaultIssuer,
+                tokenEndpoint: "\(KagiAuth.defaultIssuer)/oauth/v2/token",
+                accessToken: "seeded-token",
+                refreshToken: "seeded-refresh",
+                expiresAt: Date.now.addingTimeInterval(3600)
+            )
+            app.kagi.seed(sess, state: .signedIn)
+            app.settings.searchBy = SearchKind.kagi.id
+            app.settings.searchFreeFallback = true
+            app.settings.searchLast = [SearchKind.kagi.id: now.addingTimeInterval(-120)]
+            app.recordSearch(.ok)
+            app.searchStartDetail = .kagi
+            app.kagiStartSpike = false
+            router.settingsFocus = .search; router.showSettings = true
+        case "kagi_family":
+            app.kagi.seed(nil, state: .familyMember)
+            app.searchStartDetail = .kagi
+            app.kagiStartSpike = false
+            router.settingsFocus = .search; router.showSettings = true
+        case "kagi_spike":
+            let sess = KagiSession(
+                mcpURL: KagiAuth.defaultMcpURL,
+                resource: KagiAuth.defaultMcpURL,
+                issuer: KagiAuth.defaultIssuer,
+                tokenEndpoint: "\(KagiAuth.defaultIssuer)/oauth/v2/token",
+                accessToken: "seeded-token",
+                refreshToken: "seeded-refresh",
+                expiresAt: Date.now.addingTimeInterval(3600)
+            )
+            app.kagi.seed(sess, state: .idle)
+            app.settings.searchBy = SearchKind.kagi.id
+            KagiAuth.spike.seed([
+                KagiSpikeRow(id: KagiSpikeID.loopback, title: "Loopback redirect completes after sign-in", fallback: "Fallback: device code at account.kagi.com/device", state: .passed, httpStatus: 200, note: "loopback_ok"),
+                KagiSpikeRow(id: KagiSpikeID.restToken, title: "OAuth token on kagi.com/api/v1/search", fallback: "Fallback: search through kagi_search_fetch on MCP", state: .fallback, httpStatus: 401, note: "mcp_only"),
+                KagiSpikeRow(id: KagiSpikeID.mcpSearch, title: "MCP search answer and billing fields", fallback: "Fallback: show about 1.2 cents and plan count", state: .passed, httpStatus: 200, note: "hits=6"),
+                KagiSpikeRow(id: KagiSpikeID.errorShape, title: "Family/Team or no-card response shape", fallback: "Fallback: words covering both cases", state: .pending),
+                KagiSpikeRow(id: KagiSpikeID.refusedKeyInit, title: "Refused key at MCP initialize vs tools/list", fallback: "Fallback: one billed search check", state: .passed, httpStatus: 401, note: "refused_at_initialize"),
+            ])
+            app.searchStartDetail = .kagi
+            app.kagiStartSpike = true
+            router.settingsFocus = .search; router.showSettings = true
         case "none":
             for k in SearchTable.freeOrder { app.settings.searchRests[k.id] = SearchRest(until: until, reason: "too_many") }
             app.searchProblem = SearchProblem(title: "No web search answers right now", words: "Parallel, Tavily, Firecrawl, Exa and DuckDuckGo took too many searches and rest until \(clock(until)). Wikipedia had nothing on it. Pages can still be opened by their address.", action: "Try again now", why: "all_resting")

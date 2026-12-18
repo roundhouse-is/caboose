@@ -28,6 +28,7 @@ nonisolated enum SearchKind: String, CaseIterable, Identifiable, Codable, Sendab
         case .parallel: "https://docs.parallel.ai/integrations/mcp/search-mcp"; case .tavily: "https://app.tavily.com/home"
         case .firecrawl: "https://www.firecrawl.dev/app/api-keys"; case .exa: "https://dashboard.exa.ai/api-keys"
         case .brave: "https://api-dashboard.search.brave.com/app/keys"; case .mojeek: "https://www.mojeek.com/services/search/web-search-api/"
+        case .kagi: KagiAuth.keyPage
         default: ""
         }
     }
@@ -206,7 +207,8 @@ nonisolated enum SearchNormal {
 
 /// One way to ask each service. Formats, read in December 2026: help.kagi.com/kagi/api, docs.tavily.com, docs.staan.ai, docs.searxng.org.
 nonisolated struct SearchProvider: Sendable {
-    let kind: SearchKind, url: String, key: String
+    let kind: SearchKind, url: String, key: String, kagiMcpURL: String
+    let kagiBearer: (@MainActor @Sendable () -> Bearer?)?
     private static let most = 6
     private static let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
@@ -214,15 +216,18 @@ nonisolated struct SearchProvider: Sendable {
         return URLSession(configuration: c, delegate: SameHost(), delegateQueue: nil)
     }()
 
-    init(_ kind: SearchKind, url: String = "", key: String = "") {
+    init(_ kind: SearchKind, url: String = "", key: String = "", kagiMcpURL: String = "", kagiBearer: (@MainActor @Sendable () -> Bearer?)? = nil) {
         self.kind = kind
         self.url = url.trimmingCharacters(in: .whitespacesAndNewlines)
         self.key = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.kagiMcpURL = kagiMcpURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.kagiBearer = kagiBearer
     }
 
     @concurrent func hits(_ query: String, language: String = "") async throws -> [WebHit] {
         // 400 is the shortest limit of the four.
         let q = String(query.trimmingCharacters(in: .whitespacesAndNewlines).prefix(400))
+        if kind == .kagi, key.isEmpty, let kagiBearer { return try await kagiMcp(q, kagiBearer) }
         if kind.needsKey, key.isEmpty { throw SearchFault(why: "it needs a key", kind: .other) }
         if key.unicodeScalars.contains(where: { !(33...126).contains($0.value) }) { throw SearchFault(why: "the key has a character that does not belong there", kind: .other) }
         if kind == .duckduckgo { return try await duck(q) }
@@ -445,6 +450,142 @@ nonisolated struct SearchProvider: Sendable {
     @MainActor private static var mcpCache: [String: McpPick] = [:]
     @MainActor static func resetCache() { mcpCache = [:] }
 
+    private func kagiMcp(_ q: String, _ makeBearer: @MainActor @Sendable () -> Bearer?) async throws -> [WebHit] {
+        let endpoint = kagiMcpURL.isEmpty ? KagiAuth.mcpURL : kagiMcpURL
+        guard Address.whole(endpoint) else { throw SearchFault(why: "its address is not valid", kind: .other) }
+        do {
+            let text = try await Self.kagiMcpCall(url: endpoint, makeBearer: makeBearer, q: q)
+            let (hits, metaNote) = try Self.parseKagiMcp(text)
+            #if DEBUG
+            let note = metaNote.isEmpty ? "hits=\(hits.count)" : "hits=\(hits.count);\(metaNote)"
+            KagiAuth.spike.record(KagiSpikeID.mcpSearch, state: .passed, httpStatus: 200, note: note)
+            #endif
+            return hits
+        } catch let e as SearchFault {
+            throw e
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let e as MCPFault {
+            if e.code == 401 {
+                #if DEBUG
+                KagiAuth.spike.record(KagiSpikeID.mcpSearch, state: .failed, httpStatus: 401, note: "sign_in_ended")
+                #endif
+                throw SearchFault(why: "Kagi signed out", refused: true, kind: .keyRefused)
+            }
+            if e.code == 429 || e.code == 402 {
+                #if DEBUG
+                KagiAuth.spike.record(KagiSpikeID.errorShape, state: .passed, httpStatus: e.code, note: "kagi_limit")
+                #endif
+                throw SearchFault(why: "Kagi took no more searches. Your limit at Kagi may be reached, or Kagi needs a card on file: Settings, API, Billing.", kind: .quota)
+            }
+            #if DEBUG
+            KagiAuth.spike.record(KagiSpikeID.mcpSearch, state: .failed, httpStatus: e.code > 0 ? e.code : nil, note: "mcp_error")
+            #endif
+            if e.code != 0, let f = Self.statusFault(kind, e.code, retryHeader: nil, body: e.said, hasKey: true) { throw f }
+            let m = e.message.lowercased()
+            if m.contains("offline") || m.contains("not found") || m.contains("nothing answers") { throw SearchFault(why: "it could not be reached", kind: .offline, offline: true) }
+            if m.contains("time") { throw SearchFault(why: "it did not answer in time", kind: .fault) }
+            throw SearchFault(why: "its answer could not be read", kind: .fault)
+        } catch {
+            #if DEBUG
+            KagiAuth.spike.record(KagiSpikeID.mcpSearch, state: .failed, note: "io_error")
+            #endif
+            throw SearchFault(why: "it could not be reached", kind: .fault)
+        }
+    }
+
+    @MainActor private static func kagiMcpCall(url: String, makeBearer: @MainActor @Sendable () -> Bearer?, q: String) async throws -> String {
+        guard let b = makeBearer() else { throw SearchFault(why: "it needs a key", kind: .other) }
+        let client = MCPClient(url: url, key: "", bearer: b)
+        let today = SearchNormal.day(String(Int(Date.now.timeIntervalSince1970)))
+        let choice: McpPick
+        if let c = mcpCache[SearchKind.kagi.id], c.day == today { choice = c }
+        else {
+            let tools = try await client.tools()
+            guard let tool = tools.first(where: { $0.name == KagiAuth.searchTool }) ?? tools.first(where: { $0.name.contains("search") }) else {
+                throw SearchFault(why: "its answer could not be read", kind: .fault)
+            }
+            let schema = tool.schema, props = schema["properties"]?.fields?.map(\.key) ?? []
+            let required = schema["required"]?.items?.compactMap(\.text) ?? []
+            let field = ["queries", "query", "objective", "q", "search_queries"].first { props.contains($0) }
+                ?? required.first { props.contains($0) }
+                ?? props.first { schema["properties"]?[$0]?["type"]?.text == "string" } ?? "queries"
+            let array = schema["properties"]?[field]?["type"]?.text == "array"
+            choice = McpPick(day: today, tool: tool.name, field: field, array: array, props: Set(props))
+            mcpCache[SearchKind.kagi.id] = choice
+        }
+        var args: [String: JSON] = [choice.field: choice.array ? .array([.string(q)]) : .string(q)]
+        if choice.props.isEmpty || choice.props.contains("limit") { args["limit"] = .int(most) }
+        return try await client.call(choice.tool, .object(args.map { JSON.Field($0.key, $0.value) }))
+    }
+
+    internal static func parseKagiMcp(_ text: String) throws -> ([WebHit], String) {
+        var raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        for _ in 0..<3 {
+            guard let data = raw.data(using: .utf8), let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { break }
+            if let c = o["content"] as? [[String: Any]] {
+                let pieces = c.compactMap { $0["text"] as? String }
+                if !pieces.isEmpty { raw = pieces.joined(separator: "\n"); continue }
+            }
+            if let r = o["result"] as? [String: Any], let d = try? JSONSerialization.data(withJSONObject: r), let s = String(data: d, encoding: .utf8) { raw = s; continue }
+            break
+        }
+        if let data = raw.data(using: .utf8), let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            var metaKeys: [String] = []
+            if let meta = obj["meta"] as? [String: Any] {
+                metaKeys.append("meta")
+                for k in ["api_balance", "balance", "cost", "node", "ms"] where meta[k] != nil { metaKeys.append("meta.\(k)") }
+            }
+            for k in ["balance", "cost"] where obj[k] != nil { metaKeys.append(k) }
+            let list: [[String: Any]]? = (obj["data"] as? [String: Any])?["search"] as? [[String: Any]]
+                ?? obj["results"] as? [[String: Any]]
+                ?? obj["web_results"] as? [[String: Any]]
+                ?? obj["search_results"] as? [[String: Any]]
+                ?? obj["items"] as? [[String: Any]]
+                ?? obj["data"] as? [[String: Any]]
+            if let rows = list {
+                let mapped: [[String: Any]] = rows.map { r in
+                    var m = r
+                    if m["snippet"] == nil { m["snippet"] = r["text"] ?? r["content"] ?? r["description"] ?? r["excerpt"] }
+                    if m["date"] == nil { m["date"] = r["published"] ?? r["published_date"] ?? r["publishedDate"] ?? r["publish_date"] ?? r["age"] }
+                    return m
+                }
+                return (SearchNormal.hits(SearchKind.kagi.label, mapped), metaKeys.joined(separator: ","))
+            }
+        }
+        if let data = raw.data(using: .utf8), let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
+            return (SearchNormal.hits(SearchKind.kagi.label, arr), "array")
+        }
+        let hits = parseKagiTextBlocks(raw)
+        if !hits.isEmpty { return (hits, "text") }
+        if raw.lowercased().contains("no results") || raw.isEmpty { return ([], "empty") }
+        throw SearchFault(why: "its answer could not be read")
+    }
+
+    private static func parseKagiTextBlocks(_ raw: String) -> [WebHit] {
+        let blocks = raw.components(separatedBy: "\n\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        var rows: [[String: Any]] = []
+        for block in blocks {
+            if let m = block.firstMatch(of: /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/) {
+                let title = String(m.1), url = String(m.2)
+                let lines = block.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && !$0.contains(url) && !$0.contains(title) }
+                rows.append(["title": title, "url": url, "snippet": lines.joined(separator: " ")])
+                continue
+            }
+            if let m = block.firstMatch(of: /(https?:\/\/[^\s)>\]]+)/) {
+                let url = String(m.1)
+                let lines = block.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                let title = lines.first { !$0.hasPrefix("http") && !$0.lowercased().hasPrefix("url:") }?
+                    .replacingOccurrences(of: #"^\d+[.)]\s*"#, with: "", options: .regularExpression)
+                    .replacingOccurrences(of: "Title:", with: "")
+                    .trimmingCharacters(in: .whitespaces) ?? url
+                let snip = lines.filter { !$0.contains(url) && !$0.contains(title) }.joined(separator: " ").replacingOccurrences(of: "Snippet:", with: "").trimmingCharacters(in: .whitespaces)
+                rows.append(["title": title, "url": url, "snippet": snip])
+            }
+        }
+        return SearchNormal.hits(SearchKind.kagi.label, rows)
+    }
+
     private func mcp(_ q: String) async throws -> [WebHit] {
         let endpoint = url.isEmpty ? kind.base : url.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard Address.whole(endpoint) else { throw SearchFault(why: "its address is not valid", kind: .other) }
@@ -502,10 +643,13 @@ nonisolated struct SearchEngine {
     let call: (SearchKind, SearchLoginValue, String, String) async throws -> [WebHit]
 
     init(settings: Settings, login: @escaping (SearchKind) -> SearchLoginValue, now: @escaping () -> Date = { .now },
-         call: @escaping (SearchKind, SearchLoginValue, String, String) async throws -> [WebHit] = { k, l, q, lang in
-             try await SearchProvider(k, url: l.url, key: l.key).hits(q, language: lang)
-         }) {
-        self.settings = settings; self.login = login; self.now = now; self.call = call
+         kagiBearer: (@MainActor @Sendable () -> Bearer?)? = nil,
+         kagiMcpURL: String = "",
+         call: ((SearchKind, SearchLoginValue, String, String) async throws -> [WebHit])? = nil) {
+        self.settings = settings; self.login = login; self.now = now
+        self.call = call ?? { k, l, q, lang in
+            try await SearchProvider(k, url: l.url, key: l.key, kagiMcpURL: kagiMcpURL, kagiBearer: k == .kagi ? kagiBearer : nil).hits(q, language: lang)
+        }
     }
 
     func run(_ query: String) async -> SearchOutcome {

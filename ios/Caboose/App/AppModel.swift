@@ -141,6 +141,9 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     var searchProblem: SearchProblem?
     /// Debug-only start for a screenshot seed: opens this service page.
     var searchStartDetail: SearchKind?
+    #if DEBUG
+    var kagiStartSpike = false
+    #endif
     /// The built-in search. A test puts its own here, so it does not reach the web.
     @ObservationIgnored var search: @MainActor (String) async throws -> String = { try await Web.search($0) }
     /// The same search and the pages for research.
@@ -158,6 +161,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     @ObservationIgnored private let secrets: Secrets
     /// The ChatGPT accounts of this iPhone.
     let chatGpt: ChatGptAccounts
+    @ObservationIgnored private(set) lazy var kagi: KagiSignIn = KagiSignIn(app: self)
 
     init(store: Store, defaults: UserDefaults = .standard, secrets: Secrets = Secrets()) {
         SelfHelpFaults.use(store.home.appending(path: "selfhelp.json"))
@@ -197,10 +201,11 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     }
 
     private func runSearch(_ q: String) async -> SearchOutcome {
+        let kagiBearer: (@MainActor @Sendable () -> Bearer?)? = { @MainActor @Sendable [weak self] in self?.kagi.bearerIfSignedIn() }
         let engine = SearchEngine(settings: settings, login: { k in
             let l = self.searchLogin(k)
             return SearchLoginValue(url: l.url, key: l.key)
-        })
+        }, kagiBearer: kagiBearer)
         let out = await engine.run(q)
         settings.searchRests = out.rests; settings.searchLast = out.last
         lastSearchTrace = out.trace
@@ -477,7 +482,8 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         let k = settings.search, login = searchLogin(k)
         let trace = { [weak self] in self?.lastSearchTrace }
         guard k != .builtIn else { return WebSearches(k.label, chosen: nil, usual: search, find: find, readTrace: trace) }
-        let service = SearchProvider(k, url: login.url, key: login.key)
+        let kagiBearer: (@MainActor @Sendable () -> Bearer?)? = k == .kagi ? { @MainActor @Sendable [weak self] in self?.kagi.bearerIfSignedIn() } : nil
+        let service = SearchProvider(k, url: login.url, key: login.key, kagiBearer: kagiBearer)
         return WebSearches(k.label, chosen: { try await service.hits($0, language: self.settings.language) }, usual: search, find: find, readTrace: trace, allowFree: { [weak self] in self?.settings.searchFreeFallback ?? true }) { [weak self] s in
             Task { @MainActor in self?.recordSearch(s) }
         }

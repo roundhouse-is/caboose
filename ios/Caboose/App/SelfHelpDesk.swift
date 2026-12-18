@@ -106,7 +106,8 @@ extension AppModel {
 
     private func selfHelpSearch() -> SelfHelpState {
         let s = settings, kind = s.search, login = searchLogin(kind)
-        let hasKey = !kind.needsKey || !login.key.isEmpty
+        let kagiSignedIn = kind == .kagi && kagi.isSignedIn
+        let hasKey = !kind.needsKey || !login.key.isEmpty || kagiSignedIn
         let extra = kind != .builtIn && kind.billed ? "Credit is added on the \(kind.label) website." : ""
         if kind.needsKey && !hasKey {
             let why = "\(kind.label) needs a key from your \(kind.label) account." + (kind.billed ? " Each search is billed there." : "")
@@ -115,7 +116,7 @@ extension AppModel {
         }
         let key = kind == .builtIn ? "builtin" : kind.rawValue
         let rec = SelfHelpFaults.current.get("search", key)
-        let chosen = "Chosen: \(kind.label). " + (kind == .builtIn ? "No account needed." : !kind.needsKey ? "Key: not needed." : "Key: saved on this phone.")
+        let chosen = "Chosen: \(kind.label). " + (kind == .builtIn ? "No account needed." : !kind.needsKey ? "Key: not needed." : (kagiSignedIn && login.key.isEmpty ? "Signed in on this iPhone." : "Key: saved on this phone."))
         var rows = [chosen]
         let failed = rec != nil || (kind != .builtIn && (searchStatus == .failed || searchStatus == .keyRefused))
         if failed {
@@ -307,9 +308,10 @@ extension AppModel {
                 do { _ = try await search("railway turntable"); SelfHelpFaults.clear("search", "builtin"); return out("Checked the built-in search: it answers.") } catch { SelfHelpFaults.record("search", "builtin", "turned_away"); return out("Still not working: the built-in search did not answer.") }
             }
             let login = searchLogin(kind)
-            if kind.needsKey && login.key.isEmpty { return out("Error: \(kind.label) needs its key on the Web search screen.") }
+            let kagiBearer: (@MainActor @Sendable () -> Bearer?)? = kind == .kagi && login.key.isEmpty ? { @MainActor @Sendable [weak self] in self?.kagi.bearerIfSignedIn() } : nil
+            if kind.needsKey && login.key.isEmpty && !kagi.isSignedIn { return out("Error: \(kind.label) needs its key on the Web search screen.") }
             do {
-                let n = try await SearchProvider(kind, url: login.url, key: login.key).hits("railway turntable").count
+                let n = try await SearchProvider(kind, url: login.url, key: login.key, kagiBearer: kagiBearer).hits("railway turntable").count
                 recordSearch(.ok); SelfHelpFaults.clear("search", kind.rawValue)
                 return out("Checked \(kind.label): it answers" + (n == 0 ? " with no results for the test." : "."))
             } catch {
