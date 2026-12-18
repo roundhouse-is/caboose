@@ -199,7 +199,18 @@ The WebView has its own data directory (`app_webview_browser`), which keeps its 
 
 ## On iPhone
 
-There is no browser for the agent on the iPhone. A page without a word in its markup is still read: `DrawnPage` (`ios/Caboose/Page/`) loads it in a web view that nobody sees, reads the words and leaves the page. `Web.page` calls it, so `web_fetch` and [research](research-and-subagents.md#on-iphone) both have it, and what it returns is marked as untrusted text and kept for 30 minutes like any other page.
+The agent has a visible browser in the iPhone app, driven through WKWebView, with the same four tools and approval gates as Android. `DrawnPage` (`ios/Caboose/Page/`) still reads a page without a word in its markup in an unseen view, and its view is reused where it fits.
+
+| Android | iPhone (WKWebView) |
+|---|---|
+| Private WebView data directory (`app_webview_browser`), excluded from backups | A persistent `WKWebsiteDataStore` for the agent's own sign-ins, its folder excluded from backups |
+| DOM read by injected JavaScript returning text, numbered elements and frames | The same injected script in a user script world, returning the same snapshot shape |
+| Clicks and typing by script on `data-cab-i` elements | The same script and element numbers; password fields are never read or typed |
+| `BrowserPanel` over the app with state strip, trace, Take over and Stop | A full-screen panel over chat with the same controls; the person watches and signs in there |
+| `ControlJudge` and `BrowserPolicy` gates before submit, buy, post, send or delete | The same judge and word-list fallback; reading, scrolling and navigation stay free |
+| Four fixed tools, hidden without a tool-capable model | The same names, descriptions and parameters from shared vectors, hidden without a tool-capable model |
+
+A page without a word in its markup is still read: `DrawnPage` (`ios/Caboose/Page/`) loads it in a web view that nobody sees, reads the words and leaves the page. `Web.page` calls it, so `web_fetch` and [research](research-and-subagents.md#on-iphone) both have it, and what it returns is marked as untrusted text and kept for 30 minutes like any other page.
 
 | Rule | Detail |
 |---|---|
