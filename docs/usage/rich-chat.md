@@ -56,7 +56,7 @@ Write what you want. Caboose answers, searches, draws, makes a clip, plans a res
 
 When the model starts to answer in words although you asked for a picture, a report or a search, Caboose drops that answer and does it.
 
-To be sure, press **+**. Below what you can attach are the things to do. A line above the text box shows the pick until you send or take it back, and it holds for one message.
+To be sure, press **+**. Below what you can attach are the things to do. A line above the text box shows the pick until you send or take it back, and it holds for one message. On iPhone, **Auto mode** and **Read answers aloud** are in the chat menu (three dots) instead.
 
 | In the + menu | There when | What it does |
 |---|---|---|

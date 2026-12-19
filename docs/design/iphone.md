@@ -170,7 +170,7 @@ Settings ── server, models, tools, instructions, look, last answer   sheet
 
 - **No tab bar.** A chat already has a composer at the thumb, and a second bar under it costs a line of text on a small phone. Chats is the root and the app opens on a new chat pushed over it, so the swipe back leads to the history, as in Messages.
 - **The bar of a chat** holds Back, the title, Temporary chat while the chat is empty, and New chat.
-- **The composer** holds plus, the text and one round button. The button is Live while the box is empty, Send while there is text and Stop while an answer is written. Behind the plus are **Photo**, **Search the web**, **Make a picture**, **Auto mode** and **Read answers aloud**, at every text size, and only those that can work. Nobody has to pick a search or a picture: Caboose [finds that in the words](no-modes.md#on-iphone). Nothing stands over the box until one of them is on. Then its button stands there and one tap turns it off. Auto mode is filled in amber and says `Auto on`, so nobody has to open anything to see that nothing asks first. Read answers aloud is green and says `Aloud on`.
+- **The composer** holds plus, the text and one round button, and its label is `Message` at every text size and mode. The button is Live while the box is empty, Send while there is text and Stop while an answer is written. Behind the plus are **Photo**, **Camera**, **File**, **Scan a bill or letter**, **Search the web**, **Make a picture**, **Research a question** and **Connections**, at every text size, and only those that can work. **Auto mode** and **Read answers aloud** stand in the chat menu (three dots) in the bar. Nobody has to pick a search or a picture: Caboose [finds that in the words](no-modes.md#on-iphone). Nothing stands over the box until one of them is on. Then its button stands there and one tap turns it off. Auto mode is filled in amber and says `Auto on`, so nobody has to open anything to see that nothing asks first. Read answers aloud is green and says `Aloud on`.
 - **Live is an arch**, the one shape in the app that is an entrance. Mute and End stand in the middle as a pair. A camera button makes it three when there is a camera.
 
 ## The look on iOS
@@ -179,8 +179,8 @@ Settings ── server, models, tools, instructions, look, last answer   sheet
 |---|---|
 | Coal and paper | The grounds of Android, by the light or dark setting of the phone, or fixed in Settings. No pure black or white |
 | Red `#E23A22` | The arch and lamps. Send and the main button are `#D6341D`, so that their words have 4.5 to 1. Links and destructive rows are `#FF6A54` on coal and `#B82914` on paper |
-| Archivo, width 68, weight 900 | Screen titles and the Live caption, in capitals |
-| Archivo, width 100 | Everything that is read |
+| Archivo, width 68, weight 900 | Screen titles and the Live state word, in capitals |
+| Archivo, width 100 | Everything that is read, including Live answers |
 | JetBrains Mono | Addresses, model names, code |
 | 2px rules | In the content: under a title, around cards and fields. The bars get no rule |
 | Track with ties | The steps of a turn. Closed it is one line, open it shows each stop |
@@ -191,7 +191,7 @@ Settings ── server, models, tools, instructions, look, last answer   sheet
 ### Conventions that win over our own
 
 - **Touch targets** are 44pt or larger, the size iOS uses.
-- **Dynamic Type** scales every text, the display type too. At the accessibility sizes rows stack: the two answers of an approval stand under each other.
+- **Dynamic Type** scales every text, the display type too. At the accessibility sizes rows stack: the two answers of an approval stand under each other. A long approval folds to three lines with **Show more**, and its buttons stay above the composer. The New folder buttons scroll with its page so the first field stays clear, and the Chats list is inset by the search bar's height.
 - **VoiceOver** reads a finished answer once and never token by token. An approval takes the focus when it appears. A step reads its name and its state.
 - **Reduce Motion** stops the lamps and the turntable. The level then shows as a bar.
 - **Sheets** are the system's, with the swipe down. Swiping an approval away in Live means Not now.
@@ -216,7 +216,7 @@ The words of the chat are never changed. What earlier versions saved is gone ove
 
 ## Approval
 
-The card is the one from Android: an amber frame, a lamp, what will happen in one line, then Not now and Allow once side by side and Always for this tool below. iOS adds its own question the first time a tool needs the calendar, reminders or alarms. It comes after the approval, so the user knows what it is for. Reading the calendar has no card of its own: it changes nothing, and the question of iOS is the consent. When iOS access was refused, the receipt says so and has **Open Settings**, which opens the page of Caboose there. It does not look like an answer. Only a no counts as a refusal, and a timer starts after the question is answered.
+The card is the one from Android: an amber frame, a lamp, what will happen in one line, then Not now and Allow once side by side and Always for this tool below. A call whose arguments do not fit its tool is returned to the model as an error before the card, so it never asks. iOS adds its own question the first time a tool needs the calendar, reminders or alarms. It comes after the approval, so the user knows what it is for. Reading the calendar has no card of its own: it changes nothing, and the question of iOS is the consent. When iOS access was refused, the receipt says so and has **Open Settings**, which opens the page of Caboose there. It does not look like an answer. Only a no counts as a refusal, and a timer starts after the question is answered.
 
 ## Words
 

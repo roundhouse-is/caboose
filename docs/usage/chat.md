@@ -235,7 +235,7 @@ The card is not sent to the model. Try again replaces the part that stayed. A ca
 
 ## Attachments
 
-The plus button opens a sheet with up to four attachments per message.
+The plus button opens a sheet with up to four attachments per message. On iPhone it holds only what can be added or done with the next message; **Auto mode** and **Read answers aloud** are in the chat menu. The message box is labelled **Message** at every text size and mode, and at the accessibility sizes a long approval folds to three lines with **Show more** so its buttons stay above the composer.
 
 | Source | Result |
 |---|---|

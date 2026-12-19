@@ -109,7 +109,7 @@ Runs and reminders fire at the exact minute when the Alarms and reminders permis
 
 ## On iPhone
 
-**Timetable** opens from **Chats**, above the list, and **Chats** opens directly with the top three **Your turn** items at the top (plus **See all N** when more wait). An empty non-temporary new chat also shows one button with the live **Your turn** count (`Your turn: N` or `Your turn: N, M overdue`) when items need you today or earlier. The Timetable row in Chats shows the live count and overdue status, and the app badge tracks it too. Drafting, the repeats, the tools of a run and the last 20 runs are the same. What differs is the start, because iOS promises no app a time at which it may run by itself.
+**Timetable** opens from **Chats**, above the list, and **Chats** opens directly with the top three **Your turn** items at the top (plus **See all N** when more wait). The count says what it counts: `N for today`, with `, M overdue` when any are late. An empty non-temporary new chat also shows one button with the live count (`Your turn: N for today` or `Your turn: N for today, M overdue`) when items need you today or earlier. The Timetable row in Chats shows the live count and overdue status, and the app badge tracks it too. Caboose asks once for notices, at the first item that comes due. Drafting, the repeats, the tools of a run and the last 20 runs are the same. What differs is the start, because iOS promises no app a time at which it may run by itself.
 
 | What starts a run | When |
 |---|---|

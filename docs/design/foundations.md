@@ -124,7 +124,7 @@ The agent streams UI as typed components over AG-UI events. The client owns the 
 The grounds are `bg`, `surface`, `surface2` and the tints of a notice, a fault and a receipt: `amberBg`, `redBg` and `greenBg`. `ContrastTest` measures every pair and fails when one drops below.
 
 **Type.** One family, Archivo, in two voices, plus a mono face.
-- Display: width 68%, weight 900, uppercase, line-height .92. Used for the titles of main pages and the Live caption. The title of a chat is not set in it, see [The bar of a chat](#the-bar-of-a-chat).
+- Display: width 68%, weight 900, uppercase, line-height .92. Used for the titles of main pages and the state word of Live. The answer in Live uses the body face, and the title of a chat is not set in it, see [The bar of a chat](#the-bar-of-a-chat).
 - Body: width 100%, 16px/1.45.
 - Stencil labels: 12px, weight 800, uppercase, +0.12em tracking.
 - Mono (JetBrains Mono): exact tool names, times, prices, code.

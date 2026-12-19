@@ -64,3 +64,4 @@ Entries from December 2026.
 - [Reading again, taking again and the same reader everywhere](19-reading-again-everywhere.md)
 - [Your shopping round 1b on Android](19-shopping-round1b-android.md)
 - [Your shopping round 1b on iPhone](19-shopping-round1b-iphone.md)
+- [iPhone UX review fixes](19-iphone-ux-review-fixes.md)
