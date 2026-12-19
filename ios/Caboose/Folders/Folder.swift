@@ -127,6 +127,8 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
     var file: PaperFile?
     /// Of a mail, when its papers were kept. Of a paper, when its words were read.
     var filed: Date?
+    /// For a paper read from a picture, who read it. Nil when it had its words already. `poor` says that the phone could not read it well.
+    var reader: PaperReader?
     /// Kept as optional, so that mails stored before it read as written by a person.
     private var automatic: Bool?
     /// A program sent it by itself, as an answer that someone is away (RFC 3834).

@@ -860,6 +860,7 @@ struct FolderPage: View {
 struct FolderMailPage: View {
     let place: FolderPlace
     @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
     private struct Cut { var before: [String] = [], line = AttributedString(), after: [String] = [], found = true }
     @State private var mail: FolderMail?
     @State private var cut = Cut()
@@ -869,7 +870,7 @@ struct FolderMailPage: View {
     var body: some View {
         ScrollViewReader { reader in
             ScrollView {
-                if let mail { VStack(alignment: .leading, spacing: 16) { head(mail); Rule(); text }.padding(16).frame(maxWidth: .infinity, alignment: .leading) }
+                if let mail { VStack(alignment: .leading, spacing: 16) { head(mail); if mail.reader != .poor { Rule(); text } }.padding(16).frame(maxWidth: .infinity, alignment: .leading) }
             }
             // The place is there once its row is laid out.
             .onChange(of: laid) { if laid, !place.quote.isEmpty, cut.found { reader.scrollTo(Self.mark, anchor: UnitPoint(x: 0, y: 0.25)) } }
@@ -880,7 +881,16 @@ struct FolderMailPage: View {
     private func head(_ m: FolderMail) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(FolderWords.subject(m)).voice(.title).accessibilityAddTraits(.isHeader)
-            if m.isPaper { Text(PaperWords.from(m)).voice(.strong); Text("The words that were read in it. Those of a photo can be wrong.").voice(.small, Ink.soft) } else {
+            if m.isPaper {
+                Text(PaperWords.from(m)).voice(.strong)
+                if m.reader == .poor {
+                    Text("The iPhone could not read this picture well, so its words are not shown. Nothing was made from it.").voice(.body).padding(.top, 4)
+                    Button("Take it again") { app.folders.shoot = place.folder; dismiss() }.buttonStyle(MainButton()).padding(.top, 4)
+                } else {
+                    if let line = m.reader?.line { Text(line).voice(.small, Ink.soft) }
+                    Text("The words that were read in it. Those of a photo can be wrong.").voice(.small, Ink.soft)
+                }
+            } else {
                 Text(FolderWords.from(m)).voice(.strong)
                 Text(m.sender).voice(.small, Ink.soft)
             }

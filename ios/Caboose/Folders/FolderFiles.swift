@@ -94,28 +94,44 @@ enum FolderFiles {
         return f
     }
 
-    /// The words of a paper, read on the phone. A pass holds only codes and names that its mail has too, so it is not read.
-    @concurrent nonisolated static func words(_ url: URL, _ f: PaperFile) async -> String {
+    /// What a paper says and who read it. `by` is nil for a paper that had its words, or a pass.
+    nonisolated struct Words: Equatable, Sendable { var text = "", by: PaperReader? }
+
+    /// The words of a paper: from the file if it has them, else read by the server's models through `eye` when it has one that can, else on the
+    /// phone. A poor read on the phone says nothing. A pass holds only codes and names that its mail has too, so it is not read.
+    @concurrent nonisolated static func words(_ url: URL, _ f: PaperFile, eye: (@Sendable (Data) async -> String?)? = nil) async -> Words {
         defer { clearPagePictures() }
-        guard f.kind != PaperFile.pass else { return "" }
-        if f.kind == PaperFile.pdf { return MailText.clean(await pdf(url).joined(separator: "\n\n")).trimmingCharacters(in: .whitespacesAndNewlines) }
-        guard let d = try? Data(contentsOf: url) else { return "" }
+        guard f.kind != PaperFile.pass else { return Words() }
+        if f.kind == PaperFile.pdf { return await pdf(PDFDocument(url: url), eye) }
+        guard let d = try? Data(contentsOf: url) else { return Words() }
+        if f.kind.hasPrefix("image/") {
+            // A picture is read as a page of its own.
+            guard let photo = await PhotoPages.small(d), let pdfData = await PhotoPages.pdf([photo]) else { return Words() }
+            return await pdf(PDFDocument(data: pdfData), eye)
+        }
         // The reader goes by the ending, and a paper may have none in its name.
-        guard let text = try? await MailFile.read(d, as: "paper.\(f.end)") else { return "" }
-        return MailText.clean(text.parts.joined(separator: "\n\n")).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let text = try? await MailFile.read(d, as: "paper.\(f.end)") else { return Words() }
+        return Words(text: MailText.clean(text.parts.joined(separator: "\n\n")).trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    /// As on Android: the first `pages` pages, and of those the words of at most `eyed` that are pictures, since each takes some seconds.
+    /// As on Android: the first `pages` pages, and of those the words of at most `eyed` that the phone reads, since each takes some seconds.
     nonisolated static let pages = 20, eyed = 6
-    @concurrent nonisolated private static func pdf(_ url: URL) async -> [String] {
-        guard let d = PDFDocument(url: url), !d.isLocked else { return [] }
-        var out: [String] = [], eyes = 0
+    @concurrent nonisolated private static func pdf(_ d: PDFDocument?, _ eye: (@Sendable (Data) async -> String?)?) async -> Words {
+        guard let d, !d.isLocked else { return Words() }
+        var out: [String] = [], eyes = 0, seen: [PaperReader] = []
         for i in 0..<min(d.pageCount, pages) {
             guard !Task.isCancelled, let page = d.page(at: i) else { break }
             let t = autoreleasepool { PdfText.words(page) }
-            if FileText.readable(t) { out.append(t) } else if eyes < eyed { eyes += 1; out.append((try? await PageEye.words(page)) ?? "") }
+            if FileText.readable(t) { out.append(t); continue }
+            guard let look = await PageEye.look(page) else { out.append(""); continue }
+            if let eye, let jpeg = look.jpeg, let said = await eye(jpeg) { out.append(said); seen.append(.server); continue }
+            guard eyes < eyed else { out.append(""); continue }
+            eyes += 1
+            let got = (try? await PageEye.read(look)) ?? PageEye.Read(poor: true)
+            out.append(got.text); seen.append(got.poor ? .poor : .phone)
         }
-        return out
+        let by: PaperReader? = seen.isEmpty ? nil : seen.allSatisfy({ $0 == .poor }) ? .poor : seen.contains(.server) ? .server : .phone
+        return Words(text: MailText.clean(out.joined(separator: "\n\n")).trimmingCharacters(in: .whitespacesAndNewlines), by: by)
     }
 
     /// Deletes each file that no paper of a folder holds any more, whatever way it went.
@@ -195,18 +211,41 @@ extension FolderWork {
         var any = false
         while let f = kept(id), let p = f.mails.first(where: { $0.isPaper && $0.place == .inside && $0.filed == nil && $0.file != nil }), let file = p.file {
             begins("Reading the papers on this iPhone")
-            let text = await FolderFiles.words(FolderFiles.url(store, file), file), at = now()
+            let said = await FolderFiles.words(FolderFiles.url(store, file), file, eye: await eye()), at = now()
             guard let f = kept(id) else { break }
             f.mails = f.mails.map { o in
                 var o = o
-                if o.id == p.id { o.text = text; o.filed = at; if text.isEmpty { o.read = true; o.readAt = at } }
+                if o.id == p.id { o.text = said.text; o.reader = said.by; o.filed = at; if said.text.isEmpty { o.read = true; o.readAt = at } }
                 return o
             }
             save()
-            any = any || !text.isEmpty
+            any = any || !said.text.isEmpty
             if Task.isCancelled { break }
         }
         return any
+    }
+
+    /// The way the server reads a picture, when it has a model that can and somebody is set up. Nil sends nothing anywhere.
+    private func eye() async -> (@Sendable (Data) async -> String?)? { await see?() }
+
+    /// Reads the file of the paper `id` of the folder `folder` again with the best reader of now, and keeps the new words when the read worked.
+    /// The entries made from the paper are held against the new words: one whose sentence is no longer in them becomes a check for the person,
+    /// as the check of a mail marks it. Nothing is dropped. Gives what the person is told, or nil when all is well.
+    func again(_ folder: UUID, _ id: Int) async -> String? {
+        guard let f = kept(folder), let p = f.mails.first(where: { $0.id == id && $0.isPaper }), let file = p.file,
+              FileManager.default.fileExists(atPath: FolderFiles.url(store, file).path) else { return "The file is not on this iPhone, so it cannot be read again." }
+        let said = await FolderFiles.words(FolderFiles.url(store, file), file, eye: await eye())
+        guard !said.text.isEmpty, said.by != .poor, let f = kept(folder) else { return "It could not be read again, so the words stay as they were." }
+        f.mails = f.mails.map { o in var o = o; if o.id == id { o.text = said.text; o.reader = said.by; o.filed = now() }; return o }
+        let marked = Self.recheck(f.entries, id, said.text)
+        f.entries = f.entries.map { e in marked.contains(e.id) ? { var e = e; e.doubt = .compare; return e }() : e }
+        save()
+        return marked.isEmpty ? nil : "\(marked.count) of its entries are not in the new words. Look at them in the folder."
+    }
+
+    /// The entries of the paper `paper` that are not in its new `text`. What the person set stays, and nothing is dropped.
+    static func recheck(_ entries: [FolderEntry], _ paper: Int, _ text: String) -> Set<Int> {
+        Set(entries.filter { $0.mail == paper && !$0.said && !$0.posted && $0.fix == nil && $0.doubt == nil && FolderCheck.find(text, $0.quote) == nil }.map(\.id))
     }
 
     // MARK: What the person puts in
@@ -222,7 +261,8 @@ extension FolderWork {
             var pages: [Data] = []
             for c in came {
                 guard let small = await PhotoPages.small(c) else { throw ToolFault("Only PDF files, pictures and passes can be kept here.") }
-                pages.append(small)
+                // A page that lies on its side is kept upright.
+                pages.append(await PhotoPages.upright(small))
             }
             if how != .camera && pages.count == 1 { d = pages[0]; kind = "image/jpeg" } else {
                 guard let pdf = await PhotoPages.pdf(pages) else { throw ToolFault("Only PDF files, pictures and passes can be kept here.") }

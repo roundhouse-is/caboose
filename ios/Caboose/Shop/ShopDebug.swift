@@ -262,6 +262,20 @@ enum ShopDebug {
             try? app.store.context.save()
             router.path = [.folder(folder.id)]
 
+        // The page of a camera paper, a carrier's customer receipt: read on the phone upright, read by the server, or too poorly to show.
+        case "paper_turned", "paper_server", "paper_poor":
+            let shopping = app.shop.openOrCreateShopping()
+            let at = Moment(today.plus(days: -1), 12 * 60).date(.current)
+            var paper = FolderMail()
+            paper.id = 1; paper.subject = "Customer receipt"; paper.paper = .camera; paper.place = .inside; paper.byPerson = true; paper.at = at
+            paper.text = mode == "paper_poor" ? "" : "Paketdienst Beispiel GmbH\nKundenbeleg Nummer 4711\nAbsender Muster Handel\nEmpfaenger Erika Beispiel\nGewicht 2,4 kg\nZustellung Donnerstag 14 Uhr\nEntgelt Paket 5,90 EUR\nSumme 5,90 EUR\n"
+            paper.filed = at; paper.read = true; paper.readAt = at
+            paper.reader = mode == "paper_poor" ? .poor : mode == "paper_server" ? .server : .phone
+            let folder = app.shop.createOrderFolder(shoppingId: shopping.id, shopName: "Beispiel", shopDomain: "", orderNumber: "", firstItem: "Parcel", mails: [paper], entries: [], foundAt: nil)
+            folder.said = Folder.none
+            try? app.store.context.save()
+            router.path = [.folder(folder.id), .mail(FolderPlace(folder: folder.id, mail: 1))]
+
         default:
             break
         }

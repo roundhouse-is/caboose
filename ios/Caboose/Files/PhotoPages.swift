@@ -9,6 +9,14 @@ nonisolated enum PhotoPages {
     @concurrent static func small(_ photo: Data) async -> Data? { Pictures.small(photo, side)?.jpegData(compressionQuality: 0.8) }
     @concurrent static func small(_ photo: UIImage) async -> Data? { if let d = photo.jpegData(compressionQuality: 0.95) { await small(d) } else { nil } }
 
+    /// `photo` from `small`, turned so that its words stand upright when they lie on their side.
+    @concurrent static func upright(_ photo: Data) async -> Data {
+        guard let image = UIImage(data: photo)?.cgImage else { return photo }
+        let (turn, _) = await PageTurn.of(image)
+        guard turn != 0, let up = PageTurn.rotated(image, turn), let data = UIImage(cgImage: up).jpegData(compressionQuality: 0.8) else { return photo }
+        return data
+    }
+
     /// `photos` come from `small`.
     @concurrent static func pdf(_ photos: [Data]) async -> Data? {
         let d = PDFDocument()

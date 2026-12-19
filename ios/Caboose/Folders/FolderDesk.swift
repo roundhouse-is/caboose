@@ -11,6 +11,10 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
     /// What is done for a folder right now. `fault` is why it stopped before the end, and `mail` says that a mailbox is the reason.
     struct Busy: Equatable { var done = 0, of = 0, fault = "", looking = false, mail = false, papers = ""; var runs: Bool { fault.isEmpty } }
     private(set) var busy: [UUID: Busy] = [:]
+    /// The paper that is being read again, if any.
+    private(set) var rereading: Int?
+    /// The folder whose camera opens at once, for a picture that is taken again.
+    var shoot: UUID?
     /// The last job of each folder. It waits for the one before it, so there is one at a time.
     @ObservationIgnored private var jobs: [UUID: (mark: UUID, task: Task<Void, Never>)] = [:]
     /// What the folders say by themselves goes by this, and the watch over it.
@@ -28,7 +32,19 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
         var w = FolderWork(store: app.store, mail: app.mail.desk, model: model, language: app.settings.spoken)
         w.owner = { [app] line, task in await app.decide([FolderRead.owner], FolderRead.owned(line, task), seconds: FolderDesk.wait).chance(FolderRead.owner.name).map { $0 >= FolderRead.ownerEnough } }
         w.same = { [app] before, now in await app.decide([FolderRead.same], FolderRead.same(before, now), seconds: FolderDesk.wait).chance(FolderRead.same.name).map { $0 >= FolderRead.sameEnough } }
+        w.see = { @MainActor [app] in
+            guard let model = PaperServer.model(app.list, chat: app.model(.chat), server: app.settings.of(.chat)) else { return nil }
+            let server = app.server
+            return { jpeg in await PaperServer.read(jpeg, model: model, via: server) }
+        }
         return w
+    }
+    /// Reads the paper `paper` of the folder `id` again with the best reader of now. Gives what the person is told, or nil when all is well.
+    func reread(_ id: UUID, _ paper: Int) async -> String? {
+        guard rereading == nil else { return nil }
+        rereading = paper
+        defer { rereading = nil }
+        return await work.again(id, paper)
     }
     var shop: ShopDesk { app.shop }
     func shortModel() async throws -> FolderModel { try await model() }

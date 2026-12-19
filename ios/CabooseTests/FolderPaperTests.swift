@@ -203,7 +203,7 @@ import UIKit
         let store = try Store.temporary(), pages = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842)).pdfData { c in
             for n in 1...25 { c.beginPage(); ("Page number \(n) of the offer" as NSString).draw(at: CGPoint(x: 50, y: 50), withAttributes: [.font: UIFont.systemFont(ofSize: 14)]) }
         }
-        let f = try FolderFiles.put(store, pages, PaperFile.pdf), text = await FolderFiles.words(FolderFiles.url(store, f), f)
+        let f = try FolderFiles.put(store, pages, PaperFile.pdf), text = await FolderFiles.words(FolderFiles.url(store, f), f).text
         #expect(text.contains("Page number 20 of") && !text.contains("Page number 21 of"), "as on Android, 20 pages")
     }
 

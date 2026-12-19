@@ -50,7 +50,9 @@ nonisolated enum BillEye {
     /// The words of a photo, row by row. An amount stands at the right edge, far from the word that says what it is, and a reader of paragraphs
     /// takes the two for columns. A photo is never quite straight, so the rows are found along the slope of its lines.
     static func rows(_ page: PDFPage) async throws -> [String] {
-        guard let picture = autoreleasepool(invoking: { PageEye.draw(page, fine) }) else { return [] }
+        guard let drawn = autoreleasepool(invoking: { PageEye.draw(page, fine) }) else { return [] }
+        // A page that lies on its side is turned upright first.
+        let picture = await PageTurn.rotated(drawn, PageTurn.of(drawn).turn) ?? drawn
         let size = CGSize(width: picture.width, height: picture.height)
         struct Piece { let x: CGFloat, y: CGFloat, high: CGFloat, words: String }
         var slopes: [(slope: CGFloat, wide: CGFloat)] = []

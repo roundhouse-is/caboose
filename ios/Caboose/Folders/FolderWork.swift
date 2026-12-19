@@ -19,6 +19,8 @@ struct FolderWork {
     var owner: (_ line: String, _ task: String) async -> Bool? = { _, _ in nil }
     /// Whether two words for a step ask for the same thing, by the decision model. Nil when it has no answer.
     var same: (_ before: String, _ now: String) async -> Bool? = { _, _ in nil }
+    /// How the server reads the picture of a page, or nil when it has no model that can or nobody is set up: then the phone reads.
+    var see: (() async -> (@Sendable (Data) async -> String?)?)?
 
     private static let terms = 4, perTerm = 20, perLook = 50, most = 40, snippet = 500
     /// How much of a mail says what it is about, and how many days before it the other mails of its sender are looked for.

@@ -67,7 +67,11 @@ struct FolderPaperPart: View {
         if open, showAddButton {
             add.padding(.top, 16).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
                 // Asked for when the folder was started.
-                .onAppear { if app.folders.addPaper == folder.id { app.folders.addPaper = nil; fault = ""; adding = true } }
+                .onAppear {
+                    if app.folders.addPaper == folder.id { app.folders.addPaper = nil; fault = ""; adding = true }
+                    // A picture that could not be read well is taken again.
+                    if app.folders.shoot == folder.id { app.folders.shoot = nil; fault = ""; cameraOff = false; camera = PageCamera.there }
+                }
         }
     }
 
@@ -96,8 +100,15 @@ struct FolderPaperPart: View {
     }
     private func choices(_ g: PaperGroup) -> [Choice] {
         (g.words.map { w in [Choice(label: "What it says", detail: "The words that were read in it", icon: "text.alignleft") { words(w) }] } ?? [])
+            + (open && g.rows.contains { $0.file != nil } && g.words != nil ? [Choice(label: "Read it again", detail: "With the best reader there is now", icon: "arrow.clockwise") { again(g) }] : [])
             + (open ? [Choice(label: "Not this", detail: ManyWords.out(g), icon: "minus.circle") { out(g.rows) }] : [])
     }
+    /// Reads the paper again, and tells what changed in the line under it.
+    private func again(_ g: PaperGroup) {
+        guard let p = g.rows.first(where: { $0.file != nil }) else { return }
+        Task { if let said = await app.folders.reread(folder.id, p.id) { fault = said } }
+    }
+
     // MARK: Putting one in
 
     private var add: some View {

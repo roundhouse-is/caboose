@@ -7,9 +7,31 @@ nonisolated enum PageEye {
     /// The long side in pixels: enough for the small print of a letter, and what a model gets to see.
     private static let fine: CGFloat = 2_600, plain: CGFloat = 1_400
 
-    /// Empty when the page shows no words.
-    static func words(_ page: PDFPage) async throws -> String {
-        guard let picture = draw(page, fine) else { return "" }
+    /// What was read from a page picture: its words, and whether the phone could not read it well. A page with no words on it is empty and not poor.
+    struct Read: Equatable, Sendable { var text = "", poor = false, turn = 0 }
+    /// A page as it is looked at: upright, with how well the phone reads it.
+    struct Look: Sendable { let picture: CGImage, quality: ReadQuality, turn: Int
+        /// For a model that sees. The picture is upright.
+        var jpeg: Data? { UIImage(cgImage: picture).jpegData(compressionQuality: 0.85) } }
+
+    /// Empty when the page shows no words, or when the phone could not read them well.
+    static func words(_ page: PDFPage) async throws -> String { try await read(page).text }
+
+    /// The page drawn and turned upright, which is judged on a small copy. Nil for a page with nothing on it.
+    static func look(_ page: PDFPage) async -> Look? {
+        guard let drawn = draw(page, fine) else { return nil }
+        let (turn, quality) = await PageTurn.of(drawn)
+        return Look(picture: PageTurn.rotated(drawn, turn) ?? drawn, quality: quality, turn: turn)
+    }
+
+    /// The words of a page. A page that lies on its side is turned upright first, and one that is read poorly gives no words at all.
+    static func read(_ page: PDFPage) async throws -> Read {
+        guard let l = await look(page) else { return Read() }
+        return try await read(l)
+    }
+    static func read(_ l: Look) async throws -> Read { l.quality.poor ? Read(poor: true, turn: l.turn) : Read(text: try await text(l.picture), turn: l.turn) }
+
+    private static func text(_ picture: CGImage) async throws -> String {
         var ask = RecognizeDocumentsRequest()
         ask.textRecognitionOptions.automaticallyDetectLanguage = true
         guard let d = try await ask.perform(on: picture).first?.document else { return "" }

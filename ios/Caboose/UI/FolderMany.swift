@@ -157,6 +157,7 @@ struct PaperMark: View {
 struct PaperGroupLine: View {
     let group: PaperGroup
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(AppModel.self) private var app
     /// Known once the first page is drawn, and kept with its picture.
     @State private var pages: Int?
     var body: some View {
@@ -170,6 +171,9 @@ struct PaperGroupLine: View {
                 if !detail.isEmpty { Text(detail).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                 Text(ManyWords.from(g)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 if let gone { Text(gone).voice(.small, Ink.amberText).fixedSize(horizontal: false, vertical: true) }
+                if let n = app.folders.rereading, g.rows.contains(where: { $0.id == n }) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text("Reading again").voice(.small, Ink.soft) }.accessibilityElement(children: .combine)
+                }
             }
             .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
         }

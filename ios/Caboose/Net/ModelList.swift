@@ -37,6 +37,8 @@ nonisolated struct ServerModel: Codable, Equatable, Identifiable {
     var price: Price?
     /// The server states that this model searches and reads by itself (a deep-research model). Never guessed from the name.
     var searches: Bool?
+    /// Its stated job is reading text from pictures: its id, name or a label names "ocr", and the list says it takes images. Nil when not.
+    var ocr: Bool?
     /// The name for a screen.
     var shown: String { title ?? id }
 }
@@ -286,7 +288,14 @@ nonisolated private struct ModelRow {
             kind: said == Self.chat && !Wire.spoken(wires) ? Self.other : said,
             alias: o["owned_by"]?.text == "roundhouse-alias", window: window, tools: tools, vision: vision, strict: strict, decision: decision, loaded: loaded, seed: params?.contains("seed") == true, voices: o.texts("supported_voices"), remote: o["remote_host"] == nil ? nil : true,
             audio: audio ? true : nil, named: (o["name"]?.text ?? o["display_name"]?.text).flatMap { $0.isBlank || $0 == id ? nil : $0 }, wires: wires, price: price,
-            searches: searchesFlag ? true : nil)
+            searches: searchesFlag ? true : nil, ocr: ocr ? true : nil)
+    }
+
+    /// The row names the job, and the model takes images. No other name counts.
+    private var ocr: Bool {
+        guard vision == true else { return false }
+        let names = [["id", "key", "slug", "model"].lazy.compactMap { o[$0]?.text }.first, o["name"]?.text, o["display_name"]?.text].compactMap(\.self) + (words ?? [])
+        return names.contains { $0.lowercased().contains(/(^|[^a-z])ocr([^a-z]|$)/) }
     }
 
     private static let chat = Job.chat.kind, decide = "decision"
