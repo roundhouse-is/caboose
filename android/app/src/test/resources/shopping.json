@@ -3509,5 +3509,226 @@
     }
    }
   ]
+ },
+ "orderGate": {
+  "about": "The facts that stand before the order question, with invented mails. rejected: the mail is no order (the model says none, or booking is travel or event). sender, forwarded and seller are what the reader judges: a forward is read by its original sender, and a person's name is never the seller. A mail with no original part left in a forward has no seller.",
+  "cases": [
+   {
+    "name": "a rail ticket is a booking, not an order",
+    "subject": "Your ticket BX 4F7K2Q",
+    "sender": "tickets@bahn-beispiel.example",
+    "senderName": "Bahn Beispiel",
+    "text": "Hello,\nThank you for your booking.\nBooking number: BX 4F7K2Q\nSuper Sparpreis, 1st class, Exampletown Hbf - Sampleburg Hbf\nTravel day: Tue 22 Dec 2026, departure 08:14\nPassenger: Alex Example\nTotal 49.90 EUR\n",
+    "answer": {
+     "kind": "order",
+     "booking": "travel",
+     "order": "BX 4F7K2Q",
+     "shop": "Alex Example",
+     "step": "ordered",
+     "words": "Thank you for your booking."
+    },
+    "expect": {
+     "rejected": true,
+     "forwarded": false,
+     "sender": "tickets@bahn-beispiel.example",
+     "seller": "Bahn Beispiel"
+    }
+   },
+   {
+    "name": "a hotel booking is no order",
+    "subject": "Booking confirmed",
+    "sender": "stay@hotel-beispiel.example",
+    "senderName": "Hotel Beispiel",
+    "text": "Dear Alex Example,\nYour booking is confirmed.\nBooking number: HB-5521\nArrival: Tue 22 Dec 2026\nTotal 180.00 EUR\n",
+    "answer": {
+     "kind": "order",
+     "booking": "travel",
+     "order": "HB-5521",
+     "shop": "Hotel Beispiel",
+     "step": "ordered",
+     "words": "Your booking is confirmed."
+    },
+    "expect": {
+     "rejected": true,
+     "forwarded": false,
+     "sender": "stay@hotel-beispiel.example",
+     "seller": "Hotel Beispiel"
+    }
+   },
+   {
+    "name": "an event ticket is no order",
+    "subject": "Your tickets",
+    "sender": "tickets@konzert-beispiel.example",
+    "senderName": "Konzert Beispiel",
+    "text": "Your tickets for Saturday 26 Dec.\nTicket number: KB-1182\n",
+    "answer": {
+     "kind": "order",
+     "booking": "event",
+     "order": "KB-1182",
+     "step": "ordered",
+     "words": "Your tickets for Saturday 26 Dec."
+    },
+    "expect": {
+     "rejected": true,
+     "forwarded": false,
+     "sender": "tickets@konzert-beispiel.example",
+     "seller": "Konzert Beispiel"
+    }
+   },
+   {
+    "name": "a shop order still passes",
+    "subject": "Your order VW-418833",
+    "sender": "orders@voltwerk.example",
+    "senderName": "Voltwerk",
+    "text": "Hello Alex Example,\nThank you for your order at Voltwerk.\nOrder number: VW-418833\nHalden Arc 7700 16 GB graphics card, 1 x 549.00 EUR\nTotal paid: 549.00 EUR\nExpected delivery: Mon 21 Dec\n",
+    "answer": {
+     "kind": "order",
+     "booking": "none",
+     "order": "VW-418833",
+     "shop": "Voltwerk",
+     "step": "ordered",
+     "words": "Thank you for your order at Voltwerk.",
+     "items": [
+      {
+       "name": "Halden Arc 7700 16 GB graphics card",
+       "qty": 1,
+       "amount": "549.00 EUR"
+      }
+     ]
+    },
+    "expect": {
+     "rejected": false,
+     "forwarded": false,
+     "sender": "orders@voltwerk.example",
+     "seller": "Voltwerk"
+    }
+   },
+   {
+    "name": "a person's name is never the seller",
+    "subject": "Your order VW-418833",
+    "sender": "orders@voltwerk.example",
+    "senderName": "Alex Example",
+    "text": "Hello Alex Example,\nThank you for your order at Voltwerk.\nOrder number: VW-418833\nHalden Arc 7700 16 GB graphics card, 1 x 549.00 EUR\nTotal paid: 549.00 EUR\nExpected delivery: Mon 21 Dec\n",
+    "answer": {
+     "kind": "order",
+     "booking": "none",
+     "order": "VW-418833",
+     "shop": "Voltwerk",
+     "step": "ordered",
+     "words": "Thank you for your order at Voltwerk.",
+     "items": [
+      {
+       "name": "Halden Arc 7700 16 GB graphics card",
+       "qty": 1,
+       "amount": "549.00 EUR"
+      }
+     ]
+    },
+    "expect": {
+     "rejected": false,
+     "forwarded": false,
+     "sender": "orders@voltwerk.example",
+     "seller": "Voltwerk"
+    }
+   },
+   {
+    "name": "a forwarded rail ticket is read by its original sender and is no order",
+    "subject": "Fwd: Your ticket BX 4F7K2Q",
+    "sender": "sam@mail.example",
+    "senderName": "Sam Example",
+    "text": "Look at this.\n\n---------- Forwarded message ---------\nFrom: Bahn Beispiel <tickets@bahn-beispiel.example>\nDate: Fri, 18 Dec 2026 10:02\nSubject: Your ticket BX 4F7K2Q\nTo: Sam Example <sam@mail.example>\n\nHello,\nThank you for your booking.\nBooking number: BX 4F7K2Q\nSuper Sparpreis, 1st class, Exampletown Hbf - Sampleburg Hbf\nTravel day: Tue 22 Dec 2026, departure 08:14\nPassenger: Alex Example\nTotal 49.90 EUR\n",
+    "answer": {
+     "kind": "order",
+     "booking": "travel",
+     "order": "BX 4F7K2Q",
+     "shop": "Alex Example",
+     "step": "ordered",
+     "words": "Thank you for your booking."
+    },
+    "expect": {
+     "rejected": true,
+     "forwarded": true,
+     "sender": "tickets@bahn-beispiel.example",
+     "seller": "Bahn Beispiel"
+    }
+   },
+   {
+    "name": "a forwarded shop order is an order from the shop, not the forwarder",
+    "subject": "Fwd: Your order VW-418833",
+    "sender": "sam@mail.example",
+    "senderName": "Sam Example",
+    "text": "Is this the one you wanted?\n\n---------- Forwarded message ---------\nFrom: Voltwerk <orders@voltwerk.example>\nDate: Thu, 17 Dec 2026 09:12\nSubject: Your order VW-418833\n\nHello Alex Example,\nThank you for your order at Voltwerk.\nOrder number: VW-418833\nHalden Arc 7700 16 GB graphics card, 1 x 549.00 EUR\nTotal paid: 549.00 EUR\nExpected delivery: Mon 21 Dec\n",
+    "answer": {
+     "kind": "order",
+     "booking": "none",
+     "order": "VW-418833",
+     "shop": "Voltwerk",
+     "step": "ordered",
+     "words": "Thank you for your order at Voltwerk.",
+     "items": [
+      {
+       "name": "Halden Arc 7700 16 GB graphics card",
+       "qty": 1,
+       "amount": "549.00 EUR"
+      }
+     ]
+    },
+    "expect": {
+     "rejected": false,
+     "forwarded": true,
+     "sender": "orders@voltwerk.example",
+     "seller": "Voltwerk"
+    }
+   },
+   {
+    "name": "a German forward block is read too",
+    "subject": "WG: Bestellung VW-418833",
+    "sender": "sam@mail.example",
+    "senderName": "Sam Example",
+    "text": "Schau mal.\n\n-------- Weitergeleitete Nachricht --------\nVon: Voltwerk <orders@voltwerk.example>\nBetreff: Ihre Bestellung VW-418833\nDatum: 17.12.2026\n\nVielen Dank fuer Ihre Bestellung.\nBestellnummer: VW-418833\n",
+    "answer": {
+     "kind": "order",
+     "booking": "none",
+     "order": "VW-418833",
+     "shop": "Voltwerk",
+     "step": "ordered",
+     "words": "Thank you for your order at Voltwerk.",
+     "items": [
+      {
+       "name": "Halden Arc 7700 16 GB graphics card",
+       "qty": 1,
+       "amount": "549.00 EUR"
+      }
+     ]
+    },
+    "expect": {
+     "rejected": false,
+     "forwarded": true,
+     "sender": "orders@voltwerk.example",
+     "seller": "Voltwerk"
+    }
+   },
+   {
+    "name": "a forward with no original part has no seller",
+    "subject": "Fwd: tickets",
+    "sender": "sam@mail.example",
+    "senderName": "Sam Example",
+    "text": "See below.\nBooking number: BX 4F7K2Q\n",
+    "answer": {
+     "kind": "order",
+     "booking": "travel",
+     "order": "BX 4F7K2Q",
+     "shop": "Alex Example",
+     "step": "ordered",
+     "words": "Thank you for your booking."
+    },
+    "expect": {
+     "rejected": true,
+     "forwarded": true,
+     "sender": "sam@mail.example",
+     "seller": ""
+    }
+   }
+  ]
  }
 }

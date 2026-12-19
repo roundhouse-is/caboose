@@ -34,7 +34,7 @@ object ShopOrders {
 
 /** The mail a search found and the order read made of it. */
 class ReadMail(val mail: FolderMail, val answer: kotlinx.serialization.json.JsonObject, val accepted: OrderRead.Accepted) {
-    val kind get() = (answer["kind"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull.orEmpty().lowercase()
+    val kind get() = if (accepted.rejected) "none" else (answer["kind"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull.orEmpty().lowercase()
     val asks get() = (answer["asks"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull.orEmpty().isNotBlank()
     val number get() = accepted.entries.firstOrNull { it.kind == "number" && it.label == "order" }?.value.orEmpty()
     val parcel get() = accepted.entries.firstOrNull { it.kind == "number" && it.label == "tracking" }?.value.orEmpty()
@@ -48,14 +48,16 @@ object ShopReader {
     /** Reads one mail with OrderRead. Null when the answer cannot be read. */
     suspend fun read(work: app.caboose.folders.FolderWork, mail: FolderMail, ask: suspend (String, String) -> String): ReadMail? {
         val sent = java.time.Instant.ofEpochMilli(mail.at).atZone(work.zone).toLocalDateTime().toString().take(16)
-        val input = OrderRead.input(mail.sender, sent, mail.text)
+        val v = ShopGate.view(mail.subject, mail.sender, mail.senderName, mail.text)
+        val judged = if (v.forwarded && v.sender.isNotEmpty()) mail.copy(sender = v.sender, senderName = v.senderName, subject = v.subject) else mail
+        val input = OrderRead.input(judged.sender, sent, mail.text)
         val raw = ask(OrderRead.ASK, input) ?: ask(OrderRead.ASK, input) ?: return null
         val o = runCatching {
             val from = raw.indexOf('{'); val to = raw.lastIndexOf('}')
             if (from < 0 || to < from) null else kotlinx.serialization.json.Json.parseToJsonElement(raw.substring(from, to + 1)).jsonObject
         }.getOrNull() ?: return null
-        return ReadMail(mail, o, OrderRead.accept(mail.text, mail.sender, sent, o, 0, mail.id, mail.at))
+        return ReadMail(judged, o, OrderRead.accept(mail.text, judged.sender, sent, o, 0, mail.id, mail.at))
     }
 
-    fun shopName(mail: FolderMail): String = mail.senderName.ifBlank { Mime.domain(mail.sender).substringBefore('.').replaceFirstChar { it.uppercase() } }
+    fun shopName(mail: FolderMail): String = ShopGate.view(mail.subject, mail.sender, mail.senderName, mail.text).seller
 }

@@ -49,6 +49,20 @@ class ShopTest {
         }
     }
 
+    @Test fun theOrderGateRejectsBookingsReadsForwardsByTheirOriginalAndNeverSellsAsAPerson() {
+        for (c in doc.cases("orderGate")) {
+            val name = c.s("name")
+            val expect = c.getValue("expect").jsonObject
+            val v = ShopGate.view(c.s("subject"), c.s("sender"), c.s("senderName"), c.s("text"))
+            assertEquals("$name forwarded", expect.b("forwarded"), v.forwarded)
+            assertEquals("$name sender", expect.s("sender"), v.sender)
+            assertEquals("$name seller", expect.s("seller"), v.seller)
+            val got = OrderRead.accept(c.s("text"), v.sender, "2026-12-18T10:00", c.getValue("answer").jsonObject)
+            assertEquals("$name rejected", expect.b("rejected"), got.rejected)
+            if (got.rejected) assertTrue("$name keeps nothing", got.entries.isEmpty())
+        }
+    }
+
     @Test fun orderReadKeepsInvoiceAndActOnlyWhenChecked() {
         for (c in doc.cases("orderReads2")) {
             val name = c.s("name")

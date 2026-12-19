@@ -763,13 +763,15 @@ class FolderWork(
             writing.withLock { dao.updateMails(dao.mailsOnce(id).filter { it.id in texts }.map { texts.getValue(it.id) }) }
             val m = model(); val zone = zone
             val entries = ArrayList<FolderEntry>(); val readIds = ArrayList<Long>()
+            var judged = 0; var refused = 0
             for ((i, mail) in todo.withIndex()) {
                 if (dao.one(id)?.state != Folder.KEPT) return
                 val cur = texts.getValue(mail.id)
                 readIds += cur.id
                 if (cur.isPaper) { progress(i + 1, todo.size); continue }
                 val sent = Instant.ofEpochMilli(cur.at).atZone(zone).toLocalDateTime().toString().take(16)
-                val input = app.caboose.shop.OrderRead.input(cur.sender, sent, cur.text)
+                val view = app.caboose.shop.ShopGate.view(cur.subject, cur.sender, cur.senderName, cur.text)
+                val input = app.caboose.shop.OrderRead.input(view.sender, sent, cur.text)
                 val raw = m.ask(app.caboose.shop.OrderRead.ASK, input) ?: m.ask(app.caboose.shop.OrderRead.ASK, input)
                 if (raw != null) {
                     val o = runCatching {
@@ -778,11 +780,15 @@ class FolderWork(
                     }.getOrNull()
                     if (o != null) {
                         val carrierChecked = !cur.failed && isCheckedCarrier(id, cur.sender, cur.text)
-                        entries += app.caboose.shop.OrderRead.accept(cur.text, cur.sender, sent, o, id, cur.id, cur.at, carrierChecked).entries
+                        val got = app.caboose.shop.OrderRead.accept(cur.text, view.sender, sent, o, id, cur.id, cur.at, carrierChecked)
+                        judged++; if (got.rejected) refused++
+                        entries += got.entries
                     }
                 }
                 progress(i + 1, todo.size)
             }
+            // A page whose every mail is no order (a booking of travel or an event) leaves Your shopping. Its mails stay where they are.
+            if (judged > 0 && refused == judged && dao.one(id)?.state == Folder.KEPT) { dao.setState(id, Folder.REMOVED); return }
             writing.withLock {
                 if (entries.isNotEmpty()) dao.insertEntries(entries)
                 dao.updateMails(dao.mailsOnce(id).filter { it.id in readIds }.map { it.copy(readAt = clock()) })
