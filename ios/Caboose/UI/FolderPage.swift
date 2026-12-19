@@ -161,7 +161,7 @@ struct FolderPage: View {
             }
             .onChange(of: phase, initial: true) {
                 if phase == .active {
-                    if let folder, folder.isHealth { app.lock.screenShowed(screenToken) }
+                    if let folder, folder.isHealth { app.lock.screenShowed(screenToken); desk.readPracticeIfDue(folder) }
                     desk.look(id)
                     Task { await ask() }
                 }
@@ -242,8 +242,13 @@ struct FolderPage: View {
         #if DEBUG
         if let folder, let sheet = Debug.healthOpenSheet {
             Debug.healthOpenSheet = nil
-            let target = HealthOrders.sorted(FolderState(folder.mails, folder.entries).medicines, region: HealthRegion.current).first
-            if sheet == "order", let target {
+            let target = HealthOrders.sorted(FolderState(folder.mails, folder.entries).medicines, region: HealthRegion.current, closed: HealthOrders.closed(folder.entries)).first
+            if sheet == "practice-find" || sheet == "practice" {
+                Task {
+                    try? await Task.sleep(for: .milliseconds(350))
+                    editingPractice = true
+                }
+            } else if sheet == "order", let target {
                 Task {
                     try? await Task.sleep(for: .milliseconds(350))
                     orderingMedicine = target
@@ -256,6 +261,7 @@ struct FolderPage: View {
             }
         }
         #endif
+        if let folder, folder.isHealth { desk.readPracticeIfDue(folder) }
         if let n = desk.notes.removeValue(forKey: id) { back = Back(said: n, undo: nil) }
         if app.folders.addPaper == id { app.folders.addPaper = nil; addRequest = AddRequest(choice: .photo) }
         if let dealId = router.spotDeal, shopPage?.isShopping == true {
@@ -335,9 +341,48 @@ struct FolderPage: View {
     @ViewBuilder private var practiceSheet: some View {
         if let folder {
             let p = HealthOrders.practice(in: folder.entries)
-            PracticeEditSheet(existingName: p?.entry.value ?? "", existingPhone: p?.phone ?? "") { name, phone in
-                savePractice(folder, existing: p?.entry, name: name, phone: phone)
-            }
+            let info: PracticeInfo = {
+                guard let e = p?.entry, let row = folder.entries.first(where: { $0.id == e.id }) else { return PracticeInfo() }
+                return HealthOrders.parsePractice(row)
+            }()
+            let canSearch = app.caps.tools && Tools.named("web_search").map { app.settings.level($0) != .off } == true
+            let seededHits: [HealthCheck.PracticeHit] = {
+                #if DEBUG
+                return Debug.healthSeed == "practice-find" ? Debug.practiceSeedHits : []
+                #else
+                return []
+                #endif
+            }()
+            PracticeEditSheet(
+                existingName: p?.entry.value ?? "",
+                existingPhone: p?.phone ?? "",
+                existingInfo: info,
+                canSearch: canSearch,
+                seededHits: seededHits,
+                onFind: { name, town in try await desk.findPractice(name: name, town: town) },
+                onPreview: { hit in
+                    #if DEBUG
+                    if Debug.healthSeed == "practice-find", let pv = Debug.practiceSeedPreview { return pv }
+                    #endif
+                    return try await desk.previewPractice(hit)
+                },
+                onUsePage: { name, phone, old, hit, preview in
+                    #if DEBUG
+                    if Debug.healthSeed == "practice-find" {
+                        var ni = old
+                        ni.phone = phone; ni.page = preview.page; ni.site = hit.site; ni.title = preview.title
+                        ni.checked = Int64(Date.now.timeIntervalSince1970 * 1000)
+                        ni.wayQuote = "Rezepte bitten wir über unser Online-Formular oder telefonisch zwischen 10 und 12 Uhr anzufordern."
+                        _ = desk.work.savePracticeInfo(folder, name: name, info: ni)
+                        return
+                    }
+                    #endif
+                    await desk.usePracticePage(folder, name: name, phone: phone, old: old, hit: hit, preview: preview)
+                },
+                onSave: { name, newInfo in
+                    savePractice(folder, name: name, info: newInfo)
+                }
+            )
         }
     }
     /// What can change the reminders without a change of the entries.
@@ -509,17 +554,9 @@ struct FolderPage: View {
             back = Back(said: "Saved") { desk.work.dropTyped(f, [created.id]) }
         }
     }
-    private func savePractice(_ f: Folder, existing: FolderEntry?, name: String, phone: String) {
-        let plan = HealthOrders.encodePractice(PracticeInfo(phone: phone))
-        if var e = existing {
-            e.value = name
-            e.plan = plan
-            let old = desk.word(f) { $0.correct(f, e) }
-            back = Back(said: "Saved") { desk.word(f) { $0.undo(f, entries: old) } }
-        } else {
-            let created = desk.work.addTyped(f, FolderEntry(kind: .person, label: "practice", value: name, quote: "Added by you", mail: 0, at: .now, plan: plan))
-            back = Back(said: "Saved") { desk.work.dropTyped(f, [created.id]) }
-        }
+    private func savePractice(_ f: Folder, name: String, info: PracticeInfo) {
+        _ = desk.work.savePracticeInfo(f, name: name, info: info)
+        back = Back(said: "Saved", undo: nil)
     }
     private func markMedicineOrdered(_ f: Folder, _ e: FolderEntry) {
         guard let prev = desk.work.markOrdered(f, entryId: e.id, on: Day(.now, .current)) else { return }
@@ -650,6 +687,14 @@ struct FolderPage: View {
                     onPractice: { editingPractice = true },
                     onLink: { linkingMedicine = $0 }
                 )
+                HealthPracticePart(
+                    folder: f,
+                    state: state,
+                    open: open,
+                    onChangePage: { editingPractice = true },
+                    onNotRight: { e in takeOut(e, "Taken out") },
+                    onRemind: { e in _ = desk.word(f) { $0.remindOffer(f, e) } }
+                )
                 HealthDiagnosesPart(state: state) { selectedDiagnosis = $0 }
             }
             FolderExpensesView(folder: f, state: state, open: open, onAddExpense: { addRequest = AddRequest(choice: .expense) }) { fixing = $0 }
@@ -716,8 +761,9 @@ struct FolderPage: View {
     }
     private func nearestMedicineTurn(_ f: Folder) -> (entry: FolderEntry, plan: HealthOrders.OrderPlan)? {
         let region = HealthRegion.current
-        return HealthOrders.sorted(state.medicines, region: region).compactMap { entry -> (FolderEntry, HealthOrders.OrderPlan)? in
-            let p = HealthOrders.plan(name: entry.value, info: HealthOrders.parseInfo(entry), region: region)
+        let closed = HealthOrders.closed(f.entries)
+        return HealthOrders.sorted(state.medicines, region: region, closed: closed).compactMap { entry -> (FolderEntry, HealthOrders.OrderPlan)? in
+            let p = HealthOrders.plan(name: entry.value, info: HealthOrders.parseInfo(entry), region: region, closed: closed)
             return p.turnTitle != nil && p.turnDue != nil ? (entry, p) : nil
         }.first
     }

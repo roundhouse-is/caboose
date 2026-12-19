@@ -29,6 +29,9 @@ enum Debug {
     static var healthSeed: String? { env["CABOOSE_SEED_HEALTH"] }
     static var healthOpenSheet: String?
     static var healthScrollToDiagnoses = false
+    /// Invented practice search results and preview for the practice-find screenshots and UI tests.
+    static var practiceSeedHits: [HealthCheck.PracticeHit] = []
+    static var practiceSeedPreview: HealthPage.Preview?
     /// `on`, `off` or `none` pretends the phone has or has no screen lock for screenshots and UI tests.
     static var lockMode: String? { env["CABOOSE_LOCK"] }
     static var lockPromptResult: Bool { !["no", "deny"].contains(env["CABOOSE_LOCK_PROMPT"]?.lowercased() ?? "") }
@@ -165,7 +168,7 @@ enum Debug {
             f.settle(zone)
         }
 
-        let openSeeds = ["page", "page-diagnoses", "order", "medicine", "check", "turn", "explain"]
+        let openSeeds = ["page", "page-diagnoses", "order", "medicine", "check", "turn", "explain", "practice", "practice-find", "practice-card"]
         if openSeeds.contains(mode) { app.lock.seedOpen() }
 
         switch mode {
@@ -272,6 +275,48 @@ enum Debug {
             ctx.insert(q); ctx.insert(a)
             ExplainChats.mark(chat.id, folder: f.id, mail: p2.id, app.links)
             router.path = mode == "locked-chat" ? [.chat(router.model(chat))] : []
+        case "practice-find":
+            let f = makeHealthFolder()
+            let p = FolderEntry(id: f.numbered(), kind: .person, label: "practice", words: "", value: "Praxis Beispiel", quote: "", mail: 0, at: .now, fix: .mine, fixed: .now, plan: HealthOrders.encodePractice(PracticeInfo(phone: "0221 5550100")))
+            f.entries = [p]
+            f.settle(zone)
+            practiceSeedHits = [
+                HealthCheck.PracticeHit(name: "Praxis Beispiel", address: "Lindenweg 12, 50667 Musterstadt", site: "https://praxis-beispiel.example/", quote: "Praxis Beispiel, Lindenweg 12, 50667 Musterstadt"),
+                HealthCheck.PracticeHit(name: "Praxis am Beispielplatz", address: "Marktstraße 3, 50667 Musterstadt", site: "https://beispielplatz.example/", quote: "Praxis am Beispielplatz, Marktstraße 3, 50667 Musterstadt"),
+                HealthCheck.PracticeHit(name: "Hausarztpraxis Muster", address: "Bahnhofstraße 40, 50823 Neudorf", site: "https://muster.example/", quote: "Hausarztpraxis Muster, Bahnhofstraße 40, 50823 Neudorf"),
+            ]
+            practiceSeedPreview = HealthPage.Preview(hit: practiceSeedHits[0], page: "https://praxis-beispiel.example/aktuelles", title: "Aktuelles und Sprechzeiten")
+            healthOpenSheet = "practice-find"
+            router.path = [.folder(f.id)]
+        case "practice":
+            let f = makeHealthFolder()
+            var pInfo = PracticeInfo()
+            pInfo.phone = "0221 5550100"; pInfo.page = "https://praxis-beispiel.example/aktuelles"; pInfo.site = "https://praxis-beispiel.example/"; pInfo.title = "Aktuelles und Sprechzeiten"
+            pInfo.checked = Int64(Date.now.timeIntervalSince1970 * 1000); pInfo.wayQuote = "Rezepte bitten wir über unser Online-Formular oder telefonisch zwischen 10 und 12 Uhr anzufordern."
+            let p = FolderEntry(id: f.numbered(), kind: .person, label: "practice", words: "", value: "Praxis Beispiel", quote: "", mail: 0, at: .now, fix: .mine, fixed: .now, plan: HealthOrders.encodePractice(pInfo))
+            let seen = "2026-12-14"
+            let n1 = FolderEntry(id: f.numbered(), kind: .notice, label: "closed", words: "Die Praxis ist vom 24.12.2026 bis 02.01.2027 geschlossen.", value: "Closed 24 Dec to 2 Jan", quote: "Die Praxis ist vom 24.12.2026 bis 02.01.2027 geschlossen.", mail: 0, at: .now, fix: .mine, fixed: .now,
+                plan: HealthOrders.encodeNotice(NoticeInfo(kind: "closed", from: "2026-12-24", to: "2027-01-02", doctor: "", seen: seen)))
+            let n2 = FolderEntry(id: f.numbered(), kind: .notice, label: "away", words: "Dr. Lena Beispiel ist vom 04.01.2027 bis 15.01.2027 nicht da.", value: "Dr Lena Beispiel away 4 to 15 Jan", quote: "Dr. Lena Beispiel ist vom 04.01.2027 bis 15.01.2027 nicht da.", mail: 0, at: .now, fix: .mine, fixed: .now,
+                plan: HealthOrders.encodeNotice(NoticeInfo(kind: "away", from: "2027-01-04", to: "2027-01-15", doctor: "Dr Lena Beispiel", seen: seen)))
+            let n3 = FolderEntry(id: f.numbered(), kind: .notice, label: "offer", words: "Grippeschutzimpfung: fragen Sie an der Rezeption.", value: "Flu jabs: ask at the desk", quote: "Grippeschutzimpfung: fragen Sie an der Rezeption.", mail: 0, at: .now, fix: .mine, fixed: .now,
+                plan: HealthOrders.encodeNotice(NoticeInfo(kind: "offer", from: "", to: "", doctor: "", seen: seen)))
+            var mInfo = MedicineInfo()
+            mInfo.perDay = 1; mInfo.pack = 28; mInfo.began = "2026-11-28"; mInfo.needs = 1; mInfo.stage = "order"
+            let med = FolderEntry(id: f.numbered(), kind: .medicine, words: "5 mg", value: "Ramipril", quote: "", mail: 0, at: .now, fix: .mine, fixed: .now, plan: HealthOrders.encode(mInfo))
+            f.entries = [p, n1, n2, n3, med]
+            f.settle(zone)
+            router.path = [.folder(f.id)]
+        case "practice-card":
+            let f = makeHealthFolder()
+            var pInfo = PracticeInfo()
+            pInfo.phone = "0221 5550100"; pInfo.phoneFromPage = true; pInfo.page = "https://praxis-beispiel.example/aktuelles"; pInfo.site = "https://praxis-beispiel.example/"; pInfo.title = "Aktuelles und Sprechzeiten"
+            pInfo.checked = Int64(Date.now.timeIntervalSince1970 * 1000); pInfo.wayQuote = "Rezepte bitten wir über unser Online-Formular oder telefonisch zwischen 10 und 12 Uhr anzufordern."
+            let p = FolderEntry(id: f.numbered(), kind: .person, label: "practice", words: "", value: "Praxis Beispiel", quote: "", mail: 0, at: .now, fix: .mine, fixed: .now, plan: HealthOrders.encodePractice(pInfo))
+            f.entries = [p]
+            f.settle(zone)
+            healthOpenSheet = "practice"
+            router.path = [.folder(f.id)]
         default:
             break
         }

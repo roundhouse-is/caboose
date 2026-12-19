@@ -13,6 +13,15 @@ final class HealthUITests: ScreenTest {
         app.launch()
     }
 
+    private func reach(_ text: String, _ file: StaticString = #filePath, _ line: UInt = #line) {
+        let e = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        for _ in 0..<12 {
+            if e.exists && e.frame.minY > 70 && e.frame.maxY < app.frame.height - 90 { return }
+            app.swipeUp()
+        }
+        XCTAssert(e.exists, "\(text) is not on the screen", file: file, line: line)
+    }
+
     func testStartCreatesHealthFolderAndShowsOpenRow() {
         app.launchEnvironment["CABOOSE_LOCK"] = "none"
         launchSeed("start")
@@ -162,4 +171,56 @@ final class HealthUITests: ScreenTest {
             XCTAssertTrue(rendered.contains(tail), "rendered date '\(rendered)' missing '\(tail)' from '\(date.label)'")
         }
     }
+    func testPracticePartShowsNoticesAndRemind() {
+        launchSeed("practice")
+        seen("Praxis Beispiel")
+        reach("The practice")
+        reach("Closed 24 Dec to 2 Jan")
+        reach("Dr Lena Beispiel away 4 to 15 Jan")
+        reach("Flu jabs: ask at the desk")
+        reach("From its page, seen 14 Dec")
+        reach("Remind me")
+        tap("Remind me")
+        reach("Remind me")
+    }
+
+    func testPracticeFindSearchPreviewAndUsePage() {
+        launchSeed("practice-find")
+        seen("Praxis Beispiel")
+        seen("Praxis am Beispielplatz")
+        seen("Hausarztpraxis Muster")
+        tap("This one Praxis Beispiel")
+        seen("Aktuelles und Sprechzeiten")
+        seen("https://praxis-beispiel.example/aktuelles")
+        seen("Use this page")
+        tap("Use this page")
+        seen("Aktuelles und Sprechzeiten")
+    }
+
+    func testOrderSheetKeepsCopyInFooterAtLargestText() {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        launchSeed("order")
+        seen("Order Ramipril")
+        seen("Copy")
+        XCTAssertTrue(app.buttons["Copy"].isHittable, "Copy is not in the visible footer")
+        seen("I ordered")
+        let more = app.buttons["More"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: patience), "More is not on the order sheet")
+        more.tap()
+        XCTAssertTrue(app.buttons["Less"].waitForExistence(timeout: patience), "Less is not on the order sheet")
+    }
+
+    func testMedicineEditorTitlesTheMedicineAndSaveChanges() {
+        launchSeed("medicine")
+        seen("Ramipril")
+        seen("Save changes")
+        XCTAssertTrue(app.navigationBars["Ramipril"].waitForExistence(timeout: patience), "the editor title names the medicine")
+    }
+
+    func testMedicineCollectCardShowsCollectedAndPickUpBy() {
+        launchSeed("page", region: "DE")
+        seen("Pick up by")
+        XCTAssertTrue(app.buttons["Collected Metformin"].exists, "the collect card lacks Collected")
+    }
+
 }

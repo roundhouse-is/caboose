@@ -189,11 +189,13 @@ nonisolated struct FolderRemind: Sendable {
         }
     }
 
+    private var closedRanges: [HealthOrders.Closed] { HealthOrders.closed(s.notices) }
+
     private var medicines: [Nudge] {
         s.medicines.filter { $0.sure && !$0.gone }.flatMap { e -> [Nudge] in
             let info = HealthOrders.parseInfo(e)
             guard info.stage != "collect" else { return [] }
-            let plan = HealthOrders.plan(name: e.value, info: info, region: "")
+            let plan = HealthOrders.plan(name: e.value, info: info, region: "", closed: closedRanges)
             guard let orderBy = plan.orderBy, let early = plan.early else { return [] }
             return nudges(
                 .medicine,
@@ -284,7 +286,7 @@ nonisolated struct FolderRemind: Sendable {
                 guard let d = FolderCheck.date(e.value), s.timeline.first(where: { $0.kind == e.kind && $0.sure && $0.at < e.at })?.value != e.value else { return [] }
                 day = d
             case .money: if s.timeline.contains(where: { $0.kind == .money && $0.at < e.at && FolderCheck.amount($0.value) == FolderCheck.amount(e.value) }) { return [] }
-            case .event, .number, .person, .plan, .stage, .item, .expect, .returns, .act, .invoice, .medicine, .diagnosis: return []
+            case .event, .number, .person, .plan, .stage, .item, .expect, .returns, .act, .invoice, .medicine, .diagnosis, .notice: return []
             }
             return nudges(.change, "change:\(e.id)", e, [Stage(name: "", at: Self.awake(Moment(read, s.zone)), end: day.map { Moment($0.plus(days: 1), 0) })])
         }
@@ -348,7 +350,7 @@ nonisolated struct FolderRemind: Sendable {
             return by == now.day ? "Today is the last day: \(what)" : by == now.day.plus(days: 1) ? "\(what), by tomorrow" : by < now.day ? "\(what). It was due by \(by.full)" : "\(what), by \(by.full)"
         case .medicine:
             let name = MailText.header(e?.value ?? "")
-            guard let orderBy = e.flatMap({ HealthOrders.plan(name: name, info: HealthOrders.parseInfo($0), region: "").orderBy }) else { return "Order \(name)" }
+            guard let orderBy = e.flatMap({ HealthOrders.plan(name: name, info: HealthOrders.parseInfo($0), region: "", closed: closedRanges).orderBy }) else { return "Order \(name)" }
             if orderBy <= now.day { return "Order \(name) today" }
             if now.day.days(to: orderBy) <= 7 { return "Order \(name) by \(HealthOrders.weekdayName(orderBy))" }
             return "Order \(name) by \(orderBy.full)"

@@ -22,6 +22,8 @@ nonisolated struct MedicineInfo: Codable, Equatable, Sendable {
     var stage = "order"
     var ordered = ""
     var links: [MedicineLink] = []
+    /// The earliest Order by this round has had, so a stopped closure never moves a reminder later.
+    var earliest = ""
 
     enum CodingKeys: String, CodingKey {
         case perDay = "per_day"
@@ -34,6 +36,7 @@ nonisolated struct MedicineInfo: Codable, Equatable, Sendable {
         case stage
         case ordered
         case links
+        case earliest
     }
 
     init() {}
@@ -55,12 +58,63 @@ nonisolated struct MedicineInfo: Codable, Equatable, Sendable {
         stage = st.isEmpty ? "order" : st
         ordered = (try? c.decodeIfPresent(String.self, forKey: .ordered)) ?? ""
         links = (try? c.decodeIfPresent([MedicineLink].self, forKey: .links)) ?? []
+        earliest = (try? c.decodeIfPresent(String.self, forKey: .earliest)) ?? ""
     }
 }
 
-/// Phone metadata for the "Your practice" `person` entry, stored as JSON in `FolderEntry.plan`.
+/// Phone, page and ordering metadata for the "Your practice" `person` entry, stored as JSON in `FolderEntry.plan`.
 nonisolated struct PracticeInfo: Codable, Equatable, Sendable {
     var phone = ""
+    var phoneFromPage = false
+    var page = ""
+    var site = ""
+    var title = ""
+    var ways: [String] = []
+    var wayQuote = ""
+    var mail = ""
+    var checked: Int64 = 0
+    var fault = ""
+    var faultSince: Int64 = 0
+    var minute = 0
+    var etag = ""
+    var modified = ""
+
+    enum CodingKeys: String, CodingKey {
+        case phone, page, site, title, ways, mail, checked, fault, minute, etag, modified
+        case phoneFromPage = "phone_from_page"
+        case wayQuote = "way_quote"
+        case faultSince = "fault_since"
+    }
+
+    init() {}
+    init(phone: String) { self.phone = phone }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        phone = (try? c.decodeIfPresent(String.self, forKey: .phone)) ?? ""
+        phoneFromPage = (try? c.decodeIfPresent(Bool.self, forKey: .phoneFromPage)) ?? false
+        page = (try? c.decodeIfPresent(String.self, forKey: .page)) ?? ""
+        site = (try? c.decodeIfPresent(String.self, forKey: .site)) ?? ""
+        title = (try? c.decodeIfPresent(String.self, forKey: .title)) ?? ""
+        ways = (try? c.decodeIfPresent([String].self, forKey: .ways)) ?? []
+        wayQuote = (try? c.decodeIfPresent(String.self, forKey: .wayQuote)) ?? ""
+        mail = (try? c.decodeIfPresent(String.self, forKey: .mail)) ?? ""
+        if let v = try? c.decodeIfPresent(Int64.self, forKey: .checked) { checked = v } else if let v = try? c.decodeIfPresent(Double.self, forKey: .checked) { checked = Int64(v) }
+        fault = (try? c.decodeIfPresent(String.self, forKey: .fault)) ?? ""
+        if let v = try? c.decodeIfPresent(Int64.self, forKey: .faultSince) { faultSince = v } else if let v = try? c.decodeIfPresent(Double.self, forKey: .faultSince) { faultSince = Int64(v) }
+        minute = (try? c.decodeIfPresent(Int.self, forKey: .minute)) ?? 0
+        etag = (try? c.decodeIfPresent(String.self, forKey: .etag)) ?? ""
+        modified = (try? c.decodeIfPresent(String.self, forKey: .modified)) ?? ""
+    }
+}
+
+/// One notice read from the practice's page. `kind` is closed, away or offer.
+nonisolated struct NoticeInfo: Codable, Equatable, Sendable {
+    var kind = ""
+    var from = ""
+    var to = ""
+    var doctor = ""
+    var seen = ""
 }
 
 /// The region used for health order wording, E-Rezept hints, and call cards.
@@ -122,46 +176,82 @@ nonisolated enum HealthOrders {
         guard let e = entries.last(where: { $0.kind == .person && $0.label == "practice" && $0.sure && !$0.gone }) else {
             return nil
         }
-        var phone = ""
-        if let raw = e.plan, let data = raw.data(using: .utf8),
-           let info = try? JSONDecoder().decode(PracticeInfo.self, from: data) {
-            phone = info.phone.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        return (e, phone)
+        let info = parsePractice(e)
+        return (e, info.phone.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    static func parsePractice(_ e: FolderEntry) -> PracticeInfo {
+        guard let raw = e.plan, raw.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("{"),
+              let data = raw.data(using: .utf8),
+              let info = try? JSONDecoder().decode(PracticeInfo.self, from: data) else { return PracticeInfo() }
+        return info
     }
 
     static func encodePractice(_ info: PracticeInfo) -> String {
+        if info == PracticeInfo() { return "" }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         guard let data = try? encoder.encode(info) else { return "{}" }
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// Steps back `count` working days (Monday to Friday). If the resulting day is a weekend, steps back to Friday.
-    static func stepBackWorking(_ from: Day, _ count: Int) -> Day {
-        var d = from
-        var remaining = max(0, count)
+    static func parseNotice(_ e: FolderEntry) -> NoticeInfo {
+        guard let raw = e.plan, raw.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("{"),
+              let data = raw.data(using: .utf8),
+              let info = try? JSONDecoder().decode(NoticeInfo.self, from: data) else { return NoticeInfo() }
+        return info
+    }
+
+    static func encodeNotice(_ info: NoticeInfo) -> String {
+        if info == NoticeInfo() { return "" }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(info) else { return "{}" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    struct Closed: Equatable, Sendable {
+        let from: Day, to: Day, words: String
+    }
+
+    /// The kept closed notices of a health folder as date ranges.
+    static func closed(_ entries: [FolderEntry]) -> [Closed] {
+        entries.filter { $0.kind == .notice && $0.sure && !$0.gone }.compactMap { e in
+            let i = parseNotice(e)
+            guard i.kind == "closed", let from = Day(i.from), let to = Day(i.to), from <= to else { return nil }
+            return Closed(from: from, to: to, words: e.value)
+        }
+    }
+
+    private static func closedDays(_ closed: [Closed]) -> Set<Day> {
+        var out = Set<Day>()
+        for c in closed { var d = c.from; while d <= c.to { out.insert(d); d = d.plus(days: 1) } }
+        return out
+    }
+
+    private static func working(_ d: Day, _ region: String, _ closed: Set<Day>) -> Bool {
+        d.weekday <= 5 && !Holidays.isHoliday(region, d) && !closed.contains(d)
+    }
+
+    /// Steps back `count` working days. If the resulting day is not a working day, steps back to one.
+    static func stepBackWorking(_ from: Day, _ count: Int, region: String = "", closed: [Closed] = []) -> Day {
+        let c = closedDays(closed)
+        var d = from, remaining = max(0, count)
         while remaining > 0 {
             d = d.plus(days: -1)
-            if d.weekday <= 5 {
-                remaining -= 1
-            }
+            if working(d, region, c) { remaining -= 1 }
         }
-        while d.weekday > 5 {
-            d = d.plus(days: -1)
-        }
+        while !working(d, region, c) { d = d.plus(days: -1) }
         return d
     }
 
-    /// Steps forward `count` working days (Monday to Friday).
-    static func stepForwardWorking(_ from: Day, _ count: Int) -> Day {
-        var d = from
-        var remaining = max(0, count)
+    /// Steps forward `count` working days.
+    static func stepForwardWorking(_ from: Day, _ count: Int, region: String = "", closed: [Closed] = []) -> Day {
+        let c = closedDays(closed)
+        var d = from, remaining = max(0, count)
         while remaining > 0 {
             d = d.plus(days: 1)
-            if d.weekday <= 5 {
-                remaining -= 1
-            }
+            if working(d, region, c) { remaining -= 1 }
         }
         return d
     }
@@ -185,11 +275,11 @@ nonisolated enum HealthOrders {
         return start.plus(days: days - 1)
     }
 
-    static func plan(name: String, info: MedicineInfo, region: String) -> OrderPlan {
+    static func plan(name: String, info: MedicineInfo, region: String, closed: [Closed] = []) -> OrderPlan {
         let needs = info.needs ?? defaultNeeds
         let runs = runsOut(info)
         if info.stage == "collect" {
-            let ready = Day(info.ordered).map { stepForwardWorking($0, needs) }
+            let ready = Day(info.ordered).map { stepForwardWorking($0, needs, region: region) }
             guard let ready else {
                 return OrderPlan(runsOut: runs, orderBy: nil, early: nil, ready: nil, turnTitle: nil, turnDue: nil, line: nil)
             }
@@ -201,9 +291,11 @@ nonisolated enum HealthOrders {
         guard let runs else {
             return OrderPlan(runsOut: nil, orderBy: nil, early: nil, ready: nil, turnTitle: nil, turnDue: nil, line: nil)
         }
-        let orderBy = stepBackWorking(runs, needs)
-        let early = stepBackWorking(orderBy, 3)
-        return OrderPlan(runsOut: runs, orderBy: orderBy, early: early, ready: nil, turnTitle: HealthWords.orderAction(name), turnDue: orderBy, line: nil)
+        let computed = stepBackWorking(runs, needs, region: region, closed: closed)
+        let earliest = Day(info.earliest)
+        let by = [computed, earliest].compactMap { $0 }.min()!
+        let early = stepBackWorking(by, 3, region: region, closed: closed)
+        return OrderPlan(runsOut: runs, orderBy: by, early: early, ready: nil, turnTitle: HealthWords.orderAction(name), turnDue: by, line: nil)
     }
 
     /// Marks a medicine as ordered on `day`.
@@ -211,6 +303,7 @@ nonisolated enum HealthOrders {
         var next = info
         next.stage = "collect"
         next.ordered = day.iso
+        next.earliest = ""
         return next
     }
 
@@ -222,6 +315,7 @@ nonisolated enum HealthOrders {
         next.counted = ""
         next.stage = "order"
         next.ordered = ""
+        next.earliest = ""
         return next
     }
 
@@ -255,6 +349,10 @@ nonisolated enum HealthOrders {
 
     static func shortDay(_ d: Day) -> String {
         "\(shortWeekdays[d.weekday - 1]) \(d.day) \(shortMonths[d.month - 1])"
+    }
+
+    static func dayMonth(_ d: Day) -> String {
+        "\(d.day) \(shortMonths[d.month - 1])"
     }
 
     static func weekdayName(_ d: Day) -> String {
@@ -301,7 +399,7 @@ nonisolated enum HealthOrders {
         }
         let dosePart = info.perDay.map { ", \(spokenDose($0))" } ?? ""
         if info.stage == "collect", let ready = plan.ready {
-            let verb = region.uppercased() == "DE" ? "Redeem" : "Collect"
+            let verb = region.uppercased() == "DE" ? "Pick up" : "Collect"
             return "\(head)\(dosePart). \(verb) by \(ready.weekdayNameLong) \(ready.day) \(longMonths[ready.month - 1])."
         }
         if let orderBy = plan.orderBy {
@@ -311,24 +409,36 @@ nonisolated enum HealthOrders {
         return "\(head). \(missing)."
     }
 
-    static func rowSubtitle(info: MedicineInfo, plan: OrderPlan, region: String) -> String {
+    static func closureThatMoved(info: MedicineInfo, plan: OrderPlan, region: String, closed: [Closed]) -> Closed? {
+        guard info.stage != "collect", !closed.isEmpty, let out = runsOut(info), let by = plan.orderBy else { return nil }
+        let needs = info.needs ?? defaultNeeds
+        let without = stepBackWorking(out, needs, region: region)
+        if by >= without { return nil }
+        return closed.first { $0.from <= without && $0.to >= by } ?? closed.first
+    }
+
+    static func rowSubtitle(info: MedicineInfo, plan: OrderPlan, region: String, closed: [Closed] = []) -> String {
         if info.asNeeded { return HealthWords.asNeeded }
         guard let perDay = info.perDay, perDay > 0 else { return HealthWords.addPerDay }
         let dose = formatDose(perDay)
         if info.stage == "collect", let ready = plan.ready {
             let d = shortDay(ready)
-            return region.uppercased() == "DE" ? "\(dose). \(HealthWords.redeemByLine(d))" : "\(dose). \(HealthWords.collectByLine(d))"
+            return region.uppercased() == "DE" ? "\(dose). \(HealthWords.pickUpByLine(d))" : "\(dose). \(HealthWords.collectByLine(d))"
         }
         guard let orderBy = plan.orderBy else { return HealthWords.addPackSize }
-        return "\(dose). \(HealthWords.orderByLine(shortDay(orderBy)))"
+        let base = "\(dose). \(HealthWords.orderByLine(shortDay(orderBy)))"
+        if let c = closureThatMoved(info: info, plan: plan, region: region, closed: closed) {
+            return base + ", " + HealthWords.closureLine(c.from, c.to)
+        }
+        return base
     }
 
     /// Sort order: current with order/ready day ascending, then as-needed, then missing pack or dose.
-    static func sorted(_ entries: [FolderEntry], region: String) -> [FolderEntry] {
+    static func sorted(_ entries: [FolderEntry], region: String, closed: [Closed] = []) -> [FolderEntry] {
         entries.filter { $0.sure && !$0.gone }.sorted { a, b in
             let ia = parseInfo(a), ib = parseInfo(b)
-            let pa = plan(name: a.value, info: ia, region: region)
-            let pb = plan(name: b.value, info: ib, region: region)
+            let pa = plan(name: a.value, info: ia, region: region, closed: closed)
+            let pb = plan(name: b.value, info: ib, region: region, closed: closed)
             func rank(_ i: MedicineInfo, _ p: OrderPlan) -> (Int, String) {
                 if let due = p.turnDue { return (0, due.iso) }
                 if i.asNeeded { return (1, "") }

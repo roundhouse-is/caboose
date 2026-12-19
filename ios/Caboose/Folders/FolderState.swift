@@ -19,19 +19,21 @@ nonisolated struct FolderState: Sendable {
     /// Health medicines and diagnoses kept separately from timeline, numbers and next step.
     let medicines: [FolderEntry]
     let diagnoses: [FolderEntry]
+    let notices: [FolderEntry]
     /// The journey, when the bookings make one.
     private(set) var trip: FolderTrip?
 
     init(_ mails: [FolderMail], _ entries: [FolderEntry], zone: TimeZone = .current) {
         let live = Self.live(entries, mails), gone = Set(live.filter(\.gone).map(\.id))
         let kept = live.filter { !gone.contains($0.id) && !($0.replaced.map(gone.contains) ?? false) }.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
-        func healthOnly(_ e: FolderEntry) -> Bool { e.kind == .medicine || e.kind == .diagnosis }
+        func healthOnly(_ e: FolderEntry) -> Bool { e.kind == .medicine || e.kind == .diagnosis || e.kind == .notice }
         let all = kept.filter { !healthOnly($0) }
         func known(_ e: FolderEntry) -> Bool { e.kind == .number || e.kind == .person }
         self.mails = mails; self.zone = zone; given = entries; newest = all
         now = all.filter(\.current); byId = Dictionary(all.map { ($0.id, $0) }) { a, _ in a }
         medicines = kept.filter { $0.kind == .medicine }
         diagnoses = kept.filter { $0.kind == .diagnosis }
+        notices = kept.filter { $0.kind == .notice }
         timeline = all.filter { !known($0) && $0.doubt != .asks }
         asks = all.filter { $0.doubt == .asks && !$0.sure }
         emptied = Set(entries.filter { $0.gone && !$0.said }.map(\.mail))
@@ -369,6 +371,7 @@ nonisolated struct FolderState: Sendable {
                 return same.last.flatMap { l in same.first { $0.at == l.at } }?.id
             // One that was over when the newer mail came has taken place.
             case .appointment: return after.last { n in FolderCheck.date(e.value).map { $0 >= Day(n.at, zone) } ?? true }?.id
+            case .notice: return nil
             // What the person wrote comes first where two say the same.
             case .number, .person:
                 let same = sure.filter { $0.kind == e.kind && FolderState.same($0, e) }

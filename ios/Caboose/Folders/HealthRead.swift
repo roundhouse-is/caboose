@@ -77,10 +77,10 @@ nonisolated enum HealthRead {
 
     static func certaintyText(_ code: String) -> String {
         switch code.uppercased() {
-        case "G": "Confirmed (G)"
-        case "V": "Suspected (V)"
-        case "A": "Ruled out (A)"
-        case "Z": "Past condition (Z)"
+        case "G": "Confirmed"
+        case "V": "Suspected"
+        case "A": "Ruled out"
+        case "Z": "Past condition"
         default: ""
         }
     }

@@ -32,7 +32,7 @@ nonisolated enum FolderCheck {
         case .number: has(e.quote, e.value)
         case .person: e.quote.range(of: e.value, options: .caseInsensitive) != nil
         case .money: amount(e.value).map { amounts(e.quote).contains($0) } ?? false
-        case .event, .plan, .stage, .item, .expect, .returns, .act, .invoice, .medicine, .diagnosis: true
+        case .event, .plan, .stage, .item, .expect, .returns, .act, .invoice, .medicine, .diagnosis, .notice: true
         }
         if right, runs(e.words).isSubset(of: runs(e.quote)) { e.doubt = nil }
         return e

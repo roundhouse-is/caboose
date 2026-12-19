@@ -25,7 +25,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     @ObservationIgnored private var passes: Task<Void, Never>?
     /// What a folder was before it was deleted on its page.
     @ObservationIgnored private var was: [UUID: Folder.State] = [:]
-    @ObservationIgnored private unowned let app: AppModel
+    @ObservationIgnored unowned let app: AppModel
     init(_ app: AppModel) { self.app = app }
     /// The line under an answer that offers a folder.
     @ObservationIgnored private(set) lazy var offers = FolderOffers(app.links)

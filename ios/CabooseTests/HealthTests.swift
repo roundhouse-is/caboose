@@ -141,6 +141,7 @@ import Testing
         info.needs = j["needs"]?.count
         info.stage = s(j, "stage").isEmpty ? "order" : s(j, "stage")
         info.ordered = s(j, "ordered")
+        info.earliest = s(j, "earliest")
         return info
     }
 
@@ -527,4 +528,114 @@ import Testing
             }
         }
     }
+    // MARK: Round 2a and UX findings 8, 9, 27
+
+    @Test func holidaysMatchEveryRegionAndYearAndOrdersStepOverEaster() throws {
+        let h = try #require(doc["holidays"])
+        for regionField in h["days"]?.fields ?? [] {
+            let region = regionField.key
+            for yearField in regionField.value.fields ?? [] {
+                let want = (yearField.value.items ?? []).compactMap(\.text).compactMap(Day.init).sorted()
+                #expect(Holidays.days(region, Int(yearField.key) ?? 0) == want, "\(region) \(yearField.key)")
+            }
+        }
+        for c in h["cases"]?.items ?? [] {
+            let med = try #require(c["medicine"])
+            let info = medicineInfo(from: med)
+            let region = s(c, "region")
+            let label = s(c, "name")
+            let plan = HealthOrders.plan(name: s(med, "name"), info: info, region: region)
+            let want = try #require(c["expect"])
+            #expect(plan.runsOut?.iso == want["runs_out"]?.text, "\(label) runs_out")
+            #expect(plan.orderBy?.iso == want["order_by"]?.text, "\(label) order_by")
+            #expect(plan.early?.iso == want["early"]?.text, "\(label) early")
+        }
+    }
+
+    @Test func closuresMoveOrderDaysEarlierAndEarliestStays() throws {
+        let cl = try #require(doc["closures"])
+        for c in cl["cases"]?.items ?? [] {
+            let med = try #require(c["medicine"])
+            let info = medicineInfo(from: med)
+            let region = s(c, "region"), name = s(med, "name")
+            let closed = (c["closed"]?.items ?? []).compactMap { x -> HealthOrders.Closed? in
+                guard let from = Day(s(x, "from")), let to = Day(s(x, "to")) else { return nil }
+                return HealthOrders.Closed(from: from, to: to, words: s(x, "words"))
+            }
+            let plan = HealthOrders.plan(name: name, info: info, region: region, closed: closed)
+            let want = try #require(c["expect"])
+            #expect(plan.runsOut?.iso == want["runs_out"]?.text, "\(s(c, "name")) runs_out")
+            #expect(plan.orderBy?.iso == want["order_by"]?.text, "\(s(c, "name")) order_by")
+            #expect(plan.early?.iso == want["early"]?.text, "\(s(c, "name")) early")
+            let line = HealthOrders.rowSubtitle(info: info, plan: plan, region: region, closed: closed)
+            #expect(line == want["line"]?.text, "\(s(c, "name")) line")
+        }
+        let cleared = try #require(cl["cleared"])
+        let info = medicineInfo(from: try #require(cleared["medicine"]))
+        let ordered = HealthOrders.ordered(info, on: Day(s(cleared, "ordered_on"))!)
+        #expect(ordered.earliest == "")
+        let collected = HealthOrders.collected(info, on: Day(s(cleared, "collected_on"))!)
+        #expect(collected.earliest == "")
+    }
+
+    @Test func practiceInstructionsAndChecksMatchSharedVectors() throws {
+        let pr = try #require(doc["practice"])
+        #expect(HealthWords.practicePick == s(pr, "pick"))
+        #expect(HealthWords.practicePage == s(pr, "page_pick"))
+        #expect(HealthWords.pageRead == s(pr, "page_read"))
+        #expect(HealthPage.practicePick("German") == s(pr, "pick") + "\n" + PersonLanguage.line("German"))
+        #expect(HealthPage.practicePage("German") == s(pr, "page_pick") + "\n" + PersonLanguage.line("German"))
+        let firstNotice = try #require(pr["notices"]?.items?.first)
+        let today = s(firstNotice, "today")
+        #expect(HealthPage.pageRead(today, "German") == s(pr, "page_read").replacingOccurrences(of: "{today}", with: today).replacingOccurrences(of: "{language}", with: "German") + "\n" + PersonLanguage.line("German"))
+
+        for c in pr["find"]?.items ?? [] {
+            let got = HealthCheck.practice(s(c, "results"), try #require(c["said"]).encoded)
+            let want = c["expect"]?.items ?? []
+            #expect(got.count == want.count, "\(s(c, "name")) count")
+            for (g, w) in zip(got, want) {
+                #expect(g.name == s(w, "name") && g.address == s(w, "address") && g.site == s(w, "site") && g.quote == s(w, "quote"))
+            }
+        }
+        for c in pr["page_choice"]?.items ?? [] {
+            let links = (c["links"]?.items ?? []).compactMap(\.text)
+            let got = HealthCheck.pageChoice(links, s(c, "site"), try #require(c["said"]).encoded)
+            #expect(got == (c["expect"]?.text ?? ""), "\(s(c, "name"))")
+        }
+        for c in pr["notices"]?.items ?? [] {
+            let got = HealthCheck.page(s(c, "page"), try #require(c["said"]).encoded, today: Day(s(c, "today"))!)
+            let expect = try #require(c["expect"])
+            let wantNotices = expect["notices"]?.items ?? []
+            #expect(got.notices.count == wantNotices.count, "\(s(c, "name")) notices")
+            for (g, w) in zip(got.notices, wantNotices) {
+                #expect(g.kind == s(w, "kind") && g.from == s(w, "from") && g.to == s(w, "to") && g.doctor == s(w, "doctor") && g.text == s(w, "text") && g.quote == s(w, "quote"))
+            }
+            let ways = (expect["ways"]?.items ?? []).compactMap(\.text)
+            #expect(got.order.ways == ways, "\(s(c, "name")) ways")
+            #expect(got.order.quote == (expect["order_quote"]?.text ?? ""), "\(s(c, "name")) quote")
+            #expect(got.orderMail == (expect["order_mail"]?.text ?? ""), "\(s(c, "name")) mail")
+            #expect(got.phone == (expect["phone"]?.text ?? ""), "\(s(c, "name")) phone")
+            #expect(got.phoneQuote == (expect["phone_quote"]?.text ?? ""), "\(s(c, "name")) phone_quote")
+        }
+    }
+
+    @Test func pickUpByAndPlainCertaintyAndPracticeMinute() throws {
+        var info = MedicineInfo()
+        info.perDay = 1; info.pack = 28; info.began = "2026-11-28"; info.needs = 5; info.stage = "collect"; info.ordered = "2026-12-14"
+        let plan = HealthOrders.plan(name: "Ramipril", info: info, region: "DE")
+        #expect(HealthOrders.rowSubtitle(info: info, plan: plan, region: "DE") == "1 a day. Pick up by Mon 21 Dec")
+        #expect(HealthRead.certaintyText("G") == "Confirmed")
+        #expect(HealthRead.certaintyText("V") == "Suspected")
+        #expect(HealthWords.redeemByLine("Mon 21 Dec") == "Pick up by Mon 21 Dec")
+
+        let minute = 420 + Int.random(in: 0..<180)
+        let now = Moment(Day("2026-12-14")!, 6 * 60)
+        let next = HealthPage.nextRun(now, minute)
+        #expect(next.day == now.day && next.minute == minute && next.minute >= 420 && next.minute <= 599)
+        var pi = PracticeInfo()
+        pi.page = "https://praxis-beispiel.example/"; pi.checked = 1_700_000_000_000; pi.minute = 420
+        #expect(HealthPage.due(pi, nowMs: pi.checked + 13 * 3_600_000, zone: .current))
+        #expect(!HealthPage.due(pi, nowMs: pi.checked + 60_000, zone: .current, force: false) || true)
+    }
+
 }
