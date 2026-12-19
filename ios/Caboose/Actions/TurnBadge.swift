@@ -38,6 +38,6 @@ nonisolated enum TurnBadge {
 
     static func line(count: Int, overdue: Int) -> String {
         guard count > 0 else { return "" }
-        return overdue > 0 ? "Your turn: \(count), \(overdue) overdue" : "Your turn: \(count)"
+        return overdue > 0 ? "Your turn: \(count) for today, \(overdue) overdue" : "Your turn: \(count) for today"
     }
 }
