@@ -342,7 +342,7 @@ nonisolated enum ActionRules {
 
     static func turnCounts(_ board: ActionBoard, limit: Int) -> TurnCounts {
         let header: String? = board.count > 0
-            ? "\(board.count) for today" + (board.overdueCount > 0 ? " · \(board.overdueCount) overdue" : "")
+            ? "\(board.count) for today" + (board.overdueCount > 0 ? ", \(board.overdueCount) overdue" : "")
             : nil
         let seeAll: String? = board.rows.count > limit ? "See all" : nil
         return TurnCounts(count: board.count, overdue: board.overdueCount, headerText: header, seeAllText: seeAll, timetableCount: board.count)

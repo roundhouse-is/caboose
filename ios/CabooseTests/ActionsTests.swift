@@ -468,7 +468,7 @@ import UserNotifications
         #expect(mixed.rows.count == 6)
         #expect(mc.count == 3)
         #expect(mc.overdue == 1)
-        #expect(mc.headerText == "3 for today · 1 overdue")
+        #expect(mc.headerText == "3 for today, 1 overdue")
         #expect(mc.seeAllText == "See all")
         #expect(mc.timetableCount == 3)
         #expect(ActionRules.turnLine(count: mc.count, overdue: mc.overdue) == "Your turn: 3 for today, 1 overdue")

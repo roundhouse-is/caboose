@@ -42,7 +42,7 @@ struct YourTurnSection: View {
                     Spacer(minLength: 12)
                     if let headerText = counts.headerText {
                         Text(headerText)
-                            .voice(.monoSmall, counts.overdue > 0 ? Ink.redText : Ink.amberText)
+                            .voice(.smallStrong, counts.overdue > 0 ? Ink.redText : Ink.amberText)
                             .fixedSize(horizontal: true, vertical: false)
                     }
                 }
@@ -50,7 +50,8 @@ struct YourTurnSection: View {
                     Text("Your turn").voice(.title).accessibilityAddTraits(.isHeader)
                     if let headerText = counts.headerText {
                         Text(headerText)
-                            .voice(.monoSmall, counts.overdue > 0 ? Ink.redText : Ink.amberText)
+                            .voice(.smallStrong, counts.overdue > 0 ? Ink.redText : Ink.amberText)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

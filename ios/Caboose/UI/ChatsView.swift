@@ -94,7 +94,7 @@ struct ChatsView: View {
                             Display("Chats", 44).accessibilityIdentifier("chats-title")
                             Rule(heavy: true)
                         }
-                        .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+                        .plainRow().listRowSeparator(.hidden)
                         .id("chats-top")
                         if let temp = router.temporary {
                             temporaryRow(temp)
@@ -311,7 +311,7 @@ struct ChatsView: View {
 }
 
 extension View {
-    func plainRow() -> some View { listRowBackground(Ink.ground).listRowSeparatorTint(Ink.line).listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 8)) }
+    func plainRow() -> some View { listRowBackground(Ink.ground).listRowSeparatorTint(Ink.line).listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16)) }
 }
 
 /// Row title with an optional status dot scaled to the title font and centred on its first line.
