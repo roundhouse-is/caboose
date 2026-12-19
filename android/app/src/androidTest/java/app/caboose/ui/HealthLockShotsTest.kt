@@ -115,7 +115,7 @@ class HealthLockShotsTest {
                         "start" -> NewFolderHost()
                         "settings" -> SettingsPanes(Win(360, 800, scale), vmApp, start = HealthWords.LOCK_SECTION, onBack = {}, onServer = {})
                         "library" -> Box(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding().padding(16.dp)) { Column(Modifier.fillMaxSize()) { FolderShelf() } }
-                        "locked-page" -> LockedScreen(title = HealthWords.lockedTitle(HealthWords.TITLE), bar = HealthWords.TITLE, onUnlock = {}, hasScreenLock = true, onSettings = {})
+                        "locked-page" -> LockedScreen(title = HealthWords.lockedTitle(HealthWords.TITLE), bar = HealthWords.TITLE, onUnlock = {}, hasScreenLock = true, onSettings = {}, onBack = {}, backLabel = "Back")
                         "chat-locked" -> ChatScreen(vmChat, vmApp, onLibrary = {}, onTalk = {})
                         "chats-locked", "chats-open" -> Column(Modifier.fillMaxSize().background(C.bg)) { Box(Modifier.weight(1f)) { ChatsScreen(vmChat, markedId = null, onOpenChat = {}, onOpenTemporary = {}, onNewChat = {}, onDocument = {}) } }
                         "health-page" -> FolderPage(folderId) {}
@@ -138,7 +138,7 @@ class HealthLockShotsTest {
         val timeout = 8_000L
         fun shown(): Boolean = when (s) {
             "start" -> page.onAllNodesWithText(HealthWords.START_TEXT).fetchSemanticsNodes().isNotEmpty()
-            "settings" -> page.onAllNodesWithText(HealthWords.LOCK_SWITCH).fetchSemanticsNodes().isNotEmpty()
+            "settings" -> page.onAllNodesWithText(if (AppLock.hasScreenLock(ctx)) HealthWords.LOCK_SWITCH else HealthWords.SET_LOCK_FIRST).fetchSemanticsNodes().isNotEmpty()
             "library" -> page.onAllNodesWithContentDescription(HealthWords.TITLE, substring = true).fetchSemanticsNodes().isNotEmpty()
             "locked-page" -> page.onAllNodesWithText(HealthWords.LOCKED_TITLE).fetchSemanticsNodes().isNotEmpty()
             "chat-locked" -> page.onAllNodesWithText(HealthWords.LOCKED_TITLE).fetchSemanticsNodes().isNotEmpty() && page.onAllNodesWithText(HealthWords.lockedChat(HealthWords.TITLE)).fetchSemanticsNodes().isNotEmpty()
@@ -184,8 +184,10 @@ class HealthLockShotsTest {
         page.waitForIdle()
         shoot("settings-off")
 
-        // The locked page.
+        // The locked page has a back arrow, like every pushed page.
         prepare("locked-page", on = true)
+        waitForState("locked-page")
+        check(page.onAllNodesWithContentDescription("Back").fetchSemanticsNodes().isNotEmpty()) { "the locked page needs a back arrow" }
         shoot("locked-page")
 
         // Library row locked, its long press menu, and open.
@@ -211,6 +213,8 @@ class HealthLockShotsTest {
         seedHealth(explain = true)
         AppLock.forgetOpen()
         prepare("chats-locked", on = true)
+        waitForState("chats-locked")
+        check(page.onAllNodesWithText("Explain: locked report").fetchSemanticsNodes().isNotEmpty()) { "the locked Explain chat says locked report" }
         shoot("chats-locked")
         page.runOnIdle { AppLock.unlock(ctx) }
         page.waitForIdle()
@@ -234,6 +238,10 @@ class HealthLockShotsTest {
         shoot("start-no-lock")
 
         prepare("settings", on = true)
+        waitForState("settings")
+        check(page.onAllNodesWithText(HealthWords.LOCK_SWITCH).fetchSemanticsNodes().isEmpty()) { "the switch is hidden without a screen lock" }
+        check(page.onAllNodesWithText(HealthWords.SET_LOCK_FIRST).fetchSemanticsNodes().isNotEmpty()) { "the line says to set a screen lock" }
+        check(page.onAllNodesWithText(HealthWords.OPEN_SETTINGS).fetchSemanticsNodes().isNotEmpty()) { "Open settings stands in its place" }
         shoot("settings-no-lock")
 
         seedHealth()

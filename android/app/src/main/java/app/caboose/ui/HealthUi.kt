@@ -480,10 +480,11 @@ internal fun LockedScreen(
     hasScreenLock: Boolean,
     onSettings: () -> Unit,
     onBack: (() -> Unit)? = null,
+    backLabel: String = "Back to chats",
 ) {
     Box(Modifier.fillMaxSize().background(C.bg)) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            ScreenBar(bar, calm = true, leading = onBack?.let { go -> { IconBtn(Ic.Back, "Back to chats", onClick = go) } })
+            ScreenBar(bar, calm = true, leading = onBack?.let { go -> { IconBtn(Ic.Back, backLabel, onClick = go) } })
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
                 LockedFolder(title, onUnlock, hasScreenLock, onSettings)
                 if (chatLine != null) Text(chatLine, style = T.small, color = C.text2, modifier = Modifier.padding(top = 10.dp))

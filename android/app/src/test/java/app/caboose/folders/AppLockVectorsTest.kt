@@ -52,6 +52,10 @@ class AppLockVectorsTest {
         assertEquals("Mum's health, locked", HealthWords.lockedLibrary("Mum's health"))
     }
 
+    @Test fun aLockedExplainChatTitleSaysLockedReport() {
+        assertEquals("Explain: locked report", HealthWords.EXPLAIN_PLACEHOLDER)
+    }
+
     @Test fun theNoticeOfAFinishedAnswerNeverCarriesAHealthChatsWords() {
         assertEquals(Note("Your answer is ready", "", "Your answer is ready"), Notes.ended(End.Ready, "Arztbrief", locked = true))
         assertEquals(Note("Answer ready", "Trip to Oslo", "Answer ready"), Notes.ended(End.Ready, "Trip to Oslo"))

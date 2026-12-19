@@ -170,7 +170,7 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
             val lockState = when { !hasScreenLock -> HealthWords.LOCK_STATE_NO_SCREEN; s.lockOn -> HealthWords.LOCK_STATE_ON; else -> HealthWords.LOCK_STATE_OFF }
             Section(HealthWords.LOCK_SECTION, SettingsQuiet.state(lockState)) {
                 if (!hasScreenLock) {
-                    SwitchRow(HealthWords.LOCK_SWITCH, true, HealthWords.SET_LOCK_FIRST, enabled = false) {}
+                    Text(HealthWords.SET_LOCK_FIRST, style = T.body, color = C.text)
                     OutlineButton(HealthWords.OPEN_SETTINGS, Modifier.fillMaxWidth()) { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)) } }
                 } else {
                     SwitchRow(HealthWords.LOCK_SWITCH, s.lockOn, HealthWords.LOCK_NOTE) { on ->
