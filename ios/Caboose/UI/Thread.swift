@@ -134,6 +134,10 @@ struct ApprovalCard: View {
     var focusOnAppear = true
     let answer: (Approval.Answer) -> Void
     @AccessibilityFocusState private var focus: Bool
+    @Environment(\.dynamicTypeSize) private var type
+    @State private var expanded = false
+    @ScaledMetric(relativeTo: .body) private var strongSize: CGFloat = 17
+    @ScaledMetric(relativeTo: .subheadline) private var smallSize: CGFloat = 15
     /// A day has to be picked first.
     private var open: Bool { (approval.plan?.open ?? 0) > 0 }
     var body: some View {
@@ -144,11 +148,19 @@ struct ApprovalCard: View {
             if let plan = approval.plan {
                 EventPlanView(plan: plan, focus: $focus)
             } else {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(lines.first ?? approval.step.label).voice(.strong)
-                    if lines.count > 1 { Text(lines[1]).voice(.small, Ink.soft) }
+                let first = lines.first ?? approval.step.label, body = lines.count > 1 ? lines[1] : ""
+                let full = body.isEmpty ? first : first + "\n" + body
+                let fold = type.isAccessibilitySize && full.count > 30
+                VStack(alignment: .leading, spacing: 6) {
+                    (Text(first).font(Face.text(strongSize, 700)) + Text(body.isEmpty ? "" : "\n" + body).font(Face.text(smallSize)).foregroundColor(Ink.soft))
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(fold && !expanded ? 3 : nil).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityElement(children: .ignore).accessibilityLabel("Permission request. \(approval.summary)").accessibilityFocused($focus)
+                    if fold {
+                        Button(expanded ? "Show less" : "Show more") { expanded.toggle() }.buttonStyle(WordButton(color: Ink.text))
+                    }
                 }
-                .padding(14).accessibilityElement(children: .combine).accessibilityLabel("Permission request. \(approval.summary)").accessibilityFocused($focus)
+                .padding(.horizontal, 14).padding(.vertical, type.isAccessibilitySize ? 10 : 14)
             }
             VStack(spacing: 2) {
                 Pair {

@@ -102,6 +102,26 @@ final class AuditPolishUITests: ScreenTest {
         XCTAssertGreaterThan(done.frame.width, app.frame.width * 0.6, "Letter action buttons should be full width")
     }
 
+    func testApprovalButtonsInViewAtLargestText() {
+        relaunch(size: "largest", env: ["CABOOSE_SEED_SELFHELP": "change"])
+        seen("Allow once")
+        let notNow = app.buttons["Not now"].firstMatch
+        let once = app.buttons["Allow once"].firstMatch
+        let always = app.buttons["Always for this tool"].firstMatch
+        for (name, b) in [("Not now", notNow), ("Allow once", once), ("Always for this tool", always)] {
+            XCTAssertTrue(b.waitForExistence(timeout: patience), "\(name) is not on the card")
+            XCTAssertTrue(b.isHittable, "\(name) is out of view")
+        }
+        let composer = app.buttons["Add to your message"].firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: patience), "the composer is not on the screen")
+        XCTAssertLessThanOrEqual(once.frame.maxY, composer.frame.minY, "Allow once is behind the composer")
+        XCTAssertLessThanOrEqual(always.frame.maxY, composer.frame.minY, "Always for this tool is behind the composer")
+        let more = app.buttons["Show more"].firstMatch
+        XCTAssertTrue(more.exists, "the long body is not folded with Show more")
+        more.tap()
+        XCTAssertTrue(app.buttons["Show less"].waitForExistence(timeout: patience), "the folded body cannot be opened")
+    }
+
     func testNewFolderFooterScrollsAtLargestText() {
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         server.add(.words("Hello."))
