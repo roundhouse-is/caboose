@@ -185,7 +185,9 @@ private struct Choosing: ViewModifier {
                 .padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 12)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { high = $0 }
             }
-            .scrollBounceBehavior(.basedOnSize).presentationDetents([.height(high)]).presentationBackground(Ink.ground).presentationDragIndicator(.visible)
+            // The detent includes the bottom safe area; the ground inset keeps rows clear of the home indicator while they scroll.
+            .scrollBounceBehavior(.basedOnSize).grounded()
+            .presentationDetents([.height(high)]).presentationBackground(Ink.ground).presentationDragIndicator(.visible)
         }
     }
     @ViewBuilder private func row(_ c: Choice) -> some View {

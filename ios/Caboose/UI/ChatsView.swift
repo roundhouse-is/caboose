@@ -134,7 +134,8 @@ struct ChatsView: View {
                     Button("New chat", systemImage: "square.and.pencil") { router.new() }.labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: side * 0.4, weight: .medium)).foregroundStyle(Ink.text)
                         .frame(width: side, height: side).background(Ink.surface, in: .circle).overlay { Circle().strokeBorder(Ink.edge, lineWidth: 2) }.contentShape(.circle)
                 }
-                .padding(.horizontal, 16).padding(.vertical, 8).background(Ink.ground)
+                // No top padding: the list ends at the box so no row is cut early by the bar.
+                .padding(.horizontal, 16).padding(.bottom, 8).background(Ink.ground)
             }
         }
         .background(Ink.ground.ignoresSafeArea(edges: .bottom))

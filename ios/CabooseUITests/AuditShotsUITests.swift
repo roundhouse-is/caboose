@@ -122,6 +122,16 @@ final class AuditShotsUITests: ScreenTest {
 
         tapFirst(app.buttons["Add to your message"], until: element(containing: "Your message"))
         seen("Connections")
+        let sheetLast = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Connections")).firstMatch
+        XCTAssert(sheetLast.waitForExistence(timeout: patience))
+        if let sheetScroll = app.scrollViews.allElementsBoundByIndex.first(where: { $0.exists && $0.frame.minY > 0 }) {
+            XCTAssertLessThanOrEqual(sheetScroll.frame.maxY, app.frame.maxY + 0.5, "The action sheet should stay within the screen")
+            if sheetLast.frame.maxY <= sheetScroll.frame.maxY {
+                XCTAssertLessThanOrEqual(sheetLast.frame.maxY, app.frame.maxY - 32, "The last action row should clear the home indicator")
+            }
+        } else {
+            XCTFail("The action sheet is not on the screen")
+        }
         shot("chat-plus", theme: theme, size: size)
 
         let closeSheet = app.buttons["Close"].firstMatch
@@ -158,7 +168,7 @@ final class AuditShotsUITests: ScreenTest {
         let chatsTitle = app.staticTexts["chats-title"].firstMatch
         let navBar = app.navigationBars.firstMatch
         let viewportTop: CGFloat = navBar.exists && navBar.frame.maxY > 0 ? navBar.frame.maxY : 110
-        let searchField = app.textFields.firstMatch
+        let searchField = app.searchFields["Search chats, files, memory"].firstMatch
         let viewportBottom: CGFloat = searchField.exists && searchField.frame.minY > 0 ? searchField.frame.minY : app.frame.maxY - 100
         for _ in 0..<12 {
             if chatsTitle.exists && chatsTitle.frame.minY >= viewportTop - 4
@@ -169,6 +179,9 @@ final class AuditShotsUITests: ScreenTest {
             drag(fromY: 0.35, toY: 0.80)
         }
         XCTAssert(tempRow.waitForExistence(timeout: patience))
+        let list = app.collectionViews.firstMatch
+        XCTAssert(list.waitForExistence(timeout: patience))
+        XCTAssertEqual(list.frame.maxY, searchField.frame.minY, accuracy: 1, "The chats list must end at the search box")
         shot("chats", theme: theme, size: size)
 
         // 4. Your turn preview, Memory, Timetable, Folder page, and Bills/Letter chat.
