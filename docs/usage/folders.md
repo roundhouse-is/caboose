@@ -109,7 +109,7 @@ Say "Keep track of my Lisbon trip". When the mails hold at least two bookings wi
 | **Expenses** | Typed or read from receipts, with per-currency and per-day totals and **Share for an expense claim**, see [Expenses](#expenses) |
 | **Papers** | The tickets and passes from the mails, see [Papers](#papers) |
 
-Times are those of the place, such as "Lisbon time". When neither the mail nor the place says which, it says "local time", and nothing is converted. A time that changed stands beside the old one, which is struck through. A cancelled part stays, marked as cancelled.
+Times are those of the place, such as "Lisbon time". When neither the mail nor the place says which, it says "local time", and nothing is converted. A time that changed stands beside the old one, which is struck through. A cancelled part stays, marked as cancelled. On a rail or flight table, the departure of the first stop is the start and the arrival of the last stop is the end; if a row does not make that clear, the time is left out and the booking waits as **Compare**.
 
 Below a booking are its tickets, **Map**, **Open the mail** (or **Open the paper**) and **Call**. The menu beside it has:
 
@@ -258,10 +258,10 @@ A mail you took out with **Not this** does not come back either. When no other m
 
 ## Two marks to look at
 
-- **Compare**: the entry does not agree with its sentence in the mail. Tap it and read the mail.
+- **Compare**: the entry does not agree with its sentence in the mail or paper. Tap it and read the source.
 - **New. Check it**: a mail asks for money, or brings a new phone number, account or address. Anybody can ask for that in a mail. Call them on a number you had before.
 
-Neither counts for the first lines or the next step until you tap **This is right**.
+Neither counts for the first lines, a trip day or time, or the next step until you tap **This is right**.
 
 ## What is kept, and deleting
 

@@ -57,3 +57,4 @@ Entries from December 2026.
 - [Shopping round 1a on Android, design review](19-shopping-round1a-android-review.md)
 - [Reading mail for a folder](19-mail-reading.md)
 - [Live stops saving the sound of its answers](19-live-keeps-no-sound.md)
+- [Ticket tables keep their rows and their own times](19-ticket-times.md)
