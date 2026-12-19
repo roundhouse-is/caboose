@@ -112,10 +112,32 @@ flowchart LR
 | Your bills | `due` (pay by), `totals` (month), `section` by category of `group` payment case, `row` bill, `subscription` rows, `papers`, `mails` |
 | Your health | `turn`, `section` Medicines of `row` medicine with `due` order by, `section` Appointments, `section` Results (locked fields), `section` Diagnoses (locked), `section` People, `papers` |
 | Your shopping | `due` (delivery, return by), `section` Orders of `group` order with `steps`, `section` Watches, `papers`, `mails` |
-| A trip | `summary`, `section` by day of `row` booking with times, `totals` expenses per currency, `papers` |
+| A trip | `frame`, `turn`, `stops` with `section` by day of `row` booking with times, `totals` expenses per currency, `papers`. See [Trip recipe requirements](#trip-recipe-requirements) |
 | A repair, a claim | `summary`, `turn`, `steps`, `timeline`, `papers`, `mails`, as the general folder today |
 
 So health, shopping and trips move to recipes without a change a person can see; their pages become tests that the recipe draws the same page.
+
+## Trip recipe requirements
+
+The trip folder is built first as a kind with its page in code (the owner, 20 December 2026), as designed in "A trip folder" (`trip-folder.md`, not yet landed). This is what the `trip` recipe must draw, page for page the same, before the coded page can be replaced by it.
+
+| Need | What the recipe must draw | Block |
+|---|---|---|
+| The frame line | The stops in order, the first and last day, who travels, each part with its source ("From the rental's mail of 2 Dec", "From the folder name", "You set this"), **Change** that opens **What is right?**, and a receipt with **Undo** when a stop or day was added by a booking. During the trip "Day 5 of 8" and the stop of today; on a hop day "Kornmark to Tindvik today" | New: `frame` |
+| Stops | An ordered list; each stop with its place, its days and its bookings; a heading per stop over its days; a rebooked stop stays one stop, the cancelled booking struck under it; a stop with all bookings cancelled says so | New: `stops`, holding `section` by day |
+| Legs | A way between two stops on its hop day, the first row under the next stop, with its times, platform or gate and ticket | `row` kind `booking`, placed by `stops` |
+| Free days | Each day of the frame, also with nothing booked: "Nothing planned" with **Add** | `stops` draws every day of the frame |
+| Gaps | "No stay booked for Sun 27 Dec in Kornmark" with **I have a place**; "No way from Kornmark to Tindvik yet" with **Plan the way there** for that hop; the way out and back from home. In **Not booked yet** before the trip, on their day during it. A gap the person hid stays hidden | New: `gaps`. The two actions join the fixed list: **I have a place** (no gate, a change to Caboose's own page) and **Plan the way there** (opens the Plan the trip sheet; its holds and sends keep their own gates) |
+| Phases | What is on top changes by the date of the place: before (frame, turn, next, not booked yet, days), during (today, next with Map, today's rows, add an expense), after (expenses, open refunds, days folded) | `frame` and a recipe setting `phases`: the order of blocks per phase. The order per phase is fixed in the recipe, never made on a visit |
+| Next | The first moment from now and the one after it for another booking (`FolderTrip.next`) | `due`, with date field the moment |
+| Reminders | 18:00 the evening before each travel day (the first day, each hop day, the last day), in place of that evening's booking notices; 09:00 a week before only when something is open; 09:00 the day after when receipts wait | Not drawn: reminders are rules of the kind (`FolderRemind`), and a recipe cannot add, move or drop one |
+| Closing | 14 days after the last day with nothing open the folder closes by itself, "Closed after the trip" in Library, **Open again** in the menu | Not drawn: a rule of the kind. The `status` block shows the line |
+| Expenses | Totals per currency and per day, receipt offers from the trip days, **Share for an expense claim** | `totals` with period the frame's days |
+| Less time between two parts | `FolderTrip.tight`, both times named | `row` warning, as a field of visibility Warning |
+
+**What stays out of the recipe.** The frame's data (stops, days, who, their sources and what the person set) is data of the kind, as medicines are of health; the recipe only says where it is drawn. The mail window and search words come from the frame and are rules of the kind. A recipe written by the person in words may reorder or hide blocks; it cannot hide a gap of today, the frame line or **Next** during the trip.
+
+**New blocks, in short.** `frame` (a line of facts with sources and **Change**, and a phase line), `stops` (ordered groups of days with a heading each, legs placed on hop days), `gaps` (named missing parts with one action each). `frame` and `gaps` are general enough for other kinds: a move (the handover day, no keys yet) or a claim.
 
 ## Rules
 
@@ -136,5 +158,5 @@ So health, shopping and trips move to recipes without a change a person can see;
 | 1 | The row kinds and field visibility, used by the general folder: no account as a key number, warnings in rows |
 | 2 | The block catalogue and the recipe schema in both apps, with Your bills as the first recipe |
 | 3 | `kind` on `folder` `start`, the start card that names the sections |
-| 4 | Health, shopping and trips as recipes, page for page the same |
+| 4 | Health, shopping and trips as recipes, page for page the same; trips need `frame`, `stops` and `gaps`, see [Trip recipe requirements](#trip-recipe-requirements) |
 | 5 | A recipe proposed by the model when no kind fits, and changes to a recipe in words, with **Undo** |
