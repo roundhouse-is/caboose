@@ -52,7 +52,7 @@ object ShopOffer {
         val same = rows.values.distinctBy { FolderFit.same(it) }.filter { Mime.domain(it.sender).equals(domain, true) && (FolderFit.has(it, r.number) || it.id == newest.id) }.sortedBy { it.at }
         val mailKey = rows.entries.firstOrNull { it.value.id == newest.id }?.key.orEmpty()
         val entries = r.accepted.entries
-        val shopName = ShopReader.shopName(newest)
+        val shopName = r.seller
         val stages = entries.filter { it.kind == "stage" }.map { e ->
             val m = rows.values.firstOrNull { it.id == e.sourceId } ?: newest
             val senderDomain = Mime.domain(m.sender).lowercase()

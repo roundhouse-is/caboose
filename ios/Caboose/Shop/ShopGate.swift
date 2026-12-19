@@ -42,18 +42,36 @@ nonisolated enum ShopGate {
         return people.contains { $0 == n || $0.contains(n) || n.contains($0) }
     }
 
-    /// The seller is a shop or company. A person's name, the traveller's or the one in the greeting, is never the seller.
+    /// The seller is a shop or company. A person's name, the traveller's or the one in the greeting, is never the seller, and an address
+    /// is never shown as a name: then the name of its domain stands for it.
     static func seller(name: String, sender: String, text: String) -> String {
         let n = name.trimmingCharacters(in: CharacterSet(charactersIn: "\" ").union(.whitespaces))
-        if !n.isEmpty, !isPerson(n, in: text) { return n }
-        guard let first = Providers.domain(sender).split(separator: ".").first, let c = first.first else { return "" }
-        return c.uppercased() + first.dropFirst()
+        if !n.isEmpty, !n.contains("@"), !isPerson(n, in: text) { return n }
+        let domain = Providers.domain(sender)
+        return domain.isEmpty ? "" : ShopName.of(domain)
     }
 
-    /// The seller by the model's word when it is a company, else by the mail.
+    /// The seller by the model's word when it is a company, else by the mail. A payment receipt names the shop that was paid.
     static func seller(answer: String, view: View, text: String) -> String {
         let a = answer.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !a.isEmpty && !isPerson(a, in: text) ? a : view.seller
+        return !a.isEmpty && !a.contains("@") && !isPerson(a, in: text) ? a : view.seller
+    }
+
+    private static func key(_ s: String) -> String { String(s.lowercased().filter { $0.isLetter || $0.isNumber }) }
+
+    /// The sender's domain when the mail comes from `shop` itself, else blank: a payment service's domain is never the shop's.
+    static func shopDomain(view: View, shop: String) -> String {
+        let domain = Providers.domain(view.sender), s = key(shop)
+        guard !domain.isEmpty, !s.isEmpty else { return "" }
+        let own = [key(view.seller), key(ShopName.of(domain))].filter { !$0.isEmpty }
+        return own.contains { s.contains($0) || $0.contains(s) } ? domain : ""
+    }
+
+    /// The shop of an order mail by the model's `answer`, and its domain when the mail comes from that shop itself.
+    static func shop(answer: String, mail m: FolderMail) -> (name: String, domain: String) {
+        let v = view(subject: m.subject, sender: m.sender, name: m.name, text: m.text)
+        let name = seller(answer: answer, view: v, text: m.text)
+        return (name, shopDomain(view: v, shop: name))
     }
 
     /// The mail as the reader judges it, with the original sender when it is a forward or relayed.

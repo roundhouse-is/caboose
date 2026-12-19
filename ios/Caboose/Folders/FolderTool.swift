@@ -185,6 +185,7 @@ enum FolderTool {
         }
         let reader = try await desk.shortModel()
         var rows: [(mail: FolderMail, entries: [FolderEntry])] = []
+        var shops: [Int: (name: String, domain: String)] = [:]
         var nextId = 1
         for (box, m) in fetched {
             var fm = ShopGate.judged(ShopDesk.folderMail(box, m))
@@ -203,18 +204,20 @@ enum FolderTool {
                   let orderNo = accepted.kept.first(where: { $0.kind == .number && $0.label == "order" })?.value,
                   !orderNo.isEmpty else { continue }
             rows.append((fm, accepted.kept))
+            shops[fm.id] = ShopGate.shop(answer: answer.shop, mail: fm)
         }
         guard !rows.isEmpty else { return nil }
         let shopping = desk.shop.openOrCreateShopping()
         var order: [String] = []
         var groups: [String: (shopName: String, domain: String, number: String, firstItem: String, rows: [(mail: FolderMail, entries: [FolderEntry])])] = [:]
         for row in rows {
-            let domain = Providers.domain(row.mail.sender).lowercased()
+            let shop = shops[row.mail.id] ?? ShopGate.shop(answer: "", mail: row.mail)
+            let domain = shop.domain
             let number = row.entries.first { $0.kind == .number && $0.label == "order" }?.value ?? ""
             let key = "\(domain)|\(number)"
             if groups[key] == nil {
                 order.append(key)
-                let shopName = row.mail.name.isBlank ? (domain.isEmpty ? "the shop" : domain) : row.mail.name
+                let shopName = shop.name
                 let firstItem = row.entries.first { $0.kind == .item }?.words ?? ""
                 groups[key] = (shopName, domain, number, firstItem, [])
             }

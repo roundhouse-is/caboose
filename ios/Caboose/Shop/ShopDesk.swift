@@ -129,7 +129,8 @@ import SwiftData
                 guard !OrderRead.refuses(answer) else { continue }
 
                 let accepted = OrderRead.accept(text: fm.text, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id)
-                let domain = Providers.domain(fm.sender).lowercased()
+                let shop = ShopGate.shop(answer: answer.shop, mail: fm)
+                let domain = shop.domain
                 let orderNo = accepted.kept.first { $0.kind == .number && $0.label == "order" }?.value ?? ""
                 if orderNo.isEmpty {
                     carrierPending.append((fm, answer))
@@ -142,8 +143,7 @@ import SwiftData
                 let key = "\(domain)|\(orderNo)"
                 if byKey[key] == nil {
                     keyOrder.append(key)
-                    let shopName = ShopGate.seller(answer: answer.shop, view: ShopGate.view(subject: fm.subject, sender: fm.sender, name: fm.name, text: fm.text), text: fm.text)
-                    byKey[key] = (shopName, domain, orderNo, [], [], [])
+                    byKey[key] = (shop.name, domain, orderNo, [], [], [])
                 }
                 fm.place = .inside
                 fm.number = orderNo

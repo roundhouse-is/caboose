@@ -39,9 +39,9 @@ nonisolated enum ShopLook {
                 return .existing(hit.0.id)
             }
             if !mail.failed && accepted.doubt.isEmpty {
-                let shopName = answer.shop.isBlank ? (mail.name.isBlank ? domain : mail.name) : answer.shop
+                let shop = ShopGate.shop(answer: answer.shop, mail: mail)
                 let firstItem = accepted.kept.first { $0.kind == .item }?.words ?? ""
-                return .newOrder(shopName: shopName, shopDomain: domain, number: orderNo, firstItem: firstItem)
+                return .newOrder(shopName: shop.name, shopDomain: shop.domain, number: orderNo, firstItem: firstItem)
             }
             return .ignore
         }

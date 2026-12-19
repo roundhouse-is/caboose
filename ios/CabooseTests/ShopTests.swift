@@ -439,6 +439,11 @@ import Testing
             #expect(v.seller == (expect["seller"]?.text ?? ""), Comment(rawValue: "\(name): seller \(v.seller)"))
             let answerJson = try #require(c["answer"])
             let answer = try #require(OrderRead.decode(answerJson.encoded))
+            if let want = expect["shop"]?.text {
+                let shop = ShopGate.seller(answer: answer.shop, view: v, text: text)
+                #expect(shop == want, Comment(rawValue: "\(name): shop \(shop)"))
+                #expect(ShopGate.shopDomain(view: v, shop: shop) == (expect["shopDomain"]?.text ?? ""), Comment(rawValue: "\(name): shopDomain"))
+            }
             let got = OrderRead.accept(text: text, sender: v.sender, sentAt: Date(), answer: answer)
             #expect(got.rejected == (expect["rejected"]?.flag ?? false), Comment(rawValue: "\(name): rejected"))
             if got.rejected { #expect(got.kept.isEmpty, Comment(rawValue: "\(name): keeps nothing")) }

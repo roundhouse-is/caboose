@@ -32,10 +32,31 @@ object ShopGate {
         return people.any { it == n || it.contains(n) || n.contains(it) }
     }
 
-    /** The seller is a shop or company. A person's name, the traveller's or the one in the greeting, is never the seller. */
+    /**
+     * The seller is a shop or company. A person's name, the traveller's or the one in the greeting, is never the seller, and an address
+     * is never shown as a name: then the name of its domain stands for it.
+     */
     fun seller(senderName: String, sender: String, text: String): String {
         val name = senderName.trim().trim('"')
-        if (name.isNotEmpty() && !isPerson(name, text)) return name
-        return Mime.domain(sender).substringBefore('.').replaceFirstChar { it.uppercase() }
+        if (name.isNotEmpty() && '@' !in name && !isPerson(name, text)) return name
+        val domain = Mime.domain(sender)
+        return if (domain.isEmpty()) "" else ShopText.shopName(domain)
+    }
+
+    /** The seller by the model's word when it is a company, else by the mail. A payment receipt names the shop that was paid. */
+    fun seller(answer: String, view: View, text: String): String {
+        val a = answer.trim()
+        return if (a.isNotEmpty() && '@' !in a && !isPerson(a, text)) a else view.seller
+    }
+
+    private fun key(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+
+    /** The sender's domain when the mail comes from [shop] itself, else blank: a payment service's domain is never the shop's. */
+    fun shopDomain(view: View, shop: String): String {
+        val domain = Mime.domain(view.sender)
+        val s = key(shop)
+        if (domain.isEmpty() || s.isEmpty()) return ""
+        val own = listOf(key(view.seller), key(ShopText.shopName(domain))).filter { it.isNotEmpty() }
+        return if (own.any { it in s || s in it }) domain else ""
     }
 }

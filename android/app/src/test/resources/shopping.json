@@ -3511,7 +3511,7 @@
   ]
  },
  "orderGate": {
-  "about": "The facts that stand before the order question, with invented mails. rejected: the mail is no order (the model says none, or booking is travel or event). sender, forwarded and seller are what the reader judges: a forward is read by its original sender, and a person's name is never the seller. A mail with no original part left in a forward has no seller.",
+  "about": "The facts that stand before the order question, with invented mails. rejected: the mail is no order (the model says none, or booking is travel or event). sender, forwarded and seller are what the reader judges: a forward is read by its original sender, and a person's name is never the seller. A mail with no original part left in a forward has no seller. shop and shopDomain are the order's seller and the domain kept for it: the model's shop when it is a company, else the sender's name, else the name of its domain; never a raw address. A payment service is never the seller: its receipt names the shop that was paid, and its own domain is not kept for the order.",
   "cases": [
    {
     "name": "a rail ticket is a booking, not an order",
@@ -3727,6 +3727,79 @@
      "forwarded": true,
      "sender": "sam@mail.example",
      "seller": ""
+    }
+   },
+   {
+    "name": "a payment receipt names the shop it paid, and the payment service is never the seller",
+    "subject": "Receipt for your payment to Voltwerk",
+    "sender": "service@pay-beispiel.example",
+    "senderName": "service@pay-beispiel.example",
+    "text": "Hello Alex Example,\nYou sent a payment of 549.00 EUR to Voltwerk.\nOrder number: VW-418833\nHalden Arc 7700 16 GB graphics card\nTransaction ID: 7KX21934PA556201Q\n",
+    "answer": {
+     "kind": "payment",
+     "booking": "none",
+     "order": "VW-418833",
+     "shop": "Voltwerk",
+     "step": "paid",
+     "words": "You sent a payment of 549.00 EUR to Voltwerk.",
+     "paid": {
+      "amount": "549.00 EUR",
+      "method": ""
+     }
+    },
+    "expect": {
+     "rejected": false,
+     "forwarded": false,
+     "sender": "service@pay-beispiel.example",
+     "seller": "Pay-beispiel",
+     "shop": "Voltwerk",
+     "shopDomain": ""
+    }
+   },
+   {
+    "name": "a payment receipt with no shop read is shown by the service's name, never its address",
+    "subject": "Receipt for your payment",
+    "sender": "service@pay-beispiel.example",
+    "senderName": "service@pay-beispiel.example",
+    "text": "Hello Alex Example,\nYou sent a payment of 549.00 EUR to Voltwerk.\nOrder number: VW-418833\nHalden Arc 7700 16 GB graphics card\nTransaction ID: 7KX21934PA556201Q\n",
+    "answer": {
+     "kind": "payment",
+     "booking": "none",
+     "order": "VW-418833",
+     "shop": "",
+     "step": "paid",
+     "words": "You sent a payment of 549.00 EUR to Voltwerk."
+    },
+    "expect": {
+     "rejected": false,
+     "forwarded": false,
+     "sender": "service@pay-beispiel.example",
+     "seller": "Pay-beispiel",
+     "shop": "Pay-beispiel",
+     "shopDomain": "pay-beispiel.example"
+    }
+   },
+   {
+    "name": "the shop's own mail keeps its domain",
+    "subject": "Your order VW-418833",
+    "sender": "orders@mail.voltwerk.example",
+    "senderName": "",
+    "text": "Thank you for your order at Voltwerk.\nOrder number: VW-418833\n",
+    "answer": {
+     "kind": "order",
+     "booking": "none",
+     "order": "VW-418833",
+     "shop": "Voltwerk GmbH",
+     "step": "ordered",
+     "words": "Thank you for your order at Voltwerk."
+    },
+    "expect": {
+     "rejected": false,
+     "forwarded": false,
+     "sender": "orders@mail.voltwerk.example",
+     "seller": "Voltwerk",
+     "shop": "Voltwerk GmbH",
+     "shopDomain": "mail.voltwerk.example"
     }
    }
   ]

@@ -95,8 +95,8 @@ object ShopLook {
             }
         }
         for ((key, group) in newGroups) {
-            val first = group.first(); val domain = Mime.domain(first.mail.sender).lowercase(); val number = first.number
-            val id = ShopOrders.create(app, shopping.id, ShopReader.shopName(first.mail), domain, number, group.map { it.mail }, foundAt = now, itemName = first.item)
+            val first = group.first(); val number = first.number
+            val id = ShopOrders.create(app, shopping.id, first.seller, first.sellerDomain, number, group.map { it.mail }, foundAt = now, itemName = first.item)
             added += id
             for (r in group) {
                 if (r.parcel.isNotBlank()) {

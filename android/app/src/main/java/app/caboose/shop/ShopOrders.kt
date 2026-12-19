@@ -40,6 +40,11 @@ class ReadMail(val mail: FolderMail, val answer: kotlinx.serialization.json.Json
     val parcel get() = accepted.entries.firstOrNull { it.kind == "number" && it.label == "tracking" }?.value.orEmpty()
     val carrier get() = accepted.entries.firstOrNull { it.kind == "number" && it.label == "tracking" }?.who.orEmpty()
     val item get() = accepted.entries.firstOrNull { it.kind == "item" }?.words.orEmpty()
+    private val view by lazy { ShopGate.view(mail.subject, mail.sender, mail.senderName, mail.text) }
+    /** The shop that sells, also when a payment service sent the mail. */
+    val seller by lazy { ShopGate.seller((answer["shop"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull.orEmpty(), view, mail.text) }
+    /** The sender's domain when the mail comes from the [seller] itself, else blank. */
+    val sellerDomain by lazy { ShopGate.shopDomain(view, seller) }
 }
 
 object ShopReader {

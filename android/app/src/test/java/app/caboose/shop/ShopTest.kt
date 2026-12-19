@@ -57,6 +57,11 @@ class ShopTest {
             assertEquals("$name forwarded", expect.b("forwarded"), v.forwarded)
             assertEquals("$name sender", expect.s("sender"), v.sender)
             assertEquals("$name seller", expect.s("seller"), v.seller)
+            if (expect.containsKey("shop")) {
+                val shop = ShopGate.seller(c.getValue("answer").jsonObject.s("shop"), v, c.s("text"))
+                assertEquals("$name shop", expect.s("shop"), shop)
+                assertEquals("$name shopDomain", expect.s("shopDomain"), ShopGate.shopDomain(v, shop))
+            }
             val got = OrderRead.accept(c.s("text"), v.sender, "2026-12-18T10:00", c.getValue("answer").jsonObject)
             assertEquals("$name rejected", expect.b("rejected"), got.rejected)
             if (got.rejected) assertTrue("$name keeps nothing", got.entries.isEmpty())

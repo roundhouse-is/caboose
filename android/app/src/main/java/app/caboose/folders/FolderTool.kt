@@ -272,9 +272,7 @@ object FolderTool {
                 text = MailText.clean(full.parsed.text), hosts = full.parsed.links.mapNotNull { runCatching { java.net.URI(it).host }.getOrNull() }.distinct().take(40).joinToString(" "),
                 data = full.parsed.data, failed = false, auto = Conversations.auto(full.parsed::header), place = FolderMail.IN)
             val r = runCatching { app.caboose.shop.ShopReader.read(work, mail) { s, u -> model.ask(s, u) } }.getOrNull() ?: continue
-            val domain = Mime.domain(h.from).lowercase()
-            val shop = MailText.header(h.fromName).ifBlank { domain.substringBefore('.').replaceFirstChar { it.uppercase() } }
-            out += OrderReadOne(account, full, r.kind, r.number, r.item, shop, domain)
+            out += OrderReadOne(account, full, r.kind, r.number, r.item, r.seller, r.sellerDomain)
         }
         return out
     }

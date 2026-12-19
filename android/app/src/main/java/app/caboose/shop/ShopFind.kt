@@ -71,13 +71,13 @@ object ShopFind {
         for (r in reads.filter { it.kind != "carrier" }) {
             val domain = Mime.domain(r.mail.sender).lowercase()
             if (r.number.isBlank()) {
-                if (r.kind != "none") unsure += Candidate("u${r.mail.id}", ShopReader.shopName(r.mail), domain, "", r.item.ifBlank { r.mail.subject }, day(r.mail.at), listOf(r.mail), true, why = "number")
+                if (r.kind != "none") unsure += Candidate("u${r.mail.id}", r.seller, r.sellerDomain, "", r.item.ifBlank { r.mail.subject }, day(r.mail.at), listOf(r.mail), true, why = "number")
                 continue
             }
             val key = domain + "|" + r.number.lowercase()
             val g = groups.getOrPut(key) {
                 val ordered = r.accepted.entries.firstOrNull { it.kind == "stage" && it.value == "ordered" }?.let { day(it.at) } ?: day(r.mail.at)
-                Group(ShopReader.shopName(r.mail), domain, r.number, r.item.ifBlank { "Order" }, ordered, r.parcel, ArrayList(), r.mail.failed || r.asks, HashSet())
+                Group(r.seller, r.sellerDomain, r.number, r.item.ifBlank { "Order" }, ordered, r.parcel, ArrayList(), r.mail.failed || r.asks, HashSet())
             }
             g.mails += r.mail
             if (r.asks || r.mail.failed) g.doubt = true
@@ -95,7 +95,7 @@ object ShopFind {
                 val g = groups[hit]
                 if (g != null) { g.mails += r.mail; if (r.asks || r.mail.failed) g.doubt = true; continue }
             }
-            unsure += Candidate("u${r.mail.id}", ShopReader.shopName(r.mail), Mime.domain(r.mail.sender).lowercase(), r.number, r.item.ifBlank { if (r.parcel.isNotBlank()) "Parcel ${r.parcel}" else r.mail.subject }, day(r.mail.at), listOf(r.mail), true, why = if (r.parcel.isNotBlank()) "parcel" else "unsure", parcel = r.parcel)
+            unsure += Candidate("u${r.mail.id}", r.seller, r.sellerDomain, r.number, r.item.ifBlank { if (r.parcel.isNotBlank()) "Parcel ${r.parcel}" else r.mail.subject }, day(r.mail.at), listOf(r.mail), true, why = if (r.parcel.isNotBlank()) "parcel" else "unsure", parcel = r.parcel)
         }
         val out = groups.values.map { g -> Candidate(g.domain + "|" + g.number, g.shop, g.domain, g.number, g.item, g.ordered, g.mails.distinctBy { app.caboose.folders.FolderFit.same(it) }, g.doubt, parcel = g.parcel) } + unsure
         val allMails = out.flatMap { it.mails }.distinctBy { app.caboose.folders.FolderFit.same(it) }.size
