@@ -43,11 +43,40 @@ object PdfWords {
         else -> throw DocFault("This Android version cannot read the words in a PDF.")
     }
 
+    /**
+     * The runs of [contents] with boxes, so the cells of a table row stay on one line. A platform may give no boxes with the text; then
+     * the place of each line is asked of [search] once for each distinct line.
+     */
+    private fun arrange(contents: List<PdfRows.Run>, search: (String) -> List<PdfRows.Box>): String {
+        val out = ArrayList<PdfRows.Run>(); val cache = HashMap<String, List<PdfRows.Box>>(); val used = HashMap<String, Int>()
+        fun locate(s: String): PdfRows.Box? {
+            if (s.isEmpty()) return null
+            val all = cache.getOrPut(s) { runCatching { search(s) }.getOrNull().orEmpty() }
+            if (all.isEmpty()) return null
+            val i = used.getOrDefault(s, 0); used[s] = i + 1
+            return all[i % all.size]
+        }
+        for (c in contents) {
+            if (c.boxes.isNotEmpty()) { out += c; continue }
+            for (raw in c.text.split('\n')) {
+                val line = raw.trim(); if (line.isEmpty()) continue
+                out += PdfRows.Run(line, listOfNotNull(locate(line)))
+            }
+        }
+        return PdfRows.text(out)
+    }
+
     @RequiresApi(35)
-    private fun new(fd: ParcelFileDescriptor, step: (Int, Int) -> Unit) = PdfRenderer(fd).use { r -> collect(r.pageCount, step) { i -> r.openPage(i).use { p -> p.textContents.joinToString("\n") { it.text } } } }
+    private fun new(fd: ParcelFileDescriptor, step: (Int, Int) -> Unit) = PdfRenderer(fd).use { r -> collect(r.pageCount, step) { i -> r.openPage(i).use { p ->
+        val contents = p.textContents.map { c -> PdfRows.Run(c.text, c.bounds.orEmpty().map { b -> PdfRows.Box(b.left, b.top, b.right, b.bottom) }) }
+        arrange(contents) { s -> p.searchText(s).mapNotNull { m -> val rects = m.bounds.orEmpty(); if (rects.isEmpty()) null else PdfRows.Box(rects.minOf { it.left }, rects.minOf { it.top }, rects.maxOf { it.right }, rects.maxOf { it.bottom }) } }
+    } } }
 
     @RequiresExtension(extension = Build.VERSION_CODES.S, version = 13)
-    internal fun old(fd: ParcelFileDescriptor, step: (Int, Int) -> Unit) = PdfRendererPreV(fd).use { r -> collect(r.pageCount, step) { i -> r.openPage(i).use { p -> p.textContents.joinToString("\n") { it.text } } } }
+    internal fun old(fd: ParcelFileDescriptor, step: (Int, Int) -> Unit) = PdfRendererPreV(fd).use { r -> collect(r.pageCount, step) { i -> r.openPage(i).use { p ->
+        val contents = p.textContents.map { c -> PdfRows.Run(c.text, c.bounds.orEmpty().map { b -> PdfRows.Box(b.left, b.top, b.right, b.bottom) }) }
+        arrange(contents) { s -> p.searchText(s).mapNotNull { m -> val rects = m.bounds.orEmpty(); if (rects.isEmpty()) null else PdfRows.Box(rects.minOf { it.left }, rects.minOf { it.top }, rects.maxOf { it.right }, rects.maxOf { it.bottom }) } }
+    } } }
 
     private fun collect(total: Int, step: (Int, Int) -> Unit, page: (Int) -> String): DocText {
         val out = ArrayList<String>(); var chars = 0
