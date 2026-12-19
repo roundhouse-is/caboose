@@ -196,7 +196,7 @@ class RealtimeProbeShotsTest {
             waitText("LISTENING")
             shot("android-live-probed-$theme-$size")
             clickDesc("Voice: Talk anytime, model Talk 2B")
-            waitText("Found by probing your server.")
+            waitText("Found by checking your server.")
             shot("android-info-probed-$theme-$size")
             ctx.stopService(Intent(ctx, LiveService::class.java))
         }

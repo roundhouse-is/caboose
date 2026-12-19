@@ -65,7 +65,7 @@ A yes or no is kept for a day for that address and key, like the refusal memory 
 
 **Model level, only when the server has the endpoint and the list states nothing.** Caboose opens one session per candidate at `{base}/v1/realtime?model=<id>`, waits for `session.created`, and closes at once: no audio, no `session.update`, no response. Candidates are the chat rows plus rows whose stated modalities include audio. Rows that state audio come first, then names only order the rest of the probing (a name such as `realtime` or `audio` is a hint, never a fact). At most 6 models are probed per list, one at a time with a short gap, and an unchanged list is never probed twice. A model that opened a session is marked realtime exactly as one the list states, so `Caps.live` is true and Live offers **Talk anytime**. A timeout is unknown and the next list asks again; a no is kept for a day and a 401 or 403 until the key changes.
 
-Where nothing passed, Live stays the loop and nothing is hidden. Live's way sheet says where a realtime voice came from in plain words: "Listed by your server." for a stated fact, "Found by probing your server." for a probed model. There is no new setting.
+Where nothing passed, Live stays the loop and nothing is hidden. Live's way sheet says where a realtime voice came from in plain words: "Listed by your server." for a stated fact, "Found by checking your server." for a probed model. There is no new setting.
 
 ## 3. Which route Live takes
 
@@ -219,7 +219,7 @@ The line "A ChatGPT plan never gets the sound of your voice" stays true. The [st
 | Live screen | The chip names the way, never the model: beside the clock, or on a line of its own in large text so it never crowds ON AIR. At least 48 dp or 44 pt high. Speaking over an answer works |
 | Cost | Nothing is shown, no limit and no warning, as everywhere in Caboose |
 | Who wrote this | Names the realtime model, or both models in the mix |
-| Where the realtime voice came from | The way sheet's small print says "Listed by your server." or "Found by probing your server." No new setting |
+| Where the realtime voice came from | The way sheet's small print says "Listed by your server." or "Found by checking your server." No new setting |
 
 ## 11. Order to build
 
