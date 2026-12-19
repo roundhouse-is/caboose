@@ -158,6 +158,13 @@ object FolderDesk {
 
     private suspend fun daoSetBoxes(ctx: Context, id: Long, boxes: Set<String>) = dao(ctx).setBoxes(id, boxes.joinToString(","))
 
+    /** What the person set of the trip of folder [id]. Gives what was there, for Undo. */
+    suspend fun setTrip(ctx: Context, id: Long, trip: TripData): TripData {
+        val old = dao(ctx).one(id)?.trip.orEmpty()
+        dao(ctx).setTrip(id, trip.text)
+        return TripData.of(old)
+    }
+
     /** Why something that the guided start was to bring could not go into the folder, for its page. */
     val told = MutableStateFlow<Pair<Long, String>?>(null)
 

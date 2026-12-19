@@ -29,6 +29,8 @@ data class Folder(
     @ColumnInfo(defaultValue = "''") val kind: String = "",
     /** The mailboxes turned on for this folder, with a comma between their ids. Empty means none, since a source is off until turned on. */
     @ColumnInfo(defaultValue = "''") val boxes: String = "",
+    /** What the person set of a trip, and the stops of its line, as [TripData] text. Blank when nothing is set. */
+    @ColumnInfo(defaultValue = "''") val trip: String = "",
 ) {
     /** The name that is shown, sent to a model, matched and searched: the person's when there is one, else the app's. */
     val shown: String get() = given.ifBlank { name }
@@ -259,6 +261,7 @@ interface FolderDao {
     @Query("UPDATE folders SET name = :name WHERE id = :id") suspend fun setName(id: Long, name: String)
     @Query("UPDATE folders SET told = :told WHERE id = :id") suspend fun setTold(id: Long, told: String)
     @Query("UPDATE folders SET boxes = :boxes WHERE id = :id") suspend fun setBoxes(id: Long, boxes: String)
+    @Query("UPDATE folders SET trip = :trip WHERE id = :id") suspend fun setTrip(id: Long, trip: String)
     @Query("UPDATE folders SET checkedAt = :at WHERE id = :id") suspend fun setChecked(id: Long, at: Long)
     @Query("UPDATE folders SET seenAt = MAX(seenAt, :at) WHERE id = :id") suspend fun setSeen(id: Long, at: Long)
     /** Both or none: entries without the mark would be made a second time. */
@@ -362,3 +365,4 @@ internal val MIGRATION_PAPER_READER = listOf("ALTER TABLE `folder_mails` ADD COL
 
 /** The mailboxes turned on for each folder. Empty means none. */
 internal val MIGRATION_28_29 = listOf("ALTER TABLE `folders` ADD COLUMN `boxes` TEXT NOT NULL DEFAULT ''")
+internal val MIGRATION_30_31 = listOf("ALTER TABLE `folders` ADD COLUMN `trip` TEXT NOT NULL DEFAULT ''")

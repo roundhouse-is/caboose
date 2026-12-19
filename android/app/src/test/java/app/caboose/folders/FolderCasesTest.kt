@@ -647,6 +647,7 @@ class FakeFolders : FolderDao {
     override suspend fun setGiven(id: Long, given: String) { folders[id] = folders[id]!!.copy(given = given) }
     override suspend fun setTold(id: Long, told: String) { folders[id] = folders[id]!!.copy(told = told) }
     override suspend fun setBoxes(id: Long, boxes: String) { folders[id] = folders[id]!!.copy(boxes = boxes) }
+    override suspend fun setTrip(id: Long, trip: String) { folders[id] = folders[id]!!.copy(trip = trip) }
     override suspend fun setSaid(id: Long, said: String) { folders[id] = folders[id]!!.copy(said = said) }
     override suspend fun setName(id: Long, name: String) { folders[id] = folders[id]!!.copy(name = name) }
     override suspend fun confirm(entry: Long) { entries[entry] = entries[entry]!!.copy(confirmed = true) }
