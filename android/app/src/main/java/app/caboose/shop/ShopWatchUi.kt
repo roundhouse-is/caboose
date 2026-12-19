@@ -306,7 +306,7 @@ private fun GroupWatchRow(ws: List<ShopWatch>, best: ShopWatch, latest: Map<Long
         Row(Modifier.fillMaxWidth().clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape).combinedClickable(role = Role.Button, onClickLabel = "open", onLongClickLabel = "Stop watching", onLongClick = { menu.value = true }, onClick = onOpen).heightIn(min = 56.dp).padding(start = 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(best.title, style = T.bold, color = C.text)
-                val hostLabel = best.host.removePrefix("www.").substringBefore('.').replaceFirstChar { it.uppercase() }
+                val hostLabel = ShopText.shopName(best.host)
                 val now = last?.let { ShopText.money(ShopCheck.total(it.cents, it.deliveryCents), it.currency) + (if (multi) " at $hostLabel now, ${ws.size} shops" else " now") + if (best.markCents >= 0) ". You said ${ShopText.money(best.markCents)}" else "" }
                 if (now != null) Text(now, style = T.body, color = C.text)
                 if (faultLine.isNotEmpty()) Text(faultLine, style = T.small, color = if (best.fault == ShopWatch.SERVER) C.text2 else C.amberText)
@@ -315,7 +315,7 @@ private fun GroupWatchRow(ws: List<ShopWatch>, best: ShopWatch, latest: Map<Long
             MoreMenu(listOf(MsgAction("Stop watching") { menu.value = false; onStop() }), C.text2, "More for ${best.title}", menu)
         }
         alerts.forEach { alert ->
-            val sender = alert.sender.substringAfter('@')
+            val sender = ShopText.senderName(alert.sender)
             Panel {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Is this price alert from $sender about ${best.title}?", style = T.bold, color = C.text)

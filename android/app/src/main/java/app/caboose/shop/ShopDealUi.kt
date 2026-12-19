@@ -65,7 +65,7 @@ private fun DealCard(w: ShopWatch, group: List<ShopWatch>, prices: List<ShopPric
     }
     val bestPrices = shopPrices[best.id] ?: prices
     val last = bestPrices.lastOrNull() ?: prices.lastOrNull()
-    val host = best.host.removePrefix("www.").substringBefore('.').replaceFirstChar { it.uppercase() }
+    val host = ShopText.shopName(best.host)
     val rows = bestPrices.map { Verdict.Row(ShopText.dateMs(it.at), it.cents, it.deliveryCents, it.source) }
     val verdict = last?.let { Verdict.of(rows, best.markCents, it.listCents, deals.map { d -> d.cents }, it.stated30Cents, best.pieces, best.unit,
         orderTotalCents = piece?.totalCents ?: -1, orderPieces = piece?.qty ?: 1, orderDay = piece?.day.orEmpty()) }
@@ -96,7 +96,7 @@ private fun DealCard(w: ShopWatch, group: List<ShopWatch>, prices: List<ShopPric
                 alerts.filter { it.state == ShopAlert.ASKED && it.watchId == best.id }.forEach { alert ->
                     Panel(border = C.amber, fill = C.amberBg) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Is this price alert from ${alert.sender.substringAfter('@')} about your watch?", style = T.bold, color = C.text)
+                            Text("Is this price alert from ${ShopText.senderName(alert.sender)} about your watch?", style = T.bold, color = C.text)
                             Text("\"${alert.title}\"", style = T.small, color = C.text2)
                             if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlineButton("No", Modifier.fillMaxWidth()) { scope.launch { ShopAlerts.answer(ctx, alert.id, false) } }
@@ -128,7 +128,7 @@ private fun DealCard(w: ShopWatch, group: List<ShopWatch>, prices: List<ShopPric
                     Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                         group.forEach { g ->
                             val p = shopPrices[g.id]?.lastOrNull()
-                            val gh = g.host.removePrefix("www.").substringBefore('.').replaceFirstChar { it.uppercase() }
+                            val gh = ShopText.shopName(g.host)
                             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(gh, style = T.bold, color = C.text)
@@ -144,7 +144,7 @@ private fun DealCard(w: ShopWatch, group: List<ShopWatch>, prices: List<ShopPric
                         }
                     }
                     TextAction("Add a shop", C.text) { alertSheet() }
-                } else if (best.checkedAt > 0) Text("Checked ${best.host}, ${ShopText.clock(best.checkedAt)}", style = T.small, color = C.text2)
+                } else if (best.checkedAt > 0) Text("Checked ${ShopText.shopName(best.host)}, ${ShopText.clock(best.checkedAt)}", style = T.small, color = C.text2)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PrimaryButton("Open the shop", Modifier.fillMaxWidth()) {
                         val opened = runCatching { ShareFiles.start(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(best.url)), false) }.getOrDefault(false)

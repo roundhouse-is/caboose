@@ -53,3 +53,16 @@ nonisolated enum ShopMoney {
         )).intValue
     }
 }
+
+/// A shop or site as a person says it: no "www.", no top-level domain, first letter capitalised. Never an address.
+nonisolated enum ShopName {
+    static func of(_ host: String) -> String {
+        var parts = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().split(separator: ".").map(String.init)
+        if parts.first == "www", parts.count > 1 { parts.removeFirst() }
+        if parts.count > 1 { parts.removeLast() }
+        guard let name = parts.last, let first = name.first else { return host }
+        return first.uppercased() + name.dropFirst()
+    }
+    /// The site of a mail sender address, by name.
+    static func ofSender(_ sender: String) -> String { of(sender.split(separator: "@").last.map(String.init) ?? sender) }
+}

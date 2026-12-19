@@ -14,7 +14,7 @@ struct DealCardSheet: View {
     @State private var addShop = false
 
     private func hostLabel(_ w: ShopWatch) -> String {
-        w.host.split(separator: ".").first.map { String($0).capitalized } ?? w.host
+        ShopName.of(w.host)
     }
     private func line(_ p: ShopPrice, _ watch: ShopWatch) -> String {
         let price = ShopMoney.euro(p.totalCents)
@@ -71,7 +71,7 @@ struct DealCardSheet: View {
 
                     ForEach(asked) { alert in
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Is this price alert from \((alert.sender.split(separator: "@").last.map(String.init) ?? alert.sender)) about your watch?").voice(.strong).fixedSize(horizontal: false, vertical: true)
+                            Text("Is this price alert from \(ShopName.ofSender(alert.sender)) about your watch?").voice(.strong).fixedSize(horizontal: false, vertical: true)
                             Text("\"\(alert.title)\"").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                             Pair {
                                 Button("No") { Task { await app.shop.answerAlert(alert, yes: false) } }.buttonStyle(OutlineButton())
@@ -113,7 +113,7 @@ struct DealCardSheet: View {
                         Button("Add a shop") { addShop = true }.buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 44)
                     } else if let at = best.checkedAt ?? latest?.at {
                         let m = Moment(at, .current)
-                        Text("Checked \(WrapWords.host(best.host)), \(ActionRules.timeText(m.minute))").voice(.small, Ink.soft)
+                        Text("Checked \(ShopName.of(best.host)), \(ActionRules.timeText(m.minute))").voice(.small, Ink.soft)
                     }
 
                     VStack(alignment: .leading, spacing: 10) {

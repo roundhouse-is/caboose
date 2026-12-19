@@ -69,7 +69,7 @@ final class ShopUITests: ScreenTest {
             case "piece":
                 seen("Cheaper per pair than last time")
             case "alert":
-                seen("Is this price alert from idealo.example about Tern NV2 2 TB?")
+                seen("Is this price alert from Idealo about Tern NV2 2 TB?")
             case "listing":
                 seen("It asks for PayPal Friends")
             default:

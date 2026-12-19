@@ -552,7 +552,7 @@ import SwiftData
         if let latest {
             entries.append(FolderEntry(id: 3, kind: .money, label: "paid", words: note, value: "\(latest.totalCents / 100).\(String(format: "%02d", abs(latest.totalCents % 100))) \(latest.currency)", quote: note, mail: 0, at: now, doubt: nil, fix: .mine, fixed: now))
         }
-        let shopName = watch.host.split(separator: ".").first.map { String($0).capitalized } ?? watch.host
+        let shopName = ShopName.of(watch.host)
         let folder = createOrderFolder(
             shoppingId: shopping.id,
             shopName: shopName,

@@ -163,7 +163,7 @@ struct ShopFolderPart: View {
         let best = best(group)
         let multi = group.count > 1
         let latest = best.latestPrice
-        let shopLabel = best.host.split(separator: ".").first.map { String($0).capitalized } ?? best.host
+        let shopLabel = ShopName.of(best.host)
         let priceLine: String = {
             guard let latest else { return "No price yet" }
             let now = multi
@@ -198,7 +198,7 @@ struct ShopFolderPart: View {
             }
             ForEach(asked) { alert in
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Is this price alert from \((alert.sender.split(separator: "@").last.map(String.init) ?? alert.sender)) about \(best.title)?").voice(.strong).fixedSize(horizontal: false, vertical: true)
+                    Text("Is this price alert from \(ShopName.ofSender(alert.sender)) about \(best.title)?").voice(.strong).fixedSize(horizontal: false, vertical: true)
                     Text("\"\(alert.title)\"").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                     if open {
                         Pair {
@@ -222,7 +222,7 @@ struct ShopFolderPart: View {
                 ForEach(Array(openDeals.enumerated()), id: \.element.1.id) { idx, pair in
                     if idx > 0 { Rule() }
                     let (w, d) = pair
-                    let shopLabel = w.host.split(separator: ".").first.map { String($0).capitalized } ?? w.host
+                    let shopLabel = ShopName.of(w.host)
                     Button { onOpenDeal(w, d) } label: {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(w.title)

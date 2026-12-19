@@ -11,7 +11,7 @@ struct SharedShopRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Stencil("Shared", Ink.soft)
-            Text(link).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+            Text("A link from \(ShopName.of(Closed.host(of: link)))").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
             if type.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 8) {
                     Button("Watch its price", action: onWatch).buttonStyle(MainButton())
@@ -161,13 +161,13 @@ struct ShopListingCardRow: View {
             if type.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 4) {
                     Stencil("Listing", Ink.soft)
-                    Text(note.host).voice(.small, Ink.soft)
+                    Text(ShopName.of(note.host)).voice(.small, Ink.soft)
                 }
             } else {
                 HStack {
                     Stencil("Listing", Ink.soft)
                     Spacer()
-                    Text(note.host).voice(.small, Ink.soft)
+                    Text(ShopName.of(note.host)).voice(.small, Ink.soft)
                 }
             }
             let head = [note.title, note.price, note.place].filter { !$0.isEmpty }.joined(separator: ", ")

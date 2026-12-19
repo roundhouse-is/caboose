@@ -20,6 +20,15 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /** Dates, times and amounts as the shopping screens write them. */
 object ShopText {
+    /** A shop or site as a person says it: no "www.", no top-level domain, first letter capitalised. Never an address. */
+    fun shopName(host: String): String {
+        val parts = host.trim().lowercase().split('.').filter { it.isNotEmpty() }.toMutableList()
+        if (parts.size > 1 && parts.first() == "www") parts.removeAt(0)
+        if (parts.size > 1) parts.removeAt(parts.lastIndex)
+        val name = parts.lastOrNull() ?: return host
+        return name.replaceFirstChar { it.uppercase() }
+    }
+    fun senderName(sender: String): String = shopName(sender.substringAfter('@'))
     private val dayFmt = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
     private val dayMonthFmt = DateTimeFormatter.ofPattern("EEE d", Locale.ENGLISH)
     private val timeFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
