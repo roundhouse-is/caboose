@@ -103,12 +103,13 @@ final class FolderReplyUITests: ScreenTest {
     private func openReply() {
         tapFirst(button("Reply: Let them know"), until: button("Join in Hamburg"))
     }
+    /// Back to the Chats list, and down to its Timetable row: the cards of your turn stand above it and the list makes a row only when it gets there.
     private func toChats() {
-        for _ in 0..<4 {
+        for _ in 0..<8 {
             let t = button("Timetable")
             if t.exists && t.isHittable { return }
             let b = app.buttons["BackButton"].firstMatch
-            if b.exists && b.isHittable { b.tap() } else { app.swipeDown(velocity: .slow) }
+            if b.exists && b.isHittable { b.tap(); RunLoop.current.run(until: .now + 0.6) } else { app.swipeUp() }
         }
         XCTAssert(button("Timetable").waitForExistence(timeout: patience), "Chats is not on the screen")
     }
