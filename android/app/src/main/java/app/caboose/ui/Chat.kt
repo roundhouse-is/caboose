@@ -826,6 +826,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     LaunchedEffect(convId, lastAssistant, temporary) { if (!temporary && lastAssistant != null) vm.see(convId, lastAssistant) }
     val explainInfo = remember(convId) { ExplainChats.of(ctx, convId) }
     val lockEnabled = chatHealth && s.lockOn && AppLock.hasScreenLock(ctx)
+    AppLockUi.ProtectRecents(chatHealth && AppLock.applies(ctx))
     var lockTick by remember(convId) { mutableIntStateOf(0) }
     LifecycleResumeEffect(convId, lockEnabled) {
         val counted = lockEnabled

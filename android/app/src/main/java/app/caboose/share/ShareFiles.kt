@@ -21,7 +21,7 @@ internal object ShareFiles {
     const val PNG = "image/png"
     /** Characters that go to another app as words. Android passes about a megabyte between two apps, so a longer text goes as a file. */
     const val WORDS = 100_000
-    private const val FOLDER = "out"
+    internal const val FOLDER = "share"
     private const val HOUR = 3_600_000L
 
     /** Files on their way to another app. A temporary chat has its own place, [temp], which goes with it and is not made again after it closed. */
@@ -29,6 +29,15 @@ internal object ShareFiles {
 
     /** The app that got a file may still read it, so it stays for an hour. */
     fun sweep(cache: File, now: Long) { File(cache, FOLDER).listFiles()?.forEach { if (now - it.lastModified() > HOUR) it.delete() } }
+
+    /** At each start nothing an earlier run shared is kept. */
+    fun clear(cache: File) {
+        listOf(FOLDER, "out").forEach { name -> File(cache, name).listFiles()?.filter { it.isFile }?.forEach { it.delete() } }
+    }
+    fun clearOnStart(ctx: Context) = clear(ctx.cacheDir)
+
+    /** A file handed to the share sheet goes when the sheet returns. */
+    fun discard(file: File) { file.delete() }
 
     fun ext(mime: String) = when (mime) { PDF -> "pdf"; MARKDOWN -> "md"; PNG -> "png"; "text/csv" -> "csv"; "text/html" -> "html"; else -> "txt" }
 

@@ -29,7 +29,7 @@ class PaperFault(message: String) : IOException(message), Told
  * first bytes say and not its name. A file whose row is gone is deleted by [tidy], whatever way the row went.
  */
 object FolderFiles {
-    private const val DIR = "folders"
+    private const val DIR = "media"
     private const val MB = 1024L * 1024
     private const val MAX = FolderPapers.MAX_MB * MB
     private const val ROOM = FolderPapers.ROOM_MB * MB
@@ -39,6 +39,24 @@ object FolderFiles {
     private val one = Mutex()
 
     fun dir(ctx: Context) = File(ctx.filesDir, DIR)
+
+    /** The names that belong to folder papers, so tidy leaves chat media in the same folder alone. */
+    internal fun managedName(name: String): Boolean = Regex("^\\d+\\.(pdf|pkpass|png|jpg|jpeg|webp)$").matches(name)
+
+    /** Moves papers of an older build from filesDir/folders into the media folder. */
+    internal fun moveOld(from: File, to: File) {
+        if (!from.isDirectory || from.canonicalPath == to.canonicalPath) return
+        to.mkdirs()
+        from.listFiles()?.filter { it.isFile }?.forEach { f ->
+            val dest = File(to, f.name)
+            if (dest.exists()) dest.delete()
+            if (!f.renameTo(dest)) f.copyTo(dest, overwrite = true)
+            if (dest.isFile) f.delete()
+        }
+        from.delete()
+    }
+
+    fun adoptOld(ctx: Context) = moveOld(File(ctx.filesDir, "folders"), dir(ctx))
     private val ends = mapOf(FolderFile.PDF to "pdf", FolderFile.PASS to "pkpass", "image/png" to "png", "image/jpeg" to "jpg", "image/webp" to "webp")
     fun end(f: FolderFile) = ends[f.mime].orEmpty()
     fun file(ctx: Context, f: FolderFile) = File(dir(ctx), "${f.id}.${end(f)}")
@@ -218,7 +236,7 @@ object FolderFiles {
             go.mapNotNull { mails[it.mailId] }.filter { !it.isPaper }.distinctBy { it.id }.forEach { dao.setFiles(it.id, 0) }
         }
         val names = stay.map { file(ctx, it).name }.toSet()
-        dir(ctx).listFiles()?.filter { it.name !in names }?.forEach { it.delete() }
+        dir(ctx).listFiles()?.filter { it.isFile && managedName(it.name) && it.name !in names }?.forEach { it.delete() }
         PaperMarkFiles.tidy(ctx, stay.map { it.id }.toSet())
     } }
 

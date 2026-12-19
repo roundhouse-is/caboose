@@ -44,6 +44,7 @@ import app.caboose.browser.BrowserPrivateBuild
 import app.caboose.data.Prefs
 import app.caboose.documents.DocWrite
 import app.caboose.folders.FolderDesk
+import app.caboose.folders.HealthWords
 import app.caboose.shop.ShopBuild
 import app.caboose.shop.ShopDesk
 import app.caboose.shop.ShopDealHost
@@ -111,7 +112,8 @@ class CabooseApp : Application() {
         app.caboose.folders.FolderDesk.sweep(this)
         app.caboose.folders.FolderWatch.watch(this)
         app.caboose.shop.ShopCheckRunner.schedule(this)
-        app.caboose.share.ShareFiles.sweep(cacheDir, System.currentTimeMillis())
+        app.caboose.share.ShareFiles.clearOnStart(this)
+        app.caboose.folders.FolderPdf.clearPages(this)
         // A forced stop takes the alarms away, and only the next start can bring them back.
         app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.remind.Reminders.restore(this@CabooseApp, again = false) } }
         app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.data.ChatFiles.sweep(this@CabooseApp) }; app.caboose.data.AppDb.get(this@CabooseApp).dao().let { d -> Drafts.sweep(Drafts.dir(noBackupFilesDir)) { d.conversation(it) != null } }; runCatching { app.caboose.data.SavedSteps.tidyOnce(this@CabooseApp) }; runCatching { app.caboose.documents.Reports.adoptOnce(this@CabooseApp) } }
@@ -428,8 +430,12 @@ class MainActivity : ComponentActivity() {
                     } }
                     healthSeed?.let { mode -> LaunchedEffect(mode, healthTheme, healthRegion) {
                         val turn = HealthBuild.read(this@MainActivity, intent, chat)
-                        if (turn) goDest(Dest.Timetable)
-                        else if (mode == "explain") goChat()
+                        when {
+                            turn -> goDest(Dest.Timetable)
+                            mode == "explain" -> goChat()
+                            mode == "lock-settings" -> goSettings(HealthWords.LOCK_SECTION)
+                            mode == "locked" -> { androidx.compose.runtime.withFrameNanos { }; nav.navigate(ChatNav.CHATS) { popUpTo(0) { inclusive = true }; launchSingleTop = true } }
+                        }
                     } }
                     shopSeed?.let { mode -> LaunchedEffect(mode, shopTheme) {
                         val dest = ShopBuild.apply(this@MainActivity, mode, shopTheme, chat)

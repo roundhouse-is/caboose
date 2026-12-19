@@ -47,7 +47,9 @@ object ChatFiles {
 
     private fun dirs(ctx: Context) = listOf(File(ctx.filesDir, "media"), File(ctx.cacheDir, "audio"))
 
-    private suspend fun used(db: AppDb) = used(db.dao().mediaMessages(), db.queue().allOnce(), db.dao().filesOnce()) + db.documents().withPictures().flatMap(app.caboose.documents.DocPictures::used)
+    private suspend fun folderNames(db: AppDb): Set<String> = db.folders().allFiles().map { "${it.id}.${app.caboose.folders.FolderFiles.end(it)}" }.toSet()
+
+    private suspend fun used(db: AppDb) = used(db.dao().mediaMessages(), db.queue().allOnce(), db.dao().filesOnce()) + db.documents().withPictures().flatMap(app.caboose.documents.DocPictures::used) + folderNames(db)
 
     /** Deletes a saved chat with all that is only its own: messages, waiting messages, research jobs and files. */
     suspend fun deleteChat(ctx: Context, db: AppDb, id: String) = withContext(Dispatchers.IO + NonCancellable) {
@@ -83,7 +85,7 @@ object ChatFiles {
                     if (i.isText) { forget(db, i.chat, i.name); db.meanings().drop(i.key) }
                 }
             }
-            release(items.flatMap { if (it.isText) withScan(it.path) else listOf(it.path) }, dirs(ctx), used(dao.mediaMessages(), db.queue().allOnce(), dao.filesOnce()))
+            release(items.flatMap { if (it.isText) withScan(it.path) else listOf(it.path) }, dirs(ctx), used(db))
         }
     }
 

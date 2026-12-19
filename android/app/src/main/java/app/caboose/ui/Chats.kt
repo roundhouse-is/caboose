@@ -295,7 +295,7 @@ fun ChatsScreen(
                     Spacer(Modifier.height(16.dp))
                 }
             } else LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 24.dp)) {
-                item("folders") { if (convs.isNotEmpty() || tempActive) FolderShelf(Modifier.padding(bottom = 8.dp), snack) }
+                item("folders") { if (convs.isNotEmpty() || tempActive || folders.isNotEmpty()) FolderShelf(Modifier.padding(bottom = 8.dp), snack) }
                 if (tempActive) item("temp") {
                     Box(Modifier.padding(bottom = 8.dp)) {
                         TemporaryChatRow(

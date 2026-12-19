@@ -9,6 +9,10 @@ import android.os.Build
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
+import app.caboose.data.AppLock
 import app.caboose.folders.HealthWords
 
 /** Asks the phone's own screen lock: a fingerprint or the device code / pattern. Never a code of Caboose's own. */
@@ -47,6 +51,18 @@ object AppLockUi {
             if (i != null) {
                 runCatching { act.startActivity(i) }.onSuccess { onDone(true) }.onFailure { onDone(false) }
             } else onDone(false)
+        }
+    }
+
+    /** Hides this screen from the app switcher while it is under the lock, on Android 13 and later. Screenshots by the person stay allowed. */
+    @Composable
+    fun ProtectRecents(active: Boolean) {
+        if (!active) return
+        val ctx = LocalContext.current
+        DisposableEffect(active) {
+            val act = ctx.activity()
+            if (act != null && Build.VERSION.SDK_INT >= 33 && AppLock.recentsHidden(Build.VERSION.SDK_INT, true)) act.setRecentsScreenshotEnabled(false)
+            onDispose { if (act != null && Build.VERSION.SDK_INT >= 33) act.setRecentsScreenshotEnabled(true) }
         }
     }
 }

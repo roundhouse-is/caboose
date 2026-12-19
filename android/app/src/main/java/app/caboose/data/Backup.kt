@@ -52,7 +52,11 @@ object Backup {
     private fun keptIds(c: app.caboose.folders.FolderCopy): Set<Long> = c.folders.map { it.id }.toSet()
 
     /** Bytes of generated images and saved files on this phone, for the "include" toggle. */
-    suspend fun mediaSize(ctx: Context): Long = (mediaDir(ctx).listFiles()?.sumOf { it.length() } ?: 0) + app.caboose.folders.FolderFiles.saved(ctx, AppDb.get(ctx).folders().copy().files).values.sumOf { it.length() }
+    suspend fun mediaSize(ctx: Context): Long {
+        val papers = app.caboose.folders.FolderFiles.saved(ctx, AppDb.get(ctx).folders().copy().files).values
+        val paperNames = papers.map { it.name }.toSet()
+        return (mediaDir(ctx).listFiles()?.filter { it.isFile && it.name !in paperNames }?.sumOf { it.length() } ?: 0) + papers.sumOf { it.length() }
+    }
 
     fun requireKey(encrypt: Boolean, pass: String?) {
         if (encrypt && pass.isNullOrEmpty()) throw BackupFault("Set a passphrase or a key first, or turn the lock off.")

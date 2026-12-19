@@ -222,5 +222,5 @@ object FolderDesk {
 
     /** The page was left, so what could be undone on it is over. */
     fun purge(ctx: Context, id: Long) { ContextEngine.scope.launch { dao(ctx).purge(id); FolderFiles.tidy(ctx, left = true); FolderFiling.soon(ctx) } }
-    fun sweep(ctx: Context) { ContextEngine.scope.launch { dao(ctx).sweep(System.currentTimeMillis() - OFFER_MS); FolderFiles.tidy(ctx, left = true); FolderFiling.soon(ctx) } }
+    fun sweep(ctx: Context) { ContextEngine.scope.launch { FolderFiles.adoptOld(ctx); dao(ctx).sweep(System.currentTimeMillis() - OFFER_MS); FolderFiles.tidy(ctx, left = true); FolderFiling.soon(ctx) } }
 }

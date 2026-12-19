@@ -40,6 +40,9 @@ object AppLock {
         else -> begun
     }
 
+    /** Whether the app switcher hides its picture of the screen: on Android 13 and later, while a locked screen shows. */
+    fun recentsHidden(api: Int, protected: Boolean): Boolean = api >= 33 && protected
+
     /** The line at the end of the start card of Your health, or null when the switch is off and the phone can lock. */
     fun startLine(hasScreenLock: Boolean, on: Boolean): String? = when {
         !hasScreenLock -> HealthWords.START_NO_LOCK

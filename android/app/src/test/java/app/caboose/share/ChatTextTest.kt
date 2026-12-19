@@ -93,7 +93,7 @@ class ChatTextTest {
         assertNull(fitColumns(listOf(90f, 90f, 90f), listOf(80f, 80f, 80f), 200f))
     }
     @Test fun oldFilesAreSweptAndNewOnesStay() {
-        val dir = tmp.newFolder("out"); val old = dir.resolve("a.pdf").apply { writeText("x"); setLastModified(1_000) }; val new = dir.resolve("b.pdf").apply { writeText("x"); setLastModified(5_000_000) }
+        val dir = tmp.newFolder("share"); val old = dir.resolve("a.pdf").apply { writeText("x"); setLastModified(1_000) }; val new = dir.resolve("b.pdf").apply { writeText("x"); setLastModified(5_000_000) }
         ShareFiles.sweep(tmp.root, 5_000_100)
         assertFalse(old.exists()); assertTrue(new.exists())
     }

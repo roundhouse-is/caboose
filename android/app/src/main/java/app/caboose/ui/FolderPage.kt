@@ -81,6 +81,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     val isHealth = read?.kind == Folder.HEALTH
     val lockActive = isHealth && AppLock.applies(ctx)
     val lockShut = lockActive && AppLock.shut(ctx)
+    AppLockUi.ProtectRecents(lockActive)
     // One lock for the whole app: this screen shows as a locked screen, and leaving starts the five minutes.
     var lockGate by remember(id) { mutableStateOf(lockShut) }
     var lockAsk by remember(id) { mutableIntStateOf(if (lockShut) 1 else 0) }

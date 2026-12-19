@@ -28,6 +28,13 @@ internal object FolderPdf {
     /** A pass is a code for one person, and is never put in. */
     fun can(p: FolderMail, files: List<FolderFile>) = files.firstOrNull { it.id == p.file }?.let { it.mime != FolderFile.PASS } ?: p.text.isNotBlank()
 
+    /** Deletes page pictures left by a read that was cut off. Called at each start. */
+    fun clearPages(ctx: Context) = clearPages(ctx.cacheDir)
+
+    internal fun clearPages(cache: File) {
+        cache.listFiles()?.filter { it.name.startsWith("folder-pages-") }?.forEach { it.deleteRecursively() }
+    }
+
     /** Writes the document to [out] and gives what did not fit, or a blank. */
     fun write(ctx: Context, name: String, book: FolderBook, files: List<FolderFile>, out: File, alive: () -> Unit): String =
         writeSheets(ctx, name, book.pieces(), book.chosen, files, out, alive)

@@ -3,6 +3,7 @@ package app.caboose.agent
 import android.content.Context
 import android.content.Intent
 import app.caboose.data.AppDb
+import app.caboose.data.AppLock
 import app.caboose.data.Conversation
 import app.caboose.data.Message
 import app.caboose.data.ModelServer
@@ -37,7 +38,7 @@ object HealthBuild {
 
     fun read(ctx: Context, intent: Intent, chat: ChatVm): Boolean {
         val mode = intent.getStringExtra("seed_health")?.trim()?.lowercase() ?: return false
-        if (mode !in setOf("start", "card", "page", "check", "order", "turn", "explain")) return false
+        if (mode !in setOf("start", "card", "page", "check", "order", "turn", "explain", "locked", "locked-page", "lock-settings")) return false
         val theme = intent.getStringExtra("seed_health_theme")?.trim()?.lowercase()
         val region = intent.getStringExtra("seed_health_region")?.trim()?.uppercase()?.takeIf { it in setOf("DE", "GB") } ?: "DE"
         Locale.setDefault(Locale.Builder().setLanguage("en").setRegion(region).build())
@@ -53,10 +54,10 @@ object HealthBuild {
         return open.turn
     }
 
-    data class Opened(val start: Boolean = false, val card: Boolean = false, val folderId: Long? = null, val order: Long? = null, val turn: Boolean = false, val chatId: String? = null)
+    data class Opened(val start: Boolean = false, val card: Boolean = false, val folderId: Long? = null, val order: Long? = null, val turn: Boolean = false, val chatId: String? = null, val screen: String? = null)
 
     fun apply(ctx: Context, mode: String, theme: String?, region: String): Opened {
-        if (mode == "start" || mode == "card") {
+        if (mode == "start" || mode == "card" || mode == "lock-settings") {
             runBlocking(Dispatchers.IO) {
                 val fdao = AppDb.get(ctx).folders()
                 fdao.allOnce().filter { it.name == HealthWords.TITLE || it.kind == Folder.HEALTH }.forEach { fdao.drop(it.id) }
@@ -67,6 +68,7 @@ object HealthBuild {
                     )
                 }
             }
+            if (mode == "lock-settings") return Opened(screen = "settings")
             return Opened(start = true, card = mode == "card")
         }
         var out = Opened()
@@ -174,6 +176,16 @@ object HealthBuild {
                     val care = FolderCare(FolderDesk.work(ctx))
                     care.notice(fid, false, false)?.let { FolderWatch.show(ctx, it) }
                     out = Opened(folderId = fid, turn = true)
+                }
+                "locked", "locked-page" -> {
+                    val fid = fdao.insert(Folder(name = HealthWords.TITLE, state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, kind = Folder.HEALTH))
+                    practice(fid)
+                    val p = addPaper(fid, "Arztbrief Praxis Beispiel", "Praxis Dr. Beispiel\nKöln, 03.11.2026\nDiagnosen:\nArterielle Hypertonie I10.90 G\nMedikation:\nRamipril 5 mg 1-0-0", infoDate(-9))
+                    medicine(fid, "Ramipril", "5 mg", MedicineInfo(per_day = "1", pack = "28", began = beganOrderingToday(today, 28, 1).toString(), needs = "5", stage = "order"), infoDate(-9), quote = "Ramipril 5 mg 1-0-0", sourceId = p)
+                    fdao.setTold(fid, FolderTold.write(FolderTold(health = listOf(p))))
+                    fdao.setSaid(fid, Folder.NONE)
+                    AppLock.forgetOpen()
+                    out = if (mode == "locked-page") Opened(folderId = fid) else Opened(screen = "list")
                 }
                 "explain" -> {
                     fdao.allOnce().filter { it.name == HealthWords.TITLE }.forEach { fdao.drop(it.id) }
