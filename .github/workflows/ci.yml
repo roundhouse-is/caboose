@@ -147,6 +147,16 @@ jobs:
         with:
           path: ios/build/SourcePackages
           key: swiftpm-${{ runner.os }}-${{ hashFiles('ios/Hearing/Package.swift') }}
+      # Without Reduce Motion a lamp that blinks keeps the app from ever being idle, and the interface tests of
+      # FirstRunTests wait a minute or more at each step until the 3 minutes of one test are gone. See
+      # docs/contribution/iphone-app.md. The change needs a restart of the simulator, which xcodebuild boots again.
+      - name: Reduce Motion on the simulator
+        run: |
+          set -euo pipefail
+          xcrun simctl boot "iPhone 17"
+          xcrun simctl bootstatus "iPhone 17" -b
+          xcrun simctl spawn "iPhone 17" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+          xcrun simctl shutdown "iPhone 17"
       # A push gets the unit tests and the way through the first screens. All interface tests take an hour or
       # more on these machines, so they run only when the workflow is started by hand. So do PhoneEngineTests,
       # which tests the speech engine of iOS: on a busy machine its list of voices took minutes, and
