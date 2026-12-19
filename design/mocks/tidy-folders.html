@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: tidy up folders (mock)</title>
+<style>
+/* Caboose design tokens: single source for web prototype; mirror in tokens.json for native.
+   Metaphor: roundhouse (radial, turntable), headhouse (arch, signage), caboose (crew car, the last car, red). */
+
+:root {
+  /* ── Primitives: Coal → Paper (warm neutrals, never pure black/white) ── */
+  --coal-950: #0c0c0a;
+  --coal-900: #141412;
+  --coal-800: #1c1c19;
+  --coal-700: #272723;
+  --coal-600: #36362f;
+  --coal-500: #57574e;
+  --coal-400: #8b8b7f;
+  --coal-300: #b9b7a9;
+  --paper-200: #dedacb;
+  --paper-100: #ece8db;
+  --paper-50:  #f6f3ea;
+  --paper-0:   #fffbf2;
+
+  /* ── Signals: one brand red + three lamp colours. Nothing else is chromatic. ── */
+  --caboose-500: #e23a22;   /* brand, primary action, "live" */
+  --caboose-400: #ff6a54;   /* red text/icons on dark */
+  --caboose-600: #b82914;   /* red text/icons on paper */
+  --lamp-amber:  #f5b21b;   /* working / needs attention */
+  --lamp-green:  #3dbe7f;   /* done / connected */
+
+  /* ── Type ── */
+  --font-display: "Archivo", "Arial Narrow", "Helvetica Neue", sans-serif; /* use wdth 62 to 75, wght 800 to 900 */
+  --font-body:    "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono:    "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --t-display: 44px;  /* screen hero, Live state */
+  --t-title:   28px;  /* screen title */
+  --t-head:    20px;  /* card / section head */
+  --t-body:    16px;  /* messages */
+  --t-small:   14px;
+  --t-label:   12px;  /* stencil labels, uppercase, +0.12em */
+  --t-mono:    13px;
+
+  /* ── Space (4pt grid) ── */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px;
+
+  /* ── Shape ── */
+  --r-rail: 2px;    /* rules, rails, chips-in-boards */
+  --r-card: 14px;
+  --r-pill: 999px;
+  --r-arch: 999px 999px 6px 6px; /* headhouse arch: avatar, live button, empty states */
+  --rule: 2px;      /* bold rules are part of the look */
+
+  /* ── Motion ── */
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --dur-fast: 120ms; --dur: 220ms; --dur-turn: 600ms; /* turntable rotations */
+
+  --tap: 48px; /* minimum touch target */
+}
+
+/* ── Semantic: dark is the default (the roundhouse at night) ── */
+:root, [data-theme="dark"] {
+  --bg:        var(--coal-900);
+  --surface:   var(--coal-800);
+  --surface-2: var(--coal-700);
+  --line:      var(--coal-600);   /* only parts things */
+  --edge:      #7c7c71;           /* outline of what can be tapped or typed in */
+  --amber-bg:  #382d13; --red-bg: #311914; --green-bg: #1a2c21; /* solid grounds of a notice, a fault, a receipt */
+  --text:      var(--paper-50);
+  --text-2:    var(--coal-300);
+  --text-3:    #9c9c90;
+  --accent:    var(--caboose-500);
+  --accent-fill: #d6341d;         /* under words */
+  --accent-text: var(--caboose-400);
+  --on-accent: var(--paper-0);
+  --inverse-bg: var(--paper-50);
+  --inverse-text: var(--coal-900);
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg:        var(--paper-50);
+  --surface:   var(--paper-0);
+  --surface-2: var(--paper-100);
+  --line:      var(--paper-200);
+  --edge:      #7f7f73;
+  --amber-bg:  #f6e9c9; --red-bg: #f3d9ce; --green-bg: #d7e1d4;
+  --lamp-amber: #a66c00; --lamp-green: #166e47;
+  --text:      var(--coal-900);
+  --text-2:    var(--coal-500);
+  --text-3:    #606056;
+  --accent:    var(--caboose-500);
+  --accent-fill: #d6341d;         /* under words */
+  --accent-text: var(--caboose-600);
+  --on-accent: var(--paper-0);
+  --inverse-bg: var(--coal-900);
+  --inverse-text: var(--paper-50);
+  color-scheme: light;
+}
+
+/* ── Signature primitives ── */
+.stencil { font: 800 var(--t-label)/1 var(--font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); }
+.display { font-family: var(--font-display); font-stretch: 68%; font-weight: 900; text-transform: uppercase; line-height: .92; letter-spacing: -.005em; }
+.mono    { font-family: var(--font-mono); font-size: var(--t-mono); }
+
+/* Track: vertical rail with ties: the sequence of tool calls / steps */
+.track { position: relative; padding-left: 28px; }
+.track::before { content: ""; position: absolute; left: 7px; top: 4px; bottom: 4px; width: 6px;
+  background:
+    linear-gradient(var(--line), var(--line)) 0 0/2px 100% no-repeat,
+    linear-gradient(var(--line), var(--line)) 4px 0/2px 100% no-repeat; }
+.track > .stop { position: relative; }
+.track > .stop::before { content: ""; position: absolute; left: -26px; top: 6px; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--bg); border: 2px solid var(--text-3); }
+.track > .stop.done::before   { background: var(--lamp-green); border-color: var(--lamp-green); }
+.track > .stop.active::before { background: var(--lamp-amber); border-color: var(--lamp-amber); animation: pulse 1.2s var(--ease) infinite; }
+.track > .stop.stop-red::before { background: var(--accent); border-color: var(--accent); }
+
+@keyframes pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--lamp-amber) 25%, transparent); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+</style>
+<style>
+@font-face{font-family:"Archivo";src:url("../../site/assets/fonts/archivo-body.woff2") format("woff2");font-weight:400 900}
+@font-face{font-family:"Archivo Display";src:url("../../site/assets/fonts/archivo-display.woff2") format("woff2");font-weight:900}
+@font-face{font-family:"JetBrains Mono";src:url("../../site/assets/fonts/jetbrains-mono.woff2") format("woff2")}
+:root{--font-display:"Archivo Display","Archivo","Arial Narrow",sans-serif}
+:root,[data-theme="dark"]{--amber-text:#f5b21b;--ok-text:#5fd49a}
+[data-theme="light"]{--amber-text:#805300;--ok-text:#166e47}
+*{box-sizing:border-box}
+html{background:#d9d5c8}
+body{margin:0;background:#d9d5c8;color:#141412;font:16px/1.45 var(--font-body)}
+h1,h2,h3,p{margin:0}
+.wrap{max-width:1640px;margin:0 auto;padding:24px 16px 48px}
+.intro{max-width:110ch;margin-bottom:16px;color:#36362f}
+.notes{max-width:120ch;margin-bottom:24px;background:#fffbf2;border:2px solid #7f7f73;border-radius:14px;padding:12px 16px}
+.notes ol{margin:6px 0 0;padding-left:1.3em;display:flex;flex-direction:column;gap:6px}
+.grid{display:grid;grid-template-columns:repeat(4,388px);gap:28px 20px;justify-content:center;align-items:start}
+.round{grid-column:1/-1;border-top:2px solid #141412;padding-top:14px;display:flex;flex-direction:column;gap:6px}
+.round h2{font-size:34px}
+.round p{color:#36362f;max-width:120ch}
+section.f{background:var(--surface-2);color:var(--text);padding:14px;border-radius:18px}
+.tag{display:inline-block;font:800 12px/1 var(--font-body);letter-spacing:.12em;text-transform:uppercase;padding:6px 8px;border-radius:6px;border:2px solid var(--edge);margin-right:6px;color:var(--text)}
+.cap{margin-bottom:10px;min-height:150px;font-size:14px;color:var(--text-2);display:flex;flex-direction:column;gap:3px}
+.cap b{display:block;font-size:16px;color:var(--text);margin:4px 0 2px}
+.cap .ux i{font-style:normal;font-weight:800;color:var(--text);font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin-right:4px}
+/* phones */
+.phone{width:360px;height:780px;border:2px solid var(--line);background:var(--bg);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.and{border-radius:30px}.ios{border-radius:48px}
+.sb{display:flex;justify-content:space-between;align-items:center;padding:12px 22px 4px;font:600 14px/1 var(--font-body);color:var(--text);flex:none}
+.ios .sb{padding:16px 30px 6px;font-size:15px;font-weight:700}
+.island{width:98px;height:28px;border-radius:14px;background:#000;margin-top:-4px}
+.sbi{display:flex;gap:6px;align-items:center}
+.sbi i{display:block;width:14px;height:10px;border-radius:2px;background:var(--text)}
+.sbi i.w{width:22px}
+.abar{display:flex;align-items:center;gap:14px;padding:14px 16px 12px;border-bottom:2px solid var(--text);flex:none;min-height:60px}
+.abar .t{font-weight:800;font-size:18px;flex:1;min-width:0;line-height:1.2}
+.ib{width:28px;height:28px;flex:none;display:inline-flex;align-items:center;justify-content:center}
+.ib svg,.tab svg{width:100%;height:100%;fill:none;stroke:var(--text);stroke-width:2}
+.inav{display:flex;justify-content:space-between;align-items:center;padding:6px 16px 0;flex:none}
+.circ{width:44px;height:44px;border-radius:50%;background:var(--surface);border:1px solid var(--line);display:flex;align-items:center;justify-content:center}
+.circ svg{width:22px;height:22px;fill:none;stroke:var(--text);stroke-width:2.2}
+.ltitle{padding:6px 18px 10px;border-bottom:2px solid var(--text);font-family:var(--font-body);font-weight:900;font-size:30px;line-height:1.1;flex:none}
+.body{flex:1;min-height:0;overflow:hidden;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.body>*{flex-shrink:0}
+.nav{flex:none;border-top:2px solid var(--text);display:flex;justify-content:space-around;align-items:flex-end;padding:8px 4px 4px;background:var(--bg)}
+.tab{display:flex;flex-direction:column;align-items:center;gap:3px;font:800 10px/1.1 var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--text-2);min-width:58px;position:relative}
+.tab .g{width:24px;height:24px}
+.tab.on{color:var(--text)}
+.tab.on::before{content:"";position:absolute;top:-10px;left:12px;right:12px;height:4px;background:var(--accent-fill)}
+.arch{width:54px;height:58px;border-radius:var(--r-arch);background:var(--accent-fill);display:flex;align-items:center;justify-content:center;margin-top:-26px;margin-bottom:2px}
+.arch svg{width:26px;height:26px;fill:none;stroke:var(--on-accent);stroke-width:2.2}
+.tab.live{color:var(--accent-text)}
+.handle{flex:none;height:18px;display:flex;align-items:center;justify-content:center;background:var(--bg)}
+.handle::after{content:"";width:136px;height:5px;border-radius:3px;background:var(--text)}
+/* content */
+.st{font:800 12px/1.3 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2)}
+.small{font-size:14px;color:var(--text-2);line-height:1.4}
+.card{border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface);padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.btn{min-height:48px;padding:8px 16px;border:2px solid var(--text);border-radius:var(--r-pill);font-weight:800;font-size:15px;line-height:1.2;text-align:center;display:inline-flex;align-items:center;justify-content:center;background:var(--bg)}
+.btn.p{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btns .btn{flex:1}
+.row{border-bottom:1px solid var(--line);padding:8px 2px;display:flex;flex-direction:column;gap:2px}
+.row b{line-height:1.25}
+.row .d{font-size:14px;color:var(--text-2);line-height:1.35}
+.row .d.need{color:var(--amber-text);font-weight:800}
+.row.hl{background:var(--surface);border:2px solid var(--edge);border-radius:12px;padding:8px 10px}
+.field{border:2px solid var(--edge);border-radius:12px;min-height:52px;display:flex;align-items:center;padding:0 14px;color:var(--text);background:var(--surface)}
+.lbl{font:800 12px/1.2 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2);margin-bottom:-4px}
+/* overlays */
+.scrim{position:absolute;inset:0;background:rgba(12,12,10,.55);z-index:2}
+.menu{position:absolute;z-index:3;left:28px;right:28px;background:var(--surface);border:2px solid var(--edge);border-radius:16px;padding:6px 0;display:flex;flex-direction:column}
+.ios .menu{border-radius:18px}
+.mi{min-height:52px;padding:8px 16px;display:flex;flex-direction:column;justify-content:center;border-bottom:1px solid var(--line)}
+.mi:last-child{border-bottom:none}
+.mi b{font-size:16px;line-height:1.25}
+.mi span{font-size:13px;color:var(--text-2);line-height:1.3}
+.mi.new b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--amber-text);margin-right:8px;vertical-align:middle}
+.sheet{position:absolute;z-index:3;left:0;right:0;bottom:0;background:var(--surface);border-top:2px solid var(--text);border-radius:22px 22px 0 0;padding:10px 16px 16px;display:flex;flex-direction:column;gap:6px;max-height:86%;overflow:hidden}
+.sheet::before{content:"";align-self:center;width:44px;height:5px;border-radius:3px;background:var(--text-2);margin-bottom:6px}
+.sheet>*{flex-shrink:0}
+.and .foot,.and .pbar{padding-bottom:30px}
+.sheet h3{font-size:20px;font-weight:900}
+.pick{display:flex;align-items:center;gap:12px;min-height:56px;border-bottom:1px solid var(--line);padding:6px 0}
+.pick .k{display:flex;flex-direction:column;min-width:0}
+.pick .k b{line-height:1.25}
+.pick .k span{font-size:13px;color:var(--text-2);line-height:1.3}
+.pick .k span.need{color:var(--amber-text);font-weight:800}
+.pick .plus{width:30px;height:30px;border:2px solid var(--text);border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;flex:none}
+.pick .fi{width:30px;height:30px;flex:none}
+.pick .fi svg{width:100%;height:100%;fill:none;stroke:var(--text);stroke-width:2}
+.pick.fold .k b::after{content:" \203A";color:var(--text-2)}
+.snack{position:absolute;z-index:3;left:12px;right:12px;bottom:84px;background:var(--inverse-bg);color:var(--inverse-text);border-radius:14px;padding:10px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-weight:700}
+.ios .snack{bottom:30px}
+.snack .sp{flex:1}
+.snack a{font-weight:900;min-height:44px;display:inline-flex;align-items:center;padding:0 6px;text-decoration:underline;text-decoration-thickness:2px;color:inherit}
+/* tidy list */
+.prop{display:flex;gap:12px;align-items:flex-start;border-bottom:1px solid var(--line);padding:10px 0}
+.tick{width:26px;height:26px;border:2px solid var(--text);border-radius:6px;flex:none;display:flex;align-items:center;justify-content:center;margin-top:2px;background:var(--bg)}
+.tick.on{background:var(--text)}
+.tick.on::after{content:"";width:12px;height:7px;border-left:3px solid var(--bg);border-bottom:3px solid var(--bg);transform:rotate(-45deg) translate(1px,-2px)}
+.prop .k{display:flex;flex-direction:column;gap:2px;min-width:0}
+.verb{font:800 11px/1 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2)}
+.prop b{line-height:1.25}
+.prop .to{font-size:14px;line-height:1.35}
+.prop .why{font-size:13px;color:var(--text-2);line-height:1.35}
+.prop.off b,.prop.off .to{color:var(--text-2)}
+.grp{font:800 12px/1.3 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text);margin-top:4px;border-bottom:2px solid var(--text);padding-bottom:4px}
+.foot{flex:none;padding:10px 16px 12px;border-top:2px solid var(--text);background:var(--bg);display:flex;gap:8px;flex-wrap:wrap}
+.foot .btn{flex:1}
+.pbar{flex:none;border-top:2px solid var(--text);background:var(--surface);padding:10px 16px;display:flex;flex-direction:column;gap:8px}
+.pbar .n{font-weight:800}
+.allf{display:flex;align-items:center;gap:10px;min-height:56px;border:2px solid var(--edge);border-radius:var(--r-card);padding:8px 14px;background:var(--surface)}
+.allf .k{display:flex;flex-direction:column}
+.allf .k b{line-height:1.2}
+.allf .k span{font-size:13px;color:var(--text-2)}
+.allf .k span.need{color:var(--amber-text);font-weight:800}
+.allf::after{content:"\203A";margin-left:auto;font-size:22px;color:var(--text-2)}
+.prog{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.prog i{display:block;height:100%;width:34%;background:var(--lamp-amber)}
+.note{border:2px dashed var(--edge);border-radius:12px;padding:8px 10px;font-size:13px;color:var(--text-2);line-height:1.4}
+.note b{color:var(--text)}
+.ok{color:var(--ok-text);font-weight:800}
+/* largest text: the phone's own size at the top of its range */
+.big .abar .t{font-size:30px}
+.big .ltitle{font-size:42px}
+.big .body{font-size:30px;line-height:1.28;padding:12px 14px;gap:12px}
+.big .small,.big .row .d,.big .note,.big .prop .to,.big .pick .k span,.big .allf .k span{font-size:25px}
+.big .prop .why,.big .mi span{font-size:23px}
+.big .st,.big .lbl,.big .verb,.big .grp{font-size:20px}
+.big .row b,.big .prop b,.big .pick .k b,.big .mi b,.big .allf .k b{font-size:30px}
+.big .btn{font-size:28px;min-height:68px;padding:8px 18px;width:100%}
+.big .foot,.big .btns{flex-direction:column}
+.big .tick{width:40px;height:40px}
+.big .tick.on::after{width:18px;height:10px;border-width:0 0 4px 4px}
+.big .pick .plus,.big .pick .fi{width:42px;height:42px}
+.big .sheet>*{flex-shrink:0}
+.and .foot,.and .pbar{padding-bottom:30px}
+.sheet h3{font-size:34px}
+.big .sheet{font-size:30px}
+.big .snack{font-size:26px}
+.big .sb{font-size:18px}
+.big .and .tab{font-size:14px;letter-spacing:0;text-transform:none}
+.big .tab .g{width:32px;height:32px}
+.big .pbar .n{font-size:28px}
+.big .field{font-size:28px;min-height:72px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="st" style="margin-bottom:8px;color:#36362f">Caboose design mock, draft</p>
+  <h1 class="display" style="font-size:44px;margin-bottom:12px">Tidy up folders</h1>
+  <p class="intro">Static, no network. Spec: docs/design/tidy-folders.md. Android frames have the tab bar at the foot; iPhone frames are rounder with the island. Each frame says its phone, look and size. Every name, place and number is invented. Nothing here is built. An amber dot in a menu marks an item that is new.</p>
+  <div class="notes"><b>For the owner to decide</b><ol>
+<li><b>No Tidy up with rules alone</b> when the server has no decision model; moving by hand covers it. Recommended: yes.</li>
+<li><b>Trip receipts only by the decision model</b>; without one, none are offered. Recommended: yes.</li>
+<li><b>Auto mode does not make a tidy's changes</b>; only Make changes does. Recommended: yes.</li>
+<li><b>Close proposed</b> after 30 days with nothing open and no mail, never closed by itself. Recommended: yes.</li>
+<li><b>Your shopping and order pages left out</b> of moves and Tidy up. Recommended: yes.</li>
+</ol></div>
+  <div class="grid" id="grid"></div>
+</div>
+<script>
+const I={
+ back:'<path d="M19 12H5M11 6l-6 6 6 6"/>',
+ dots:'<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>',
+ chev:'<path d="M15 5l-7 7 7 7"/>',
+ more:'<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>',
+ folder:'<path d="M3 6h7l2 2h9v11H3z"/>',
+ chat:'<path d="M4 5h16v11H9l-5 4z"/>',
+ cal:'<path d="M4 6h16v14H4zM4 10h16M8 3v5M16 3v5"/>',
+ mic:'<path d="M12 4a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v3"/>'
+};
+const svg=(p)=>`<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const sb=(ios)=>ios?`<div class="sb"><span>10:00</span><span class="island"></span><span class="sbi"><i class="w"></i><i class="w"></i></span></div>`:`<div class="sb"><span>10:00</span><span class="sbi"><i class="w"></i><i></i><i></i></span></div>`;
+const nav=`<div class="nav" role="navigation"><span class="tab on"><span class="g">${svg(I.chat)}</span>Chats</span><span class="tab live"><span class="arch">${svg(I.mic)}</span>Live</span><span class="tab"><span class="g">${svg(I.cal)}</span>Timetable</span></div>`;
+function and(title,body,over='',foot=''){return `<div class="phone and">${sb(false)}<div class="abar"><span class="ib">${svg(I.back)}</span><span class="t">${title}</span><span class="ib">${svg(I.dots)}</span></div><div class="body">${body}</div>${foot}${nav}${over}</div>`}
+function ios(title,body,over='',foot=''){return `<div class="phone ios">${sb(true)}<div class="inav"><span class="circ">${svg(I.chev)}</span><span class="circ">${svg(I.more)}</span></div><div class="ltitle">${title}</div><div class="body">${body}</div>${foot}<div class="handle"></div>${over}</div>`}
+const row=(t,d,cls='',dc='')=>`<div class="row ${cls}"><b>${t}</b><span class="d ${dc}">${d}</span></div>`;
+const tripRows=row('Hotel Rivage, booking LY-20418','2 mails · 10 December')+row('Rapid Cab receipt','Receipt · 2 November','hl')+row('Rail tickets Paris to Lyon','1 mail, 2 papers · 8 December')+row('Garage Nordlicht, service due','1 mail · 6 December')+row('Bistro Lumi, table for two','You said this · 17 December');
+const menu=(items,top)=>`<div class="scrim"></div><div class="menu" style="top:${top}px">${items.map(([b,s,n])=>`<div class="mi ${n?'new':''}"><b>${b}</b>${s?`<span>${s}</span>`:''}</div>`).join('')}</div>`;
+const pick=(t,s,need)=>`<div class="pick"><span class="fi">${svg(I.folder)}</span><span class="k"><b>${t}</b><span class="${need?'need':''}">${s}</span></span></div>`;
+const moveSheet=(big)=>`<div class="scrim"></div><div class="sheet"><h3>Move to</h3><p class="small">Rapid Cab receipt, 2 November</p><div class="pick"><span class="plus">+</span><span class="k"><b>A new folder</b><span>Named from what you move</span></span></div>${pick('Car service',big?'Your turn, by Mon 21 Dec':'Your turn, by Monday 21 December',1)}${pick('Laptop repair',big?'Their turn, by Wed 23 Dec':'Their turn, by Wednesday 23 December')}${pick('Kitchen tap repair','Last mail 16 December')}${pick('Tax return 2026','Last mail 12 December')}<div class="pick fold"><span class="fi">${svg(I.folder)}</span><span class="k"><b>Closed folders</b><span>4</span></span></div></div>`;
+const P=(on,verb,t,to,why)=>`<div class="prop ${on?'':'off'}"><span class="tick ${on?'on':''}" role="checkbox" aria-checked="${on}"></span><span class="k"><span class="verb">${verb}</span><b>${t}</b><span class="to">${to}</span><span class="why">${why}</span></span></div>`;
+const tidyBody=`<p style="font-weight:800">5 changes. Nothing changes until you say so.</p><p class="grp">Trip to Lyon</p>${P(1,'Move','Garage Nordlicht, service due','To Car service','Its order number 4471-B is the one in Car service')}${P(1,'Take out','Rapid Cab receipt, 2 November','Out of all folders','Dated 2 November, the trip was 12 to 16 December')}${P(0,'Take out','Hotel Seeblick receipt','Out of all folders','Your server\'s check: not from this trip')}<p class="grp">Washing machine</p>${P(1,'Put together','With New washing machine','One folder, Washing machine','Both have case number WM-30512')}<p class="grp">Car service</p>${P(1,'Close','Car service, last year','Closed, stays readable','Nothing open, no mail since 2 November')}`;
+const tidyFoot=`<div class="foot"><span class="btn p">Make 4 changes</span><span class="btn">Not now</span></div>`;
+const tidyBig=`<p style="font-weight:800">5 changes. Nothing changes until you say so.</p><p class="grp">Trip to Lyon</p>${P(1,'Move','Garage Nordlicht, service due','To Car service','Its order number 4471-B is the one in Car service')}${P(1,'Take out','Rapid Cab receipt, 2 November','Out of all folders','Dated 2 November, the trip was 12 to 16 December')}`;
+const pickRow=(on,t,d)=>`<div class="prop ${on?'':'off'}"><span class="tick ${on?'on':''}" role="checkbox" aria-checked="${on}"></span><span class="k"><b>${t}</b><span class="to" style="color:var(--text-2)">${d}</span></span></div>`;
+const pickBody=`<p class="st">Mails and papers</p>${pickRow(1,'Order 30-207, dryer','3 mails · 14 December')}${pickRow(1,'Delivery slot for 30-207','1 mail · 16 December')}${pickRow(0,'Order 30-118, washer','3 mails · 2 December')}${pickRow(0,'Installation, 30-118','1 mail · 5 December')}${pickRow(1,'Dryer manual.pdf','Paper · 14 December')}`;
+const pickBar=`<div class="pbar"><span class="n">3 picked</span><div class="btns"><span class="btn p">Move to another folder</span><span class="btn">Not these</span></div></div>`;
+const pickBigBody=`<p class="st">Mails and papers</p>${pickRow(1,'Order 30-207, dryer','3 mails · 14 December')}${pickRow(0,'Order 30-118, washer','3 mails · 2 December')}`;
+
+const F=[
+ {r:'Move a mail by hand',p:'A row menu gains Move to another folder under Not this. The folder list puts the ones that need you first and leaves out the folder it is in. One line with Undo after it.'},
+ {t:'light',ph:'and',b:'1. Android, light: the row menu',d:'Long-presses the stray receipt.',c:'Nothing; the menu offers both ways out.',o:'-',h:and('Trip to Lyon','<p class="st">Mails and papers</p>'+tripRows,menu([['Open'],['Not this','Takes out the mail and what it says'],['Move to another folder','Takes it and what it says to the folder you pick',1]],250))},
+ {t:'light',ph:'and',b:'2. Android, light: Move to',d:'Picks a folder, or A new folder.',c:'The order: Your turn first, then newest activity. The folder it is in is left out.',o:'Shop order pages from the list.',h:and('Trip to Lyon','<p class="st">Mails and papers</p>'+tripRows,moveSheet(0))},
+ {t:'dark',ph:'ios',b:'3. iPhone, dark: the row menu',d:'Long-presses the garage mail.',c:'Nothing.',o:'-',h:ios('Trip to Lyon','<p class="st">Mails and papers</p>'+tripRows.replace('row hl','row').replace('Garage Nordlicht, service due</b>','Garage Nordlicht, service due</b>').replace(/<div class="row "><b>Garage/,'<div class="row hl"><b>Garage'),menu([['Open'],['Not this','Takes out the mail and what it says'],['Move to another folder','Takes it and what it says to the folder you pick',1]],330))},
+ {t:'dark',ph:'ios',b:'4. iPhone, dark: moved, with Undo',d:'Undo, or Open to see it in Car service.',c:'Its entries and its step move with it; both pages are drawn again.',o:'The garage mail from the trip.',h:ios('Trip to Lyon','<p class="st">Mails and papers</p>'+row('Hotel Rivage, booking LY-20418','2 mails · 10 December')+row('Rapid Cab receipt','Receipt · 2 November')+row('Rail tickets Paris to Lyon','1 mail, 2 papers · 8 December')+row('Bistro Lumi, table for two','You said this · 17 December'),'<div class="snack"><span>Moved to Car service</span><span class="sp"></span><a>Undo</a><a>Open</a></div>')},
+
+ {r:'Tidy up, on request',p:'From the folder menu, or for all folders on the Folders page. Caboose reads again with the rules and the server\'s decision model, then shows one list. Every change is ticked, each says why, and nothing changes before Make changes.'},
+ {t:'dark',ph:'and',b:'5. Android, dark: the folder menu',d:'Taps Tidy up this folder.',c:'Tidy up shows only when the server has a decision model.',o:'-',h:and('Trip to Lyon','<p class="st">Mails and papers</p>'+tripRows.replace('row hl','row'),menu([['Rename'],['Tidy up this folder','Caboose reads it again and shows what to change',1],['Put together with another folder','',1],['Move some to another folder','',1],['Close folder','It stays here to read and looks for no new mails'],['Share as PDF'],['Delete folder']],120))},
+ {t:'dark',ph:'and',b:'6. Android, dark: the list',d:'Unticks one, then Make 4 changes.',c:'Which changes, by rules first and sure answers only. Reasons are the app\'s words from the fact that decided.',o:'Guesses: two folders that both fit give no row.',h:`<div class="phone and">${sb(false)}<div class="abar"><span class="ib">${svg(I.back)}</span><span class="t">Tidy up</span></div><div class="body">${tidyBody}</div>${tidyFoot}${nav}</div>`},
+ {t:'light',ph:'ios',b:'7. iPhone, light: the list',d:'The same list and words.',c:'The same.',o:'-',h:`<div class="phone ios">${sb(true)}<div class="inav"><span class="circ">${svg(I.chev)}</span><span></span></div><div class="ltitle">Tidy up</div><div class="body">${tidyBody}</div>${tidyFoot}<div class="handle"></div></div>`},
+ {t:'light',ph:'ios',b:'8. iPhone, light: made, with Undo',d:'Undo takes back all four.',c:'The unticked receipt is remembered and not asked again.',o:'4 changes, as listed.',h:ios('Trip to Lyon','<p class="st">Mails and papers</p>'+row('Hotel Rivage, booking LY-20418','2 mails · 10 December')+row('Hotel Seeblick receipt','Receipt · 13 December')+row('Rail tickets Paris to Lyon','1 mail, 2 papers · 8 December')+row('Bistro Lumi, table for two','You said this · 17 December'),'<div class="snack"><span>4 changes made</span><span class="sp"></span><a>Undo</a></div>')},
+
+ {r:'Largest text',p:'Android font scale 2 and iPhone AX5. Reasons wrap under the item, the tick keeps its size on the left, the foot\'s buttons stand one under the other on a solid surface, and the folder list scrolls with no name cut.'},
+ {t:'light',ph:'and',big:1,b:'9. Android, light, largest: the list',d:'Scrolls the list; the buttons stay at the foot.',c:'-',o:'-',h:`<div class="phone and">${sb(false)}<div class="abar"><span class="ib">${svg(I.back)}</span><span class="t">Tidy up</span></div><div class="body">${tidyBig}</div>${tidyFoot}${nav}</div>`},
+ {t:'dark',ph:'ios',big:1,b:'10. iPhone, dark, largest: the list',d:'The same.',c:'-',o:'-',h:`<div class="phone ios">${sb(true)}<div class="inav"><span class="circ">${svg(I.chev)}</span><span></span></div><div class="ltitle">Tidy up</div><div class="body">${tidyBig}</div>${tidyFoot}<div class="handle"></div></div>`},
+ {t:'dark',ph:'and',big:1,b:'11. Android, dark, largest: Move to',d:'Scrolls the sheet.',c:'-',o:'-',h:and('Trip to Lyon','<p class="st">Mails</p>'+row('Rapid Cab receipt','Receipt · 2 November'),moveSheet(1))},
+ {t:'light',ph:'ios',big:1,b:'12. iPhone, light, largest: Move some',d:'Picks, then Move to another folder.',c:'-',o:'-',h:ios('Washing machine',pickBigBody,'',pickBar)},
+
+ {r:'Put together, split, all folders, no server',p:'Putting two together keeps the name the person gave. Move some, with A new folder, is the split. Tidy up all folders lives on the Folders page. With a server that lists no decision model, Tidy up is not shown and moving by hand stays.'},
+ {t:'light',ph:'and',b:'13. Android, light: Put together',d:'Checks the name, then Put together.',c:'The name the person gave wins, else the older folder\'s. Open if either was open.',o:'The second folder, with Undo.',h:and('Washing machine',row('Order WM-30512','4 mails · 2 December')+row('Delivery on 9 December','You said this'),`<div class="scrim"></div><div class="sheet"><h3>Put together</h3><p>Washing machine and New washing machine become one folder.</p><p class="lbl">Name</p><div class="field">Washing machine</div><p class="small">Steps, dates, expenses and reminders of both stay. A mail in both is kept once.</p><div class="btns"><span class="btn p">Put together</span><span class="btn">Cancel</span></div></div>`)},
+ {t:'dark',ph:'ios',b:'14. iPhone, dark: Move some',d:'Ticks the dryer order, then Move to another folder, then A new folder.',c:'The new folder\'s name, from the picked mails.',o:'-',h:ios('Washing machine',pickBody,'',pickBar)},
+ {t:'dark',ph:'and',b:'15. Android, dark: Folders page, reading',d:'Tidy up all folders; may leave the page.',c:'Reading goes on with the page closed.',o:'-',h:and('Folders',`<div class="allf"><span class="k"><b>Tidy up all folders</b><span class="need">Reading 4 of 12 folders</span></span></div><div class="prog"><i></i></div><p class="st">Needs you · 2</p>${row('Car service','Your turn, by Mon 21 December','','need')}${row('Laptop repair','Their turn, was due Thursday 17 December','','need')}<p class="st">Open · 10</p>${row('Trip to Lyon','Next: train on 12 January')}${row('Kitchen tap repair','Last mail 16 December')}${row('Tax return 2026','Last mail 12 December')}`)},
+ {t:'light',ph:'ios',b:'16. iPhone, light: no decision model',d:'Moves by hand.',c:'-',o:'Tidy up, since the server lists no decision model.',h:ios('Trip to Lyon','<p class="st">Mails and papers</p>'+tripRows.replace('row hl','row'),menu([['Rename'],['Put together with another folder'],['Move some to another folder'],['Close folder','It stays here to read and looks for no new mails'],['Share as PDF'],['Delete folder']],150))}
+];
+const g=document.getElementById('grid');
+g.innerHTML=F.map(f=>f.r?`<div class="round"><h2 class="display">${f.r}</h2><p>${f.p}</p></div>`:`<section class="f ${f.big?'big':''}" data-theme="${f.t}"><div class="cap"><span><span class="tag">${f.ph==='and'?'Android':'iPhone'}</span><span class="tag">${f.t}${f.big?', largest':''}</span></span><b>${f.b}</b><span class="ux"><i>Does</i>${f.d}</span><span class="ux"><i>Chooses</i>${f.c}</span><span class="ux"><i>Removed</i>${f.o}</span></div>${f.h}</section>`).join('');
+</script>
+</body>
+</html>
