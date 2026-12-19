@@ -107,6 +107,30 @@ object ShopBuild {
                 ShopDesk.dao(ctx).setTrackId(oid, trackId)
                 "folder:$oid"
             }
+            "asked" -> {
+                seedBox()
+                val id = ShopDesk.start(ctx)
+                ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_NO)
+                val oid = seedVw(ctx, id)
+                val d = today()
+                val fdao = FolderDesk.dao(ctx)
+                fdao.entriesOnce(oid).filter { it.kind == "expect" }.maxByOrNull { it.at }?.let { fdao.updateEntries(listOf(it.copy(value = d.minusDays(2).toString(), due = d.minusDays(1).toString()))) }
+                ShopDesk.dao(ctx).setLateAt(oid, System.currentTimeMillis())
+                "folder:$oid"
+            }
+            "noreply" -> {
+                seedBox()
+                val id = ShopDesk.start(ctx)
+                ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_NO)
+                val oid = seedVw(ctx, id)
+                val d = today()
+                val fdao = FolderDesk.dao(ctx)
+                fdao.entriesOnce(oid).filter { it.kind == "expect" }.maxByOrNull { it.at }?.let { fdao.updateEntries(listOf(it.copy(value = d.minusDays(2).toString(), due = d.minusDays(1).toString()))) }
+                fdao.updateMails(fdao.mailsOnce(oid).map { m ->
+                    if (!m.own && !m.isPaper && Mime.domain(m.sender).equals("voltwerk.example", true)) m.copy(sender = "no-reply@voltwerk.example") else m
+                })
+                "timetable"
+            }
             "delivered" -> {
                 seedBox()
                 val id = ShopDesk.start(ctx)

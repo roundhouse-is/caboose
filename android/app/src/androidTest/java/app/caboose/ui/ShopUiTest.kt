@@ -180,5 +180,6 @@ class ShopUiTest {
         rule.onNodeWithText("Tell Voltwerk it did not come").assertExists()
         rule.onNodeWithText("Parcelway asks for customs").assertExists()
         rule.onAllNodesWithText("Write the mail").onFirst().assertExists()
+        assertEquals(2, rule.onAllNodesWithText("I have it").fetchSemanticsNodes().size)
     }
 }
