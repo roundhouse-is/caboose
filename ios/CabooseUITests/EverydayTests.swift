@@ -123,6 +123,17 @@ final class EverydayTests: ScreenTest {
     }
 
     /// Nothing stands over the box until it is turned on behind the plus, and a tap turns it off again.
+    func testTheComposerSaysMessageAtEverySizeAndMode() {
+        open()
+        func sits() -> XCUIElement { app.textViews["Message"].exists ? app.textViews["Message"] : app.textFields["Message"] }
+        XCTAssertEqual(sits().placeholderValue, "Message")
+        turnOn("Make a picture")
+        XCTAssertEqual(sits().placeholderValue, "Message")
+        app.buttons["Make a picture"].firstMatch.tap()
+        turnOn("Search the web")
+        XCTAssertEqual(sits().placeholderValue, "Message")
+    }
+
     func testOnlyWhatIsOnStandsOverTheBox() {
         for size in ["L", "AccessibilityXXXL"] {
             app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]

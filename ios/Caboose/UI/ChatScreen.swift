@@ -624,9 +624,8 @@ private struct Composer: View {
         if chat.mode != .text { Chip(text: chat.mode.name, icon: "xmark", on: true) { chat.mode = .text } }
     }
 
-    /// In large text only one word fits into the line.
-    private var sendsLater: Bool { app.link == .down && app.list?.program != nil && app.spare?.uses == nil }
-    private var hint: String { switch chat.mode { case .text: type.isAccessibilitySize ? "Message" : sendsLater ? "Sends when your computer is back" : "Message Caboose"; case .search: type.isAccessibilitySize ? "Search" : "Ask the web"; case .research: type.isAccessibilitySize ? "Question" : "What should I look into?"; case .image: chat.photos.isEmpty && chat.changing == nil ? type.isAccessibilitySize ? "Image" : "Describe an image" : type.isAccessibilitySize ? "Change" : "Say what to change" } }
+    /// The box says the same thing whatever will be done with the message.
+    private var hint: String { "Message" }
 
     @ViewBuilder private var action: some View {
         if chat.busy {

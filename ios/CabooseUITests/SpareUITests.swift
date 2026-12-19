@@ -36,7 +36,7 @@ final class SpareUITests: ScreenTest {
         seen("It is sunny, says the studio.")
         seen("Studio answers while your computer is away.")
         seen("large-70b on Studio")
-        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Message Caboose'")).firstMatch.waitForExistence(timeout: patience), "a message goes out now and does not wait")
+        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Message'")).firstMatch.waitForExistence(timeout: patience), "a message goes out now and does not wait")
         keep("answer")
         openSettings()
         let row = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Ask Studio while your computer is away'")).firstMatch
