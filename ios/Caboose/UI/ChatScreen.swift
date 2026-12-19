@@ -13,6 +13,7 @@ struct ChatScreen: View {
     @State private var choosing = false
     @State private var readySheet = false
     @State private var showNoticeOffer = false
+    @State private var chatMenu = false
     @State private var parts = PartPicker()
     @State private var position = ScrollPosition(edge: .bottom)
     /// The thread follows the answer until the reader scrolls back.
@@ -74,7 +75,11 @@ struct ChatScreen: View {
                 } else {
                     ToolbarItem(placement: .topBarTrailing) { Button("New chat", systemImage: "square.and.pencil") { router.new() }.tint(Ink.text) }
                 }
+                if !chatMenuChoices.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) { Button("Chat menu", systemImage: "ellipsis.circle") { chatMenu = true }.tint(Ink.text) }
+                }
             }
+            .choices($chatMenu, "Chat") { chatMenuChoices }
             .sheet(item: $picture, content: opened)
             .sheet(item: $chat.reading) { _ in DocumentSheet(chat: chat, removal: chat.removal) }
             .sheet(isPresented: $settings, onDismiss: { settingsFocus = nil }) { SettingsView(focus: settingsFocus) }
@@ -149,6 +154,14 @@ struct ChatScreen: View {
         let can = app.caps.images && !chat.busy && e.kind == .picture && PictureSource(e) != nil
         return PictureSheet(store: chat.store, entry: e, removal: chat.removal, change: can ? { chat.change(e) } : nil)
     }
+    /// What holds until it is turned off, in the menu of the chat.
+    private var chatMenuChoices: [Choice] {
+        var all: [Choice] = []
+        if app.caps.tools { all.append(Choice(label: "Auto mode", detail: "Runs every tool without asking", icon: "checkmark.circle", on: app.settings.autoMode) { app.settings.autoMode.toggle() }) }
+        if app.caps.aloud { all.append(Choice(label: "Read answers aloud", detail: "Speaks each new answer", icon: "speaker.wave.2", on: app.settings.readAnswers) { app.settings.readAnswers.toggle() }) }
+        return all
+    }
+
     /// What was asked for outside the app.
     private func begin() {
         if chat.startsLive { chat.startsLive = false; router.startLive(in: chat, origin: chat.liveOrigin) }
@@ -607,8 +620,6 @@ private struct Composer: View {
         if has(Need.search.tool) { mode(.search, "Looks on the web for this message") }
         if caps.images, chat.files.isEmpty { if let why = app.away(.images), chat.mode != .image { all.append(Choice(label: ChatModel.Mode.image.name, detail: why, icon: ChatModel.Mode.image.icon, dim: true)) } else { mode(.image, "Draws what you describe") } }
         if has(Research.name), chat.files.isEmpty, chat.photos.isEmpty { mode(.research, "Plans the research first") }
-        if caps.tools { all.append(Choice(label: "Auto mode", detail: "Runs every tool without asking", icon: "checkmark.circle", on: auto) { app.settings.autoMode.toggle() }) }
-        if caps.aloud { all.append(Choice(label: "Read answers aloud", detail: "Speaks each new answer", icon: "speaker.wave.2", on: aloud) { app.settings.readAnswers.toggle() }) }
         all.append(Choice(label: "Connections", detail: "Search, memory, mail and services", icon: "powerplug", on: false) { onConnections?() })
         return all
     }

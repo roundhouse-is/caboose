@@ -134,14 +134,24 @@ final class EverydayTests: ScreenTest {
         XCTAssertEqual(sits().placeholderValue, "Message")
     }
 
+    /// Nothing stands over the box until it is turned on, and a tap turns it off again. The plus sheet holds only what can be added;
+    /// Auto mode and Read answers aloud live in the chat menu.
     func testOnlyWhatIsOnStandsOverTheBox() {
         for size in ["L", "AccessibilityXXXL"] {
             app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
             open()
-            let lit = [("Search the web", app.buttons["Search the web"]), ("Read answers aloud", app.switches["Read answers aloud"]), ("Auto mode", app.switches["Auto mode"])]
-            for (name, chip) in lit {
+            tapFirst(app.buttons["Add to your message"], until: button("File"))
+            XCTAssertFalse(app.switches["Auto mode"].exists, "Auto mode is not an attachment")
+            XCTAssertFalse(app.switches["Read answers aloud"].exists, "Read answers aloud is not an attachment")
+            app.buttons["Close"].tap()
+            let lit: [(String, XCUIElement, Bool)] = [
+                ("Search the web", app.buttons["Search the web"], false),
+                ("Read answers aloud", app.switches["Read answers aloud"], true),
+                ("Auto mode", app.switches["Auto mode"], true),
+            ]
+            for (name, chip, inMenu) in lit {
                 XCTAssertFalse(chip.exists)
-                turnOn(name)
+                if inMenu { chatMenu(name) } else { turnOn(name) }
                 XCTAssert(chip.waitForExistence(timeout: patience) && app.windows.firstMatch.frame.contains(chip.frame), "no chip is cut")
                 chip.tap()
                 XCTAssert(chip.waitForNonExistence(timeout: 5))
@@ -152,7 +162,7 @@ final class EverydayTests: ScreenTest {
     func testAnAnswerIsReadAloudByItself() {
         server.add(.words("They are brass."))
         open()
-        turnOn("Read answers aloud")
+        chatMenu("Read answers aloud")
         say("Which lamps?"); seen("They are brass.")
         let read = XCTNSPredicateExpectation(predicate: NSPredicate { [server] _, _ in server!.requests.filter { $0.path == "/v1/audio/speech" }.map(StandIn.input) == ["They are brass."] }, object: nil)
         wait(for: [read], timeout: patience)

@@ -139,6 +139,8 @@ import XCTest
     }
     /// Something behind the plus.
     func turnOn(_ name: String) { tapFirst(app.buttons["Add to your message"], until: button(name)); tap(name) }
+    /// One of the switches in the chat menu.
+    func chatMenu(_ name: String) { tapFirst(app.buttons["Chat menu"], until: button(name)); button(name).firstMatch.tap() }
     /// The system asks before it shows the page. The stand-in says yes on that page at once.
     func allowTheBrowser() { allow("Continue") }
     func openSettings() {
