@@ -294,9 +294,9 @@ struct LiveView: View {
             OpenSettings().buttonStyle(WordButton())
         } else if !live.caption.isEmpty {
             // The whole sentence is on the screen while it is heard, so a long one stops growing before the largest size.
-            Display(live.caption, live.caption.count > 110 ? 24 : 30).dynamicTypeSize(...(live.caption.count > 40 ? DynamicTypeSize.accessibility2 : .accessibility5))
+            LiveAnswer(live.caption, cap: live.caption.count > 40 ? .accessibility2 : .accessibility5)
         } else if live.phase == .thinking, !live.chat.streaming.isEmpty {
-            Display(String(spoken(live.chat.streaming).suffix(160)), 24).dynamicTypeSize(...DynamicTypeSize.accessibility2)
+            LiveAnswer(String(spoken(live.chat.streaming).suffix(160)), cap: .accessibility2)
         } else if live.said.isEmpty, live.problem == nil, live.note == nil || !type.isAccessibilitySize {
             Display("Say something", 40)
         }
@@ -304,5 +304,17 @@ struct LiveView: View {
         if let p = live.problem { Text(p).voice(.body, Ink.redText) }
         if live.phase == .fault, !live.denied { Button("Try again") { live.start() }.buttonStyle(WordButton()) }
         if !live.said.isEmpty, live.caption.isEmpty || !type.isAccessibilitySize { Text("\"\(live.said)\"").voice(.small, Ink.faint).lineLimit(3) }
+    }
+}
+
+/// An answer in Live in the body face, never in the stencil capitals of the state word.
+private struct LiveAnswer: View {
+    let text: String
+    let cap: DynamicTypeSize
+    @ScaledMetric(relativeTo: .title3) private var points: CGFloat = 28
+    init(_ text: String, cap: DynamicTypeSize) { self.text = text; self.cap = cap }
+    var body: some View {
+        Text(text).font(Face.text(points, 700)).foregroundStyle(Ink.text).multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true).dynamicTypeSize(...cap).accessibilityLabel(text)
     }
 }
