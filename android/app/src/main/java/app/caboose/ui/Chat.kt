@@ -670,6 +670,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val keys = hasKeyboard()
     val busy = live != null
     val spareAsk = (spare as? Spare.Ask)?.takeIf { waiting.isNotEmpty() && !busy }
+    val helped = (spare as? Spare.Use)?.name.orEmpty()
+    val retry = { app.refresh(quiet = true) }
     // A pick that waits locks its card like one that was sent.
     val picks = remember(messages, queue) { (messages.filter { it.role == "user" }.map { it.mediaPath } + queue.map { it.ref }).mapNotNull { UiShow.picksOf(it) }.toMap() }
     val shownModel = s.chatModel
@@ -889,30 +891,36 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             ))
         }
         if (blank) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = if (big) 4.dp else 12.dp), verticalArrangement = if (big) Arrangement.Top else Arrangement.Center, horizontalAlignment = Alignment.Start) {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = if (big) 4.dp else 12.dp), verticalArrangement = if (big) Arrangement.Top else Arrangement.Center, horizontalAlignment = Alignment.Start) {
                 var glance by remember { mutableStateOf(false) }
-                // With the card on the page the suggestions need the room of the mark.
-                if (!glance && !big) { ArchMark(54.dp); Spacer(Modifier.height(18.dp)) }
                 val start by vm.skill.collectAsStateWithLifecycle()
-                start?.let { SkillStartNote(it) } ?: Display("What are we working on?", 40)
-                Spacer(Modifier.height(if (big) 12.dp else 20.dp))
-                // The card reads Nowledge Mem, which a temporary chat never does.
-                if (!temporary && start == null) WorkingMemoryCard(app.prefs, s) { glance = it }
-                // Large text gives the room to the starters, and the Timetable still carries Your turn.
-                if (start == null && (!big || starters.isEmpty()) && onYourTurn != null && ActionRules.showChatNudge(
-                        emptyChat = true,
-                        temporary = temporary,
-                        count = actions.count,
-                        typing = typing || WindowInsets.isImeVisible,
-                        draft = input,
-                    )
-                ) {
-                    YourTurnNudge(actions.count, actions.overdueCount, onClick = onYourTurn)
-                    Spacer(Modifier.height(12.dp))
+                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+                    // With the card on the page the suggestions need the room of the mark.
+                    if (!glance && !big) { ArchMark(54.dp); Spacer(Modifier.height(18.dp)) }
+                    start?.let { SkillStartNote(it) } ?: Display("What are we working on?", 40)
+                    Spacer(Modifier.height(if (big) 12.dp else 20.dp))
+                    // The card reads Nowledge Mem, which a temporary chat never does.
+                    if (!temporary && start == null) WorkingMemoryCard(app.prefs, s) { glance = it }
                 }
-                val shown = when { start != null -> emptyList(); big && temporary -> emptyList(); big -> starters.take(2); else -> starters }
-                if (shown.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    shown.forEach { sg -> Chip(sg.text, null, lines = Int.MAX_VALUE) { vm.send(sg.text, emptyList(), sg.mode) } }
+                // The offline line stacks above the chips instead of covering them.
+                if (spareAsk == null && !crowded) QueueBanner(link, linkNote, queue, convId, awayName, home = network && atHome, by = helped, onRetry = retry) { vm.open(it) }
+                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+                    // Large text gives the room to the starters, and the Timetable still carries Your turn.
+                    if (start == null && (!big || starters.isEmpty()) && onYourTurn != null && ActionRules.showChatNudge(
+                            emptyChat = true,
+                            temporary = temporary,
+                            count = actions.count,
+                            typing = typing || WindowInsets.isImeVisible,
+                            draft = input,
+                        )
+                    ) {
+                        YourTurnNudge(actions.count, actions.overdueCount, onClick = onYourTurn)
+                        Spacer(Modifier.height(12.dp))
+                    }
+                    val shown = when { start != null -> emptyList(); big && temporary -> emptyList(); big -> starters.take(2); else -> starters }
+                    if (shown.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        shown.forEach { sg -> Chip(sg.text, null, lines = Int.MAX_VALUE) { vm.send(sg.text, emptyList(), sg.mode) } }
+                    }
                 }
             }
         } else {
@@ -1035,7 +1043,6 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
 
         // A passing message stands above all of this: the switches that are on, the text box and Send are never covered.
         Column(Modifier.fillMaxWidth().onSizeChanged { foot = it.height }) {
-        val helped = (spare as? Spare.Use)?.name.orEmpty(); val retry = { app.refresh(quiet = true) }
         // Auto mode is always seen while it is on, so nobody forgets that nothing asks first.
         LitSwitches(s.autoMode, { app.prefs.update { it.copy(autoMode = false) } }, s.speakReplies && caps.tts && roomy && !crowded && mode != "Image", { app.prefs.update { it.copy(speakReplies = false) } }, retry.takeIf { crowded && link == Link.Down && helped.isEmpty() })
         if (!crowded) NoticeOffer()
@@ -1047,8 +1054,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                 else micPerm.launch(Manifest.permission.RECORD_AUDIO)
             }
         }
-        // The card says as much, and needs the room.
-        if (spareAsk == null && !crowded) QueueBanner(link, linkNote, queue, convId, awayName, home = network && atHome, by = helped, onRetry = retry) { vm.open(it) }
+        // The card says as much, and needs the room. A blank chat shows it above its chips.
+        if (!blank && spareAsk == null && !crowded) QueueBanner(link, linkNote, queue, convId, awayName, home = network && atHome, by = helped, onRetry = retry) { vm.open(it) }
         if (!crowded && s.of(ModelJob.Chat).let { it.login.isNotEmpty() && it.ready }) PlanLine()
         // Composer
         Column(Modifier.fillMaxWidth().background(C.bg).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {

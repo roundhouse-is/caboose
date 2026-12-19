@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
+import app.caboose.actions.ActionBoard
 import app.caboose.agent.Catalog
 import app.caboose.agent.ListState
 import app.caboose.agent.SavedList
@@ -267,6 +268,36 @@ class LargeTextUiTest {
         val layout = layoutOfNode(title, "Ferry to Example Island")
         assertTrue("the bar title is one line, was ${layout.lineCount}", layout.lineCount == 1)
         assertTrue("the bar title is cut with an ellipsis, not wrapped", layout.hasVisualOverflow || layout.lineCount == 1)
+    }
+
+    @Test fun offlineLineStacksAboveTheYourTurnChipAtLargestText() = runBlocking {
+        val db = AppDb.get(app)
+        db.dao().upsert(Conversation("offline", "New chat", 1L, 2L))
+        db.dao().clearMessages()
+        val server = ModelServer(ModelServer.FIRST, "https://roundhouse.invalid", "Roundhouse")
+        val models = listOf(RhModel("chat", "text", "Chat", alias = false, tools = true))
+        Catalog.put(ModelServer.FIRST, SavedList(models = models, state = ListState.Full), keep = false)
+        Prefs.get(ctx).update { it.copy(servers = listOf(server)).choose(ModelJob.Chat, "chat") }
+        GatewayLink.network.value = true
+        GatewayLink.set(ModelServer.FIRST, Link.Down, "Cannot reach the server.")
+        try {
+            lateinit var vmApp: AppVm
+            lateinit var vmChat: ChatVm
+            rule.runOnIdle {
+                vmApp = AppVm(app)
+                vmChat = ChatVm(app, SavedStateHandle())
+            }
+            narrow(scale = 2f, width = 274.dp, height = 609.dp) {
+                ChatScreen(vmChat, vmApp, onLibrary = {}, onTalk = {}, actions = ActionBoard(emptyList(), 4, 1), onYourTurn = {})
+            }
+            rule.waitUntil(5_000) { rule.onAllNodesWithText("OFFLINE").fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(5_000) { rule.onAllNodesWithText("Your turn", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            val banner = rule.onNodeWithText("OFFLINE").fetchSemanticsNode().boundsInRoot
+            val chip = rule.onAllNodesWithText("Your turn", substring = true).onFirst().fetchSemanticsNode().boundsInRoot
+            assertTrue("the offline line is above the chip: banner ${banner.bottom} chip ${chip.top}", banner.bottom <= chip.top + 1f)
+        } finally {
+            GatewayLink.forget(ModelServer.FIRST)
+        }
     }
 
     @Test fun searchSourceLineStacksItsActionWithoutBreakingWords() {
