@@ -95,6 +95,11 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
     /** The words about bookings, by what they are about. */
     private val said = HashMap<String, String>()
 
+    /** The title of the follow-up ask, with the other side of the folder when it is known. */
+    val ask: String get() = askTitle(s.other)
+    /** The wait under the ask, with the folder that is waiting. */
+    fun newsLine(folder: String): String = newsLine(quiet(), folder)
+
     /** Everything that is or will be worth a notice, also what was said already. */
     val all: List<Nudge> = if (told.off) emptyList() else (turn() + silence() + appointments() + bookings() + changes() + medicines()).sortedWith(compareBy({ it.kind }, { it.at }))
 
@@ -274,6 +279,20 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
     private fun day(d: LocalDate) = when (d) { today -> "today"; today.plusDays(1) -> "tomorrow"; else -> "on ${FolderState.on(d)}" }
 
     companion object {
+        fun askTitle(who: String?): String = who?.trim()?.takeIf { it.isNotEmpty() }?.let { "Ask $it for news" } ?: "Ask for news"
+        fun newsLine(quiet: String, folder: String): String = quiet.trimEnd('.').trimEnd() + (if (folder.isBlank()) "" else " · $folder")
+        fun mailButton(ready: Boolean): String = if (ready) "Check the mail" else "Write the mail"
+        /** A mail reminder's title today, as the ask that follows it. */
+        fun mailAskTitle(title: String, titleToday: Boolean = true): String {
+            val t = title.trim()
+            if (!titleToday || t.isEmpty()) return askTitle(null)
+            val who = when {
+                t.startsWith("No reply from ", ignoreCase = true) -> t.drop("No reply from ".length).removeSuffix(" yet")
+                t.startsWith("Could not check for a reply from ", ignoreCase = true) -> t.drop("Could not check for a reply from ".length)
+                else -> t
+            }.trim()
+            return askTitle(who.ifEmpty { null })
+        }
         fun day(kind: String, value: String) = "$kind:$value"
         private const val WEEK = 7L
         /** An alarm may come up to an hour late, and the person needs time after that. */

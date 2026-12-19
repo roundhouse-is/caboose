@@ -228,6 +228,7 @@ private fun ActionItemRow(
     @Composable
     fun rowMeta(modifier: Modifier = Modifier) {
         val whenShown = ActionRules.displayWhen(row, grouped = true)
+        val second = row.note.ifBlank { row.fromText }
         val meta = buildAnnotatedString {
             if (whenShown.isNotEmpty()) {
                 withStyle(
@@ -236,10 +237,10 @@ private fun ActionItemRow(
                         fontWeight = if (row.overdue && !struck) FontWeight.Bold else FontWeight.Normal,
                     ),
                 ) { append(whenShown) }
-                if (row.fromText.isNotEmpty()) append(" · ")
+                if (second.isNotEmpty()) append(" · ")
             }
-            if (row.fromText.isNotEmpty()) {
-                withStyle(SpanStyle(color = C.text2)) { append(row.fromText) }
+            if (second.isNotEmpty()) {
+                withStyle(SpanStyle(color = C.text2)) { append(second) }
             }
         }
         if (meta.isNotEmpty()) Text(meta, modifier, style = T.small)

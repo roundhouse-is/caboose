@@ -145,6 +145,12 @@ class FolderRemindTest {
         }
     }
 
+    @Test fun theFollowUpNamesTheOtherSideOfTheFolder() = silent(good) {
+        val s = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), base.zone)
+        assertEquals("Kestrel Laptops", s.other); assertNull(FolderState(emptyList(), emptyList(), base.zone).other)
+        assertEquals("Ask Kestrel Laptops for news", FolderRemind.askTitle(s.other)); assertEquals("Ask for news", FolderRemind.askTitle(null))
+    }
+
     @Test fun aMailThatWaitsOrWasForgedIsNeverAnswered() = silent(good) {
         val l = dao.mailsOnce(id); assertNotNull(FolderFollow.answered(l))
         assertNull(FolderFollow.answered(l.map { if (it.own) it else it.copy(failed = true) })); assertNull(FolderFollow.answered(l.map { it.copy(place = FolderMail.WAITS) }))

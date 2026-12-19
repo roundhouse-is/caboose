@@ -192,7 +192,7 @@ object FolderWatch {
             // Neither the name of the folder nor what is due is seen on a locked phone.
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(b().setContentTitle("Reminder").setContentText("Unlock to read it").build())
             .setContentIntent(at(FolderSpot.of(n.lead))).setDeleteIntent(act(ctx, ACTION_GONE, id))
-        if (n.mail) b.addAction(0, "Read it", at(FolderSpot.READ))
+        if (n.lead.kind == Nudge.Kind.Silence && n.write) b.addAction(0, FolderRemind.mailButton(n.mail), at(FolderSpot.READ))
         noticeActions(n.lead.kind, n.lead.entry?.kind, n.canMove).forEach { (label, action) -> b.addAction(0, label, act(ctx, action, id)) }
         Shade.post(ctx, pile(id), id.toInt(), b, tag = TAG)
     }

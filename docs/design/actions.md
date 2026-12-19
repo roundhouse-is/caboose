@@ -36,7 +36,7 @@ An item is something the person, and only the person, can move forward. Each one
 | Your turn | A dated step of a letter | A letter in a chat, or kept in a folder | **Done** | **Later**, **Open the letter** |
 | Your turn | A bill to pay, with its last day | [Pay a bill](pay-a-bill.md) | **Open**, the filled-in bill | **Done**, **Later** |
 | Reminder | A reminder that is due, or due today | Timetable | **Done** | **Later** |
-| Reminder | No reply came | A mail reply reminder, or a folder's **No news since** | **Read it**, the mail that asks for news | **Done**, **Later** |
+| Reminder | No reply came | A mail reply reminder, or a folder waiting for news | **Check the mail** when the draft is ready, else **Write the mail** | **Done**, **Later** |
 | Your turn | A folder asks **You decide**: keep yours or take theirs | A folder | **Open** | |
 
 **Not on the list**
@@ -89,7 +89,7 @@ The bottom bar on Android has five tabs: Chat, Library, Live, Timetable and Tool
 | What | "E-sign the flat contract" | The words of the step as its place holds them. At most three lines, the rest on its page |
 | When | "By Thu 31 Dec", "Was due Tue 15 Dec", "Today 09:00" | Weekday and date. "Today" and "Tomorrow" in words. A day from a letter or a mail is the earlier day, as its page counts it |
 | From | "Folder Flat on Elm Street", "Letter from Elm Water", "Chat Laptop repair", "Run Morning mail", "Reminder" | The kind in a word, then the name the person sees there |
-| The button | **Done**, **Allow once**, **Go on**, **Read it**, **Open** | One. The rest is in the menu (three dots) |
+| The button | **Done**, **Allow once**, **Go on**, **Check the mail**, **Write the mail**, **Open** | One. The rest is in the menu (three dots) |
 | A tap on the row | Opens the place, at the item | The folder at its card, the chat at its gate or card, the reminder in the board |
 
 An OK shows the whole gate in the list: what it does, where, what it sends, and the same three choices as in the chat. The gate is drawn by the app, as always, and cannot be styled by the model. There is no **Allow all**: [auto mode](../adr/0003-approvals-are-the-users-to-set.md) is the one switch for that.
@@ -157,7 +157,7 @@ The list is always there on the Timetable, also when empty, so it does not jump 
 | Rule | How |
 |---|---|
 | Groups | Each group name is a heading, so a screen reader jumps from Overdue to Today |
-| A row | Read as one: "Overdue since Tuesday 15 December. Pay the water bill, 64.20 euros. Letter from Elm Water." The button and the menu are actions of the row: **Done**, **Later**, **Open** |
+| A row | Read as one: title, second line, then the button. For example "Ask Kestrel Laptops for news. No news since 16 December · Laptop repair. Check the mail." The button and the menu are actions of the row |
 | An OK | Read as the gate is read in a chat. It does not take the focus in the list: the person came to look, not to be stopped |
 | Changes | A row that leaves says so once, politely: "Water bill, done. Undo is in the bar" |
 | Largest text | A row puts its button under the words, as wide as the words, and its menu beside the button. The lamp stays beside the first line. A long address breaks where it must. Nothing is cut except the step after three lines, whose whole text is on its page |

@@ -58,3 +58,4 @@ Entries from December 2026.
 - [Reading mail for a folder](19-mail-reading.md)
 - [Live stops saving the sound of its answers](19-live-keeps-no-sound.md)
 - [Ticket tables keep their rows and their own times](19-ticket-times.md)
+- [The follow-up row names the ask](19-name-the-follow-up-row-by-what.md)

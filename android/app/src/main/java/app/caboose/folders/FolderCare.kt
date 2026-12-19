@@ -20,8 +20,8 @@ class FolderCare(private val work: FolderWork) {
     private suspend fun note(id: Long, to: (FolderTold) -> FolderTold) { val f = dao.one(id) ?: return; val old = FolderTold.of(f); val new = to(old); if (new != old) dao.setTold(id, FolderTold.write(new)) }
     suspend fun tell(id: Long, to: (FolderTold) -> FolderTold) = FolderWork.writing.withLock { note(id, to) }
 
-    /** A notice for a folder: its [lines], the first [lead] is what it opens at and what its buttons mean. [mail]: a follow-up can be read. [quiet]: it takes the place of the one that is out. */
-    class Notice(val folder: Folder, val lines: List<String>, val lead: Nudge, val canMove: Boolean, val mail: Boolean, val quiet: Boolean)
+    /** A notice for a folder: its [lines], the first [lead] is what it opens at and what its buttons mean. [mail]: a follow-up can be read. [quiet]: it takes the place of the one that is out. [write]: a follow-up can be written. */
+    class Notice(val folder: Folder, val lines: List<String>, val lead: Nudge, val canMove: Boolean, val mail: Boolean, val quiet: Boolean, val write: Boolean)
 
     /**
      * What has to be said about the folder now, marked as said. Null when there is nothing, in the quiet hours, and after the one notice of the
@@ -43,7 +43,7 @@ class FolderCare(private val work: FolderWork) {
             val l = r.notice.filter { (it.kind != Nudge.Kind.Silence || sure) && (!again || out || it.urgent(t)) }; if (l.none { it in r.due }) return null
             val all = (r.all.filter { out && again && it.key in told.out } + l).distinctBy { it.about }.sortedBy { it.kind }
             note(id) { it.say(all.map(Nudge::key), t.toLocalDate()).copy(day = today, out = all.map(Nudge::key), more = if (once) today else it.more) }
-            Notice(g, r.lines(all), all.first(), r.canMove(all.first()), r.ready(all.first()), again && !once)
+            Notice(g, r.lines(all), all.first(), r.canMove(all.first()), r.ready(all.first()), again && !once, FolderFollow.answered(dao.mailsOnce(id)) != null)
         }
     }
 
@@ -51,7 +51,7 @@ class FolderCare(private val work: FolderWork) {
     suspend fun lost(id: Long): Notice? {
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return null; val r = rules(f); val keys = FolderTold.of(f).out
         val l = r.all.filter { it.key in keys && it.due(now()) }.ifEmpty { return null }
-        return Notice(f, r.lines(l), l.first(), r.canMove(l.first()), r.ready(l.first()), true)
+        return Notice(f, r.lines(l), l.first(), r.canMove(l.first()), r.ready(l.first()), true, FolderFollow.answered(dao.mailsOnce(id)) != null)
     }
 
     /** When the folder has the next thing to say. */

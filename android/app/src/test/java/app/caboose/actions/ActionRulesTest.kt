@@ -1,5 +1,6 @@
 package app.caboose.actions
 
+import app.caboose.folders.FolderRemind
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -29,6 +30,7 @@ class ActionRulesTest {
         folderName = o.str("folderName").orEmpty(),
         snoozedUntil = o.str("snoozedUntil")?.let(LocalDate::parse),
         excluded = o.flag("excluded"),
+        primaryButton = o.str("primaryButton").orEmpty(),
     )
 
     @Test fun `board cases match shared vectors`() {
@@ -194,6 +196,32 @@ class ActionRulesTest {
                 assertEquals(k, primary, ActionRules.defaultButton(kind))
             }
             assertEquals("$k menu", obj.words("menu"), ActionRules.menuFor(kind))
+        }
+    }
+
+    @Test fun `followup rows name the ask, wait and button`() {
+        val doc = doc.getValue("followup").jsonObject
+        for (c in doc.list("titles")) assertEquals(c.str("title"), FolderRemind.askTitle(c.str("who")))
+        for (c in doc.list("lines")) assertEquals(c.str("line"), FolderRemind.newsLine(c.str("quiet")!!, c.str("folder")!!))
+        assertEquals(doc.str("ready"), FolderRemind.mailButton(true))
+        assertEquals(doc.str("notReady"), FolderRemind.mailButton(false))
+        for (c in doc.list("mailTitles")) {
+            assertEquals(c.str("want"), FolderRemind.mailAskTitle(c.str("title")!!, c.flag("titleToday")))
+        }
+        for (c in doc.list("followupCases")) {
+            val id = c.str("id")!!
+            val board = ActionRules.build(c.list("items").map(::input), today)
+            val expect = c.getValue("expect").jsonObject
+            assertEquals("$id count", expect.getValue("count").jsonPrimitive.int, board.count)
+            assertEquals("$id overdueCount", expect.getValue("overdueCount").jsonPrimitive.int, board.overdueCount)
+            assertEquals("$id groups", expect.words("groups"), board.sections.map { it.group.key })
+            assertEquals("$id order", expect.words("order"), board.rows.map { it.id })
+            val byId = board.rows.associateBy { it.id }
+            for ((rowId, v) in expect["titles"]!!.jsonObject) assertEquals("$id title($rowId)", v.jsonPrimitive.content, byId.getValue(rowId).title)
+            for ((rowId, v) in expect["details"]!!.jsonObject) assertEquals("$id detail($rowId)", v.jsonPrimitive.content, byId.getValue(rowId).note)
+            for ((rowId, v) in expect["from"]!!.jsonObject) assertEquals("$id from($rowId)", v.jsonPrimitive.content, byId.getValue(rowId).fromText)
+            for ((rowId, v) in expect["buttons"]!!.jsonObject) assertEquals("$id button($rowId)", v.jsonPrimitive.content, byId.getValue(rowId).button)
+            for ((rowId, v) in expect["spoken"]!!.jsonObject) assertEquals("$id spoken($rowId)", v.jsonPrimitive.content, ActionRules.rowSpoken(byId.getValue(rowId)))
         }
     }
 

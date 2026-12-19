@@ -19,8 +19,8 @@ Rows point at the source that raised them (a chat or run approval, a folder's op
 | Group | What lands here | Main button |
 |---|---|---|
 | Waiting for your OK | Live chat approvals and runs waiting for you | Inline **Allow once** / **Not now** / **Always for this tool**, or **Go on** for a stopped run |
-| Overdue | Dated items from earlier days, longest overdue first | **Done**, **Open** or **Read it** |
-| Today | Items due today, timed before untimed | **Done**, **Open** or **Read it** |
+| Overdue | Dated items from earlier days, longest overdue first | **Done**, **Open**, **Check the mail** or **Write the mail** |
+| Today | Items due today, timed before untimed | **Done**, **Open**, **Check the mail** or **Write the mail** |
 | Tomorrow | Steps, bills and letters due tomorrow | **Done** or **Open** |
 | Later | Dated items two or more days away | **Done** or **Open** |
 | No day | Undated steps and folder `You decide` questions | **Done**, **Reply** or **Open** |

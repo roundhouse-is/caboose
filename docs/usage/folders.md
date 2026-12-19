@@ -232,7 +232,7 @@ There is at most one notice a day for each folder, and none between 22:00 and 7:
 |---|---|
 | **Done** | You did your part, and the page waits for the others. Also on the page, with **Undo** |
 | **Later** | Asks again tomorrow. Also on the page |
-| **Read it** | Opens the mail that asks for news |
+| **Check the mail** | Opens the mail that asks for news, when a draft is ready. **Write the mail** asks your server for it |
 | **Close folder** | Ends everything for this folder. **Open again** in its menu brings it back |
 
 Before Caboose says that no answer came, it looks in your mailbox. It says nothing when it cannot, or when a mail of theirs waits under **Not sure about**.
@@ -241,11 +241,11 @@ Caboose asks once whether it may show notices, when there is the first thing to 
 
 ## A mail that asks for news
 
-When no answer came, your server writes a short mail from what is in the folder, in the language of the matter. **Read it** shows it. You can change the address, the subject and the text.
+When no answer came, your server writes a short mail from what is in the folder, in the language of the matter. The card asks you to **Check the mail** when the draft is ready, or **Write the mail** when it is not. You can change the address, the subject and the text.
 
 - It answers the last mail in the same thread, at the address you wrote to before, or at one whose mail you kept in the folder.
 - It names the case number, and no day, number or amount that the folder does not have. When your server writes another one, that mail is not shown.
-- **Send** shows the whole mail and asks before it goes out. **Save as draft** puts it in the drafts of your mailbox. When **Send** is off for the mailbox, only the draft is offered.
+- The sheet shows From, To, the subject and the text, and **Send it** sends that mail without a second question. **Save as draft** puts it in the drafts of your mailbox. When **Send** is off for the mailbox, only the draft is offered.
 - Nothing is ever sent by itself. After you sent it, the folder waits for the answer again.
 
 ## When something is not right
@@ -283,7 +283,7 @@ You can start folders, follow them, correct them, ask them and tell them somethi
 | A notice on a locked iPhone | It names the folder when iOS hides the words until you unlock, as it does unless you changed **Show Previews**. Otherwise it says only "Something in a folder has its last day tomorrow" and the like. **Done**, **Later** and **Close folder** need the iPhone unlocked; touch and hold the notice for them |
 | Trip reminders | The evening before a booking is planned ahead like the rest. A booking that was moved or cancelled is said when the background or the open app reads the mail, with a sound. On a locked iPhone that names nothing it says only "A booking from a folder is tomorrow" or "A booking from a folder has changed" |
 | A change that the background finds | One notice that is only in the list, without a sound. A notice that is out is not changed: what comes later that day waits for the next morning. A booking that changed in its last 24 hours is the one exception, as on Android |
-| **Write a mail** | Your server writes the mail that asks for news when you tap it, not before |
+| **Check the mail** / **Write the mail** | Opens the draft when it is ready, or asks your server to write it when you tap **Write the mail** |
 | Papers | They stand under the mails. **Add a paper** takes one from the camera, your photos or your files, not from another app or a bill. **Add to a folder** in Files works as above, but an attached file always goes in as its words, because the iPhone keeps only those. **What it says** shows the words that were read, and a tap opens the paper |
 | **Keep track of this** for a mail | Under an answer that read the mail: open its steps, and it stands below the mail |
 | **Keep track of this** for a chat | The menu beside the chat on the first page |

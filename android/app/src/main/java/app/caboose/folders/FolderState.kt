@@ -140,8 +140,10 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         }
     }
 
+    /** The other side, by the name most of the mails have, or null when none of theirs is in the folder. */
+    val other: String? get() = inside.filter { !it.own }.groupingBy { it.senderName.ifBlank { Mime.domain(it.sender) } }.eachCount().maxByOrNull { it.value }?.key?.ifBlank { null }
     /** The other side, by the name most of the mails have. */
-    val they: String get() = inside.filter { !it.own }.groupingBy { it.senderName.ifBlank { Mime.domain(it.sender) } }.eachCount().maxByOrNull { it.value }?.key?.ifBlank { null } ?: "an answer"
+    val they: String get() = other ?: "an answer"
 
     /** The journey, when the bookings make one. */
     val trip: FolderTrip? by lazy { FolderTrip.of(this, zone) }

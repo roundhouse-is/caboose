@@ -101,14 +101,15 @@ fun ReminderParts(f: Folder, mails: List<FolderMail>, r: FolderRemind?, at: Stri
         val to = remember(mails) { FolderFollow.answered(mails)?.takeIf { MailHub.accounts(ctx).get(it.account)?.ready() == true } }
         val ready = FolderTold.of(f).draft?.about == quiet.about
         Panel(spot.mark(FolderSpot.QUIET)) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(r.quiet(), style = T.bold.copy(fontSize = T.body.fontSize * 1.1f), color = C.text)
-            if (to != null) Text(if (ready) "A mail that asks for news is ready." else "Your server can write a mail that asks for news.", style = T.body, color = C.text)
+            Text(r.ask, style = T.bold.copy(fontSize = T.body.fontSize * 1.1f), color = C.text)
+            Text(r.newsLine(f.shown), style = T.body, color = C.text2)
+            if (to != null) Text(if (ready) "A mail that asks for news is ready." else "Your server can write a mail that asks for news.", style = T.small, color = C.text2)
             ButtonPair {
                 OutlineButton("Later", spoken = "Later, remind me tomorrow") { later(f.id, quiet, away) }
-                if (to != null) PrimaryButton(if (ready) "Read it" else "Write a mail") { reading = true }
+                if (to != null) PrimaryButton(FolderRemind.mailButton(ready)) { reading = true }
             }
         } }
-        if (reading && to != null) FollowSheet(f, to, quiet, { reading = false }) { said -> reading = false; scope.launch { snack.showSnackbar(said) } }
+        if (reading && to != null) FollowSheet(f, to, quiet, r.ask, { reading = false }) { said -> reading = false; scope.launch { snack.showSnackbar(said) } }
     }
 }
 
@@ -157,7 +158,7 @@ private fun allowed(ctx: Context, tool: String) = Prefs.get(ctx).value.let { it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FollowSheet(f: Folder, answers: FolderMail, about: Nudge, onClose: () -> Unit, onDone: (String) -> Unit) {
+private fun FollowSheet(f: Folder, answers: FolderMail, about: Nudge, title: String, onClose: () -> Unit, onDone: (String) -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val core = remember { MailHub.accounts(ctx).get(answers.account) }
     val canSend = core?.store?.value?.send == true && allowed(ctx, SEND); val canSave = core?.store?.value?.read == true && allowed(ctx, DRAFT)
     var tries by remember { mutableIntStateOf(0) }; var draft by remember { mutableStateOf<FolderDraft?>(null) }; var line by remember { mutableStateOf("") }; var fault by remember { mutableStateOf("") }
@@ -175,7 +176,6 @@ private fun FollowSheet(f: Folder, answers: FolderMail, about: Nudge, onClose: (
     }
     fun now() = draft!!.copy(to = to.trim(), subject = subject.trim(), body = body.trim())
     fun doing(what: String, run: suspend () -> Unit) { line = what; fault = ""; scope.launch { try { withContext(Dispatchers.IO) { run() } } catch (e: CancellationException) { throw e } catch (e: Exception) { over = (e as? MailException)?.fault == Fault.Unsure; fault = why(e) }; line = "" } }
-    fun ask(tool: String) = doing("Looking up the mail that it answers") { MailBuilder.recipients(to); val call = care().call(f.id, now()).let { if (tool == DRAFT) JsonObject(it + ("mode" to JsonPrimitive("drafts"))) else it }; asks = tool to MailHub.pin(ctx, tool, call) }
     fun go(tool: String, call: JsonObject) { asks = null; doing(if (tool == SEND) "Sending" else "Saving") {
         if (tool == SEND) {
             val id = Json.parseToJsonElement(MailHub.ops(ctx).send(call)).jsonObject["message_id"]!!.jsonPrimitive.content; val d = now()
@@ -183,11 +183,24 @@ private fun FollowSheet(f: Folder, answers: FolderMail, about: Nudge, onClose: (
         } else { MailHub.ops(ctx).draft(call); care().later(f.id, about.about, 7) }
         withContext(Dispatchers.Main) { onDone(if (tool == SEND) "Sent" else "Saved in your drafts") }
     } }
+    fun ask(tool: String) = doing("Looking up the mail that it answers") {
+        MailBuilder.recipients(to)
+        val call = care().call(f.id, now()).let { if (tool == DRAFT) JsonObject(it + ("mode" to JsonPrimitive("drafts"))) else it }
+        val pinned = MailHub.pin(ctx, tool, call)
+        // The sheet itself is the ask for the mail the person read. Other uses of the mail tool keep their own gate.
+        if (tool == SEND) withContext(Dispatchers.Main) { go(SEND, pinned) }
+        else {
+            val prefsNow = Prefs.get(ctx).value
+            val automatic = !MailHub.mustAsk(ctx, DRAFT, pinned) && (prefsNow.toolPerm[DRAFT] == "auto" || prefsNow.autoMode)
+            if (automatic) withContext(Dispatchers.Main) { go(DRAFT, pinned) }
+            else withContext(Dispatchers.Main) { asks = DRAFT to pinned }
+        }
+    }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
             val q = asks
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Display("Ask for news", 28)
+                Display(title, 28)
                 if (line.isNotEmpty()) TaskLine(line)
                 if (fault.isNotEmpty()) Text(fault, style = T.body, color = C.text, modifier = Told)
                 if (q != null) Panel(border = C.amber) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -195,6 +208,7 @@ private fun FollowSheet(f: Folder, answers: FolderMail, about: Nudge, onClose: (
                     if (q.first == DRAFT) Text("\n" + body.trim(), style = T.body, color = C.text)
                 } }
                 else if (draft != null) {
+                    Stencil("From"); Text(core?.address.orEmpty().ifBlank { "Your mail account" }, style = T.body, color = C.text)
                     Stencil("To"); Field(to, "Address", singleLine = false, label = "To") { to = it.replace("\n", "") }
                     Stencil("Subject"); Field(subject, "Subject", singleLine = false) { subject = it.replace("\n", " ") }
                     Stencil("Mail"); Field(body, "Mail", singleLine = false) { body = it }
@@ -204,10 +218,16 @@ private fun FollowSheet(f: Folder, answers: FolderMail, about: Nudge, onClose: (
             }
             if (q != null) ApprovalButtons(Modifier.padding(top = 12.dp), null, if (q.first == SEND) "Send it" else "Save it", onNo = { asks = null }, onAlways = {}) { go(q.first, q.second) }
             else if (draft == null) { if (fault.isNotEmpty()) PrimaryButton("Try again", Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth()) { tries++ } else Spacer(Modifier.height(16.dp)) }
-            else if (!over) ButtonPair(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            else if (!over) Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val whole = line.isEmpty() && to.isNotBlank() && body.isNotBlank()
-                if (canSave) { if (canSend) OutlineButton("Save as draft", Modifier.heightIn(min = 52.dp), enabled = whole) { ask(DRAFT) } else PrimaryButton("Save as draft", enabled = whole) { ask(DRAFT) } }
-                if (canSend) PrimaryButton("Send", enabled = whole) { ask(SEND) }
+                if (canSend) {
+                    PrimaryButton("Send it", Modifier.fillMaxWidth(), enabled = whole) { ask(SEND) }
+                    TextAction("Always for this tool", C.text) {
+                        Prefs.get(ctx).update { it.copy(toolPerm = it.toolPerm + (SEND to "auto")) }
+                        ask(SEND)
+                    }
+                    if (canSave) OutlineButton("Save as draft", Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = whole) { ask(DRAFT) }
+                } else if (canSave) PrimaryButton("Save as draft", Modifier.fillMaxWidth(), enabled = whole) { ask(DRAFT) }
             }
         }
     }

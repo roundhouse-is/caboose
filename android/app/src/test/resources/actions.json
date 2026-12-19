@@ -507,8 +507,8 @@
     "letter_step": { "primary": "Done", "menu": ["Later", "Open the letter"] },
     "bill": { "primary": "Open", "menu": ["Done", "Later"] },
     "reminder": { "primary": "Done", "menu": ["Later"] },
-    "mail_reminder": { "primary": "Read it", "menu": ["Done", "Later"] },
-    "folder_silence": { "primary": "Read it", "menu": ["Done", "Later"] },
+    "mail_reminder": { "primary": "Write the mail", "menu": ["Done", "Later"] },
+    "folder_silence": { "primary": "Write the mail", "menu": ["Done", "Later"] },
     "folder_decide": { "primary": "Open", "menu": [] },
     "reply_draft": { "primary": "Open", "menu": ["Dismiss"] }
   ,
@@ -520,6 +520,108 @@
         "Open the folder"
       ]
     }},
+  "followup": {
+    "ready": "Check the mail",
+    "notReady": "Write the mail",
+    "titles": [
+      { "who": "Kestrel Laptops", "title": "Ask Kestrel Laptops for news" },
+      { "who": "", "title": "Ask for news" }
+    ],
+    "lines": [
+      { "quiet": "No news since 16 December.", "folder": "Laptop repair", "line": "No news since 16 December · Laptop repair" },
+      { "quiet": "No answer yet.", "folder": "Car claim", "line": "No answer yet · Car claim" }
+    ],
+    "mailTitles": [
+      { "title": "No reply from Elm Garage", "titleToday": true, "want": "Ask Elm Garage for news" },
+      { "title": "No reply from dana yet", "titleToday": true, "want": "Ask dana for news" },
+      { "title": "", "titleToday": false, "want": "Ask for news" }
+    ]
+  },
+  "followupCases": [
+    {
+      "id": "folder-silence-ready",
+      "why": "The follow-up row names the ask, the wait with the folder name, and Check the mail when the draft is ready.",
+      "items": [
+        {
+          "id": "silence-ready",
+          "kind": "folder_silence",
+          "title": "No news since 16 December.",
+          "fromKind": "Folder",
+          "fromName": "Kestrel Laptops",
+          "at": 1765950000000,
+          "dueDay": "2026-12-17",
+          "folderId": "f1",
+          "folderName": "Laptop repair",
+          "primaryButton": "Check the mail"
+        }
+      ],
+      "expect": {
+        "count": 1,
+        "overdueCount": 0,
+        "groups": ["today"],
+        "order": ["silence-ready"],
+        "titles": { "silence-ready": "Ask Kestrel Laptops for news" },
+        "details": { "silence-ready": "No news since 16 December · Laptop repair" },
+        "from": { "silence-ready": "" },
+        "buttons": { "silence-ready": "Check the mail" },
+        "spoken": { "silence-ready": "Ask Kestrel Laptops for news. No news since 16 December · Laptop repair. Check the mail." }
+      }
+    },
+    {
+      "id": "folder-silence-not-ready-unknown",
+      "why": "With nobody named the title is Ask for news, the second line keeps the day and folder, and the button writes the mail.",
+      "items": [
+        {
+          "id": "silence-write",
+          "kind": "folder_silence",
+          "title": "No answer yet.",
+          "fromKind": "Folder",
+          "fromName": "",
+          "at": 1765950000000,
+          "dueDay": "2026-12-17",
+          "folderId": "f2",
+          "folderName": "Car claim"
+        }
+      ],
+      "expect": {
+        "count": 1,
+        "overdueCount": 0,
+        "groups": ["today"],
+        "order": ["silence-write"],
+        "titles": { "silence-write": "Ask for news" },
+        "details": { "silence-write": "No answer yet · Car claim" },
+        "from": { "silence-write": "" },
+        "buttons": { "silence-write": "Write the mail" },
+        "spoken": { "silence-write": "Ask for news. No answer yet · Car claim. Write the mail." }
+      }
+    },
+    {
+      "id": "mail-reminder-ask",
+      "why": "A mail reminder uses the same ask shape with the title it has today, and the mail line stays under it.",
+      "items": [
+        {
+          "id": "mail-reminder",
+          "kind": "mail_reminder",
+          "title": "No reply from Elm Garage",
+          "fromKind": "Mail",
+          "fromName": "Elm Garage",
+          "at": 1765850000000,
+          "dueDay": "2026-12-17"
+        }
+      ],
+      "expect": {
+        "count": 1,
+        "overdueCount": 0,
+        "groups": ["today"],
+        "order": ["mail-reminder"],
+        "titles": { "mail-reminder": "Ask Elm Garage for news" },
+        "details": { "mail-reminder": "" },
+        "from": { "mail-reminder": "Mail from Elm Garage" },
+        "buttons": { "mail-reminder": "Write the mail" },
+        "spoken": { "mail-reminder": "Ask Elm Garage for news. Mail from Elm Garage. Write the mail." }
+      }
+    }
+  ],
   "shopBoardCases": [
     {
       "id": "shop-rows",

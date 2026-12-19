@@ -320,9 +320,12 @@ object ActionsStore {
                     kind = ActionKind.FOLDER_SILENCE,
                     title = remind.quiet(),
                     fromKind = "Folder",
-                    fromName = f.name,
+                    fromName = state.other.orEmpty(),
                     at = silence.at.toInstant().toEpochMilli(),
                     dueDay = today,
+                    folderId = "$fid",
+                    folderName = f.shown,
+                    primaryButton = FolderRemind.mailButton(remind.ready(silence)),
                     snoozedUntil = snoozed,
                     target = ActionTarget.FolderSilence(fid, silence.about),
                 )

@@ -1,5 +1,6 @@
 package app.caboose.actions
 
+import app.caboose.folders.FolderRemind
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -158,16 +159,25 @@ object ActionRules {
             val overdue = group == ActionGroup.OVERDUE
             val whenText = whenLabel(item, group)
             val fromText = fromLabel(item)
+            val title = when (item.kind) {
+                ActionKind.FOLDER_SILENCE -> FolderRemind.askTitle(item.fromName)
+                ActionKind.MAIL_REMINDER -> FolderRemind.mailAskTitle(item.title)
+                else -> item.title
+            }
+            val note = when (item.kind) {
+                ActionKind.FOLDER_SILENCE -> FolderRemind.newsLine(item.title, item.folderName)
+                else -> item.note
+            }
             val button = item.primaryButton.ifEmpty { defaultButton(item.kind) }
             val menu = menuFor(item.kind).let { if (item.kind == ActionKind.ORDER_MISSING) it - "Done" else it }
             ActionRow(
                 id = item.id,
                 kind = item.kind,
                 group = group,
-                title = item.title,
+                title = title,
                 whenText = whenText,
                 fromText = fromText,
-                note = item.note,
+                note = note,
                 overdue = overdue,
                 button = button,
                 menu = menu,
@@ -227,6 +237,7 @@ object ActionRules {
         val kind = item.fromKind
         val name = item.fromName
         return when {
+            item.kind == ActionKind.FOLDER_SILENCE -> ""
             item.kind == ActionKind.LETTER_STEP && item.folderName.isNotEmpty() ->
                 "Letter from $name (${item.folderName})"
             item.kind == ActionKind.REMINDER -> "Reminder"
@@ -244,7 +255,7 @@ object ActionRules {
         ActionKind.FOLDER_STEP, ActionKind.LETTER_STEP, ActionKind.REMINDER -> "Done"
         ActionKind.FOLDER_REPLY -> "Reply"
         ActionKind.BILL, ActionKind.FOLDER_DECIDE -> "Open"
-        ActionKind.MAIL_REMINDER, ActionKind.FOLDER_SILENCE -> "Read it"
+        ActionKind.MAIL_REMINDER, ActionKind.FOLDER_SILENCE -> FolderRemind.mailButton(false)
         ActionKind.REPLY_DRAFT -> "Open"
         ActionKind.PARCEL_TODAY -> "I have it"
         ActionKind.RETURN_DAY -> "Keeping it"
@@ -322,11 +333,14 @@ object ActionRules {
     }
 
     fun rowSpoken(row: ActionRow): String = buildString {
-        if (row.overdue) append("Overdue since ").append(row.whenText.removePrefix("Was due ")).append(". ")
-        else if (row.whenText.isNotEmpty()) append(row.whenText).append(". ")
+        val whenShown = displayWhen(row, grouped = true)
+        if (row.overdue) append("Overdue since ").append(whenShown.removePrefix("Was due ")).append(". ")
+        else if (whenShown.isNotEmpty()) append(whenShown).append(". ")
         append(row.title)
         if (!row.title.endsWith(".") && !row.title.endsWith("?")) append(".")
-        if (row.fromText.isNotEmpty()) append(" ").append(row.fromText).append(".")
+        val second = row.note.ifBlank { row.fromText }
+        if (second.isNotEmpty()) append(" ").append(second).append(if (second.endsWith(".") || second.endsWith("?")) "" else ".")
+        if (row.button.isNotEmpty()) append(" ").append(row.button).append(".")
     }
 }
 
