@@ -159,7 +159,7 @@ Built in `design/prototype`: tab bar with arch Live button, header bar, user and
 
 ### The bar of a chat
 
-The title of a chat is in the words of the user, so it is set like them: 16 px, bold, in normal case, in the letters of the text. It has one line, and two with large text. Capitals stay on main pages, whose names are short and the same every day: Library, Timetable, Tools and Settings.
+The title of a chat is in the words of the user, so it is set like them: 16 px, bold, in normal case, in the letters of the text. It has one line at every text size. Capitals stay on main pages, whose names are short and the same every day: Library, Timetable, Tools and Settings.
 
 | Bar | Title |
 |---|---|
@@ -174,9 +174,10 @@ A screen change is not done until it is easy to read at the largest text size, i
 
 | What | With large text |
 |---|---|
-| Room | In a chat the answer gets about half of a small phone. What is not needed all the time moves into the **+** menu, and the keyboard covers the title before the words |
+| Room | In a chat the answer gets about half of a small phone. What is not needed all the time moves into the **+** menu or the chat menu, and the keyboard covers the title before the words |
 | Headings | Stop growing at 130%, but are never smaller than the text below them |
-| Titles in a bar | Two lines, set smaller before they end in "…". The whole title is in the list the chat or page was opened from |
+| Titles in a bar | One line, set smaller before they end in "…". The whole title is in the list the chat or page was opened from |
+| Tab bar | Hidden inside a chat and on pushed pages, so the answer keeps the room |
 | Words in a list or card | As many lines as they take |
 | Answers | Start at the edge, without the mark and its indent |
 | Tables | One row below the other, each value with the name of its column |
@@ -184,7 +185,7 @@ A screen change is not done until it is easy to read at the largest text size, i
 | Icons beside words | Grow with them, to one and a half times the size |
 | Names in the bar at the foot | Normal case without extra space, all in one size from 18 down to 12 dp. A long name uses the room of a short one beside it, and no tab moves. Where five do not fit at 12 dp, only the open page shows its name. A screen reader always has all of them |
 | Choices in one line | Normal case without extra space. More than three, or long ones, are chips on as many lines as they take |
-| The hint in the text box | One word. The line or card above says why a message waits |
+| The hint in the text box | "Message", at every size and on every screen. The line or card above says why a message waits |
 | Dialogs | Title and text scroll above the buttons. Use the `AlertDialog` of `app.caboose.ui` |
 | Smallest letters | 12 sp at 100%. A sentence is never below 14 sp |
 

@@ -125,11 +125,11 @@ The model can make a clip of a text when the server has a speech model. It stand
 
 ## The composer
 
-- The **+** menu has what can be attached first, then what can be done with the next message, and last, set apart, the two switches. It is as high as its rows and can be scrolled to the last one, also with large text on a small phone. What has no server behind it is absent, and what cannot be reached now is dim and says why.
+- The **+** menu has what can be attached first, then what can be done with the next message, and last, set apart, Connections. It is as high as its rows and can be scrolled to the last one, also with large text on a small phone. What has no server behind it is absent, and what cannot be reached now is dim and says why.
 - A pick is one line above the text box with a way to take it back.
-- **The two switches.** Auto mode and Read answers aloud hold until they are turned off. Both apps follow the same rule, at every text size:
+- **The two switches.** Auto mode and Read answers aloud hold until they are turned off. On Android they are in the chat menu; on iPhone they are in the **+** menu. Both apps follow the same rule, at every text size:
 
-| State | Above the text box | In the **+** menu |
+| State | Above the text box | In the menu |
 |---|---|---|
 | Both off | Nothing, so the answer has the room | Each with one line of explanation and "Off" |
 | One on | Its button, filled and with a lamp: "Auto on" in amber, "Aloud on" in green. One tap turns it off | The same row with "On" |

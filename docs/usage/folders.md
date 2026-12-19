@@ -70,7 +70,7 @@ When a mail asks you to choose, confirm or answer something, its step has **Repl
 
 1. **Choose.** The question and the sentence it comes from, then one button for each choice the mail offers and **Something else** for your own words. You can pick a choice and add words too. A question without choices has only the box for words.
 2. **Write.** Your server writes a reply in the language and tone of the thread. You can change To, Subject and the text. The reply goes to the sender only; add anyone else in To yourself. **Save as draft** and **Copy** send nothing, and the card stays.
-3. **Send.** **Send** opens the usual gate with From, To, Subject and the whole mail. **Always for this tool** and auto mode apply as for any send. After sending, the step leaves the page and Your turn and the turn passes to the other side, without an undo.
+3. **Send.** The sheet shows From and To with Subject and the whole mail, and its button reads **Send it**. It is the one ask for that mail; there is no second card. **Always for this tool** and auto mode apply as for any send. After sending, the step leaves the page and Your turn and the turn passes to the other side, without an undo.
 
 If sending is off for that mailbox, the sheet offers **Save as draft**, **Open in mail app** and **Copy**, and says "Sending is off for this mailbox. Turn it on in Connections." A draft is kept with the folder until the step or your choice changes.
 

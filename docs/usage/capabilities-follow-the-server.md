@@ -17,7 +17,7 @@ Caboose reads the model list of each [server](model-servers.md) and shows only w
 | text-to-speech model | **Make a clip of my words** and **Make an audio clip** in Tools / What Caboose may do. **Read aloud**, **Read answers aloud** in the **+** menu, **Read out a page or file** in What Caboose may do and the Live tab stay when the phone has a [voice of its own](voice.md#who-speaks) |
 | anyone who listens, or any voice | the Live tab |
 | a model that can read images, and says so | the Photo and Camera attach options (documents stay, but not scans), and the camera in Live |
-| a model that can call tools, also [in words](#a-model-without-tools) | the web page and research tools, jobs in parts, cards, skills, mail, and **Auto mode**, **Search the web**, **Research a question** and **Do something on this phone** in the **+** menu |
+| a model that can call tools, also [in words](#a-model-without-tools) | the web page and research tools, jobs in parts, cards, skills, mail, **Auto mode** in the chat menu, and **Search the web**, **Research a question** and **Do something on this phone** in the **+** menu |
 | a second chat model, on any of your servers | [Ask another model](rich-chat.md#ask-another-model) |
 | an embedding model | nothing. Without it, [a question about an earlier chat](chat.md#asking-about-an-earlier-chat) finds words and not meanings, and so does the search in Library |
 | a decision model | nothing. Without it, words in your message decide which tools of your servers and mail a chat starts with, and the model can still get the others itself. The small chat model answers the other yes-or-no questions, such as whether a message is private |

@@ -47,3 +47,4 @@ Entries from December 2026.
 - [Shopping, the design review of the remaining build](19-shopping-design-review.md)
 - [Your health, the design review of the remaining build](19-health-design-review.md)
 - [Four UX hot spots, redesigned](19-ux-redesigns.md)
+- [Android chat and consent fixes from the 19 December review](19-ux-fixes-android-chat-and-consent.md)

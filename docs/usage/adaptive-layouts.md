@@ -67,7 +67,10 @@ In Live only its own two shortcuts work, so a key press cannot end the call. Ent
 
 ## Large text and TalkBack
 
-- Text in screens follows the system font size, up to 200%. Rows grow in height, and names and notes take as many lines as they need. Headings stop growing at 130%. A chat title has one line, and two with large text. It ends in dots when that is not enough. The whole title is in Chats, and beside the sidebar on the row of the open chat.
+- Text in screens follows the system font size, up to 200%. Rows grow in height, and names and notes take as many lines as they need. Headings stop growing at 130%. A bar title has one line at every size and ends in dots when that is not enough. The whole title is in Chats, and beside the sidebar on the row of the open chat.
+- At the largest text the tab bar is hidden inside a chat and on pushed pages, so the words keep the room. The chat bar keeps New chat and Settings in its menu there.
+- The status bar icons follow the look chosen in Settings, also on a phone with the other look.
+- An approval card scrolls inside itself at the largest text, so Not now, Allow once and Always for this tool stay in view above the composer. The composer hint reads **Message** everywhere, and the offline line stacks above the Your turn chip on a new chat.
 - The answer gets about half of a small phone, and a little less while **Auto on** stands above the text box. Answers start at the edge, and with the keyboard open a small phone hides the title.
 - With large text and the keyboard open there is one row above the text box, so that the answer keeps three lines or more: **Auto on**, and **Offline** when the server cannot be reached. A tap on **Offline** tries again. **Aloud on** and the whole notice are back when the keyboard closes. On a small phone the card of an attached file shows only its name.
 - A passing message, such as "Deleted" with **Undo**, stands above the text box and the switches that are on, and above the keyboard. With large text its button is below the words. A very long one can be scrolled.

@@ -137,7 +137,7 @@ The pick shows as a normal message from you, so the thread reads the same after 
 
 ## 2. Composer modes
 
-**Different in the app:** Android has no chip row. The app finds most of it by itself, and the rest is picked in the **+** menu, see [No modes](no-modes.md). There is also a pick for research. Reading answers aloud is a switch in the same menu, not a speaker icon.
+**Different in the app:** Android has no chip row. The app finds most of it by itself, and the rest is picked in the **+** menu, see [No modes](no-modes.md). There is also a pick for research. Reading answers aloud is a switch in the chat menu, not a speaker icon.
 
 The chip row is Text, Image, Audio, Search, Phone. A chip appears only when the server and the app can serve it, as in [features follow the server](../usage/capabilities-follow-the-server.md). Nothing hides while the model list has not loaded.
 
@@ -149,7 +149,7 @@ The chip row is Text, Image, Audio, Search, Phone. A chip appears only when the 
 | Search | A web search tool is registered and the chat model takes tools or is unknown | Hint to search first (see below). | Hidden. |
 | Phone | Phone tools exist on this build | Hint to use phone tools (see below). | Hidden on a build with none. |
 
-All modes are one-shot: after a send the chip returns to Text. The placeholder text names the mode: `Message Caboose`, `Describe an image`, `Text to speak`, `Ask the web`, `What should the phone do`. The Voice on and Voice off toggle becomes a small speaker icon at the end of the row, with a text label for screen readers, so Audio is a mode and speaking replies is a setting.
+All modes are one-shot: after a send the chip returns to Text. The placeholder text reads `Message` on every screen and at every size. The Voice on and Voice off toggle becomes a small speaker icon at the end of the row, with a text label for screen readers, so Audio is a mode and speaking replies is a setting.
 
 ### Audio mode
 
@@ -189,7 +189,7 @@ Recommendation: both are prompt hints at the tail of the newest user message, wi
 
 The pick, its options, its limits and the attachments open **above** the text box. The text box keeps its place under the thumb and the chat gives up the height. Options stay on one line of their own, which slides up with the pick, or appears at once when animations are off. The row wraps only at large text.
 
-A setting is not a pick. **Auto mode** and **Read answers aloud** are switches in the **+** menu, and show above the text box only while they are on, see [No modes](no-modes.md#the-composer).
+A setting is not a pick. **Auto mode** and **Read answers aloud** are switches in the chat menu, and show above the text box only while they are on, see [No modes](no-modes.md#the-composer).
 
 The hint is never put in the system prompt or the tool block, so the prefix stays byte-stable.
 

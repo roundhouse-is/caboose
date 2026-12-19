@@ -144,7 +144,7 @@ A day that the card of a [letter](letters.md#reminders) reminds of is left out, 
 
 - `FolderFollow.taken` drops a text with a day, number or amount that no entry has, with a link or address, or with a gap to fill in. It is asked for twice. After that the notice names no mail, and the page offers to write one.
 - It goes to the newest mail from an address that the person answered, else from one whose mail they kept. Never to one that a rule let in, that waits or that failed the check.
-- `FolderCare.call` makes the call of `email.send` or `email.draft`, with the mail it answers found by its Message-ID. The question is the one of every mail. There is no **Always** on this sheet, and no other way out.
+- `FolderCare.call` makes the call of `email.send` or `email.draft`, with the mail it answers found by its Message-ID. The question is the one of every mail. The follow-up sheet keeps the usual gate and has no **Always**, and no other way out.
 - The sent mail is put in the folder with its Message-ID, so the next look knows it.
 
 ## Reply from a mail
@@ -158,7 +158,7 @@ The reply row is kind `folder_reply`, with the same group and order as a folder 
 | Recipient | The sender of the mail that asked. Reply-To on another domain is never followed, and nobody in Cc is added; the person can add recipients in To before sending |
 | Mailbox | The one that received the mail. Another mailbox is refused by the mail tool |
 | Thread | `reply_to_id` of that mail, so `In-Reply-To` and `References` are set |
-| Send | Through `email.send` and its gate, which shows From, To, Subject and the whole text; **Always for this tool** and auto mode apply |
+| Send | Through `email.send`; the sheet shows From, To, Subject and the whole text and is the one ask; **Always for this tool** and auto mode apply |
 | Nothing can send | With Send off the sheet offers Save as draft in that mailbox, Open in mail app and Copy, with "Sending is off for this mailbox. Turn it on in Connections."; a signed-out or gone mailbox offers Open in mail app and Copy; with no mail app, Copy |
 | After sending | `FolderCare.sent` puts the sent mail in the folder with its Message-ID. The step is answered by that mail, leaves the folder cards and Timetable, and the turn passes with "You answered. Wait for ...". A reply only answers the step whose mail it answers, not another open step |
 

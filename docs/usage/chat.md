@@ -12,7 +12,7 @@ An empty chat shows at most three starters, each only when its tool can work: ne
 
 ## Approvals
 
-A gated tool shows an amber card that takes focus when it appears. Open approvals also surface at the top of [Timetable](timetable.md#your-turn) (and **Your turn** at the top of Chats on iPhone) with the same three choices (`Allow once`, `Not now`, `Always for this tool`, never `Allow all`), so answering in either place closes the original gate. After a choice it collapses to one receipt line. An empty non-temporary new chat shows one quiet line with the live **Your turn** count while items need you today or earlier, and hides it once you start typing.
+A gated tool shows an amber card that takes focus when it appears. Open approvals also surface at the top of [Timetable](timetable.md#your-turn) (and **Your turn** at the top of Chats on iPhone) with the same three choices (`Allow once`, `Not now`, `Always for this tool`, never `Allow all`), so answering in either place closes the original gate. After a choice it collapses to one receipt line. The card checks the call before it is shown, so a call with a missing or wrong argument never asks; the error goes back to the model. At the largest text the card scrolls inside itself so its buttons rest in view above the composer. An empty non-temporary new chat shows one quiet line with the live **Your turn** count while items need you today or earlier, and hides it once you start typing.
 
 | Choice | Effect |
 |---|---|
@@ -22,7 +22,7 @@ A gated tool shows an amber card that takes focus when it appears. Open approval
 
 The first time a chat needs Python to calculate, the same kind of card offers the download and says how big it is. It comes in auto mode too. **Not now** lets Caboose go on without it. Settings, **Python** removes it again.
 
-**Auto mode** grants every approval. Press **+** to turn it on. While it is on, an amber button that says "Auto on" stands above the text box, and one tap on it turns it off. **Read answers aloud** is there too and shows as "Aloud on". Auto mode applies to all chats and stays on until you turn it off. In Live the card is a bottom sheet. Back closes the sheet and leaves the question waiting; **Not now** answers no.
+**Auto mode** grants every approval. Open the chat menu at the end of the chat bar and turn it on. While it is on, an amber button that says "Auto on" stands above the text box, and one tap on it turns it off. **Read answers aloud** is in the same menu and shows as "Aloud on". Auto mode applies to all chats and stays on until you turn it off. In Live the card is a bottom sheet. Back closes the sheet and leaves the question waiting; **Not now** answers no.
 
 ## Ask about a web page
 
