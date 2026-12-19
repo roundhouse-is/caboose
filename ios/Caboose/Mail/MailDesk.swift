@@ -176,9 +176,7 @@ struct MailDesk {
         guard !all.isEmpty else { return ([], []) }
         if use.isEmpty { try usable(all[0], .read) }
         let (got, missed) = try await ask(use) { s in
-            var out: [Mail] = []
-            for c in criteria { out += try await s.list(all: true, c, limit) }
-            return out
+            try await s.look(criteria, limit, cursor: nil, since: "").mails
         }
         // One that just refused its password is known by now.
         let refused = boxes().filter { $0.read && !works($0) }, away = missed.filter { m in !refused.contains { $0.id == m.box.id } }

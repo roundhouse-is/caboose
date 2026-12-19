@@ -187,7 +187,7 @@ import SwiftData
 /// The chats, memory and pictures of one lifetime. A temporary chat has a store of its own that is never on disk, so nothing in it has
 /// a way into the saved one.
 final class Store {
-    static let schema = Schema([Chat.self, Entry.self, Waiting.self, Memory.self, Document.self, DocVersion.self, Attached.self, Meaning.self, Skill.self, SkillVersion.self, Automation.self, AutomationRun.self, Folder.self, ShopPage.self, ShopWatch.self, ShopDeal.self])
+    static let schema = Schema([Chat.self, Entry.self, Waiting.self, Memory.self, Document.self, DocVersion.self, Attached.self, Meaning.self, Skill.self, SkillVersion.self, Automation.self, AutomationRun.self, Folder.self, MailCursor.self, ShopPage.self, ShopWatch.self, ShopDeal.self])
     let container: ModelContainer
     let media: URL
     /// Where the rest of what the app keeps is, next to the chats.

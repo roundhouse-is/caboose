@@ -16,6 +16,27 @@ nonisolated enum ImapSearch {
         return f
     }
     static func byId(_ id: String) -> String { "HEADER Message-ID \(quote(id))" }
+    /// Full criteria from several terms joined by OR, with the common window kept once.
+    /// Full criteria from several terms joined by OR, with the common window kept once.
+    static func orCriteria(_ criteria: [String], since: String = "") -> String {
+        let clean = criteria.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        if clean.count <= 1 { return clean.first ?? "ALL" }
+        let joined = clean.joined(separator: " ")
+        let pattern = try? NSRegularExpression(pattern: #"\b(?:SINCE|BEFORE) \S+"#)
+        let range = NSRange(joined.startIndex..., in: joined)
+        let windows = (pattern?.matches(in: joined, range: range) ?? []).compactMap { Range($0.range, in: joined).map { String(joined[$0]) } }
+        var seen = Set<String>()
+        let window = windows.filter { seen.insert($0).inserted }.joined(separator: " ")
+        let strip = #"\s*\b(?:SINCE|BEFORE) \S+"#
+        let keys = clean.map { c -> String in
+            let bare = c.hasPrefix("CHARSET UTF-8 ") ? String(c.dropFirst("CHARSET UTF-8 ".count)) : c
+            return (try? NSRegularExpression(pattern: strip))?.stringByReplacingMatches(in: bare, range: NSRange(bare.startIndex..., in: bare), withTemplate: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? bare
+        }.map { $0.isEmpty ? "ALL" : $0 }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        let head = keys.dropFirst().reduce(keys[0]) { "OR (\($0)) (\($1))" }
+        let all = ([head] + (window.isEmpty ? [] : [window])).joined(separator: " ")
+        return all.utf8.allSatisfy { $0 < 128 } ? all : "CHARSET UTF-8 \(all)"
+    }
     static func build(from: String = "", to: String = "", subject: String = "", text: String = "", after: String = "", before: String = "", unread: Bool = false, attachment: Bool = false) throws -> String {
         var parts = [("FROM", from), ("TO", to), ("SUBJECT", subject), ("TEXT", text)].filter { !$0.1.isBlank }.map { "\($0.0) \(quote($0.1))" }
         if !after.isBlank { parts.append("SINCE \(try date(after))") }

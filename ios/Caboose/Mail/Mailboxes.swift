@@ -79,15 +79,31 @@ extension Mail {
     }
 }
 
+/// What one kept pass found and how far its cursor got.
+nonisolated struct BackendLook: Sendable {
+    var mails: [Mail]
+    var cursor: ReadPlan.Cursor? = nil
+}
+
 /// What can be done with a mailbox. A test has one without a server.
 nonisolated protocol MailBackend: Sendable {
     /// The newest first. Their text is cut short.
     func list(all: Bool, _ criteria: String, _ limit: Int) async throws -> [Mail]
     func get(all: Bool, _ uid: Int) async throws -> Mail?
+    /// One kept pass over several criteria: a test without a server reads through `list`; the live server keeps one connection.
+    func look(_ criteria: [String], _ limit: Int, cursor: ReadPlan.Cursor?, since: String) async throws -> BackendLook
     /// One attachment, unpacked.
     func file(all: Bool, _ uid: Int, _ a: Parsed.Attachment) async throws -> Data?
     func saveDraft(_ raw: Data) async throws
     func send(_ to: [String], _ raw: Data) async throws
+}
+
+extension MailBackend {
+    func look(_ criteria: [String], _ limit: Int, cursor: ReadPlan.Cursor? = nil, since: String = "") async throws -> BackendLook {
+        var out: [Mail] = []
+        for c in criteria { out += try await list(all: true, c, limit) }
+        return BackendLook(mails: out.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) })
+    }
 }
 
 /// The servers of one mailbox. Each call opens a connection and closes it.
@@ -135,6 +151,29 @@ nonisolated struct MailServer: MailBackend {
     }
     /// Signs in and looks into the inbox.
     @concurrent func check() async throws { try await open { try await $0.examine() } }
+    /// One connection for the whole pass: one OR search for UIDs, then fetched in kept steps.
+    @concurrent func look(_ criteria: [String], _ limit: Int, cursor: ReadPlan.Cursor?, since: String) async throws -> BackendLook {
+        try await open { c in
+            try await examine(c, true)
+            let uids = Array(try await c.search(ImapSearch.orCriteria(criteria)).sorted(by: >).prefix(limit))
+            var out: [Mail] = []
+            var plan = ReadPlan.Batcher()
+            var pending = uids
+            var at = ReadPlan.start(since: since, uidValidity: 0, uids: uids)
+            while !pending.isEmpty {
+                let batch = plan.next(pending)
+                let chunks = stride(from: 0, to: batch.count, by: ReadPlan.bodyBatch).map { Array(batch[$0..<min($0 + ReadPlan.bodyBatch, batch.count)]) }
+                for chunk in chunks {
+                    let got = try await c.fetch(chunk, most: 30_000).map(Mail.init)
+                    out += got
+                    at = ReadPlan.done(at, fetched: chunk)
+                    plan.onGood()
+                }
+                pending.removeFirst(batch.count)
+            }
+            return BackendLook(mails: out, cursor: at)
+        }
+    }
     @concurrent func list(all: Bool, _ criteria: String, _ limit: Int) async throws -> [Mail] {
         try await open { c in
             try await examine(c, all)
