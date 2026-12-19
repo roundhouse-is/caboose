@@ -2782,7 +2782,7 @@
    },
    {
     "name": "a remembered sender and title joins by code",
-    "text": "Your price alarm: Tern NV2 2 TB is now 84.90 EUR.\nhttps://idealo.example/go/xyz",
+    "text": "Your price alarm: Tern NV2 2 TB is now 84.90 EUR at Pixelmarkt.\nhttps://idealo.example/go/xyz",
     "sender": "alerts@idealo.example",
     "subject": "Your price alarm: Tern NV2 2 TB now 84.90 EUR",
     "answer": {
@@ -2823,7 +2823,7 @@
    },
    {
     "name": "a remembered no never asks again",
-    "text": "Your price alarm: Tern NV2 2 TB is now 84.90 EUR.\nhttps://idealo.example/go/xyz",
+    "text": "Your price alarm: Tern NV2 2 TB is now 84.90 EUR at Pixelmarkt.\nhttps://idealo.example/go/xyz",
     "sender": "alerts@idealo.example",
     "subject": "Your price alarm: Tern NV2 2 TB now 84.90 EUR",
     "answer": {
@@ -2864,7 +2864,7 @@
    },
    {
     "name": "the decision model asks about one watch",
-    "text": "Your price alarm: Tern NV2 SSD 2TB now 86.49 EUR\nhttps://idealo.example/go/xyz",
+    "text": "Your price alarm: Tern NV2 2 TB (Tern NV2 SSD 2TB) now 86.49 EUR\nhttps://idealo.example/go/xyz",
     "sender": "alerts@idealo.example",
     "subject": "Your price alarm: Tern NV2 SSD 2TB now 86.49 EUR",
     "answer": {
@@ -2890,9 +2890,7 @@
      "currency": "EUR",
      "shop": "",
      "link": "https://idealo.example/go/xyz",
-     "dropped": [
-      "shop"
-     ],
+     "dropped": [],
      "state": "asked",
      "watchId": "w1",
      "reason": "model"
@@ -2900,7 +2898,7 @@
    },
    {
     "name": "a low model score matches nothing",
-    "text": "Your price alarm: Tern NV2 SSD 2TB now 86.49 EUR\nhttps://idealo.example/go/xyz",
+    "text": "Your price alarm: Tern NV2 2 TB (Tern NV2 SSD 2TB) now 86.49 EUR\nhttps://idealo.example/go/xyz",
     "sender": "alerts@idealo.example",
     "subject": "Your price alarm: Tern NV2 SSD 2TB now 86.49 EUR",
     "answer": {
@@ -2963,8 +2961,7 @@
      "shop": "",
      "link": "https://idealo.example/go/xyz",
      "dropped": [
-      "price",
-      "shop"
+      "price"
      ],
      "state": "none",
      "watchId": "",
@@ -2978,7 +2975,7 @@
   "cases": [
    {
     "name": "paypal friends and a new seller with no ratings",
-    "text": "Tern NV2 2 TB NEU OVP\n39 €\nLeipzig\nNur PayPal Freunde gewünscht\nPrivate seller\nSeller joined 12 days ago, no ratings\nVersand möglich\nA private seller: no 14-day return and no legal guarantee",
+    "text": "Tern NV2 2 TB NEU OVP\n39 €\nLeipzig\nnur PayPal Freunde gewünscht\nPrivate seller\nSeller joined 12 days ago, no ratings\nVersand möglich\nA private seller: no 14-day return and no legal guarantee",
     "answer": {
      "title": "Tern NV2 2 TB NEU OVP",
      "price": "39",
@@ -3143,9 +3140,22 @@
      "sellerKind": "private",
      "place": "",
      "dropped": [
-      "marketplace"
+      "pay"
      ],
-     "lines": []
+     "lines": [
+      {
+       "level": "Stop",
+       "text": "It asks for payment by gift card: \"Gift card only\"."
+      },
+      {
+       "level": "Stop",
+       "text": "It asks for a money transfer: \"Western Union accepted\"."
+      },
+      {
+       "level": "Seen",
+       "text": "A private seller: no 14-day return and no legal guarantee"
+      }
+     ]
     }
    },
    {
