@@ -53,11 +53,11 @@ The first time, pick your bank app from the list. Settings, **Bank app** changes
 |---|---|
 | A payment link | Your bank app takes such links, or the bill has a public one |
 | The payment picture, as a picture or a PDF | Your bank app takes files from other apps. The picture holds the code and the same details in print |
-| The saved picture | Your bank app takes neither. Caboose saves the picture to your photos and opens the bank app. There, tap Send, scan the code, and pick the saved picture |
+| The saved picture | Your bank app takes neither. The button says **Save the code and open** and the app's name, and the line under it says "Nordbank opens. Start a transfer, tap the scan icon and pick the code from your photos." Caboose saves the picture to your photos and opens the bank app. A bank app that opens without the transfer filled in after a link gets the same: you answer No, and Caboose goes on to the saved picture by itself |
 | **Copy details** | Always there. Copies all fields in the order the bank app asks, and opens a sheet with **Copy** for each field |
 | **Show the code** | For the camera of a second device. A camera cannot scan the screen it is on |
 
-Check the transfer in the bank app. Only you can send it. Your bank compares the name with the account: stop if it warns you.
+Caboose remembers per app which way worked, so the next bill goes there first. Check the transfer in the bank app. Only you can send it. Your bank compares the name with the account: stop if it warns you.
 
 New Zealand and Australian bills have no code or link to hand over, so their card has no **Open in my bank app**. It shows the fields to copy in the order the bank app asks:
 

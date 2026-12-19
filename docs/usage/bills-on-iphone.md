@@ -38,7 +38,7 @@ When a bill comes from a payee and account that are not kept yet, the card asks 
 
 ## Hand it to the bank
 
-**Open in my bank app** makes a picture with a payment code and opens the share list. Pick your bank app there. iOS does not let Caboose pick it, and not every bank app is in the list. Then tap **Save Image** and open the picture in your bank app. A Slovak bill with a payment link opens the bank app directly.
+**Open in my bank app** makes a picture with a payment code and opens the share list. Pick your bank app there. iOS does not let Caboose pick it, and not every bank app is in the list. Then tap **Save Image** and open the picture in your bank app. The card says what to do there: start a transfer, tap the scan icon and pick the code from your photos. A Slovak bill with a payment link opens the bank app directly.
 
 New Zealand and Australian bills have no code to hand over, so their card offers no **Open in my bank app**. It shows the fields in the order the bank app asks, each with its own **Copy**:
 
