@@ -1,7 +1,11 @@
 package app.caboose.shop
 
 import app.caboose.actions.ActionKind
+import app.caboose.calendar.CalendarAdd
 import app.caboose.folders.FolderEntry
+import app.caboose.folders.TripEvents
+import java.time.LocalDate
+import java.time.ZoneId
 import app.caboose.actions.ActionRules
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
@@ -144,6 +148,26 @@ class ShopTest {
             assertEquals("$name line", e.s("line"), got.line)
             assertEquals("$name row", e.b("row"), got.row)
         }
+    }
+
+    @Test fun orderCalendarMakesOneAllDayEventAcrossEveryExpectedDay() {
+        val expected = FolderEntry(kind = "expect", value = "2026-12-21", due = "2026-12-23", quote = "")
+        val stops = OrderCalendar.stops("Voltwerk", expected)
+        assertEquals(1, stops.size)
+        val call = TripEvents.call(stops)
+        val event = call["events"]!!.jsonArray.single().jsonObject
+        assertEquals("Parcel from Voltwerk", event.getValue("title").jsonPrimitive.content)
+        assertEquals("2026-12-21", event.getValue("start").jsonPrimitive.content)
+        assertEquals("2026-12-23", event.getValue("end").jsonPrimitive.content)
+        val berlin = ZoneId.of("Europe/Berlin")
+        val planned = CalendarAdd.events(call, berlin).single()
+        assertTrue(planned.allDay)
+        assertEquals(LocalDate.parse("2026-12-21"), planned.first)
+        assertEquals(LocalDate.parse("2026-12-23"), planned.last)
+        assertTrue(CalendarAdd.time(planned, berlin).contains("all day"))
+        val one = TripEvents.call(OrderCalendar.stops("Voltwerk", expected.copy(due = "2026-12-21")))["events"]!!.jsonArray.single().jsonObject
+        assertFalse(one.containsKey("end"))
+        assertTrue(OrderCalendar.stops("Voltwerk", null).isEmpty())
     }
 
     @Test fun receivedOrderClearsDidNotCome() {

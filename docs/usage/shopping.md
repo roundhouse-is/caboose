@@ -53,7 +53,7 @@ An order page has the answer first, then the facts, each line from a mail or fro
 | Paid | The amount with delivery, the method as the mail prints it, and the day |
 | Ships to or Delivered to | The address as the mail writes it. It says **Delivered to** only after a carrier's mail says delivered or you tap **I have it** |
 | Carrier | The carrier and parcel number, which a tap copies. Without one it says the shop has not named a carrier yet |
-| Expected | The expected days, with whose words they are. A later carrier mail replaces the old one. When a day is known, the parcel is not received and the phone can write a calendar, **Add to calendar** opens the calendar question for an all-day event **Parcel from <shop>** on the first expected day |
+| Expected | The expected days, with whose words they are. A later carrier mail replaces the old one. When a day is known, the parcel is not received and the phone can write a calendar, **Add to calendar** opens the calendar question for one all-day event **Parcel from <shop>** across every expected day the shop gave |
 | Invoice | A PDF attached to an order mail whose name or first page says invoice, Rechnung or receipt, with **Open**. Else, when the mail links an invoice on the shop's own domain, "Voltwerk keeps the invoice in your account" with **Open <shop>'s order page**. Any other link is never a button |
 | Return | The last day to return, or how long after arrival |
 | Timeline, papers and mails | Every mail and every entry, newest first, each opening its source |

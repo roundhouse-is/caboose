@@ -2,6 +2,8 @@ package app.caboose.shop
 
 import app.caboose.folders.FolderCheck
 import app.caboose.folders.FolderEntry
+import app.caboose.folders.Leg
+import app.caboose.folders.Stop
 import app.caboose.mail.Mime
 import app.caboose.mail.OrderMail
 import app.caboose.mail.Tracking
@@ -337,6 +339,18 @@ object ReceiptRead {
             } else dropped += "total"
         }
         return Accepted(shop, out, dropped.distinct())
+    }
+}
+
+/** One all-day calendar event across every day the shop expected the parcel. */
+object OrderCalendar {
+    fun stops(shop: String, expected: FolderEntry?): List<Stop> {
+        val from = expected?.let { ShopText.date(it.value) ?: ShopText.date(it.due) } ?: return emptyList()
+        val to = expected.let { ShopText.date(it.due) } ?: from
+        val title = "Parcel from $shop"
+        val entry = FolderEntry(kind = "event", words = title, value = from.toString(), quote = "")
+        val leg = Leg(type = Leg.OTHER, name = title, end = if (to > from) to.toString() else "")
+        return listOf(Stop(entry, leg, from.toString()))
     }
 }
 

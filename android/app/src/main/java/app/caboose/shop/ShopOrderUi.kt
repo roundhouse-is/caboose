@@ -26,8 +26,6 @@ import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderFile
 import app.caboose.folders.FolderMail
-import app.caboose.folders.Leg
-import app.caboose.folders.Stop
 import app.caboose.mail.Mime
 import app.caboose.mail.Tracking
 import app.caboose.share.ShareFiles
@@ -101,15 +99,7 @@ internal fun ShopOrderTop(
         if (!opened) onSnack("Could not open the page.")
     }
     val canCalendar = remember(ctx) { runCatching { CalendarRead.canWrite(ctx) }.getOrDefault(false) }
-    val expectedFirst = ShopText.date(expectedEntry?.value) ?: ShopText.date(expectedEntry?.due)
-    val calDay = expectedFirst?.toString().orEmpty()
-    val calStop = remember(calDay, shop, expectedEntry?.id) {
-        if (calDay.isEmpty()) emptyList() else listOf(Stop(
-            FolderEntry(folderId = id, kind = "event", words = "Parcel from $shop", value = calDay, quote = ""),
-            Leg(type = Leg.OTHER, name = "Parcel from $shop"),
-            calDay,
-        ))
-    }
+    val calStop = remember(expectedEntry?.id, expectedEntry?.value, expectedEntry?.due, shop) { OrderCalendar.stops(shop, expectedEntry) }
     var showCal by remember { mutableStateOf(false) }
     if (showCal && calStop.isNotEmpty()) TripCalendar(calStop) { showCal = false }
     val invoicePaper = remember(mails, files) {
