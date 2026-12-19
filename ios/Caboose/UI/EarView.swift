@@ -116,7 +116,7 @@ private struct ListenView: View {
     @Environment(AppModel.self) private var app
     var body: some View {
         let server = app.caps.hear, ready = app.ear.ready, fit = app.ear.fits, system = SystemEar.available
-        let name = app.jobName(.hear), start = name.prefix(1).uppercased() + name.dropFirst()
+        let given = app.jobName(.hear), name = given == "Your server" ? "your server" : given, start = name.prefix(1).uppercased() + name.dropFirst()
         let own = fit ? ready : system
         let phone = !server || own && app.settings.phoneHears
         let label = fit ? "This iPhone" : SystemEar.name

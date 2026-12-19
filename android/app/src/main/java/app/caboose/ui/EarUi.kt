@@ -126,6 +126,12 @@ internal fun EarSheet(s: Settings, onClose: () -> Unit, onService: () -> Unit, o
     }
 }
 
+/** What Voice in Settings says of the server that listens. A server without a name is "your server". */
+internal object WhoListensWords {
+    fun goes(name: String) = "Your voice goes to ${name.ifBlank { "your server" }}."
+    fun silent(name: String) = "${name.ifBlank { "Your server" }} does not listen."
+}
+
 /** Who writes down what is said, for Voice in Settings. */
 @Composable
 internal fun WhoListens(app: AppVm, s: Settings) {
@@ -142,16 +148,16 @@ internal fun WhoListens(app: AppVm, s: Settings) {
     val label = if (fits) "This phone" else SystemEar.NAME
     val phoneWho = if (fits) Who.Phone else Who.System
     if (server && own) Column(Modifier.selectableGroup()) {
-        PickRow(by == Who.Server, "Your server", "Your voice goes to $name.") { app.prefs.update { it.copy(phoneHears = false) } }
+        PickRow(by == Who.Server, "Your server", WhoListensWords.goes(name)) { app.prefs.update { it.copy(phoneHears = false) } }
         Rule()
         PickRow(by == phoneWho, label, if (fits) "Your voice stays here." else SystemEar.GOES) { app.prefs.update { it.copy(phoneHears = true) } }
     } else if (server || own) Column(Modifier.semantics(mergeDescendants = true) {}) {
         Text(if (own) label else "Your server", style = T.body, color = C.text)
         Text(
             when {
-                own && fits -> "Your voice stays here. $name does not listen."
-                own -> "${SystemEar.GOES} $name does not listen."
-                else -> "Your voice goes to $name."
+                own && fits -> "Your voice stays here. ${WhoListensWords.silent(name)}"
+                own -> "${SystemEar.GOES} ${WhoListensWords.silent(name)}"
+                else -> WhoListensWords.goes(name)
             },
             style = T.small, color = C.text2,
         )
@@ -159,9 +165,9 @@ internal fun WhoListens(app: AppVm, s: Settings) {
     if (fits && ready) Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("${megabytes(EarModel.bytes)} on this phone.", style = T.small, color = C.text2, modifier = Modifier.weight(1f))
         OutlineButton("Delete", spoken = "Delete the download for listening") { app.prefs.update { it.copy(phoneHears = false) }; PhoneEar.delete() }
-    } else if (fits) { if (server) Spacer(Modifier.height(8.dp)); EarOffer(if (server) "" else "$name does not listen.", "", null) }
+    } else if (fits) { if (server) Spacer(Modifier.height(8.dp)); EarOffer(if (server) "" else WhoListensWords.silent(name), "", null) }
     else if (!system) {
         if (server) Text(ear.note, style = T.small, color = C.text2)
-        else EarOffer("$name does not listen.", "", null)
+        else EarOffer(WhoListensWords.silent(name), "", null)
     }
 }
