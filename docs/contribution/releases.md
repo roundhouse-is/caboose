@@ -41,7 +41,7 @@ Google asks for the SHA-1 digest of the same certificate. The app compares itsel
 
 ## Before the merge
 
-1. `ci.yml` has passed on the last commit of `main`, and on the head of the release pull request, where the check `gate` is required. A workflow made the pull request, so its checks do not start by themselves: the run shows **Action required** until a maintainer approves it on GitHub.
+1. `ci.yml` has passed on the last commit of `main`, and on the head of the release pull request, where the check `gate` is required. A workflow made the pull request, so GitHub holds its own run as **Action required** until a maintainer approves it. Nobody has to: `release.sh` starts `ci.yml` by hand on the branch of the pull request, which needs no approval and gives the same check `gate` on the same head.
    release-please rewrites the pull request after every push to `main`, and each new head needs a run of its own. Merge only the head whose run passed: `gh pr merge --match-head-commit <sha>` refuses any other. Rerun failed jobs only when they broke before their first step or a download was refused, see [when a download fails](ci.md#when-a-download-fails). Any other failure is a fault to fix.
 2. Run `make build/release` with `CABOOSE_SIGNING=<path to keystore.properties>`. Without it the APKs come out unsigned, with `unsigned` in their names. Set `CABOOSE_GOOGLE_CLIENT` to the Google client id of the app, or the build has no [backup to Google Drive](../usage/build-and-run.md#google-drive). Leave `CABOOSE_REPORT_TO` and `caboose.reportTo` unset, so that [reports](../usage/build-and-run.md#address-for-reports) go to the address in the source.
 3. Install the APK over the previous release on a phone and open it. Chats and sign-ins must still be there.
