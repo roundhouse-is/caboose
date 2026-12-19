@@ -157,6 +157,14 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         return listOfNotNull(first, then).joinToString(" ")
     }
 
+    /** The sentences on top, with the count line in front once when several steps are open. */
+    fun summary(said: String): String {
+        val text = said.trim().ifBlank { own() }
+        if (stepCards.size <= 1) return text
+        val line = "${stepCards.size} open steps."
+        return if (text.startsWith(line) || STEPS.containsMatchIn(text)) text else "$line $text"
+    }
+
     /**
      * What the model gets to write the sentences from. Only what holds now is in it. [today] stands in it, and every day before it is marked
      * as over, so that a day that has passed is never told as one to come.
@@ -200,6 +208,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         internal fun held(old: String, new: String) = if (new.length == 10 && old.startsWith(new)) old else new
         private const val FACTS = 12
         private val token = Regex("[\\p{L}\\p{N}]+(?:[-/.,:][\\p{L}\\p{N}]+)*")
+        private val STEPS = Regex("""\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(open\s+)?steps?\b""", RegexOption.IGNORE_CASE)
         private fun tokens(s: String) = token.findAll(s).map { it.value }.filter { t -> t.any(Char::isDigit) }.toList()
         private val full = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.ENGLISH)
         fun on(d: LocalDate): String = d.format(full)

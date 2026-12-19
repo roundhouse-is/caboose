@@ -151,6 +151,12 @@ class FolderCasesTest {
             assertEquals(c.s("about"), c["open"]!!.jsonArray.map { it.jsonPrimitive.content }, s.openSteps.map { it.words })
             assertEquals(c.s("about"), c.s("next"), s.next!!.words)
         }
+        val sum = o["summary"]!!.jsonObject
+        val both = FolderState(mails, FolderState.settle(entries, mails, zone), zone)
+        assertEquals("the app's own words name the count once", sum.s("own"), both.own())
+        assertEquals("a summary that already names the count stays as it is", sum.s("said"), both.summary(sum.s("said")))
+        assertEquals("the count line is added once", sum.s("prefixed"), both.summary(sum.s("prefixed")))
+        assertEquals("a blank summary uses the app's own words", sum.s("own"), both.summary(""))
     }
 
     @Test fun replyStepsAndChoicesAreHeldAgainstTheMail() {

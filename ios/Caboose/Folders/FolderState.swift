@@ -5,6 +5,7 @@ nonisolated struct NextStep: Equatable { let yours: Bool, words: String, by: Day
 
 /// Everything on the page that follows from the entries. Pure, so the same entries always give the same page.
 nonisolated struct FolderState: Sendable {
+    private static let steps = #"\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(open\s+)?steps?\b"#
     let mails: [FolderMail], zone: TimeZone, given: [FolderEntry]
     private let newest: [FolderEntry], now: [FolderEntry], byId: [Int: FolderEntry]
     /// Newest first. Numbers and people have a part of their own.
@@ -197,6 +198,15 @@ nonisolated struct FolderState: Sendable {
         } else if let m = inside.first { first = "The last mail came on \(day(m.at).full)." }
         guard let p = promised, let d = if let n { promise(n.since) } else { FolderCheck.date(p.value) } else { return first }
         return "\(first) \(p.words.isBlank ? "Promised for" : p.words): \(d.full)."
+    }
+
+    /// The sentences on top, with the count line in front once when several steps are open.
+    func summary(_ said: String) -> String {
+        let text = said.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = text.isEmpty ? own() : text
+        guard stepCards.count > 1 else { return base }
+        let line = "\(stepCards.count) open steps."
+        return base.hasPrefix(line) || base.range(of: Self.steps, options: [.regularExpression, .caseInsensitive]) != nil ? base : "\(line) \(base)"
     }
 
     /// What the model gets to write the sentences from. Only what holds now is in it. `today` stands in it, and every day before it is marked as

@@ -169,6 +169,12 @@ import Testing
             #expect(state.openSteps.map(\.words) == (c["open"]?.items ?? []).compactMap(\.text), Comment(rawValue: s(c, "about")))
             #expect(state.next?.words == s(c, "next"), Comment(rawValue: s(c, "about")))
         }
+        let sum = try #require(o["summary"])
+        let both = FolderState(mails, FolderState.settle(entries, mails, zone: zone), zone: zone)
+        #expect(both.own() == s(sum, "own"), "the app's own words name the count once")
+        #expect(both.summary(s(sum, "said")) == s(sum, "said"), "a summary that already names the count stays as it is")
+        #expect(both.summary(s(sum, "prefixed")) == s(sum, "prefixed"), "the count line is added once")
+        #expect(both.summary("") == s(sum, "own"), "a blank summary uses the app's own words")
     }
 
     @Test func replyStepsAndChoicesAreHeldAgainstTheMail() throws {

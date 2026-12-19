@@ -2950,6 +2950,11 @@
  ,
   "open":   {
    "about": "A later step from a mail takes the place of an older one only when it is the same task. Without an answer from the decision model both stay open.",
+   "summary": {
+    "own": "2 open steps. Your turn: Let them know about onboarding or hardware, by Saturday 19 December 2026.",
+    "said": "Two steps are open for your new job.",
+    "prefixed": "2 open steps. Let them know about onboarding or hardware."
+   },
    "mails": [
     {
      "id": 1,

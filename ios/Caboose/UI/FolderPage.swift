@@ -641,8 +641,7 @@ struct FolderPage: View {
         VStack(alignment: .leading, spacing: 14) {
             if f.state == .closed { closed(f) } else if let b = desk.busy[f.id] { if b.runs { busy(b) } else { fault(f, b) } }
             if let trip = state.trip { TimelineView(.periodic(from: .now, by: 30)) { TripTop(trip: trip, now: $0.date, acts: tripActs(f.state == .kept)) } } else if !f.isHealth {
-                let base = state.empty ? nil : f.said.isBlank ? state.own() : f.said
-                let said = base != nil && state.stepCards.count > 1 && !(base ?? "").contains("open steps") ? "\(state.stepCards.count) open steps. \(base ?? "")" : base
+                let said = state.empty ? nil : state.summary(f.said)
                 FolderSummary(said: said, numbers: state.numbers, threads: threads, papers: FolderPapers.groups(state.papers).count, reading: f.state == .kept && desk.busy[f.id]?.runs == true, fix: f.state == .kept ? { fixing = $0 } : nil)
             }
             ForEach(Array(state.stepCards.enumerated()), id: \.element.id) { i, e in

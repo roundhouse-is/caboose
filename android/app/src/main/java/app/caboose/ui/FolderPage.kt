@@ -191,9 +191,8 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                     if (snack.offerUndo(ctx, "Not an order. Taken out of Your shopping.")) dao.setState(id, Folder.KEPT)
                 }
             })
-            val summary = if (entries.isNotEmpty()) f.said.trim().ifBlank { state.own() } else null
-            val counted = if (summary != null && state.stepCards.size > 1 && "open steps" !in summary) "${state.stepCards.size} open steps. $summary" else summary
-            if (trip == null && shopRole == null && !isHealth) Summary(counted, state.numbers, inside, groups.size, now?.running == true, if (closed) null else { e -> fixing = e.id })
+            val summary = if (entries.isNotEmpty()) state.summary(f.said) else null
+            if (trip == null && shopRole == null && !isHealth) Summary(summary, state.numbers, inside, groups.size, now?.running == true, if (closed) null else { e -> fixing = e.id })
             if (trip == null && shopRole == null && !isHealth) {
                 if (closed) OutlineButton("Ask about this") { onAsk(f) }
                 else if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

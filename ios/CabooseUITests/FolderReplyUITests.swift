@@ -36,7 +36,7 @@ final class FolderReplyUITests: ScreenTest {
         func json(_ o: Any) -> String { String(decoding: (try? JSONSerialization.data(withJSONObject: o)) ?? Data(), as: UTF8.self) }
         if r.body.contains("You read a chat between a person") { return .words(#"{"name":"New job","search":["Northwind"]}"#) }
         if r.body.contains("You give the matter of a mail a name") { return .words(#"{"name":"New job","number":""}"#) }
-        if r.body.contains("You tell a person where") { return .words("Two steps are open for your new job.") }
+        if r.body.contains("You tell a person where") { return .words("Your turn: Let them know about onboarding or hardware, by \(FolderReplyUITests.longDay(1)).") }
         if r.body.contains("You write a reply mail") {
             return .words("Dear Northwind team,\n\nThank you for your message. I will join the onboarding in Hamburg.\n\nKind regards")
         }
@@ -115,7 +115,9 @@ final class FolderReplyUITests: ScreenTest {
 
     func testReplyFromTimetableWithTwoOpenSteps() throws {
         try start(sends: true)
-        seen("2 open steps")
+        let summary = "2 open steps. Your turn: Let them know about onboarding or hardware, by \(FolderReplyUITests.longDay(1))."
+        XCTAssert(app.staticTexts[summary].waitForExistence(timeout: patience), "the summary names open steps once")
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'open steps. Two steps'")).firstMatch.exists, "the count is not said twice")
         XCTAssert(app.buttons["Reply: Let them know about onboarding or hardware"].exists)
         shot("reply-folder-light-normal")
         // Both steps are rows on the Timetable.
@@ -155,6 +157,7 @@ final class FolderReplyUITests: ScreenTest {
             app.launchEnvironment["CABOOSE_UNDO_SECONDS"] = "15"
             try start(sends: false)
             let tag = "\(v.0)-\(v.1)"
+            seen("2 open steps. Your turn: Let them know about onboarding or hardware, by \(FolderReplyUITests.longDay(1)).")
             seen("Let them know about onboarding or hardware")
             shot("reply-folder-\(tag)")
             toChats()
