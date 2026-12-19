@@ -294,7 +294,7 @@ struct LiveView: View {
             OpenSettings().buttonStyle(WordButton())
         } else if !live.caption.isEmpty {
             // The whole sentence is on the screen while it is heard, so a long one stops growing before the largest size.
-            Display(live.caption, live.caption.count > 110 ? 24 : 30).dynamicTypeSize(...(live.caption.count > 50 ? DynamicTypeSize.accessibility2 : .accessibility5))
+            Display(live.caption, live.caption.count > 110 ? 24 : 30).dynamicTypeSize(...(live.caption.count > 40 ? DynamicTypeSize.accessibility2 : .accessibility5))
         } else if live.phase == .thinking, !live.chat.streaming.isEmpty {
             Display(String(spoken(live.chat.streaming).suffix(160)), 24).dynamicTypeSize(...DynamicTypeSize.accessibility2)
         } else if live.said.isEmpty, live.problem == nil, live.note == nil || !type.isAccessibilitySize {
