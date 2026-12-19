@@ -144,6 +144,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     fun delete(there: Boolean) { vm.was = read?.state ?: Folder.KEPT; scope.launch { if (there) dao.setGone(copies.map { it.id }, true); dao.setState(id, Folder.REMOVED) } }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var where by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(isHealth, healthLocked, f?.id) { if (isHealth && !healthLocked && f?.state == Folder.KEPT) HealthPageRunner.dueOnOpen(ctx, id) }
     if (deleting) DeleteFolder(copies, { deleting = false }) { deleting = false; delete(it) }
     if (where && f != null) FolderWhereToLook(f, shopping = shopRole == app.caboose.shop.ShopPage.SHOPPING) { where = false }
     var sharing by rememberSaveable { mutableStateOf(false) }
@@ -161,6 +162,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
         }
     }
     val region = HealthOrders.region()
+    val canSearchPractice = remember(settings) { app.caboose.agent.Caps.of(app.caboose.agent.Catalog.models, settings).tools && app.caboose.agent.ToolLevels.level(settings, "web_search") != "off" }
     val today = remember(f?.id) { LocalDate.now() }
     Box(Modifier.fillMaxSize().background(C.bg)) { Column(Modifier.fillMaxSize()) {
         val gone = f == null || f.state == Folder.REMOVED; val closed = f?.state == Folder.CLOSED
@@ -291,9 +293,14 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                     onAdd = { medSheet = 0L },
                     onEdit = { medSheet = it.id },
                     onOrderNow = { ordering = it },
+                    onCollected = { e -> away(HealthWords.COLLECTED) { w -> val old = w.medicineCollected(id, e.id)?.let { listOf(it) } ?: emptyList(); { it.undo(id, entries = old) } } },
                     onPractice = { practiceSheet = true },
                     onLink = { linking = it },
                     onOpenPaper = { e -> if (e.sourceId > 0) open = e.sourceId to "" })
+                PracticePart(state, region, today,
+                    onChangePage = { practiceSheet = true },
+                    onNotRight = { e -> away(HealthWords.NOT_RIGHT) { w -> val old = w.notRightEntry(id, e.id); { it.undo(id, entries = old) } } },
+                    onRemind = { e -> FolderDesk.word(ctx, id) { it.remindOffer(id, e) } })
                 DiagnosesPart(state, onOpen = { diagnosisSheet = it })
             }
             if (!closed && shopRole == null) ReminderParts(f, mails, remind, at, spot, snack, ::away)
@@ -378,10 +385,11 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     }
     if (!healthLocked && practiceSheet) {
         val current = entries.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
-        PracticeSheet(onClose = { practiceSheet = false }, current = current) { name, phone ->
+        PracticeSheet(onClose = { practiceSheet = false }, current = current, folderId = id, canSearch = canSearchPractice, onSaved = { name, info ->
             practiceSheet = false
-            FolderDesk.word(ctx, id) { it.savePractice(id, name, phone); Unit }
-        }
+            FolderDesk.word(ctx, id) { it.savePracticeInfo(id, name, info); Unit }
+            HealthPageRunner.schedule(ctx)
+        })
     }
     if (!healthLocked) linking?.let { med ->
         LinkMedicineSheet(med, state, today, onClose = { linking = null }) { diag ->

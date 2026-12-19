@@ -271,7 +271,7 @@ object ActionsStore {
             if (f.kind == Folder.HEALTH) {
                 for (e in state.health.filter { it.kind == "medicine" && it.sure }) {
                     val info = HealthOrders.parseInfo(e)
-                    val order = HealthOrders.order(e.value, info, region)
+                    val order = HealthOrders.order(e.value, info, region, HealthOrders.closed(state.health))
                     val turn = order.turn ?: continue
                     val stage = if (info.stage == "collect") "collect" else "order"
                     val key = rowKey(fid, e.id, stage)
@@ -580,7 +580,7 @@ object ActionsStore {
                 if (n.kind == Nudge.Kind.Turn || n.kind == Nudge.Kind.Silence || n.kind == Nudge.Kind.Medicine) {
                     val snoozed = told.moved[n.about]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
                     val by = when (n.kind) {
-                        Nudge.Kind.Medicine -> n.entry?.let { HealthOrders.order(it.value, HealthOrders.parseInfo(it), java.util.Locale.getDefault().country).orderBy }
+                        Nudge.Kind.Medicine -> n.entry?.let { HealthOrders.order(it.value, HealthOrders.parseInfo(it), java.util.Locale.getDefault().country, HealthOrders.closed(state.health)).orderBy }
                         else -> n.entry?.let { FolderCheck.date(it.due) }
                     }
                     out += MorningCandidate(

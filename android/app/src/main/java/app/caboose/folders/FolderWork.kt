@@ -43,6 +43,8 @@ class FolderWork(
     internal val isCheckedCarrier: suspend (orderId: Long, sender: String, text: String) -> Boolean = { _, _, _ -> false },
     /** Where each folder's mailbox cursors are kept, when they are stored on the phone. */
     internal val cursors: MailReadDao? = null,
+    /** Polite reading shares the shop's robots cache when the app gives one. */
+    internal val robots: app.caboose.shop.ShopStore? = null,
 ) {
     private fun row(l: Linked, box: String, f: Full): FolderMail {
         val h = f.header; val own = h.from.equals(l.address, true); val check = f.parsed.header("authentication-results")
@@ -839,6 +841,155 @@ class FolderWork(
         val said = state.taken(m.ask(FolderRead.say(language), facts)) ?: state.taken(m.ask(FolderRead.say(language), facts)) ?: Folder.NONE
         // The person may have corrected something meanwhile. Then it is asked again.
         writing.withLock { if (state().facts(name, today) == facts) dao.setSaid(id, said) }
+    }
+
+
+    // MARK: Practice search and its page
+
+    private val pageStore: app.caboose.shop.ShopStore
+        get() = robots ?: error("No practice page store")
+
+    /** Finds up to three practices from web results through a model request with no tools. */
+    suspend fun findPractice(name: String, town: String?, language: String = this.language): List<HealthRead.PracticeHit> =
+        findPractice(name, town, language) { q, lang -> app.caboose.agent.WebSearch.hits(q, lang) }
+
+    internal suspend fun findPractice(name: String, town: String?, language: String, search: suspend (String, String) -> List<app.caboose.agent.Builtins.Hit>): List<HealthRead.PracticeHit> {
+        val query = listOf(name.trim(), town.orEmpty().trim()).filter { it.isNotEmpty() }.joinToString(" ")
+        if (query.isEmpty()) return emptyList()
+        val hits = search(query, language)
+        val results = HealthPage.searchText(hits)
+        val system = HealthRead.practicePick(language)
+        val input = HealthRead.practiceInput(results)
+        val m = model()
+        var got = HealthCheck.practice(results, m.ask(system, input))
+        if (got.isEmpty()) got = HealthCheck.practice(results, m.ask(system, input))
+        return got
+    }
+
+    /** Reads the site's first page only for its links, asks which one is the news page, and returns that page's title and address. */
+    suspend fun previewPractice(hit: HealthRead.PracticeHit, language: String = this.language, now: Long = clock()): HealthPage.Preview {
+        val m = model()
+        return HealthPage.preview(hit, { system, input -> m.ask(system, input) }, language, pageStore, now)
+    }
+
+    /** Saves a practice's name, phone and page fields in its person entry. */
+    suspend fun savePracticeInfo(id: Long, name: String, info: PracticeInfo): FolderEntry? = writing.withLock {
+        val old = dao.entriesOnce(id).firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
+        val now = clock(); val plan = HealthOrders.encodePractice(info)
+        if (old != null) {
+            val e = old.copy(words = "", value = name.trim(), plan = plan, fix = FolderEntry.MINE, fixedAt = now, was = old.value)
+            dao.updateEntries(listOf(e)); settled(id); old
+        } else {
+            val row = FolderEntry(folderId = id, kind = "person", label = "practice", words = "", value = name.trim(), quote = "", source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE, fixedAt = now, plan = plan)
+            val ins = dao.insertEntries(listOf(row)).single(); settled(id); row.copy(id = ins)
+        }
+    }
+
+    /** Reads a practice's page politely once when due, or when the person confirmed it. Sends only a changed page to the server. */
+    suspend fun readPracticePage(id: Long, force: Boolean = false, language: String = this.language, region: String = HealthOrders.region(), nowMs: Long = clock()): String {
+        val f = dao.one(id)?.takeIf { it.state == Folder.KEPT && it.kind == Folder.HEALTH } ?: return ""
+        val p = dao.entriesOnce(id).firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone } ?: return ""
+        val info = HealthOrders.parsePractice(p)
+        if (info.page.isBlank() || !HealthPage.due(info, nowMs, zone, force)) return ""
+        val got = HealthPage.fetch(info.page, info, pageStore, nowMs, conditional = info.etag.isNotBlank() || info.modified.isNotBlank())
+        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        if (got.fault.isNotEmpty()) {
+            writing.withLock {
+                val cur = dao.entriesOnce(id).firstOrNull { it.id == p.id } ?: return@withLock
+                val ci = HealthOrders.parsePractice(cur)
+                val since = if (ci.fault == got.fault && ci.faultSince > 0) ci.faultSince else nowMs
+                dao.updateEntries(listOf(cur.copy(plan = HealthOrders.encodePractice(ci.copy(fault = got.fault, faultSince = since)))))
+                settled(id)
+            }
+            return got.fault
+        }
+        if (got.status == 304) {
+            writing.withLock {
+                val cur = dao.entriesOnce(id).firstOrNull { it.id == p.id } ?: return@withLock
+                val ci = HealthOrders.parsePractice(cur)
+                dao.updateEntries(listOf(cur.copy(plan = HealthOrders.encodePractice(ci.copy(
+                    checked = nowMs, fault = "", faultSince = 0,
+                    etag = got.etag.ifBlank { ci.etag }, modified = got.modified.ifBlank { ci.modified },
+                    minute = HealthPage.minute(ci),
+                )))))
+            }
+            return ""
+        }
+        val doc = HealthPage.readHtml(got.body, got.url)
+        val text = doc.text.ifBlank { got.body.trim() }
+        if (text.isBlank()) return HealthPage.ANSWERED
+        val system = HealthRead.pageRead(today.toString(), language)
+        val input = HealthRead.pageInput(text)
+        val m = model()
+        var read = HealthCheck.page(text, m.ask(system, input), today)
+        if (read.notices.isEmpty() && read.order.ways.isEmpty() && read.order.quote.isEmpty() && read.orderMail.isEmpty() && read.phone.isEmpty()) {
+            read = HealthCheck.page(text, m.ask(system, input), today)
+        }
+        writing.withLock {
+            val cur = dao.one(id) ?: return@withLock
+            if (cur.state != Folder.KEPT) return@withLock
+            val all = dao.entriesOnce(id)
+            val curP = all.firstOrNull { it.id == p.id } ?: return@withLock
+            val pi = HealthOrders.parsePractice(curP)
+            val existing = all.filter { it.kind == "notice" }
+            val adds = ArrayList<FolderEntry>()
+            for (n in read.notices) {
+                val same = existing.any { e ->
+                    val oi = HealthOrders.parseNotice(e)
+                    oi.kind == n.kind && oi.from == n.from && oi.to == n.to && oi.doctor == n.doctor && (n.kind != "offer" || oi.kind == "offer" && e.quote == n.quote)
+                }
+                if (same) continue
+                adds += FolderEntry(folderId = id, kind = "notice", label = n.kind, words = n.quote, value = n.text, quote = n.quote,
+                    source = FolderEntry.ADDED, sourceId = 0, at = nowMs, fix = FolderEntry.MINE, fixedAt = nowMs,
+                    plan = HealthOrders.encodeNotice(NoticeInfo(kind = n.kind, from = n.from, to = n.to, doctor = n.doctor, seen = today.toString())))
+            }
+            val fillPhone = pi.phone.isBlank() && read.phone.isNotBlank()
+            val np = pi.copy(
+                phone = if (fillPhone) read.phone else pi.phone,
+                phoneFromPage = pi.phoneFromPage || fillPhone,
+                title = doc.title.ifBlank { pi.title },
+                ways = read.order.ways, way_quote = read.order.quote, mail = read.orderMail,
+                checked = nowMs, fault = "", faultSince = 0,
+                etag = got.etag.ifBlank { pi.etag }, modified = got.modified.ifBlank { pi.modified },
+                minute = HealthPage.minute(pi),
+            )
+            if (adds.isNotEmpty()) dao.insertEntries(adds)
+            dao.updateEntries(listOf(curP.copy(plan = HealthOrders.encodePractice(np))))
+            tighten(id, region)
+            settled(id)
+        }
+        return ""
+    }
+
+    /** A page never moves an order day later: remember the earliest Order by a closure moved it to. */
+    private suspend fun tighten(id: Long, region: String) {
+        val all = dao.entriesOnce(id)
+        val closed = HealthOrders.closed(all)
+        if (closed.isEmpty()) return
+        var changed: List<FolderEntry> = emptyList()
+        for (e in all) {
+            if (e.kind != "medicine" || e.gone || e.confirmed.not() && e.doubt.isNotEmpty()) continue
+            val info = HealthOrders.parseInfo(e)
+            if (info.stage == "collect") continue
+            val out = HealthOrders.runsOut(info) ?: continue
+            val needs = info.needs.trim().toIntOrNull() ?: 5
+            val with = HealthOrders.orderBy(out, needs, region, closed)
+            val without = HealthOrders.orderBy(out, needs, region)
+            if (with >= without) continue
+            val oldEarliest = FolderCheck.date(info.earliest)
+            if (oldEarliest == null || with < oldEarliest) {
+                changed += e.copy(plan = HealthOrders.encodeInfo(info.copy(earliest = with.toString())))
+            }
+        }
+        if (changed.isNotEmpty()) dao.updateEntries(changed)
+    }
+
+    /** A practice's offer becomes a folder step due in seven days. */
+    suspend fun remindOffer(id: Long, notice: FolderEntry, today: LocalDate = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()): FolderEntry {
+        val n = HealthOrders.parseNotice(notice)
+        val topic = notice.value.substringBefore(':').trim().ifBlank { "the offer" }.lowercase()
+        val title = HealthWords.offerStep(topic)
+        return addTyped(id, FolderEntry(kind = "step", words = title, due = today.plusDays(7).toString(), quote = notice.quote, source = FolderEntry.ADDED, sourceId = 0, at = clock()))
     }
 
     companion object {

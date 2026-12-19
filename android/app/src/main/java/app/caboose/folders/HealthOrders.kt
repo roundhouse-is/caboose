@@ -45,6 +45,7 @@ data class DiagnosisInfo(
 @Serializable
 data class PracticeInfo(
     val phone: String = "",
+    val phoneFromPage: Boolean = false,
     val page: String = "",
     val site: String = "",
     val title: String = "",
@@ -119,7 +120,8 @@ object HealthOrders {
         fun long(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull?.trim()?.toLongOrNull() ?: 0L
         fun int(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull?.trim()?.toIntOrNull() ?: 0
         return PracticeInfo(
-            phone = o.str("phone"), page = o.str("page"), site = o.str("site"), title = o.str("title"),
+            phone = o.str("phone"), phoneFromPage = (o["phone_from_page"] as? JsonPrimitive)?.let { if (it.isString) it.content.equals("true", true) else it.booleanOrNull } ?: false,
+            page = o.str("page"), site = o.str("site"), title = o.str("title"),
             ways = ways, way_quote = o.str("way_quote"), mail = o.str("mail"), checked = long("checked"),
             fault = o.str("fault"), faultSince = long("fault_since"), minute = int("minute"),
             etag = o.str("etag"), modified = o.str("modified"),
@@ -130,6 +132,7 @@ object HealthOrders {
         if (i == PracticeInfo()) return ""
         val o = buildJsonObject {
             if (i.phone.isNotBlank()) put("phone", i.phone)
+            if (i.phoneFromPage) put("phone_from_page", true)
             if (i.page.isNotBlank()) put("page", i.page)
             if (i.site.isNotBlank()) put("site", i.site)
             if (i.title.isNotBlank()) put("title", i.title)

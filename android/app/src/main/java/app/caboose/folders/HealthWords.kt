@@ -173,7 +173,7 @@ object HealthWords {
         LOCKED_LIBRARY, LOCKED_TITLE, LOCKED_BODY, UNLOCK, LOCK_REASON, LOCKED_CHAT, SET_LOCK_FIRST, OPEN_SETTINGS, NO_BIOMETRIC,
         START_LOCK_ON, START_NO_LOCK, LOCK_SECTION, LOCK_SWITCH, LOCK_NOTE, LOCK_OFF_REASON, LOCK_STATE_ON, LOCK_STATE_OFF, LOCK_STATE_NO_SCREEN, LOCKED_TOOL, ANSWER_READY, EXPLAIN_PLACEHOLDER,
         PRACTICE_PART, FIND_IT, THIS_ONE, NONE_OF_THESE, USE_THIS_PAGE, NOT_THIS_PAGE, CHANGE_THE_PAGE, FROM_ITS_WEB_PAGE, WOULD_READ_PAGE, PRACTICE_PAGE_HOW,
-        OPEN_THE_PAGE, REMIND_ME, PAST, ROBOTS_REFUSED, SAVE_CHANGES,
+        OPEN_THE_PAGE, REMIND_ME, PAST, ROBOTS_REFUSED, SAVE_CHANGES, MORE, LESS, ITS_PAGE, ITS_PAGE_HINT, NO_PRACTICES,
     ) + lockedLibrary("Your health") + lockedTitle("Your health") + lockedChat("Your health") + startLine("Example AI") + explainCard("DE").map { it.first } + listOf("Call 112", "Call 999", "Call 116117", "Call 111") + chronicLetter("3 Nov 2026") + yourPractice("Praxis Beispiel", "0221 5550100") + again("Ramipril", "letter", "3 Nov 2026") + explainTitle("Report") + closureLine(java.time.LocalDate.parse("2026-12-24"), java.time.LocalDate.parse("2027-01-02")) + pageReadLine("08:14") + pageFailLine("Tue 15 Dec") + noticeSeen("14 Dec") + offerStep("flu jab")
     /** Closure line after an order day moved: "the practice is closed 24 Dec to 2 Jan". */
     fun closureLine(from: java.time.LocalDate, to: java.time.LocalDate): String {
@@ -210,6 +210,11 @@ order: how the practice takes repeat prescriptions, only as the page says it. wa
 order_mail: a mail address, only when the page names it for prescriptions or orders.
 phone: the practice's phone number as printed. phone_quote: the line that prints it, copied.
 quote: the sentence each notice comes from, copied sign by sign."""
+    const val MORE = "More"
+    const val LESS = "Less"
+    const val ITS_PAGE = "Its web page"
+    const val ITS_PAGE_HINT = "Like: praxis-beispiel.de"
+    const val NO_PRACTICES = "No practices found."
     const val SAVE_CHANGES = "Save changes"
 
 }

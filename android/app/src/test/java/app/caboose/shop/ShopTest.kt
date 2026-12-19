@@ -290,7 +290,7 @@ class ShopTest {
         for (c in doc.cases("robots")) {
             val name = c.s("name")
             val status = c.getValue("status").jsonPrimitive.int
-            assertEquals(name, c.s("expect"), Robots.allows(c.s("body"), status, c.s("path")))
+            assertEquals(name, c.s("expect"), app.caboose.net.Robots.allows(c.s("body"), status, c.s("path")))
         }
     }
 

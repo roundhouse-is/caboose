@@ -271,4 +271,28 @@ class HealthVectorsTest {
         }
     }
 
+    @Test fun collectInGermanySaysPickUpByAndCertaintyIsPlainWords() {
+        val info = MedicineInfo(per_day = "1", pack = "28", began = "2026-11-28", needs = "5", stage = "collect", ordered = "2026-12-14")
+        val e = FolderEntry(kind = "medicine", value = "Ramipril", words = "5 mg", quote = "")
+        val line = HealthOrders.rowLine(e, info, "DE", LocalDate.parse("2026-12-14"))
+        assertEquals("1 a day. Pick up by Mon 21 Dec", line)
+        assertEquals("Confirmed", HealthRead.certaintyWords("G"))
+        assertEquals("Suspected", HealthRead.certaintyWords("V"))
+        assertEquals("Pick up by", HealthWords.MED_REDEEM)
+    }
+
+    @Test fun practiceReadMinuteIsInsideTheMorningWindowAndDueAfterTwelveHours() {
+        val info = PracticeInfo(page = "https://praxis-beispiel.example/", checked = 1_000_000L, minute = 0)
+        val zone = ZoneId.of("Europe/Berlin")
+        val now = java.time.Instant.ofEpochMilli(1_000_000L).atZone(zone).toLocalDateTime()
+        val next = HealthPage.nextRun(now, 420)
+        assertEquals(java.time.LocalTime.of(7, 0), next.toLocalTime())
+        assertTrue(next.isAfter(now))
+        val dueLater = 1_000_000L + 13 * 3_600_000L
+        assertTrue(HealthPage.due(info, dueLater, zone))
+        assertFalse(HealthPage.due(info, 1_000_000L + 60_000L, zone))
+        val minute = HealthPage.minuteFor()
+        assertTrue(minute in 420..599)
+    }
+
 }

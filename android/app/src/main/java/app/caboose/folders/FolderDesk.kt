@@ -18,6 +18,8 @@ import app.caboose.net.told
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -76,7 +78,9 @@ object FolderDesk {
                 val orders = listOf(app.caboose.shop.CarrierOrder(fid.toString(), parcel, domains))
                 app.caboose.shop.OrderFit.carrier(sender, text, orders) == fid.toString()
             }
-        }, cursors = AppDb.get(ctx).mailReads())
+        },
+        cursors = AppDb.get(ctx).mailReads(),
+        robots = app.caboose.shop.DbShopStore(app.caboose.shop.ShopDesk.dao(ctx)))
 
     /** The running jobs, which end when a restore puts other folders in their place. */
     @Volatile private var jobs = SupervisorJob()
@@ -233,4 +237,42 @@ object FolderDesk {
     /** The page was left, so what could be undone on it is over. */
     fun purge(ctx: Context, id: Long) { ContextEngine.scope.launch { dao(ctx).purge(id); FolderFiles.tidy(ctx, left = true); FolderFiling.soon(ctx) } }
     fun sweep(ctx: Context) { ContextEngine.scope.launch { FolderFiles.adoptOld(ctx); dao(ctx).sweep(System.currentTimeMillis() - OFFER_MS); FolderFiles.tidy(ctx, left = true); FolderFiling.soon(ctx) } }
+    // MARK: Practice search and page
+
+    suspend fun findPractice(ctx: Context, name: String, town: String? = null): List<HealthRead.PracticeHit> =
+        withContext(Dispatchers.IO) { work(ctx).findPractice(name, town, PersonLanguage.name(Prefs.get(ctx).value)) }
+
+    suspend fun previewPractice(ctx: Context, hit: HealthRead.PracticeHit): HealthPage.Preview =
+        withContext(Dispatchers.IO) { work(ctx).previewPractice(hit, PersonLanguage.name(Prefs.get(ctx).value)) }
+
+    /** Confirms the page and its order sentence in one tap, then reads it now. */
+    suspend fun usePracticePage(ctx: Context, id: Long, name: String, phone: String, old: PracticeInfo, hit: HealthRead.PracticeHit, preview: HealthPage.Preview) {
+        val info = PracticeInfo(phone = phone.trim(), phoneFromPage = old.phoneFromPage, page = preview.page, site = hit.site, title = preview.title, minute = HealthPage.minuteFor())
+        withContext(Dispatchers.IO) {
+            val w = work(ctx)
+            w.savePracticeInfo(id, name, info)
+            w.readPracticePage(id, force = true, language = PersonLanguage.name(Prefs.get(ctx).value))
+        }
+    }
+
+    /** Reads the practice page when due, on opening the folder or after confirming a page. */
+    fun readPractice(ctx: Context, id: Long, force: Boolean = false): Job = ContextEngine.scope.launch(jobs) {
+        withContext(Dispatchers.IO) {
+            runCatching { work(ctx).readPracticePage(id, force = force, region = HealthOrders.region()) }
+        }
+    }
+
+    /** Daily worker: reads every kept practice page that is due. */
+    suspend fun runPracticePages(ctx: Context): String = withContext(Dispatchers.IO) {
+        var fault = ""
+        for (f in dao(ctx).allOnce()) {
+            if (f.state != Folder.KEPT || f.kind != Folder.HEALTH) continue
+            val p = dao(ctx).entriesOnce(f.id).firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone } ?: continue
+            val info = HealthOrders.parsePractice(p)
+            if (info.page.isBlank()) continue
+            runCatching { work(ctx).readPracticePage(f.id, force = false, region = HealthOrders.region()) }.onSuccess { if (it.isNotEmpty()) fault = it }
+        }
+        fault
+    }
+
 }

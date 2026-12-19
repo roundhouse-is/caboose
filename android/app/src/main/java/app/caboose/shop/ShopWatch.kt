@@ -69,7 +69,7 @@ object ShopWatchDraft {
         if (Closed.urlClosed(clean)) return ReadResult.Fail(ShopWatch.ROBOTS)
         val parsed = runCatching { app.caboose.agent.Ssrf.check(clean) }.getOrNull() ?: return ReadResult.Fail("noanswer")
         val (robots, path) = ShopFetch.robotsFor(clean, store, now)
-        if (Robots.allows(robots.body, robots.status, path) != "allowed") return ReadResult.Fail(ShopWatch.ROBOTS)
+        if (app.caboose.net.Robots.allows(robots.body, robots.status, path) != "allowed") return ReadResult.Fail(ShopWatch.ROBOTS)
         val res = ShopFetch.get(clean)
         if (res.status !in 200..299) return ReadResult.Fail("noanswer")
         val host = parsed.host.lowercase()

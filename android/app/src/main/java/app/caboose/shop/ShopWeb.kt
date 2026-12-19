@@ -10,47 +10,6 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
-/** robots.txt for the token Caboose, after RFC 9309. */
-object Robots {
-    fun allows(body: String, status: Int, path: String): String {
-        if (status == 0 || status >= 500) return "notnow"
-        if (status in 400..499) return "allowed"
-        class Group(val agents: MutableSet<String> = linkedSetOf(), val rules: MutableList<Pair<Boolean, String>> = ArrayList())
-        val groups = ArrayList<Group>(); var cur = Group(); var seenRule = false
-        fun flush() { if (cur.agents.isNotEmpty()) groups += cur; cur = Group(); seenRule = false }
-        for (raw in body.replace("\r\n", "\n").replace('\r', '\n').lines()) {
-            val noComment = raw.substringBefore('#').trim()
-            if (noComment.isEmpty()) { flush(); continue }
-            val i = noComment.indexOf(':'); if (i < 0) continue
-            val key = noComment.substring(0, i).trim().lowercase(); val value = noComment.substring(i + 1).trim()
-            when {
-                key == "user-agent" -> { if (seenRule) flush(); cur.agents += value.lowercase() }
-                key == "allow" || key == "disallow" -> {
-                    seenRule = true
-                    if (value.isNotEmpty()) cur.rules += (key == "allow") to value
-                }
-            }
-        }
-        flush()
-        val own = groups.filter { "caboose" in it.agents }
-        val chosen = if (own.isNotEmpty()) own else groups.filter { "*" in it.agents }
-        val rules = chosen.flatMap { it.rules }
-        var bestLen = -1; var bestAllow = false
-        for ((allow, pattern) in rules) {
-            if (!matches(pattern, path)) continue
-            if (pattern.length > bestLen || pattern.length == bestLen && allow) { bestLen = pattern.length; bestAllow = allow }
-        }
-        return if (bestLen >= 0 && !bestAllow) "refused" else "allowed"
-    }
-
-    private fun matches(pattern: String, path: String): Boolean {
-        val end = pattern.endsWith("$")
-        val body = if (end) pattern.dropLast(1) else pattern
-        val regex = "^" + body.split("*").joinToString(".*") { Regex.escape(it) } + if (end) "$" else ""
-        return Regex(regex).containsMatchIn(path)
-    }
-}
-
 /** The price of a shop page, read by code from structured data. */
 object PriceRead {
     data class Price(val cents: Long, val currency: String, val deliveryCents: Long, val listCents: Long, val title: String = "")
@@ -219,26 +178,17 @@ object ShopFetch {
         }
     }
 
-    suspend fun robotsFor(url: String, store: ShopStore, now: Long): Pair<ShopRobots, String> {
-        val parsed = withContext(Dispatchers.IO) { runCatching { app.caboose.agent.Ssrf.check(url) }.getOrNull() } ?: return ShopRobots("", 0, now, "") to ""
-        val host = parsed.host.lowercase()
-        val path = parsed.encodedPath + (parsed.encodedQuery?.let { "?$it" } ?: "")
-        val cached = store.robots(host)
-        val robots = if (cached != null && now - cached.at in 0 until DAY) cached else {
-            val base = parsed.newBuilder().encodedPath("/robots.txt").query(null).fragment(null).build().toString()
-            val res = get(base, accept = "text/plain,*/*;q=0.5")
-            ShopRobots(host, res.status, now, res.body).also { store.putRobots(it) }
-        }
-        return robots to path
-    }
+    suspend fun robotsFor(url: String, store: ShopStore, now: Long): Pair<ShopRobots, String> =
+        app.caboose.net.PoliteFetch.robotsFor(url, store, now)
 }
 
 /** One polite check of one watched page: robots, conditional request, structured price, and a model read only where the page needs one. */
 object ShopCheck {
     suspend fun check(store: ShopStore, watch: ShopWatch, now: Long, pageRead: (suspend (String) -> PageRead.Result?)? = null): ShopWatch {
         val (robots, path) = ShopFetch.robotsFor(watch.url, store, now)
-        if (Robots.allows(robots.body, robots.status, path) != "allowed") {
-            val updated = watch.copy(checkedAt = now, fault = ShopWatch.ROBOTS, faultSince = if (watch.fault == ShopWatch.ROBOTS && watch.faultSince > 0) watch.faultSince else now)
+        if (app.caboose.net.Robots.allows(robots.body, robots.status, path) != "allowed") {
+            val faultSince = if (watch.fault == ShopWatch.ROBOTS && watch.faultSince > 0) watch.faultSince else now
+            val updated = watch.copy(checkedAt = now, fault = ShopWatch.ROBOTS, faultSince = faultSince)
             store.updateWatch(updated)
             return updated
         }

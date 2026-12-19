@@ -114,6 +114,7 @@ class CabooseApp : Application() {
         app.caboose.folders.FolderDesk.sweep(this)
         app.caboose.folders.FolderWatch.watch(this)
         app.caboose.shop.ShopCheckRunner.schedule(this)
+        app.caboose.folders.HealthPageRunner.schedule(this)
         app.caboose.share.ShareFiles.clearOnStart(this)
         app.caboose.folders.FolderPdf.clearPages(this)
         // A forced stop takes the alarms away, and only the next start can bring them back.
