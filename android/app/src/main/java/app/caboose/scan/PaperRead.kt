@@ -34,7 +34,7 @@ import kotlin.coroutines.coroutineContext
 class PaperSource(val files: List<File>, /** Words that came without a file, such as a mail that was pasted. */ val words: String = "", /** Codes that were read before, when the photo was still large. */ val codes: List<String> = emptyList())
 
 /** One page, with the file it is from. */
-class Sheet(val file: File?, val page: PaperPage)
+class Sheet(val file: File?, val page: PaperPage) { /** The phone could not read this page well, so it has no words. */ val poor get() = page.poor && page.by == Reader.PHONE }
 
 /** What every kind of paper needs: its pages, a file to keep, and a question to the server about its words. */
 object PaperRead {
@@ -84,12 +84,12 @@ object PaperRead {
 
     private const val KEEP_EDGE = 2400
 
-    /** Reads every page on the phone. [step] hears the page and how many there are. */
-    suspend fun pages(ctx: Context, from: PaperSource, step: (Int, Int) -> Unit = { _, _ -> }): List<Sheet> {
-        val out = mutableListOf<Sheet>(); val many = from.files.size > 1
+    /** Reads every page with the best reader, as a paper of a folder: the server's models when it has one that can, else this phone, which gives no words for a page that it reads poorly. [step] hears the page and how many there are. */
+    suspend fun pages(ctx: Context, from: PaperSource, s: Settings, step: (Int, Int) -> Unit = { _, _ -> }): List<Sheet> {
+        val out = mutableListOf<Sheet>(); val many = from.files.size > 1; val job = coroutineContext[Job]!!; val eye = eye(s, job)
         from.files.forEachIndexed { i, f ->
             coroutineContext.ensureActive()
-            PaperPages.read(ctx, f, PaperPages.isPdf(f)) { p, n -> if (many) step(i + 1, from.files.size) else step(p, n) }.forEach { out += Sheet(f, it) }
+            shown(PaperPages.read(ctx, f, PaperPages.isPdf(f), eye = eye) { p, n -> if (many) step(i + 1, from.files.size) else step(p, n) }).forEach { out += Sheet(f, it) }
         }
         if (from.words.isNotBlank() || from.codes.isNotEmpty()) out += Sheet(null, PaperPage(from.words.lines().map { Piece(it, PaperPages.NOWHERE) }, from.codes, false) { null })
         return out

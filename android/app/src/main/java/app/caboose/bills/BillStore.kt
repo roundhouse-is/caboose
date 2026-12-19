@@ -196,6 +196,7 @@ object BillSay {
     const val COLLECTED = "This bill says the money is collected by itself. You may not need to pay."
     const val CREDIT = "This is a credit note. You may not need to pay."
     const val NOTHING = "I found no payment details. Take the photo again, or share the PDF."
+    const val POOR = "This phone could not read the picture well, so its words are not used. Take the photo again, flat and in good light, or share the PDF."
     const val MISREAD = "The account number was not read correctly. Type it from the bill."
     const val NO_SERVER = "There is no code on this bill, and your server is needed to read it. Try again later, or type the details."
 

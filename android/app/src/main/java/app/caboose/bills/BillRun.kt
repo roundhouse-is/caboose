@@ -35,8 +35,8 @@ object BillRun {
     /**
      * Null when there is nothing to pay on it. [dir] takes what is kept. [seen] is null in a temporary chat, which remembers nothing and knows nothing.
      */
-    suspend fun read(ctx: Context, from: PaperSource, s: Settings, seen: BillDao?, dir: File, today: LocalDate = LocalDate.now(), step: (Int, Int) -> Unit = { _, _ -> }): Made? =
-        withContext(Dispatchers.IO) { make(ctx, PaperRead.pages(ctx, from, step), s, seen, dir, today) }
+    suspend fun read(ctx: Context, from: PaperSource, s: Settings, seen: BillDao?, dir: File, today: LocalDate = LocalDate.now(), step: (Int, Int) -> Unit = { _, _ -> }, /** Hears that there was nothing to pay on it and that a page was read poorly. */ poor: () -> Unit = {}): Made? =
+        withContext(Dispatchers.IO) { PaperRead.pages(ctx, from, s, step).let { sheets -> make(ctx, sheets, s, seen, dir, today) ?: run { if (sheets.any { it.poor }) poor(); null } } }
 
     /** What the rules alone say. */
     fun rules(sheets: List<Sheet>, today: LocalDate): Bill = BillRead.read(sheets.map { it.page.text }, sheets.flatMapIndexed { i, p -> p.page.codes.map { Found(i + 1, it) } }, today)

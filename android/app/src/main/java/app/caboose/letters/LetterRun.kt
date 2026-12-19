@@ -36,7 +36,7 @@ object LetterRun {
      * bill, and nothing is sent. Anything else is read as a letter, and when money is all that one wants the bill takes over.
      */
     suspend fun paper(ctx: Context, from: PaperSource, s: Settings, at: Place, step: (Int, Int) -> Unit): Made = withContext(Dispatchers.IO) {
-        val sheets = PaperRead.pages(ctx, from, step); val today = LocalDate.now()
+        val sheets = PaperRead.pages(ctx, from, s, step); val today = LocalDate.now()
         val b = BillRun.rules(sheets, today)
         suspend fun bill() = BillRun.make(ctx, sheets, s, if (at.temp) null else at.db.bills(), at.dir, today)?.let(::ABill)
         if (b.kind == Bill.SEVERAL || sheets.any { p -> p.page.codes.any { BillCode.read(it) != null } } || b.kind == Bill.PAY && !BillAnswer.useful(b)) bill()?.let { return@withContext it }
@@ -49,13 +49,13 @@ object LetterRun {
 
     /** A paper that the person calls a letter. [here]: it is in a message of the chat. */
     suspend fun letter(ctx: Context, from: PaperSource, s: Settings, at: Place, here: Boolean, step: (Int, Int) -> Unit = { _, _ -> }): Made = withContext(Dispatchers.IO) {
-        val sheets = PaperRead.pages(ctx, from, step); val today = LocalDate.now()
+        val sheets = PaperRead.pages(ctx, from, s, step); val today = LocalDate.now()
         letter(ctx, sheets, s, at, here, BillRun.rules(sheets, today), today)
     }
 
     private suspend fun letter(ctx: Context, sheets: List<Sheet>, s: Settings, at: Place, here: Boolean, bill: Bill, today: LocalDate): Made {
         val text = LetterCheck.text(sheets.map { it.page.text })
-        if (text.count(Char::isLetter) < 20) return No(LetterSay.NOTHING)
+        if (text.count(Char::isLetter) < 20) return No(if (sheets.any { it.poor }) LetterSay.POOR else LetterSay.NOTHING)
         val room = PaperRead.room(ctx, s); val cut = text.length > room; val read = if (cut) text.take(room) else text
         val known = if (at.temp) emptyList() else LetterCheck.known(at.db.dao().ofKind(LetterNote.KIND).mapNotNull { m -> LetterNote.of(m)?.let { it.letter to m.createdAt } }) + at.db.bills().allOnce().map { Known(it.payee, LetterCheck.ACCOUNT, it.account, it.at) }
         val ask = LetterCheck.ask(PersonLanguage.name(s))

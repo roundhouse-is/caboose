@@ -28,6 +28,9 @@ import java.util.Base64
 /**
  * The pages of a PDF that are pictures. The PDF stays beside its text until a model has put each of them into words. Those words go
  * into the text, so a page is looked at once and a search finds it later.
+ *
+ * A picture that is attached to a chat, and a page of a scan here, is read by the chat model itself, which is the server's reader, so no turn and no
+ * poor-read rule of the phone's reader apply: the model reads a picture as it lies. Only the papers that the phone reads, see [app.caboose.scan.PaperRead], need them.
  */
 object DocScan {
     private const val SESSION = "scan"

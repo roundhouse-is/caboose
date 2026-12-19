@@ -215,6 +215,7 @@ object LetterSay {
     const val CUT = "The letter is long. Only its start was read."
     const val NO_SERVER = "Your server is needed to read a letter, and it does not answer. Try again later."
     const val NOTHING = "I could not read any words. Take the photo again in good light, or share the PDF."
+    const val POOR = "This phone could not read the picture well, so its words are not used. Take the photo again, flat and in good light, or share the PDF."
     const val UNREAD = "The letter could not be read. Try again."
 
     /** For the list of chats, which a model may search. So it names nobody. */
