@@ -106,6 +106,21 @@ final class BillUITests: ScreenTest {
         reveal("Musterstrom")
         shot("bill-kept-payees-\(tag)")
     }
+    /// The card of a bill with no link, with the line that says what to do in the bank app, for shots.
+    func testCardWithTheBankAppLineForShots() throws {
+        let tag = ProcessInfo.processInfo.environment["SHOT_TAG"] ?? "light-normal"
+        let theme = tag.hasPrefix("dark") ? "dark" : "light"
+        if let size = ProcessInfo.processInfo.environment["CABOOSE_TEXT_SIZE"] { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
+        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        app.launchEnvironment["CABOOSE_CAMERA"] = try page(["Musterstrom", "Rechnungsbetrag   84,30 €"], code: musterstrom)
+        open()
+        turnOn("Scan a bill or letter"); tap("Take a photo")
+        seen("Pay Musterstrom")
+        seen("Your bank app opens empty.")
+        reveal("Your bank app opens empty.")
+        shot("bill-card-code-line-\(tag)")
+    }
     func testCopyingParticularsPutsExactlyThatValueOnTheClipboard() throws {
         let nz = ["Example Power Limited", "Amount due: NZD 184.50", "Due date: 28.12.2026", "Payee: Example Power Limited", "Account number: 01-902-0068389-00", "Particulars: POWER 417", "Code: 0402", "Reference: 2026-0417"]
         app.launchEnvironment["CABOOSE_CAMERA"] = try page(nz)
