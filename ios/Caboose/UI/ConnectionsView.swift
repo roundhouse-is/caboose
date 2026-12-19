@@ -136,9 +136,9 @@ struct AddServerView: View {
             Group {
                 if !suggested.isEmpty {
                     Section {
-                        ForEach(suggested, id: \.0) { s in
-                            Button { url = s.1; name = s.0; withKey = false; key = ""; header = ""; add() } label: {
-                                VStack(alignment: .leading, spacing: 2) { Text(s.0).voice(.body); Text(s.2).voice(.small, Ink.faint) }.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+                        ForEach(suggested, id: \.name) { s in
+                            Button { url = s.url; name = s.name; withKey = false; key = ""; header = ""; add() } label: {
+                                ViewThatFits(in: .horizontal) { suggestion(s, beside: true); suggestion(s, beside: false) }.contentShape(.rect)
                             }
                             .buttonStyle(.plain)
                         }
@@ -165,7 +165,14 @@ struct AddServerView: View {
         }
         .scrollContentBackground(.hidden)
     }
-    private var suggested: [(String, String, String)] { Connections.suggested.filter { s in !app.connections.all.contains { $0.url == s.1 } } }
+    /// The tag sits beside the words, or under them when the text is too large to share the line.
+    @ViewBuilder private func suggestion(_ s: Connections.Suggestion, beside: Bool) -> some View {
+        let words = VStack(alignment: .leading, spacing: 2) { Text(s.name).voice(.body); Text(s.blurb).voice(.small, Ink.faint).fixedSize(horizontal: false, vertical: true) }
+        let tag = Text(s.tag).voice(.small, Ink.text).bold()
+        if beside { HStack(spacing: 12) { words.frame(maxWidth: .infinity, alignment: .leading); tag } }
+        else { VStack(alignment: .leading, spacing: 6) { words; tag }.frame(maxWidth: .infinity, alignment: .leading) }
+    }
+    private var suggested: [Connections.Suggestion] { Connections.suggested.filter { s in !app.connections.all.contains { $0.url == s.url } } }
     private var problem: String? { withKey ? ServerKey.problem(header, key) : nil }
     private var fine: Bool { Address.whole(url.trimmingCharacters(in: .whitespacesAndNewlines)) && problem == nil }
 

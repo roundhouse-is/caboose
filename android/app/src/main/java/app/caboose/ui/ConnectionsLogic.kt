@@ -9,7 +9,7 @@ enum class LampTone { Green, Amber, Red, Grey }
 /** What one server row shows: a lamp, a text tag and one line. Colour is never the only signal. */
 data class RowView(val tone: LampTone, val tag: String, val line: String, val pulse: Boolean = false)
 
-data class CatalogueEntry(val name: String, val url: String, val blurb: String)
+data class CatalogueEntry(val name: String, val url: String, val blurb: String, val tag: String = "Sign in")
 
 object ConnectionsLogic {
     /** What to say after a tap on Sign in, so that it never ends without a word. */
@@ -24,6 +24,7 @@ object ConnectionsLogic {
     val catalogue = listOf(
         CatalogueEntry("alphaXiv", "https://api.alphaxiv.org/mcp/v1", "Search and read research papers. Sign in with your alphaXiv account."),
         CatalogueEntry("Readwise", "https://mcp2.readwise.io/mcp", "Your highlights and Reader library. Sign in with your Readwise account."),
+        CatalogueEntry("Wolfram", "https://agenttools.wolfram.com/mcp", "Exact math, units and facts from Wolfram|Alpha. Your questions go to Wolfram.", "Add"),
     )
 
     fun rowView(st: ServerStatus, toolCount: Int?, checking: Boolean = false): RowView = when {

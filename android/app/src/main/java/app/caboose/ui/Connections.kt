@@ -360,7 +360,7 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
                     ConnectionsLogic.catalogue.forEach { e ->
                         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { start(e.url, e.name, "") }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) { Text(e.name, style = T.monoB, color = C.text); Text(e.blurb, style = T.small.copy(fontSize = 13.sp), color = C.text2) }
-                            Text("Sign in", style = T.bold, color = C.accentText, modifier = Modifier.padding(start = 12.dp))
+                            Text(e.tag, style = T.bold, color = C.accentText, modifier = Modifier.padding(start = 12.dp))
                         }
                         Rule()
                     }

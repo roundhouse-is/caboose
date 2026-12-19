@@ -21,8 +21,16 @@ class ConnectionsLogicTest {
         assertEquals("1 tool", v(McpState.Connected, n = 1).line)
     }
     @Test fun catalogueHasOnlyPublicAddresses() {
-        assertEquals(setOf("https://api.alphaxiv.org/mcp/v1", "https://mcp2.readwise.io/mcp"), ConnectionsLogic.catalogue.map { it.url }.toSet())
+        assertEquals(setOf("https://api.alphaxiv.org/mcp/v1", "https://mcp2.readwise.io/mcp", "https://agenttools.wolfram.com/mcp"), ConnectionsLogic.catalogue.map { it.url }.toSet())
         ConnectionsLogic.catalogue.forEach { assertFalse(it.url.contains("?") || it.url.contains("@")) }
+    }
+    @Test fun wolframComesLastNeedsNoSignInAndSaysWhereQuestionsGo() {
+        assertEquals(listOf("alphaXiv", "Readwise", "Wolfram"), ConnectionsLogic.catalogue.map { it.name })
+        val w = ConnectionsLogic.catalogue.last()
+        assertEquals("https://agenttools.wolfram.com/mcp", w.url)
+        assertEquals("Exact math, units and facts from Wolfram|Alpha. Your questions go to Wolfram.", w.blurb)
+        assertEquals("Add", w.tag)
+        assertEquals(setOf("Sign in"), ConnectionsLogic.catalogue.dropLast(1).map { it.tag }.toSet())
     }
     @Test fun addressChecks() {
         assertTrue(ConnectionsLogic.validUrl("https://mcp2.readwise.io/mcp"))

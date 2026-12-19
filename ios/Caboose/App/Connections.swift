@@ -218,8 +218,10 @@ final class Secrets {
     private let file: URL, secrets: Secrets
 
     /// Public addresses only. Nothing here has a key.
-    static let suggested = [("alphaXiv", "https://api.alphaxiv.org/mcp/v1", "Search and read research papers. Sign in with your alphaXiv account."),
-                            ("Readwise", "https://mcp2.readwise.io/mcp", "Your highlights and Reader library. Sign in with your Readwise account.")]
+    struct Suggestion { let name: String, url: String, blurb: String, tag: String }
+    static let suggested = [Suggestion(name: "alphaXiv", url: "https://api.alphaxiv.org/mcp/v1", blurb: "Search and read research papers. Sign in with your alphaXiv account.", tag: "Sign in"),
+                            Suggestion(name: "Readwise", url: "https://mcp2.readwise.io/mcp", blurb: "Your highlights and Reader library. Sign in with your Readwise account.", tag: "Sign in"),
+                            Suggestion(name: "Wolfram", url: "https://agenttools.wolfram.com/mcp", blurb: "Exact math, units and facts from Wolfram|Alpha. Your questions go to Wolfram.", tag: "Add")]
 
     init(folder: URL, secrets: Secrets = Secrets()) {
         file = folder.appending(path: "connections.json"); self.secrets = secrets

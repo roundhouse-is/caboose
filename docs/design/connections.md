@@ -263,12 +263,13 @@ Server detail lists every tool the server reports. Each row shows the title the 
 
 ### 4.7 Catalogue
 
-Add sheet has a "Suggested" list above the URL field. Entries carry their URL, so a tap on one leads to its sign-in.
+Add sheet has a "Suggested" list above the URL field. Entries carry their URL, so a tap on one leads to its sign-in, or adds it at once when it needs none (the tag reads **Add**). A tap is the only way one is turned on.
 
 | Entry | Type | Copy |
 |---|---|---|
 | alphaXiv | Sign-in | Search and read research papers. Sign in with your alphaXiv account. |
 | Readwise | Sign-in | Your highlights and Reader library. Sign in with your Readwise account. |
+| Wolfram | No sign-in | Exact math, units and facts from Wolfram\|Alpha. Your questions go to Wolfram. |
 | Nowledge Mem | Managed | Set up under Memory. |
 
 ## 5. Screen layouts
@@ -308,6 +309,7 @@ The rows below are the **Other services** group of [Connections](#connections-th
  SUGGESTED
   alphaXiv     Sign-in      >
   Readwise     Sign-in      >
+  Wolfram      Add          >
 
  Address
  [ https://                    ] [Paste]

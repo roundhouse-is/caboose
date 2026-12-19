@@ -265,3 +265,14 @@ import Testing
         #expect(Connections(folder: folder).all == [two] && Keychain.read(one.id.uuidString, in: .connection) == nil)
     }
 }
+
+@MainActor struct SuggestedServerTests {
+    @Test func wolframComesLastNeedsNoSignInAndSaysWhereQuestionsGo() {
+        #expect(Connections.suggested.map(\.name) == ["alphaXiv", "Readwise", "Wolfram"])
+        let w = Connections.suggested.last!
+        #expect(w.url == "https://agenttools.wolfram.com/mcp")
+        #expect(w.blurb == "Exact math, units and facts from Wolfram|Alpha. Your questions go to Wolfram.")
+        #expect(w.tag == "Add")
+        #expect(Connections.suggested.dropLast().allSatisfy { $0.tag == "Sign in" })
+    }
+}
