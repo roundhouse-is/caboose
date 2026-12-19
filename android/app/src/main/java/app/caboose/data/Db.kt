@@ -228,7 +228,7 @@ internal val MIGRATION_7_8 = listOf("ALTER TABLE `messages` ADD COLUMN `cost` RE
         app.caboose.skills.SkillUseRow::class, app.caboose.skills.SkillSuggestionRow::class, app.caboose.skills.SkillMemRow::class,
         app.caboose.folders.Folder::class, app.caboose.folders.FolderMail::class, app.caboose.folders.FolderEntry::class, app.caboose.folders.FolderFile::class, app.caboose.folders.Filed::class, app.caboose.folders.MailCursor::class, app.caboose.bills.BillRow::class,
         app.caboose.shop.ShopPage::class, app.caboose.shop.ShopWatch::class, app.caboose.shop.ShopPrice::class, app.caboose.shop.ShopDeal::class, app.caboose.shop.ShopRobots::class],
-    version = 28, exportSchema = false,
+    version = 29, exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): ChatDao
@@ -309,6 +309,8 @@ abstract class AppDb : RoomDatabase() {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { app.caboose.folders.MIGRATION_PAPER_READER.forEach { db.execSQL(it) } }
                 }, object : androidx.room.migration.Migration(27, 28) {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { app.caboose.folders.MIGRATION_27_28.forEach { db.execSQL(it) } }
+                }, object : androidx.room.migration.Migration(28, 29) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { app.caboose.folders.MIGRATION_28_29.forEach { db.execSQL(it) } }
                 })
                 // No destructive fallback: the skill tables hold what the user wrote. A missing migration must fail loudly.
                 .build().also { inst = it }

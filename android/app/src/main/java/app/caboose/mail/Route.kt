@@ -12,6 +12,9 @@ import kotlinx.serialization.json.jsonPrimitive
 /** One account as the tools use it. [trouble] says why it cannot be used now, null when it can. */
 class Linked(val id: String, val address: String, val store: MailStore, val trouble: String? = null, val open: () -> MailBackend) {
     val name get() = address.ifBlank { "Mail account $id" }
+    /** The provider name the account was added with, for the mailbox's name on screen. */
+    var provider: String = "Other"
+    fun named(all: List<Linked>): String = MailName.of(MailName.Box(address, provider), all.map { MailName.Box(it.address, it.provider) })
 }
 
 /** A message as the model knows it: `2-i57` is UID 57 in the inbox of account 2, `2-a57` the same in all mail. */

@@ -81,7 +81,8 @@ private fun NewFolder(s: FolderStart) {
         Column(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding().imePadding()) {
             ScreenBar("New folder", calm = true, leading = { IconBtn(Ic.Close, "Close", onClick = ::close) })
             val footer: @Composable (Modifier) -> Unit = { modifier ->
-                val any = boxes.any { it.id !in s.off && it.trouble == null }
+                val any = boxes.any { it.id in s.boxes && it.trouble == null }
+                val only = boxes.singleOrNull()?.takeIf { it.trouble == null && !any }
                 ButtonPair(modifier) {
                     when {
                         s.step == 1 && s.healthCard -> {
@@ -89,7 +90,14 @@ private fun NewFolder(s: FolderStart) {
                             PrimaryButton(HealthWords.START_BUTTON, enabled = !busy) { FolderDesk.startHealth(ctx) }
                         }
                         s.step == 1 -> { OutlineButton("Start empty", enabled = !busy) { gather(empty = true) }; PrimaryButton("Next", enabled = s.about.isNotBlank()) { set { it.copy(step = 2) } } }
-                        s.step == 2 -> { OutlineButton("Back") { set { it.copy(step = 1) } }; if (any) PrimaryButton("Next") { set { it.copy(step = 3) } } else PrimaryButton(if (boxes.isEmpty()) "Start" else "Start empty", enabled = !busy) { gather() } }
+                        s.step == 2 -> {
+                            OutlineButton("Back") { set { it.copy(step = 1) } }
+                            when {
+                                only != null -> PrimaryButton("Look in ${only.named(boxes)}") { set { it.copy(boxes = it.boxes + only.id, step = 3) } }
+                                any -> PrimaryButton("Next") { set { it.copy(step = 3) } }
+                                else -> PrimaryButton(if (boxes.isEmpty()) "Start" else "Start empty", enabled = !busy) { gather() }
+                            }
+                        }
                         else -> { OutlineButton("Back", enabled = !busy) { set { it.copy(step = 2) } }; PrimaryButton("Gather", enabled = !busy) { gather() } }
                     }
                 }
@@ -144,10 +152,7 @@ private fun NewFolder(s: FolderStart) {
                             Text("Caboose can look in your mail once a mailbox is connected.", style = T.body, color = C.text)
                             OutlineButton("Connect mail") { Links.wanted.value = Place.Mail() }
                         } else {
-                            Panel { boxes.forEachIndexed { i, b ->
-                                if (i > 0) Rule()
-                                SwitchRow(b.address, b.trouble?.let { "Needs you to sign in again" } ?: "Your mail", b.id !in s.off && b.trouble == null, enabled = b.trouble == null) { on -> set { it.copy(off = if (on) it.off - b.id else it.off + b.id) } }
-                            } }
+                            Panel { MailboxRows(boxes, s.boxes, onChange = { id, on -> set { it.copy(boxes = if (on) it.boxes + id else it.boxes - id) } }) }
                             if (boxes.any { it.trouble != null }) OutlineButton("Sign in again") { Links.wanted.value = Place.Mail(boxes.first { it.trouble != null }.id) }
                         }
                         Panel { SwitchRow("Photos and files", "Add some yourself after it gathered", s.photos) { on -> set { it.copy(photos = on) } } }

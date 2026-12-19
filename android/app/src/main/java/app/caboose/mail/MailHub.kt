@@ -140,7 +140,7 @@ object MailHub {
         core.ready() -> null
         core.state() == MailState.Disabled -> MailRoute.SWITCHED_OFF
         else -> MailRoute.NEEDS_SIGN_IN
-    }) { backend(core) }
+    }) { backend(core) }.also { it.provider = core.auth.who()?.provider ?: "Other" }
 
     fun linkedAll(ctx: Context) = accounts(ctx).all.map { linked(it) }
 

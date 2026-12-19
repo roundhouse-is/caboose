@@ -38,7 +38,7 @@ data class FolderFound(val line: String = "", val card: String = "", val fault: 
  * person can connect a mailbox and come back to the same step. [off] are the mailboxes switched off, [months] is 0 for any time and null
  * until the person picks one, [line] is what gathering says now, and [made] the folder once it is there. [bring] goes into it once it is.
  */
-data class FolderStart(val step: Int = 1, val about: String = "", val off: Set<String> = emptySet(), val photos: Boolean = false, val months: Int? = null,
+data class FolderStart(val step: Int = 1, val about: String = "", val boxes: Set<String> = emptySet(), val photos: Boolean = false, val months: Int? = null,
     val line: String = "", val fault: String = "", val made: Long = 0, val bring: FolderThing? = null,
     /** The start card of Your health is open on step 1. */
     val healthCard: Boolean = false)
@@ -139,9 +139,10 @@ object FolderDesk {
         ContextEngine.scope.launch(jobs) {
             try {
                 val w = work(app)
-                val boxes = MailHub.linkedAll(app).filter { it.trouble == null && it.id !in s.off }.map { it.id }.toSet()
+                val boxes = MailHub.linkedAll(app).filter { it.trouble == null && it.id in s.boxes }.map { it.id }.toSet()
                 val id = if (s.about.isBlank() || boxes.isEmpty() || !offered(app)) w.empty(s.about.trim().replaceFirstChar { it.uppercase() })
                     else w.begin(s.about, FolderWork.Reach(boxes, since)) { l -> start.update { it?.copy(line = l) } }
+                if (boxes.isNotEmpty()) daoSetBoxes(app, id, boxes)
                 s.bring?.let { t -> bring(app, id, t)?.let { told.value = id to it } }
                 if (s.photos) addPaper.value = id
                 start.value = null; Links.wanted.value = Place.Folder(id)
@@ -150,6 +151,8 @@ object FolderDesk {
             catch (e: Exception) { start.update { it?.copy(line = "", fault = why(e)) } }
         }
     }
+
+    private suspend fun daoSetBoxes(ctx: Context, id: Long, boxes: Set<String>) = dao(ctx).setBoxes(id, boxes.joinToString(","))
 
     /** Why something that the guided start was to bring could not go into the folder, for its page. */
     val told = MutableStateFlow<Pair<Long, String>?>(null)

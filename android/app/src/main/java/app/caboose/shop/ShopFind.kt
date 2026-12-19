@@ -3,6 +3,13 @@ package app.caboose.shop
 import android.content.Context
 import app.caboose.agent.ContextEngine
 import app.caboose.folders.FolderDesk
+import app.caboose.folders.FolderWork
+import app.caboose.folders.ReadCause
+import app.caboose.folders.ReadLine
+import app.caboose.folders.ReadState
+import app.caboose.mail.MailException
+import app.caboose.ui.FolderReadStatus
+import app.caboose.ui.ReadStatus
 import app.caboose.folders.FolderMail
 import app.caboose.mail.Mime
 import kotlinx.coroutines.Dispatchers
@@ -32,21 +39,27 @@ object ShopFind {
         ContextEngine.scope.launch {
             state.value = state.value + (id to Found(line = "Searching your mail"))
             try {
+                val folder = FolderDesk.dao(app).one(id)
+                val reach = FolderWork.Reach(boxes = folder?.boxIds().orEmpty())
+                val card = withContext(Dispatchers.IO) { scan(app, days, max, reach, id) }
                 runCatching { ShopDesk.dao(app).setFindAsked(id, ShopPage.ASK_YES) }
-                val card = withContext(Dispatchers.IO) { scan(app, days, max) }
                 state.value = state.value + (id to Found(card = card))
             } catch (e: Exception) {
-                state.value = state.value + (id to Found(fault = FolderDesk.why(e)))
+                val cause = (e as? MailException)?.fault?.let { ReadLine.causeOf(it) }
+                    ?: ReadCause.OTHER
+                val time = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                FolderReadStatus.set(id, ReadStatus(ReadState.SOME_FAILING, cause, time = time))
+                state.value = state.value + (id to Found(fault = ""))
             }
         }
     }
 
-    suspend fun scan(ctx: Context, days: Int = 60, max: Int = 200): Card {
+    suspend fun scan(ctx: Context, days: Int = 60, max: Int = 200, reach: app.caboose.folders.FolderWork.Reach = FolderWork.Reach(), folderId: Long = 0): Card {
         val work = FolderDesk.work(ctx)
         val model = work.model()
         val since = java.time.LocalDate.now().minusDays(days.toLong()).toString()
         val terms = listOf("order", "Bestellung", "shipping", "Versand", "dispatch", "delivery", "Lieferung", "parcel", "Sendung", "invoice", "receipt")
-        val mails = work.candidates(terms, since, max).filter { !it.own && !it.newsletter }.distinctBy { app.caboose.folders.FolderFit.same(it) }
+        val mails = work.candidates(terms, since, max, reach, folderId).filter { !it.own && !it.newsletter }.distinctBy { app.caboose.folders.FolderFit.same(it) }
         val reads = ArrayList<ReadMail>()
         for (mail in mails) {
             val r = runCatching { ShopReader.read(work, mail) { system, user -> model.ask(system, user) } }.getOrNull() ?: continue

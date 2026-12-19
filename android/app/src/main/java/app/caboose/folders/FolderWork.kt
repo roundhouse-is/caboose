@@ -58,7 +58,9 @@ class FolderWork(
 
     /** What the mailboxes have for [criteria], and why some of them could not say. Each reads in kept steps on one connection. */
     private suspend fun search(criteria: List<String>, most: Int, reach: Reach = Reach(), folderId: Long = 0): Pair<List<FolderMail>, List<String>> {
-        val pick = MailRoute.readable(accounts().filter { reach.boxes == null || it.id in reach.boxes }, "", "Read and search") { it.read }
+        val allowed = accounts().filter { reach.boxes == null || it.id in reach.boxes }
+        if (allowed.isEmpty()) return emptyList<FolderMail>() to emptyList()
+        val pick = MailRoute.readable(allowed, "", "Read and search") { it.read }
         val fan = try { Fan.out(pick.use) { l -> readOne(l, criteria, most, folderId) } }
             catch (e: CancellationException) { throw e } catch (e: MailToolException) { throw e } catch (e: Exception) { throw Faults.classify(e) }
         return fan.got.flatMap { it.second.mails } to (pick.out.map { "${it.name} needs you to sign in again." } + fan.missed.map { "${it.first.name} could not be reached." } + fan.got.mapNotNull { it.second.missed })
@@ -105,10 +107,10 @@ class FolderWork(
         out
     }
     /** Mails that the shopping look reads, searched in the mailboxes from [since] on, at most [most]. */
-    suspend fun candidates(terms: List<String>, since: String, most: Int = 200): List<FolderMail> {
-        if (terms.isEmpty()) return emptyList()
+    suspend fun candidates(terms: List<String>, since: String, most: Int = 200, reach: Reach = Reach(), folderId: Long = 0): List<FolderMail> {
+        if (terms.isEmpty() || reach.boxes?.isEmpty() == true) return emptyList()
         val per = maxOf(20, most / terms.size)
-        val got = same(search(terms.map { ImapSearch.build(text = it, after = since) }, per).first).sortedByDescending { it.at }.take(most)
+        val got = same(search(terms.map { ImapSearch.build(text = it, after = since) }, per, reach, folderId).first).sortedByDescending { it.at }.take(most)
         return got
     }
 

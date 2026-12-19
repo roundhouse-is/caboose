@@ -58,18 +58,41 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
     if (!closed) {
         if (bigText()) OutlineButton("Add", Modifier.fillMaxWidth()) { adding = true } else OutlineButton("Add") { adding = true }
     }
+    val linked = remember(mails) { MailHub.linkedAll(ctx).filter { it.store.value.read } }
+    val chosen = f.boxIds()
+    val shown = chosen
     val findState by ShopFind.state.collectAsStateWithLifecycle()
     val finding = findState[id]
     if (!closed && hasMailbox && canAskModel && p.findAsked == ShopPage.ASK_NOT && finding == null) {
+        val one = linked.singleOrNull()?.takeIf { it.trouble == null }
+        fun turnOn(boxId: String, on: Boolean) {
+            val next = if (on) chosen + boxId else chosen - boxId
+            scope.launch { FolderDesk.dao(ctx).setBoxes(id, next.joinToString(",")) }
+        }
         Panel {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(if (orders.isNotEmpty()) "Find your other orders in your mail?" else "Find your orders in your mail?", style = T.bold, color = C.text)
+                val title = if (one != null) "Find your orders in ${one.named(linked)}?"
+                    else if (orders.isNotEmpty()) "Find your other orders in your mail?" else "Find your orders in your mail?"
+                Text(title, style = T.bold, color = C.text)
+                Text("Caboose copies order and shipping mails from these mailboxes to this phone, and your server reads them. It looks for new ones until you close Your shopping.", style = T.small, color = C.text2)
+                if (one == null) MailboxRows(linked, chosen, onChange = { boxId, on -> turnOn(boxId, on) })
+                val ready = one != null || linked.any { it.trouble == null && it.id in shown }
                 if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlineButton("No", Modifier.fillMaxWidth()) { ShopFind.no(ctx, id) }
-                    PrimaryButton("Find them", Modifier.fillMaxWidth()) { ShopFind.find(ctx, id) }
-                } else ButtonPair {
+                    if (ready) PrimaryButton("Find them", Modifier.fillMaxWidth()) {
+                        scope.launch {
+                            if (one != null) FolderDesk.dao(ctx).setBoxes(id, one.id)
+                            ShopFind.find(ctx, id)
+                        }
+                    }
+                } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     OutlineButton("No") { ShopFind.no(ctx, id) }
-                    PrimaryButton("Find them") { ShopFind.find(ctx, id) }
+                    if (ready) PrimaryButton("Find them") {
+                        scope.launch {
+                            if (one != null) FolderDesk.dao(ctx).setBoxes(id, one.id)
+                            ShopFind.find(ctx, id)
+                        }
+                    }
                 }
             }
         }

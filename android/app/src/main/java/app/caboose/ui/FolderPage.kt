@@ -143,7 +143,9 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     /** Deletes the folder, where it can be undone. With [there] its copies in the drive go as well, once the page is left. */
     fun delete(there: Boolean) { vm.was = read?.state ?: Folder.KEPT; scope.launch { if (there) dao.setGone(copies.map { it.id }, true); dao.setState(id, Folder.REMOVED) } }
     var deleting by rememberSaveable { mutableStateOf(false) }
+    var where by rememberSaveable { mutableStateOf(false) }
     if (deleting) DeleteFolder(copies, { deleting = false }) { deleting = false; delete(it) }
+    if (where && f != null) FolderWhereToLook(f, shopping = shopRole == app.caboose.shop.ShopPage.SHOPPING) { where = false }
     var sharing by rememberSaveable { mutableStateOf(false) }
     if (sharing && f != null) FolderShare(f, state, files) { sharing = false }
     var renaming by rememberSaveable { mutableStateOf(false) }
@@ -184,6 +186,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                         snack.showSnackbar("It did not come")
                     }
                 } else null,
+                if (hasMail && f.state != Folder.CLOSED) MsgAction("Where to look", note = "Turn mailboxes on or off for this folder") { where = true } else null,
                 MsgAction("Rename", spoken = "Rename folder ${f.shown}") { renaming = true }.takeUnless { isHealth && lockGate },
                 MsgAction("Share as PDF", note = "One document. You see it first") { sharing = true }.takeUnless { isHealth && lockGate },
                 if (closed) MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Open Your shopping" else "Open again", note = "It looks for new mails again") { reopen() }

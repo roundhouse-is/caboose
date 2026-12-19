@@ -4,6 +4,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import app.caboose.data.Prefs
+import app.caboose.data.ModelJob
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.data.AppDb
@@ -40,6 +42,57 @@ class ShopUiTest {
         shop.allPages().forEach { folders.drop(it.folderId) }
         folders.clear(); FolderDesk.start.value = null; Links.wanted.value = null
         MailHub.accounts(ctx).all.forEach { MailHub.accounts(ctx).remove(it.id) }
+    }
+
+    private fun withModel() {
+        val prefs = app.caboose.data.Prefs.get(ctx)
+        prefs.update { it.copy(servers = listOf(app.caboose.data.ModelServer(app.caboose.data.ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse", key = "k")), onboarded = true) }
+        app.caboose.agent.Catalog.put(app.caboose.data.ModelServer.FIRST, app.caboose.agent.SavedList(listOf(app.caboose.net.RhModel("auto", "text", "auto", alias = true, tools = true)), state = app.caboose.agent.ListState.Full), keep = false)
+        app.caboose.ui.GatewayLink.set(app.caboose.data.ModelServer.FIRST, app.caboose.ui.Link.Ok, "1 model")
+    }
+
+    private fun addBox(address: String, provider: String) = runBlocking {
+        val core = MailHub.accounts(ctx).save(MailAccount(address = address, imapHost = "imap.example.com", smtpHost = "smtp.example.com", secret = "invented", provider = provider), "", System.currentTimeMillis())
+        core.store.update { it.copy(read = true) }
+    }
+
+    private fun showShopping(): Long {
+        val id = runBlocking { ShopDesk.start(ctx) }
+        rule.setContent { CabooseTheme("light") { FolderPage(id) {} } }
+        return id
+    }
+
+    @Test fun oneMailboxNamesItInTheButton() {
+        withModel(); addBox("lena@posteo.example", "Posteo")
+        showShopping()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Find your orders in Posteo?").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Find your orders in Posteo?").assertExists()
+        rule.onNodeWithText("Find them").assertExists()
+        rule.onNodeWithText("No").assertExists()
+    }
+
+    @Test fun severalStartOff() {
+        withModel(); addBox("lena.hartwig@mail.example", "Gmail"); addBox("lena@posteo.example", "Posteo")
+        showShopping()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Find your orders in your mail?").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodes(isToggleable()).fetchSemanticsNodes().size == 2 }
+        rule.onAllNodes(isToggleable()).fetchSemanticsNodes().indices.forEach { rule.onAllNodes(isToggleable())[it].assertIsOff() }
+        rule.onAllNodesWithText("Find them").assertCountEquals(0)
+        rule.onNodeWithText("Gmail").assertExists()
+        rule.onNodeWithText("Posteo").assertExists()
+        rule.onNodeWithText("lena.hartwig@mail.example").assertExists()
+        rule.onNodeWithText("lena@posteo.example").assertExists()
+    }
+
+    @Test fun findThemNeedsOneOn() {
+        withModel(); addBox("lena.hartwig@mail.example", "Gmail"); addBox("lena@posteo.example", "Posteo")
+        val id = showShopping()
+        rule.waitUntil(5_000) { rule.onAllNodes(isToggleable()).fetchSemanticsNodes().size == 2 }
+        rule.onAllNodesWithText("Find them").assertCountEquals(0)
+        rule.onAllNodes(isToggleable())[0].performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Find them").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Find them").assertExists()
+        rule.waitUntil(5_000) { runBlocking { FolderDesk.dao(ctx).one(id)!!.boxIds().isNotEmpty() } }
     }
 
     @Test fun tappingYourShoppingOnStepOneOpensItsPage() {
