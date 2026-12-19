@@ -92,14 +92,23 @@ fun rememberFollow(list: LazyListState, live: Boolean, sent: Any?, ask: Boolean,
     var seen by rememberSaveable { mutableStateOf<String?>(null) }
     var opened by rememberSaveable(chat) { mutableStateOf(false) }
     val key = "$chat/$sent"
+    val asking by rememberUpdatedState(ask)
+    val gap = -with(LocalDensity.current) { 16.dp.roundToPx() }
     LaunchedEffect(key) { if (seen != key) { seen = key; if (opened && (!keep() || f.on)) { f.toEnd(); list.toEnd() } } }
-    LaunchedEffect(ask) { if (ask) { f.toEnd(); list.toEnd() } }
+    LaunchedEffect(ask) {
+        if (!ask) return@LaunchedEffect
+        val n = snapshotFlow { list.layoutInfo.totalItemsCount }.first { it > 0 }
+        f.toEnd()
+        list.scrollToItem(n - 1, gap)
+    }
     val writing by rememberUpdatedState(live)
     LaunchedEffect(chat, opened, newestAnswer) {
         if (opened) return@LaunchedEffect
         val first = snapshotFlow { list.layoutInfo }.filter { it.totalItemsCount > 0 && it.visibleItemsInfo.isNotEmpty() }.first()
         var atStart = false
-        if (newestAnswer >= 0 && newestAnswer == first.totalItemsCount - 1) {
+        if (asking && first.totalItemsCount > 0) {
+            list.scrollToItem(first.totalItemsCount - 1, gap)
+        } else if (newestAnswer >= 0 && newestAnswer == first.totalItemsCount - 1) {
             list.scrollToItem(newestAnswer, 0)
             val at = snapshotFlow { list.layoutInfo }.first { li -> li.visibleItemsInfo.any { it.index == newestAnswer } }
             val tall = at.visibleItemsInfo.first { it.index == newestAnswer }.size > at.viewportSize.height
@@ -116,6 +125,8 @@ fun rememberFollow(list: LazyListState, live: Boolean, sent: Any?, ask: Boolean,
     LaunchedEffect(list, opened) {
         if (!opened) return@LaunchedEffect
         snapshotFlow { list.layoutInfo.let { i -> val l = i.visibleItemsInfo.lastOrNull(); ThreadShape(i.totalItemsCount, l?.key, (l?.offset ?: 0) + (l?.size ?: 0), i.viewportSize.height) } }.collect { s ->
+            // A waiting approval keeps its heading at the top, not the end of its card under the top bar.
+            if (asking) { f.park(s); return@collect }
             if (!f.moves(s, writing, System.currentTimeMillis()) || !list.canScrollForward || list.isScrollInProgress) return@collect
             // A finger on the thread wins over this, and that must not end the watch.
             try { list.toEnd() } catch (e: CancellationException) { currentCoroutineContext().ensureActive() }

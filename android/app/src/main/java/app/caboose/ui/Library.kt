@@ -192,7 +192,15 @@ fun LibraryScreen(chat: ChatVm, beside: MutableState<LibraryOpen?>? = null, onDo
         } else when (if (choosing != null) "Files" else tab) {
             "Memory" -> {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Panel(Modifier.clickable { onSettings("Backup") }) {
+                    HeadingAction(Modifier.fillMaxWidth().padding(top = 6.dp), heading = { Section("What Caboose remembers · ${mems.size}") }, action = { TextAction("Add") { addMem = true } })
+                    if (mems.isEmpty()) Empty("Nothing remembered", "Caboose saves lasting facts it learns, and tells you when it does. You can add your own.")
+                    mems.forEach { m -> key(m.id) { mem(m) } }
+                    if (payees.isNotEmpty()) {
+                        Section("Kept payees · ${payees.size}", modifier = Modifier.padding(top = 12.dp))
+                        Text("Payees and accounts you chose to keep from bills. They warn you when an account changes. They stay on this phone and in a locked backup, and no server gets them.", style = T.small, color = C.text2)
+                        payees.forEach { p -> key(p.name, p.account) { PayeeRow(p) { scope.launch { AppDb.get(ctx).bills().forget(p.name, p.account) } } } }
+                    }
+                    Panel(Modifier.padding(top = 6.dp).clickable { onSettings("Backup") }) {
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(Ic.Lock), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(C.text), modifier = Modifier.size(22.dp))
                             Column(Modifier.weight(1f)) {
@@ -202,17 +210,6 @@ fun LibraryScreen(chat: ChatVm, beside: MutableState<LibraryOpen?>? = null, onDo
                             }
                             if (!bigText()) Text("Backup", style = T.bold.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold), color = C.accentText)
                         }
-                    }
-                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Section("What Caboose remembers · ${mems.size}", modifier = Modifier.weight(1f))
-                        TextAction("Add") { addMem = true }
-                    }
-                    if (mems.isEmpty()) Empty("Nothing remembered", "Caboose saves lasting facts it learns, and tells you when it does. You can add your own.")
-                    mems.forEach { m -> key(m.id) { mem(m) } }
-                    if (payees.isNotEmpty()) {
-                        Section("Kept payees · ${payees.size}", modifier = Modifier.padding(top = 12.dp))
-                        Text("Payees and accounts you chose to keep from bills. They warn you when an account changes. They stay on this phone and in a locked backup, and no server gets them.", style = T.small, color = C.text2)
-                        payees.forEach { p -> key(p.name, p.account) { PayeeRow(p) { scope.launch { AppDb.get(ctx).bills().forget(p.name, p.account) } } } }
                     }
                     Spacer(Modifier.height(16.dp))
                 }

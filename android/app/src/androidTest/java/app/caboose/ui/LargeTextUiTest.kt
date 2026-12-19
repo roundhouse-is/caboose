@@ -216,8 +216,8 @@ class LargeTextUiTest {
         }
         rule.runOnIdle { vmChat.draft.value = ""; vmChat.open("placeholder") }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("ferry leave", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        val placeholder = rule.onNodeWithText("Message").fetchSemanticsNode()
-        val layout = layoutOfNode(placeholder, "Message")
+        val placeholder = rule.onNodeWithText("Ask").fetchSemanticsNode()
+        val layout = layoutOfNode(placeholder, "Ask")
         assertTrue("the composer placeholder is one line, was ${layout.lineCount}", layout.lineCount == 1)
     }
 

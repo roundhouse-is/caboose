@@ -315,7 +315,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
             } } }
             CompositionLocalProvider(LocalC provides DarkC) { PageButtons(steps, "", Modifier.padding(top = 14.dp)) }
             if (look) lookUi.Receipt()
-            if ((short || bigText()) && !denied && !earless && !(bigText() && firstTime.isNotEmpty())) Text(BACKGROUND_NOTE, style = T.small, color = DarkC.text3, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
+            if ((short || bigText()) && !denied && !earless && !(bigText() && firstTime.isNotEmpty())) Text(if (bigText()) "Runs with the screen off." else BACKGROUND_NOTE, style = T.small, color = DarkC.text3, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
             Spacer(Modifier.height(12.dp))
         }
         }

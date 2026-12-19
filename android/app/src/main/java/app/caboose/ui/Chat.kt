@@ -863,18 +863,30 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         // An approval or the keyboard in a short window needs the height more than the options do.
         val roomy = !short || (live?.gate == null && !squeezed)
         val blank = messages.isEmpty() && live == null && waiting.isEmpty()
+        val chatServer = s.of(ModelJob.Chat).id
+        val starters = remember(caps, s, lists, temporary, chatServer, canSearch) {
+            Starters.list(Starters.State(
+                listLoaded = lists[chatServer] != null,
+                fromBackup = s.fromBackup,
+                temporary = temporary,
+                webSearch = canSearch,
+                reminders = caps.tools && toolOn(Reminders.NAME),
+                calendar = caps.tools && toolOn("calendar_read") && CalendarAccess.has(ctx),
+                images = caps.image,
+            ))
+        }
         if (blank) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.Start) {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = if (big) 4.dp else 12.dp), verticalArrangement = if (big) Arrangement.Top else Arrangement.Center, horizontalAlignment = Alignment.Start) {
                 var glance by remember { mutableStateOf(false) }
                 // With the card on the page the suggestions need the room of the mark.
                 if (!glance && !big) { ArchMark(54.dp); Spacer(Modifier.height(18.dp)) }
                 val start by vm.skill.collectAsStateWithLifecycle()
                 start?.let { SkillStartNote(it) } ?: Display("What are we working on?", 40)
-                if (temporary && big) Text(TEMPORARY, style = T.small, color = C.text2, modifier = Modifier.padding(top = 12.dp))
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(if (big) 12.dp else 20.dp))
                 // The card reads Nowledge Mem, which a temporary chat never does.
                 if (!temporary && start == null) WorkingMemoryCard(app.prefs, s) { glance = it }
-                if (start == null && onYourTurn != null && ActionRules.showChatNudge(
+                // Large text gives the room to the starters, and the Timetable still carries Your turn.
+                if (start == null && (!big || starters.isEmpty()) && onYourTurn != null && ActionRules.showChatNudge(
                         emptyChat = true,
                         temporary = temporary,
                         count = actions.count,
@@ -885,20 +897,9 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                     YourTurnNudge(actions.count, actions.overdueCount, onClick = onYourTurn)
                     Spacer(Modifier.height(12.dp))
                 }
-                val chatServer = s.of(ModelJob.Chat).id
-                val starters = remember(caps, s, lists, temporary, chatServer, canSearch) {
-                    Starters.list(Starters.State(
-                        listLoaded = lists[chatServer] != null,
-                        fromBackup = s.fromBackup,
-                        temporary = temporary,
-                        webSearch = canSearch,
-                        reminders = caps.tools && toolOn(Reminders.NAME),
-                        calendar = caps.tools && toolOn("calendar_read") && CalendarAccess.has(ctx),
-                        images = caps.image,
-                    ))
-                }
-                if (start == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    starters.forEach { sg -> Chip(sg.text, null, lines = 3) { vm.send(sg.text, emptyList(), sg.mode) } }
+                val shown = when { start != null -> emptyList(); big && temporary -> emptyList(); big -> starters.take(2); else -> starters }
+                if (shown.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    shown.forEach { sg -> Chip(sg.text, null, lines = Int.MAX_VALUE) { vm.send(sg.text, emptyList(), sg.mode) } }
                 }
             }
         } else {
@@ -1014,7 +1015,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                 }
             }
             // Under the marks of the answers, where no words are.
-            JumpDown(follow, list, Modifier.align(if (bigText()) Alignment.BottomEnd else Alignment.BottomStart).padding(start = 5.dp, end = 5.dp, bottom = 12.dp))
+            // A waiting approval needs its words, not a way down that covers them.
+            if (live?.gate == null) JumpDown(follow, list, Modifier.align(if (bigText()) Alignment.BottomEnd else Alignment.BottomStart).padding(start = 5.dp, end = 5.dp, bottom = 12.dp))
             }
         }
 
@@ -1077,8 +1079,9 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                 IconBtn(Ic.Plus, "Add") { showAttach = true }
                 BoxWithConstraints(Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = if (big) 4.dp else 10.dp), contentAlignment = Alignment.CenterStart) {
                     val narrow = maxWidth < 150.dp * LocalDensity.current.fontScale
+                    val tightWord = maxWidth < 60.dp * LocalDensity.current.fontScale
                     // Large text has one word here. The card or the line above says why a message waits.
-                    if (input.isEmpty()) Text(when { recording -> if (big) "Listening" else "Listening, tap the mic to finish"; transcribing -> "Transcribing"; mode == "Image" && attach.isEmpty() && vm.changing(messages) != null -> "Say what to change"; mode == "Image" -> "Describe an image"; mode == "Audio" -> "Text to speak"; mode == "Search" -> "Ask the web"; mode == "Phone" -> "What should the phone do"; mode == "Research" -> "What should I look into?"; offline && !big && spare !is Spare.Use -> if (atHome && network) "Sends when your computer is back" else if (awayName.isBlank()) "Sends when you are online" else "Sends when $awayName answers"; else -> if (big || narrow) "Message" else "Message Caboose" }, style = T.body, color = C.text3, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 3.dp))
+                    if (input.isEmpty()) Text(when { recording -> if (big) "Listening" else "Listening, tap the mic to finish"; transcribing -> "Transcribing"; mode == "Image" && attach.isEmpty() && vm.changing(messages) != null -> "Say what to change"; mode == "Image" -> "Describe an image"; mode == "Audio" -> "Text to speak"; mode == "Search" -> "Ask the web"; mode == "Phone" -> "What should the phone do"; mode == "Research" -> "What should I look into?"; offline && !big && spare !is Spare.Use -> if (atHome && network) "Sends when your computer is back" else if (awayName.isBlank()) "Sends when you are online" else "Sends when $awayName answers"; tightWord -> "Ask"; big || narrow -> "Message"; else -> "Message Caboose" }, style = T.body, color = C.text3, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 3.dp))
                     // Text that was shared, dictated or picked is there to be gone on with, so the cursor stands after it.
                     var field by remember { mutableStateOf(TextFieldValue(input, TextRange(input.length))) }
                     BasicTextField(if (field.text == input) field else TextFieldValue(input, TextRange(input.length)), { field = it; vm.typed(it.text) }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), maxLines = 6,
@@ -1124,14 +1127,15 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
 }
 
 private const val TEMPORARY = "Temporary chat. Nothing is saved or synced, and it is gone when you close the app or start another chat."
+private const val TEMPORARY_BRIEF = "Nothing is saved or synced. Gone when you leave."
 
-/** Shown for as long as a temporary chat is open. With large text it is [brief], and the new chat says the rest where it can be scrolled. It says what is and is not kept, in one place the user cannot miss. */
+/** Shown for as long as a temporary chat is open. With large text it is [brief], so the note stays whole above the page. It says what is and is not kept, in one place the user cannot miss. */
 @Composable
 private fun TemporaryNote(brief: Boolean) {
     Row(Modifier.fillMaxWidth().background(C.surface2).padding(horizontal = 16.dp, vertical = 8.dp).semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Lamp(C.amber)
-        Text(if (brief) "Nothing is saved." else TEMPORARY, style = T.small, color = C.text, modifier = Modifier.weight(1f))
+        verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.padding(top = 5.dp)) { Lamp(C.amber) }
+        Text(if (brief) TEMPORARY_BRIEF else TEMPORARY, style = T.small, color = C.text, modifier = Modifier.weight(1f))
     }
 }
 
