@@ -69,7 +69,7 @@ nonisolated enum FileReader {
             try Task.checkCancellation()
             if i % 10 == 0 { await step(i + 1, d.pageCount) }
             guard let page = d.page(at: i) else { pages.append(""); continue }
-            var t = autoreleasepool { page.string ?? "" }
+            var t = autoreleasepool { PdfText.words(page) }
             if !FileText.readable(t) {
                 await step(i + 1, d.pageCount)
                 t = try await PageEye.words(page)

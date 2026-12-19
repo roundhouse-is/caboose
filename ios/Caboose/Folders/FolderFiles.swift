@@ -112,7 +112,7 @@ enum FolderFiles {
         var out: [String] = [], eyes = 0
         for i in 0..<min(d.pageCount, pages) {
             guard !Task.isCancelled, let page = d.page(at: i) else { break }
-            let t = autoreleasepool { page.string ?? "" }
+            let t = autoreleasepool { PdfText.words(page) }
             if FileText.readable(t) { out.append(t) } else if eyes < eyed { eyes += 1; out.append((try? await PageEye.words(page)) ?? "") }
         }
         return out
