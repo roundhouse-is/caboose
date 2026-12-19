@@ -247,7 +247,14 @@ object FolderDesk {
 
     /** Confirms the page and its order sentence in one tap, then reads it now. */
     suspend fun usePracticePage(ctx: Context, id: Long, name: String, phone: String, old: PracticeInfo, hit: HealthRead.PracticeHit, preview: HealthPage.Preview) {
-        val info = PracticeInfo(phone = phone.trim(), phoneFromPage = old.phoneFromPage, page = preview.page, site = hit.site, title = preview.title, minute = HealthPage.minuteFor())
+        val typed = phone.trim()
+        val usePagePhone = typed.isEmpty() && preview.phone.isNotBlank()
+        val info = PracticeInfo(
+            phone = if (usePagePhone) preview.phone else typed,
+            phoneFromPage = old.phoneFromPage || usePagePhone,
+            page = preview.page, site = hit.site, title = preview.title, minute = HealthPage.minuteFor(),
+            ways = preview.ways, way_quote = preview.wayQuote, mail = preview.mail,
+        )
         withContext(Dispatchers.IO) {
             val w = work(ctx)
             w.savePracticeInfo(id, name, info)

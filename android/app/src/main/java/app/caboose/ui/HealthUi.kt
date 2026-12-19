@@ -405,6 +405,7 @@ internal fun PracticeSheet(
     var pageText by rememberSaveable(current?.id) { mutableStateOf(initial.page) }
     var hits by remember(current?.id, seededHits) { mutableStateOf(seededHits) }
     var preview by remember(current?.id) { mutableStateOf<HealthPage.Preview?>(null) }
+    var anotherWay by remember(current?.id) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var fault by remember { mutableStateOf("") }
     LaunchedEffect(current?.plan) {
@@ -435,6 +436,7 @@ internal fun PracticeSheet(
             try {
                 val got = if (previewFn != null) previewFn(hit) else FolderDesk.previewPractice(ctx, hit)
                 preview = got
+                anotherWay = false
                 hits = emptyList()
             } catch (e: Exception) {
                 fault = e.message.orEmpty().ifBlank { "The practice's page could not be read." }
@@ -490,8 +492,27 @@ internal fun PracticeSheet(
                         Stencil(HealthWords.WOULD_READ_PAGE)
                         Text(pv.title, style = T.bold, color = C.text)
                         Text(pv.page, style = T.mono, color = C.text2)
+                        if (pv.wayQuote.isNotBlank() || pv.ways.isNotEmpty()) {
+                            Stencil(HealthWords.PRACTICE_PAGE_HOW)
+                            if (pv.wayQuote.isNotBlank()) Text(pv.wayQuote, style = T.body, color = C.text)
+                            if (pv.ways.isNotEmpty()) Text(pv.ways.joinToString(", ") { HealthWords.wayLabel(it) }, style = T.small, color = C.text2)
+                            TextAction(HealthWords.ANOTHER_WAY, C.text, spoken = HealthWords.ANOTHER_WAY) { anotherWay = !anotherWay }
+                            if (anotherWay) {
+                                val codes = buildList {
+                                    add("phone"); add("form"); add("app"); if (pv.mail.isNotBlank() || "mail" in pv.ways) add("mail"); add("in_person")
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    codes.forEach { code ->
+                                        OutlineButton(HealthWords.wayLabel(code), Modifier.fillMaxWidth()) {
+                                            preview = pv.copy(ways = listOf(code))
+                                            anotherWay = false
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         ButtonPair {
-                            OutlineButton(HealthWords.NOT_THIS_PAGE, Modifier.heightIn(min = 48.dp)) { preview = null }
+                            OutlineButton(HealthWords.NOT_THIS_PAGE, Modifier.heightIn(min = 48.dp)) { preview = null; anotherWay = false }
                             PrimaryButton(HealthWords.USE_THIS_PAGE, Modifier.heightIn(min = 48.dp)) { confirmPage() }
                         }
                     } }
@@ -500,9 +521,24 @@ internal fun PracticeSheet(
                         Stencil(HealthWords.WOULD_READ_PAGE)
                         Text(info.title.ifBlank { info.page }, style = T.bold, color = C.text)
                         Text(info.page, style = T.mono, color = C.text2)
-                        if (info.way_quote.isNotBlank()) {
+                        if (info.way_quote.isNotBlank() || info.ways.isNotEmpty()) {
                             Stencil(HealthWords.PRACTICE_PAGE_HOW)
-                            Text(info.way_quote, style = T.body, color = C.text)
+                            if (info.way_quote.isNotBlank()) Text(info.way_quote, style = T.body, color = C.text)
+                            if (info.ways.isNotEmpty()) Text(info.ways.joinToString(", ") { HealthWords.wayLabel(it) }, style = T.small, color = C.text2)
+                            TextAction(HealthWords.ANOTHER_WAY, C.text, spoken = HealthWords.ANOTHER_WAY) { anotherWay = !anotherWay }
+                            if (anotherWay) {
+                                val codes = buildList {
+                                    add("phone"); add("form"); add("app"); if (info.mail.isNotBlank() || "mail" in info.ways) add("mail"); add("in_person")
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    codes.forEach { code ->
+                                        OutlineButton(HealthWords.wayLabel(code), Modifier.fillMaxWidth()) {
+                                            info = info.copy(ways = listOf(code))
+                                            anotherWay = false
+                                        }
+                                    }
+                                }
+                            }
                         }
                     } }
                 }

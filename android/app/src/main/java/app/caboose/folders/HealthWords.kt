@@ -174,6 +174,7 @@ object HealthWords {
         START_LOCK_ON, START_NO_LOCK, LOCK_SECTION, LOCK_SWITCH, LOCK_NOTE, LOCK_OFF_REASON, LOCK_STATE_ON, LOCK_STATE_OFF, LOCK_STATE_NO_SCREEN, LOCKED_TOOL, ANSWER_READY, EXPLAIN_PLACEHOLDER,
         PRACTICE_PART, FIND_IT, THIS_ONE, NONE_OF_THESE, USE_THIS_PAGE, NOT_THIS_PAGE, CHANGE_THE_PAGE, FROM_ITS_WEB_PAGE, WOULD_READ_PAGE, PRACTICE_PAGE_HOW,
         OPEN_THE_PAGE, REMIND_ME, PAST, ROBOTS_REFUSED, SAVE_CHANGES, MORE, LESS, ITS_PAGE, ITS_PAGE_HINT, NO_PRACTICES,
+        ANOTHER_WAY, BY_PHONE, ON_WEB_FORM, IN_APP, BY_MAIL, IN_PERSON,
     ) + lockedLibrary("Your health") + lockedTitle("Your health") + lockedChat("Your health") + startLine("Example AI") + explainCard("DE").map { it.first } + listOf("Call 112", "Call 999", "Call 116117", "Call 111") + chronicLetter("3 Nov 2026") + yourPractice("Praxis Beispiel", "0221 5550100") + again("Ramipril", "letter", "3 Nov 2026") + explainTitle("Report") + closureLine(java.time.LocalDate.parse("2026-12-24"), java.time.LocalDate.parse("2027-01-02")) + pageReadLine("08:14") + pageFailLine("Tue 15 Dec") + noticeSeen("14 Dec") + offerStep("flu jab")
     /** Closure line after an order day moved: "the practice is closed 24 Dec to 2 Jan". */
     fun closureLine(from: java.time.LocalDate, to: java.time.LocalDate): String {
@@ -216,5 +217,14 @@ quote: the sentence each notice comes from, copied sign by sign."""
     const val ITS_PAGE_HINT = "Like: praxis-beispiel.de"
     const val NO_PRACTICES = "No practices found."
     const val SAVE_CHANGES = "Save changes"
+    const val ANOTHER_WAY = "Another way"
+    const val BY_PHONE = "By phone"
+    const val ON_WEB_FORM = "On its web form"
+    const val IN_APP = "In an app"
+    const val BY_MAIL = "By mail"
+    const val IN_PERSON = "In person"
+    fun wayLabel(code: String): String = when (code) {
+        "app" -> IN_APP; "form" -> ON_WEB_FORM; "phone" -> BY_PHONE; "mail" -> BY_MAIL; "in_person" -> IN_PERSON; else -> code
+    }
 
 }

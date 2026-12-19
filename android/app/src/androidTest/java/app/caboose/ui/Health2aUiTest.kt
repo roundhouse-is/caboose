@@ -198,7 +198,7 @@ class Health2aUiTest {
             HealthRead.PracticeHit("Praxis am Beispielplatz", "Marktstraße 3, Musterstadt", "https://beispielplatz.example/", "Praxis am Beispielplatz, Marktstraße 3, Musterstadt"),
             HealthRead.PracticeHit("Hausarztpraxis Muster", "Bahnhofstraße 40, Neudorf", "https://muster.example/", "Hausarztpraxis Muster, Bahnhofstraße 40, Neudorf"),
         )
-        val pv = HealthPage.Preview(hits[0], "https://praxis-beispiel.example/aktuelles", "Aktuelles und Sprechzeiten")
+        val pv = HealthPage.Preview(hits[0], "https://praxis-beispiel.example/aktuelles", "Aktuelles und Sprechzeiten", wayQuote = "Rezepte bitten wir über unser Online-Formular oder telefonisch zwischen 10 und 12 Uhr anzufordern.", ways = listOf("form", "phone"), mail = "rezepte@praxis-beispiel.example")
         show(scale = 2f) {
             PracticeSheet(onClose = {}, current = null, folderId = id, canSearch = true, onSaved = { _, _ -> },
                 seededHits = hits, previewFn = { pv }, usePage = { _, _, _, _, _ -> used = true })
@@ -209,6 +209,8 @@ class Health2aUiTest {
         page.onAllNodesWithText("This one")[0].performClick()
         page.waitUntil(8_000) { page.onAllNodesWithText("Use this page").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("Aktuelles und Sprechzeiten").assertExists()
+        page.onNodeWithText("HOW IT TAKES REPEAT ORDERS").assertExists()
+        page.onNodeWithText("Rezepte bitten wir über unser Online-Formular oder telefonisch zwischen 10 und 12 Uhr anzufordern.").assertExists()
         page.onNodeWithText("https://praxis-beispiel.example/aktuelles").assertExists()
         page.onNodeWithText("Use this page").performClick()
         page.waitForIdle()

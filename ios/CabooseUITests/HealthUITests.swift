@@ -192,6 +192,8 @@ final class HealthUITests: ScreenTest {
         tap("This one Praxis Beispiel")
         seen("Aktuelles und Sprechzeiten")
         seen("https://praxis-beispiel.example/aktuelles")
+        seen("How it takes repeat orders")
+        seen("Another way")
         seen("Use this page")
         tap("Use this page")
         seen("Aktuelles und Sprechzeiten")

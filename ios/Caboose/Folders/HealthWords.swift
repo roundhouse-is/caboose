@@ -183,6 +183,15 @@ nonisolated enum HealthWords {
     }
 
     static let saveChanges = "Save changes"
+    static let anotherWay = "Another way"
+    static let byPhone = "By phone"
+    static let onWebForm = "On its web form"
+    static let inApp = "In an app"
+    static let byMail = "By mail"
+    static let inPerson = "In person"
+    static func wayLabel(_ code: String) -> String {
+        switch code { case "app": inApp; case "form": onWebForm; case "phone": byPhone; case "mail": byMail; case "in_person": inPerson; default: code }
+    }
     static let more = "More"
     static let less = "Less"
     static let itsPage = "Its web page"
@@ -239,6 +248,7 @@ nonisolated enum HealthWords {
             redeemByLine("Mon 21 Dec"),
             pickUpByLine("Mon 21 Dec"),
             saveChanges, more, less, itsPage, itsPageHint, noPractices, fromItsWebPage,
+            anotherWay, byPhone, onWebForm, inApp, byMail, inPerson,
             practicePart, findIt, thisOne, noneOfThese, useThisPage, notThisPage, changeThePage, wouldReadPage, practicePageHow,
             pageReadLine("08:14"), pageFailLine("Tue 15 Dec"), noticeSeen("14 Dec"), openThePage, remindMe, past, robotsRefused, offerStep("flu jab"),
             closureLine(Day("2026-12-24")!, Day("2027-01-02")!),

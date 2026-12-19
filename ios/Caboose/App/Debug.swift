@@ -285,7 +285,7 @@ enum Debug {
                 HealthCheck.PracticeHit(name: "Praxis am Beispielplatz", address: "Marktstraße 3, 50667 Musterstadt", site: "https://beispielplatz.example/", quote: "Praxis am Beispielplatz, Marktstraße 3, 50667 Musterstadt"),
                 HealthCheck.PracticeHit(name: "Hausarztpraxis Muster", address: "Bahnhofstraße 40, 50823 Neudorf", site: "https://muster.example/", quote: "Hausarztpraxis Muster, Bahnhofstraße 40, 50823 Neudorf"),
             ]
-            practiceSeedPreview = HealthPage.Preview(hit: practiceSeedHits[0], page: "https://praxis-beispiel.example/aktuelles", title: "Aktuelles und Sprechzeiten")
+            practiceSeedPreview = HealthPage.Preview(hit: practiceSeedHits[0], page: "https://praxis-beispiel.example/aktuelles", title: "Aktuelles und Sprechzeiten", wayQuote: "Rezepte bitten wir über unser Online-Formular oder telefonisch zwischen 10 und 12 Uhr anzufordern.", ways: ["form", "phone"], mail: "rezepte@praxis-beispiel.example")
             healthOpenSheet = "practice-find"
             router.path = [.folder(f.id)]
         case "practice":

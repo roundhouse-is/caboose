@@ -34,7 +34,10 @@ object HealthPage {
     const val ROBOTS = "robots"
     const val ANSWERED = "answered"
 
-    data class Preview(val hit: HealthRead.PracticeHit, val page: String, val title: String)
+    data class Preview(
+        val hit: HealthRead.PracticeHit, val page: String, val title: String,
+        val wayQuote: String = "", val ways: List<String> = emptyList(), val mail: String = "", val phone: String = "",
+    )
 
     data class Fetched(val status: Int, val body: String, val etag: String, val modified: String, val url: String, val fault: String = "")
 
@@ -70,10 +73,11 @@ object HealthPage {
     fun noticeTitle(e: FolderEntry, zone: ZoneId = ZoneId.systemDefault()): String {
         val n = HealthOrders.parseNotice(e)
         if (e.value.isNotBlank()) return e.value
+        fun day(iso: String) = FolderCheck.date(iso)?.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)) ?: iso
         return when (n.kind) {
             "offer" -> e.quote
-            "away" -> listOf(n.doctor.ifBlank { "A doctor" }, "away", n.from, if (n.to.isNotBlank()) "to ${n.to}" else "").filter { it.isNotBlank() }.joinToString(" ")
-            "closed" -> listOf("Closed", n.from, if (n.to.isNotBlank()) "to ${n.to}" else "").filter { it.isNotBlank() }.joinToString(" ")
+            "away" -> listOf(n.doctor.ifBlank { "A doctor" }, "away", day(n.from), if (n.to.isNotBlank()) "to ${day(n.to)}" else "").filter { it.isNotBlank() }.joinToString(" ")
+            "closed" -> listOf("Closed", day(n.from), if (n.to.isNotBlank()) "to ${day(n.to)}" else "").filter { it.isNotBlank() }.joinToString(" ")
             else -> e.quote
         }
     }
@@ -125,13 +129,30 @@ object HealthPage {
         val input = HealthRead.linksInput(lines)
         var page = HealthCheck.pageChoice(links.map { it.url }, site, ask(system, input))
         if (page.isBlank()) page = HealthCheck.pageChoice(links.map { it.url }, site, ask(system, input))
-        val chosen = if (page.isBlank()) home.url.ifBlank { site } else page
-        var title = if (chosen == home.url.ifBlank { site }) doc.title else ""
-        if (title.isBlank()) {
-            val got = fetch(chosen, null, store, now, conditional = false)
-            if (got.status in 200..299) title = readHtml(got.body, got.url).title
+        val homeUrl = home.url.ifBlank { site }
+        val chosen = if (page.isBlank()) homeUrl else page
+        val chosenFetch = if (chosen == homeUrl) home else fetch(chosen, null, store, now, conditional = false)
+        val chosenDoc = if (chosen == homeUrl) doc else readHtml(chosenFetch.body, chosenFetch.url.ifBlank { chosen })
+        val title = chosenDoc.title.ifBlank { if (chosen == homeUrl) doc.title else "" }
+        var read: HealthRead.PageResult? = null
+        val text = chosenDoc.text.ifBlank { if (chosenFetch.status in 200..299) chosenFetch.body.trim() else "" }
+        if (text.isNotBlank()) {
+            val today = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
+            val pageSystem = HealthRead.pageRead(today.toString(), language)
+            val pageInput = HealthRead.pageInput(text)
+            try {
+                var got = HealthCheck.page(text, ask(pageSystem, pageInput), today)
+                if (got.notices.isEmpty() && got.order.ways.isEmpty() && got.order.quote.isEmpty() && got.orderMail.isEmpty() && got.phone.isEmpty()) {
+                    got = HealthCheck.page(text, ask(pageSystem, pageInput), today)
+                }
+                read = got
+            } catch (_: Exception) { }
         }
-        return Preview(hit, chosen, title.ifBlank { runCatching { java.net.URI(chosen).host }.getOrNull().orEmpty() })
+        return Preview(
+            hit, chosen, title.ifBlank { runCatching { java.net.URI(chosen).host }.getOrNull().orEmpty() },
+            wayQuote = read?.order?.quote.orEmpty(), ways = read?.order?.ways.orEmpty(),
+            mail = read?.orderMail.orEmpty(), phone = read?.phone.orEmpty(),
+        )
     }
 
     fun searchText(hits: List<app.caboose.agent.Builtins.Hit>): String = WebSearch.text(hits)

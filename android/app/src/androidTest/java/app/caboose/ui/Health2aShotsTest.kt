@@ -89,7 +89,7 @@ class Health2aShotsTest {
             HealthRead.PracticeHit("Praxis am Beispielplatz", "Marktstraße 3, 50667 Musterstadt", "https://beispielplatz.example/", "Praxis am Beispielplatz, Marktstraße 3, 50667 Musterstadt"),
             HealthRead.PracticeHit("Hausarztpraxis Muster", "Bahnhofstraße 40, 50823 Neudorf", "https://muster.example/", "Hausarztpraxis Muster, Bahnhofstraße 40, 50823 Neudorf"),
         )
-        val pv = HealthPage.Preview(hits[0], "https://praxis-beispiel.example/aktuelles", "Aktuelles und Sprechzeiten")
+        val pv = HealthPage.Preview(hits[0], "https://praxis-beispiel.example/aktuelles", "Aktuelles und Sprechzeiten", wayQuote = "Rezepte bitten wir über unser Online-Formular oder telefonisch zwischen 10 und 12 Uhr anzufordern.", ways = listOf("form", "phone"), mail = "rezepte@praxis-beispiel.example")
         val state = FolderState(emptyList(), entries)
         val med = entries.firstOrNull { it.kind == "medicine" && it.value == "Ramipril" }
         val currentPractice = entries.firstOrNull { it.kind == "person" && it.label == "practice" }

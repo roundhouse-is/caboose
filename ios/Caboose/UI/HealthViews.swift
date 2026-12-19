@@ -782,6 +782,7 @@ struct PracticeEditSheet: View {
     @State private var info: PracticeInfo
     @State private var hits: [HealthCheck.PracticeHit]
     @State private var preview: HealthPage.Preview?
+    @State private var anotherWay = false
     @State private var busy = false
     @State private var fault = ""
 
@@ -835,7 +836,7 @@ struct PracticeEditSheet: View {
         Task {
             do {
                 let got = try await onPreview(hit)
-                await MainActor.run { preview = got; hits = []; busy = false }
+                await MainActor.run { preview = got; anotherWay = false; hits = []; busy = false }
             } catch {
                 await MainActor.run { fault = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription; busy = false }
             }
@@ -892,8 +893,27 @@ struct PracticeEditSheet: View {
                     Stencil(HealthWords.wouldReadPage)
                     Text(pv.title).voice(.strong).fixedSize(horizontal: false, vertical: true)
                     Text(pv.page).voice(.monoSmall, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                    if !pv.wayQuote.isEmpty || !pv.ways.isEmpty {
+                        Stencil(HealthWords.practicePageHow)
+                        if !pv.wayQuote.isEmpty { Text(pv.wayQuote).voice(.body).fixedSize(horizontal: false, vertical: true) }
+                        if !pv.ways.isEmpty { Text(pv.ways.map(HealthWords.wayLabel).joined(separator: ", ")).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                        Button(HealthWords.anotherWay) { anotherWay.toggle() }
+                            .buttonStyle(WordButton(color: Ink.text))
+                        if anotherWay {
+                            let codes = ["phone", "form", "app"] + ((!pv.mail.isEmpty || pv.ways.contains("mail")) ? ["mail"] : []) + ["in_person"]
+                            VStack(alignment: .leading, spacing: 8) {
+                                ForEach(codes, id: \.self) { code in
+                                    Button(HealthWords.wayLabel(code)) {
+                                        preview?.ways = [code]
+                                        anotherWay = false
+                                    }
+                                    .buttonStyle(OutlineButton())
+                                }
+                            }
+                        }
+                    }
                     Pair {
-                        Button(HealthWords.notThisPage) { preview = nil }.buttonStyle(OutlineButton())
+                        Button(HealthWords.notThisPage) { preview = nil; anotherWay = false }.buttonStyle(OutlineButton())
                         Button(HealthWords.useThisPage) { confirmPage() }.buttonStyle(MainButton())
                     }
                 }
@@ -903,9 +923,24 @@ struct PracticeEditSheet: View {
                     Stencil(HealthWords.wouldReadPage)
                     Text(info.title.isEmpty ? info.page : info.title).voice(.strong).fixedSize(horizontal: false, vertical: true)
                     Text(info.page).voice(.monoSmall, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                    if !info.wayQuote.isEmpty {
+                    if !info.wayQuote.isEmpty || !info.ways.isEmpty {
                         Stencil(HealthWords.practicePageHow)
-                        Text(info.wayQuote).voice(.body).fixedSize(horizontal: false, vertical: true)
+                        if !info.wayQuote.isEmpty { Text(info.wayQuote).voice(.body).fixedSize(horizontal: false, vertical: true) }
+                        if !info.ways.isEmpty { Text(info.ways.map(HealthWords.wayLabel).joined(separator: ", ")).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                        Button(HealthWords.anotherWay) { anotherWay.toggle() }
+                            .buttonStyle(WordButton(color: Ink.text))
+                        if anotherWay {
+                            let codes = ["phone", "form", "app"] + ((!info.mail.isEmpty || info.ways.contains("mail")) ? ["mail"] : []) + ["in_person"]
+                            VStack(alignment: .leading, spacing: 8) {
+                                ForEach(codes, id: \.self) { code in
+                                    Button(HealthWords.wayLabel(code)) {
+                                        info.ways = [code]
+                                        anotherWay = false
+                                    }
+                                    .buttonStyle(OutlineButton())
+                                }
+                            }
+                        }
                     }
                 }
                 .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.edge)

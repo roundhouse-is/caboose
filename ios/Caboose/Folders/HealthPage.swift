@@ -122,6 +122,15 @@ nonisolated enum HealthPage {
         let hit: HealthCheck.PracticeHit
         let page: String
         let title: String
+        var wayQuote = ""
+        var ways: [String] = []
+        var mail = ""
+        var phone = ""
+
+        init(hit: HealthCheck.PracticeHit, page: String, title: String, wayQuote: String = "", ways: [String] = [], mail: String = "", phone: String = "") {
+            self.hit = hit; self.page = page; self.title = title
+            self.wayQuote = wayQuote; self.ways = ways; self.mail = mail; self.phone = phone
+        }
     }
 
     struct Fetched: Equatable, Sendable {
@@ -172,10 +181,11 @@ nonisolated enum HealthPage {
     static func noticeTitle(_ e: FolderEntry) -> String {
         let n = HealthOrders.parseNotice(e)
         if !e.value.isEmpty { return e.value }
+        func day(_ iso: String) -> String { Day(iso).map { HealthOrders.dayMonth($0) } ?? iso }
         switch n.kind {
         case "offer": return e.quote
-        case "away": return [n.doctor.isEmpty ? "A doctor" : n.doctor, "away", n.from, n.to.isEmpty ? "" : "to \(n.to)"].filter { !$0.isEmpty }.joined(separator: " ")
-        case "closed": return ["Closed", n.from, n.to.isEmpty ? "" : "to \(n.to)"].filter { !$0.isEmpty }.joined(separator: " ")
+        case "away": return [n.doctor.isEmpty ? "A doctor" : n.doctor, "away", day(n.from), n.to.isEmpty ? "" : "to \(day(n.to))"].filter { !$0.isEmpty }.joined(separator: " ")
+        case "closed": return ["Closed", day(n.from), n.to.isEmpty ? "" : "to \(day(n.to))"].filter { !$0.isEmpty }.joined(separator: " ")
         default: return e.quote
         }
     }
@@ -279,19 +289,29 @@ nonisolated enum HealthPage {
         let system = practicePage(language), input = linksInput(lines)
         var page = HealthCheck.pageChoice(links.map(\.url), site, try await ask(system, input))
         if page.isEmpty { page = HealthCheck.pageChoice(links.map(\.url), site, try await ask(system, input)) }
-        let chosen = page.isEmpty ? (home.url.isEmpty ? site : home.url) : page
-        var title = chosen == (home.url.isEmpty ? site : home.url) ? doc.title : ""
-        if title.isEmpty {
-            let got = await HealthPage.fetch(chosen, nil, conditional: false, now: now, zone: zone)
-            if (200..<300).contains(got.status), let b = URL(string: got.url) ?? URL(string: chosen) {
-                title = Web.text(html: got.body, at: b).title
+        let homeUrl = home.url.isEmpty ? site : home.url
+        let chosen = page.isEmpty ? homeUrl : page
+        let chosenFetch = chosen == homeUrl ? home : await fetch(chosen, nil, conditional: false, now: now, zone: zone)
+        let chosenBase = URL(string: chosenFetch.url.isEmpty ? chosen : chosenFetch.url) ?? URL(string: chosen)
+        let chosenDoc = chosen == homeUrl ? doc : Web.text(html: chosenFetch.body, at: chosenBase)
+        var title = chosenDoc.title
+        if title.isEmpty { title = URL(string: chosen)?.host ?? "" }
+        var read: HealthCheck.PageResult?
+        let text = chosenDoc.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? chosenFetch.body.trimmingCharacters(in: .whitespacesAndNewlines) : chosenDoc.text
+        if !text.isEmpty {
+            let today = Day(now, zone)
+            let system = pageRead(today.iso, language), input = pageInput(text)
+            if let raw = try? await ask(system, input) {
+                var got = HealthCheck.page(text, raw, today: today)
+                if got.notices.isEmpty && got.order.ways.isEmpty && got.order.quote.isEmpty && got.orderMail.isEmpty && got.phone.isEmpty,
+                   let raw2 = try? await ask(system, input) {
+                    got = HealthCheck.page(text, raw2, today: today)
+                }
+                read = got
             }
         }
-        if title.isEmpty { title = URL(string: chosen)?.host ?? "" }
-        return Preview(hit: hit, page: chosen, title: title)
+        return Preview(hit: hit, page: chosen, title: title, wayQuote: read?.order.quote ?? "", ways: read?.order.ways ?? [], mail: read?.orderMail ?? "", phone: read?.phone ?? "")
     }
-
-
 }
 
 extension FolderWork {
@@ -463,12 +483,17 @@ extension FolderDesk {
     /// Confirms a practice page and reads it now.
     func usePracticePage(_ f: Folder, name: String, phone: String, old: PracticeInfo, hit: HealthCheck.PracticeHit, preview: HealthPage.Preview) async {
         var info = PracticeInfo()
-        info.phone = phone.trimmingCharacters(in: .whitespacesAndNewlines)
-        info.phoneFromPage = old.phoneFromPage
+        let typed = phone.trimmingCharacters(in: .whitespacesAndNewlines)
+        let usePagePhone = typed.isEmpty && !preview.phone.isEmpty
+        info.phone = usePagePhone ? preview.phone : typed
+        info.phoneFromPage = old.phoneFromPage || usePagePhone
         info.page = preview.page
         info.site = hit.site
         info.title = preview.title
         info.minute = HealthPage.minute(info)
+        info.ways = preview.ways
+        info.wayQuote = preview.wayQuote
+        info.mail = preview.mail
         let w = work
         _ = w.savePracticeInfo(f, name: name, info: info)
         _ = await w.readPracticePage(f, force: true, language: app.settings.spoken)
