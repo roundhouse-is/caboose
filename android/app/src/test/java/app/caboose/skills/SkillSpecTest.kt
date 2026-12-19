@@ -58,6 +58,23 @@ class SkillSpecTest {
         assertTrue("file.size" in errs(c(files = listOf(SkillFileData("references/big.md", "REF", "x".repeat(32 * 1024 + 1))))))
     }
 
+    @Test fun checkStaysFastOnLargeInput() {
+        listOf("a".repeat(20_000), "a.".repeat(10_000), "1 ".repeat(10_000), "-".repeat(20_000), "a@".repeat(10_000)).forEach { body ->
+            val t0 = System.nanoTime()
+            SkillRules.check(c(body = body))
+            val ms = (System.nanoTime() - t0) / 1_000_000
+            assertTrue("${body.take(4)} took $ms ms", ms < 1_000)
+        }
+    }
+
+    @Test fun emailDetectionMatchesTheOldPattern() {
+        val old = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}")
+        listOf("a@b.example", "a@b.c", "a@b.cd", "@b.cd", "a@.cd", "a@b..cd", "a@b.c1", "a@b-c.d-e.fg", "x a@b.co y", "a@b", "a@@b.cd", "a@b@c.de",
+            "%@x.yz", "a@b.c.dd", "a@b.1x.cd", "a@b.c-d", "\u00e9@b.cd", "a@b.cd\u00e9", "a@\u00e9.cd", "a@b.c.", "a b@c.de", "a@1.23.ab", "a@b.c.d").forEach {
+            assertEquals(it, old.containsMatchIn(it), SkillRules.hasEmail(it))
+        }
+    }
+
     @Test fun frontmatterRoundTripKeepsTheHash() {
         val x = SkillContent("demo", "A \"quoted\" thing: with colon.\nSecond line.", "Body\n\nline 2\n", listOf("web.search", "code_run"),
             listOf("license" to "MIT", "metadata" to "\n  author: me\n  version: 2"), listOf(SkillFileData("references/a.md", "REF", "hi")))

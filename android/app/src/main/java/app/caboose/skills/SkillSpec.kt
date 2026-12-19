@@ -181,7 +181,35 @@ object SkillRules {
         Regex("(?i)(key|token|secret)[\"']?\\s*[:=]?\\s*[\"']?(?=[A-Za-z0-9+/=_-]*\\d)[A-Za-z0-9+/=_-]{41,}"),
     )
     val urlRe = Regex("https?://[^\\s)>\\]\"']+")
-    private val emailRe = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}")
+    private fun emailLocal(c: Char) = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c in "._%+-"
+    private fun label(c: Char) = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '-'
+    private fun letter(c: Char) = c in 'a'..'z' || c in 'A'..'Z'
+
+    /**
+     * True when the text holds an address: a local character, "@", a label, then dot-separated labels where one after the first starts with two letters.
+     * Walks each "@" forward once. A regex with an open-ended local part rescans the whole run from every start, which is quadratic on long text.
+     */
+    fun hasEmail(t: String): Boolean {
+        var at = t.indexOf('@')
+        while (at >= 0) {
+            if (at > 0 && emailLocal(t[at - 1]) && domainOk(t, at + 1)) return true
+            at = t.indexOf('@', at + 1)
+        }
+        return false
+    }
+
+    private fun domainOk(t: String, from: Int): Boolean {
+        var i = from
+        var first = true
+        while (true) {
+            val start = i
+            while (i < t.length && label(t[i])) i++
+            if (i == start) return false
+            if (!first && i - start >= 2 && letter(t[start]) && letter(t[start + 1])) return true
+            first = false
+            if (i < t.length && t[i] == '.') i++ else return false
+        }
+    }
     private val phoneRe = Regex("(?<![\\w.])\\+?\\d[\\d ().-]{7,}\\d(?![\\w])")
 
     fun looksSecret(t: String) = secrets.any { it.containsMatchIn(t) }
@@ -209,7 +237,7 @@ object SkillRules {
         if (all.any { hasHidden(it.second) }) warn += Finding("save.hidden", "body", "Hidden characters were removed.")
         val hosts = all.flatMap { hosts(it.second) }.distinct()
         if (hosts.isNotEmpty()) warn += Finding("save.link", "body", "Links: ${hosts.joinToString(", ")}. Check before saving.")
-        if (all.any { emailRe.containsMatchIn(it.second) || phone(it.second) }) warn += Finding("save.personal", "body", "Contains personal details.")
+        if (all.any { hasEmail(it.second) || phone(it.second) }) warn += Finding("save.personal", "body", "Contains personal details.")
         c.allowedTools.filter { toolState(it) == ToolState.Missing }.forEach { warn += Finding("save.tool", "allowed-tools", "Not available here: $it") }
         return err to warn
     }
