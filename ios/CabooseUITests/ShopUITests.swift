@@ -81,8 +81,13 @@ final class ShopUITests: ScreenTest {
         let switches = app.switches
         XCTAssertGreaterThanOrEqual(switches.count, 3, "three mailbox switches")
         for i in 0..<switches.count { XCTAssertEqual(switches.element(boundBy: i).value as? String, "0") }
-        XCTAssertTrue(app.buttons["Find them"].exists)
-        XCTAssertFalse(app.buttons["Find them"].isEnabled)
+        let find = app.buttons["Find them"]
+        for _ in 0..<8 {
+            if find.exists, find.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(find.exists)
+        XCTAssertFalse(find.isEnabled)
         seen("Gmail"); seen("Posteo"); seen("Outlook")
         app.terminate()
     }
@@ -90,7 +95,15 @@ final class ShopUITests: ScreenTest {
     func testYourShoppingStartsFromStepOne() {
         launchSeed("start", theme: "light", large: false)
         tap("Your shopping")
-        seen("Find your orders in your mail?")
+        seen("Find your orders in Example?")
+        for name in ["Find them", "No"] {
+            let button = app.buttons[name].firstMatch
+            for _ in 0..<8 {
+                if button.exists, button.isHittable { break }
+                app.swipeUp()
+            }
+            XCTAssert(button.waitForExistence(timeout: patience), "\(name) is not reachable")
+        }
         app.terminate()
     }
 
