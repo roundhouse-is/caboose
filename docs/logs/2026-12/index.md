@@ -66,3 +66,4 @@ Entries from December 2026.
 - [Your shopping round 1b on iPhone](19-shopping-round1b-iphone.md)
 - [iPhone UX review fixes](19-iphone-ux-review-fixes.md)
 - [Wolfram offered as a suggested service](19-wolfram-suggested-service.md)
+- [Health round 2a and findings 8, 9 and 27 on both phones](19-health-round-2a.md)
