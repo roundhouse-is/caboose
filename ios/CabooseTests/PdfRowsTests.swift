@@ -23,7 +23,7 @@ import UIKit
             ("ICE 592", 420, 70),
         ])
         let store = try Store.temporary(), file = try FolderFiles.put(store, data, PaperFile.pdf)
-        let text = await FolderFiles.words(FolderFiles.url(store, file), file)
+        let text = await FolderFiles.words(FolderFiles.url(store, file), file).text
         let lines = text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         let first = lines.first { $0.contains("Leipzig Hbf") } ?? ""
         let second = lines.first { $0.contains("Berlin Hbf") } ?? ""
