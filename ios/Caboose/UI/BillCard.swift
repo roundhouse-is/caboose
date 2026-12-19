@@ -181,6 +181,8 @@ struct BillCard: View {
             if let a = bill.abroad { Text(BillWords.abroad(a)).voice(.small) }
             if drawable {
                 Button("Open in my bank app", action: hand).buttonStyle(MainButton()).disabled(making)
+                // Without a link nothing is filled in: the picture of the code is read in the bank app.
+                if PaymentPicture.link(bill) == nil { Text(BillWords.opensEmpty).voice(.body) }
                 Text(BillWords.leaving).voice(.small, Ink.soft)
             } else {
                 Text("Copy the details into your bank app, in the order it asks for them.").voice(.small)
@@ -277,6 +279,8 @@ enum BillSheet: Identifiable {
 
 /// What a card says about what does not fit.
 enum BillWords {
+    /// For a bank app that gets the picture of the code and no link: what to do there.
+    static let opensEmpty = "Your bank app opens empty. Start a transfer there, tap the scan icon and pick the code from your photos."
     static let leaving = "Your bank app shows the transfer. Check it there. Only you can send it. Your bank checks the name. Stop if it warns you."
     static func keep(_ payee: String) -> String { "Keep \(payee) and this account for next time?" }
     static func end(_ account: String) -> String { "...\(account.suffix(3))" }

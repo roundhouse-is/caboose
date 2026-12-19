@@ -116,6 +116,7 @@ import UIKit
         #expect(back.keep == nil && back.isKept)
         #expect(BillBook.payees([(entry: Entry(order: 0, role: .assistant, kind: .bill, text: old.text), bill: back)]).count == 1)
         #expect(BillWords.keep("Musterstrom") == "Keep Musterstrom and this account for next time?")
+        #expect(BillWords.opensEmpty == "Your bank app opens empty. Start a transfer there, tap the scan icon and pick the code from your photos.")
     }
     @Test func aChangedAccountAndAPaidBillAreNoticed() throws {
         let s = try StandIn(), (a, c) = try saved(s), book = BillBook(store: a.store)
