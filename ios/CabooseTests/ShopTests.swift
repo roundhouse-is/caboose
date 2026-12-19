@@ -437,7 +437,8 @@ import Testing
             #expect(v.forwarded == (expect["forwarded"]?.flag ?? false), Comment(rawValue: "\(name): forwarded"))
             #expect(v.sender == (expect["sender"]?.text ?? ""), Comment(rawValue: "\(name): sender \(v.sender)"))
             #expect(v.seller == (expect["seller"]?.text ?? ""), Comment(rawValue: "\(name): seller \(v.seller)"))
-            let answer = try #require(OrderRead.decode(try #require(c["answer"]).encoded))
+            let answerJson = try #require(c["answer"])
+            let answer = try #require(OrderRead.decode(answerJson.encoded))
             let got = OrderRead.accept(text: text, sender: v.sender, sentAt: Date(), answer: answer)
             #expect(got.rejected == (expect["rejected"]?.flag ?? false), Comment(rawValue: "\(name): rejected"))
             if got.rejected { #expect(got.kept.isEmpty, Comment(rawValue: "\(name): keeps nothing")) }
