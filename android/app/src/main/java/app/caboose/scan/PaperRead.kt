@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import app.caboose.agent.Action
 import app.caboose.agent.Budget
+import app.caboose.agent.SavedList
 import app.caboose.agent.Catalog
 import app.caboose.agent.ContextWindow
 import app.caboose.agent.Router
@@ -18,10 +19,13 @@ import app.caboose.docs.DocMessage
 import app.caboose.docs.DocText
 import app.caboose.folders.FolderCheck
 import app.caboose.folders.FolderEntry
+import app.caboose.mail.MailText
 import app.caboose.net.Rh
 import app.caboose.ui.GatewayLink
 import app.caboose.vision.Photo
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.ensureActive
 import java.io.File
 import kotlin.coroutines.coroutineContext
@@ -53,6 +57,30 @@ object PaperRead {
     /** The entries of [paper] that are not in its new [text]: the same ones marked [FolderEntry.COMPARE], as the check of a mail marks them. Nothing is dropped, and what the person set stays. */
     fun recheck(entries: List<FolderEntry>, paper: Long, text: String): List<FolderEntry> =
         entries.filter { it.sourceId == paper && it.source == FolderEntry.MAIL && it.fix.isEmpty() && it.doubt.isEmpty() && FolderCheck.find(text, it.quote) == null }.map { it.copy(doubt = FolderEntry.COMPARE) }
+
+    /** [doc] after a new read of its pages, or null when no page was put into words. Only a page that was read from a picture is replaced, and only by a read that is not poor and not empty. The rest stays as it was. */
+    class Filled(val doc: DocText, val by: String)
+    fun fill(doc: DocText, pages: List<PaperPage>): Filled? {
+        var by = ""; val now = doc.pages.mapIndexed { i, old ->
+            val p = pages.getOrNull(i)?.takeIf { it.by.isNotEmpty() && !(it.by == Reader.PHONE && it.poor) }
+            val text = p?.let { DocText.clean(it.text).trim() }.orEmpty()
+            if (p == null || text.isEmpty()) old else { if (by != Reader.SERVER) by = p.by; text }
+        }
+        return if (by.isEmpty()) null else Filled(DocText(doc.unit, now, doc.total, doc.scan, doc.pasted, by), by)
+    }
+
+    /** [pages] for what is made from their words: the words of a page that the phone read poorly are not trusted, so they are not given. Its codes, which are read apart, stay. */
+    fun shown(pages: List<PaperPage>): List<PaperPage> = pages.map { p -> if (p.by == Reader.PHONE && p.poor) PaperPage(emptyList(), p.codes, true, p.quality, p.by, p.look) else p }
+
+    /** The server's reader for pictures while [job] runs, or null when it has no model that can and the phone reads. It asks once for each page. */
+    fun eye(s: Settings, job: Job, lists: Map<String, SavedList> = Catalog.lists.value): ((ByteArray) -> String?)? =
+        if (PaperServer.model(s, lists) == null) null else { jpeg -> runBlocking(job) { PaperServer.read(s, jpeg, lists) } }
+
+    /** What a paper says, read by the server's models when it has one that can, else on this phone. A poor read on the phone says nothing. */
+    suspend fun read(ctx: Context, f: File, pdf: Boolean, s: Settings): Words {
+        val job = coroutineContext
+        return words(PaperPages.read(ctx, f, pdf, eye = eye(s, job[Job]!!)) { _, _ -> job.ensureActive() }) { MailText.clean(it).trim() }
+    }
 
     private const val KEEP_EDGE = 2400
 

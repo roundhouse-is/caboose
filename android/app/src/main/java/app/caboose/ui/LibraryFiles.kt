@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -219,10 +220,12 @@ internal fun LibraryBody(e: LibraryEntry, modifier: Modifier) {
 internal fun FileWords(path: String, modifier: Modifier) {
     var read by remember(path) { mutableStateOf<DocText?>(null) }
     var gone by remember(path) { mutableStateOf(false) }
-    LaunchedEffect(path) { read = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { DocText.decode(File(path).readText()) }.getOrNull() }; gone = read == null }
+    val tick by app.caboose.scan.LibraryRead.changed.collectAsState()
+    LaunchedEffect(path, tick) { read = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { DocText.decode(File(path).readText()) }.getOrNull() }; gone = read == null }
     val text = read
     LazyColumn(modifier, contentPadding = PaddingValues(16.dp)) {
         if (gone) item { Text("The words of this file are no longer on this phone.", style = T.body, color = C.text2) }
+        text?.by?.let { app.caboose.scan.Reader.line(it) }?.let { line -> item { Text(line, style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 4.dp)) } }
         text?.pages?.forEachIndexed { i, p -> item {
             if (text.unit == DocText.PAGE) Stencil("Page ${i + 1}", modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
             androidx.compose.foundation.text.selection.SelectionContainer { Text(p.ifBlank { if (i + 1 in text.unread) "This page is a picture. It is read when an answer needs it." else "No words on this page" }, style = T.body, color = C.text, modifier = Modifier.padding(bottom = 8.dp)) }
@@ -238,6 +241,9 @@ internal fun LibraryFoot(e: LibraryEntry, act: LibraryActions, ink: Color, more:
     val m = e.media ?: return
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var filing by remember(e.key) { mutableStateOf(false) }; var said by remember(e.key) { mutableStateOf("") }
+    val tick by app.caboose.scan.LibraryRead.changed.collectAsState()
+    val again = m.isText && remember(m.path, tick) { app.caboose.scan.LibraryRead.able(m.path) }
+    var rereading by remember(e.key) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
         if (said.isNotEmpty()) Text(said, style = T.small, color = ink, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp).then(Told))
         if (m.isImage && m.caption.isNotBlank()) Box(Modifier.heightIn(max = 110.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 8.dp)) { Text(m.caption, style = T.small, color = ink) }
@@ -245,6 +251,7 @@ internal fun LibraryFoot(e: LibraryEntry, act: LibraryActions, ink: Color, more:
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             e.place?.let { p -> TextAction("Open chat", ink) { act.chat(p) } }
             more()
+            if (again) TextAction(if (rereading) "Reading again" else "Read it again", ink) { if (!rereading) scope.launch { rereading = true; try { said = app.caboose.scan.LibraryRead.again(ctx, m.path, app.caboose.data.Prefs.get(ctx).value).orEmpty() } finally { rereading = false } } }
             if (e.folders) TextAction("Add to a folder", ink) { filing = true }
             TextAction("Share", ink) { act.share(listOf(e)) }
             if (m.isImage) TextAction("Save", ink) { saveImage(ctx, m.path) }

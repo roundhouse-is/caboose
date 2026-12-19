@@ -7,10 +7,7 @@ import android.net.Uri
 import app.caboose.data.Prefs
 import app.caboose.scan.PaperPages
 import app.caboose.scan.PaperRead
-import app.caboose.scan.PaperServer
 import app.caboose.scan.Reader
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.runBlocking
 import app.caboose.mail.*
 import app.caboose.net.Told
 import app.caboose.share.PicturePdf
@@ -164,17 +161,10 @@ object FolderFiles {
         val files = dao.allFiles().associateBy { it.id }; var any = false
         for (p in dao.mailsOnce(id).filter { it.isPaper && it.place == FolderMail.IN && it.filesAt == 0L }) {
             val f = files[p.file] ?: continue; begins("Reading the papers on this phone")
-            val said = if (f.mime == FolderFile.PASS) PaperRead.Words("", "") else withContext(Dispatchers.IO) { try { read(ctx, file(ctx, f), f.mime == FolderFile.PDF) } catch (e: CancellationException) { throw e } catch (_: Exception) { PaperRead.Words("", "") } }
+            val said = if (f.mime == FolderFile.PASS) PaperRead.Words("", "") else withContext(Dispatchers.IO) { try { PaperRead.read(ctx, file(ctx, f), f.mime == FolderFile.PDF, Prefs.get(ctx).value) } catch (e: CancellationException) { throw e } catch (_: Exception) { PaperRead.Words("", "") } }
             dao.setWords(p.id, said.text, System.currentTimeMillis(), said.by); any = any || said.text.isNotEmpty()
         }
         return any
-    }
-
-    /** What a paper says, read by the server's models when it has one that can, else on this phone. A poor read on the phone says nothing. */
-    internal suspend fun read(ctx: Context, f: File, pdf: Boolean, s: app.caboose.data.Settings = Prefs.get(ctx).value): PaperRead.Words {
-        val job = coroutineContext
-        val eye: ((ByteArray) -> String?)? = if (PaperServer.model(s) == null) null else { jpeg -> runBlocking(job[Job]!!) { PaperServer.read(s, jpeg) } }
-        return PaperRead.words(PaperPages.read(ctx, f, pdf, eye = eye) { _, _ -> job.ensureActive() }) { MailText.clean(it).trim() }
     }
 
     /**
@@ -184,7 +174,7 @@ object FolderFiles {
      */
     suspend fun again(ctx: Context, paper: FolderMail): String? {
         val dao = FolderDesk.dao(ctx); val f = dao.allFiles().firstOrNull { it.id == paper.file }?.takeIf { file(ctx, it).isFile } ?: return "The file is not on this phone, so it cannot be read again."
-        val said = withContext(Dispatchers.IO) { try { read(ctx, file(ctx, f), f.mime == FolderFile.PDF) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } }
+        val said = withContext(Dispatchers.IO) { try { PaperRead.read(ctx, file(ctx, f), f.mime == FolderFile.PDF, Prefs.get(ctx).value) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } }
         if (said == null || said.by == Reader.POOR || said.text.isBlank()) return "It could not be read again, so the words stay as they were."
         dao.setWords(paper.id, said.text, System.currentTimeMillis(), said.by)
         val changed = PaperRead.recheck(dao.entriesOnce(paper.folderId), paper.id, said.text)

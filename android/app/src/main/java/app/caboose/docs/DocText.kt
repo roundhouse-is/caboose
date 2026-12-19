@@ -10,14 +10,14 @@ import kotlin.math.ln
  * file has, which is more than [pages] when the file is longer than what is kept. [scan] is set when a page without words can still be
  * looked at, see [DocScan]: the numbers of those that went with the message as pictures. [pasted] when it is no file but what the user put into the message.
  */
-class DocText(val unit: String, val pages: List<String>, val total: Int = pages.size, val scan: List<Int>? = null, val pasted: Boolean = false) {
+class DocText(val unit: String, val pages: List<String>, val total: Int = pages.size, val scan: List<Int>? = null, val pasted: Boolean = false, /** Who put pages into words from a picture last, see [app.caboose.scan.Reader]. Blank when nobody did. */ val by: String = "") {
     val chars = pages.sumOf { it.length }
     val empty = pages.count { it.isBlank() }
     /** The numbers of the pages that nobody has put into words yet. */
     val unread: List<Int> = if (scan == null) emptyList() else pages.indices.filter { pages[it].isBlank() }.map { it + 1 }
 
-    fun with(scan: List<Int>?) = DocText(unit, pages, total, scan)
-    fun with(page: Int, words: String) = DocText(unit, pages.mapIndexed { i, p -> if (i == page - 1) words else p }, total, scan)
+    fun with(scan: List<Int>?) = DocText(unit, pages, total, scan, by = by)
+    fun with(page: Int, words: String) = DocText(unit, pages.mapIndexed { i, p -> if (i == page - 1) words else p }, total, scan, by = by)
 
     /** What the chip says before anything is sent. */
     val status: String get() = when {
@@ -33,13 +33,14 @@ class DocText(val unit: String, val pages: List<String>, val total: Int = pages.
     }
 
     /** One file on the phone: what it is on the first line, then the pages with a form feed between them. */
-    fun encode(): String = "$unit $total" + scan?.let { " $SCAN" + it.joinToString(",") }.orEmpty() + (if (pasted) " $PASTED" else "") + "\n" + pages.joinToString(FEED)
+    fun encode(): String = "$unit $total" + scan?.let { " $SCAN" + it.joinToString(",") }.orEmpty() + (if (pasted) " $PASTED" else "") + (if (by.isEmpty()) "" else " $BY$by") + "\n" + pages.joinToString(FEED)
 
     companion object {
         const val PAGE = "page"
         const val PART = "part"
         private const val SCAN = "scan:"
         private const val PASTED = "pasted"
+        private const val BY = "by:"
         private const val FEED = "\u000c"
         /** Characters kept of one file, some 700 pages of a letter. */
         const val MAX_CHARS = 2_000_000
@@ -48,7 +49,8 @@ class DocText(val unit: String, val pages: List<String>, val total: Int = pages.
         fun decode(s: String): DocText? {
             val head = s.substringBefore('\n').split(' ').takeIf { it.size >= 2 } ?: return null
             return DocText(head[0], s.substringAfter('\n').split(FEED), head[1].toIntOrNull() ?: return null,
-                head.firstOrNull { it.startsWith(SCAN) }?.removePrefix(SCAN)?.split(',')?.mapNotNull { it.toIntOrNull() }, PASTED in head)
+                head.firstOrNull { it.startsWith(SCAN) }?.removePrefix(SCAN)?.split(',')?.mapNotNull { it.toIntOrNull() }, PASTED in head,
+                head.firstOrNull { it.startsWith(BY) }?.removePrefix(BY).orEmpty())
         }
 
         /** Control characters, invisible marks and the line-end hyphens of a PDF go. What is left cannot hide text from the reader. */
