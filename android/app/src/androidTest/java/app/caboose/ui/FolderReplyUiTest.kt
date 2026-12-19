@@ -6,6 +6,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
@@ -16,6 +20,7 @@ import app.caboose.mail.MailAccount
 import app.caboose.mail.MailHub
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -104,6 +109,44 @@ class FolderReplyUiTest {
 
     private fun waitText(text: String, substring: Boolean = false) =
         page.waitUntil(10_000) { page.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() }
+
+
+    private fun layoutOf(node: SemanticsNode, text: String): TextLayoutResult {
+        val out = mutableListOf<TextLayoutResult>()
+        val ok = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(out) == true
+        assertTrue("no text layout for $text", ok && out.isNotEmpty())
+        return out.first { it.layoutInput.text.text == text }
+    }
+
+    @Test fun timetableRowsShowFullTitlesAndStackAtLargestText() {
+        lateinit var vmApp: AppVm
+        page.runOnIdle { vmApp = AppVm(app) }
+        page.setContent {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, 2f)) {
+                CabooseTheme("light") {
+                    TimetableScreen(vmApp, Win(411, 900, 2f), onSettings = {}, onOpenChat = {})
+                }
+            }
+        }
+        waitText("Let them know about onboarding or hardware")
+        waitText("E-sign the employment contract")
+        val root = page.onRoot().fetchSemanticsNode().boundsInRoot
+        val density = ctx.resources.displayMetrics.density
+        for (title in listOf("Let them know about onboarding or hardware", "E-sign the employment contract")) {
+            val node = page.onAllNodesWithText(title).onFirst().fetchSemanticsNode()
+            val layout = layoutOf(node, title)
+            assertFalse("$title is not cut", layout.hasVisualOverflow)
+            assertTrue("$title is all in the layout", layout.lineCount > 0 && layout.getLineEnd(layout.lineCount - 1) >= title.length)
+        }
+        val title = page.onAllNodesWithText("Let them know about onboarding or hardware", useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
+        val meta = page.onAllNodesWithText("Folder New job", substring = true, useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
+        val button = page.onNodeWithContentDescription("Reply: Let them know about onboarding or hardware").fetchSemanticsNode().boundsInRoot
+        val menu = page.onNodeWithContentDescription("More for Let them know about onboarding or hardware").fetchSemanticsNode().boundsInRoot
+        assertTrue("the button stands under the from-line", button.top >= meta.bottom - 1f)
+        assertTrue("the button is full width: ${button.width} of ${root.width}", button.width >= root.width - 36f * density)
+        assertTrue("the menu stands at the title's end", menu.left >= title.right - 1f && menu.right <= root.right - 12f * density)
+    }
 
     @Test fun replyFromTimetableWithTwoOpenSteps() {
         lateinit var vmApp: AppVm

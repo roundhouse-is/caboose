@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -26,7 +27,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.caboose.actions.ActionBoard
@@ -209,31 +209,40 @@ private fun ActionItemRow(
     }
 
     @Composable
+    fun rowTitle(modifier: Modifier = Modifier) {
+        Text(
+            row.title,
+            modifier,
+            style = T.bold.copy(textDecoration = if (struck) TextDecoration.LineThrough else TextDecoration.None),
+            color = if (struck) C.text3 else C.text,
+        )
+    }
+
+    @Composable
+    fun rowMeta(modifier: Modifier = Modifier) {
+        val whenShown = ActionRules.displayWhen(row, grouped = true)
+        val meta = buildAnnotatedString {
+            if (whenShown.isNotEmpty()) {
+                withStyle(
+                    SpanStyle(
+                        color = if (row.overdue && !struck) C.accentText else C.text2,
+                        fontWeight = if (row.overdue && !struck) FontWeight.Bold else FontWeight.Normal,
+                    ),
+                ) { append(whenShown) }
+                if (row.fromText.isNotEmpty()) append(" · ")
+            }
+            if (row.fromText.isNotEmpty()) {
+                withStyle(SpanStyle(color = C.text2)) { append(row.fromText) }
+            }
+        }
+        if (meta.isNotEmpty()) Text(meta, modifier, style = T.small)
+    }
+
+    @Composable
     fun rowWords(modifier: Modifier = Modifier) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                row.title,
-                style = T.bold.copy(textDecoration = if (struck) TextDecoration.LineThrough else TextDecoration.None),
-                color = if (struck) C.text3 else C.text,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val whenShown = ActionRules.displayWhen(row, grouped = true)
-            val meta = buildAnnotatedString {
-                if (whenShown.isNotEmpty()) {
-                    withStyle(
-                        SpanStyle(
-                            color = if (row.overdue && !struck) C.accentText else C.text2,
-                            fontWeight = if (row.overdue && !struck) FontWeight.Bold else FontWeight.Normal,
-                        ),
-                    ) { append(whenShown) }
-                    if (row.fromText.isNotEmpty()) append(" · ")
-                }
-                if (row.fromText.isNotEmpty()) {
-                    withStyle(SpanStyle(color = C.text2)) { append(row.fromText) }
-                }
-            }
-            if (meta.isNotEmpty()) Text(meta, style = T.small)
+            rowTitle()
+            rowMeta()
         }
     }
 
@@ -263,20 +272,20 @@ private fun ActionItemRow(
         }
         .padding(vertical = 8.dp)
 
-    if (big) {
+    val stacked = big || bigText() || Adaptive.bigFont(LocalDensity.current.fontScale)
+    if (stacked) {
         Column(rowSem, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
                 Box(Modifier.padding(top = 6.dp).clearAndSetSemantics {}) { rowLamp() }
-                rowWords(Modifier.weight(1f))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Top) {
+                        rowTitle(Modifier.weight(1f))
+                        moreMenu()
+                    }
+                    rowMeta()
+                }
             }
-            Row(
-                Modifier.fillMaxWidth().padding(start = 19.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlineButton(btnLabel, Modifier.weight(1f), spoken = "$btnLabel: ${row.title}", onClick = onPrimary)
-                moreMenu()
-            }
+            OutlineButton(btnLabel, Modifier.fillMaxWidth(), spoken = "$btnLabel: ${row.title}", onClick = onPrimary)
         }
     } else {
         Row(rowSem, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
