@@ -1,0 +1,207 @@
+{
+ "about": "Shared cases for reading a folder's mail (docs/design/mail-reading.md, Build). Both apps read this file. Every name, address, shop and time is invented.",
+ "names": [
+  {
+   "address": "lena.hartwig@mail.example",
+   "provider": "Gmail",
+   "all": [{"address": "lena.hartwig@mail.example", "provider": "Gmail"}],
+   "expect": "Gmail"
+  },
+  {
+   "address": "lena.hartwig@mail.example",
+   "provider": "Gmail",
+   "all": [
+    {"address": "lena.hartwig@mail.example", "provider": "Gmail"},
+    {"address": "l.hartwig@work.example", "provider": "Gmail"}
+   ],
+   "expect": "Gmail, lena.hartwig"
+  },
+  {
+   "address": "lena@mailbox.example",
+   "provider": "Other",
+   "all": [{"address": "lena@mailbox.example", "provider": "Other"}],
+   "expect": "mailbox.example"
+  },
+  {
+   "address": "lena@mailbox.example",
+   "provider": "Other",
+   "all": [
+    {"address": "lena@mailbox.example", "provider": "Other"},
+    {"address": "sam@mailbox.example", "provider": "Other"}
+   ],
+   "expect": "mailbox.example, lena"
+  },
+  {
+   "address": "lena@posteo.example",
+   "provider": "Posteo",
+   "all": [
+    {"address": "lena.hartwig@mail.example", "provider": "Gmail"},
+    {"address": "lena@posteo.example", "provider": "Posteo"}
+   ],
+   "expect": "Posteo"
+  },
+  {
+   "address": "lena@one.example",
+   "provider": "Other",
+   "all": [
+    {"address": "lena@one.example", "provider": "Other"},
+    {"address": "lena@two.example", "provider": "Other"}
+   ],
+   "expect": "one.example"
+  }
+ ],
+ "causes": [
+  {"fault": "passwordRefused", "expect": "signed_out"},
+  {"fault": "appPasswordsOff", "expect": "signed_out"},
+  {"fault": "needsAppPassword", "expect": "signed_out"},
+  {"fault": "signInAgain", "expect": "signed_out"},
+  {"fault": "cert", "expect": "cert"},
+  {"fault": "slow", "expect": "asked_to_slow_down"},
+  {"fault": "offline", "expect": "unreachable"},
+  {"fault": "offline", "noNetwork": true, "expect": "no_internet"},
+  {"fault": "other", "expect": "other"},
+  {"fault": "unsure", "expect": "other"},
+  {"fault": "timeout", "expect": "slow"},
+  {"fault": "server", "expect": "server"}
+ ],
+ "lines": [
+  {
+   "state": "all_well",
+   "time": "18:42",
+   "expect": {"line": "Mail checked today at 18:42", "second": "", "button": "", "lamp": "none"}
+  },
+  {
+   "state": "reading",
+   "count": 34,
+   "of": 120,
+   "expect": {"line": "Reading your mail: 34 of about 120", "second": "What is found shows below as it comes.", "button": "", "lamp": "amber"}
+  },
+  {
+   "state": "nothing_found",
+   "expect": {"line": "No order mails in the last 60 days", "second": "New ones show here when they come.", "button": "Look further back", "lamp": "none"}
+  },
+  {
+   "state": "some_failing", "cause": "slow", "name": "Gmail", "time": "18:40", "others": "Posteo is read.",
+   "expect": {"line": "Gmail is slow to answer", "second": "Caboose goes on where it stopped, at 18:40. Posteo is read.", "secondIos": "Caboose goes on where it stopped, by itself or when you open this folder. Posteo is read.", "button": "Try now", "lamp": "amber"}
+  },
+  {
+   "state": "all_failing_same", "cause": "slow", "time": "18:40",
+   "expect": {"line": "Your mailboxes are slow to answer", "second": "Caboose goes on where it stopped, at 18:40.", "secondIos": "Caboose goes on where it stopped, by itself or when you open this folder.", "button": "Try now", "lamp": "amber"}
+  },
+  {
+   "state": "all_failing_different", "cause": "signed_out", "name": "Gmail", "time": "18:40", "more": 1,
+   "expect": {"line": "Gmail needs you to sign in again and 1 more", "second": "Reading goes on after that.", "button": "Sign in again", "lamp": "amber"}
+  },
+  {
+   "state": "recovered", "count": 12,
+   "expect": {"line": "All read. 12 orders found.", "second": "", "button": "", "lamp": "green"}
+  },
+  {
+   "state": "none_on",
+   "expect": {"line": "No mailbox is turned on", "second": "", "button": "Where to look", "lamp": "none"}
+  },
+  {
+   "state": "some_failing", "cause": "unreachable", "name": "Gmail", "time": "18:40",
+   "expect": {"line": "Gmail cannot be reached", "second": "Caboose tries again at 18:40.", "button": "Try now", "lamp": "amber"}
+  },
+  {
+   "state": "some_failing", "cause": "no_internet",
+   "expect": {"line": "No internet on this phone", "second": "Reading goes on when it is back.", "button": "", "lamp": "amber"}
+  },
+  {
+   "state": "some_failing", "cause": "signed_out", "name": "Gmail",
+   "expect": {"line": "Gmail needs you to sign in again", "second": "Reading goes on after that.", "button": "Sign in again", "lamp": "amber"}
+  },
+  {
+   "state": "some_failing", "cause": "asked_to_slow_down", "name": "Gmail", "time": "19:10",
+   "expect": {"line": "Gmail asks Caboose to slow down", "second": "Reading goes on at 19:10.", "button": "", "lamp": "amber"}
+  },
+  {
+   "state": "some_failing", "cause": "cert", "name": "Gmail",
+   "expect": {"line": "Gmail's secure connection did not check out", "second": "Caboose will not connect. Look at it in Connections.", "button": "Connections", "lamp": "amber"}
+  },
+  {
+   "state": "some_failing", "cause": "server", "name": "Gmail", "time": "18:40", "count": 34,
+   "expect": {"line": "Your server did not answer", "second": "34 mails are on this phone and wait for it. Caboose asks again at 18:40.", "button": "Try now", "lamp": "amber"}
+  },
+  {
+   "state": "some_failing", "cause": "other", "name": "Gmail", "time": "18:40",
+   "expect": {"line": "Gmail gave an error Caboose does not know", "second": "Caboose tries again at 18:40.", "button": "Try now", "lamp": "amber"}
+  }
+ ],
+ "retry": [
+  {"cause": "slow", "failures": 1, "minutes": 1},
+  {"cause": "slow", "failures": 2, "minutes": 5},
+  {"cause": "slow", "failures": 3, "minutes": 15},
+  {"cause": "slow", "failures": 4, "minutes": 60},
+  {"cause": "slow", "failures": 5, "minutes": 360},
+  {"cause": "slow", "failures": 9, "minutes": 360},
+  {"cause": "unreachable", "failures": 1, "minutes": 1},
+  {"cause": "unreachable", "failures": 2, "minutes": 5},
+  {"cause": "unreachable", "failures": 3, "minutes": 15},
+  {"cause": "unreachable", "failures": 4, "minutes": 60},
+  {"cause": "unreachable", "failures": 5, "minutes": 360},
+  {"cause": "unreachable", "failures": 9, "minutes": 360},
+  {"cause": "server", "failures": 1, "minutes": 1},
+  {"cause": "server", "failures": 2, "minutes": 5},
+  {"cause": "server", "failures": 3, "minutes": 15},
+  {"cause": "server", "failures": 4, "minutes": 60},
+  {"cause": "server", "failures": 5, "minutes": 360},
+  {"cause": "server", "failures": 9, "minutes": 360},
+  {"cause": "other", "failures": 1, "minutes": 1},
+  {"cause": "other", "failures": 2, "minutes": 5},
+  {"cause": "other", "failures": 3, "minutes": 15},
+  {"cause": "other", "failures": 4, "minutes": 60},
+  {"cause": "other", "failures": 5, "minutes": 360},
+  {"cause": "other", "failures": 9, "minutes": 360},
+  {"cause": "asked_to_slow_down", "failures": 1, "minutes": 15},
+  {"cause": "asked_to_slow_down", "failures": 2, "minutes": 15},
+  {"cause": "asked_to_slow_down", "failures": 3, "minutes": 15},
+  {"cause": "asked_to_slow_down", "failures": 4, "minutes": 60},
+  {"cause": "asked_to_slow_down", "failures": 5, "minutes": 360},
+  {"cause": "asked_to_slow_down", "failures": 9, "minutes": 360},
+  {"cause": "no_internet", "failures": 1, "minutes": null},
+  {"cause": "no_internet", "failures": 4, "minutes": null},
+  {"cause": "signed_out", "failures": 1, "minutes": null},
+  {"cause": "signed_out", "failures": 4, "minutes": null},
+  {"cause": "cert", "failures": 1, "minutes": null},
+  {"cause": "cert", "failures": 4, "minutes": null}
+ ],
+ "plan": {
+  "initial": 25,
+  "min": 3,
+  "slow": [
+   {"before": 25, "expect": 12},
+   {"before": 12, "expect": 6},
+   {"before": 6, "expect": 3},
+   {"before": 3, "expect": 3}
+  ],
+  "good": [
+   {"before": 3, "afterFirst": 3, "afterSecond": 6},
+   {"before": 6, "afterFirst": 6, "afterSecond": 12},
+   {"before": 12, "afterFirst": 12, "afterSecond": 25},
+   {"before": 25, "afterFirst": 25, "afterSecond": 25}
+  ]
+ },
+ "resume": [
+  {
+   "name": "hang on step three",
+   "since": "2026-11-01",
+   "uidValidity": 44,
+   "uids": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120],
+   "batch": 25,
+   "completedSteps": 2,
+   "expect": {"pendingStart": 70, "pendingCount": 70, "oldestDone": 71}
+  },
+  {
+   "name": "new validity starts over without doubles",
+   "since": "2026-11-01",
+   "uidValidity": 45,
+   "cursor": {"since": "2026-11-01", "uidValidity": 44, "pending": [4, 3, 2, 1], "oldestDone": 5},
+   "uids": [10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
+   "known": {"10": "<a@x>", "9": "<b@x>", "8": "<c@x>"},
+   "already": ["<a@x>", "<c@x>"],
+   "expect": {"startsOver": true, "pendingStart": 9, "pendingCount": 8, "pendingLast": 1, "skipped": [10, 8]}
+  }
+ ]
+}
