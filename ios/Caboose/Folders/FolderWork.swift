@@ -41,7 +41,7 @@ struct FolderWork {
         let check = m.parsed.header("authentication-results"), refs = m.parsed.header("references") + " " + m.parsed.header("in-reply-to")
         var out = FolderMail()
         // A forward is judged by what it was: its original sender, subject and day. The one who forwarded it is never its sender.
-        let j = Forwarded.judge(sender: m.from, name: MailText.header(m.name), subject: MailText.header(m.subject), at: m.date ?? .distantPast, text: m.parsed.text)
+        let j = Forwarded.judge(sender: m.from, name: MailText.header(m.name), subject: MailText.header(m.subject), at: m.date ?? .distantPast, text: m.parsed.text, resent: m.parsed.header("resent-from"))
         out.box = b.id; out.uid = m.uid; out.messageId = m.id; out.refs = refs.split(whereSeparator: \.isWhitespace).map(String.init).grouped { $0 }.map(\.key)
         out.sender = j.sender; out.name = j.name; out.subject = j.subject; out.at = j.at
         out.text = MailText.clean(m.parsed.text); out.hosts = hosts(m); out.data = m.parsed.data.isEmpty ? nil : m.parsed.data
@@ -762,7 +762,9 @@ struct FolderWork {
             do {
                 guard let got = try await mail.whole(m.box, m.uid), got.id == m.messageId else { continue }
                 let text = await Self.beside { MailText.clean(got.parsed.text) }, f = try one(id)
-                f.mails = f.mails.map { old in var o = old; if o.id == m.id { o.text = text; o.hosts = Self.hosts(got); o.data = got.parsed.data.isEmpty ? nil : got.parsed.data }; return o }
+                // A mail that a relay brought, kept by an older version under the relay's alias, is from its original sender.
+                let relayed = m.sender == got.from.lowercased() ? Forwarded.relayed(name: MailText.header(got.name), resent: got.parsed.header("resent-from")) : nil
+                f.mails = f.mails.map { old in var o = old; if o.id == m.id { o.text = text; o.hosts = Self.hosts(got); o.data = got.parsed.data.isEmpty ? nil : got.parsed.data; if let relayed { o.sender = relayed.sender; o.name = MailText.header(relayed.name) } }; return o }
                 names[m.id] = FolderPapers.attached(got.parsed.attachments)
             } catch {
                 try Task.checkCancellation()

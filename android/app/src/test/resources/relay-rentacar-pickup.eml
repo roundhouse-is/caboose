@@ -1,5 +1,7 @@
 From: "reply@rentacar.example [via Relay]" <k3x9q2@relay.example>
 To: k3x9q2@relay.example
+Reply-To: replies-x2@reply.relay.example
+Resent-From: reply@rentacar.example
 Subject: Pick-up soon: booking 4400112233
 Date: Mon, 21 Dec 2026 08:30:00 +0000
 Message-ID: <rentacar-2-4400112233@relay.example>
@@ -14,17 +16,19 @@ Content-Type: text/plain; charset="utf-8"
 Content-Transfer-Encoding: quoted-printable
 
 <!DOCTYPE html>
-<html><head><meta charset=3D"utf-8"><style>.relay-header { font-family: san=
+<html><head><meta charset=3D"utf-8"><style>.relay-banner { font-family: san=
 s-serif; }</style></head>
 <body>
-<table class=3D"relay-header" width=3D"100%"><tr><td style=3D"padding:8px;f=
-ont-size:13px;color:#555">
-This email was sent to your alias <a href=3D"mailto:k3x9q2@relay.example">k=
-3x9q2@relay.example</a>. To stop receiving emails sent to this alias, <a hr=
-ef=3D"https://relay.example/accounts/profile/">update the forwarding settin=
-gs in your dashboard</a>.
+<table class=3D"relay-banner" width=3D"100%" style=3D"background:#20123a"><=
+tr><td style=3D"padding:8px;color:#FFFFFF;font-size:12px">
+<p style=3D"margin:0">Forwarded from <a href=3D"mailto:k3x9q2@relay.example=
+" style=3D"color:#FFFFFF">k3x9q2@relay.example</a></p>
+<p style=3D"margin:0">by <a href=3D"https://relay.example/premium/" style=
+=3D"color:#FFFFFF">Firefox Relay Premium</a></p>
+<p style=3D"margin:0"><span dir=3D"auto">0</span> email trackers removed</p>
+<p style=3D"margin:0"><a href=3D"https://relay.example/accounts/profile/#k3=
+x9q2%40relay.example" style=3D"color:#FFFFFF">Manage this mask</a></p>
 </td></tr></table>
-<div>---Begin Email---</div>
 <?xml version=3D"1.0" encoding=3D"utf-8"?>
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.=
 w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
@@ -1813,14 +1817,6 @@ tr></table></td></tr></table></td></tr></table></td></tr></table></td></tr>=
 ght=3D"1" alt=3D"" />
 </body>
 </html>
-<div>---End Email---</div>
-<table width=3D"100%"><tr><td style=3D"padding:8px;font-size:12px;color:#55=
-5">
-Forwarded from <a href=3D"mailto:k3x9q2@relay.example">k3x9q2@relay.example=
-</a> by <a href=3D"https://relay.example/">Firefox Relay Premium</a>, 0 ema=
-il trackers removed. <a href=3D"https://relay.example/accounts/profile/?mas=
-k=3Dk3x9q2@relay.example">Manage this mask</a>
-</td></tr></table>
 </body></html>
 --relay-alt-2
 Content-Type: multipart/related; boundary="relay-rel-2"
@@ -1830,17 +1826,19 @@ Content-Type: text/html; charset="utf-8"
 Content-Transfer-Encoding: quoted-printable
 
 <!DOCTYPE html>
-<html><head><meta charset=3D"utf-8"><style>.relay-header { font-family: san=
+<html><head><meta charset=3D"utf-8"><style>.relay-banner { font-family: san=
 s-serif; }</style></head>
 <body>
-<table class=3D"relay-header" width=3D"100%"><tr><td style=3D"padding:8px;f=
-ont-size:13px;color:#555">
-This email was sent to your alias <a href=3D"mailto:k3x9q2@relay.example">k=
-3x9q2@relay.example</a>. To stop receiving emails sent to this alias, <a hr=
-ef=3D"https://relay.example/accounts/profile/">update the forwarding settin=
-gs in your dashboard</a>.
+<table class=3D"relay-banner" width=3D"100%" style=3D"background:#20123a"><=
+tr><td style=3D"padding:8px;color:#FFFFFF;font-size:12px">
+<p style=3D"margin:0">Forwarded from <a href=3D"mailto:k3x9q2@relay.example=
+" style=3D"color:#FFFFFF">k3x9q2@relay.example</a></p>
+<p style=3D"margin:0">by <a href=3D"https://relay.example/premium/" style=
+=3D"color:#FFFFFF">Firefox Relay Premium</a></p>
+<p style=3D"margin:0"><span dir=3D"auto">0</span> email trackers removed</p>
+<p style=3D"margin:0"><a href=3D"https://relay.example/accounts/profile/#k3=
+x9q2%40relay.example" style=3D"color:#FFFFFF">Manage this mask</a></p>
 </td></tr></table>
-<div>---Begin Email---</div>
 <?xml version=3D"1.0" encoding=3D"utf-8"?>
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.=
 w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
@@ -3629,14 +3627,6 @@ tr></table></td></tr></table></td></tr></table></td></tr></table></td></tr>=
 ght=3D"1" alt=3D"" />
 </body>
 </html>
-<div>---End Email---</div>
-<table width=3D"100%"><tr><td style=3D"padding:8px;font-size:12px;color:#55=
-5">
-Forwarded from <a href=3D"mailto:k3x9q2@relay.example">k3x9q2@relay.example=
-</a> by <a href=3D"https://relay.example/">Firefox Relay Premium</a>, 0 ema=
-il trackers removed. <a href=3D"https://relay.example/accounts/profile/?mas=
-k=3Dk3x9q2@relay.example">Manage this mask</a>
-</td></tr></table>
 </body></html>
 --relay-rel-2--
 

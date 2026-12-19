@@ -85,7 +85,9 @@ object Mime {
         return sb.toString()
     }
 
-    private val href = Regex("(?i)href\\s*=\\s*[\"']([^\"']+)[\"']")
+    private val anchor = Regex("(?is)<a\\b[^>]*?href\\s*=\\s*[\"']([^\"']+)[\"'][^>]*>(.*?)(?=</a\\s*>|<a\\b|$)")
+    private val tags = Regex("<[^>]*>")
+    private fun host(url: String) = runCatching { java.net.URI(url).host?.lowercase() }.getOrNull()
 
     fun parse(raw: ByteArray): Parsed {
         val root = split(raw)
@@ -94,8 +96,15 @@ object Mime {
         walk(root, plain, html, atts, 0, fwd, fwdHtml, htmlish)
         // A text part that holds HTML is read as HTML, and only when there is no other.
         if (html.isBlank()) html.append(htmlish)
-        val links = href.findAll(html).map { MailText.decodeEntities(it.groupValues[1]) }.filter { it.startsWith("http") }.toList()
-        val text = (if (plain.isNotBlank()) plain.toString() else MailText.htmlToText(html.toString())) + fwd
+        // What a relay wrapped around the mail is no part of it, and neither are the links in its banner.
+        val own = Forwarded.unwrap(if (plain.isNotBlank()) plain.toString() else MailText.htmlToText(html.toString()))
+        val banner = own.removed.joinToString("\n")
+        val anchors = anchor.findAll(html).map { a -> MailText.decodeEntities(a.groupValues[1]) to a.groupValues[2].replace(tags, "").let(MailText::decodeEntities).replace(Regex("\\s+"), " ").trim() }.filter { it.first.startsWith("http") }.toList()
+        // The site of the relay is where the links of its banner go. Its other links, as to its dashboard at the end, are its too.
+        val relay = anchors.filter { (_, t) -> t.length >= 4 && t in banner }.mapNotNull { host(it.first) }.toSet()
+        val links = anchors.filter { host(it.first) !in relay }.map { it.first }
+        val theirs = anchors.filter { host(it.first) in relay }.map { it.second }.filter { it.isNotEmpty() }.toSet()
+        val text = own.text.lines().let { l -> l.dropLastWhile { it.isBlank() || it.trim() in theirs } }.joinToString("\n") + fwd
         val hs = root.headers.mapValues { decodeWords(it.value) }
         return Parsed(hs, MailText.clean(text), (links + Regex("https?://[^\\s<>\"')\\]]+").findAll(text).map { it.value.trimEnd('.', ',', ';') }).distinct(), atts, MailData.of(html.toString() + fwdHtml))
     }

@@ -105,10 +105,10 @@ nonisolated enum Mime {
         }
     }
 
-    private static let href = Finder(#"(?i)href\s*=\s*["']([^"']+)["']"#), link = Finder(#"https?://[^\s<>"')\]]+"#)
+    private static let anchor = Finder(#"(?is)<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>(.*?)(?=</a\s*>|<a\b|$)"#), tags = Finder("<[^>]*>"), link = Finder(#"https?://[^\s<>"')\]]+"#)
     static func parse(_ raw: Data) -> Parsed {
         let root = split(raw)
-        var plain = "", html = "", fwd = "", fwdHtml = "", out = Parsed()
+        var plain = "", html = "", fwd = "", fwdHtml = "", htmlish = "", out = Parsed()
         func walk(_ e: Entity, _ depth: Int) {
             guard depth <= 8 else { return }
             let given = e.headers["content-type"] ?? "", kind = given.isBlank ? "text/plain" : given, type = kind.prefix { $0 != ";" }.trimmingCharacters(in: .whitespaces).lowercased()
@@ -148,10 +148,24 @@ nonisolated enum Mime {
             } else if type == "text/html" { html += text(body, parameter(kind, "charset")) + "\n" }
         }
         walk(root, 0)
-        let seen = (plain.isBlank ? MailText.seen(html) : plain) + fwd
-        let all = href.groups(html).compactMap { $0[1].map(MailText.entities) }.filter { $0.hasPrefix("http") } + link.groups(seen).compactMap { $0[0]?.trimmingCharacters(in: CharacterSet(charactersIn: ".,;")) }
+        if html.isBlank { html = htmlish }
+        // What a relay wrapped around the mail is no part of it, and neither are the links in its banner.
+        let own = Forwarded.unwrap(plain.isBlank ? MailText.seen(html) : String(plain.prefix(MailText.mostHtml))), banner = own.removed.joined(separator: "\n")
+        let anchors = anchor.groups(html).compactMap { m -> (url: String, words: String)? in
+            guard let u = m[1].map(MailText.entities), u.hasPrefix("http") else { return nil }
+            return (u, MailText.line(MailText.entities(tags.replacing(m[2] ?? "") { _ in "" })))
+        }
+        // The site of the relay is where the links of its banner go. Its other links, as to its dashboard at the end, are its too.
+        func host(_ u: String) -> String? { URLComponents(string: u)?.host?.lowercased() }
+        let relay = Set(anchors.filter { $0.words.count >= 4 && banner.contains($0.words) }.compactMap { host($0.url) })
+        let theirs = Set(anchors.filter { host($0.url).map(relay.contains) ?? false }.map(\.words).filter { !$0.isEmpty })
+        var lines = own.text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        while let l = lines.last, l.isBlank || theirs.contains(l.trimmingCharacters(in: .whitespaces)) { lines.removeLast() }
+        var seen = lines.joined(separator: "\n") + fwd
+        if seen.count > MailText.most { seen = String(seen.prefix(MailText.most)); if let n = seen.lastIndex(of: "\n") { seen = String(seen[..<n]) }; seen += "\n" + MailText.cut }
+        let all = anchors.map(\.url).filter { !(host($0).map(relay.contains) ?? false) } + link.groups(seen).compactMap { $0[0]?.trimmingCharacters(in: CharacterSet(charactersIn: ".,;")) }
         out.links = all.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
-        out.headers = root.headers.mapValues(words); out.text = MailText.clean(seen); out.data = MailData.of(html + fwdHtml)
+        out.headers = root.headers.mapValues(words); out.text = MailText.clean(seen); out.data = MailData.of(String((html + fwdHtml).prefix(MailText.mostHtml)))
         return out
     }
 

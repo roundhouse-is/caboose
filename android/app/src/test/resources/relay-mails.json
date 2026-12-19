@@ -92,5 +92,147 @@
     "https://www.rentacar.example/checkin"
    ]
   }
+ ],
+ "relayed": [
+  {
+   "name": "the original in Resent-From, with its name",
+   "sender": "k3x9q2@relay.example",
+   "senderName": "reply@rentacar.example [via Relay]",
+   "resent": "Rentacar Example <reply@rentacar.example>",
+   "expect": {
+    "sender": "reply@rentacar.example",
+    "name": "Rentacar Example"
+   }
+  },
+  {
+   "name": "no Resent-From: the address in the name",
+   "sender": "k3x9q2@relay.example",
+   "senderName": "reply@rentacar.example [via Relay]",
+   "resent": "",
+   "expect": {
+    "sender": "reply@rentacar.example",
+    "name": "Rentacar"
+   }
+  },
+  {
+   "name": "a name and an address in the name",
+   "sender": "k3x9q2@relay.example",
+   "senderName": "Rentacar Example <reply@rentacar.example> [via Relay]",
+   "resent": "",
+   "expect": {
+    "sender": "reply@rentacar.example",
+    "name": "Rentacar Example"
+   }
+  },
+  {
+   "name": "an address alone in Resent-From: the name of its domain",
+   "sender": "k3x9q2@relay.example",
+   "senderName": "reply@rentacar-example.example [via Relay]",
+   "resent": "reply@rentacar-example.example",
+   "expect": {
+    "sender": "reply@rentacar-example.example",
+    "name": "Rentacar Example"
+   }
+  },
+  {
+   "name": "a mail that no relay brought keeps its sender, Resent-From or not",
+   "sender": "pat@family.example",
+   "senderName": "Pat Partner",
+   "resent": "reply@rentacar.example",
+   "expect": {
+    "sender": "pat@family.example",
+    "name": "Pat Partner"
+   }
+  }
+ ],
+ "unwrap": [
+  {
+   "name": "the text banner with its begin and end lines",
+   "in": "This email was sent to your alias k3x9q2@relay.example. To stop receiving emails sent to this alias, update the forwarding settings in your dashboard.\n---Begin Email---\nYour car is booked.\nBooking 4400112233\n---End Email---\nForwarded from k3x9q2@relay.example by Firefox Relay Premium, 0 email trackers removed. Manage this mask: https://relay.example/accounts/profile/",
+   "out": "Your car is booked.\nBooking 4400112233"
+  },
+  {
+   "name": "the page banner on top",
+   "in": "Forwarded from k3x9q2@relay.example\n\nby Firefox Relay Premium\n\n0 email trackers removed\n\nManage this mask\n\nYour car is booked.\nBooking 4400112233",
+   "out": "Your car is booked.\nBooking 4400112233"
+  },
+  {
+   "name": "the page banner at the end",
+   "in": "Your car is booked.\nBooking 4400112233\n\nForwarded from k3x9q2@relay.example by Firefox Relay Premium, 0 email trackers removed\nManage this mask",
+   "out": "Your car is booked.\nBooking 4400112233"
+  },
+  {
+   "name": "a mail that only talks about forwarding stays",
+   "in": "Forwarded from Sam: the keys are at the desk.\nThis email was sent to your alias, says the bank.",
+   "out": "Forwarded from Sam: the keys are at the desk.\nThis email was sent to your alias, says the bank."
+  }
+ ],
+ "mails": [
+  {
+   "file": "relay-rentacar-booked.eml",
+   "sender": "reply@rentacar.example",
+   "name": "Rentacar Example",
+   "subject": "Your booking 4400112233 is confirmed",
+   "has": [
+    "Your booking number is 4400112233.",
+    "Pick-up: Sunday, 27 December 2026, 10:00, Rentacar Example Townname Station",
+    "Return: Sunday, 3 January 2027, 09:00",
+    "Total price: 312.40 EUR - paid",
+    "Café voucher & \"free\" parking - ✓ included"
+   ],
+   "lacks": [
+    "&zwnj;",
+    "&nbsp;",
+    "‌",
+    " ",
+    "DOCTYPE",
+    "?xml",
+    "This email was sent",
+    "Begin Email",
+    "End Email",
+    "Forwarded from",
+    "Firefox Relay",
+    "trackers removed",
+    "Manage this mask",
+    "relay.example"
+   ],
+   "linksLack": "relay.example",
+   "bookings": [
+    {
+     "type": "car",
+     "booking": "4400112233",
+     "name": "Rentacar Example",
+     "start": "2026-12-27T10:00",
+     "end": "2027-01-03T09:00",
+     "from": "Rentacar Example Townname Station",
+     "to": "Rentacar Example Townname Station"
+    }
+   ]
+  },
+  {
+   "file": "relay-rentacar-pickup.eml",
+   "sender": "reply@rentacar.example",
+   "name": "Rentacar",
+   "subject": "Pick-up soon: booking 4400112233",
+   "has": [
+    "Your pick-up for booking 4400112233 is in a few days.",
+    "Pick-up: Sunday, 27 December 2026, 10:00, Rentacar Example Townname Station"
+   ],
+   "lacks": [
+    "&zwnj;",
+    "‌",
+    "DOCTYPE",
+    "?xml",
+    ".c1 {",
+    "<",
+    "Forwarded from",
+    "Firefox Relay",
+    "trackers removed",
+    "Manage this mask",
+    "relay.example"
+   ],
+   "linksLack": "relay.example",
+   "bookings": []
+  }
  ]
 }

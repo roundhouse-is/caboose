@@ -73,6 +73,8 @@ android {
     sourceSets {
         getByName("test").kotlin.directories += "src/sharedTest/java"
         getByName("androidTest").kotlin.directories += "src/sharedTest/java"
+        // The invented mails of the unit tests, for the pages drawn on a phone.
+        getByName("androidTest").resources.directories += "src/test/resources"
     }
     packaging {
         // Kept compressed in the APK: the speech runtime is 27 MB as it is and 10 MB packed.
