@@ -154,7 +154,7 @@ class FolderManyUiTest {
         page.onNodeWithText("New folder").performClick()
         page.onNodeWithText("STEP 1 OF 3").assertExists(); page.onNodeWithText("Lisbon trip in May").performClick(); shot("new-$tag-1-about")
         page.onNodeWithText("Next").performClick(); page.onNodeWithText("STEP 2 OF 3").assertExists()
-        if (!mailbox) { page.onNodeWithText("Connect mail").assertExists(); page.onNodeWithText("Start empty").assertExists(); shot("new-$tag-2-connect-mail"); return }
+        if (!mailbox) { page.onNodeWithText("Connect mail").assertExists(); page.onNodeWithText("Start").assertExists(); shot("new-$tag-2-connect-mail"); return }
         page.onNodeWithText("mara@post.example").assertExists(); shot("new-$tag-2-where")
         page.onNodeWithText("Next").performClick(); page.onNodeWithText("STEP 3 OF 3").assertExists()
         page.onNodeWithText("Last year").assertIsSelected(); shot("new-$tag-3-how-far")
@@ -162,6 +162,18 @@ class FolderManyUiTest {
     }
 
     @Test fun startingWithoutMailOffersToConnectIt() { runBlocking { dao.clear() }; steps("light", 1f, "light", mailbox = false) }
+    @Test fun aFolderWithoutMailOffersConnectInsteadOfLookNow() {
+        runBlocking {
+            dao.clear()
+            val now = System.currentTimeMillis()
+            id = dao.insert(Folder(name = "My laptop repair", state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE))
+        }
+        show("light", 1f) { FolderPage(id) {} }
+        page.waitUntil(5_000) { page.onAllNodesWithText("Connect mail").fetchSemanticsNodes().isNotEmpty() }
+        page.onNodeWithText("Connect mail").assertExists()
+        page.onAllNodesWithText("Look now").assertCountEquals(0)
+        page.onAllNodesWithText("0 mails.", substring = true).assertCountEquals(0)
+    }
     @Test fun startingWithMailHasThreeSteps() { runBlocking { dao.clear() }; steps("light", 1f, "light", mailbox = true) }
     @Test fun theStepsAtTheLargestTextInDark() { runBlocking { dao.clear() }; steps("dark", 2f, "dark-large", mailbox = true) }
     @Test fun noFolderYetSaysWhatOneIs() {

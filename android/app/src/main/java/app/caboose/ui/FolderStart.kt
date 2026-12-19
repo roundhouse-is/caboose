@@ -147,7 +147,7 @@ private fun NewFolder(s: FolderStart) {
                         PrimaryButton(HealthWords.START_BUTTON, enabled = !busy) { FolderDesk.startHealth(ctx) }
                     }
                     s.step == 1 -> { OutlineButton("Start empty", enabled = !busy) { gather(empty = true) }; PrimaryButton("Next", enabled = s.about.isNotBlank()) { set { it.copy(step = 2) } } }
-                    s.step == 2 -> { OutlineButton("Back") { set { it.copy(step = 1) } }; if (any) PrimaryButton("Next") { set { it.copy(step = 3) } } else PrimaryButton("Start empty", enabled = !busy) { gather() } }
+                    s.step == 2 -> { OutlineButton("Back") { set { it.copy(step = 1) } }; if (any) PrimaryButton("Next") { set { it.copy(step = 3) } } else PrimaryButton(if (boxes.isEmpty()) "Start" else "Start empty", enabled = !busy) { gather() } }
                     else -> { OutlineButton("Back", enabled = !busy) { set { it.copy(step = 2) } }; PrimaryButton("Gather", enabled = !busy) { gather() } }
                 }
             }

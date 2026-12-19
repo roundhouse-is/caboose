@@ -75,6 +75,8 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     val shopRole = shopPage?.role
     val shopTrackId = shopPage?.trackId ?: 0L
     val hasMailbox = remember(ctx) { runCatching { MailHub.linkedAll(ctx).any { it.trouble == null } }.getOrDefault(false) }
+    val accounts by remember { MailHub.accounts(ctx).flow }.collectAsStateWithLifecycle(emptyList())
+    val hasMail = accounts.isNotEmpty()
     val busy by FolderDesk.busy.collectAsStateWithLifecycle()
     val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val lockRevision = AppLock.revision
@@ -223,7 +225,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                 }
             })
             val summary = if (entries.isNotEmpty()) state.summary(f.said) else null
-            if (trip == null && shopRole == null && !isHealth) Summary(summary, state.numbers, inside, groups.size, now?.running == true, if (closed) null else { e -> fixing = e.id })
+            if (trip == null && shopRole == null && !isHealth) Summary(summary, state.numbers, inside, groups.size, now?.running == true, hasMail, if (closed) null else { e -> fixing = e.id })
             if (trip == null && shopRole == null && !isHealth) {
                 if (closed) OutlineButton("Ask about this") { onAsk(f) }
                 else if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -302,7 +304,8 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             if (trip != null && clock != null) TripDays(trip, clock, files, acts)
             ExpensesPart(f, state, files, closed = closed, busy = now?.running == true, onAddExpense = { addingAt = AddChoice.Expense to null }, onFix = { fixing = it.id }, onSnack = { scope.launch { snack.showSnackbar(it) } })
             val old = !closed && System.currentTimeMillis() - f.checkedAt > 86_400_000L
-            if (shopRole != app.caboose.shop.ShopPage.SHOPPING) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            if (!hasMail) OutlineButton("Connect mail") { Links.wanted.value = Place.Mail() }
+            else if (shopRole != app.caboose.shop.ShopPage.SHOPPING) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Text(FolderWords.checked(f.checkedAt), style = T.small, color = if (old) C.amberText else C.text2, modifier = Modifier.padding(vertical = 4.dp))
                 if (!closed && now?.running != true) TextAction("Look now", C.text, "Look for new mails now") { FolderDesk.look(ctx, id, now = true); scope.launch { scroll.scrollTo(0) } }
             }
