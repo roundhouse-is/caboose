@@ -85,6 +85,7 @@ nonisolated enum FolderDates {
     private static let dayFirst = Finder(#"(?<![\d.,])(\d{1,2})(?:st|nd|rd|th|er|\.|º)?\s+(?:of |de |d')?(\p{L}{3,12})\b\.?,?(?:\s+(?:de )?(\d{4})(?!\d))?"#)
     private static let monthFirst = Finder(#"(?<!\p{L})(\p{L}{3,12})\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?![\d:.,]?\d)(?:,?\s+(\d{4})(?!\d))?"#)
     private static let numeric = Finder(#"(?<![\d./-])(\d{1,2})([./-])(\d{1,2})\2(\d{4}|\d{2})(?!\d)"#)
+    private static let dayMonth = Finder(#"(?<![\d./-])(\d{1,2})\.(\d{1,2})\.(?![\d])"#)
     private static let before = Finder(#"(?i)(\p{L}+)\.?,?\s+(?:the |den |dem |le |el |il |de )?$"#)
     private static let after = Finder(#"^\s*\((\p{L}+)\.?\)"#)
     private static let word = Finder(#"\p{L}+"#)
@@ -105,6 +106,10 @@ nonisolated enum FolderDates {
             let year = y < 100 ? 2000 + y : y
             // With a dot the day comes first. With a slash it depends on the country of the writer.
             if m.groups[2] == "." || a > 12 { add(m.at, a, b, year) } else if b > 12 { add(m.at, b, a, year) } else { add(m.at, a, b, year, unsure: a != b) }
+        }
+        for m in dayMonth.all(in: text) {
+            guard let a = n(m.groups[1]), let b = n(m.groups[2]) else { continue }
+            add(m.at, a, b, nil, unsure: a != b && a <= 12 && b <= 12)
         }
         for m in dayFirst.all(in: text) { add(m.at, n(m.groups[1]), m.groups[2].flatMap { months[key($0)] }, n(m.groups[3])) }
         for m in monthFirst.all(in: text) { add(m.at, n(m.groups[2]), m.groups[1].flatMap { months[key($0)] }, n(m.groups[3])) }

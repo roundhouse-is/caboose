@@ -36,6 +36,38 @@ nonisolated enum PlanCheck {
             && (l.number.isEmpty || Leg.plain(all).contains(Leg.plain(l.number))) && there(l.from) && there(l.to) && (l.name.isEmpty || stands(l.name))
             && (start.map { Zones.real($0, l.from.zone) } ?? true)
         guard right, let end = end(l, day, start, text, at, sent) else { return doubtful }
+        let endTime = endClock(l.end)
+        let rows = tableRows(l, text)
+        var startBad = time.map { wrongRole(text, $0.hour * 60 + $0.minute, .depart) } ?? false
+        var endBad = endTime.map { wrongRole(text, $0, .arrive) } ?? false
+        if let rows {
+            let dep = rowTime(rows.fromLine, .depart), arr = rowTime(rows.toLine, .arrive)
+            let fromDates = FolderDates.find(rows.fromLine), toDates = FolderDates.find(rows.toLine)
+            let startMinute = time.map { $0.hour * 60 + $0.minute }
+            switch dep {
+            case .ambiguous: startBad = true
+            case .one(let t): if let startMinute, t != startMinute { startBad = true }
+            case .none: if startMinute != nil { startBad = true }
+            }
+            if let time, !fromDates.isEmpty, !FolderCheck.named(e.value, rows.fromLine, sent, said) { startBad = true }
+            switch arr {
+            case .ambiguous: endBad = true
+            case .one(let t): if let endTime, t != endTime { endBad = true }
+            case .none: if endTime != nil { endBad = true }
+            }
+            let endDay = FolderCheck.date(l.end) ?? FolderCheck.date(end)
+            if endTime != nil, let endDay, !toDates.isEmpty, !FolderDates.find(rows.toLine).contains(where: { $0.names(endDay) && !$0.unsure }) { endBad = true }
+        }
+        if startBad || endBad {
+            var out = e
+            out.doubt = .compare
+            if startBad { out.value = day.iso }
+            var leg = l
+            if endBad { leg.end = FolderCheck.date(l.end)?.iso ?? "" }
+            leg.boards = ""; leg.closes = ""
+            out.plan = leg.text
+            return out
+        }
         var shut = ""
         if let c = FolderTrip.clock(l.closes), let s = start, FolderCheck.clock(text, (c / 60, c % 60)) {
             let before = (s.minute - c + 1_440) % 1_440
@@ -49,6 +81,90 @@ nonisolated enum PlanCheck {
         if e.words.contains(where: \.isNumber) { out.words = "" }
         out.plan = checked.text
         return out
+    }
+
+    private enum Role { case depart, arrive }
+    private enum RowTime { case none, ambiguous, one(Int) }
+    private struct Rows { let fromLine: String, toLine: String }
+
+    private static func endClock(_ s: String) -> Int? {
+        if let t = FolderCheck.time(s) { return t.hour * 60 + t.minute }
+        return FolderTrip.clock(s)
+    }
+
+    private static let markerWord = Finder(#"\p{L}+"#)
+    private static let departWords: Set = ["ab", "dep", "depart", "departs", "departure", "vertrek", "vertrekt", "partenza", "partida", "salida", "avgang", "afgang", "lahtee", "odjazd", "wyjazd", "vyjezd", "odjezd", "出发"]
+    private static let arriveWords: Set = ["an", "arr", "arrive", "arrives", "arrival", "arriva", "arrivee", "aankomst", "landt", "arrivo", "llegada", "ankomst", "ankunft", "per", "przyjazd", "dojazd", "prijezd", "到达"]
+
+    private static func plainWord(_ s: String) -> String { s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX")).lowercased() }
+
+    /// Which end of a stop a time stands by, from the word beside it (ab, an, departs, arrives and their kin), or nil when it cannot say.
+    private static func roleNear(_ line: String, _ at: NSRange) -> Role? {
+        let markers = markerWord.all(in: line).compactMap { m -> (Role, NSRange)? in
+            let w = plainWord(m.groups[0] ?? "")
+            if departWords.contains(w) { return (.depart, m.at) }
+            if arriveWords.contains(w) { return (.arrive, m.at) }
+            return nil
+        }
+        if markers.isEmpty { return nil }
+        let before = markers.filter { $0.1.location + $0.1.length <= at.location }.max { $0.1.upperBound < $1.1.upperBound }
+        if let before, at.location - before.1.upperBound <= 30 { return before.0 }
+        let after = markers.filter { $0.1.location >= at.location + at.length }.min { $0.1.location < $1.1.location }
+        if let after, after.1.location - at.upperBound <= 16 { return after.0 }
+        return nil
+    }
+
+    private static let clockAt = Finder(#"(?<![\d.,:])(\d{1,2})(?:[.:h](\d{2}))?\s*(am|pm|AM|PM|a\.m|p\.m|A\.M|P\.M)?(?![\d:])"#)
+
+    /// The times on one line, with dates masked out so 17.12. is no time.
+    private static func timesIn(_ line: String) -> [(minute: Int, at: NSRange)] {
+        var mask = Array(line.utf16)
+        for d in FolderDates.find(line) {
+            for i in max(0, d.at.location)..<min(mask.count, d.at.location + d.at.length) { mask[i] = 32 }
+        }
+        let clean = String(decoding: mask, as: UTF16.self)
+        return clockAt.all(in: clean).compactMap { m in
+            let g = m.groups, mins = g[2] ?? "", half = String((g[3] ?? "").lowercased().prefix(1))
+            if mins.isEmpty && half.isEmpty { return nil }
+            guard let h = Int(g[1] ?? ""), let min = Int(mins.isEmpty ? "0" : mins) else { return nil }
+            let hour = half == "p" ? (h < 12 ? h + 12 : h) : half == "a" && h == 12 ? 0 : h
+            guard (0...23).contains(hour), (0...59).contains(min) else { return nil }
+            return (hour * 60 + min, m.at)
+        }
+    }
+
+    /// Lines with the two stop names kept apart, one stop per row.
+    private static func tableRows(_ l: Leg, _ text: String) -> Rows? {
+        guard l.moves else { return nil }
+        let lines = text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        func has(_ line: String, _ s: TripSpot) -> Bool {
+            (!s.code.isEmpty && FolderCheck.has(line, s.code)) || (!s.name.isEmpty && small(line).lowercased().contains(small(s.name).lowercased()))
+        }
+        func rowsOf(_ stop: TripSpot, _ other: TripSpot) -> [String] { lines.filter { has($0, stop) && !has($0, other) } }
+        let from = rowsOf(l.from, l.to), to = rowsOf(l.to, l.from)
+        if from.isEmpty || to.isEmpty { return nil }
+        let fromTimed = from.filter { !timesIn($0).isEmpty }, toTimed = to.filter { !timesIn($0).isEmpty }
+        let a: String
+        if fromTimed.count == 1 { a = fromTimed[0] } else if from.count == 1 { a = from[0] } else { return nil }
+        let b: String
+        if toTimed.count == 1 { b = toTimed[0] } else if to.count == 1 { b = to[0] } else { return nil }
+        return a != b ? Rows(fromLine: a, toLine: b) : nil
+    }
+
+    private static func rowTime(_ line: String, _ wanted: Role) -> RowTime {
+        let times = timesIn(line)
+        if times.isEmpty { return .none }
+        let opposite: Role = wanted == .depart ? .arrive : .depart
+        if times.count == 1 { return roleNear(line, times[0].at) == opposite ? .ambiguous : .one(times[0].minute) }
+        let marked = times.filter { roleNear(line, $0.at) == wanted }
+        return marked.count == 1 ? .one(marked[0].minute) : .ambiguous
+    }
+
+    /// True when the time stands only beside the opposite end at any place in the text.
+    private static func wrongRole(_ text: String, _ minute: Int, _ wanted: Role) -> Bool {
+        let opposite: Role = wanted == .depart ? .arrive : .depart
+        let roles = text.components(separatedBy: "\n").flatMap { line in timesIn(line).filter { $0.minute == minute }.map { roleNear(line, $0.at) } }
+        return roles.contains { $0 == opposite } && !roles.contains { $0 == wanted }
     }
 
     /// True when the sentence names `d`, or when it names no day and `d` is the one that stands nearest above it, as in a table.
