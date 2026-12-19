@@ -1,7 +1,10 @@
 import AVFoundation
+import CryptoKit
 import Foundation
 import Testing
 @testable import Caboose
+
+private nonisolated final class LiveEar: EarEngine { func hear(_ pcm: [Int16]) -> String { "How long is the platform?" } }
 
 @MainActor @Suite(.serialized) struct LiveTests {
     private final class Eye: LookEye {
@@ -103,4 +106,43 @@ import Testing
         await l.turn("Make a list")
         if c.entries.contains(where: { $0.kind == .card }) { #expect(l.caption == LiveModel.inChat && s.requests.filter { $0.path == "/v1/audio/speech" }.map(StandIn.input) == [LiveModel.inChat]) } else { Issue.record("no card: \(c.entries.map(\.text))") }
     }
+
+    /// A server that lists only chat models, one on chat completions and one only on Responses. The chat model answers, the phone reads
+    /// it, and the turn is kept in the chat.
+    @Test(arguments: [("chat-a", "/v1/chat/completions"), ("codex-r", "/v1/responses")])
+    func aChatOnlyServerAnswersLiveAndThePhoneSpeaks(_ c: (model: String, route: String)) async throws {
+        let s = try StandIn(), heard = Said(), answer = "The platform is long and it has a roof over the middle."
+        let models = #"{"object":"list","data":[{"id":"chat-a","type":"chat","modalities":{"input":["text"],"output":["text"]}},{"id":"codex-r","type":"chat","modalities":{"input":["text"],"output":["text"]},"api":{"responses":{}}}]}"#
+        s.models(models)
+        s.on("/v1/chat/completions") { _ in .words(answer) }
+        s.on("/v1/responses") { _ in StandIn.Reply(pieces: [
+            StandIn.Reply.event(#"{"type":"response.output_text.delta","output_index":0,"content_index":0,"delta":"The platform is long "}"#),
+            StandIn.Reply.event(#"{"type":"response.output_text.delta","output_index":0,"content_index":0,"delta":"and it has a roof over the middle."}"#),
+            StandIn.Reply.event(#"{"type":"response.completed","response":{"model":"codex-r","usage":{"input_tokens":12,"output_tokens":9}}}"#),
+        ]) }
+        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let list = try #require(ModelList.parse(Data(models.utf8), url: s.url))
+        try a.connect(url: s.url, key: "", list: list, chatModel: c.model)
+        let voice = LocalVoice(id: "p", tag: "en-US", name: "Pat", usual: true)
+        a.phone.installed = { [voice] }; a.phone.make = { t, _, _ in heard.all.append(t); return (Data(count: 400), 24_000) }
+        await a.phone.look()
+        let dir = URL.temporaryDirectory.appending(path: "ear-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let words = "How long is the platform?", data = Data(words.utf8)
+        try data.write(to: dir.appending(path: "words.txt"))
+        let earModel = EarModel(base: "http://x/", files: [EarFile(name: "words.txt", size: Int64(data.count), sha256: EarFiles.hex(SHA256.hash(data: data)))]) { _ in LiveEar() }
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        defaults.set(true, forKey: "earProved")
+        a.ear.attach(dir, model: earModel, defaults: defaults, memory: 8_000_000_000) { .ephemeral }
+        #expect(a.caps.live && !a.caps.hear && !a.caps.speak && a.speakers == [.phone])
+        let chat = ChatModel(a), (l, _, _) = live(chat)
+        await l.turn("How long is the platform?")
+        #expect(chat.entries.map(\.text) == ["How long is the platform?", answer])
+        #expect(heard.all == [answer])
+        #expect(s.paths.contains(c.route) && !s.paths.contains(c.route == "/v1/responses" ? "/v1/chat/completions" : "/v1/responses"))
+        #expect(!s.paths.contains("/v1/audio/speech") && !s.paths.contains("/v1/audio/transcriptions"))
+        #expect(s.requests.first { $0.path == c.route }?.body.contains("How long is the platform?") == true)
+    }
+
+    private final class Said { var all: [String] = [] }
 }
