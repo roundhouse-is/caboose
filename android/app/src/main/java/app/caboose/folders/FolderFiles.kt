@@ -185,8 +185,8 @@ object FolderFiles {
     // ---- what the person puts in ----
 
     /** A paper for the folder [id]: one file under its [name], or photos of its pages, which become one document. Gives why it could not be kept. */
-    suspend fun add(ctx: Context, id: Long, how: String, from: List<Uri>, name: String = "") = withContext(Dispatchers.IO) {
-        val dao = FolderDesk.dao(ctx); val temp = ArrayList<File>(); fun temp() = File.createTempFile("paper", null, ctx.cacheDir).also { temp += it }
+    suspend fun add(ctx: Context, id: Long, how: String, from: List<Uri>, name: String = "", /** The paper that was read poorly and that this picture takes the place of. */ replace: Long = 0): Swap? = withContext(Dispatchers.IO) {
+        val dao = FolderDesk.dao(ctx); var swap: Swap? = null; val temp = ArrayList<File>(); fun temp() = File.createTempFile("paper", null, ctx.cacheDir).also { temp += it }
         try {
             val came = from.map { u -> temp().also { f ->
                 (runCatching { ctx.contentResolver.openInputStream(u) }.getOrNull() ?: throw PaperFault("This file could not be opened.")).use { i -> f.outputStream().use { o ->
@@ -208,10 +208,16 @@ object FolderFiles {
                 val title = MailText.header(name).take(120).ifBlank { FolderPapers.name(LocalDate.now(), all.map { it.subject }) }
                 val p = dao.insertMail(FolderPapers.added(id, how, title, System.currentTimeMillis()))
                 try { dao.setPaper(p, put(ctx, dao, FolderFile(folderId = id, mailId = p, name = title, mime = mime, size = file.length()), file)) } catch (e: IOException) { dao.dropMails(listOf(p)); throw PaperFault("This phone has too little free space for the paper.") }
+                // The poor paper has nothing made from it. It leaves when the new one is there, and comes back with Undo until the page is left.
+                dao.mailsOnce(id).firstOrNull { it.id == replace }?.let { old -> FolderPapers.leaving(old)?.let { gone -> dao.updateMails(listOf(gone)); swap = Swap(old, dao.mailsOnce(id).first { it.id == p }) } }
             }
         } finally { temp.forEach { it.delete() } }
         FolderDesk.rest(ctx, id)
+        swap
     }
+
+    /** A paper that took the place of [old]. Undo puts [old] back and takes [fresh] out. */
+    class Swap(val old: FolderMail, val fresh: FolderMail) { val undo get() = listOf(old, fresh.copy(place = FolderMail.OUT, byPerson = true)) }
 
     /** Keeps a copy of an existing paper of the phone in another folder, under [mailId]. Gives the new file id, or 0 when the file is gone. */
     suspend fun duplicate(ctx: Context, f: FolderFile, folderId: Long, mailId: Long): Long {

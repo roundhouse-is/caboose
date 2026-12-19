@@ -126,7 +126,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     if (!healthLocked) mails.firstOrNull { it.id == open?.first }?.let { m ->
         val t = threads.firstOrNull { c -> c.mails.any { it.id == m.id } }
         if (t != null && !m.isPaper) ConversationPage(t, m.id, open?.second.orEmpty(), state.papers, files, { x -> entries.any { it.sourceId == x.id && Leg.of(it)?.data == true } }, { viewed.value = it.id }) { open = null }
-        else MailPage(m, open?.second.orEmpty(), entries.any { it.sourceId == m.id && Leg.of(it)?.data == true }, files.filter { if (m.isPaper) it.id == m.file else it.mailId == m.id && mails.any { p -> p.file == it.id && p.place == FolderMail.IN } }, { viewed.value = it.id }, { FolderDesk.shoot.value = id; open = null }) { open = null }
+        else MailPage(m, open?.second.orEmpty(), entries.any { it.sourceId == m.id && Leg.of(it)?.data == true }, files.filter { if (m.isPaper) it.id == m.file else it.mailId == m.id && mails.any { p -> p.file == it.id && p.place == FolderMail.IN } }, { viewed.value = it.id }, { FolderDesk.replacing.value = m.id; FolderDesk.shoot.value = id; open = null }) { open = null }
         return
     }
     LaunchedEffect(newest) { if (newest > 0) dao.setSeen(id, newest) }
@@ -320,7 +320,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             val rest = if (shopRole == app.caboose.shop.ShopPage.ORDER) app.caboose.shop.OrderLines.newLines(drawn) else drawn
             if (rest.isNotEmpty()) Part("Timeline") { Some(rest, spot.room(rest, 5), whole = true) { e -> Box(spot.mark(FolderSpot.entry(e.id))) { TimelineRow(state, e, does) } } }
             val paperActs = PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis, if (isHealth) ({ p: FolderMail -> onExplain(p, files) }) else null, ::reread, rereading)
-            if (shopRole == null || groups.isNotEmpty()) PapersPart(id, groups, if (now?.running == true || closed) 0 else FolderFiles.missing(mails).size, paperActs, showAddButton = shopRole == null) { snack.showSnackbar(it) }
+            if (shopRole == null || groups.isNotEmpty()) PapersPart(id, groups, if (now?.running == true || closed) 0 else FolderFiles.missing(mails).size, paperActs, showAddButton = shopRole == null, replaced = { sw -> if (snack.offerUndo(ctx, "The new picture is in, and the poor one is out")) FolderDesk.word(ctx, id) { it.undo(id, mails = sw.undo) } }) { snack.showSnackbar(it) }
             ThreadsPart(inside, !closed, { t -> open = t.latest.id to "" }) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) }
             if (!closed && state.waiting.isNotEmpty()) Part("Not sure about") {
                 Some(state.waiting) { m ->

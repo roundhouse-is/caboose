@@ -57,18 +57,19 @@ internal class PaperActs(val open: Boolean, val view: (FolderFile) -> Unit, val 
 
 /** Every paper that the folder keeps once, with where it is from. [missing] is how many mails were not asked for theirs yet. */
 @Composable
-internal fun PapersPart(id: Long, groups: List<FolderPapers.Group>, missing: Int, acts: PaperActs, showAddButton: Boolean = true, say: suspend (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+internal fun PapersPart(id: Long, groups: List<FolderPapers.Group>, missing: Int, acts: PaperActs, showAddButton: Boolean = true, replaced: suspend (FolderFiles.Swap) -> Unit = {}, say: suspend (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     LaunchedEffect(id) { FolderDesk.told.value?.takeIf { it.first == id }?.let { FolderDesk.told.value = null; say(it.second) } }
     PaperGroupsPart(groups, missing, acts)
-    if (acts.open && showAddButton) AddPaper(id, say)
+    if (acts.open && showAddButton) AddPaper(id, say, replaced)
 }
 
 /** Puts a paper into a folder: pages from the camera, photos or a file. */
 @Composable
-private fun AddPaper(id: Long, say: suspend (String) -> Unit) {
+private fun AddPaper(id: Long, say: suspend (String) -> Unit, replaced: suspend (FolderFiles.Swap) -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     var choosing by rememberSaveable { mutableStateOf(false) }; var pages by rememberSaveable { mutableStateOf(listOf<String>()) }; var next by rememberSaveable { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
-    fun add(how: String, from: List<Uri>, name: String = "", after: () -> Unit = {}) { if (from.isNotEmpty()) scope.launch { busy = true; try { keepPaper(ctx, id, how, from, name)?.let { say(it) } } finally { busy = false; after() } } }
+    var replacing by rememberSaveable { mutableStateOf(0L) }
+    fun add(how: String, from: List<Uri>, name: String = "", replace: Long = 0, after: () -> Unit = {}) { if (from.isNotEmpty()) scope.launch { busy = true; var swap: FolderFiles.Swap? = null; try { keepPaper(ctx, id, how, from, name, replace, { swap = it })?.let { say(it) } } finally { busy = false; after() }; swap?.let { replaced(it) } } }
     val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) pages = pages + next }
     fun camera() {
         val f = File(ctx.cacheDir, "camera").apply { mkdirs() }.resolve("page-${System.nanoTime()}.jpg"); val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f); next = f.path
@@ -82,24 +83,24 @@ private fun AddPaper(id: Long, say: suspend (String) -> Unit) {
     // The guided start asked for photos and files.
     LaunchedEffect(id) { if (FolderDesk.addPaper.value == id) { FolderDesk.addPaper.value = null; choosing = true } }
     // A picture that could not be read well is taken again.
-    LaunchedEffect(id) { if (FolderDesk.shoot.value == id) { FolderDesk.shoot.value = null; shoot() } }
-    if (busy) TaskLine("Putting the paper in") else OutlineButton("Add a paper") { choosing = true }
+    LaunchedEffect(id) { if (FolderDesk.shoot.value == id) { FolderDesk.shoot.value = null; replacing = FolderDesk.replacing.value; FolderDesk.replacing.value = 0; shoot() } }
+    if (busy) TaskLine("Putting the paper in") else OutlineButton("Add a paper") { replacing = 0; choosing = true }
     if (choosing) PickSheet("Add a paper", { choosing = false }) {
         Text("It stays with this folder on your phone. The phone reads the words in it, and your server reads those words like the ones of a mail.", style = T.small, color = C.text2)
         SheetRow("Camera", "One page after the other") { choosing = false; shoot() }
         SheetRow("Photos", "Pages that you photographed before") { choosing = false; photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
         SheetRow("File", "A PDF, a picture or a pass, up to ${FolderPapers.MAX_MB} MB") { choosing = false; file.launch(arrayOf("*/*")) }
     }
-    fun clear() { pages.forEach { File(it).delete() }; pages = emptyList() }
+    fun clear() { pages.forEach { File(it).delete() }; pages = emptyList(); replacing = 0 }
     if (pages.isNotEmpty() && !busy) PickSheet(if (pages.size == 1) "1 page" else "${pages.size} pages", ::clear) {
-        PrimaryButton("Put it in", Modifier.fillMaxWidth()) { add(FolderMail.CAMERA, pages.map { Uri.fromFile(File(it)) }, after = ::clear) }
+        PrimaryButton("Put it in", Modifier.fillMaxWidth()) { add(FolderMail.CAMERA, pages.map { Uri.fromFile(File(it)) }, replace = replacing, after = ::clear) }
         if (pages.size < FolderPapers.PER_MAIL) OutlineButton("Another page", Modifier.fillMaxWidth()) { shoot() }
         OutlineButton("Take the last one again", Modifier.fillMaxWidth()) { File(pages.last()).delete(); pages = pages.dropLast(1); shoot() }
     }
 }
 
 /** Puts a paper in, and gives what the person has to hear, or null when all is well. */
-internal suspend fun keepPaper(ctx: Context, id: Long, how: String, from: List<Uri>, name: String): String? = try { FolderFiles.add(ctx, id, how, from, name); null }
+internal suspend fun keepPaper(ctx: Context, id: Long, how: String, from: List<Uri>, name: String, replace: Long = 0, swapped: (FolderFiles.Swap) -> Unit = {}): String? = try { FolderFiles.add(ctx, id, how, from, name, replace)?.let(swapped); null }
     catch (e: CancellationException) { throw e } catch (e: Exception) { e.told("The paper could not be kept.") } catch (_: OutOfMemoryError) { "This picture is too large for this phone." }
 
 internal fun fileName(ctx: Context, u: Uri): String = runCatching { ctx.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull().orEmpty()

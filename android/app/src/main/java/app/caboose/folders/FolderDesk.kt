@@ -109,6 +109,8 @@ object FolderDesk {
     val addPaper = MutableStateFlow<Long?>(null)
     /** The folder whose camera opens at once, for a picture that is taken again. */
     val shoot = MutableStateFlow<Long?>(null)
+    /** The paper that the picture taken by [shoot] takes the place of, 0 for none. */
+    val replacing = MutableStateFlow(0L)
     /** The paper whose page opens at once, for screenshots (a debug seed). */
     val openPaper = MutableStateFlow<Long?>(null)
 

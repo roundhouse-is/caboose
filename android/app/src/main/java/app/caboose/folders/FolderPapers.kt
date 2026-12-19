@@ -33,6 +33,9 @@ object FolderPapers {
         own = m.own, failed = m.failed, newsletter = m.newsletter, place = FolderMail.IN, why = why, readAt = if (why.isEmpty()) 0 else now, filesAt = if (why.isEmpty()) 0 else now, foundAt = m.foundAt, paper = FolderMail.ATTACHED, part = m.id, file = file)
 
     /** The row for the file [name] of the mail [m] whose bytes the folder holds already as [file]. Its words were read with the first, so it is done. */
+    /** [m] as it is when a new picture has taken its place, or null when it is no paper that was read poorly. The person decided, so no rule brings it back. */
+    fun leaving(m: FolderMail): FolderMail? = m.takeIf { it.isPaper && it.place == FolderMail.IN && it.reader == app.caboose.scan.Reader.POOR }?.copy(place = FolderMail.OUT, byPerson = true)
+
     fun twin(m: FolderMail, name: String, file: Long, now: Long) = of(m, name, file, "", now).copy(readAt = now, filesAt = now)
 
     /** The same paper, from one or more mails: [rows] newest first. [file] is null when it is not on the phone. */
