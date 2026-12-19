@@ -8,7 +8,7 @@ import app.caboose.share.ChatPdf
 import app.caboose.share.Paper
 import app.caboose.share.PdfSheet
 import app.caboose.share.Piece
-import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.*
 import java.io.File
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -53,7 +53,7 @@ object FolderExpenses {
 
     private val json = Json { ignoreUnknownKeys = true }
     private val totalLabel = Regex("\\b(total|summe|gesamt|betrag|zu\\s+zahlen|amount\\s+due|total\\s+due|paid|balance\\s+due)\\b", RegexOption.IGNORE_CASE)
-    private val receiptQuery = listOf("receipt", "invoice", "uber", "bolt", "taxi", "restaurant", "hotel", "rechnung", "quittung")
+    private val receiptQuery = listOf("receipt", "invoice", "uber", "bolt", "taxi", "ride", "hotel", "rail", "flight", "train", "restaurant", "parking", "fuel", "bus", "rechnung", "quittung")
     private val receiptWord = Regex("\\b(receipt|invoice|uber|bolt|taxi|restaurant|hotel|rechnung|quittung|beleg|payment|paid|order confirmation)\\b", RegexOption.IGNORE_CASE)
     private val dayFmt = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
 
@@ -211,6 +211,40 @@ object FolderExpenses {
     fun isReceiptCandidate(subject: String, sender: String, text: String): Boolean {
         val hay = "$subject\n$sender\n${text.take(600)}"
         return receiptWord.containsMatchIn(hay)
+    }
+
+    /** The trip's days from its first day to the day after its last. */
+    fun tripWindow(trip: FolderTrip): ClosedRange<LocalDate>? {
+        val days = trip.days.map { it.day } + trip.stops.flatMap { listOfNotNull(it.day, it.endDay) }
+        val first = days.minOrNull() ?: return null
+        val last = days.maxOrNull() ?: return null
+        return first..last.plusDays(1)
+    }
+
+    /** The key that "Not these" keeps, also when the mail has no Message-ID. */
+    fun receiptKey(m: FolderMail): String = m.messageId.ifBlank { "${m.account}:${m.uid}" }
+
+    /** What the decision model is shown for one candidate receipt mail. */
+    fun receiptAsk(m: FolderMail, trip: FolderTrip, window: Pair<LocalDate, LocalDate>, zone: ZoneId): JsonObject {
+        val places = LinkedHashSet<String>()
+        for (s in trip.stops) {
+            for (p in listOf(s.leg.from, s.leg.to)) {
+                listOf(p.name, p.code, p.address).filter { it.isNotBlank() }.forEach { places += it }
+            }
+            if (s.leg.name.isNotBlank()) places += s.leg.name
+        }
+        return buildJsonObject {
+            put("trip_days", buildJsonArray { trip.days.map { it.day }.distinct().sorted().forEach { add(it.toString()) } })
+            put("window", buildJsonObject { put("from", window.first.toString()); put("to", window.second.toString()) })
+            put("places", buildJsonArray { places.take(24).forEach { add(it) } })
+            put("mail", buildJsonObject {
+                put("date", Instant.ofEpochMilli(m.at).atZone(zone).toLocalDate().toString())
+                put("sender", m.sender)
+                put("sender_name", m.senderName)
+                put("subject", m.subject)
+                put("text", MailText.clean(FolderRead.fresh(m.text)).take(1_500))
+            })
+        }
     }
 
     fun queryTerms(): List<String> = receiptQuery

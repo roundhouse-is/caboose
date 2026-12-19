@@ -62,6 +62,7 @@ object FolderDesk {
     }, language = PersonLanguage.name(Prefs.get(ctx).value), cards = { app.caboose.letters.LetterKeep.told(ctx, it) },
         owner = { line, task -> (Decide.of(Prefs.get(ctx).value).score(FolderRead.OWNER, FolderRead.owner(line, task), WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.OWNER_ENOUGH } },
         same = { before, now -> (Decide.of(Prefs.get(ctx).value).score(FolderRead.SAME, FolderRead.same(before, now), WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.SAME_ENOUGH } },
+        receipt = { q, st -> when (val s = Decide.of(Prefs.get(ctx).value).score(q, st, WAIT_MS, "background")) { is Scored.Of -> s.p()?.let { it >= FolderRead.RECEIPT_ENOUGH }; else -> null } },
         isOrder = { fid -> AppDb.get(ctx).shop().page(fid)?.role == app.caboose.shop.ShopPage.ORDER },
         isCheckedCarrier = { fid, sender, text ->
             val db = AppDb.get(ctx)

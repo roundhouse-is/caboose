@@ -37,6 +37,7 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
             let server = app.server
             return { jpeg in await PaperServer.read(jpeg, model: model, via: server) }
         }
+        w.receipt = { [app] question, state in await app.decide([question], state, seconds: FolderDesk.wait).chance(question.name).map { $0 >= FolderRead.receiptEnough } }
         return w
     }
     /// Reads the paper `paper` of the folder `id` again with the best reader of now. Gives what the person is told, or nil when all is well.

@@ -34,6 +34,8 @@ class FolderWork(
     internal val owner: suspend (line: String, task: String) -> Boolean? = { _, _ -> null },
     /** Whether two words for a step ask for the same thing, by the decision model. Null when it has no answer. */
     internal val same: suspend (before: String, now: String) -> Boolean? = { _, _ -> null },
+    /** Whether a candidate mail is a cost of this trip, by the decision model. Null when it has no answer. */
+    internal val receipt: suspend (question: String, state: kotlinx.serialization.json.JsonObject) -> Boolean? = { _, _ -> null },
     /** True for an order page inside Your shopping, which has its own reading. */
     internal val isOrder: suspend (Long) -> Boolean = { false },
     /** True when a mail of an order is from a carrier of that order and holds its parcel number. */
@@ -345,21 +347,28 @@ class FolderWork(
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return
         val existingMails = dao.mailsOnce(id)
         val state = FolderState(existingMails, dao.entriesOnce(id), zone)
-        val win = FolderExpenses.receiptWindow(state.trip, Instant.ofEpochMilli(at).atZone(zone).toLocalDate()) ?: return
+        val trip = state.trip ?: return
+        val win = FolderExpenses.receiptWindow(trip, Instant.ofEpochMilli(at).atZone(zone).toLocalDate()) ?: return
         val told = FolderTold.of(f)
-        val queries = FolderExpenses.queryTerms().map { ImapSearch.build(text = it, after = win.first.toString(), before = win.second.toString()) }
+        val queries = FolderExpenses.queryTerms().map { ImapSearch.build(text = it, after = win.first.toString(), before = win.second.plusDays(1).toString()) }
         val (found, _) = runCatching { search(queries, 15) }.getOrNull() ?: return
         val seenIds = existingMails.mapNotNull { it.messageId.ifBlank { null } }.toSet()
         val seenUids = existingMails.filter { it.uid != 0L }.map { "${it.account}:${it.uid}" }.toSet()
         val dismissed = told.notReceipts.toSet()
-        val candidates = same(found).filter { m ->
-            val key = m.messageId.ifBlank { "${m.account}:${m.uid}" }
-            m.messageId !in seenIds && "${m.account}:${m.uid}" !in seenUids &&
+        val candidates = ArrayList<ReceiptOffer>()
+        for (m in same(found)) {
+            val key = FolderExpenses.receiptKey(m)
+            val day = Instant.ofEpochMilli(m.at).atZone(zone).toLocalDate()
+            if (day < win.first || day > win.second) continue
+            if (m.messageId !in seenIds && "${m.account}:${m.uid}" !in seenUids &&
                 key !in dismissed && m.messageId !in dismissed &&
-                !m.own && !m.failed && FolderExpenses.isReceiptCandidate(m.subject, m.sender, m.text)
-        }.map { m ->
-            val amt = app.caboose.scan.Amounts.of(m.text).maxByOrNull { it.value }?.let { "${it.text} ${it.currency ?: "EUR"}" }.orEmpty()
-            ReceiptOffer(m.account, m.box, m.uid, m.messageId, m.subject, m.sender, m.senderName, m.at, amt)
+                !m.own && !m.failed && FolderExpenses.isReceiptCandidate(m.subject, m.sender, m.text)) {
+                // Without a decision model nothing is offered: a wrong receipt costs more than a missing one.
+                val yes = receipt(FolderRead.RECEIPT, FolderExpenses.receiptAsk(m, trip, win, zone)) ?: continue
+                if (!yes) continue
+                val amt = app.caboose.scan.Amounts.of(m.text).maxByOrNull { it.value }?.let { "${it.text} ${it.currency ?: "EUR"}" }.orEmpty()
+                candidates += ReceiptOffer(m.account, m.box, m.uid, m.messageId, m.subject, m.sender, m.senderName, m.at, amt)
+            }
         }
         val merged = (told.receipts + candidates).distinctBy { it.messageId.ifBlank { "${it.account}:${it.uid}" } }.take(12)
         if (merged != told.receipts) writing.withLock {

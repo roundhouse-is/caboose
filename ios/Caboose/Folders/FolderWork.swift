@@ -21,6 +21,8 @@ struct FolderWork {
     var same: (_ before: String, _ now: String) async -> Bool? = { _, _ in nil }
     /// How the server reads the picture of a page, or nil when it has no model that can or nobody is set up: then the phone reads.
     var see: (() async -> (@Sendable (Data) async -> String?)?)?
+    /// Whether a candidate mail is a cost of this trip, by the decision model. Nil when it has no answer.
+    var receipt: (_ question: Question, _ state: JSON) async -> Bool? = { _, _ in nil }
 
     private static let terms = 4, perTerm = 20, perLook = 50, most = 40, snippet = 500
     /// How much of a mail says what it is about, and how many days before it the other mails of its sender are looked for.
@@ -332,19 +334,23 @@ struct FolderWork {
         guard let f = open(id) else { return }
         let existingMails = f.mails
         let state = FolderState(existingMails, f.entries, zone: zone)
-        guard let win = FolderExpenses.receiptWindow(trip: state.trip, today: Day(at, zone)) else { return }
+        guard let trip = state.trip, let win = FolderExpenses.receiptWindow(trip: trip, today: Day(at, zone)) else { return }
         let told = f.told
-        guard let queries = try? FolderExpenses.queryTerms.map({ try ImapSearch.build(text: $0, after: win.from.iso, before: win.before.iso) }),
+        guard let queries = try? FolderExpenses.queryTerms.map({ try ImapSearch.build(text: $0, after: win.from.iso, before: win.before.plus(days: 1).iso) }),
               let (found, _) = try? await search(queries, 15) else { return }
-        let seenIds = Set(existingMails.map(\.messageId).filter { !$0.isBlank })
+        let seenIds = Set(existingMails.map(\.messageId).filter { !$0.isEmpty })
         let seenUids = Set(existingMails.filter { $0.uid != 0 }.map { "\($0.box):\($0.uid)" })
         let dismissed = Set(told.notReceipts)
         var candidates: [ReceiptOffer] = []
         for m in Self.same(found) {
-            let key = m.messageId.isEmpty ? "\(m.box):\(m.uid)" : m.messageId
-            guard !seenIds.contains(m.messageId), !seenUids.contains("\(m.box):\(m.uid)"),
+            let key = FolderExpenses.receiptKey(m)
+            let day = Day(m.at, zone)
+            guard day >= win.from, day <= win.before,
+                  !seenIds.contains(m.messageId), !seenUids.contains("\(m.box):\(m.uid)"),
                   !dismissed.contains(key), !dismissed.contains(m.messageId),
                   !m.own, !m.failed, FolderExpenses.isReceiptCandidate(subject: m.subject, sender: m.sender, text: m.text) else { continue }
+            // Without a decision model nothing is offered: a wrong receipt costs more than a missing one.
+            guard let yes = await receipt(FolderRead.receipt, FolderExpenses.receiptAsk(m, trip, win, zone)), yes else { continue }
             let amt = Amounts.of(m.text).max { $0.value < $1.value }.map { "\($0.text) \($0.currency ?? "EUR")" } ?? ""
             candidates.append(ReceiptOffer(box: m.box, uid: m.uid, messageId: m.messageId, subject: m.subject, sender: m.sender, senderName: m.name, at: m.at, amount: amt))
         }

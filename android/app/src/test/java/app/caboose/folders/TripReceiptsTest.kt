@@ -1,0 +1,103 @@
+package app.caboose.folders
+
+import app.caboose.mail.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.*
+import org.junit.Test
+import java.math.BigDecimal
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** Trip receipts and expenses: the decision model gates receipts, Not these sticks, and only trip dates count. */
+class TripReceiptsTest {
+    private val zone = ZoneId.of("Europe/Lisbon")
+    private val own = "mara@example.test"
+
+    private fun ms(s: String) = OffsetDateTime.parse(s).toInstant().toEpochMilli()
+
+    private fun full(uid: Long, from: String, name: String, subject: String, date: String, messageId: String, text: String) = Full(
+        Header(uid, from, name, subject, ms(date), messageId), own,
+        Parsed(emptyMap(), text, emptyList(), emptyList()),
+    )
+
+    private class Backend(private val owner: String, val items: List<Full>, private val gate: CountDownLatch? = null, private val entered: CountDownLatch? = null) : MailBackend {
+        override val own = owner
+        override fun list(folder: String, criteria: String, limit: Int): List<Full> {
+            val w = Regex("\"([^\"]*)\"").find(criteria)?.groupValues?.get(1).orEmpty()
+            if (criteria.contains("receipt", ignoreCase = true)) { entered?.countDown(); gate?.await(5, TimeUnit.SECONDS) }
+            return items.filter { f ->
+                w.isEmpty() || (f.header.subject + "\n" + f.parsed.text + "\n" + f.header.from).contains(w, ignoreCase = true)
+            }.take(limit)
+        }
+        override fun get(folder: String, uid: Long): Full? = items.firstOrNull { it.header.uid == uid }
+        override fun file(folder: String, uid: Long, to: java.io.File, alive: () -> Unit, pick: (List<MailFile>) -> MailFile) = throw UnsupportedOperationException()
+        override fun saveDraft(raw: ByteArray) {}
+        override fun send(to: List<String>, raw: ByteArray) = fail("nothing is sent")
+        override fun replies(messageId: String): List<Header> = emptyList()
+    }
+
+    private fun work(dao: FakeFolders, backend: MailBackend, now: () -> Long = { ms("2027-03-19T12:00:00+00:00") }, decision: suspend (String, JsonObject) -> Boolean? = { _, _ -> null }) =
+        FolderWork(
+            dao = dao,
+            accounts = { listOf(Linked("1", own, MailStore(MapKv()), null) { backend }) },
+            model = { FolderModel(8_000) { _, _ -> "{}" } },
+            clock = now,
+            zone = zone,
+            language = "English",
+            receipt = decision,
+        )
+
+    /** A folder with a Lisbon train trip from 18 to 21 March 2027 and the two bookings that make it a trip. */
+    private suspend fun tripFolder(dao: FakeFolders): Long {
+        val id = dao.insert(Folder(name = "Lisbon trip", state = Folder.KEPT, createdAt = ms("2027-03-01T09:00:00+00:00"), checkedAt = ms("2027-03-19T08:00:00+00:00"), seenAt = ms("2027-03-19T08:00:00+00:00"), said = Folder.NONE))
+        dao.insertEntries(listOf(
+            FolderEntry(id = 1L, folderId = id, source = FolderEntry.ADDED, kind = Leg.KIND, words = "Train to Lisbon", value = "2027-03-18T09:00",
+                quote = "Train to Lisbon", at = ms("2027-03-01T09:00:00+00:00"),
+                plan = Leg(type = Leg.TRAIN, number = "IC 12", from = Spot("London", "LON"), to = Spot("Lisbon", "LIS"), end = "2027-03-18T17:00").text),
+            FolderEntry(id = 2L, folderId = id, source = FolderEntry.ADDED, kind = Leg.KIND, words = "Train home", value = "2027-03-21T18:00",
+                quote = "Train home", at = ms("2027-03-01T09:00:00+00:00"),
+                plan = Leg(type = Leg.TRAIN, number = "IC 19", from = Spot("Lisbon", "LIS"), to = Spot("London", "LON"), end = "2027-03-21T23:00").text),
+        ))
+        return id
+    }
+
+    @Test fun receiptOffersNeedTheDecisionModelAndWordMatchOnlyPicksCandidates() = runBlocking {
+        val taxi = full(1L, "receipts@taxis.example", "Taxis Lisboa", "Your ride receipt", "2027-03-18T21:15:00+00:00", "<taxi@rides.example>", "Thank you for riding with Taxis Lisboa on 18 March 2027.\nTotal paid: 14.20 EUR.")
+        val software = full(2L, "billing@software.example", "Softly", "Your software subscription receipt", "2027-03-19T09:00:00+00:00", "<soft@software.example>", "Your monthly software plan.\nTotal paid: 49.00 EUR.")
+        val all = listOf(taxi, software)
+
+        // Without a decision model nothing is offered.
+        val daoNone = FakeFolders(); val idNone = tripFolder(daoNone)
+        work(daoNone, Backend(own, all)).look(idNone)
+        assertTrue(FolderTold.of(daoNone.one(idNone)!!).receipts.isEmpty())
+
+        // The word match only picks candidates; the model says no to both, so nothing is offered.
+        val questions = ArrayList<String>(); val states = ArrayList<JsonObject>()
+        val daoNo = FakeFolders(); val idNo = tripFolder(daoNo)
+        work(daoNo, Backend(own, all)) { q, st -> questions += q; states += st; false }.look(idNo)
+        assertTrue(FolderTold.of(daoNo.one(idNo)!!).receipts.isEmpty())
+        assertTrue(questions.isNotEmpty() && questions.all { it == FolderRead.RECEIPT })
+        assertEquals(setOf("Your ride receipt", "Your software subscription receipt"), states.map { it["mail"]!!.jsonObject["subject"]!!.jsonPrimitive.content }.toSet())
+        val tripState = states.first()
+        assertTrue(tripState["trip_days"]!!.toString().contains("2027-03-18"))
+        assertTrue(tripState["places"]!!.toString().contains("Lisbon"))
+
+        // The model takes the travel receipt on a trip day and leaves the software subscription out.
+        val dao = FakeFolders(); val id = tripFolder(dao)
+        work(dao, Backend(own, all)) { _, st -> st["mail"]!!.jsonObject["subject"]!!.jsonPrimitive.content == "Your ride receipt" }.look(id)
+        val offers = FolderTold.of(dao.one(id)!!).receipts
+        assertEquals(1, offers.size)
+        assertEquals("Your ride receipt", offers.single().subject)
+        assertEquals("14.20 EUR", offers.single().amount)
+    }
+
+
+}

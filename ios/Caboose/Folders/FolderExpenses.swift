@@ -46,7 +46,7 @@ nonisolated enum FolderExpenses {
 
     private static let totalLabel = Finder(#"(?i)\b(total|summe|gesamt|betrag|zu\s+zahlen|amount\s+due|total\s+due|paid|balance\s+due)\b"#)
     private static let receiptWord = Finder(#"(?i)\b(receipt|invoice|uber|bolt|taxi|restaurant|hotel|rechnung|quittung|beleg|payment|paid|order confirmation)\b"#)
-    static let queryTerms = ["receipt", "invoice", "uber", "bolt", "taxi", "restaurant", "hotel", "rechnung", "quittung"]
+    static let queryTerms = ["receipt", "invoice", "uber", "bolt", "taxi", "ride", "hotel", "rail", "flight", "train", "restaurant", "parking", "fuel", "bus", "rechnung", "quittung"]
 
     static func parseInfo(_ e: FolderEntry) -> ExpenseInfo {
         guard let raw = e.plan, raw.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("{"),
@@ -186,6 +186,32 @@ nonisolated enum FolderExpenses {
 
     static func isReceiptCandidate(subject: String, sender: String, text: String) -> Bool {
         receiptWord.hit("\(subject)\n\(sender)\n\(text.prefix(600))")
+    }
+
+    /// The key that "Not these" keeps, also when the mail has no Message-ID.
+    static func receiptKey(_ m: FolderMail) -> String { m.messageId.isEmpty ? "\(m.box):\(m.uid)" : m.messageId }
+
+    /// What the decision model is shown for one candidate receipt mail.
+    static func receiptAsk(_ m: FolderMail, _ trip: FolderTrip, _ window: (from: Day, before: Day), _ zone: TimeZone) -> JSON {
+        var places: [String] = [], seen = Set<String>()
+        func add(_ s: String) { if !s.isEmpty, seen.insert(s).inserted { places.append(s) } }
+        for s in trip.stops {
+            for p in [s.leg.from, s.leg.to] { for x in [p.name, p.code, p.address] { add(x) } }
+            add(s.leg.name)
+        }
+        let days = Array(Set(trip.days.map(\.day))).sorted()
+        return .obj(
+            ("trip_days", .array(days.map { .string($0.iso) })),
+            ("window", .obj(("from", .string(window.from.iso)), ("to", .string(window.before.iso)))),
+            ("places", .array(places.prefix(24).map { .string($0) })),
+            ("mail", .obj(
+                ("date", .string(Day(m.at, zone).iso)),
+                ("sender", .string(m.sender)),
+                ("sender_name", .string(m.name)),
+                ("subject", .string(m.subject)),
+                ("text", .string(String(MailText.clean(FolderRead.fresh(m.text)).prefix(1500))))
+            ))
+        )
     }
 
     static func csv(_ items: [ExpenseItem]) -> String {

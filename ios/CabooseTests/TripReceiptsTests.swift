@@ -1,0 +1,98 @@
+import Foundation
+import Testing
+@testable import Caboose
+
+/// Trip receipts and expenses on the iPhone: the decision model gates receipts, Not these sticks, and only trip dates count.
+@MainActor struct TripReceiptsTests {
+    private let zone = TimeZone(identifier: "Europe/Lisbon")!
+    private let own = "mara@example.test"
+
+    private func date(_ iso: String) -> Date { When.date(iso) ?? .distantPast }
+
+    private func mail(_ uid: Int, from: String, name: String, subject: String, at: String, id: String, text: String) -> Mail {
+        Mail(uid: uid, from: from, name: name, to: own, subject: subject, date: date(at), id: id, unread: false, parsed: Parsed(text: text, links: []))
+    }
+
+    private actor Gate {
+        private var open = false, entered = false
+        private var enterWait: CheckedContinuation<Void, Never>?
+        private var releaseWait: [CheckedContinuation<Void, Never>] = []
+
+        func arrive() async {
+            entered = true; enterWait?.resume(); enterWait = nil
+            if !open { await withCheckedContinuation { releaseWait.append($0) } }
+        }
+        func waitEntered() async {
+            if entered { return }
+            await withCheckedContinuation { enterWait = $0 }
+        }
+        func release() {
+            open = true; releaseWait.forEach { $0.resume() }; releaseWait = []
+        }
+    }
+
+    private final class Box: MailBackend, @unchecked Sendable {
+        let items: [Mail], own: String, gate: Gate?
+        init(_ items: [Mail], own: String, gate: Gate? = nil) { self.items = items; self.own = own; self.gate = gate }
+        func list(all: Bool, _ c: String, _ limit: Int) async throws -> [Mail] {
+            let w = c.split(separator: "\"").dropFirst().first.map(String.init) ?? ""
+            if c.lowercased().contains("receipt"), let gate { await gate.arrive() }
+            return Array(items.filter { c.hasPrefix("TO") ? $0.from == own : c.hasPrefix("FROM") ? $0.from.localizedCaseInsensitiveContains(w) : ($0.subject + "\n" + $0.parsed.text).localizedCaseInsensitiveContains(w) }.prefix(limit))
+        }
+        func get(all: Bool, _ uid: Int) async throws -> Mail? { items.first { $0.uid == uid } }
+        func file(all: Bool, _ uid: Int, _ a: Parsed.Attachment) async throws -> Data? { nil }
+        func saveDraft(_ raw: Data) async throws {}
+        func send(_ to: [String], _ raw: Data) async throws { Issue.record("nothing is sent") }
+    }
+
+    private func tripFolder(_ store: Store) throws -> Folder {
+        let f = Folder(name: "Lisbon trip", at: date("2027-03-01T09:00:00+00:00"))
+        f.state = .kept
+        f.checked = date("2027-03-19T08:00:00+00:00")
+        store.context.insert(f)
+        store.number(f)
+        f.entries = [
+            FolderEntry(id: 1, kind: .plan, words: "Train to Lisbon", value: "2027-03-18T09:00", quote: "Train to Lisbon", mail: 0, at: date("2027-03-01T09:00:00+00:00"),
+                        plan: Leg(type: Leg.train, number: "IC 12", from: TripSpot(name: "London", code: "LON"), to: TripSpot(name: "Lisbon", code: "LIS"), end: "2027-03-18T17:00").text),
+            FolderEntry(id: 2, kind: .plan, words: "Train home", value: "2027-03-21T18:00", quote: "Train home", mail: 0, at: date("2027-03-01T09:00:00+00:00"),
+                        plan: Leg(type: Leg.train, number: "IC 19", from: TripSpot(name: "Lisbon", code: "LIS"), to: TripSpot(name: "London", code: "LON"), end: "2027-03-21T23:00").text),
+        ]
+        try store.context.save()
+        return f
+    }
+
+    private func work(_ store: Store, _ box: Box, now: @escaping () -> Date = { When.date("2027-03-19T12:00:00+00:00") ?? .distantPast }) -> FolderWork {
+        var b = Mailbox(own, Provider(name: "Other", imap: "i", smtp: "s"))
+        b.id = 1
+        let desk = MailDesk(boxes: { [b] }, works: { _ in true }, found: FoundAddresses(), open: { _ in box })
+        return FolderWork(store: store, mail: desk, model: { FolderModel(room: 8_000) { _, _ in "{}" } }, now: now, zone: zone, language: "English")
+    }
+
+    @Test func receiptOffersNeedTheDecisionModelAndWordMatchOnlyPicksCandidates() async throws {
+        let taxi = mail(1, from: "receipts@taxis.example", name: "Taxis Lisboa", subject: "Your ride receipt", at: "2027-03-18T21:15:00+00:00", id: "<taxi@rides.example>", text: "Thank you for riding with Taxis Lisboa on 18 March 2027.\nTotal paid: 14.20 EUR.")
+        let software = mail(2, from: "billing@software.example", name: "Softly", subject: "Your software subscription receipt", at: "2027-03-19T09:00:00+00:00", id: "<soft@software.example>", text: "Your monthly software plan.\nTotal paid: 49.00 EUR.")
+        let all = [taxi, software]
+
+        let storeNone = try Store.temporary(), none = try tripFolder(storeNone)
+        try await work(storeNone, Box(all, own: own)).look(none.id)
+        #expect(none.told.receipts.isEmpty)
+
+        let storeNo = try Store.temporary(), no = try tripFolder(storeNo)
+        var questions: [String] = [], states: [JSON] = []
+        var wNo = work(storeNo, Box(all, own: own))
+        wNo.receipt = { q, s in questions.append(q.words); states.append(s); return false }
+        try await wNo.look(no.id)
+        #expect(no.told.receipts.isEmpty && !questions.isEmpty && questions.allSatisfy { $0 == FolderRead.receipt.words })
+        #expect(Set(states.compactMap { $0["mail"]?["subject"]?.text }) == ["Your ride receipt", "Your software subscription receipt"])
+        #expect(states.first?["trip_days"]?.encoded.contains("2027-03-18") == true && states.first?["places"]?.encoded.contains("Lisbon") == true)
+
+        let store = try Store.temporary(), f = try tripFolder(store)
+        var w = work(store, Box(all, own: own))
+        w.receipt = { _, s in s["mail"]?["subject"]?.text == "Your ride receipt" }
+        try await w.look(f.id)
+        let offers = f.told.receipts
+        #expect(offers.count == 1 && offers.first?.subject == "Your ride receipt" && offers.first?.amount == "14.20 EUR")
+    }
+
+
+}
