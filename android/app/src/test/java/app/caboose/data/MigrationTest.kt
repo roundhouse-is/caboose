@@ -62,7 +62,18 @@ class MigrationTest {
     @Test fun theShopTablesAreTheOnesRoomExpects() {
         val want = created().filter { "`shop_" in it }.toSet()
         assertEquals(9, want.size)
-        assertEquals(want, app.caboose.shop.MIGRATION_22_23.toSet())
+        val made = app.caboose.shop.MIGRATION_22_23.toMutableList()
+        applyAlters(made, app.caboose.shop.MIGRATION_SHOP_1A)
+        assertEquals(want, made.toSet())
+    }
+    @Test fun theShop1AColumnsAreTheOnesRoomExpects() {
+        assertEquals(listOf(
+            "ALTER TABLE `shop_pages` ADD COLUMN `trackId` INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE `shop_pages` ADD COLUMN `missingAt` INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE `shop_pages` ADD COLUMN `lateAt` INTEGER NOT NULL DEFAULT 0",
+        ), app.caboose.shop.MIGRATION_SHOP_1A)
+        val pages = created().single { it.startsWith("CREATE TABLE IF NOT EXISTS `shop_pages`") }
+        assertTrue(pages.contains(", `trackId` INTEGER NOT NULL DEFAULT 0, `missingAt` INTEGER NOT NULL DEFAULT 0, `lateAt` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`folderId`)"))
     }
     @Test fun theFoldersAreTheOnesRoomExpects() {
         val want = created().filter { ("`folders`" in it || "`folder_" in it) && "`shop_" !in it }.toSet()
@@ -83,22 +94,24 @@ class MigrationTest {
         val at22 = at21.toMutableList().also { applyAlters(it, app.caboose.folders.MIGRATION_21_22) }
         val at23 = at22 + app.caboose.shop.MIGRATION_22_23.filter { it.startsWith("CREATE") }
         val at24 = at22.toMutableList().also { applyAlters(it, app.caboose.folders.MIGRATION_23_24) }
+        val at25 = at23.toMutableList().also { applyAlters(it, app.caboose.shop.MIGRATION_SHOP_1A) }
         val folders = created().filter { ("`folders`" in it || "`folder_" in it) && "`shop_" !in it }.toSet()
         val shops = created().filter { "`shop_" in it }.toSet()
         assertEquals(folders, at24.toSet())
-        assertEquals(shops, at23.filter { "`shop_" in it }.toSet())
-        assertTrue((app.caboose.folders.MIGRATION_21_22 + app.caboose.folders.MIGRATION_23_24 + app.caboose.shop.MIGRATION_22_23).none { "DROP" in it || "DELETE FROM" in it })
+        assertEquals(shops, at25.filter { "`shop_" in it }.toSet())
+        assertTrue((app.caboose.folders.MIGRATION_21_22 + app.caboose.folders.MIGRATION_23_24 + app.caboose.shop.MIGRATION_22_23 + app.caboose.shop.MIGRATION_SHOP_1A).none { "DROP" in it || "DELETE FROM" in it })
         val src = java.io.File("src/main/java/app/caboose/data/Db.kt").readText()
         assertTrue(Regex("""Migration\(21, 22\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*app\.caboose\.folders\.MIGRATION_21_22""").containsMatchIn(src))
         assertTrue(Regex("""Migration\(22, 23\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*app\.caboose\.shop\.MIGRATION_22_23""").containsMatchIn(src))
         assertTrue(Regex("""Migration\(23, 24\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*app\.caboose\.folders\.MIGRATION_23_24""").containsMatchIn(src))
+        assertTrue(Regex("""Migration\(24, 25\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*app\.caboose\.shop\.MIGRATION_SHOP_1A""").containsMatchIn(src))
     }
 
     private fun applyAlters(made: MutableList<String>, alters: List<String>) {
         for (a in alters.filter { it.startsWith("ALTER") }) {
             val (table, column) = Regex("ALTER TABLE (`\\w+`) ADD COLUMN (.+)").matchEntire(a)!!.destructured
             val i = made.indexOfFirst { it.startsWith("CREATE TABLE IF NOT EXISTS $table") }
-            made[i] = made[i].let { c -> (c.indexOf(", FOREIGN KEY").takeIf { it > 0 } ?: c.lastIndexOf(')')).let { c.substring(0, it) + ", " + column + c.substring(it) } }
+            made[i] = made[i].let { c -> (c.indexOf(", PRIMARY KEY").takeIf { it > 0 } ?: c.indexOf(", FOREIGN KEY").takeIf { it > 0 } ?: c.lastIndexOf(')')).let { c.substring(0, it) + ", " + column + c.substring(it) } }
         }
     }
 

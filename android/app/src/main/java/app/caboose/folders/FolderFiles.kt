@@ -178,6 +178,16 @@ object FolderFiles {
         FolderDesk.rest(ctx, id)
     }
 
+    /** Keeps a copy of an existing paper of the phone in another folder, under [mailId]. Gives the new file id, or 0 when the file is gone. */
+    suspend fun duplicate(ctx: Context, f: FolderFile, folderId: Long, mailId: Long): Long {
+        val src = file(ctx, f); if (!src.isFile) return 0L
+        val dao = FolderDesk.dao(ctx)
+        val row = f.copy(id = 0, folderId = folderId, mailId = mailId)
+        val id = dao.insertFile(row)
+        try { dir(ctx).mkdirs(); src.copyTo(file(ctx, row.copy(id = id)), overwrite = true) } catch (e: IOException) { dao.dropFiles(listOf(id)); return 0L }
+        return id
+    }
+
     /** A paper that has only words, such as the card of a bill that came without a file. */
     suspend fun add(ctx: Context, id: Long, how: String, name: String, text: String) {
         val dao = FolderDesk.dao(ctx); if (dao.one(id)?.state != Folder.KEPT) throw PaperFault("This folder is not open any more.")

@@ -19,6 +19,9 @@ data class ShopPage(
     val receivedAt: Long = 0,
     val keepingAt: Long = 0,
     val foundAt: Long = 0,
+    @ColumnInfo(defaultValue = "0") val trackId: Long = 0,
+    @ColumnInfo(defaultValue = "0") val missingAt: Long = 0,
+    @ColumnInfo(defaultValue = "0") val lateAt: Long = 0,
 ) {
     companion object {
         const val SHOPPING = "shopping"
@@ -124,6 +127,10 @@ interface ShopDao {
     @Query("UPDATE shop_pages SET receivedAt = :at WHERE folderId = :folderId") suspend fun setReceivedAt(folderId: Long, at: Long)
     @Query("UPDATE shop_pages SET keepingAt = :at WHERE folderId = :folderId") suspend fun setKeepingAt(folderId: Long, at: Long)
     @Query("UPDATE shop_pages SET foundAt = :at WHERE folderId = :folderId") suspend fun setFoundAt(folderId: Long, at: Long)
+    @Query("UPDATE shop_pages SET trackId = :trackId WHERE folderId = :folderId") suspend fun setTrackId(folderId: Long, trackId: Long)
+    @Query("UPDATE shop_pages SET missingAt = :at WHERE folderId = :folderId") suspend fun setMissingAt(folderId: Long, at: Long)
+    @Query("UPDATE shop_pages SET lateAt = :at WHERE folderId = :folderId") suspend fun setLateAt(folderId: Long, at: Long)
+    @Query("UPDATE shop_pages SET receivedAt = :at, missingAt = 0 WHERE folderId = :folderId") suspend fun setReceived(folderId: Long, at: Long)
     @Query("UPDATE shop_pages SET number = :number, shop = :shop, parentId = :parentId WHERE folderId = :folderId") suspend fun setOrder(folderId: Long, number: String, shop: String, parentId: Long)
 
     @Query("SELECT * FROM shop_watches WHERE folderId = :folderId AND state = 'on' ORDER BY createdAt DESC") fun watchesFlow(folderId: Long): Flow<List<ShopWatch>>
@@ -201,4 +208,10 @@ internal val MIGRATION_22_23 = listOf(
     "CREATE TABLE IF NOT EXISTS `shop_deals` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `watchId` INTEGER NOT NULL, `priceId` INTEGER NOT NULL, `cents` INTEGER NOT NULL, `at` INTEGER NOT NULL, `toldAt` INTEGER NOT NULL, `lookedAt` INTEGER NOT NULL, `laterUntil` INTEGER NOT NULL, `gone` INTEGER NOT NULL, `verdict` TEXT NOT NULL, FOREIGN KEY(`watchId`) REFERENCES `shop_watches`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
     "CREATE INDEX IF NOT EXISTS `index_shop_deals_watchId` ON `shop_deals` (`watchId`)",
     "CREATE TABLE IF NOT EXISTS `shop_robots` (`host` TEXT NOT NULL, `status` INTEGER NOT NULL, `at` INTEGER NOT NULL, `body` TEXT NOT NULL, PRIMARY KEY(`host`))",
+)
+
+internal val MIGRATION_SHOP_1A = listOf(
+    "ALTER TABLE `shop_pages` ADD COLUMN `trackId` INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE `shop_pages` ADD COLUMN `missingAt` INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE `shop_pages` ADD COLUMN `lateAt` INTEGER NOT NULL DEFAULT 0",
 )

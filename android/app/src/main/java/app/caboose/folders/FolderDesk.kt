@@ -64,7 +64,20 @@ object FolderDesk {
     }, language = PersonLanguage.name(Prefs.get(ctx).value), cards = { app.caboose.letters.LetterKeep.told(ctx, it) },
         owner = { line, task -> (Decide.of(Prefs.get(ctx).value).score(FolderRead.OWNER, FolderRead.owner(line, task), WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.OWNER_ENOUGH } },
         same = { before, now -> (Decide.of(Prefs.get(ctx).value).score(FolderRead.SAME, FolderRead.same(before, now), WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.SAME_ENOUGH } },
-        isOrder = { fid -> AppDb.get(ctx).shop().page(fid)?.role == app.caboose.shop.ShopPage.ORDER })
+        isOrder = { fid -> AppDb.get(ctx).shop().page(fid)?.role == app.caboose.shop.ShopPage.ORDER },
+        isCheckedCarrier = { fid, sender, text ->
+            val db = AppDb.get(ctx)
+            val page = db.shop().page(fid) ?: return@FolderWork false
+            val all = db.folders().mailsOnce(fid)
+            val entries = db.folders().entriesOnce(fid)
+            val parcel = entries.filter { it.kind == "number" && it.label == "tracking" && !it.gone }.maxByOrNull { it.at }?.value.orEmpty()
+            if (parcel.isBlank()) false else {
+                val shop = page.shop.lowercase()
+                val domains = all.flatMap { it.hosts.split(' ') }.map { it.lowercase() }.filter { it.isNotBlank() && it != shop }.distinct()
+                val orders = listOf(app.caboose.shop.CarrierOrder(fid.toString(), parcel, domains))
+                app.caboose.shop.OrderFit.carrier(sender, text, orders) == fid.toString()
+            }
+        })
 
     /** The running jobs, which end when a restore puts other folders in their place. */
     @Volatile private var jobs = SupervisorJob()

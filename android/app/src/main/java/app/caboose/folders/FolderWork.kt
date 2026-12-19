@@ -36,6 +36,8 @@ class FolderWork(
     internal val same: suspend (before: String, now: String) -> Boolean? = { _, _ -> null },
     /** True for an order page inside Your shopping, which has its own reading. */
     internal val isOrder: suspend (Long) -> Boolean = { false },
+    /** True when a mail of an order is from a carrier of that order and holds its parcel number. */
+    internal val isCheckedCarrier: suspend (orderId: Long, sender: String, text: String) -> Boolean = { _, _, _ -> false },
 ) {
     private fun row(l: Linked, box: String, f: Full): FolderMail {
         val h = f.header; val own = h.from.equals(l.address, true); val check = f.parsed.header("authentication-results")
@@ -590,8 +592,8 @@ class FolderWork(
     suspend fun read(id: Long, progress: suspend (Int, Int) -> Unit = { _, _ -> }) {
         if (dao.one(id)?.state != Folder.KEPT) return
         val todo = dao.mailsOnce(id).let { all -> all.filter { it.place == FolderMail.IN && it.readAt == 0L && FolderPapers.ready(it, all) } }.sortedBy { it.at }
-        if (isOrder(id)) { readOrder(id, todo, progress); return }
-        if (todo.isNotEmpty()) {
+        if (isOrder(id)) readOrder(id, todo, progress)
+        else if (todo.isNotEmpty()) {
             progress(0, todo.size)
             val boxes = accounts().associateBy { it.id }
             val fetched = todo.map { m -> whole(m, boxes[m.account]) }; val whole = fetched.map { it.first }
@@ -694,7 +696,7 @@ class FolderWork(
         }
     }
 
-    /** An order page reads each mail with OrderRead, its fixed request and no tools, and keeps no model-written sentences. */
+    /** An order page reads each mail with OrderRead, its fixed request and no tools, then writes its sentences from the entries as any folder. */
     private suspend fun readOrder(id: Long, todo: List<FolderMail>, progress: suspend (Int, Int) -> Unit) {
         if (todo.isNotEmpty()) {
             progress(0, todo.size)
@@ -707,6 +709,8 @@ class FolderWork(
             for ((i, mail) in todo.withIndex()) {
                 if (dao.one(id)?.state != Folder.KEPT) return
                 val cur = texts.getValue(mail.id)
+                readIds += cur.id
+                if (cur.isPaper) { progress(i + 1, todo.size); continue }
                 val sent = Instant.ofEpochMilli(cur.at).atZone(zone).toLocalDateTime().toString().take(16)
                 val input = app.caboose.shop.OrderRead.input(cur.sender, sent, cur.text)
                 val raw = m.ask(app.caboose.shop.OrderRead.ASK, input) ?: m.ask(app.caboose.shop.OrderRead.ASK, input)
@@ -715,15 +719,17 @@ class FolderWork(
                         val from = raw.indexOf('{'); val to = raw.lastIndexOf('}')
                         if (from < 0 || to < from) null else kotlinx.serialization.json.Json.parseToJsonElement(raw.substring(from, to + 1)).jsonObject
                     }.getOrNull()
-                    if (o != null) entries += app.caboose.shop.OrderRead.accept(cur.text, cur.sender, sent, o, id, cur.id, cur.at).entries
+                    if (o != null) {
+                        val carrierChecked = !cur.failed && isCheckedCarrier(id, cur.sender, cur.text)
+                        entries += app.caboose.shop.OrderRead.accept(cur.text, cur.sender, sent, o, id, cur.id, cur.at, carrierChecked).entries
+                    }
                 }
-                readIds += cur.id
                 progress(i + 1, todo.size)
             }
             writing.withLock {
                 if (entries.isNotEmpty()) dao.insertEntries(entries)
                 dao.updateMails(dao.mailsOnce(id).filter { it.id in readIds }.map { it.copy(readAt = clock()) })
-                dao.setSaid(id, Folder.NONE)
+                if (entries.isNotEmpty()) dao.setSaid(id, "") else if (dao.one(id)?.said.isNullOrEmpty()) dao.setSaid(id, Folder.NONE)
             }
         } else if (dao.one(id)?.said.isNullOrEmpty()) dao.setSaid(id, Folder.NONE)
     }
@@ -761,7 +767,7 @@ class FolderWork(
     suspend fun say(id: Long) {
         val name = dao.one(id)?.shown ?: return
         suspend fun state() = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
-        val state = state(); if (state.timeline.none { it.current }) return
+        val state = state(); if (state.timeline.none { it.current }) { if (isOrder(id)) dao.setSaid(id, Folder.NONE); return }
         // What comes next on a journey changes with the hour, so the app says it.
         if (state.trip != null) { dao.setSaid(id, Folder.NONE); return }
         val m = model(); val today = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate(); val facts = state.facts(name, today)

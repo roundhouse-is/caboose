@@ -218,7 +218,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         /** A day, with its time when it has one. */
         fun day(value: String): String = FolderCheck.date(value)?.let { d -> on(d) + (FolderCheck.time(value)?.let { " at $it" } ?: "") } ?: value
 
-        private val dated = setOf("deadline", "appointment", Leg.KIND)
+        private val dated = setOf("deadline", "appointment", Leg.KIND, "expect", "act")
 
         private fun base(host: String) = host.lowercase().split('.').takeLast(2).joinToString(".")
 

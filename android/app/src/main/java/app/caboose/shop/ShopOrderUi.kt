@@ -16,13 +16,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.calendar.CalendarRead
 import app.caboose.folders.Folder
+import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderFile
 import app.caboose.folders.FolderMail
+import app.caboose.folders.Leg
+import app.caboose.folders.Stop
 import app.caboose.mail.Mime
 import app.caboose.mail.Tracking
 import app.caboose.share.ShareFiles
+import app.caboose.surfaces.Links
+import app.caboose.surfaces.Place
 import app.caboose.ui.*
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -42,6 +48,8 @@ internal fun ShopOrderTop(
     val dao = remember { ShopDesk.dao(ctx) }
     val page by remember(id) { dao.pageFlow(id) }.collectAsStateWithLifecycle(null)
     val p = page ?: return
+    val folderDao = remember { FolderDesk.dao(ctx) }
+    val tracked by remember(p.trackId) { if (p.trackId > 0L) folderDao.flow(p.trackId) else kotlinx.coroutines.flow.flowOf(null) }.collectAsStateWithLifecycle(null)
     val shop = f.name.substringBefore(":").trim().ifBlank { f.shown }
     val current = remember(entries) { entries.filter { !it.gone } }
     val stages = remember(current, mails) { current.filter { it.kind == "stage" }.sortedBy { it.at } }
@@ -77,9 +85,40 @@ internal fun ShopOrderTop(
     val stageAt = if (step.step == "received") isoOf(p.receivedAt) else stepStage?.let { isoOf(it.at) }
     val deliveredFromShop = step.step == "delivered" && stepStage != null && fromOf(mailById[stepStage.sourceId]) != "carrier"
     val wordsCarrier = if (deliveredFromShop) "" else carrier
-    val where = OrderWords.of(shop, wordsCarrier, step.step, stageAt, expectedWords, arrived, ret.lastDay.takeIf { it.isNotEmpty() })
+    val where = f.said.takeIf { it.isNotBlank() && it != Folder.NONE } ?: OrderWords.of(shop, wordsCarrier, step.step, stageAt, expectedWords, arrived, ret.lastDay.takeIf { it.isNotEmpty() })
+    fun openUrl(url: String) {
+        val opened = runCatching { ShareFiles.start(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(url)), false) }.getOrDefault(false)
+        if (!opened) onSnack("Could not open the page.")
+    }
+    val canCalendar = remember(ctx) { runCatching { CalendarRead.canWrite(ctx) }.getOrDefault(false) }
+    val expectedFirst = ShopText.date(expectedEntry?.value) ?: ShopText.date(expectedEntry?.due)
+    val calDay = expectedFirst?.toString().orEmpty()
+    val calStop = remember(calDay, shop, expectedEntry?.id) {
+        if (calDay.isEmpty()) emptyList() else listOf(Stop(
+            FolderEntry(folderId = id, kind = "event", words = "Parcel from $shop", value = calDay, quote = ""),
+            Leg(type = Leg.OTHER, name = "Parcel from $shop"),
+            calDay,
+        ))
+    }
+    var showCal by remember { mutableStateOf(false) }
+    if (showCal && calStop.isNotEmpty()) TripCalendar(calStop) { showCal = false }
+    val invoicePaper = remember(mails, files) {
+        mails.filter { it.isPaper && it.place == FolderMail.IN && it.file != 0L }.sortedByDescending { it.at }.firstOrNull { p ->
+            val file = files.firstOrNull { it.id == p.file }
+            file?.mime == FolderFile.PDF && Regex("(?i)invoice|rechnung|receipt").containsMatchIn(p.subject + "\n" + p.text.take(4000))
+        }?.let { p -> files.firstOrNull { it.id == p.file }?.let { p to it } }
+    }
+    val invoiceEntry = current.filter { it.kind == "invoice" }.maxByOrNull { it.at }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (p.trackId > 0L) {
+            Panel {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Kept as its own folder too: ${tracked?.shown ?: ""}", style = T.small, color = C.text2)
+                    TextAction("Open the folder", C.text, "Open the folder ${tracked?.shown.orEmpty()}") { Links.wanted.value = Place.Folder(p.trackId) }
+                }
+            }
+        }
         if (current.any { it.doubt == FolderEntry.NEW && !it.confirmed }) {
             Panel(border = C.amber, fill = C.amberBg) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -178,9 +217,26 @@ internal fun ShopOrderTop(
                 if (expected != null) {
                     val span = ShopText.rangeTo(expected.value, expected.due).ifEmpty { ShopText.day(expected.value) }
                     val by = mailById[expected.sourceId]?.senderName?.ifBlank { null } ?: shop
-                    OrderDetail("Expected", "$span, $by's words")
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        OrderDetail("Expected", "$span, $by's words")
+                        if (canCalendar && calStop.isNotEmpty() && p.receivedAt == 0L && !closed) {
+                            TextAction("Add to calendar", C.accentText, "Add to calendar") { showCal = true }
+                        }
+                    }
                 } else {
                     OrderDetail("Expected", "No delivery day given yet")
+                }
+                if (invoicePaper != null) {
+                    val (paper, file) = invoicePaper
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        OrderDetail("Invoice", paper.subject.ifBlank { "Invoice" })
+                        TextAction("Open", C.text, "Open invoice") { onOpenFile(file) }
+                    }
+                } else if (invoiceEntry != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        OrderDetail("Invoice", "$shop keeps the invoice in your account")
+                        TextAction("Open $shop's order page", C.text, "Open $shop's order page") { openUrl(invoiceEntry.value) }
+                    }
                 }
                 if (ret.line.isNotEmpty() || ret.lastDay.isNotEmpty()) {
                     val shown = if (ret.lastDay.isEmpty() && ret.source.isNotEmpty() && ret.source != "The law, 14 days") "${ret.line}, ${ret.source}" else ret.line

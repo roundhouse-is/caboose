@@ -43,6 +43,30 @@ class ShopTest {
         }
     }
 
+    @Test fun orderReadKeepsInvoiceAndActOnlyWhenChecked() {
+        for (c in doc.cases("orderReads2")) {
+            val name = c.s("name")
+            val got = OrderRead.accept(c.s("text"), c.s("sender"), c.s("sentAt"), c.getValue("answer").jsonObject, carrierChecked = c.b("carrierChecked"))
+            val expect = c.getValue("expect").jsonObject
+            assertEquals("$name dropped", expect.strs("dropped").toSet(), got.dropped.toSet())
+            assertEquals("$name doubt", expect.s("doubt"), got.doubt)
+            val want = expect.arr("kept").map { it.jsonObject }
+            assertEquals("$name kept size", want.size, got.entries.size)
+            for (w in want) {
+                val hit = got.entries.firstOrNull { e ->
+                    e.kind == w.s("kind") && e.label == w.s("label") && e.value == w.s("value") &&
+                        (!w.containsKey("due") || e.due == w.s("due")) &&
+                        (!w.containsKey("who") || e.who == w.s("who")) &&
+                        (!w.containsKey("quote") || e.quote == w.s("quote")) &&
+                        (!w.containsKey("words") || e.words == w.s("words")) &&
+                        e.doubt == expect.s("doubt")
+                }
+                val shown = got.entries.map { listOf(it.kind, it.label, it.value, it.words, it.quote, it.due, it.who, it.doubt) }
+                assertNotNull("$name missing $w in $shown", hit)
+            }
+        }
+    }
+
     @Test fun stepNeverGoesBackAndTerminalStepsEndTheList() {
         for (c in doc.cases("steps")) {
             val name = c.s("name")

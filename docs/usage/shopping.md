@@ -36,7 +36,7 @@ An order page has the answer first, then the facts, each line from a mail or fro
 
 | Part | What it shows |
 |---|---|
-| Where it stands | Two sentences made by the app from the entries |
+| Where it stands | Two sentences written from the entries by your server, or by the app when there is no server or nothing it wrote holds |
 | The step | The app's step in plain words, the shop's own words in quotes, the mail it came from and **Open the mail** |
 | The steps | Ordered, Paid, Packed, With the carrier, Out for delivery, Delivered. Reached steps name their mail with its day and time; skipped steps before the latest reached one say "no mail about it" and later steps say "not yet" |
 | Buttons | **Track the parcel** when there is a safe link, and **I have it** until received |
@@ -45,9 +45,11 @@ An order page has the answer first, then the facts, each line from a mail or fro
 | Paid | The amount with delivery, the method as the mail prints it, and the day |
 | Ships to or Delivered to | The address as the mail writes it. It says **Delivered to** only after a carrier's mail says delivered or you tap **I have it** |
 | Carrier | The carrier and parcel number, which a tap copies. Without one it says the shop has not named a carrier yet |
-| Expected | The expected days, with whose words they are. A later carrier mail replaces the old one |
+| Expected | The expected days, with whose words they are. A later carrier mail replaces the old one. When a day is known, the parcel is not received and the phone can write a calendar, **Add to calendar** opens the calendar question for an all-day event **Parcel from <shop>** on the first expected day |
+| Invoice | A PDF attached to an order mail whose name or first page says invoice, Rechnung or receipt, with **Open**. Else, when the mail links an invoice on the shop's own domain, "Voltwerk keeps the invoice in your account" with **Open <shop>'s order page**. Any other link is never a button |
 | Return | The last day to return, or how long after arrival |
 | Timeline, papers and mails | Every mail and every entry, newest first, each opening its source |
+| Own folder | **Keep track of this** in the order page's menu makes a Library folder from the order's mails and papers, with the order page's name. The order page then says "Kept as its own folder too: ..." with **Open the folder**, and the menu reads **Open its folder**. Both read the same new mails. It is offered only with a mailbox connected |
 
 The step moves only on a mail from the shop or the carrier. A mail that states an earlier step joins the timeline and does not move the step back. A failure is shown as the mail says it. **Cancelled**, **Return sent** and **Refunded** end the list. **I have it** makes the step **Received** for good, and later delivered mails only join the timeline. A carrier's delivered mail shows **Delivered**, with the carrier named.
 

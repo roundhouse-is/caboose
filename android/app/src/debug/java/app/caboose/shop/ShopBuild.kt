@@ -90,6 +90,21 @@ object ShopBuild {
                 val oid = seedVw(ctx, id)
                 "folder:$oid"
             }
+            "order_more" -> {
+                seedBox()
+                val id = ShopDesk.start(ctx)
+                ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_NO)
+                val oid = seedVw(ctx, id)
+                val fdao = FolderDesk.dao(ctx)
+                fdao.setSaid(oid, "Packed at Voltwerk, not yet with Parcelway. Voltwerk expects delivery between Mon 21 and Wed 23 Dec.")
+                val paperId = fdao.insertMail(FolderMail(folderId = oid, account = "", box = app.caboose.folders.FolderPapers.BOX, uid = 0, sender = "orders@voltwerk.example", senderName = "Voltwerk", subject = "Invoice VW-418833.pdf", at = System.currentTimeMillis(), text = "Invoice for order VW-418833", place = FolderMail.IN, paper = FolderMail.ATTACHED, readAt = System.currentTimeMillis(), filesAt = System.currentTimeMillis()))
+                val fileId = fdao.insertFile(app.caboose.folders.FolderFile(folderId = oid, mailId = paperId, name = "Invoice VW-418833.pdf", mime = app.caboose.folders.FolderFile.PDF, size = 12_000))
+                fdao.setPaper(paperId, fileId)
+                val screened = fdao.one(oid) ?: error("order")
+                val trackId = fdao.insert(Folder(name = screened.shown, state = Folder.KEPT, createdAt = System.currentTimeMillis(), checkedAt = System.currentTimeMillis()))
+                ShopDesk.dao(ctx).setTrackId(oid, trackId)
+                "folder:$oid"
+            }
             "delivered" -> {
                 seedBox()
                 val id = ShopDesk.start(ctx)

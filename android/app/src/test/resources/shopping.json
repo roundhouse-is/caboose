@@ -397,6 +397,206 @@
    }
   ]
  },
+ "orderReads2": {
+  "about": "OrderRead.accept(text, sender, sentAt, answer, carrierChecked): the fields kept from a mail and a model answer in round 1a. Same kept and dropped rules as orderReads, plus: invoice.link is kept as kind invoice label link only when it stands in the mail sign by sign and its host is or is under the shop's sender domain, else dropped as invoice; act is kept as kind act with value what, due its day when it parses, words and quote its words, only when what is customs, pickup or sign, its words are a quote found in the mail and carrierChecked is true, else dropped as act. carrierChecked is true only when the mail is from a carrier (a Tracking carrier host or the order's carrier domain), passed the sender check and holds a kept parcel number sign by sign. When asks is customs and carrierChecked, the act is kept and entries keep no doubt; every other asks keeps doubt new, no stage and no act.",
+  "cases": [
+   {
+    "name": "an invoice link on the shop's domain",
+    "sender": "orders@voltwerk.example",
+    "sentAt": "2026-12-15T09:12",
+    "text": "Your order VW-418833 is confirmed.\nInvoice: https://voltwerk.example/orders/VW-418833/invoice\n",
+    "answer": {
+     "kind": "order",
+     "order": "VW-418833",
+     "invoice": {
+      "link": "https://voltwerk.example/orders/VW-418833/invoice"
+     }
+    },
+    "expect": {
+     "dropped": [],
+     "doubt": "",
+     "kept": [
+      {
+       "kind": "number",
+       "label": "order",
+       "value": "VW-418833"
+      },
+      {
+       "kind": "invoice",
+       "label": "link",
+       "value": "https://voltwerk.example/orders/VW-418833/invoice"
+      }
+     ]
+    }
+   },
+   {
+    "name": "an invoice link on a third site is dropped",
+    "sender": "orders@voltwerk.example",
+    "sentAt": "2026-12-15T09:12",
+    "text": "Your order VW-418833 is confirmed.\nInvoice: https://invoice-host.example/share/9911\n",
+    "answer": {
+     "kind": "order",
+     "order": "VW-418833",
+     "invoice": {
+      "link": "https://invoice-host.example/share/9911"
+     }
+    },
+    "expect": {
+     "dropped": [
+      "invoice"
+     ],
+     "doubt": "",
+     "kept": [
+      {
+       "kind": "number",
+       "label": "order",
+       "value": "VW-418833"
+      }
+     ]
+    }
+   },
+   {
+    "name": "an act with a day is kept from a checked carrier",
+    "sender": "news@parcelway.example",
+    "sentAt": "2026-12-22T08:10",
+    "text": "Your parcel PW 0148 2271 9935 can be picked up at the parcel shop. Pick up at the parcel shop by Wed 23 Dec.\nParcel number: PW 0148 2271 9935\n",
+    "carrierChecked": true,
+    "answer": {
+     "kind": "carrier",
+     "parcel": "PW 0148 2271 9935",
+     "carrier": "Parcelway",
+     "act": {
+      "what": "pickup",
+      "by": "2026-12-23",
+      "words": "Pick up at the parcel shop by Wed 23 Dec."
+     }
+    },
+    "expect": {
+     "dropped": [],
+     "doubt": "",
+     "kept": [
+      {
+       "kind": "number",
+       "label": "tracking",
+       "value": "PW 0148 2271 9935",
+       "who": "Parcelway"
+      },
+      {
+       "kind": "act",
+       "label": "",
+       "value": "pickup",
+       "due": "2026-12-23",
+       "words": "Pick up at the parcel shop by Wed 23 Dec.",
+       "quote": "Pick up at the parcel shop by Wed 23 Dec."
+      }
+     ]
+    }
+   },
+   {
+    "name": "customs from a checked carrier becomes an act",
+    "sender": "news@parcelway.example",
+    "sentAt": "2026-12-22T08:10",
+    "text": "Your parcel PW 0148 2271 9935 is held at customs. Please pay customs by Fri 26 Dec.\nParcel number: PW 0148 2271 9935\n",
+    "carrierChecked": true,
+    "answer": {
+     "kind": "carrier",
+     "parcel": "PW 0148 2271 9935",
+     "carrier": "Parcelway",
+     "asks": "customs",
+     "act": {
+      "what": "customs",
+      "by": "2026-12-26",
+      "words": "Please pay customs by Fri 26 Dec."
+     }
+    },
+    "expect": {
+     "dropped": [],
+     "doubt": "",
+     "kept": [
+      {
+       "kind": "number",
+       "label": "tracking",
+       "value": "PW 0148 2271 9935",
+       "who": "Parcelway"
+      },
+      {
+       "kind": "act",
+       "label": "",
+       "value": "customs",
+       "due": "2026-12-26",
+       "words": "Please pay customs by Fri 26 Dec.",
+       "quote": "Please pay customs by Fri 26 Dec."
+      }
+     ]
+    }
+   },
+   {
+    "name": "customs from anyone else stays new and keeps no act",
+    "sender": "billing@parcel-notice.example",
+    "sentAt": "2026-12-22T08:10",
+    "text": "Your parcel PW 0148 2271 9935 is held. Please pay customs by Fri 26 Dec.\nParcel number: PW 0148 2271 9935\n",
+    "carrierChecked": false,
+    "answer": {
+     "kind": "carrier",
+     "step": "carrier",
+     "words": "Please pay customs by Fri 26 Dec.",
+     "parcel": "PW 0148 2271 9935",
+     "carrier": "Parcelway",
+     "asks": "customs",
+     "act": {
+      "what": "customs",
+      "by": "2026-12-26",
+      "words": "Please pay customs by Fri 26 Dec."
+     }
+    },
+    "expect": {
+     "dropped": [
+      "act"
+     ],
+     "doubt": "new",
+     "kept": [
+      {
+       "kind": "number",
+       "label": "tracking",
+       "value": "PW 0148 2271 9935",
+       "who": "Parcelway"
+      }
+     ]
+    }
+   },
+   {
+    "name": "an act from an unchecked sender is dropped",
+    "sender": "info@parcel-update.example",
+    "sentAt": "2026-12-22T08:10",
+    "text": "Your parcel PW 0148 2271 9935 is ready. Sign for it at the door by Wed 23 Dec.\nParcel number: PW 0148 2271 9935\n",
+    "carrierChecked": false,
+    "answer": {
+     "kind": "carrier",
+     "parcel": "PW 0148 2271 9935",
+     "carrier": "Parcelway",
+     "act": {
+      "what": "sign",
+      "by": "2026-12-23",
+      "words": "Sign for it at the door by Wed 23 Dec."
+     }
+    },
+    "expect": {
+     "dropped": [
+      "act"
+     ],
+     "doubt": "",
+     "kept": [
+      {
+       "kind": "number",
+       "label": "tracking",
+       "value": "PW 0148 2271 9935",
+       "who": "Parcelway"
+      }
+     ]
+    }
+   }
+  ]
+ },
  "steps": {
   "about": "OrderStep.of(stages, receivedAt, shop, carrier): the step shown on an order page. 'reached' lists the steps of the six-step list that a mail stated, in list order. 'line' is the source line under the step where the case gives one.",
   "cases": [

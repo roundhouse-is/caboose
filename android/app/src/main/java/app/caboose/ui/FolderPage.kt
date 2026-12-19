@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.caboose.data.AppDb
 import app.caboose.folders.*
+import app.caboose.mail.MailHub
 import app.caboose.share.ShareFiles
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
@@ -70,6 +71,8 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     val shopDao = remember { AppDb.get(ctx).shop() }
     val shopPage by remember(id) { shopDao.pageFlow(id) }.collectAsStateWithLifecycle(null)
     val shopRole = shopPage?.role
+    val shopTrackId = shopPage?.trackId ?: 0L
+    val hasMailbox = remember(ctx) { runCatching { MailHub.linkedAll(ctx).any { it.trouble == null } }.getOrDefault(false) }
     val busy by FolderDesk.busy.collectAsStateWithLifecycle()
     // Every time the page opens, a locked folder asks again; staying away for five minutes does too.
     var lockGate by remember(id) {
@@ -149,6 +152,14 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
         fun reopen() { scope.launch { dao.setState(id, Folder.KEPT); FolderDesk.look(ctx, id, now = true) } }
         ScreenBar(f?.shown ?: "Folder", calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) }) {
             if (!gone) MoreMenu(listOfNotNull(
+                if (shopRole == app.caboose.shop.ShopPage.ORDER && shopTrackId > 0L) MsgAction("Open its folder", note = "The folder of its own in Library") { Links.wanted.value = Place.Folder(shopTrackId) }
+                else if (shopRole == app.caboose.shop.ShopPage.ORDER && hasMailbox) MsgAction("Keep track of this", note = "A folder of its own in Library") {
+                    scope.launch {
+                        runCatching { app.caboose.shop.ShopTrack.keep(ctx, id) }
+                            .onSuccess { snack.showSnackbar("Kept as its own folder") }
+                            .onFailure { snack.showSnackbar(it.message.orEmpty().ifBlank { "The folder could not be made." }) }
+                    }
+                } else null,
                 MsgAction("Rename", spoken = "Rename folder ${f.shown}") { renaming = true }.takeUnless { isHealth && lockGate },
                 MsgAction("Share as PDF", note = "One document. You see it first") { sharing = true }.takeUnless { isHealth && lockGate },
                 if (closed) MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Open Your shopping" else "Open again", note = "It looks for new mails again") { reopen() }
