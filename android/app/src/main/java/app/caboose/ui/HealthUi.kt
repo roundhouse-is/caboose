@@ -553,7 +553,8 @@ internal fun OrderNowSheet(
                 Text(words.lines.joinToString("\n\n"), style = T.bold.copy(fontSize = 20.sp, lineHeight = 27.sp), color = C.text,
                     maxLines = if (more) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
                     onTextLayout = { if (!more) overflow = it.hasVisualOverflow })
-                if (overflow || more) TextAction(if (more) HealthWords.LESS else HealthWords.MORE, C.text) { more = !more }
+                val many = words.lines.joinToString(" ").length > 30
+                if (overflow || many || more) TextAction(if (more) HealthWords.LESS else HealthWords.MORE, C.text) { more = !more }
                 words.card?.let { Text(it, style = T.body, color = C.text2) }
             }
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

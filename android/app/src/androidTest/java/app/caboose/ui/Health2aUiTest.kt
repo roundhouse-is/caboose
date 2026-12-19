@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
@@ -87,7 +88,7 @@ class Health2aUiTest {
         }
         show(scale = 1f) { FolderPage(id) {} }
         page.waitUntil(5_000) { page.onAllNodesWithText("Ramipril 5 mg").fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithText("Ramipril 5 mg").performClick()
+        page.onNodeWithContentDescription("Ramipril 5 milligrams", substring = true).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         page.waitUntil(8_000) { page.onAllNodesWithText("Save changes").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("RAMIPRIL").assertExists()
         page.onNodeWithText("Save changes").assertExists()
@@ -137,8 +138,7 @@ class Health2aUiTest {
         page.onNodeWithText("THE PRACTICE").performScrollTo().assertExists()
         page.onNodeWithText("Closed 24 Dec to 2 Jan").performScrollTo().assertExists()
         page.onAllNodesWithText("From its page, seen 14 Dec").fetchSemanticsNodes().let { assertTrue(it.size >= 3) }
-        page.onNodeWithText("Remind me").assertExists()
-        page.onNodeWithText("Remind me").performClick()
+        page.onNodeWithText("Remind me").performScrollTo().assertExists().performClick()
         page.waitUntil(8_000) { runBlocking { dao.entriesOnce(id).any { it.kind == "step" && it.words.startsWith("Ask about") } } }
         val step = runBlocking { dao.entriesOnce(id).single { it.kind == "step" } }
         assertEquals(today.plusDays(7).toString(), step.due)
@@ -154,14 +154,25 @@ class Health2aUiTest {
         show(scale = 1f) { FolderPage(id) {} }
         page.waitUntil(5_000) { page.onAllNodesWithText("Could not read the practice page since Tue 15 Dec").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("Change the page").assertExists()
+    }
+
+    @Test fun practicePartShowsRobotsRefusalAndHidesNotices() {
+        seedHealth()
+        val now = System.currentTimeMillis()
         runBlocking {
-            val p = dao.entriesOnce(id).single { it.kind == "person" }
-            val info = HealthOrders.parsePractice(p).copy(fault = HealthPage.ROBOTS)
-            dao.updateEntries(listOf(p.copy(plan = HealthOrders.encodePractice(info))))
+            dao.insertEntries(listOf(
+                FolderEntry(folderId = id, kind = "person", label = "practice", value = "Praxis Beispiel", quote = "", source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE,
+                    plan = HealthOrders.encodePractice(PracticeInfo(phone = "0221 5550100", page = "https://praxis-beispiel.example/", checked = now, fault = HealthPage.ROBOTS, faultSince = now))),
+                FolderEntry(folderId = id, kind = "notice", label = "offer", value = "Flu jabs: ask at the desk", words = "q", quote = "q", source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE,
+                    plan = HealthOrders.encodeNotice(NoticeInfo("offer", "", "", "", "2026-12-14")))
+            ))
         }
-        page.waitForIdle()
-        page.waitUntil(5_000) { page.onAllNodesWithText(HealthWords.ROBOTS_REFUSED).fetchSemanticsNodes().isNotEmpty() }
+        val parsed = runBlocking { HealthOrders.parsePractice(dao.entriesOnce(id).first { it.kind == "person" }) }
+        assertEquals("robots", parsed.fault)
+        show(scale = 1f) { FolderPage(id) {} }
+        page.waitUntil(8_000) { page.onAllNodesWithText(HealthWords.ROBOTS_REFUSED).fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText(HealthWords.ROBOTS_REFUSED).assertExists()
+        page.onAllNodesWithText("Flu jabs: ask at the desk").assertCountEquals(0)
     }
 
     @Test fun medicineRowShowsTheClosureThatMovedItsOrderDay() {
@@ -206,8 +217,8 @@ class Health2aUiTest {
 
     @Test fun practiceSheetWithoutWebSearchAsksForItsPage() {
         show(scale = 2f) { PracticeSheet(onClose = {}, current = null, folderId = id, canSearch = false, onSaved = { _, _ -> }) }
-        page.waitUntil(5_000) { page.onAllNodesWithText(HealthWords.ITS_PAGE).fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithText(HealthWords.ITS_PAGE).assertExists()
+        page.waitUntil(5_000) { page.onAllNodesWithText(HealthWords.ITS_PAGE.uppercase()).fetchSemanticsNodes().isNotEmpty() }
+        page.onNodeWithText(HealthWords.ITS_PAGE.uppercase()).assertExists()
         page.onAllNodesWithText(HealthWords.FIND_IT).assertCountEquals(0)
     }
 }
