@@ -185,9 +185,9 @@ struct FileRow: View {
                     if case .picture(let e) = file, let f = e.file { PictureTile(store: app.store, file: f).frame(width: 48, height: 48).accessibilityHidden(true) }
                     else if !type.isAccessibilitySize { Image(systemName: icon).foregroundStyle(Ink.soft).frame(minWidth: 24).accessibilityHidden(true) }
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(file.name).voice(.strong).lineLimit(3)
+                        Text(file.name).voice(.strong).fixedSize(horizontal: false, vertical: true)
                         if let line = near ?? (file.line.isBlank ? nil : file.line) { Text(line).voice(.small, Ink.soft).lineLimit(4) }
-                        Text(file.from).voice(.small, Ink.faint).lineLimit(3)
+                        Text(file.from).voice(.small, Ink.faint).fixedSize(horizontal: false, vertical: true)
                     }
                     .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                 }
