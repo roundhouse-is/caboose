@@ -62,3 +62,4 @@ Entries from December 2026.
 - [Reading a photographed paper](19-reading-a-photographed-paper.md)
 - [Trip receipts judged by the decision model, dismissals stick, refunds stay out of totals](19-trip-receipts-and-expenses.md)
 - [Reading again, taking again and the same reader everywhere](19-reading-again-everywhere.md)
+- [Your shopping round 1b on Android](19-shopping-round1b-android.md)
