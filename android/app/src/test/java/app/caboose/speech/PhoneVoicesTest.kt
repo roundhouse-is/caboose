@@ -28,11 +28,18 @@ class PhoneVoicesTest {
         assertEquals(listOf("en", "de", "fr"), PhoneVoices.languages(all, own)); assertEquals(listOf("us-c", "us-b", "gb-a", "au-a"), PhoneVoices.of(all, "en", own).map { it.id })
     }
     @Test fun voicesAreNamedByRegionAndHeardPitch() {
-        assertEquals(listOf("German Germany, higher" to "", "German Germany, lower" to "", "German Austria" to ""), PhoneVoices.named(all, "de", own).map { it.name to it.about })
+        assertEquals(listOf("German Germany, lower" to "", "German Germany, higher" to "", "German Austria" to ""), PhoneVoices.named(all, "de", own).map { it.name to it.about })
         assertEquals(listOf("French France" to ""), PhoneVoices.named(all, "fr", own).map { it.name to it.about })
         assertEquals(listOf("English US, lower" to "", "English US, higher" to "", "English UK" to "", "English Australia" to ""), PhoneVoices.named(all, "en", own).map { it.name to it.about })
         val unmeasured = all.map { if (it.language == "de") it.copy(pitch = 0f) else it }
         assertEquals(listOf("German Germany (de-c)", "German Germany (de-b)", "German Austria"), PhoneVoices.named(unmeasured, "de", own).map { it.name })
+    }
+    @Test fun voicesOfOneRegionComeInPitchOrder() {
+        val pitches = listOf(250f, 110f, 190f, 230f, 130f, 0f)
+        val us = pitches.mapIndexed { i, p -> LocalVoice("v$i", "en-US", pitch = p) } + LocalVoice("gb", "en-GB", pitch = 150f)
+        assertEquals(listOf("English US, lower 1", "English US, lower 2", "English US, lower 3", "English US, higher", "English US, higher", "English US (v5)", "English UK"),
+            PhoneVoices.named(us, "en", own).map { it.name })
+        assertEquals(listOf("v1", "v4", "v2", "v3", "v0", "v5", "gb"), PhoneVoices.named(us, "en", own).map { it.id })
     }
     @Test fun threeLetterNamesAreTheSameLanguage() { assertEquals("de-DE", PhoneVoices.tag(Locale("deu", "DEU"))); assertEquals("en-GB", PhoneVoices.tag(Locale.UK)); assertEquals("de", PhoneVoices.tag(Locale.GERMAN)) }
 

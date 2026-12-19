@@ -64,20 +64,21 @@ object PhoneVoices {
         }
         val base = l.map { v -> listOf(lang, region(v.locale.country)).filter { it.isNotBlank() }.joinToString(" ") }
         val labels = HashMap<String, String>()
+        val rank = HashMap<String, Int>()
         l.indices.groupBy { base[it] }.forEach { (_, idx) ->
             if (idx.size == 1) { labels[l[idx.first()].id] = base[idx.first()]; return@forEach }
             val heard = idx.filter { l[it].pitch > 0f }.sortedBy { l[it].pitch }
             if (heard.size >= 2) {
-                heard.forEachIndexed { rank, i ->
+                heard.forEachIndexed { rank0, i ->
                     val name = when (heard.size) {
-                        2 -> listOf("lower", "higher")[rank]
-                        3 -> listOf("lower", "middle", "higher")[rank]
+                        2 -> listOf("lower", "higher")[rank0]
+                        3 -> listOf("lower", "middle", "higher")[rank0]
                         else -> {
                             val half = (heard.size + 1) / 2
-                            if (rank < half) "lower" + (if (half > 2) " ${rank + 1}" else "") else "higher" + (if (heard.size - half > 2) " ${rank - half + 1}" else "")
+                            if (rank0 < half) "lower" + (if (half > 2) " ${rank0 + 1}" else "") else "higher" + (if (heard.size - half > 2) " ${rank0 - half + 1}" else "")
                         }
                     }
-                    labels[l[i].id] = "${base[i]}, $name"
+                    labels[l[i].id] = "${base[i]}, $name"; rank[l[i].id] = rank0
                 }
             }
             idx.filter { it !in heard }.forEach { i ->
@@ -85,7 +86,9 @@ object PhoneVoices {
                 labels[l[i].id] = "${base[i]} ($code)"
             }
         }
-        l.map { v -> NamedVoice(v.id, labels.getValue(v.id), "", language) }
+        val first = l.indices.groupBy { base[it] }.mapValues { it.value.min() }
+        l.indices.sortedWith(compareBy({ first.getValue(base[it]) }, { rank[l[it].id] ?: Int.MAX_VALUE })).map { l[it] }
+            .map { v -> NamedVoice(v.id, labels.getValue(v.id), "", language) }
     }
 
     /** The samples of a WAV file as 16-bit mono, and its rate. The sizes in it can be missing, because an engine writes them last. */
