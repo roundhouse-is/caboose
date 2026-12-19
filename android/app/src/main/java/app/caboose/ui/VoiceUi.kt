@@ -128,6 +128,11 @@ private fun PhoneVoiceList(app: AppVm, s: Settings, phone: List<LocalVoice>, lan
     var whole by rememberSaveable(now) { mutableStateOf(false) }
     Text((if (languages.size > 1) "Each answer is read in its own language. Tap a voice to use it and hear it." else "Tap a voice to use it and hear it.") + (if (clips) " Clips keep the voice of your server." else ""), style = T.small, color = C.text2)
     val own = remember(phone) { PhoneVoice.own() }
+    // Voices of one region are told apart by the pitch heard, asked once for a short vowel.
+    LaunchedEffect(now, phone) {
+        val needs = phone.filter { it.language == now }.groupBy { it.locale.country }.filter { it.value.size > 1 }.values.flatten().filter { it.pitch <= 0f }
+        if (needs.isNotEmpty()) PhoneVoice.keepPitch(PhoneVoice.measure(needs))
+    }
     // A phone can have voices for dozens of languages, and few people read in more than those the phone is set to.
     var every by rememberSaveable { mutableStateOf(false) }
     val few = languages.filterIndexed { i, l -> i == 0 || l == now || l in s.phoneVoices || own.any { it.language == l } }

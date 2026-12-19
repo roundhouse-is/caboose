@@ -7,8 +7,8 @@ import org.junit.Test
 
 class PhoneVoicesTest {
     private val own = listOf("en-US", "de-DE", "en-GB").map(Locale::forLanguageTag)
-    private val all = listOf(LocalVoice("fr-a", "fr-FR"), LocalVoice("de-b", "de-DE"), LocalVoice("de-c", "de-DE", usual = true), LocalVoice("de-a", "de-AT"),
-        LocalVoice("gb-a", "en-GB"), LocalVoice("us-b", "en-US"), LocalVoice("us-c", "en-US", usual = true), LocalVoice("au-a", "en-AU"))
+    private val all = listOf(LocalVoice("fr-a", "fr-FR", pitch = 200f), LocalVoice("de-b", "de-DE", pitch = 105f), LocalVoice("de-c", "de-DE", usual = true, pitch = 210f), LocalVoice("de-a", "de-AT", pitch = 180f),
+        LocalVoice("gb-a", "en-GB", pitch = 220f), LocalVoice("us-b", "en-US", pitch = 230f), LocalVoice("us-c", "en-US", usual = true, pitch = 120f), LocalVoice("au-a", "en-AU", pitch = 200f))
     private fun pick(l: String?, chosen: Map<String, String> = emptyMap(), from: List<LocalVoice> = all) = PhoneVoices.pick(from, l?.let(Locale::forLanguageTag), own, chosen)?.id
 
     @Test fun aTextIsReadInItsOwnLanguage() {
@@ -27,9 +27,12 @@ class PhoneVoicesTest {
     @Test fun thePhonesLanguagesAndRegionsComeFirst() {
         assertEquals(listOf("en", "de", "fr"), PhoneVoices.languages(all, own)); assertEquals(listOf("us-c", "us-b", "gb-a", "au-a"), PhoneVoices.of(all, "en", own).map { it.id })
     }
-    @Test fun voicesAreCountedAndTheirRegionIsSaidOnlyWhereItDiffers() {
-        assertEquals(listOf("German 1" to "Germany", "German 2" to "Germany", "German 3" to "Austria"), PhoneVoices.named(all, "de", own).map { it.name to it.about })
-        assertEquals(listOf("French 1" to ""), PhoneVoices.named(all, "fr", own).map { it.name to it.about })
+    @Test fun voicesAreNamedByRegionAndHeardPitch() {
+        assertEquals(listOf("German Germany, higher" to "", "German Germany, lower" to "", "German Austria" to ""), PhoneVoices.named(all, "de", own).map { it.name to it.about })
+        assertEquals(listOf("French France" to ""), PhoneVoices.named(all, "fr", own).map { it.name to it.about })
+        assertEquals(listOf("English US, lower" to "", "English US, higher" to "", "English UK" to "", "English Australia" to ""), PhoneVoices.named(all, "en", own).map { it.name to it.about })
+        val unmeasured = all.map { if (it.language == "de") it.copy(pitch = 0f) else it }
+        assertEquals(listOf("German Germany (de-c)", "German Germany (de-b)", "German Austria"), PhoneVoices.named(unmeasured, "de", own).map { it.name })
     }
     @Test fun threeLetterNamesAreTheSameLanguage() { assertEquals("de-DE", PhoneVoices.tag(Locale("deu", "DEU"))); assertEquals("en-GB", PhoneVoices.tag(Locale.UK)); assertEquals("de", PhoneVoices.tag(Locale.GERMAN)) }
 

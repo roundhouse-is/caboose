@@ -10,6 +10,7 @@ import app.caboose.net.Told
 import java.io.File
 import java.io.IOException
 import java.util.Locale
+import kotlin.math.sqrt
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +21,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /** A voice of the phone that needs no network. [tag] is its language and region, [usual] marks the one that reads until the person picks another. */
-@Serializable data class LocalVoice(val id: String, val tag: String, val usual: Boolean = false, val quality: Int = 0) {
+@Serializable data class LocalVoice(val id: String, val tag: String, val usual: Boolean = false, val quality: Int = 0, /** The pitch heard when the voice was tried, in Hz, or 0 when not measured yet. */ val pitch: Float = 0f) {
     val locale: Locale get() = Locale.forLanguageTag(tag)
     val language: String get() = locale.language
 }
@@ -55,10 +56,34 @@ object PhoneVoices {
         return all.map { it.copy(usual = it.id in best) }
     }
 
-    /** The engine gives codes and no names, so they are counted: "German 2". The region is added where it differs. */
+    /** A person picks by region and, among voices of one region, by pitch. */
     fun named(all: List<LocalVoice>, language: String, own: List<Locale>): List<NamedVoice> = of(all, language, own).let { l ->
-        val regions = l.map { it.locale.country }.distinct().size > 1
-        l.mapIndexed { i, v -> NamedVoice(v.id, "${Locale(language).getDisplayLanguage(Locale.ENGLISH)} ${i + 1}", if (regions) v.locale.getDisplayCountry(Locale.ENGLISH) else "", language) }
+        val lang = Locale(language).getDisplayLanguage(Locale.ENGLISH)
+        fun region(code: String) = when (code.uppercase()) {
+            "US" -> "US"; "GB" -> "UK"; else -> if (code.isBlank()) "" else Locale("", code).getDisplayCountry(Locale.ENGLISH)
+        }
+        val base = l.map { v -> listOf(lang, region(v.locale.country)).filter { it.isNotBlank() }.joinToString(" ") }
+        val labels = HashMap<String, String>()
+        l.indices.groupBy { base[it] }.forEach { (_, idx) ->
+            if (idx.size == 1) { labels[l[idx.first()].id] = base[idx.first()]; return@forEach }
+            val ranked = idx.sortedWith(compareBy({ l[it].pitch.takeIf { p -> p > 0f } ?: Float.MAX_VALUE }, { l[it].id }))
+            if (idx.all { l[it].pitch > 0f }) {
+                ranked.forEachIndexed { rank, i ->
+                    val name = when (idx.size) {
+                        2 -> listOf("lower", "higher")[rank]
+                        3 -> listOf("lower", "middle", "higher")[rank]
+                        else -> {
+                            val half = (idx.size + 1) / 2
+                            if (rank < half) "lower" + (if (half > 2) " ${rank + 1}" else "") else "higher" + (if (idx.size - half > 2) " ${rank - half + 1}" else "")
+                        }
+                    }
+                    labels[l[i].id] = "${base[i]}, $name"
+                }
+            } else idx.forEach { i ->
+                labels[l[i].id] = "${base[i]} (${l[i].id.split('-').getOrNull(3).orEmpty().ifBlank { l[i].id.takeLast(4) }})"
+            }
+        }
+        l.map { v -> NamedVoice(v.id, labels.getValue(v.id), "", language) }
     }
 
     /** The samples of a WAV file as 16-bit mono, and its rate. The sizes in it can be missing, because an engine writes them last. */
@@ -154,6 +179,52 @@ object PhoneVoice {
             }
         }
     } finally { rest() }
+
+    /** The heard pitch of each voice, measured from one short open vowel. Voices that do not speak are left out. */
+    suspend fun measure(voices: List<LocalVoice>): Map<String, Float> {
+        val out = LinkedHashMap<String, Float>()
+        for (v in voices) {
+            val sound = runCatching { speech("Aah", v) }.getOrNull() ?: continue
+            hz(sound.first, sound.second)?.let { out[v.id] = it }
+        }
+        return out
+    }
+
+    /** Keeps what was heard, so the names by pitch stay after the screen closes. */
+    fun keepPitch(got: Map<String, Float>) {
+        if (got.isEmpty()) return
+        val next = found.value.map { v -> got[v.id]?.let { v.copy(pitch = it) } ?: v }
+        if (next == found.value) return
+        found.value = next
+        disk?.edit()?.putString("voices", Json.encodeToString(next))?.apply()
+    }
+
+    /** A rough fundamental frequency from the middle of a spoken vowel, by autocorrelation. */
+    private fun hz(pcm: ByteArray, rate: Int): Float? {
+        val n = pcm.size / 2
+        if (n < 2_048 || rate <= 0) return null
+        val x = FloatArray(n) { i -> ((pcm[i * 2].toInt() and 0xFF) or (pcm[i * 2 + 1].toInt() shl 8)).toShort().toFloat() }
+        val from = n / 4
+        val len = minOf(2_048, n - from)
+        val minLag = (rate / 450).coerceAtLeast(2)
+        val maxLag = minOf(rate / 70, len / 2)
+        if (maxLag <= minLag) return null
+        var best = minLag
+        var bestScore = 0.0
+        for (lag in minLag..maxLag) {
+            var sum = 0.0; var a = 0.0; var b = 0.0
+            val end = from + len - lag
+            var i = from
+            while (i < end) {
+                val s1 = x[i]; val s2 = x[i + lag]
+                sum += s1 * s2; a += s1 * s1; b += s2 * s2
+                i++
+            }
+            val score = if (a <= 0.0 || b <= 0.0) 0.0 else sum / sqrt(a * b)
+            if (score > bestScore) { bestScore = score; best = lag }
+        }
+        return if (bestScore < 0.25) null else rate.toFloat() / best
+    }
 
     private fun dir(c: Context) = File(c.cacheDir, "phone_voice").apply { mkdirs() }
 
