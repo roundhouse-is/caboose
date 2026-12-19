@@ -5,22 +5,12 @@ import SwiftUI
 struct ConnLamp: View {
     let state: ConnState
     let checking: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var pulse = false
 
     var body: some View {
         Group {
             if checking {
-                Circle()
-                    .fill(Ink.amber)
-                    .frame(width: 9, height: 9)
-                    .opacity(reduceMotion ? 1.0 : (pulse ? 0.38 : 1.0))
-                    .onAppear {
-                        guard !reduceMotion else { return }
-                        withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
-                            pulse = true
-                        }
-                    }
+                // Clock-driven like every other lamp: an animation that repeats forever outlives its state and keeps the app from being idle.
+                Lamp(color: Ink.amber, pulse: true)
             } else if state == .setUp {
                 Circle()
                     .strokeBorder(Ink.edge, lineWidth: 2)
