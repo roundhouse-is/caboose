@@ -77,6 +77,11 @@ final class ShopUITests: ScreenTest {
             }
             Thread.sleep(forTimeInterval: 0.4)
             shot("\(seed)-\(theme)-\(size)")
+            if large && ["alert", "listing", "group", "piece"].contains(seed) {
+                for _ in 0..<6 { app.swipeUp() }
+                Thread.sleep(forTimeInterval: 0.4)
+                shot("\(seed)-end-\(theme)-\(size)")
+            }
             if seed == "order_more" || seed == "receipt" {
                 app.swipeUp()
                 app.swipeUp()
