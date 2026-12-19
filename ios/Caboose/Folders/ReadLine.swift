@@ -32,22 +32,27 @@ nonisolated struct ReadLine: Equatable, Sendable {
             let base = causeLine(c, name: name, time: time, count: count, iphone: iphone, plural: false)
             return others.isEmpty ? base : base.with(second: [base.second, others].filter { !$0.isEmpty }.joined(separator: " "))
         case .allFailingSame: return causeLine(c, name: name, time: time, count: count, iphone: iphone, plural: true)
-        case .allFailingDifferent: return causeLine(c, name: name, time: time, count: count, iphone: iphone, plural: false).with(line: causeLine(c, name: name, time: time, count: count, iphone: iphone, plural: false).line + " and \(more) more")
+        case .allFailingDifferent: return causeLine(c, name: name, time: time, count: count, iphone: iphone, plural: false, more: more)
         }
     }
 
     private func with(line: String? = nil, second: String? = nil) -> ReadLine { ReadLine(line ?? self.line, second ?? self.second, button, lamp) }
 
-    private static func causeLine(_ cause: ReadCause, name: String, time: String, count: Int, iphone: Bool, plural: Bool) -> ReadLine {
+    private static func causeLine(_ cause: ReadCause, name: String, time: String, count: Int, iphone: Bool, plural: Bool, more: Int = 0) -> ReadLine {
+        // "Gmail and 2 more mailboxes" takes the plural verb, as "Your mailboxes" does.
+        let many = plural || more > 0
+        let boxes = more == 1 ? "mailbox" : "mailboxes"
+        let who = plural ? "Your mailboxes" : more > 0 ? "\(name) and \(more) more \(boxes)" : name
+        let own = plural ? "Your mailboxes'" : more > 0 ? "\(name)'s and \(more) more \(more == 1 ? "mailbox's" : "mailboxes'")" : "\(name)'s"
         let line: String = switch cause {
-        case .slow: plural ? "Your mailboxes are slow to answer" : "\(name) is slow to answer"
-        case .unreachable: plural ? "Your mailboxes cannot be reached" : "\(name) cannot be reached"
+        case .slow: "\(who) \(many ? "are" : "is") slow to answer"
+        case .unreachable: "\(who) cannot be reached"
         case .noInternet: "No internet on this phone"
-        case .signedOut: plural ? "Your mailboxes need you to sign in again" : "\(name) needs you to sign in again"
-        case .askedToSlowDown: plural ? "Your mailboxes ask Caboose to slow down" : "\(name) asks Caboose to slow down"
-        case .cert: plural ? "Your mailboxes' secure connection did not check out" : "\(name)'s secure connection did not check out"
+        case .signedOut: "\(who) \(many ? "need" : "needs") you to sign in again"
+        case .askedToSlowDown: "\(who) \(many ? "ask" : "asks") Caboose to slow down"
+        case .cert: "\(own) secure connection did not check out"
         case .server: "Your server did not answer"
-        case .other: plural ? "Your mailboxes gave an error Caboose does not know" : "\(name) gave an error Caboose does not know"
+        case .other: "\(who) gave an error Caboose does not know"
         }
         let second: String = switch cause {
         case .slow: iphone ? "Caboose goes on where it stopped, by itself or when you open this folder." : "Caboose goes on where it stopped, at \(time)."

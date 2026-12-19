@@ -85,7 +85,7 @@ One line at the top of the folder, under the title, above **Add** and the step c
 | Read, nothing found | none | "No order mails in the last 60 days" | "New ones show here when they come." | **Look further back** (Your shopping only, as today) |
 | One mailbox failing, others read | amber | "Gmail is slow to answer" | "Caboose goes on where it stopped, at 18:40. Posteo is read." | **Try now** |
 | All failing, same cause | amber | "Your mailboxes are slow to answer" | "Caboose goes on where it stopped, at 18:40." | **Try now** |
-| All failing, different causes | amber | The cause of the first mailbox in the list, then "and 1 more" | as its cause | its action |
+| All failing, different causes | amber | The cause of the first mailbox in the list, with "and 1 more mailbox" after its name: "Gmail and 1 more mailbox need you to sign in again" | as its cause | its action |
 | Recovered | green | "All read. 12 orders found." | none | none; after the page is left, back to "Mail checked …" |
 | No mailbox turned on | none | "No mailbox is turned on" | none | **Where to look** |
 

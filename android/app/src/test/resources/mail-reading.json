@@ -90,7 +90,27 @@
   },
   {
    "state": "all_failing_different", "cause": "signed_out", "name": "Gmail", "time": "18:40", "more": 1,
-   "expect": {"line": "Gmail needs you to sign in again and 1 more", "second": "Reading goes on after that.", "button": "Sign in again", "lamp": "amber"}
+   "expect": {"line": "Gmail and 1 more mailbox need you to sign in again", "second": "Reading goes on after that.", "button": "Sign in again", "lamp": "amber"}
+  },
+  {
+   "state": "all_failing_different", "cause": "slow", "name": "Gmail", "time": "18:40", "more": 2,
+   "expect": {"line": "Gmail and 2 more mailboxes are slow to answer", "second": "Caboose goes on where it stopped, at 18:40.", "secondIos": "Caboose goes on where it stopped, by itself or when you open this folder.", "button": "Try now", "lamp": "amber"}
+  },
+  {
+   "state": "all_failing_different", "cause": "unreachable", "name": "Gmail", "time": "18:40", "more": 1,
+   "expect": {"line": "Gmail and 1 more mailbox cannot be reached", "second": "Caboose tries again at 18:40.", "button": "Try now", "lamp": "amber"}
+  },
+  {
+   "state": "all_failing_different", "cause": "asked_to_slow_down", "name": "Gmail", "time": "18:40", "more": 1,
+   "expect": {"line": "Gmail and 1 more mailbox ask Caboose to slow down", "second": "Reading goes on at 18:40.", "button": "", "lamp": "amber"}
+  },
+  {
+   "state": "all_failing_different", "cause": "cert", "name": "Gmail", "time": "18:40", "more": 1,
+   "expect": {"line": "Gmail's and 1 more mailbox's secure connection did not check out", "second": "Caboose will not connect. Look at it in Connections.", "button": "Connections", "lamp": "amber"}
+  },
+  {
+   "state": "all_failing_different", "cause": "other", "name": "Gmail", "time": "18:40", "more": 2,
+   "expect": {"line": "Gmail and 2 more mailboxes gave an error Caboose does not know", "second": "Caboose tries again at 18:40.", "button": "Try now", "lamp": "amber"}
   },
   {
    "state": "recovered", "count": 12,

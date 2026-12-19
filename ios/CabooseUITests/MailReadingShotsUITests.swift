@@ -8,7 +8,7 @@ final class MailReadingShotsUITests: ScreenTest {
         ("read_nothing_found", "No order mails in the last 60 days"),
         ("read_some_failing", "Gmail is slow to answer"),
         ("read_all_failing_same", "Your mailboxes are slow to answer"),
-        ("read_all_failing_different", "Gmail needs you to sign in again and 1 more"),
+        ("read_all_failing_different", "Gmail and 1 more mailbox need you to sign in again"),
         ("read_recovered", "All read. 12 orders found."),
         ("read_none_on", "No mailbox is turned on"),
         ("mailbox_choice", "Find your orders in your mail?"),

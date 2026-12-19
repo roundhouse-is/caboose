@@ -49,22 +49,23 @@ data class ReadLine(val line: String, val second: String = "", val button: Strin
                 if (others.isBlank()) it else it.copy(second = listOf(it.second, others).filter { s -> s.isNotBlank() }.joinToString(" "))
             }
             ReadState.ALL_FAILING_SAME -> causeLine(cause ?: ReadCause.OTHER, name, time, count, iphone, plural = true)
-            ReadState.ALL_FAILING_DIFFERENT -> causeLine(cause ?: ReadCause.OTHER, name, time, count, iphone, plural = false).let {
-                it.copy(line = it.line + " and $more more")
-            }
+            ReadState.ALL_FAILING_DIFFERENT -> causeLine(cause ?: ReadCause.OTHER, name, time, count, iphone, plural = false, more = more)
         }
 
-        private fun causeLine(cause: ReadCause, name: String, time: String, count: Int, iphone: Boolean, plural: Boolean): ReadLine {
-            val its = if (plural) "Your mailboxes' secure connection did not check out" else "$name's secure connection did not check out"
+        private fun causeLine(cause: ReadCause, name: String, time: String, count: Int, iphone: Boolean, plural: Boolean, more: Int = 0): ReadLine {
+            // "Gmail and 2 more mailboxes" takes the plural verb, as "Your mailboxes" does.
+            val many = plural || more > 0
+            val who = when { plural -> "Your mailboxes"; more > 0 -> "$name and $more more mailbox" + (if (more == 1) "" else "es"); else -> name }
+            val own = when { plural -> "Your mailboxes'"; more > 0 -> "$name's and $more more mailbox" + (if (more == 1) "'s" else "es'"); else -> "$name's" }
             val line = when (cause) {
-                ReadCause.SLOW -> if (plural) "Your mailboxes are slow to answer" else "$name is slow to answer"
-                ReadCause.UNREACHABLE -> if (plural) "Your mailboxes cannot be reached" else "$name cannot be reached"
+                ReadCause.SLOW -> "$who ${if (many) "are" else "is"} slow to answer"
+                ReadCause.UNREACHABLE -> "$who cannot be reached"
                 ReadCause.NO_INTERNET -> "No internet on this phone"
-                ReadCause.SIGNED_OUT -> if (plural) "Your mailboxes need you to sign in again" else "$name needs you to sign in again"
-                ReadCause.ASKED_TO_SLOW_DOWN -> if (plural) "Your mailboxes ask Caboose to slow down" else "$name asks Caboose to slow down"
-                ReadCause.CERT -> its
+                ReadCause.SIGNED_OUT -> "$who ${if (many) "need" else "needs"} you to sign in again"
+                ReadCause.ASKED_TO_SLOW_DOWN -> "$who ${if (many) "ask" else "asks"} Caboose to slow down"
+                ReadCause.CERT -> "$own secure connection did not check out"
                 ReadCause.SERVER -> "Your server did not answer"
-                ReadCause.OTHER -> if (plural) "Your mailboxes gave an error Caboose does not know" else "$name gave an error Caboose does not know"
+                ReadCause.OTHER -> "$who gave an error Caboose does not know"
             }
             val second = when (cause) {
                 ReadCause.SLOW -> if (iphone) "Caboose goes on where it stopped, by itself or when you open this folder." else "Caboose goes on where it stopped, at $time."
