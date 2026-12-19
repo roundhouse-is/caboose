@@ -132,7 +132,8 @@ nonisolated enum Bookings {
             let full = twin.doubt == nil ? l.with(b.leg, sameStart: sameStart(twin.value, b.start)) : b.leg
             e.words = full.title(twin.words)
             e.value = b.start.count == 10 && twin.doubt == nil && twin.value.hasPrefix(b.start) ? twin.value : b.start
-            e.quote = twin.quote; e.plan = full.text
+            // A quote that failed its check is not copied onto an entry that the data made sure.
+            e.quote = twin.doubt == nil ? twin.quote : ""; e.plan = full.text
             out.append(e)
         }
         // The same time once more, as a plain appointment, says nothing new.

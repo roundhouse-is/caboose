@@ -797,7 +797,11 @@ struct FolderWork {
                     out.plan = FolderExpenses.encodeInfo(info)
                     return out
                 }
-                return m.isPaper ? FolderPapers.fit(m, checked, mails, known, zone: zone) : Bookings.join(m, checked)
+                let read = m.isPaper ? FolderPapers.fit(m, checked, mails, known, zone: zone) : Bookings.join(m, checked)
+                return read.map { e in
+                    guard e.mail == m.id, !e.quote.isEmpty, FolderCheck.find(m.text, e.quote) == nil else { return e }
+                    var x = e; x.doubt = .compare; return x
+                }
             }.map { e in var e = e; e.id = f.numbered(); return e }
             f.mails = f.mails.map { old in var o = old; if ready.contains(o.id) { o.read = true; o.readAt = at }; return o }
             settle(f)
