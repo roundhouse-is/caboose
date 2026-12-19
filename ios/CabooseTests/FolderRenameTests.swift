@@ -32,6 +32,15 @@ import Testing
         #expect(f.given == "Laptop repair" && f.shown == "Laptop repair")
     }
 
+    @Test func aTitleTypedAtTheStartIsKept() async throws {
+        let store = try Store.temporary()
+        let w = FolderWork(store: store, mail: MailDesk(boxes: { [] }, works: { _ in false }, found: FoundAddresses(), open: { _ in fatalError("no mailbox") }), model: { FolderModel(room: 4_000) { _, _ in #"{"name":"Trip","search":["rentacar"]}"# } }, now: { Date(milliseconds: 100) }, zone: .init(identifier: "UTC")!, language: "English")
+        let f = try await w.begin("Townname Trip December 2026", .init(boxes: []))
+        #expect(f.shown == "Townname Trip December 2026")
+        // The app's own name stays behind it, for Use Caboose's name.
+        #expect(f.name == "Trip")
+    }
+
     @Test func clearingGivesTheAppsNameAndUndoRestoresTheGiven() throws {
         let store = try Store.temporary(), f = folder(), w = work(store)
         store.context.insert(f)

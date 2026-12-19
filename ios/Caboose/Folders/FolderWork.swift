@@ -118,8 +118,11 @@ struct FolderWork {
         var got = FolderRead.matter(try await m.ask(FolderRead.matterAsk(language), input))
         if got == nil { got = FolderRead.matter(try await m.ask(FolderRead.matterAsk(language), input)) }
         let name = Self.capital(got.map(\.name).flatMap { $0.isBlank ? nil : $0 } ?? words), terms = got?.search ?? []
-        if reach.boxes?.isEmpty == true { return empty(name) }
-        return try await find(name, terms.isEmpty ? [words] : terms, reach: Reach(boxes: reach.boxes, since: reach.since, kept: true), progress) ?? empty(name)
+        let since = now()
+        let f = reach.boxes?.isEmpty == true ? empty(name) : try await find(name, terms.isEmpty ? [words] : terms, reach: Reach(boxes: reach.boxes, since: reach.since, kept: true), progress) ?? empty(name)
+        // What the person typed is the title. The model's name only stays behind it, for Use Caboose's name.
+        if f.given.isBlank, f.created >= since, case let given = FolderName.givenFor(Self.capital(words), f), !given.isEmpty { f.given = given; save() }
+        return f
     }
     /// A kept folder named `name` with nothing in it yet.
     func empty(_ name: String = "New folder") -> Folder {

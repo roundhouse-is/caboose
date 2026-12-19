@@ -206,8 +206,11 @@ class FolderWork(
         val m = model()
         val (name, terms) = FolderRead.matter(m.ask(FolderRead.matterAsk(language), input)) ?: FolderRead.matter(m.ask(FolderRead.matterAsk(language), input)) ?: (words to emptyList())
         val named = name.ifBlank { words }.replaceFirstChar { it.uppercase() }
-        if (reach.boxes?.isEmpty() == true) return empty(named)
-        return find(named, terms.ifEmpty { listOf(words) }, emptyList(), progress, Reach(reach.boxes, reach.since, kept = true)) ?: empty(named)
+        val since = clock()
+        val id = if (reach.boxes?.isEmpty() == true) empty(named) else find(named, terms.ifEmpty { listOf(words) }, emptyList(), progress, Reach(reach.boxes, reach.since, kept = true)) ?: empty(named)
+        // What the person typed is the title. The model's name only stays behind it, for Use Caboose's name.
+        dao.one(id)?.takeIf { it.given.isBlank() && it.createdAt >= since }?.let { f -> FolderName.givenFor(words.replaceFirstChar { it.uppercase() }, f).ifEmpty { null }?.let { dao.setGiven(id, it) } }
+        return id
     }
 
     /** A kept folder named [name] with nothing in it yet. */

@@ -35,6 +35,19 @@ class FolderRenameTest {
         assertEquals("Laptop repair", dao.one(id)!!.shown)
     }
 
+    @Test fun aTitleTypedAtTheStartIsKept() = runBlocking {
+        val dao = FakeFolders()
+        val w = FolderWork(dao, { emptyList() }, { FolderModel(4_000) { _, _ -> "{\"name\":\"Trip\",\"search\":[\"rentacar\"]}" } }, { 100L }, ZoneId.of("UTC"))
+        for (boxes in listOf(emptySet(), setOf("1"))) {
+            val id = w.begin("Townname Trip December 2026", FolderWork.Reach(boxes))
+            val f = dao.one(id)!!
+            assertEquals("Townname Trip December 2026", f.shown)
+            // The app's own name stays behind it, for Use Caboose's name.
+            assertEquals("Trip", f.name)
+            dao.folders.remove(id)
+        }
+    }
+
     @Test fun clearingGivesTheAppsNameAndUndoRestoresTheGiven() = runBlocking {
         val dao = FakeFolders(); val id = dao.insert(folder()); val w = work(dao)
         w.rename(id, "Laptop repair")
