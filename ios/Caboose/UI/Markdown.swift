@@ -275,7 +275,7 @@ struct MarkdownView: View {
             else if PageReading.picture(src) != nil { AnswerPicture(alt: alt, src: src) }
             else { line(Markdown.said(alt, src)) }
         case .heading(let n, let t):
-            line(t, size * (n == 1 ? page == nil ? 1.25 : 1.45 : 1.1), strong: true)
+            line(t, size * (n == 1 ? (page == nil ? 1.25 : (dynamicTypeSize.isAccessibilitySize ? 1.15 : 1.45)) : 1.1), strong: true)
                 .fixedSize(horizontal: false, vertical: true)
                 .multilineTextAlignment(.leading)
                 .accessibilityAddTraits(.isHeader)

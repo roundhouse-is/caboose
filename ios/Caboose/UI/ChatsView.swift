@@ -76,53 +76,68 @@ struct ChatsView: View {
         let closeChats = near.map { Meanings.similar($0.chats, there, found: found) } ?? [], closeMemories = near.map { Meanings.similar($0.memories, memories, found: known) } ?? []
         let close = !closeFiles.isEmpty || !closeChats.isEmpty || !closeMemories.isEmpty
         let board = router.actionsBoard()
-        ScrollViewReader { proxy in
-            List {
-                if words.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Display("Chats", 44).accessibilityIdentifier("chats-title")
-                        Rule(heavy: true)
+        VStack(spacing: 0) {
+            ScrollViewReader { proxy in
+                List {
+                    if words.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Display("Chats", 44).accessibilityIdentifier("chats-title")
+                            Rule(heavy: true)
+                        }
+                        .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+                        .id("chats-top")
+                        if let temp = router.temporary {
+                            temporaryRow(temp)
+                        }
+                        YourTurnSection(board: board, limit: 3) { msg, undo in turnUndo = YourTurnUndo(message: msg, undo: undo) }
+                        NavigationLink { MemoryView() } label: { way("Memory", "bookmark", memories.count, "saved") }.plainRow()
+                        NavigationLink(value: Router.Page.files) { way("Files", "folder", (documents.map(Filed.document) + attached.map(Filed.file) + pictures.map(Filed.picture)).filter(router.shows).count, "kept") }.plainRow()
+                        let waits = runs.contains { $0.last?.end == .open } || router.timetable.live.values.contains { $0.approval != nil }
+                        let turnCounts = ActionRules.turnCounts(board, limit: 3)
+                        let news = turnCounts.overdue > 0 ? "\(turnCounts.overdue) overdue" : (waits ? "Needs you" : nil)
+                        NavigationLink(value: Router.Page.timetable) { way("Timetable", "clock", turnCounts.timetableCount, "for your turn", news, newsColor: turnCounts.overdue > 0 ? Ink.red : Ink.amber) }.plainRow()
                     }
-                    .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
-                    .id("chats-top")
-                    if let temp = router.temporary {
-                        temporaryRow(temp)
+                    FolderShelf(folders: matters, searching: !typed.isEmpty, rename: { renaming = $0 }, share: { sharing = $0 })
+                    ForEach(groups(found), id: \.0) { name, rows in
+                        Section { ForEach(rows) { row($0) } } header: { PlainSectionHeader(name) }
                     }
-                    YourTurnSection(board: board, limit: 3) { msg, undo in turnUndo = YourTurnUndo(message: msg, undo: undo) }
-                    NavigationLink { MemoryView() } label: { way("Memory", "bookmark", memories.count, "saved") }.plainRow()
-                    NavigationLink(value: Router.Page.files) { way("Files", "folder", (documents.map(Filed.document) + attached.map(Filed.file) + pictures.map(Filed.picture)).filter(router.shows).count, "kept") }.plainRow()
-                    let waits = runs.contains { $0.last?.end == .open } || router.timetable.live.values.contains { $0.approval != nil }
-                    let turnCounts = ActionRules.turnCounts(board, limit: 3)
-                    let news = turnCounts.overdue > 0 ? "\(turnCounts.overdue) overdue" : (waits ? "Needs you" : nil)
-                    NavigationLink(value: Router.Page.timetable) { way("Timetable", "clock", turnCounts.timetableCount, "for your turn", news, newsColor: turnCounts.overdue > 0 ? Ink.red : Ink.amber) }.plainRow()
+                    if !files.isEmpty {
+                        Section {
+                            ForEach(files) { file($0, $0.near(words)) }
+                        } header: { PlainSectionHeader("Files") }
+                    }
+                    if !known.isEmpty { Section { ForEach(known) { MemoryRow(memory: $0) } } header: { PlainSectionHeader("Memory") } }
+                    if close {
+                        Section {
+                            if none { Text("Nothing has these words. This comes closest.").voice(.body, Ink.soft).padding(.vertical, 8).plainRow() }
+                            ForEach(closeFiles) { file($0, nil) }
+                            ForEach(closeChats) { row($0) }
+                            ForEach(closeMemories) { MemoryRow(memory: $0) }
+                        } header: { PlainSectionHeader("Similar") }
+                    }
+                    if none, !close {
+                        Text(words.isEmpty ? "No chats yet. What you ask is kept here, on this iPhone." : "Nothing found for \"\(words)\".").voice(.body, Ink.soft).padding(.vertical, 20).plainRow().listRowSeparator(.hidden)
+                    }
                 }
-                FolderShelf(folders: matters, searching: !typed.isEmpty, rename: { renaming = $0 }, share: { sharing = $0 })
-                ForEach(groups(found), id: \.0) { name, rows in
-                    Section { ForEach(rows) { row($0) } } header: { PlainSectionHeader(name) }
-                }
-                if !files.isEmpty {
-                    Section {
-                        ForEach(files) { file($0, $0.near(words)) }
-                    } header: { PlainSectionHeader("Files") }
-                }
-                if !known.isEmpty { Section { ForEach(known) { MemoryRow(memory: $0) } } header: { PlainSectionHeader("Memory") } }
-                if close {
-                    Section {
-                        if none { Text("Nothing has these words. This comes closest.").voice(.body, Ink.soft).padding(.vertical, 8).plainRow() }
-                        ForEach(closeFiles) { file($0, nil) }
-                        ForEach(closeChats) { row($0) }
-                        ForEach(closeMemories) { MemoryRow(memory: $0) }
-                    } header: { PlainSectionHeader("Similar") }
-                }
-                if none, !close {
-                    Text(words.isEmpty ? "No chats yet. What you ask is kept here, on this iPhone." : "Nothing found for \"\(words)\".").voice(.body, Ink.soft).padding(.vertical, 20).plainRow().listRowSeparator(.hidden)
-                }
+                .listStyle(.plain).scrollContentBackground(.hidden).grounded()
+                .scrollDismissesKeyboard(.interactively)
+                .onAppear { focusReturned(proxy) }
+                .onChange(of: router.returned) { focusReturned(proxy) }
             }
-            .listStyle(.plain).scrollContentBackground(.hidden).grounded()
-            .scrollDismissesKeyboard(.interactively)
-            .onAppear { focusReturned(proxy) }
-            .onChange(of: router.returned) { focusReturned(proxy) }
+            VStack(spacing: 0) {
+                if let turnUndo {
+                    UndoBar(said: turnUndo.message) { turnUndo.undo(); self.turnUndo = nil }
+                }
+                if let back { UndoBar(said: back.said, undo: { back.undo(); self.back = nil }) }
+                HStack(spacing: 10) {
+                    SearchBox(label: "Search chats, files, memory", words: $words)
+                    Button("New chat", systemImage: "square.and.pencil") { router.new() }.labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: side * 0.4, weight: .medium)).foregroundStyle(Ink.text)
+                        .frame(width: side, height: side).background(Ink.surface, in: .circle).overlay { Circle().strokeBorder(Ink.edge, lineWidth: 2) }.contentShape(.circle)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 8).background(Ink.ground)
+            }
         }
+        .background(Ink.ground.ignoresSafeArea(edges: .bottom))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { Button("Settings", systemImage: "gearshape") { settings = true }.tint(Ink.text) }
         }
@@ -138,20 +153,6 @@ struct ChatsView: View {
         .onChange(of: "\(board.count):\(board.overdueCount)", initial: true) { router.actions.sync(board: board) }
         .task(id: turnUndo?.id) {
             if turnUndo != nil, (try? await Task.sleep(for: .seconds(5))) != nil { turnUndo = nil }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 0) {
-                if let turnUndo {
-                    UndoBar(said: turnUndo.message) { turnUndo.undo(); self.turnUndo = nil }
-                }
-                if let back { UndoBar(said: back.said, undo: { back.undo(); self.back = nil }) }
-                HStack(spacing: 10) {
-                    SearchBox(label: "Search chats, files, memory", words: $words)
-                    Button("New chat", systemImage: "square.and.pencil") { router.new() }.labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: side * 0.4, weight: .medium)).foregroundStyle(Ink.text)
-                        .frame(width: side, height: side).background(Ink.surface, in: .circle).overlay { Circle().strokeBorder(Ink.edge, lineWidth: 2) }.contentShape(.circle)
-                }
-                .padding(.horizontal, 16).padding(.vertical, 8).background(Ink.ground)
-            }
         }
         .task(id: back?.id) { if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil } }
         .sheet(item: $renaming) { f in

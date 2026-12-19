@@ -312,8 +312,8 @@ struct ChatScreen: View {
                     ForEach(chat.queue) { WaitingRow(w: $0, chat: chat) }
                     if let spareAsk { spareAsk }
                 }
-                // Leaves room for the floating way to the end, which takes the last 52 above the box.
-                .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 56)
+                // Leaves room for the floating way to the end only while it stands over the thread.
+                .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, follows || chat.empty || approvalAnchor != nil ? 16 : 56)
             }
             .scrollPosition($position)
             .picksParts("Ask about this", parts) { chat.ask(about: $0) }
@@ -331,7 +331,15 @@ struct ChatScreen: View {
                 end = now[0]; bar = now[2]
                 // The thread goes to its first place by itself, also after a jump that came too soon, so it is sent to this one until it scrolls.
                 if let a = approvalAnchor { follows = false; Task { if approvalAnchor == a { atOnce { reader.scrollTo(a, anchor: .top) } } } }
-                else if let p = chat.place { follows = now[0] - now[1] < 60; Task { if chat.place == p { go(to: p, reader) } } }
+                else if let p = chat.place {
+                    if p == chat.entries.last(where: { !$0.beside })?.id {
+                        follows = true
+                        Task { if chat.place == p { chat.place = nil; atOnce(toEnd) } }
+                    } else {
+                        follows = now[0] - now[1] < 60
+                        Task { if chat.place == p { go(to: p, reader) } }
+                    }
+                }
                 else if follows, rests || now[0] != old[0] { atOnce(toEnd) }
                 // A card that got shorter can bring the end to where the reader is.
                 else if rests, now[0] - now[1] < 60 { follows = true }
