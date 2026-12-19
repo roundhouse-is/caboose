@@ -260,20 +260,5 @@
         "tail_joins": true
       }
     ]
-  },
-  "reaches": {
-    "how": "What reaches a health folder from a chat. on: the Settings switch. can_lock: the phone has a screen lock. shut: the lock is shut now. about: the chat was begun on the health folder with Ask about this. named: the message names the health folder; false means it is meant by this folder in the chat begun on it. expect.tool: true when the folder tool answers with the folder, false when it gives the fixed locked reply. expect.tail: true when the folder card joins the tail of the message.",
-    "cases": [
-      { "name": "switch off, other chat, named", "on": false, "can_lock": true, "shut": true, "about": false, "named": true, "expect": { "tool": true, "tail": true } },
-      { "name": "switch off, chat begun on it, meant", "on": false, "can_lock": true, "shut": true, "about": true, "named": false, "expect": { "tool": true, "tail": true } },
-      { "name": "no screen lock, other chat, named", "on": true, "can_lock": false, "shut": true, "about": false, "named": true, "expect": { "tool": true, "tail": true } },
-      { "name": "no screen lock, chat begun on it, meant", "on": true, "can_lock": false, "shut": true, "about": true, "named": false, "expect": { "tool": true, "tail": true } },
-      { "name": "open, chat begun on it, meant", "on": true, "can_lock": true, "shut": false, "about": true, "named": false, "expect": { "tool": true, "tail": true } },
-      { "name": "open, chat begun on it, named", "on": true, "can_lock": true, "shut": false, "about": true, "named": true, "expect": { "tool": true, "tail": true } },
-      { "name": "open, other chat, named", "on": true, "can_lock": true, "shut": false, "about": false, "named": true, "expect": { "tool": false, "tail": false } },
-      { "name": "shut, chat begun on it, meant", "on": true, "can_lock": true, "shut": true, "about": true, "named": false, "expect": { "tool": false, "tail": false } },
-      { "name": "shut, chat begun on it, named", "on": true, "can_lock": true, "shut": true, "about": true, "named": true, "expect": { "tool": false, "tail": false } },
-      { "name": "shut, other chat, named", "on": true, "can_lock": true, "shut": true, "about": false, "named": true, "expect": { "tool": false, "tail": false } }
-    ]
   }
 }

@@ -54,7 +54,12 @@ final class HealthLockShotsUITests: ScreenTest {
             }
         }
         XCTAssert(stateText.exists, "The lock section is not on the screen")
-        seen("Ask for the screen lock")
+        if state == "none" {
+            seen("Open settings")
+            XCTAssertFalse(app.switches["Ask for the screen lock"].exists, "The switch is hidden without a screen lock")
+        } else {
+            seen("Ask for the screen lock")
+        }
         shot(name)
     }
 
@@ -77,7 +82,7 @@ final class HealthLockShotsUITests: ScreenTest {
         shot("locked-chat-\(tag)")
 
         launch("locked-explain-list", lock: "on", theme: theme, size: size)
-        reach("Explain: a paper")
+        reach("Explain: locked report")
         shot("chats-list-locked-\(tag)")
 
         launch("locked", lock: "on", theme: theme, size: size)

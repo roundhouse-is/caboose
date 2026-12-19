@@ -51,6 +51,18 @@ final class HealthUITests: ScreenTest {
         seen("On")
     }
 
+    func testNoScreenLockHidesTheSwitchAndOffersSettings() {
+        app.launchEnvironment["CABOOSE_LOCK"] = "none"
+        launchSeed("locked")
+        XCTAssertTrue(app.buttons["Settings"].firstMatch.waitForExistence(timeout: patience))
+        app.buttons["Settings"].firstMatch.tap()
+        for _ in 0..<10 where !app.staticTexts["Set a screen lock on this phone first"].exists { app.swipeUp() }
+        seen("Set a screen lock on this phone first")
+        for _ in 0..<3 where !app.buttons["Open settings"].isHittable { app.swipeUp() }
+        seen("Open settings")
+        XCTAssertFalse(app.switches["Ask for the screen lock"].exists)
+    }
+
     func testAddMedicineOrderAndMarkOrdered() {
         app.launchEnvironment["CABOOSE_LOCK"] = "none"
         launchSeed("start")

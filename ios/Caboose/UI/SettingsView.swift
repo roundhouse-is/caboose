@@ -275,13 +275,13 @@ private struct LockSettingsSection: View {
         let state = AppLock.settingsState(canLock: canLock, on: app.settings.lockOn)
         Section {
             Text(state).voice(.small, Ink.soft).accessibilityLabel("\(HealthWords.lockSettingsTitle): \(state)")
-            Toggle(isOn: Binding(get: { !canLock || app.settings.lockOn }, set: { new in Task { await app.setLockOn(new) } })) {
-                Text(HealthWords.lockSwitch).voice(.body).fixedSize(horizontal: false, vertical: true)
-            }
-            .tint(Ink.green)
-            .disabled(!canLock)
-            .accessibilityValue(state)
-            if !canLock {
+            if AppLock.showsSwitch(canLock: canLock) {
+                Toggle(isOn: Binding(get: { app.settings.lockOn }, set: { new in Task { await app.setLockOn(new) } })) {
+                    Text(HealthWords.lockSwitch).voice(.body).fixedSize(horizontal: false, vertical: true)
+                }
+                .tint(Ink.green)
+                .accessibilityValue(state)
+            } else {
                 Text(HealthWords.noScreenLock).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 OpenSettings(title: HealthWords.openSettings).buttonStyle(OutlineButton())
             }

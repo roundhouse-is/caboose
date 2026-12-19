@@ -127,7 +127,7 @@ nonisolated enum HealthWords {
     static let lockedFolderBody = "Unlock it to see its medicines, letters and reports."
     static let unlock = "Unlock"
     static let lockedChatHint = "This chat is locked with Your health."
-    static let lockedExplainTitle = "Explain: a paper"
+    static let lockedExplainTitle = "Explain: locked report"
     static let noticeReady = "Your answer is ready"
     static let lockReason = "Unlock Your health"
     static let folderIsLockedTool = "The folder is locked. Tell the user to open it in Library and use Ask about this there."

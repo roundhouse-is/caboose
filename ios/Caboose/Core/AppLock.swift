@@ -4,9 +4,8 @@ import LocalAuthentication
 /// What one lock covers on both phones: health folders, their pages and sheets, Explain chats on their papers and chats begun on them.
 /// Your turn rows and reminders are never under the lock.
 nonisolated enum AppLockCover {
-    static func covers(kind: String, target: String) -> Bool {
-        guard kind == Folder.healthKind else { return false }
-        return ["folder", "page_sheets", "explain_chat", "asked_chat"].contains(target)
+    static func covers(_ kind: String) -> Bool {
+        ["health_folder", "health_folder_page", "health_folder_sheet", "explain_chat", "folder_chat"].contains(kind)
     }
 }
 
@@ -208,6 +207,9 @@ nonisolated struct AppLockState: Equatable, Sendable {
         if !canLock { return HealthWords.startNoLockLine }
         return on ? HealthWords.startLockLine : nil
     }
+
+    /// With no screen lock the switch is hidden, not greyed; a line and Open settings stand in its place.
+    static func showsSwitch(canLock: Bool) -> Bool { canLock }
 
     static func settingsState(canLock: Bool, on: Bool) -> String {
         !canLock ? HealthWords.lockStateNone : on ? HealthWords.lockStateOn : HealthWords.lockStateOff

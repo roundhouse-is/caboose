@@ -1051,7 +1051,7 @@ There is no lock per folder any more. Android deletes the `folder_lock` preferen
 | The tail | Never joins | Joins only in a chat begun on it, as phase 1 |
 | A chat on it | Phase 1's "This chat is locked with Your health." screen with **Unlock**; a message cannot be sent, and a running answer still ends | As any chat |
 | The notice of a finished answer (`turns/Away.kt`, iPhone `App/Away.swift`) | For a chat under the lock: "Your answer is ready", no text, on every screen | The same: the notice never carries a health chat's words |
-| The Chats list | An Explain chat shows its title "Explain: a paper", without the paper's name | With the name |
+| The Chats list | An Explain chat shows its title "Explain: locked report", without the paper's name | With the name |
 | Share as PDF, Save all papers, Rename | Not offered | As any folder |
 
 With the switch off, or no screen lock, all of the above behaves as "open", except the folder tool and the tail, which keep the rule of phase 1: a health folder by name in another chat is read, as any folder.

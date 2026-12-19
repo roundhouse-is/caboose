@@ -20,19 +20,13 @@ import Testing
 
     private final class Flag { var value = true }
 
+    private func ms(_ j: JSON, _ k: String) -> TimeInterval { TimeInterval(j[k]?.count ?? 0) / 1000 }
+
     private func simulated(_ c: JSON) -> Bool {
-        var state = AppLockState(), now: TimeInterval = 0
-        for e in c["events"]?.items ?? [] {
-            switch s(e, "kind") {
-            case "unlock": state.unlock(at: now)
-            case "show": state.show(at: now)
-            case "leave": state.leave(at: now)
-            case "background": state.background(at: now)
-            case "tick": now += Double(e["seconds"]?.count ?? 0)
-            default: break
-            }
-        }
-        return state.shut(on: c["on"]?.flag == true, canLock: c["can_lock"]?.flag == true, now: now)
+        var state = AppLockState()
+        if ms(c, "opened_at") != 0 { state.unlock(at: ms(c, "opened_at")) }
+        if ms(c, "left_at") != 0 { state.leave(at: ms(c, "left_at")) }
+        return state.shut(on: c["on"]?.flag == true, canLock: c["can_lock"]?.flag == true, now: ms(c, "now"))
     }
 
     // MARK: Slice 1.1: one lock, one switch
@@ -40,8 +34,9 @@ import Testing
     @Test func shutCasesMatchSharedVectors() throws {
         let cases = try #require(doc["shut"]?["cases"]?.items)
         #expect(!cases.isEmpty)
+        #expect(AppLockState.away * 1000 == TimeInterval(doc["away_ms"]?.count ?? 0))
         for c in cases {
-            #expect(simulated(c) == (c["expect"]?.flag == true), "\(s(c, "name"))")
+            #expect(simulated(c) == (c["shut"]?.flag == true), "\(s(c, "name"))")
         }
     }
 
@@ -49,7 +44,7 @@ import Testing
         let cases = try #require(doc["covers"]?["cases"]?.items)
         #expect(!cases.isEmpty)
         for c in cases {
-            #expect(AppLockCover.covers(kind: s(c, "kind"), target: s(c, "target")) == (c["expect"]?.flag == true), "\(s(c, "name"))")
+            #expect(AppLockCover.covers(s(c, "kind")) == (c["under"]?.flag == true), "\(s(c, "what"))")
         }
     }
 
@@ -197,7 +192,7 @@ import Testing
         #expect(!cases.isEmpty)
         for c in cases {
             let on = c["on"]?.flag == true, canLock = c["can_lock"]?.flag == true
-            let shut = c["shut"]?.flag == true, about = c["about"]?.flag == true
+            let shut = c["shut"]?.flag == true, about = c["begun"]?.flag == true
             let flag = Flag(); flag.value = on
             var now = Date(timeIntervalSince1970: 1_000)
             let lock = AppLock(now: { now }, evaluate: { _ in true }, canEvaluate: { canLock })
@@ -208,9 +203,8 @@ import Testing
             }
             let f = Folder(name: HealthWords.yourHealth, at: .now)
             f.kindName = Folder.healthKind
-            let expect = try #require(c["expect"])
-            #expect(lock.toolAllows(f, about: about) == (expect["tool"]?.flag == true), "\(s(c, "name")) tool")
-            #expect(lock.tailAllows(f, own: about) == (expect["tail"]?.flag == true), "\(s(c, "name")) tail")
+            #expect(lock.toolAllows(f, about: about) == (c["tool_answers"]?.flag == true), "\(s(c, "name")) tool")
+            #expect(lock.tailAllows(f, own: about) == (c["tail_joins"]?.flag == true), "\(s(c, "name")) tail")
         }
     }
 
@@ -278,8 +272,26 @@ import Testing
         #expect(Notice.ready(underLock: false).title == "Answer ready")
     }
 
+    @Test func showingAgainWithinFiveMinutesClearsTheWait() {
+        var st = AppLockState()
+        st.unlock(at: 0); st.leave(at: 0); st.show(at: 200)
+        #expect(!st.shut(on: true, canLock: true, now: 600))
+        var late = AppLockState()
+        late.unlock(at: 0); late.leave(at: 0); late.show(at: 300)
+        #expect(late.shut(on: true, canLock: true, now: 301))
+        var bg = AppLockState()
+        bg.unlock(at: 0); bg.leave(at: 0); bg.background(at: 100)
+        #expect(bg.shut(on: true, canLock: true, now: 300))
+    }
+
+    @Test func theSwitchIsHiddenWithoutAScreenLock() {
+        #expect(AppLock.showsSwitch(canLock: true))
+        #expect(!AppLock.showsSwitch(canLock: false))
+        #expect(HealthWords.lockedExplainTitle == "Explain: locked report")
+    }
+
     @Test func explainChatTitleIsRedactedWhileShut() {
-        #expect(ChatListRules.displayTitle("Explain: Befund.pdf", explain: true, locked: true) == "Explain: a paper")
+        #expect(ChatListRules.displayTitle("Explain: Befund.pdf", explain: true, locked: true) == "Explain: locked report")
         #expect(ChatListRules.displayTitle("Explain: Befund.pdf", explain: true, locked: false) == "Explain: Befund.pdf")
         #expect(ChatListRules.displayTitle("Order Ramipril", explain: false, locked: true) == "Order Ramipril")
     }
