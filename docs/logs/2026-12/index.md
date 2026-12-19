@@ -56,3 +56,4 @@ Entries from December 2026.
 - [An invitation is the person's step](19-invitation-is-the-persons-step.md)
 - [Shopping round 1a on Android, design review](19-shopping-round1a-android-review.md)
 - [Reading mail for a folder](19-mail-reading.md)
+- [Live stops saving the sound of its answers](19-live-keeps-no-sound.md)

@@ -97,10 +97,10 @@ class RtMic(private val call: RtCallAudio, private val rate: Int = RtWire.RATE) 
 }
 
 /**
- * Plays the answers as they come, on one track for the session, as the sound of a call, see [RtCallAudio]. [kept] gets each part as it is played, for the sound that the chat keeps.
+ * Plays the answers as they come, on one track for the session, as the sound of a call, see [RtCallAudio].
  * The track says when it has played all it was given, so nothing waits for a fixed time.
  */
-class RtPlayer(private val rate: Int = RtWire.RATE, private val kept: (ByteArray) -> Unit = {}) : RtSink {
+class RtPlayer(private val rate: Int = RtWire.RATE) : RtSink {
     val level = MutableStateFlow(0f)
     private val queue = LinkedBlockingQueue<ByteArray>()
     private val track: AudioTrack = AudioTrack.Builder()
@@ -145,7 +145,6 @@ class RtPlayer(private val rate: Int = RtWire.RATE, private val kept: (ByteArray
             if (gen != generation) continue
             written += pcm.size / 2
             level.value = pcmLevel(pcm)
-            kept(pcm)
             if (queue.isEmpty()) track.notificationMarkerPosition = written.toInt().coerceAtLeast(1)
         }
     }.apply { name = "rt-player"; isDaemon = true }

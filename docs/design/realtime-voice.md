@@ -133,7 +133,7 @@ stateDiagram-v2
 | Echo | Three layers, below. A headset: full duplex. The loudspeaker: the microphone goes through only where it is clearly louder than the measured echo, else talking in turns, and a tap on the circle speaks over the answer. Words that are still the answer heard back are dropped |
 | Captions | The answer from the output transcript (`response.output_audio_transcript.delta`), never the words of a reply to an echo. The person's words from the input transcript where the server gives one. OpenRouter refuses transcription settings for several models [R1], so there the caption of the person shows "Listening" only |
 | Saved text | Each turn becomes a user message and an answer, with its tool calls and results, as a turn of the loop. A cut answer keeps the words that were heard. The person's words come from the server's transcript, else from the ear of the phone after the turn when it is loaded, else the line `[Spoken]` |
-| Saved sound | The sound of the answers of one session becomes one m4a in the chat, an audio card as in [Read this to me](read-to-me.md). The sound of the person is never kept, as today |
+| Saved sound | None. The text of each answer stays and Read aloud replays it. Clips that earlier versions kept stay in their chats and are not listed under Files. The sound of the person is never kept |
 | Later chats | The saved turns replay as text, so a chat that went through realtime reads like one that went through the loop |
 | Look | A frame goes in as an image item where the list states image input for that model. Where it does not, turning on the camera moves that Live to the loop |
 
@@ -207,7 +207,7 @@ The loop's think step meets models that write a tool call as text instead of the
 
 Today the phone decides where a sentence ends and sends each recording after it. A realtime session streams the microphone while Live is on and not muted, silence and the room included. The [policy](../contribution/website.md#the-privacy-policy) would need, before release:
 
-> In Live, when your server can talk in real time, the sound from the microphone goes to it all the time Live is on and not muted, not only after each sentence. It hears and answers with its own voice. Caboose keeps the words of both sides in the chat, and the sound of the answers, never the sound of your voice.
+> In Live, when your server can talk in real time, the sound from the microphone goes to it all the time Live is on and not muted, not only after each sentence. It hears and answers with its own voice. Caboose keeps the words of both sides in the chat, never the sound of your voice or of the answers.
 
 The line "A ChatGPT plan never gets the sound of your voice" stays true. The [store answers](../reference/store-privacy-answers.md) are checked in the same change.
 
@@ -243,7 +243,7 @@ The line "A ChatGPT plan never gets the sound of your voice" stays true. The [st
 
 ## Decisions of the owner
 
-On 15 and 16 December: the microphone may stream all the time Live is on and not muted (question 3), and the policy says so. The chat keeps the text and the answers' sound, never the person's voice (4). The app picks the realtime model itself with no new setting (5, changed on 17 December, below). Look moves Live to the loop unless the list states that the model takes images (6). Questions 1 and 2 are open.
+On 15 and 16 December: the microphone may stream all the time Live is on and not muted (question 3), and the policy says so. The chat keeps the text, never the person's voice, and since 19 December not the answers' sound either (4). The app picks the realtime model itself with no new setting (5, changed on 17 December, below). Look moves Live to the loop unless the list states that the model takes images (6). Questions 1 and 2 are open.
 
 On 19 December 2026 the owner decided that realtime voice is found implicitly on any OpenAI-compatible server, not through a table of known providers: "A realtime model reached over /v1/responses or chat completions is not used for voice (it gets nowhere); only a real /v1/realtime session counts. Where no realtime session works, Live stays the loop (hear, chat model, speak), as today." Stated facts still win and need no probe; where the list states nothing, the server and then its models are probed in the background.
 
@@ -254,7 +254,7 @@ On 17 December 2026 the owner changed decision 5: the person chooses by a tap be
 1. Roundhouse states `caps.realtime` for local models only. Should its cloud rows say so too, and does a realtime session forward to cloud models, Gemini Live among them?
 2. OpenRouter's alpha says "server-side only for now". A person's own key on their own phone is not a developer key in client code, but should OpenRouter be asked before Caboose connects from phones?
 3. The privacy line in section 9: may sound stream all the time Live is on, or should the phone still cut silence before sending?
-4. Should the answers' sound be kept in the chat as section 6 says, or only the text?
+4. Answered on 19 December 2026: only the text. The sound of the answers is not kept.
 5. Answered on 19 December 2026: a plain OpenAI key or any other server whose list states nothing is probed in the background, so no pick under Live voice is needed; stated facts still win.
 6. Look without stated image input moves Live to the loop. Is the switch acceptable, or should Look be hidden in a realtime session?
 

@@ -2,8 +2,6 @@ package app.caboose.ui
 
 import android.content.Context
 import app.caboose.agent.*
-import app.caboose.audio.Aac
-import app.caboose.audio.AudioStore
 import app.caboose.data.AppDb
 import app.caboose.data.Message
 import app.caboose.data.ModelJob
@@ -16,7 +14,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
-import java.io.File
 
 /** How a realtime Live ended, when it did not end by End. Each is a line on the screen, then the loop goes on. */
 enum class RtSwitch(val line: String) {
@@ -40,8 +37,6 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
     /** What the tools of the turn that is answered now did. */
     private val turnSteps = mutableListOf<ToolStep>()
     private var plan: RtPlan? = null
-    /** The chat that was written to. End lets go of the session's chat before the sound is kept. */
-    @Volatile private var wrote: String? = null
     /** The rows of the person's words of the saved turns, by the turn's key, for words that are written down only after it. */
     private val userRows = HashMap<String, Long>()
     /** The session that runs now: whether a tap speaks over its answer changes when a headset comes or goes. */
@@ -54,8 +49,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
             val p = setup.plan(route, chat, transcriber()) ?: return RtSwitch.NoRoom
             plan = p
             vm.realtimeModel.value = route.model.name.ifBlank { route.model.id }
-            val sound = File(ctx.cacheDir, "live_${System.nanoTime()}.pcm")
-            val end = try { session(p, chat, sound) } finally { withContext(NonCancellable) { keepSound(sound) } }
+            val end = session(p, chat)
             when (end) {
                 null -> return RtSwitch.Looks
                 is RtEnd.Refused -> if (!again) { RtRoutes.refuse(route, end.status); return RtSwitch.NotStarted } else return RtSwitch.Dropped
@@ -72,11 +66,10 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
     }
 
     /** Null when Look was turned on and the model reads no pictures. */
-    private suspend fun session(p: RtPlan, chat: String, sound: File): RtEnd? = coroutineScope {
-        val out = sound.outputStream().buffered()
+    private suspend fun session(p: RtPlan, chat: String): RtEnd? = coroutineScope {
         val call = RtCallAudio(ctx)
         val mic = RtMic(call)
-        val player = RtPlayer(kept = { synchronized(out) { out.write(it) } })
+        val player = RtPlayer()
         val levels = launch { kotlinx.coroutines.flow.combine(mic.level, player.level) { a, b -> maxOf(a, b) }.collect { level.value = it } }
         val host = object : RtHost {
             override suspend fun tail(): String = RtSetup.tail()
@@ -100,12 +93,11 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
         } finally {
             current = null; vm.speakOver.value = null
             levels.cancel(); looks?.cancel(); player.close(); call.close(); level.value = 0f
-            withContext(NonCancellable + Dispatchers.IO) { runCatching { synchronized(out) { out.close() } } }
         }
     }
 
     private suspend fun call(p: RtPlan, c: RtCall): String {
-        val id = vm.chatId(vm.heard.value, p.system).also { wrote = it }
+        val id = vm.chatId(vm.heard.value, p.system)
         return if (RtSetup.asks(c)) ask(p, id, c) else RtSetup.ONLY_ASK
     }
 
@@ -130,7 +122,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
     }
 
     private suspend fun save(t: RtTurn, p: RtPlan) {
-        val id = vm.chatId(t.user, p.system).also { wrote = it }
+        val id = vm.chatId(t.user, p.system)
         val now = System.currentTimeMillis()
         val row = dao.insert(Message(conversationId = id, role = "user", content = t.user, createdAt = now))
         if (t.key.isNotEmpty()) userRows[t.key] = row
@@ -156,19 +148,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
         vm.phase.value = when { talk.asking -> LivePhase.Thinking; playing -> LivePhase.Speaking; talk.answering -> LivePhase.Thinking; else -> LivePhase.Listening }
     }
 
-    /** The answers' sound of one session becomes one clip in the chat. The person's voice was never written. */
-    private suspend fun keepSound(raw: File) = withContext(Dispatchers.IO) {
-        val chat = wrote
-        try {
-            if (chat == null || raw.length() < RtWire.RATE * 2 / 2) return@withContext
-            val m4a = AudioStore.file(ctx, "live")
-            runCatching { raw.inputStream().use { Aac.write(it, RtWire.RATE, m4a) } }
-            if (m4a.exists()) dao.insert(Message(conversationId = chat, role = "assistant", content = SOUND_TITLE, createdAt = System.currentTimeMillis(), kind = "audio", mediaPath = m4a.path))
-        } finally { raw.delete() }
-    }
-
     companion object {
-        const val SOUND_TITLE = "Spoken answers"
         private const val CAPTION_CHARS = 180
     }
 }

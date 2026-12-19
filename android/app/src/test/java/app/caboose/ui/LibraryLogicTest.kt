@@ -110,4 +110,10 @@ class CapsReportTest {
         assertEquals("Spring jobs, Mon", libraryFrom("Spring jobs", "Garden plan", "Beds and seeds", "Mon"))
         assertEquals("Mon", libraryFrom("", "Garden plan", "", "Mon"))
     }
+
+    @Test fun theSoundOfLiveAnswersIsHiddenFromFiles() {
+        fun clip(id: Long, text: String, made: String? = null) = Message(id, "c", "assistant", text, id, "audio", "/a/clip_$id.m4a", made = made)
+        val keys = mediaItems(listOf(clip(1, LIVE_SOUND), clip(2, "Spring jobs", made = "{}"), clip(3, LIVE_SOUND, made = "{}")), emptyList()).map { it.key }
+        assertEquals(setOf("m2", "m3"), keys.toSet())
+    }
 }

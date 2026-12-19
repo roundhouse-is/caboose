@@ -118,7 +118,7 @@ The voice model talks, the chat model acts. Every session has one tool, `ask`, w
 |---|---|
 | Each turn | A user message (the server's transcript, else `[Spoken]`) and an assistant message with its tool steps, as a turn of the loop. A new chat is made at the first turn, with the frozen prompt the session used. A stored `[Spoken]` placeholder reads to the model in history as "[The person spoke in Live, and speech recognition did not write down their words.]", so it is never taken for typed text |
 | A late transcript | The input transcript may come after a short answer was played and saved. It is matched to the saved turn by its input item, and the saved user message is rewritten with it |
-| The answers' sound | One m4a for each session, an audio card "Spoken answers" as in [Read this to me](../usage/rich-chat.md#read-this-to-me). Only what was played is kept |
+| The answers' sound | Not kept. The text of each answer is in the chat, and **Read aloud** replays it. Clips that earlier versions kept as "Spoken answers" stay in their chats and are not listed under Files |
 | The person's voice | Never kept |
 
 ## Falling back
@@ -140,7 +140,7 @@ The voice model talks, the chat model acts. Every session has one tool, `ask`, w
 | `realtime/RtAudio.kt` | `Voice/RealtimeAudio.swift` | Call mode, microphone and streamed player that says when all was played and how loud it plays now. On iPhone both on one engine, so voice processing hears the answer |
 | `realtime/EchoGuard.kt` | `Voice/EchoGuard.swift` | What of the microphone the server gets while an answer sounds |
 | `agent/RtSetup.kt` | `App/ChatRealtime.swift`, `App/Talker.swift` | Prompt, tools, room, tail, the gate and saving; route and refusals |
-| `ui/LiveRealtime.kt` | `Voice/RealtimeVoice.swift` | Captions, phases, the answers' sound and falling back |
+| `ui/LiveRealtime.kt` | `Voice/RealtimeVoice.swift` | Captions, phases and falling back |
 | `realtime/RtProbe.kt`, `agent/RealtimeProbe.kt` | `Voice/RealtimeProbe.swift` | The server and model probes, their rules and caches |
 | `RealtimeStandIn` in `RtSessionTest.kt` | `StandIn/RealtimeStandIn.swift`, `RealtimeUITests` | A stand-in server on the GA events for tests |
 

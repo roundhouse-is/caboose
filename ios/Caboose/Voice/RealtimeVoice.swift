@@ -8,7 +8,6 @@ import os
     static let didNotStart = "Talk anytime did not start, so Live goes one at a time."
     static let switched = "Talk anytime stopped, so Live goes one at a time."
     static let toSee = "Live goes one at a time, so it can see."
-    static let soundTitle = "Spoken answers"
     /// Only a bound for a session that never opens: it goes on at `session.updated`, not after a wait.
     static let opening = Duration.seconds(15)
 
@@ -35,7 +34,6 @@ import os
     /// The person's words of the saved turns, by the turn's key, for words that are written down only after it.
     private var asked: [String: Entry] = [:]
     private var leaving: String?
-    private var sound: GrowingWave?
     /// What goes to the server, in the order it was written.
     private var outbox: AsyncStream<JSON>.Continuation?
 
@@ -77,11 +75,7 @@ import os
         let stream = audio.gate.open()
         audio.drained = { [weak self] in self?.apply(self?.talk?.take(.playedAll) ?? []) ; self?.tell() }
         let sending = Task { [weak self] in for await p in stream { self?.heard(p) } }
-        sound = try? GrowingWave(AudioDesk.folder(chat.store).appending(path: "live_\(UUID().uuidString.lowercased()).wav"))
-        defer {
-            sending.cancel(); audio.gate.close(); audio.close()
-            if let w = sound { Task { [chat] in await chat.realtimeKeep(sound: w) } }
-        }
+        defer { sending.cancel(); audio.gate.close(); audio.close() }
         var reopened = false
         while true {
             switch await session() {
@@ -154,7 +148,6 @@ import os
             case .tail: apply(talk?.take(.tail(Realtime.tail())) ?? [])
             case .play(let pcm):
                 audio.play(pcm)
-                try? sound?.add((pcm: pcm, rate: Double(Realtime.rate)))
             case .stop: audio.stop(); event("stop")
             case .duck(let on): audio.duck(on); event(on ? "duck" : "restore")
             case .calls(let calls): Task { await run(calls) }

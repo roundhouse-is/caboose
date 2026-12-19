@@ -371,7 +371,7 @@ With **Talk anytime**:
 |---|---|
 | Speaking over an answer | It stops and listens. The chat keeps the words that you heard. Over the loudspeaker the phone lets your voice through only where it is clearly louder than its own answer, so it never answers itself, and its own echo never stops it: the answer gets softer while the phone listens, and stops once you have said a few words or a short request. A short "stop" may not be enough over the loudspeaker; tap the circle. Where it cannot tell them apart, you talk in turns: tap the circle, or **Speak over the answer**, to stop it. With a headset it always listens |
 | The microphone | Sends to the server all the time Live is on and not muted, not only after each sentence |
-| The chat | Gets each question and answer as text, and when you end, one clip "Spoken answers" with the sound of the answers. Your voice is not kept |
+| The chat | Gets each question and answer as text, and no sound. **Read aloud** replays an answer. Your voice is not kept |
 | Tools | The same as in the chat, with the same questions before anything is changed. A model that cannot use them, or has no room for them, hands the question to the chat model, which can |
 | It does not start | Live goes on one at a time and says so: "Talk anytime did not start, so Live goes one at a time." It drops twice: "Talk anytime stopped, so Live goes one at a time." Your choice stays as it was, and a tap on **Talk anytime** tries again |
 | Look | A model that is not known to see hands over to one at a time when you turn the camera on |

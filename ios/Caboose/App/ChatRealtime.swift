@@ -74,20 +74,4 @@ extension ChatModel {
         e.text = user
         try? store.context.save()
     }
-
-    /// Keeps the sound of the answers of a session as one card, in AAC as Read aloud keeps its own.
-    func realtimeKeep(sound wave: GrowingWave) async {
-        guard chat != nil, wave.bytes > 0 else { try? FileManager.default.removeItem(at: wave.url); return }
-        let e = put(audio: AudioNote(title: RealtimeVoice.soundTitle))
-        guard var n = e.audio else { return }
-        n.file = wave.url.lastPathComponent; n.seconds = wave.seconds; e.audio = n
-        try? store.context.save()
-        let small = wave.url.deletingPathExtension().appendingPathExtension("m4a")
-        do {
-            try await AudioFiles.compress(wave.url, to: small)
-            n.file = small.lastPathComponent; e.audio = n
-            try? store.context.save()
-            try? FileManager.default.removeItem(at: wave.url)
-        } catch { try? FileManager.default.removeItem(at: small) }
-    }
 }

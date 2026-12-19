@@ -29,7 +29,7 @@ final class RealtimeUITests: ScreenTest {
         let cut = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in talks.events.contains("conversation.item.truncate") }, object: nil)
         wait(for: [cut], timeout: patience)
         app.buttons["End Live"].tap()
-        seen("How long is the platform?"); seen("Spoken answers"); shot(mark + "realtime-chat")
+        seen("How long is the platform?"); shot(mark + "realtime-chat")
     }
 
     /// A model whose name ends in details, that writes a call into what it says, on a server that waits to be asked for each answer and
