@@ -226,6 +226,7 @@ nonisolated enum ActionRules {
 
     private static func groupOf(_ item: ActionInput, today: Day) -> ActionGroup {
         if item.kind == .approval || item.kind == .run { return .ok }
+        if item.kind == .watchStill { return .look }
         if item.kind == .orderMissing { return .today }
         if item.kind == .replyDraft || item.kind == .parcelToday || item.kind == .deal { return .today }
         guard let d = item.dueDay else { return .noday }
