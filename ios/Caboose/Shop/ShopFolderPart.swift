@@ -79,16 +79,15 @@ struct ShopFolderPart: View {
                         }, usable: { app.mail.works($0) })
                     }
                     Pair {
-                        if ready {
-                            Button("Find them") {
-                                let use: Set<Int> = one.map { [$0.id] } ?? chosen
-                                if one != nil { folder.setBoxes(use); try? app.store.context.save(); app.shop.bump() }
-                                onFindOrders(use)
-                            }
-                            .buttonStyle(MainButton())
-                        }
                         Button("No") { app.shop.dismissFindOrders() }
                             .buttonStyle(OutlineButton())
+                        Button("Find them") {
+                            let use: Set<Int> = one.map { [$0.id] } ?? chosen
+                            if one != nil { folder.setBoxes(use); try? app.store.context.save(); app.shop.bump() }
+                            onFindOrders(use)
+                        }
+                        .buttonStyle(MainButton())
+                        .disabled(!ready)
                     }
                 }
                 .padding(14)

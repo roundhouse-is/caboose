@@ -81,7 +81,8 @@ final class ShopUITests: ScreenTest {
         let switches = app.switches
         XCTAssertGreaterThanOrEqual(switches.count, 3, "three mailbox switches")
         for i in 0..<switches.count { XCTAssertEqual(switches.element(boundBy: i).value as? String, "0") }
-        XCTAssertFalse(app.buttons["Find them"].exists)
+        XCTAssertTrue(app.buttons["Find them"].exists)
+        XCTAssertFalse(app.buttons["Find them"].isEnabled)
         seen("Gmail"); seen("Posteo"); seen("Outlook")
         app.terminate()
     }

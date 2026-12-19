@@ -79,7 +79,7 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
                 val ready = one != null || linked.any { it.trouble == null && it.id in shown }
                 if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlineButton("No", Modifier.fillMaxWidth()) { ShopFind.no(ctx, id) }
-                    if (ready) PrimaryButton("Find them", Modifier.fillMaxWidth()) {
+                    PrimaryButton("Find them", Modifier.fillMaxWidth(), enabled = ready) {
                         scope.launch {
                             if (one != null) FolderDesk.dao(ctx).setBoxes(id, one.id)
                             ShopFind.find(ctx, id)
@@ -87,7 +87,7 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
                     }
                 } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     OutlineButton("No") { ShopFind.no(ctx, id) }
-                    if (ready) PrimaryButton("Find them") {
+                    PrimaryButton("Find them", enabled = ready) {
                         scope.launch {
                             if (one != null) FolderDesk.dao(ctx).setBoxes(id, one.id)
                             ShopFind.find(ctx, id)

@@ -49,7 +49,7 @@ New folder step 2 already lists each mailbox with a switch. The same rows, `Mail
 | Place | When | What it shows |
 |---|---|---|
 | New folder, step 2 | As today | The rows, each **off** until turned on (today they start on) |
-| Your shopping, the **Find your orders in your mail?** card | First open with a mailbox and a server with a chat model | One mailbox: "Find your orders in Gmail?" **Find them** and **No**. Several: the question, then the rows, all off; **Find them** is shown once one row is on |
+| Your shopping, the **Find your orders in your mail?** card | First open with a mailbox and a server with a chat model | One mailbox: "Find your orders in Gmail?" **Find them** and **No**. Several: the question, then the rows, all off; **No** and **Find them**, which stays dimmed until one row is on |
 | Your health, start card step 2 (slice 2c.1 of [the health folder](health-folder.md)) | Starting Your health with a mailbox | "Look in your mail too?" with the rows, all off. **Start** works with all off |
 | The folder menu, **Where to look** | Any kept folder that may read mail | A sheet: the rows, each with its state, and one line on what is read |
 

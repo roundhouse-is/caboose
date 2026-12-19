@@ -77,7 +77,7 @@ class ShopUiTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Find your orders in your mail?").fetchSemanticsNodes().isNotEmpty() }
         rule.waitUntil(5_000) { rule.onAllNodes(isToggleable()).fetchSemanticsNodes().size == 2 }
         rule.onAllNodes(isToggleable()).fetchSemanticsNodes().indices.forEach { rule.onAllNodes(isToggleable())[it].assertIsOff() }
-        rule.onAllNodesWithText("Find them").assertCountEquals(0)
+        rule.onNodeWithText("Find them").assertIsNotEnabled()
         rule.onNodeWithText("Gmail").assertExists()
         rule.onNodeWithText("Posteo").assertExists()
         rule.onNodeWithText("lena.hartwig@mail.example").assertExists()
@@ -88,10 +88,9 @@ class ShopUiTest {
         withModel(); addBox("lena.hartwig@mail.example", "Gmail"); addBox("lena@posteo.example", "Posteo")
         val id = showShopping()
         rule.waitUntil(5_000) { rule.onAllNodes(isToggleable()).fetchSemanticsNodes().size == 2 }
-        rule.onAllNodesWithText("Find them").assertCountEquals(0)
+        rule.onNodeWithText("Find them").assertIsNotEnabled()
         rule.onAllNodes(isToggleable())[0].performClick()
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("Find them").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("Find them").assertExists()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Find them") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         rule.waitUntil(5_000) { runBlocking { FolderDesk.dao(ctx).one(id)!!.boxIds().isNotEmpty() } }
     }
 
