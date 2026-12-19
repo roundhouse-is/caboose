@@ -8,7 +8,7 @@ enum PaperWords {
     static func from(_ p: FolderMail) -> String {
         let day = FolderWords.day(p.at)
         switch p.paper {
-        case .mail: return p.own ? "From your mail of \(day)" : "From the mail of \(FolderWords.from(p)), \(day)"
+        case .mail: return p.own ? "From your mail of \(day)" : FolderWords.from(p).isBlank ? "From a mail of \(day)" : "From the mail of \(FolderWords.from(p)), \(day)"
         case .camera: return "You took it with the camera on \(day)"
         case .bill: return "From a bill in a chat, put in on \(day)"
         case .document: return "From your Library, put in on \(day)"

@@ -36,7 +36,7 @@ import java.io.File
 /** The words about where a paper is from, and why it is not here. */
 internal object PaperWords {
     fun from(p: FolderMail): String { val day = FolderWords.day(p.at); return when (p.paper) {
-        FolderMail.ATTACHED -> if (p.own) "From your mail of $day" else "From the mail of ${FolderWords.from(p)}, $day"
+        FolderMail.ATTACHED -> if (p.own) "From your mail of $day" else FolderWords.from(p).let { who -> if (who.isBlank()) "From a mail of $day" else "From the mail of $who, $day" }
         FolderMail.CAMERA -> "You took it with the camera on $day"
         FolderMail.BILL -> "From a bill in a chat, put in on $day"
         FolderMail.DOC -> "From your Library, put in on $day"
