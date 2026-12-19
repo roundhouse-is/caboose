@@ -2,7 +2,7 @@ import XCTest
 
 /// UI tests and acceptance screenshots for phase 1 of Your shopping.
 final class ShopUITests: ScreenTest {
-    private static let seeds = ["start", "empty", "find", "folder", "order", "order_more", "asked", "delivered", "chat", "draft", "deal", "turn", "late", "chat_card", "receipt"]
+    private static let seeds = ["start", "empty", "find", "folder", "order", "order_more", "asked", "delivered", "chat", "draft", "deal", "turn", "late", "chat_card", "receipt", "share", "shops", "group", "piece", "alert", "listing"]
 
     private var shotsFolder: URL {
         let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -60,6 +60,18 @@ final class ShopUITests: ScreenTest {
                 seen("Track the parcel")
             case "receipt":
                 seen("Your receipt")
+            case "share":
+                seen("Watch its price")
+            case "shops":
+                seen("Caboose found 3 shops")
+            case "group":
+                seen("Add a shop")
+            case "piece":
+                seen("Cheaper per pair than last time")
+            case "alert":
+                seen("Is this price alert from idealo.example about Tern NV2 2 TB?")
+            case "listing":
+                seen("It asks for PayPal Friends")
             default:
                 break
             }
@@ -171,6 +183,23 @@ final class ShopUITests: ScreenTest {
             app.swipeUp()
         }
         XCTAssert(write.waitForExistence(timeout: patience), "Write the mail is not visible")
+        app.terminate()
+    }
+
+    private static let round1bSeeds = ["share", "shops", "group", "piece", "alert", "listing"]
+    func testRound1bLightNormal() { captureGroup(theme: "light", large: false, seeds: Self.round1bSeeds) }
+    func testRound1bDarkNormal() { captureGroup(theme: "dark", large: false, seeds: Self.round1bSeeds) }
+    func testRound1bLightLargest() { captureGroup(theme: "light", large: true, seeds: Self.round1bSeeds) }
+    func testRound1bDarkLargest() { captureGroup(theme: "dark", large: true, seeds: Self.round1bSeeds) }
+
+    func testSeededShareShowsWatchItsPriceAndOpensTheSheetWithTheLinkInIt() {
+        launchSeed("share", theme: "light", large: false)
+        seen("Watch its price")
+        tap("Watch its price")
+        seen("Add a watch")
+        let field = app.textFields.firstMatch
+        XCTAssert(field.waitForExistence(timeout: patience))
+        XCTAssertTrue((field.value as? String ?? "").contains("bytehaus.example/p/tern-nv2-2tb"), "the link is not in the sheet: \(String(describing: field.value))")
         app.terminate()
     }
 

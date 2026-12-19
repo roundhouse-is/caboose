@@ -1126,6 +1126,26 @@ import Testing
         }
     }
 
+    @Test func listingsMatchSharedVectors() throws {
+        let doc = try vectors("shopping")
+        let cases = try #require(doc["listings"]?["cases"]?.items)
+        for c in cases {
+            let name = c["name"]?.text ?? ""
+            let fields = ListingRead.accept(text: c["text"]?.text ?? "", answer: try #require(c["answer"]))
+            let e = try #require(c["expect"])
+            #expect(fields.title == (e["title"]?.text ?? ""), Comment(rawValue: "\(name): title"))
+            #expect(fields.priceCents == (e["priceCents"]?.count ?? -1), Comment(rawValue: "\(name): price"))
+            #expect(fields.currency == (e["currency"]?.text ?? ""), Comment(rawValue: "\(name): currency"))
+            #expect(fields.seller.kind == (e["sellerKind"]?.text ?? ""), Comment(rawValue: "\(name): kind"))
+            #expect(fields.place == (e["place"]?.text ?? ""), Comment(rawValue: "\(name): place"))
+            #expect(Set(fields.dropped) == Set(e["dropped"]?.items?.compactMap(\.text) ?? []), Comment(rawValue: "\(name): dropped \(fields.dropped)"))
+            let got = ListingCheck.of(fields, today: c["today"]?.text ?? "", knownCents: c["knownCents"]?.count ?? -1, marketplace: c["marketplace"]?.flag ?? false)
+            let want = (e["lines"]?.items ?? []).map { ListingCheck.Line(level: $0["level"]?.text ?? "", text: ($0["text"]?.text ?? "").replacingOccurrences(of: ShopMoney.nbsp, with: " ")) }
+            let plain = got.lines.map { ListingCheck.Line(level: $0.level, text: $0.text.replacingOccurrences(of: ShopMoney.nbsp, with: " ")) }
+            #expect(plain == want, Comment(rawValue: "\(name): lines \(plain)"))
+        }
+    }
+
     @Test func closedListMatchesSharedVectors() throws {
         let doc = try vectors("shopping")
         for c in try #require(doc["closed"]?["cases"]?.items) {

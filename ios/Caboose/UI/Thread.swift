@@ -319,6 +319,7 @@ struct EntryView: View {
         case .selfHelp: StateCardView(state: SelfHelp.readState(entry.text), chat: chat)
         case .messageDraft: if let n = MessageDraftNote.of(entry.text) { MessageDraftCard(entry: entry, note: n) }
         case .shopDraft: if let n = ShopDraftNote.decode(entry.text) { ShopDraftCardRow(entry: entry, note: n) }
+        case .shopListing: if let n = ShopListingNote.decode(entry.text) { ShopListingCardRow(entry: entry, note: n) }
         case .photo: question
         case .text: entry.role == .user ? AnyView(question) : AnyView(answer)
         }

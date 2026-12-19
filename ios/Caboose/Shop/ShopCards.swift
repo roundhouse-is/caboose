@@ -148,3 +148,49 @@ struct ShopDraftCardRow: View {
 extension ShopDraftNote {
     func with(state: String) -> ShopDraftNote { var n = self; n.state = state; return n }
 }
+
+/// The listing check card: each line with its level first, the safe ways box, and Open the listing.
+struct ShopListingCardRow: View {
+    let entry: Entry
+    let note: ShopListingNote
+    @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if type.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    Stencil("Listing", Ink.soft)
+                    Text(note.host).voice(.small, Ink.soft)
+                }
+            } else {
+                HStack {
+                    Stencil("Listing", Ink.soft)
+                    Spacer()
+                    Text(note.host).voice(.small, Ink.soft)
+                }
+            }
+            let head = [note.title, note.price, note.place].filter { !$0.isEmpty }.joined(separator: ", ")
+            if !head.isEmpty { Text(head).voice(.strong).fixedSize(horizontal: false, vertical: true) }
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array(note.lines.enumerated()), id: \.offset) { _, line in
+                    let ink: Color = line.level == "Stop" ? Ink.redText : line.level == "Ask" ? Ink.amberText : Ink.soft
+                    HStack(alignment: .top, spacing: 10) {
+                        Text(line.level).voice(.smallStrong, ink).frame(minWidth: 48, alignment: .leading)
+                        Text(line.text).voice(.body).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Safe ways").voice(.strong)
+                Text(ListingCheck.safe).voice(.body).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(12).frame(maxWidth: .infinity, alignment: .leading).card(Ink.edge)
+            if let url = URL(string: note.url), !note.url.isEmpty {
+                Button("Open the listing") { openURL(url) }.buttonStyle(MainButton())
+            }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
+    }
+}

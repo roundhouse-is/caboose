@@ -129,6 +129,8 @@ Caboose never buys, pays, bids or fills a basket. It never signs in for you and 
 
 Daily watch checks run as a `BGAppRefreshTask` (`is.roundhouse.caboose.shop`), scheduled for the next morning after each run. iOS decides the exact moment and may run it later or skip a window, so there is no fixed check time promised. Opening **Your shopping** also checks any active watch that was last checked more than 12 hours ago.
 
+The same round 1b features are on the iPhone with iPhone sheets and menus. A product name searches the web with the configured service or free chain, and a shared link in a chat shows the same **Watch its price** and **Check this listing** row above the composer. The shop tool is the app's own tool at the end of the list, level auto, and is not offered to a Timetable run. The six debug seeds `share`, `shops`, `group`, `piece`, `alert` and `listing` open the same screens; see [Debug launch flags](../reference/debug-flags.md).
+
 ## On Android
 
 Watches from a shared link open from the share sheet, and a shared link in a chat shows the **Watch its price** and **Check this listing** row above the composer. The shop tool is the app's own tool with a fixed description, level auto, and never runs in a Timetable run. The board's **To look at** group holds **Still want this?**. Debug seeds `share`, `shops`, `group`, `piece`, `alert` and `listing` open their screens; see [Debug launch flags](../reference/debug-flags.md).

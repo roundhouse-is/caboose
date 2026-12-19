@@ -58,6 +58,25 @@ extension ChatModel {
                     : "A draft watch for \(note.product) at \(note.allPicksCount) shops is shown to the user. Nothing is watched until they tap Watch it."
             }
         }
+        if action == "check" {
+            let link = ShopLinks.isLink(rawLink) ? rawLink : a.text("name").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard ShopLinks.isLink(link) else { return "Could not open this page." }
+            let page: Web.Page
+            do { page = try await app.page(link) } catch { return "Could not open this page." }
+            guard !page.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return "Caboose could not find a listing on this page." }
+            guard let fields = await ShopReads.listingRead(app, title: page.title, text: page.text) else { return "Caboose could not find a listing on this page." }
+            if fields.title.isEmpty && fields.priceCents < 0 && fields.seller.kind.isEmpty && fields.pay.isEmpty && fields.place.isEmpty { return "Caboose could not find a listing on this page." }
+            var known = mark
+            if known < 0 { known = app.shop.lowestWatchedPrice(matching: fields.title.isEmpty ? page.title : fields.title) ?? -1 }
+            let host = Closed.host(of: page.url)
+            let today = Day(.now, .current)
+            let result = ListingCheck.of(fields, today: today.iso, knownCents: known, marketplace: ListingCheck.marketplace(host))
+            let note = ShopListingNote(title: fields.title.isEmpty ? page.title : fields.title,
+                price: fields.priceCents >= 0 ? ShopMoney.euro(fields.priceCents) : "", place: fields.place, host: host, url: page.url,
+                lines: result.lines.map { ShopListingNote.Line(level: $0.level, text: $0.text.replacingOccurrences(of: ShopMoney.nbsp, with: " ")) }, at: Int64(Date.now.timeIntervalSince1970 * 1000))
+            readShopCards.append((.shopListing, note.encode()))
+            return "A listing card for \(note.title.isEmpty ? "this link" : note.title) is shown to the user. Nothing is bought or paid."
+        }
         return "Error: Use watch or check."
     }
 }
