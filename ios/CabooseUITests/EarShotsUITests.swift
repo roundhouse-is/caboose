@@ -34,7 +34,7 @@ final class EarShotsUITests: ScreenTest {
         launch(theme, size, ["CABOOSE_SERVER_URL": server.url])
         XCTAssert(app.buttons["Live"].exists, "Live is not offered")
         tapFirst(app.buttons["Live"], until: button("Download"))
-        seen("How should Caboose listen?"); seen("Your server cannot listen.")
+        seen("How should Caboose listen?"); seen("127.0.0.1 cannot listen.")
         reveal(button("Download"))
         shot("ios-ear-offer-\(tag)")
     }

@@ -88,6 +88,18 @@ import Testing
         a.settings = s
         #expect(a.serverLineName == "OpenRouter")
     }
+    @Test func theVoiceNamesAServerByItsNameElseItsHost() throws {
+        let a = try fresh()
+        var s = Settings()
+        s.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Roundhouse")]
+        a.settings = s
+        #expect(a.serverName == "Roundhouse")
+        #expect(a.jobName(.hear) == "Roundhouse")
+        s.servers = [ModelServer(url: "http://127.0.0.1:1", name: "127.0.0.1")]
+        a.settings = s
+        #expect(a.jobName(.hear) == "127.0.0.1")
+        #expect(a.serverName == "your server at 127.0.0.1")
+    }
     @Test func aSettingsValueFromBeforeTheLineHasItOff() throws {
         let old = Settings()
         #expect(!old.connectedLine)

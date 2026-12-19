@@ -58,7 +58,7 @@ extension AppModel {
     /// At the start of a line.
     func called(_ s: ModelServer) -> String { let n = settings.label(s); return n.isEmpty ? s.service?.name ?? "Your server" : n }
     /// The server of a job where it stands for a choice between it and the iPhone.
-    func named(_ job: Job) -> String { let n = settings.label(settings.of(job)); return n.isEmpty ? "Your server" : n }
+    func named(_ job: Job) -> String { jobName(job) }
     func notAnswering(_ s: ModelServer) -> String {
         let n = settings.label(s)
         return !n.isEmpty ? "\(n) is not answering." : states[s.url].list?.program == nil ? ServerError.unreachable.message : HomeWords.away

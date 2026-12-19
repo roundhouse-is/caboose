@@ -160,9 +160,9 @@ struct SettingsView: View {
             add
         } header: { head("Servers") } footer: { room } } else { Section {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                let hasName = (app.service?.name ?? app.list?.program?.label) != nil
-                Lamp(color: state.0, pulse: app.link == .checking, size: 10).firstLine(of: hasName ? .body : .mono)
-                VStack(alignment: .leading, spacing: 2) { if let name = app.service?.name ?? app.list?.program?.label { Text(name).voice(.body) } else { Text(Address.host(app.settings.url)).voice(.mono) }; Text(state.1).voice(.small, Ink.faint) }
+                let name = app.ownName(app.settings.of(.chat)) ?? app.service?.name ?? app.list?.program?.label
+                Lamp(color: state.0, pulse: app.link == .checking, size: 10).firstLine(of: name != nil ? .body : .mono)
+                VStack(alignment: .leading, spacing: 2) { if let name { Text(name).voice(.body) } else { Text(Address.host(app.settings.url)).voice(.mono) }; Text(state.1).voice(.small, Ink.faint) }
             }
             .accessibilityElement(children: .combine)
             let plan = ChatGpt.owns(app.settings.main.url)

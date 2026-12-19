@@ -69,7 +69,7 @@ struct EarChoice: View {
         let ear = app.ear, size = megabytes(ear.bytes)
         if !ear.choosing { EarOffer(then: then, go: go) } else {
             VStack(alignment: .leading, spacing: 12) {
-                text(ChatGpt.owns(app.settings.url) ? "Your ChatGPT plan answers chats. OpenAI does not let other apps use its voice with the plan." : "\(app.named(.hear)) cannot listen.", Ink.soft)
+                text(ChatGpt.owns(app.settings.url) ? "Your ChatGPT plan answers chats. OpenAI does not let other apps use its voice with the plan." : "\(app.jobName(.hear)) cannot listen.", Ink.soft)
                 way("With a voice service") {
                     text("Add a server that can listen and speak. Your voice then goes to it, and it may cost money.", Ink.soft)
                     Button("Add a voice service", action: service).buttonStyle(OutlineButton())
@@ -107,7 +107,7 @@ struct EarChoice: View {
 struct ListenSection: View {
     @Environment(AppModel.self) private var app
     var body: some View {
-        let who = switch app.hearers.first { case .server: app.named(.hear); case .phone: "This iPhone"; case .system: SystemEar.name; case nil: "Nobody yet" }
+        let who = switch app.hearers.first { case .server: app.jobName(.hear); case .phone: "This iPhone"; case .system: SystemEar.name; case nil: "Nobody yet" }
         Section { NavigationLink { ListenView() } label: { valueRow("Who listens", who) } } header: { head("Listening") }
     }
 }
@@ -116,7 +116,7 @@ private struct ListenView: View {
     @Environment(AppModel.self) private var app
     var body: some View {
         let server = app.caps.hear, ready = app.ear.ready, fit = app.ear.fits, system = SystemEar.available
-        let name = app.serverName, start = name.prefix(1).uppercased() + name.dropFirst()
+        let name = app.jobName(.hear), start = name.prefix(1).uppercased() + name.dropFirst()
         let own = fit ? ready : system
         let phone = !server || own && app.settings.phoneHears
         let label = fit ? "This iPhone" : SystemEar.name

@@ -242,17 +242,33 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     /// The notice offer was declined on this run.
     var noticeOfferDeclined = false
     var service: Service? { Service.at(settings.url) }
+    /// The name a person gave a server, when it is more than its default address.
+    func ownName(_ s: ModelServer) -> String? {
+        let n = s.name.trimmingCharacters(in: .whitespaces)
+        return !n.isEmpty && n.caseInsensitiveCompare(Address.host(s.url)) != .orderedSame ? n : nil
+    }
+    /// What a sentence calls the server of a job: its name, else its host.
+    func jobName(_ job: Job) -> String {
+        let s = settings.of(job)
+        if let n = ownName(s) { return n }
+        if let service = s.service { return service.name }
+        return s.url.isEmpty ? "Your server" : Address.host(s.url)
+    }
     /// What a sentence calls the server.
     var serverName: String {
-        let s = settings.of(.chat), named = settings.label(s)
+        let s = settings.of(.chat)
         if service == .chatGpt { return "your ChatGPT plan" }
-        return service?.name ?? (!named.isEmpty ? named : list?.program.map { "\($0.label) on \(Address.host(s.url))" } ?? "your server at \(Address.host(s.url))")
+        if let service = service { return service.name }
+        if let n = ownName(s) { return n }
+        return list?.program.map { "\($0.label) on \(Address.host(s.url))" } ?? "your server at \(Address.host(s.url))"
     }
     /// What the green line calls the server: its name, or its address when it has no name.
     var serverLineName: String {
-        let s = settings.of(.chat), named = settings.label(s)
+        let s = settings.of(.chat)
         if service == .chatGpt { return "your ChatGPT plan" }
-        return service?.name ?? (!named.isEmpty ? named : list?.program.map { "\($0.label) on \(Address.host(s.url))" } ?? Address.host(s.url))
+        if let service = service { return service.name }
+        if let n = ownName(s) { return n }
+        return list?.program.map { "\($0.label) on \(Address.host(s.url))" } ?? Address.host(s.url)
     }
     var memories: MemoryStore { MemoryStore(context: store.context) }
     var server: Server { client(settings.of(.chat)) }
