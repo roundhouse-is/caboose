@@ -97,7 +97,12 @@ nonisolated enum BillEye {
         ask.automaticallyDetectsLanguage = true
         // It would turn numbers into words that it knows.
         ask.usesLanguageCorrection = false
-        return try await ask.perform(on: picture)
+        // Vision can stall for ever on a machine without a graphics unit, and a call into it cannot be stopped. No lines then read as a poor page.
+        let request = ask
+        let seen = await first(within: PageTurn.patience) { () -> Result<[RecognizedTextObservation], Error> in
+            do { return .success(try await request.perform(on: picture)) } catch { return .failure(error) }
+        }
+        return try seen?.get() ?? []
     }
 
     /// Photos or a shared PDF as the pages to read. Nil when it is neither.

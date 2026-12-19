@@ -38,12 +38,24 @@ nonisolated enum PageEye {
         guard let l = await look(page) else { return Read() }
         return try await read(l)
     }
-    static func read(_ l: Look) async throws -> Read { l.quality.poor ? Read(poor: true, turn: l.turn) : Read(text: try await text(l.picture), turn: l.turn) }
+    static func read(_ l: Look) async throws -> Read {
+        guard !l.quality.poor else { return Read(poor: true, turn: l.turn) }
+        // A page that Vision does not answer for counts as read poorly, so the server is the one to read it.
+        guard let t = try await text(l.picture) else { return Read(poor: true, turn: l.turn) }
+        return Read(text: t, turn: l.turn)
+    }
 
-    private static func text(_ picture: CGImage) async throws -> String {
+    /// Nil when Vision gives no answer within `PageTurn.patience`.
+    private static func text(_ picture: CGImage) async throws -> String? {
         var ask = RecognizeDocumentsRequest()
         ask.textRecognitionOptions.automaticallyDetectLanguage = true
-        guard let d = try await ask.perform(on: picture).first?.document else { return "" }
+        // Vision can stall for ever on a machine without a graphics unit, and a call into it cannot be stopped.
+        let request = ask
+        let seen = await first(within: PageTurn.patience) { () -> Result<[DocumentObservation], Error> in
+            do { return .success(try await request.perform(on: picture)) } catch { return .failure(error) }
+        }
+        guard let seen else { return nil }
+        guard let d = try seen.get().first?.document else { return "" }
         // A table is read row by row. Its words are among the paragraphs too.
         var tables = d.tables.map { (box: $0.boundingRegion.boundingBox.cgRect, text: rows($0)) }.filter { !$0.text.isEmpty }
         let boxes = tables.map(\.box)
