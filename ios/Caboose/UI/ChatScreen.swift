@@ -535,10 +535,10 @@ private struct Composer: View {
                     action.padding(.leading, 6)
                 }
             }
-            .padding(6).background(Ink.surface, in: .rect(cornerRadius: 27, style: .circular)).overlay { RoundedRectangle(cornerRadius: 27, style: .circular).strokeBorder(typing.wrappedValue ? Ink.text : Ink.edge, lineWidth: 2) }
+            .padding(type.isAccessibilitySize ? 12 : 6).background(Ink.surface, in: .rect(cornerRadius: 27, style: .circular)).overlay { RoundedRectangle(cornerRadius: 27, style: .circular).strokeBorder(typing.wrappedValue ? Ink.text : Ink.edge, lineWidth: 2) }
             .padding(.horizontal, 12).padding(.bottom, 8)
         }
-        .padding(.top, 4).background(Ink.ground)
+        .padding(.top, type.isAccessibilitySize ? 12 : 8).background(Ink.ground)
         .overlay(alignment: .topTrailing) {
             if let toEnd {
                 Button("Go to the end", systemImage: "arrow.down", action: toEnd).labelStyle(.iconOnly).font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
