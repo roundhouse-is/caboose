@@ -48,7 +48,10 @@ object ShopOffer {
         val r = runCatching { ShopReader.read(work, newest) { s, u -> model.ask(s, u) } }.getOrNull() ?: return
         if (r.kind.isEmpty() || r.kind == "none" || r.number.isBlank()) return
         val domain = Mime.domain(newest.sender).lowercase()
-        val existing = ShopDesk.dao(ctx).allOrderPagesOnce().firstOrNull { it.number == r.number && (it.shop.equals(domain, true) || it.shop.isBlank()) }
+        val existing = ShopDesk.dao(ctx).shoppingOnce()?.let { shopping ->
+            val day = java.time.Instant.ofEpochMilli(newest.at).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
+            ShopOrders.match(ctx, shopping.id, OrderGroup.Piece("", r.seller, r.number, r.item, day))
+        }
         val same = rows.values.distinctBy { FolderFit.same(it) }.filter { Mime.domain(it.sender).equals(domain, true) && (FolderFit.has(it, r.number) || it.id == newest.id) }.sortedBy { it.at }
         val mailKey = rows.entries.firstOrNull { it.value.id == newest.id }?.key.orEmpty()
         val entries = r.accepted.entries

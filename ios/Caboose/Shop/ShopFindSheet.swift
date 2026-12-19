@@ -25,7 +25,7 @@ struct ShopFindSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 VStack(spacing: 0) {
-                    ForEach(Array(result.orders.enumerated()), id: \.element.id) { idx, o in
+                    ForEach(Array(result.orders.filter(\.sure).enumerated()), id: \.element.id) { idx, o in
                         if idx > 0 { Rule() }
                         Button {
                             if selected.contains(o.id) { selected.remove(o.id) } else { selected.insert(o.id) }
@@ -57,17 +57,17 @@ struct ShopFindSheet: View {
                 .card(Ink.edge)
             }
 
-            if !result.unsure.isEmpty {
+            if result.orders.contains(where: { !$0.sure }) {
                 Stencil("Not sure about", Ink.amberText)
                     .padding(.top, 8)
                     .accessibilityAddTraits(.isHeader)
                 VStack(spacing: 0) {
-                    ForEach(Array(result.unsure.enumerated()), id: \.element.id) { idx, m in
+                    ForEach(Array(result.orders.filter { !$0.sure }.enumerated()), id: \.element.id) { idx, o in
                         if idx > 0 { Rule() }
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(m.subject.isBlank ? "No subject" : m.subject).voice(.strong)
-                            Text(m.sender).voice(.small, Ink.soft)
-                            Text(m.failed ? "Your mail provider says this sender may be forged." : "This mail asks for extra details or money. Check directly on the shop's own site.")
+                            Text(o.title).voice(.strong)
+                            Text(o.shopName).voice(.small, Ink.soft)
+                            Text(o.forged ? "Your mail provider says this sender may be forged." : "This mail asks for extra details or money. Check directly on the shop's own site.")
                                 .voice(.small, Ink.amberText)
                                 .fixedSize(horizontal: false, vertical: true)
                         }

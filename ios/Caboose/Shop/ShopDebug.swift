@@ -71,7 +71,6 @@ enum ShopDebug {
                     .init(id: "fb", shopName: "Fjellbrook", shopDomain: "fjellbrook.example", number: "FB-20931", firstItem: "Merino socks, 3 pairs", orderedDay: today.plus(days: -8), mails: makeMails(3, sender: "orders@fjellbrook.example", name: "Fjellbrook", subject: "Order FB-20931", at: now.addingTimeInterval(-86_400 * 5)), entries: [], sure: true),
                     .init(id: "bh", shopName: "Bytehaus", shopDomain: "bytehaus.example", number: "BH-90211", firstItem: "Tern NV2 2 TB", orderedDay: today.plus(days: -12), mails: makeMails(3, sender: "orders@bytehaus.example", name: "Bytehaus", subject: "Order BH-90211", at: now.addingTimeInterval(-86_400 * 9)), entries: [], sure: true),
                 ],
-                unsure: [],
                 mailCount: 9
             )
             router.path = [.folder(shopping.id)]

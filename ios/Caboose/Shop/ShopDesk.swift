@@ -63,24 +63,81 @@ import SwiftData
         var mails: [FolderMail]
         var entries: [FolderEntry]
         var sure: Bool
+        /// The mail provider says the sender may be forged.
+        var forged = false
 
         var title: String {
             firstItem.isEmpty ? (number.isEmpty ? shopName : "\(shopName) \(number)") : firstItem
         }
     }
 
+    /// Every row of the card: sure orders and the ones it is not sure about. `mailCount` counts the mails of these rows.
     struct FindResult: Identifiable, Sendable {
         var id = UUID()
         var orders: [FoundOrder]
-        var unsure: [FolderMail]
         var mailCount: Int
+    }
+
+    /// One mail as the order question read it.
+    struct Read: Sendable {
+        var mail: FolderMail, answer: OrderRead.Answer, accepted: OrderRead.Accepted, shop: (name: String, domain: String)
+    }
+
+    /// The card of found orders: mails about one order are one row, a parcel notice joins the order it matches or is left out, and a
+    /// mail the provider says may be forged is a row of its own that is not sure.
+    static func found(_ reads: [Read], forged: [FolderMail]) -> FindResult {
+        var reads = reads
+        let number: (Read) -> String = { r in r.accepted.kept.first { $0.kind == .number && $0.label == "order" }?.value ?? "" }
+        let parcel: (Read) -> String = { r in r.accepted.kept.first { $0.kind == .number && $0.label == "tracking" }?.value ?? "" }
+        // A carrier that names an order's parcel may ask for customs: that is no doubt.
+        let fit = reads.filter { !$0.accepted.delivery && !parcel($0).isEmpty }.map { r in
+            OrderFit.Order(id: "", parcel: parcel(r), carrierDomains: MailOrderLinks.extract(from: r.mail.text).compactMap { URLComponents(string: $0)?.host?.lowercased() }.filter { $0 != r.shop.domain })
+        }
+        for i in reads.indices where reads[i].accepted.delivery {
+            let r = reads[i]
+            let checked = OrderFit.carrierChecked(sender: r.mail.sender, text: r.mail.text, failed: r.mail.failed, orders: fit)
+            reads[i].accepted = OrderRead.accept(text: r.mail.text, sender: r.mail.sender, sentAt: r.mail.at, answer: r.answer, mailId: r.mail.id, carrierChecked: checked)
+        }
+        let pieces = reads.enumerated().map { i, r in
+            OrderGroup.Piece(id: "\(i)", shop: r.shop.name, number: number(r), item: r.accepted.kept.first { $0.kind == .item }?.words ?? "",
+                             day: Day(r.mail.at, .current).iso, parcel: parcel(r), delivery: r.accepted.delivery, doubt: !r.accepted.doubt.isEmpty)
+        }
+        var orders: [FoundOrder] = OrderGroup.group(pieces).groups.map { g in
+            let rs = g.ids.compactMap { Int($0) }.map { reads[$0] }
+            let own = rs.filter { !$0.accepted.delivery }.isEmpty ? rs : rs.filter { !$0.accepted.delivery }
+            let mails = rs.map { r -> FolderMail in
+                var m = r.mail
+                m.place = .inside
+                m.number = g.number
+                m.read = true
+                m.readAt = .now
+                if r.accepted.delivery { m.byPerson = true; m.why = nil }
+                return m
+            }
+            return FoundOrder(
+                id: "g\(rs[0].mail.id)",
+                shopName: g.shop.isBlank ? own[0].shop.name : g.shop,
+                shopDomain: own.first { !$0.shop.domain.isEmpty }?.shop.domain ?? "",
+                number: g.number,
+                firstItem: g.item.isBlank && g.number.isBlank ? own[0].mail.subject : g.item,
+                orderedDay: Day(g.day),
+                mails: mails,
+                entries: rs.flatMap(\.accepted.kept),
+                sure: !g.doubt
+            )
+        }
+        orders += forged.map { m in
+            FoundOrder(id: "f\(m.id)", shopName: ShopGate.view(subject: m.subject, sender: m.sender, name: m.name, text: m.text).seller, shopDomain: "",
+                       number: "", firstItem: m.subject.isBlank ? "No subject" : m.subject, orderedDay: Day(m.at, .current), mails: [m], entries: [], sure: false, forged: true)
+        }
+        return FindResult(orders: orders, mailCount: Set(orders.flatMap { $0.mails.map(\.id) }).count)
     }
 
     var finding = false
     var findResult: FindResult?
     var findFault = ""
 
-    /// Searches the last `days` of mail (at most `maxMails` mails read), runs `OrderRead`, groups by shop and order number, and joins carrier mails.
+    /// Searches the last `days` of mail (at most `maxMails` mails read), runs `OrderRead`, and makes one row of the mails about one order.
     func findOrders(days: Int = 60, maxMails: Int = 200, only: Set<Int>? = nil) async {
         guard hasMailbox, !finding else { return }
         finding = true
@@ -94,7 +151,7 @@ import SwiftData
             let perTerm = max(30, (maxMails + terms.count - 1) / terms.count)
             let use = only ?? app.store.shoppingFolder()?.0.boxIds ?? Set(app.mail.all.filter(\.read).map(\.id))
             if use.isEmpty {
-                findResult = FindResult(orders: [], unsure: [], mailCount: 0)
+                findResult = FindResult(orders: [], mailCount: 0)
                 return
             }
             let (rawMails, _) = try await app.mail.desk.look(criteria, perTerm, only: use)
@@ -106,10 +163,8 @@ import SwiftData
             let budget = app.budget(of: modelName)
             let maxOut = max(budget.maxOut, min(4_096, budget.window / 2))
 
-            var byKey: [String: (shop: String, domain: String, number: String, mails: [FolderMail], entries: [FolderEntry], carrierDomains: Set<String>)] = [:]
-            var keyOrder: [String] = []
-            var carrierPending: [(mail: FolderMail, answer: OrderRead.Answer)] = []
-            var unsure: [FolderMail] = []
+            var reads: [Read] = []
+            var forged: [FolderMail] = []
             var counted = 0
 
             for (box, m) in unique {
@@ -117,7 +172,7 @@ import SwiftData
                 fm.id = counted + 1
                 counted += 1
                 if fm.failed {
-                    unsure.append(fm)
+                    forged.append(fm)
                     continue
                 }
                 if MailText.suspicious(fm.subject, fm.text) {
@@ -127,82 +182,10 @@ import SwiftData
                 let raw = try await server.once(modelName, OrderRead.system, input, session: "shop-order", maxOut: maxOut, intent: "background").text
                 guard let answer = OrderRead.decode(raw) else { continue }
                 guard !OrderRead.refuses(answer) else { continue }
-
                 let accepted = OrderRead.accept(text: fm.text, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id)
-                let shop = ShopGate.shop(answer: answer.shop, mail: fm)
-                let domain = shop.domain
-                let orderNo = accepted.kept.first { $0.kind == .number && $0.label == "order" }?.value ?? ""
-                if orderNo.isEmpty || accepted.delivery {
-                    carrierPending.append((fm, answer))
-                    continue
-                }
-                if !accepted.doubt.isEmpty {
-                    unsure.append(fm)
-                    continue
-                }
-                let key = "\(domain)|\(orderNo)"
-                if byKey[key] == nil {
-                    keyOrder.append(key)
-                    byKey[key] = (shop.name, domain, orderNo, [], [], [])
-                }
-                fm.place = .inside
-                fm.number = orderNo
-                fm.read = true
-                fm.readAt = .now
-                byKey[key]?.mails.append(fm)
-                byKey[key]?.entries.append(contentsOf: accepted.kept)
-                for rawLink in MailOrderLinks.extract(from: fm.text) {
-                    if let h = URLComponents(string: rawLink)?.host?.lowercased(), h != domain {
-                        byKey[key]?.carrierDomains.insert(h)
-                    }
-                }
+                reads.append(Read(mail: fm, answer: answer, accepted: accepted, shop: ShopGate.shop(answer: answer.shop, mail: fm)))
             }
-
-            let fitOrders = keyOrder.compactMap { key -> OrderFit.Order? in
-                guard let g = byKey[key] else { return nil }
-                let parcel = g.entries.first { $0.kind == .number && $0.label == "tracking" }?.value ?? ""
-                return OrderFit.Order(id: key, parcel: parcel, carrierDomains: Array(g.carrierDomains))
-            }
-            for item in carrierPending {
-                let checked = OrderFit.carrierChecked(sender: item.mail.sender, text: item.mail.text, failed: item.mail.failed, orders: fitOrders)
-                let accepted = OrderRead.accept(text: item.mail.text, sender: item.mail.sender, sentAt: item.mail.at, answer: item.answer, mailId: item.mail.id, carrierChecked: checked)
-                if !accepted.doubt.isEmpty {
-                    unsure.append(item.mail)
-                    continue
-                }
-                let hit = OrderFit.carrier(sender: item.mail.sender, text: item.mail.text, orders: fitOrders)
-                if !hit.isEmpty {
-                    var cm = item.mail
-                    cm.place = .inside
-                    cm.byPerson = true
-                    cm.read = true
-                    cm.readAt = .now
-                    byKey[hit]?.mails.append(cm)
-                    byKey[hit]?.entries.append(contentsOf: accepted.kept)
-                } else if !accepted.delivery {
-                    // A delivery update that matches no order is left out.
-                    unsure.append(item.mail)
-                }
-            }
-
-            let orders: [FoundOrder] = keyOrder.compactMap { key in
-                guard let g = byKey[key] else { return nil }
-                let firstItem = g.entries.first { $0.kind == .item }?.words ?? ""
-                let ordered = g.entries.first { $0.kind == .stage && $0.value == "ordered" }?.at ?? g.mails.map(\.at).min()
-                return FoundOrder(
-                    id: key,
-                    shopName: g.shop,
-                    shopDomain: g.domain,
-                    number: g.number,
-                    firstItem: firstItem,
-                    orderedDay: ordered.map { Day($0, .current) },
-                    mails: g.mails,
-                    entries: g.entries,
-                    sure: true
-                )
-            }
-            let matchedCount = orders.reduce(0) { $0 + $1.mails.count }
-            findResult = FindResult(orders: orders, unsure: unsure, mailCount: matchedCount + unsure.count)
+            findResult = Self.found(reads, forged: forged)
         } catch {
             findFault = app.told(error, "Could not search your mail for orders.")
         }

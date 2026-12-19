@@ -3888,5 +3888,486 @@
     }
    }
   ]
+ },
+ "orderGroups": {
+  "about": "Which mails, and which kept orders, are one order (OrderGroup.group). Each piece is what one mail says, or what one kept order holds: shop, order number, item, day (YYYY-MM-DD) and parcel number. Pieces with an order number on both sides are one order when the numbers match at the same shop, and two when they differ. Otherwise one parcel number, or the same shop and item within 21 days, makes one order. A delivery piece, a carrier's notice, only joins the order its order or parcel number names and is left out otherwise. A group is in doubt when a piece of it is, or when it has no order number. Kept duplicates merge the same way when the folder is next read.",
+  "cases": [
+   {
+    "name": "updates to one order become one order",
+    "pieces": [
+     {
+      "id": "a",
+      "shop": "Voltwerk",
+      "number": "VW-418833",
+      "item": "Halden Arc 7700 16 GB graphics card",
+      "day": "2026-12-01",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     },
+     {
+      "id": "b",
+      "shop": "Voltwerk",
+      "number": "VW-418833",
+      "item": "",
+      "day": "2026-12-01",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     },
+     {
+      "id": "c",
+      "shop": "Voltwerk",
+      "number": "VW-418833",
+      "item": "Halden Arc 7700 16 GB graphics card",
+      "day": "2026-12-02",
+      "parcel": "00340434161234567890",
+      "delivery": false,
+      "doubt": false
+     },
+     {
+      "id": "d",
+      "shop": "Paket Beispiel",
+      "number": "",
+      "item": "",
+      "day": "2026-12-04",
+      "parcel": "00340434161234567890",
+      "delivery": true,
+      "doubt": false
+     }
+    ],
+    "expect": {
+     "groups": [
+      {
+       "ids": [
+        "a",
+        "b",
+        "c",
+        "d"
+       ],
+       "number": "VW-418833",
+       "doubt": false
+      }
+     ],
+     "left": []
+    }
+   },
+   {
+    "name": "a payment receipt without the number joins by shop, item and a close day",
+    "pieces": [
+     {
+      "id": "a",
+      "shop": "Fjellbrook",
+      "number": "FB-20931",
+      "item": "Merino socks, 3 pairs",
+      "day": "2026-12-01",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     },
+     {
+      "id": "b",
+      "shop": "Fjellbrook",
+      "number": "",
+      "item": "Merino socks, 3 pairs",
+      "day": "2026-12-02",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     }
+    ],
+    "expect": {
+     "groups": [
+      {
+       "ids": [
+        "a",
+        "b"
+       ],
+       "number": "FB-20931",
+       "doubt": false
+      }
+     ],
+     "left": []
+    }
+   },
+   {
+    "name": "a kept duplicate with the number joins the order it belongs to, oldest first",
+    "pieces": [
+     {
+      "id": "b",
+      "shop": "Fjellbrook",
+      "number": "",
+      "item": "Merino socks, 3 pairs",
+      "day": "2026-12-03",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     },
+     {
+      "id": "a",
+      "shop": "Fjellbrook GmbH",
+      "number": "FB-20931",
+      "item": "Merino socks",
+      "day": "2026-12-01",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     }
+    ],
+    "expect": {
+     "groups": [
+      {
+       "ids": [
+        "a",
+        "b"
+       ],
+       "number": "FB-20931",
+       "doubt": false
+      }
+     ],
+     "left": []
+    }
+   },
+   {
+    "name": "three paid mails of one order without a number are one order",
+    "pieces": [
+     {
+      "id": "a",
+      "shop": "Kornhaus",
+      "number": "",
+      "item": "Espresso beans 1 kg",
+      "day": "2026-12-03",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     },
+     {
+      "id": "b",
+      "shop": "Kornhaus",
+      "number": "",
+      "item": "Espresso beans 1 kg",
+      "day": "2026-12-03",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     },
+     {
+      "id": "c",
+      "shop": "Kornhaus",
+      "number": "",
+      "item": "Espresso beans 1 kg",
+      "day": "2026-12-04",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     }
+    ],
+    "expect": {
+     "groups": [
+      {
+       "ids": [
+        "a",
+        "b",
+        "c"
+       ],
+       "number": "",
+       "doubt": true
+      }
+     ],
+     "left": []
+    }
+   },
+   {
+    "name": "the same item bought again two months later is another order",
+    "pieces": [
+     {
+      "id": "a",
+      "shop": "Fjellbrook",
+      "number": "",
+      "item": "Merino socks, 3 pairs",
+      "day": "2026-10-01",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     },
+     {
+      "id": "b",
+      "shop": "Fjellbrook",
+      "number": "",
+      "item": "Merino socks, 3 pairs",
+      "day": "2026-12-01",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     }
+    ],
+    "expect": {
+     "groups": [
+      {
+       "ids": [
+        "a"
+       ],
+       "number": "",
+       "doubt": true
+      },
+      {
+       "ids": [
+        "b"
+       ],
+       "number": "",
+       "doubt": true
+      }
+     ],
+     "left": []
+    }
+   },
+   {
+    "name": "two order numbers are two orders",
+    "pieces": [
+     {
+      "id": "a",
+      "shop": "Bytehaus",
+      "number": "BH-77120",
+      "item": "Lumen P5 1 TB",
+      "day": "2026-12-01",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     },
+     {
+      "id": "b",
+      "shop": "Bytehaus",
+      "number": "BH-77121",
+      "item": "Lumen P5 1 TB",
+      "day": "2026-12-01",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     }
+    ],
+    "expect": {
+     "groups": [
+      {
+       "ids": [
+        "a"
+       ],
+       "number": "BH-77120",
+       "doubt": false
+      },
+      {
+       "ids": [
+        "b"
+       ],
+       "number": "BH-77121",
+       "doubt": false
+      }
+     ],
+     "left": []
+    }
+   },
+   {
+    "name": "the same number at another shop is another order",
+    "pieces": [
+     {
+      "id": "a",
+      "shop": "Voltwerk",
+      "number": "A-1001",
+      "item": "Desk lamp",
+      "day": "2026-12-01",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     },
+     {
+      "id": "b",
+      "shop": "Kornhaus",
+      "number": "A-1001",
+      "item": "Espresso beans 1 kg",
+      "day": "2026-12-01",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     }
+    ],
+    "expect": {
+     "groups": [
+      {
+       "ids": [
+        "a"
+       ],
+       "number": "A-1001",
+       "doubt": false
+      },
+      {
+       "ids": [
+        "b"
+       ],
+       "number": "A-1001",
+       "doubt": false
+      }
+     ],
+     "left": []
+    }
+   },
+   {
+    "name": "another item at the same shop and day is another order",
+    "pieces": [
+     {
+      "id": "a",
+      "shop": "Kornhaus",
+      "number": "",
+      "item": "Espresso beans 1 kg",
+      "day": "2026-12-01",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     },
+     {
+      "id": "b",
+      "shop": "Kornhaus",
+      "number": "",
+      "item": "Milk jug",
+      "day": "2026-12-01",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     }
+    ],
+    "expect": {
+     "groups": [
+      {
+       "ids": [
+        "a"
+       ],
+       "number": "",
+       "doubt": true
+      },
+      {
+       "ids": [
+        "b"
+       ],
+       "number": "",
+       "doubt": true
+      }
+     ],
+     "left": []
+    }
+   },
+   {
+    "name": "a parcel notice that matches no order is left out",
+    "pieces": [
+     {
+      "id": "a",
+      "shop": "Voltwerk",
+      "number": "VW-418833",
+      "item": "Halden Arc 7700 16 GB graphics card",
+      "day": "2026-12-01",
+      "parcel": "00340434161234567890",
+      "delivery": false,
+      "doubt": false
+     },
+     {
+      "id": "b",
+      "shop": "Paket Beispiel",
+      "number": "",
+      "item": "",
+      "day": "2026-12-04",
+      "parcel": "00340434169999999999",
+      "delivery": true,
+      "doubt": false
+     }
+    ],
+    "expect": {
+     "groups": [
+      {
+       "ids": [
+        "a"
+       ],
+       "number": "VW-418833",
+       "doubt": false
+      }
+     ],
+     "left": [
+      "b"
+     ]
+    }
+   },
+   {
+    "name": "a parcel notice joins by the order number it names",
+    "pieces": [
+     {
+      "id": "a",
+      "shop": "Voltwerk",
+      "number": "VW-418833",
+      "item": "Halden Arc 7700 16 GB graphics card",
+      "day": "2026-12-01",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     },
+     {
+      "id": "b",
+      "shop": "Paket Beispiel",
+      "number": "VW-418833",
+      "item": "",
+      "day": "2026-12-04",
+      "parcel": "",
+      "delivery": true,
+      "doubt": false
+     }
+    ],
+    "expect": {
+     "groups": [
+      {
+       "ids": [
+        "a",
+        "b"
+       ],
+       "number": "VW-418833",
+       "doubt": false
+      }
+     ],
+     "left": []
+    }
+   },
+   {
+    "name": "a doubtful mail puts its order in doubt",
+    "pieces": [
+     {
+      "id": "a",
+      "shop": "Voltwerk",
+      "number": "VW-418833",
+      "item": "Halden Arc 7700 16 GB graphics card",
+      "day": "2026-12-01",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     },
+     {
+      "id": "b",
+      "shop": "Voltwerk",
+      "number": "VW-418833",
+      "item": "",
+      "day": "2026-12-02",
+      "parcel": "",
+      "delivery": false,
+      "doubt": true
+     }
+    ],
+    "expect": {
+     "groups": [
+      {
+       "ids": [
+        "a",
+        "b"
+       ],
+       "number": "VW-418833",
+       "doubt": true
+      }
+     ],
+     "left": []
+    }
+   }
+  ]
  }
 }

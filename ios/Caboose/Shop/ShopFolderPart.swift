@@ -116,6 +116,7 @@ struct ShopFolderPart: View {
             }
         }
         .task {
+            app.shop.mergeSameOrders()
             await app.shop.checkWatchesIfStale()
         }
     }

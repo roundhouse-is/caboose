@@ -105,7 +105,7 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
         }, onNotNow = { ShopFind.state.value = ShopFind.state.value - id })
         else if (finding.fault.isEmpty()) TaskLine(finding.line.ifBlank { "Searching your mail" })
     }
-    LaunchedEffect(id) { ShopCheckRunner.dueOnOpen(ctx) }
+    LaunchedEffect(id) { ShopCheckRunner.dueOnOpen(ctx); runCatching { ShopOrders.merge(ctx.applicationContext, id) } }
     val todayDeals = deals.filter { ShopText.dateMs(it.at) == java.time.LocalDate.now().toString() }
     if (todayDeals.isNotEmpty()) {
         val watchTitles = allWatches.associate { it.id to it.title }

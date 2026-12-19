@@ -451,6 +451,23 @@ import Testing
         }
     }
 
+    @Test func mailsAboutOneOrderAreOneOrderAndAParcelOnlyJoins() throws {
+        let cases = try #require(try vectors("shopping")["orderGroups"]?["cases"]?.items)
+        #expect(cases.count >= 10)
+        for c in cases {
+            let name = c["name"]?.text ?? ""
+            let pieces = (c["pieces"]?.items ?? []).map { p in
+                OrderGroup.Piece(id: p["id"]?.text ?? "", shop: p["shop"]?.text ?? "", number: p["number"]?.text ?? "", item: p["item"]?.text ?? "",
+                                 day: p["day"]?.text ?? "", parcel: p["parcel"]?.text ?? "", delivery: p["delivery"]?.flag ?? false, doubt: p["doubt"]?.flag ?? false)
+            }
+            let got = OrderGroup.group(pieces)
+            let expect = try #require(c["expect"])
+            let want = (expect["groups"]?.items ?? []).map { "\($0["ids"]?.items?.compactMap(\.text) ?? [])|\($0["number"]?.text ?? "")|\($0["doubt"]?.flag ?? false)" }
+            #expect(got.groups.map { "\($0.ids)|\($0.number)|\($0.doubt)" } == want, Comment(rawValue: "\(name): groups \(got.groups)"))
+            #expect(got.left == (expect["left"]?.items?.compactMap(\.text) ?? []), Comment(rawValue: "\(name): left \(got.left)"))
+        }
+    }
+
     @Test func orderReads2MatchSharedVectors() throws {
         let doc = try vectors("shopping")
         let cases = try #require(doc["orderReads2"]?["cases"]?.items)
@@ -773,6 +790,43 @@ import Testing
         let newAns = OrderRead.Answer(kind: "order", order: "FB-20931", shop: "Fjellbrook", step: "ordered", words: "Order FB-20931", items: [.init(name: "Merino socks", qty: 1, amount: "59.90 EUR")])
         let newAcc = OrderRead.accept(text: newMail.text, sender: newMail.sender, sentAt: now, answer: newAns, mailId: 4)
         #expect(ShopLook.route(mail: newMail, accepted: newAcc, answer: newAns, existing: existing) == .newOrder(shopName: "Fjellbrook", shopDomain: "fjellbrook.example", number: "FB-20931", firstItem: "Merino socks"))
+    }
+
+    @Test func keptUpdatesOfOneOrderMergeWhenTheFolderIsRead() throws {
+        let (app, _) = try makeApp()
+        let shopping = app.shop.openOrCreateShopping()
+        let now = try localDate("2026-12-18T12:00")
+        func mail(_ uid: Int, _ subject: String, _ days: Double) -> FolderMail {
+            var m = FolderMail(id: 1, box: 1, uid: uid, sender: "orders@kornhaus.example", name: "Kornhaus", subject: subject, at: now.addingTimeInterval(-86_400 * days), text: "Espresso beans 1 kg, 1 x 18.90 EUR")
+            m.place = .inside
+            return m
+        }
+        for (uid, subject, days) in [(1, "Payment received", 3.0), (2, "Payment received", 3.0), (3, "Payment received", 2.0)] {
+            let entry = FolderEntry(id: 1, kind: .stage, value: "paid", quote: "Payment received", mail: 1, at: now)
+            app.shop.createOrderFolder(shoppingId: shopping.id, shopName: "Kornhaus", shopDomain: "kornhaus.example", orderNumber: "", firstItem: "Espresso beans 1 kg", mails: [mail(uid, subject, days)], entries: [entry], foundAt: nil)
+        }
+        app.shop.createOrderFolder(shoppingId: shopping.id, shopName: "Voltwerk", shopDomain: "voltwerk.example", orderNumber: "VW-418833", firstItem: "Halden Arc 7700 16 GB", mails: [mail(9, "Order VW-418833", 1)], entries: [], foundAt: nil)
+        #expect(app.store.orderPages(parent: shopping.id).count == 4)
+        app.shop.mergeSameOrders()
+        let left = app.store.orderPages(parent: shopping.id)
+        #expect(left.count == 2)
+        let kornhaus = try #require(left.first { $0.0.shown.hasPrefix("Kornhaus") }?.0)
+        #expect(kornhaus.mails.count == 3)
+        #expect(kornhaus.entries.filter { $0.kind == .stage }.count == 3)
+        #expect(Set(kornhaus.entries.map(\.mail)).isSubset(of: Set(kornhaus.mails.map(\.id))))
+    }
+
+    @Test func aPaymentReceiptWithoutTheNumberJoinsItsKeptOrder() throws {
+        let (app, _) = try makeApp()
+        let shopping = app.shop.openOrCreateShopping()
+        let now = try localDate("2026-12-18T12:00")
+        var first = FolderMail(id: 1, box: 1, uid: 1, sender: "orders@fjellbrook.example", name: "Fjellbrook", subject: "Order FB-20931", at: now.addingTimeInterval(-86_400), text: "Order FB-20931\nMerino socks, 3 pairs, 1 x 59.90 EUR")
+        first.place = .inside
+        let order = app.shop.createOrderFolder(shoppingId: shopping.id, shopName: "Fjellbrook", shopDomain: "fjellbrook.example", orderNumber: "FB-20931", firstItem: "Merino socks, 3 pairs", mails: [first], entries: [], foundAt: nil)
+        let receipt = FolderMail(id: 2, box: 1, uid: 2, sender: "service@pay-beispiel.example", name: "service@pay-beispiel.example", subject: "Receipt", at: now, text: "You paid 59.90 EUR to Fjellbrook.\nMerino socks, 3 pairs, 1 x 59.90 EUR")
+        let ans = OrderRead.Answer(kind: "payment", shop: "Fjellbrook", step: "paid", words: "You paid 59.90 EUR to Fjellbrook.", items: [.init(name: "Merino socks, 3 pairs", qty: 1, amount: "59.90 EUR")])
+        let acc = OrderRead.accept(text: receipt.text, sender: receipt.sender, sentAt: now, answer: ans, mailId: 2)
+        #expect(ShopLook.route(mail: receipt, accepted: acc, answer: ans, existing: app.store.orderPages(parent: shopping.id)) == .existing(order.id))
     }
 
     @Test func chatOrderOfferKeepsAndDismissesPerChat() throws {

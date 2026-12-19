@@ -360,7 +360,7 @@ The details are a list of label and value. At the largest text the label stands 
 | **Add**, **A receipt** on the folder | A photo or a PDF of a receipt, read as a paper: a purchase in a shop, with no delivery parts | No |
 | A sentence in a chat: "put this order in my shopping" | The `folder` tool's `add`, as for any folder | No, by the folder decision of 17 December |
 
-**What counts as one order.** The order number decides, sign by sign. Mails with the same number are one order, from the shop and from the carrier. A carrier mail joins an order when its parcel number equals a parcel number of that order. A carrier mail with a parcel number no order has waits under "Not sure about": it may be a parcel from a person, or a fake.
+**What counts as one order.** Mails about one order, its confirmation, payment, packing, shipping and delivery, are one order that shows its latest step (`OrderGroup`, shared cases in `shopping.json`, `orderGroups`). The order number decides when both mails have one: the same number at the same shop is one order, two numbers are two. Otherwise one parcel number, or the same shop and item within 21 days, makes one order. A payment service is never the shop: its receipt names the shop that was paid. A carrier's notice joins the order its order or parcel number names and is left out otherwise. Orders kept as separate ones before this merge into the oldest when Your shopping is next read.
 
 **No mailbox.** The Orders part shows only orders added by hand, by **Bought it** or from a receipt, and "Find your other orders" is not offered. Nothing is shown that can only fail.
 
@@ -401,7 +401,7 @@ Parcel mails are the most copied scam there is: "your parcel is held, pay 1.99 â
 
 | Seen | What happens |
 |---|---|
-| A carrier mail with no parcel number of a kept order | Waits under "Not sure about". It moves no step |
+| A carrier mail with no parcel number of a kept order | Left out. It moves no step |
 | A mail that asks for money, customs, a card, a new address or a sign-in, also from a known sender | **New. Check it**, in red words, with: "Your order with Voltwerk asks for nothing more. Check on Parcelway's own page." It moves no step and makes no Your turn row. The link in it is never a button |
 | The provider's sender check fails | Waits, as for any folder |
 | A customs charge from a carrier whose sender check passes and whose parcel number matches | A step in Your turn: **Parcelway asks for customs**, with **Track the parcel** to pay there. Caboose never pays and never opens the mail's link |
@@ -715,11 +715,11 @@ Details are label and value. At the largest text the label stands above its valu
 | Step | Rule |
 |---|---|
 | Candidates | Mails of the last 60 days from the mailboxes, found with the folder engine's mail search. Search words only narrow what is read; `OrderRead`'s `kind` decides what is an order. At most 200 mails read |
-| Groups | One order per shop sender and order number. A carrier mail joins by parcel number (below) |
+| Groups | One order per group of `OrderGroup` (above). A carrier mail joins by order or parcel number (below) |
 | Start card | "4 orders, 13 mails", a row per order (shop, first item, ordered day), the sure ones ticked, a mail with `asks` or a failed sender check apart under "Not sure about". The mail line of slice 1. **Keep these** and **Not now** |
 | Kept | Each ticked order becomes an order page; a receipt "4 orders kept" with **Undo** |
 
-**Carrier mails.** `OrderFit.carrier(mail, orders)`: a mail whose sender domain is a `Tracking` carrier host, or the domain of a carrier link an order's shop mail gave, joins the order whose parcel number stands in it sign by sign. It goes in with `byPerson = true` and `why = "parcel"`, so the engine's sender rule does not move it back; the person can still take it out. Any other carrier mail waits under "Not sure about" and moves no step.
+**Carrier mails.** `OrderFit.carrier(mail, orders)`: a mail whose sender domain is a `Tracking` carrier host, or the domain of a carrier link an order's shop mail gave, joins the order whose parcel number stands in it sign by sign. It goes in with `byPerson = true` and `why = "parcel"`, so the engine's sender rule does not move it back; the person can still take it out. Any other carrier mail is left out and moves no step.
 
 **Hidden.** No mailbox: no **Find them**, no mail line. No server: order pages read from the phone; new mails wait and the page shows "Mail checked today at 18:10", amber after a day, as every folder.
 

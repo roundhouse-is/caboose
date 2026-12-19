@@ -57,57 +57,32 @@ object ShopLook {
         } catch (_: Exception) {
             return
         }
+        ShopOrders.merge(app, shopping.id)
         val pages = shopDao.ordersOnce(shopping.id)
-        val orders = pages.map { p ->
-            val ms = work.dao.mailsOnce(p.folderId)
-            val parcel = work.dao.entriesOnce(p.folderId).filter { it.kind == "number" && it.label == "tracking" }.maxByOrNull { it.at }?.value.orEmpty()
-            val domains = ms.flatMap { it.hosts.split(' ') }.map { it.lowercase() }.filter { it.isNotBlank() && it != p.shop.lowercase() }.distinct()
-            CarrierOrder(p.folderId.toString(), parcel, domains)
-        }.toMutableList()
-        val pageById = pages.associateBy { it.folderId.toString() }
-        val newGroups = LinkedHashMap<String, MutableList<ReadMail>>()
+        val stored = pages.map { ShopOrders.piece(app, it) }
         val added = HashSet<Long>()
-        for (r in reads) {
-            if (r.mail.failed) { addUnsure(app, shopping.id, r.mail, FolderFit.FAILED, now); continue }
-            val domain = Mime.domain(r.mail.sender).lowercase()
-            val carrier = r.kind == "carrier" || (r.parcel.isNotBlank() && r.number.isBlank())
-            if (carrier) {
-                val hit = OrderFit.carrier(r.mail.sender, r.mail.text, orders)
-                if (hit.isNotEmpty()) { addToOrder(app, hit.toLongOrNull() ?: 0, r.mail, "parcel", now); added += hit.toLongOrNull() ?: 0; continue }
-                // A delivery update that matches no order is left out.
+        val sound = reads.filter { r -> !r.mail.failed.also { if (it) addUnsure(app, shopping.id, r.mail, FolderFit.FAILED, now) } }
+        fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+        val pieces = sound.mapIndexed { i, r -> OrderGroup.Piece("n$i", r.seller, r.number, r.item, day(r.mail.at), r.parcel, r.kind == "carrier", r.asks) }
+        // New mails join the kept order they are part of, by its number, its parcel, or its shop and item on close days.
+        for (g in OrderGroup.group(stored + pieces).groups) {
+            val news = g.ids.filter { it.startsWith("n") }.map { sound[it.drop(1).toInt()] }
+            if (news.isEmpty()) continue
+            val kept = g.ids.firstOrNull { !it.startsWith("n") }?.toLongOrNull()
+            if (kept != null) {
+                val page = pages.first { it.folderId == kept }
+                if (page.number.isBlank() && g.number.isNotBlank()) shopDao.setOrder(kept, g.number, page.shop.ifBlank { news.firstOrNull { it.sellerDomain.isNotBlank() }?.sellerDomain.orEmpty() }, shopping.id)
+                for (r in news) addToOrder(app, kept, r.mail, if (r.kind == "carrier") "parcel" else "", now)
+                added += kept
                 continue
             }
-            if (r.number.isNotBlank()) {
-                val exact = pages.firstOrNull { it.number == r.number && (it.shop.equals(domain, true) || it.shop.isBlank()) }
-                val bought = if (exact == null) pages.firstOrNull { p ->
-                    p.number.isBlank() && p.shop.equals(domain, true) && work.dao.entriesOnce(p.folderId).any { it.source == FolderEntry.SAID && it.quote.startsWith("You said you bought it") }
-                } else null
-                val existing = exact ?: bought
-                if (existing != null) {
-                    if (bought != null) ShopDesk.dao(app).setOrder(existing.folderId, r.number, domain, shopping.id)
-                    addToOrder(app, existing.folderId, r.mail, "", now); added += existing.folderId; continue
-                }
-                val k = domain + "|" + r.number
-                newGroups.getOrPut(k) { ArrayList() } += r
-            } else {
-                addUnsure(app, shopping.id, r.mail, FolderFit.UNSURE, now)
-            }
-        }
-        for ((key, group) in newGroups) {
-            val first = group.first(); val number = first.number
-            val id = ShopOrders.create(app, shopping.id, first.seller, first.sellerDomain, number, group.map { it.mail }, foundAt = now, itemName = first.item)
+            val own = news.filter { it.kind != "carrier" }
+            if (own.isEmpty()) continue
+            if (g.number.isBlank()) { own.forEach { addUnsure(app, shopping.id, it.mail, FolderFit.UNSURE, now) }; continue }
+            val first = own.first()
+            val id = ShopOrders.create(app, shopping.id, g.shop.ifBlank { first.seller }, own.firstOrNull { it.sellerDomain.isNotBlank() }?.sellerDomain.orEmpty(), g.number,
+                news.map { it.mail }, foundAt = now, itemName = g.item)
             added += id
-            for (r in group) {
-                if (r.parcel.isNotBlank()) {
-                    val idx = orders.indexOfFirst { it.id == id.toString() }
-                    if (idx >= 0) orders[idx] = orders[idx].copy(parcel = r.parcel)
-                }
-            }
-            // A carrier mail in the same pass joins this new order by its parcel.
-            for (r in reads.filter { (it.kind == "carrier" || (it.parcel.isNotBlank() && it.number.isBlank())) && it.parcel.isNotBlank() }) {
-                val hit = OrderFit.carrier(r.mail.sender, r.mail.text, orders)
-                if (hit == id.toString()) addToOrder(app, id, r.mail, "parcel", now)
-            }
         }
         for (id in added) FolderDesk.rest(app, id).join()
         for (m in alertMails) runCatching { ShopAlerts.look(app, m, now) }

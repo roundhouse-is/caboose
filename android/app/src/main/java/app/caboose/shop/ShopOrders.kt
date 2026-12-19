@@ -6,6 +6,7 @@ import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderMail
 import app.caboose.mail.Mime
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
 
 /** Making and removing the order pages inside Your shopping. */
@@ -26,6 +27,52 @@ object ShopOrders {
         FolderDesk.rest(ctx, id).join()
         return id
     }
+
+    private val merging = kotlinx.coroutines.sync.Mutex()
+
+    /** A kept order as a piece of [OrderGroup], by its folder id: the shop and item of its name, its number, first mail and parcel. */
+    suspend fun piece(ctx: Context, page: ShopPage): OrderGroup.Piece {
+        val dao = FolderDesk.dao(ctx)
+        val f = dao.one(page.folderId)
+        val name = f?.shown ?: page.number
+        val at = dao.mailsOnce(page.folderId).minOfOrNull { it.at } ?: f?.createdAt ?: 0L
+        val parcel = dao.entriesOnce(page.folderId).filter { it.kind == "number" && it.label == "tracking" && !it.gone }.maxByOrNull { it.at }?.value.orEmpty()
+        val day = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
+        return OrderGroup.Piece(page.folderId.toString(), name.substringBefore(":").trim(), page.number, name.substringAfter(": ", "").trim(), day, parcel)
+    }
+
+    /** The kept order that [p] is part of, or null. */
+    suspend fun match(ctx: Context, shoppingId: Long, p: OrderGroup.Piece): ShopPage? {
+        val pages = ShopDesk.dao(ctx).ordersOnce(shoppingId)
+        val probe = p.copy(id = "")
+        val g = OrderGroup.group(pages.map { piece(ctx, it) } + probe).groups.firstOrNull { "" in it.ids } ?: return null
+        val id = g.ids.firstOrNull { it.isNotEmpty() }?.toLongOrNull() ?: return null
+        return pages.firstOrNull { it.folderId == id }
+    }
+
+    /**
+     * Kept orders that are one order become one: the oldest takes the mails of the others, which are removed. An order kept before mails
+     * of one order were joined, and its updates kept as orders of their own, merges this way when the folder is next read.
+     */
+    suspend fun merge(ctx: Context, shoppingId: Long) = merging.withLock {
+        val dao = FolderDesk.dao(ctx); val shop = ShopDesk.dao(ctx)
+        val pages = shop.ordersOnce(shoppingId).associateBy { it.folderId.toString() }
+        val now = System.currentTimeMillis()
+        for (g in OrderGroup.group(pages.values.map { piece(ctx, it) }).groups.filter { it.ids.size > 1 }) {
+            val keep = pages.getValue(g.ids.first())
+            val have = dao.mailsOnce(keep.folderId).map { key(it) }.toMutableSet()
+            for (id in g.ids.drop(1)) {
+                val other = pages.getValue(id)
+                val moved = dao.mailsOnce(other.folderId).filter { have.add(key(it)) }
+                if (moved.isNotEmpty()) dao.insertMails(moved.map { it.copy(id = 0, folderId = keep.folderId, number = g.number, foundAt = now, readAt = 0) })
+                dao.setState(other.folderId, Folder.REMOVED)
+            }
+            if (keep.number.isBlank() && g.number.isNotBlank()) shop.setOrder(keep.folderId, g.number, keep.shop, shoppingId)
+            FolderDesk.rest(ctx, keep.folderId)
+        }
+    }
+
+    private fun key(m: FolderMail) = if (m.messageId.isNotBlank()) "id:${m.messageId}" else "u:${m.account}:${m.uid}:${m.at}:${m.subject}"
 
     suspend fun removeForUndo(ctx: Context, ids: List<Long>) {
         ids.forEach { FolderDesk.dao(ctx).setState(it, Folder.REMOVED) }

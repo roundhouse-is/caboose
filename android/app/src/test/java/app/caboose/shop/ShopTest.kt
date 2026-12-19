@@ -69,6 +69,20 @@ class ShopTest {
         }
     }
 
+    @Test fun mailsAboutOneOrderAreOneOrderAndAParcelOnlyJoins() {
+        for (c in doc.cases("orderGroups")) {
+            val name = c.s("name")
+            val pieces = c.arr("pieces").map { it.jsonObject }.map { p ->
+                OrderGroup.Piece(p.s("id"), p.s("shop"), p.s("number"), p.s("item"), p.s("day"), p.s("parcel"), p.b("delivery"), p.b("doubt"))
+            }
+            val got = OrderGroup.group(pieces)
+            val expect = c.getValue("expect").jsonObject
+            val want = expect.arr("groups").map { it.jsonObject }.map { Triple(it.strs("ids"), it.s("number"), it.b("doubt")) }
+            assertEquals("$name groups", want, got.groups.map { Triple(it.ids, it.number, it.doubt) })
+            assertEquals("$name left", expect.strs("left"), got.left)
+        }
+    }
+
     @Test fun orderReadKeepsInvoiceAndActOnlyWhenChecked() {
         for (c in doc.cases("orderReads2")) {
             val name = c.s("name")

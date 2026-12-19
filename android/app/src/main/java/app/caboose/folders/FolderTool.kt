@@ -290,7 +290,8 @@ object FolderTool {
         for ((_, group) in groups) {
             val first = group.first()
             val domain = first.domain.lowercase()
-            val existing = app.caboose.shop.ShopDesk.dao(ctx).allOrderPagesOnce().firstOrNull { it.number == first.number && (it.shop.equals(domain, true) || it.shop.isBlank()) }
+            val day = java.time.Instant.ofEpochMilli(first.full.header.dateMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
+            val existing = app.caboose.shop.ShopOrders.match(ctx, shoppingId, app.caboose.shop.OrderGroup.Piece("", first.shop, first.number, first.item, day))
             val addedIds = ArrayList<Long>()
             val folderId: Long
             val isNew: Boolean

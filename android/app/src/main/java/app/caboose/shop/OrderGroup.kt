@@ -1,0 +1,69 @@
+package app.caboose.shop
+
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+
+/**
+ * Which mails, and which kept orders, are one order. Mails about one order, its confirmation, payment, packing, shipping and delivery, are
+ * one order that shows its latest state. Shared cases are in `shopping.json`, `orderGroups`.
+ */
+object OrderGroup {
+    /** What one mail says, or what one kept order holds. [day] is YYYY-MM-DD. A [delivery] piece is a carrier's notice. */
+    data class Piece(val id: String, val shop: String, val number: String, val item: String, val day: String, val parcel: String = "", val delivery: Boolean = false, val doubt: Boolean = false)
+    /** One order: its pieces oldest first, the first shop, number and item named, and its first day. */
+    data class Group(val ids: List<String>, val shop: String, val number: String, val item: String, val day: String, val doubt: Boolean)
+    /** [left] are the delivery pieces that match no order. */
+    data class Result(val groups: List<Group>, val left: List<String>)
+
+    /** A close day: mails about one order without its number come within this many days of each other. */
+    private const val CLOSE_DAYS = 21L
+
+    private fun key(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+    private fun near(a: String, b: String): Boolean {
+        val x = key(a); val y = key(b)
+        return x.isNotEmpty() && y.isNotEmpty() && (x == y || x in y || y in x)
+    }
+    private fun shopsAgree(a: String, b: String) = key(a).isEmpty() || key(b).isEmpty() || near(a, b)
+    private fun close(a: String, b: String): Boolean {
+        val x = runCatching { LocalDate.parse(a.take(10)) }.getOrNull() ?: return false
+        val y = runCatching { LocalDate.parse(b.take(10)) }.getOrNull() ?: return false
+        return kotlin.math.abs(ChronoUnit.DAYS.between(x, y)) <= CLOSE_DAYS
+    }
+
+    /** Two pieces of one order: the same number at the same shop, else one parcel, else the same shop and item on close days. */
+    fun same(a: Piece, b: Piece): Boolean {
+        if (a.number.isNotBlank() && b.number.isNotBlank()) return key(a.number) == key(b.number) && shopsAgree(a.shop, b.shop)
+        if (a.parcel.isNotBlank() && key(a.parcel) == key(b.parcel)) return true
+        return near(a.shop, b.shop) && near(a.item, b.item) && close(a.day, b.day)
+    }
+
+    private fun joins(members: List<Piece>, p: Piece): Boolean {
+        val number = members.firstOrNull { it.number.isNotBlank() }?.number.orEmpty()
+        if (p.delivery) {
+            if (p.number.isNotBlank() && key(p.number) == key(number)) return true
+            return p.parcel.isNotBlank() && members.any { key(it.parcel) == key(p.parcel) }
+        }
+        if (number.isNotBlank() && p.number.isNotBlank() && key(number) != key(p.number)) return false
+        return members.any { same(it, p) }
+    }
+
+    fun group(pieces: List<Piece>): Result {
+        val sorted = pieces.withIndex().sortedWith(compareBy({ it.value.day }, { it.index })).map { it.value }
+        val groups = ArrayList<MutableList<Piece>>()
+        for (p in sorted.filter { !it.delivery }) {
+            val g = groups.firstOrNull { joins(it, p) }
+            if (g != null) g += p else groups += mutableListOf(p)
+        }
+        val left = ArrayList<String>()
+        for (p in sorted.filter { it.delivery }) {
+            val g = groups.firstOrNull { joins(it, p) }
+            if (g != null) g += p else left += p.id
+        }
+        val out = groups.map { g ->
+            val number = g.firstOrNull { it.number.isNotBlank() }?.number.orEmpty()
+            Group(g.map { it.id }, g.firstOrNull { !it.delivery && it.shop.isNotBlank() }?.shop.orEmpty(), number,
+                g.firstOrNull { it.item.isNotBlank() }?.item.orEmpty(), g.first().day, number.isBlank() || g.any { it.doubt })
+        }
+        return Result(out, left)
+    }
+}
