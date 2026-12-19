@@ -70,9 +70,10 @@ extension ChatModel {
     @discardableResult
     private func checkOrderOffer(chat: UUID, answerId: UUID, rows: [FolderMail], by: [Int: FolderOffer.Seen]) async -> Bool {
         guard !app.shop.chatOffers.dismissed.contains(chat),
-              let newest = rows.filter({ by[$0.id]?.opened == true && !$0.own && !$0.failed && !MailText.suspicious($0.subject, $0.text) }).max(by: { $0.at < $1.at }) else {
+              let opened = rows.filter({ by[$0.id]?.opened == true && !$0.own && !$0.failed && !MailText.suspicious($0.subject, $0.text) }).max(by: { $0.at < $1.at }) else {
             return false
         }
+        let newest = ShopGate.judged(opened)
         let modelName = app.list?.helper ?? app.model(.chat)
         let server = app.server
         let budget = app.budget(of: modelName)
@@ -80,14 +81,13 @@ extension ChatModel {
         let input = MailText.wrap(id: "m", from: newest.name.isBlank ? newest.sender : newest.name, subject: newest.subject, date: Day(newest.at, .current).iso, body: String(newest.text.prefix(4_000)))
         guard let raw = try? await server.once(modelName, OrderRead.system, input, session: "shop-offer", maxOut: maxOut, intent: "background").text,
               let answer = OrderRead.decode(raw) else { return false }
-        let kind = answer.kind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !kind.isEmpty, kind != "none" else { return false }
+        guard !OrderRead.refuses(answer) else { return false }
         let accepted = OrderRead.accept(text: newest.text, sender: newest.sender, sentAt: newest.at, answer: answer, mailId: newest.id)
         guard accepted.doubt.isEmpty,
               let orderNo = accepted.kept.first(where: { $0.kind == .number && $0.label == "order" })?.value,
               !orderNo.isEmpty else { return false }
         let domain = Providers.domain(newest.sender).lowercased()
-        let shopName = answer.shop.isBlank ? (newest.name.isBlank ? domain : newest.name) : answer.shop
+        let shopName = ShopGate.seller(answer: answer.shop, view: ShopGate.view(subject: newest.subject, sender: newest.sender, name: newest.name, text: newest.text), text: newest.text)
         let firstItem = accepted.kept.first { $0.kind == .item }?.words ?? ""
         let parcel = accepted.kept.first { $0.kind == .number && $0.label == "tracking" }?.value ?? ""
         let matching = rows.filter { m in

@@ -113,7 +113,7 @@ import SwiftData
             var counted = 0
 
             for (box, m) in unique {
-                var fm = Self.folderMail(box, m)
+                var fm = ShopGate.judged(Self.folderMail(box, m))
                 fm.id = counted + 1
                 counted += 1
                 if fm.failed {
@@ -126,8 +126,7 @@ import SwiftData
                 let input = MailText.wrap(id: "m", from: fm.name.isBlank ? fm.sender : fm.name, subject: fm.subject, date: Day(fm.at, .current).iso, body: String(fm.text.prefix(4_000)))
                 let raw = try await server.once(modelName, OrderRead.system, input, session: "shop-order", maxOut: maxOut, intent: "background").text
                 guard let answer = OrderRead.decode(raw) else { continue }
-                let kind = answer.kind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                guard !kind.isEmpty, kind != "none" else { continue }
+                guard !OrderRead.refuses(answer) else { continue }
 
                 let accepted = OrderRead.accept(text: fm.text, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id)
                 let domain = Providers.domain(fm.sender).lowercased()
@@ -143,7 +142,7 @@ import SwiftData
                 let key = "\(domain)|\(orderNo)"
                 if byKey[key] == nil {
                     keyOrder.append(key)
-                    let shopName = answer.shop.isBlank ? (fm.name.isBlank ? domain : fm.name) : answer.shop
+                    let shopName = ShopGate.seller(answer: answer.shop, view: ShopGate.view(subject: fm.subject, sender: fm.sender, name: fm.name, text: fm.text), text: fm.text)
                     byKey[key] = (shopName, domain, orderNo, [], [], [])
                 }
                 fm.place = .inside

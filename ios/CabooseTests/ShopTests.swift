@@ -425,6 +425,25 @@ import Testing
         }
     }
 
+    @Test func theOrderGateMatchesSharedVectors() throws {
+        let doc = try vectors("shopping")
+        let cases = try #require(doc["orderGate"]?["cases"]?.items)
+        #expect(cases.count >= 8)
+        for c in cases {
+            let name = c["name"]?.text ?? ""
+            let expect = try #require(c["expect"])
+            let text = c["text"]?.text ?? ""
+            let v = ShopGate.view(subject: c["subject"]?.text ?? "", sender: c["sender"]?.text ?? "", name: c["senderName"]?.text ?? "", text: text)
+            #expect(v.forwarded == (expect["forwarded"]?.flag ?? false), Comment(rawValue: "\(name): forwarded"))
+            #expect(v.sender == (expect["sender"]?.text ?? ""), Comment(rawValue: "\(name): sender \(v.sender)"))
+            #expect(v.seller == (expect["seller"]?.text ?? ""), Comment(rawValue: "\(name): seller \(v.seller)"))
+            let answer = try #require(OrderRead.decode(try #require(c["answer"]).encoded))
+            let got = OrderRead.accept(text: text, sender: v.sender, sentAt: Date(), answer: answer)
+            #expect(got.rejected == (expect["rejected"]?.flag ?? false), Comment(rawValue: "\(name): rejected"))
+            if got.rejected { #expect(got.kept.isEmpty, Comment(rawValue: "\(name): keeps nothing")) }
+        }
+    }
+
     @Test func orderReads2MatchSharedVectors() throws {
         let doc = try vectors("shopping")
         let cases = try #require(doc["orderReads2"]?["cases"]?.items)

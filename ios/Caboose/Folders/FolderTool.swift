@@ -187,7 +187,7 @@ enum FolderTool {
         var rows: [(mail: FolderMail, entries: [FolderEntry])] = []
         var nextId = 1
         for (box, m) in fetched {
-            var fm = ShopDesk.folderMail(box, m)
+            var fm = ShopGate.judged(ShopDesk.folderMail(box, m))
             fm.id = nextId
             nextId += 1
             let input = MailText.wrap(id: "m", from: fm.name.isBlank ? fm.sender : fm.name, subject: fm.subject, date: Day(fm.at, .current).iso, body: String(fm.text.prefix(4_000)))
@@ -197,8 +197,7 @@ enum FolderTool {
                 answer = OrderRead.decode(raw)
             }
             guard let answer else { continue }
-            let kind = answer.kind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            guard !kind.isEmpty, kind != "none" else { continue }
+            guard !OrderRead.refuses(answer) else { continue }
             let accepted = OrderRead.accept(text: fm.text, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id)
             guard accepted.doubt.isEmpty,
                   let orderNo = accepted.kept.first(where: { $0.kind == .number && $0.label == "order" })?.value,

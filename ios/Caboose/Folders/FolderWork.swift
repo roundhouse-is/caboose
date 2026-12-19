@@ -872,9 +872,10 @@ struct FolderWork {
             }
             return
         }
-        var doneCount = 0
+        var doneCount = 0, judged = 0, refused = 0
         for mailRow in pending {
-            let input = MailText.wrap(id: "m", from: mailRow.name.isBlank ? mailRow.sender : mailRow.name, subject: mailRow.subject, date: Day(mailRow.at, zone).iso, body: String(mailRow.text.prefix(m.room)))
+            let seen = ShopGate.judged(mailRow)
+            let input = MailText.wrap(id: "m", from: seen.name.isBlank ? seen.sender : seen.name, subject: seen.subject, date: Day(mailRow.at, zone).iso, body: String(mailRow.text.prefix(m.room)))
             var answer: OrderRead.Answer?
             for _ in 0..<2 where answer == nil {
                 let raw = try await m.ask(OrderRead.system, input)
@@ -892,7 +893,8 @@ struct FolderWork {
                 }))
                 let orders = parcels.map { OrderFit.Order(id: id.uuidString, parcel: $0, carrierDomains: carrierDomains) }
                 let checked = OrderFit.carrierChecked(sender: mailRow.sender, text: mailRow.text, failed: mailRow.failed, orders: orders)
-                let accepted = OrderRead.accept(text: mailRow.text, sender: mailRow.sender, sentAt: mailRow.at, answer: answer, mailId: mailRow.id, carrierChecked: checked)
+                let accepted = OrderRead.accept(text: mailRow.text, sender: seen.sender, sentAt: mailRow.at, answer: answer, mailId: mailRow.id, carrierChecked: checked)
+                judged += 1; if accepted.rejected { refused += 1 }
                 cur.entries += accepted.kept.map { e in var e = e; e.id = cur.numbered(); return e }
             }
             let at = now()
@@ -902,6 +904,8 @@ struct FolderWork {
             doneCount += 1
             progress(doneCount, pending.count)
         }
+        // A page whose every mail is no order (a booking of travel or an event) leaves Your shopping. Its mails stay where they are.
+        if judged > 0, refused == judged, let f = open(id), f.state != .removed { f.state = .removed; save() }
     }
 
     /// Asks for the sentences, and once more when they hold something that no entry has. After that the app's own words stand.

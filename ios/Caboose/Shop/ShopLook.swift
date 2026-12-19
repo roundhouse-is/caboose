@@ -75,7 +75,7 @@ extension ShopDesk {
 
         for (box, m) in unique where !m.id.isBlank && !knownIds.contains(m.id) {
             guard !Task.isCancelled else { break }
-            var fm = Self.folderMail(box, m)
+            var fm = ShopGate.judged(Self.folderMail(box, m))
             fm.id = 1
             if MailText.suspicious(fm.subject, fm.text) { continue }
             let input = MailText.wrap(id: "m", from: fm.name.isBlank ? fm.sender : fm.name, subject: fm.subject, date: Day(fm.at, .current).iso, body: String(fm.text.prefix(4_000)))
@@ -87,6 +87,7 @@ extension ShopDesk {
                 await lookAlert(fm, now: Date.now)
                 continue
             }
+            if OrderRead.isBooking(answer) { continue }
             let accepted = OrderRead.accept(text: fm.text, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id, carrierChecked: checked)
             switch ShopLook.route(mail: fm, accepted: accepted, answer: answer, existing: current) {
             case .existing(let folderId):
