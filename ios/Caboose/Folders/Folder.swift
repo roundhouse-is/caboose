@@ -40,6 +40,12 @@ import SwiftData
     var boxes = ""
     var boxIds: Set<Int> { Set(boxes.split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }) }
     func setBoxes(_ ids: Set<Int>) { boxes = ids.sorted().map(String.init).joined(separator: ",") }
+    /// What the person set of a trip, and the stops of its line, as `TripData` text. Nil when nothing is set.
+    var tripData: Data?
+    var trip: TripData {
+        get { tripData.flatMap { String(data: $0, encoding: .utf8) }.map(TripData.of) ?? TripData() }
+        set { let t = newValue.text; tripData = t.isEmpty ? nil : Data(t.utf8) }
+    }
     /// Its `FolderTold`, as text.
     var toldText = ""
     /// Its `bells`.

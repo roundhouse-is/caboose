@@ -23,6 +23,10 @@ struct FolderPage: View {
     @State private var replying: FolderEntry?
     @State private var sharing = false
     @State private var renaming = false
+    /// What is right? of a trip is open.
+    @State private var framing = false
+    /// Stops that a booking brought in, with their receipt, until the page is left.
+    @State private var receipts: [(key: String, words: String)] = []
     @State private var ticket: FolderMail?
     /// What was taken away last, and the way back.
     @State private var back: Back?
@@ -733,9 +737,42 @@ struct FolderPage: View {
         Stencil(name).padding(.top, 24).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden).id(spot.map(AnyHashable.init) ?? AnyHashable(name))
         rows()
     }
+    /// The frame of a trip: shown for a folder whose bookings make a trip, or whose trip the person or the line set.
+    private func tripFrame(_ f: Folder) -> TripFrame? {
+        guard state.trip != nil || f.tripData != nil else { return nil }
+        return state.frame(f.trip, line: f.shown, today: Day(.now, .current))
+    }
+    /// A stop that a booking brought in gets a receipt once; the towns on the page are noted as seen.
+    private func note(_ f: Folder, _ frame: TripFrame) {
+        guard f.state == .kept else { return }
+        var d = f.trip
+        for (t, words) in frame.added(d) where !receipts.contains(where: { $0.key == t.key }) { receipts.append((t.key, words)) }
+        let towns = frame.stops.filter { !$0.cancelled }.map(\.place)
+        if towns.contains(where: { p in !d.seen.contains { TripFrame.same($0, p) } }) {
+            for t in towns where !d.seen.contains(t) { d.seen.append(t) }
+            app.folders.setTrip(f, d)
+        }
+    }
     private func top(_ f: Folder, _ threads: [Conversation]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             if f.state == .closed { closed(f) } else if let b = desk.busy[f.id] { if b.runs { busy(b) } else { fault(f, b) } }
+            if let frame = tripFrame(f) {
+                TripFrameLine(frame: frame, today: Day(.now, .current), open: f.state == .kept, receipts: receipts,
+                    undo: { key in receipts.removeAll { $0.key == key }; var d = f.trip; d.dropped.append(key); app.folders.setTrip(f, d) },
+                    change: { framing = true }) { ask, yes in
+                    var d = f.trip
+                    if !yes { d.hidden.append(ask.key) } else if ask.end { d.to = ask.day.iso } else { d.from = ask.day.iso }
+                    let old = app.folders.setTrip(f, d)
+                    back = Back(said: yes ? "The trip's days changed." : "Kept your days.") { app.folders.setTrip(f, old) }
+                }
+                .task(id: frame.stops.map(\.key)) { note(f, frame) }
+                .sheet(isPresented: $framing) {
+                    TripFrameSheet(frame: frame, data: f.trip, today: Day(.now, .current)) { d in
+                        let old = app.folders.setTrip(f, d)
+                        back = Back(said: "Your trip is changed.") { app.folders.setTrip(f, old) }
+                    }
+                }
+            }
             if let trip = state.trip { TimelineView(.periodic(from: .now, by: 30)) { TripTop(trip: trip, now: $0.date, acts: tripActs(f.state == .kept)) } } else if !f.isHealth {
                 let said = state.empty ? nil : FolderBill.line(boxes: f.boxIds, said: f.said, state, today: Day(.now, state.zone)) ?? state.summary(f.said)
                 FolderSummary(said: said, numbers: state.numbers, threads: threads, papers: FolderPapers.groups(state.papers).count, reading: f.state == .kept && desk.busy[f.id]?.runs == true, fix: f.state == .kept ? { fixing = $0 } : nil)

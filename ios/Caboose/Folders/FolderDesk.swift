@@ -166,6 +166,12 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     /// The person gives the folder `name`, or nil for Caboose's own name. Gives what `given` was, for Undo.
     @discardableResult func rename(_ f: Folder, _ name: String?) -> String { work.rename(f, name) }
     func restoreGiven(_ f: Folder, _ given: String) { work.restoreGiven(f, given) }
+    /// What the person set of the trip of `f`. Gives what was there, for Undo.
+    @discardableResult func setTrip(_ f: Folder, _ trip: TripData) -> TripData {
+        let old = f.trip
+        if old != trip { f.trip = trip; try? app.store.context.save() }
+        return old
+    }
 
     /// The retry state kept for a folder, if its last try failed.
     private func retryState(_ id: UUID) -> ReadRetry.TryState? {

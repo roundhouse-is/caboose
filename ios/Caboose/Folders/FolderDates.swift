@@ -90,6 +90,9 @@ nonisolated enum FolderDates {
     private static let after = Finder(#"^\s*\((\p{L}+)\.?\)"#)
     private static let word = Finder(#"\p{L}+"#)
 
+    /// The month that `word` names, 1 to 12, in the same languages.
+    static func month(_ word: String) -> Int? { months[key(word)] }
+
     static func find(_ text: String) -> [SeenDay] {
         let whole = text as NSString
         var out: [SeenDay] = []

@@ -165,6 +165,11 @@ nonisolated final class FolderTrip: @unchecked Sendable {
         return "From \(m.own ? "your own" : (m.name.isBlank ? Providers.domain(m.sender) : m.name) + "'s") mail of \(state.day(m.at).short)." + board
     }
 
+    /// The bookings as `TripFrame` reads them, with the day of the mail each comes from.
+    func booked() -> [TripBooking] {
+        stops.map { s in TripBooking(id: s.entry.id, leg: s.leg, start: s.start, mail: s.entry.added || s.entry.said || s.entry.mine ? nil : state.mail(s.entry).map { state.day($0.at) }) }
+    }
+
     /// True when the source of `s` is a paper rather than a mail.
     func paper(_ s: Stop) -> Bool { state.mail(s.entry)?.isPaper == true }
 

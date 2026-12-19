@@ -23,6 +23,12 @@ nonisolated struct FolderState: Sendable {
     /// The journey, when the bookings make one.
     private(set) var trip: FolderTrip?
 
+    /// Where and when the trip is, from what the person set, the bookings and the `line`. Nil while nothing gives a place or a day.
+    func frame(_ data: TripData, line: String, today: Day, calendar: [TripEvent] = []) -> TripFrame? {
+        let f = TripFrame.of(data, FolderTrip.of(self, zone, least: 1)?.booked() ?? [], line: line, calendar: calendar, today: today)
+        return f.empty ? nil : f
+    }
+
     init(_ mails: [FolderMail], _ entries: [FolderEntry], zone: TimeZone = .current) {
         let live = Self.live(entries, mails), gone = Set(live.filter(\.gone).map(\.id))
         let kept = live.filter { !gone.contains($0.id) && !($0.replaced.map(gone.contains) ?? false) }.sorted { ($0.at, $0.id) > ($1.at, $1.id) }

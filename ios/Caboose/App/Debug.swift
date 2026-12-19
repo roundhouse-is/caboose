@@ -531,6 +531,51 @@ enum Debug {
         router.markReturned(.chat(quote.id))
     }
 
+    /// Seeds an invented trip of three stops whose line names the first, with two stops new since the last visit, and opens its page
+    /// (`CABOOSE_SEED_NAV=trip`).
+    @MainActor
+    static func seedTrip(_ app: AppModel, router: Router) {
+        let offline = "http://127.0.0.1:1/"
+        app.settings.servers = [ModelServer(id: ModelServer.first, url: offline, name: "Roundhouse")]
+        app.settings.out = false
+        app.greeting = false
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        let ctx = app.store.context, zone = TimeZone(identifier: "Europe/Oslo")!
+        for f in app.store.everyFolder where f.name == "Norland trip" { ctx.delete(f) }
+        let f = Folder(name: "Norland trip", at: .now)
+        f.given = "Selvhaven trip December 2026"; f.state = .kept; f.said = Folder.none
+        f.trip = TripData(stops: ["Selvhaven"].map { TripStated(place: $0, source: TripStated.line) }, seen: ["Selvhaven"])
+        ctx.insert(f)
+        app.store.number(f)
+        func at(_ day: String) -> Date { Moment(Day(day)!, 600).date(zone) }
+        var mails: [FolderMail] = [], entries: [FolderEntry] = []
+        func mail(_ sender: String, _ name: String, _ subject: String, _ day: String, _ text: String) -> FolderMail {
+            let m = FolderMail(id: f.numbered(), box: 1, uid: mails.count + 1, sender: sender, name: name, subject: subject, at: at(day), text: text, place: .inside, read: true, readAt: at(day))
+            mails.append(m); return m
+        }
+        func booking(_ m: FolderMail, _ words: String, _ value: String, _ leg: Leg) {
+            entries.append(FolderEntry(id: f.numbered(), kind: .plan, words: words, value: value, quote: m.text, mail: m.id, at: m.at, plan: leg.text))
+        }
+        func stay(_ n: Int, _ name: String, _ town: String, _ a: String, _ b: String, _ day: String) {
+            let m = mail("booking@stays.example", name, "Your stay at \(name)", day, "\(name), \(town). Check-in \(a), check-out \(b).")
+            var l = Leg(); l.type = Leg.stay; l.name = name; l.from = TripSpot(name: name, address: "Strandgata \(n), 88\(n) \(town), Norland", zone: "Europe/Oslo"); l.end = b
+            booking(m, name, a, l)
+        }
+        let fly = mail("tickets@nordvind.example", "Nordvind", "Your flight to Selvhaven", "2026-11-28", "Flight NV 210 Berlin to Selvhaven on 2026-12-23 at 08:15.")
+        var air = Leg(); air.type = Leg.flight; air.number = "NV 210"; air.from = TripSpot(name: "Berlin", code: "BER", zone: "Europe/Berlin"); air.to = TripSpot(name: "Selvhaven", code: "SLV", zone: "Europe/Oslo")
+        air.end = "2026-12-23T10:40"; air.people = [Rider(name: "Ola Berg"), Rider(name: "Mia Berg")]
+        booking(fly, "Flight to Selvhaven", "2026-12-23T08:15", air)
+        stay(1, "Hotel Brygga", "Selvhaven", "2026-12-23", "2026-12-26", "2026-12-01")
+        let rail = mail("tickets@rail.example", "Norland Rail", "Your train to Kornmark", "2026-12-03", "Train R 41 Selvhaven to Kornmark on 2026-12-26 at 11:04.")
+        var train = Leg(); train.type = Leg.train; train.number = "R 41"; train.from = TripSpot(name: "Selvhaven", zone: "Europe/Oslo"); train.to = TripSpot(name: "Kornmark", zone: "Europe/Oslo"); train.end = "2026-12-26T13:20"
+        booking(rail, "Train to Kornmark", "2026-12-26T11:04", train)
+        stay(2, "Pension Lind", "Kornmark", "2026-12-26", "2026-12-28", "2026-12-04")
+        stay(3, "Tindvik Fjordhotell", "Tindvik", "2026-12-28", "2026-12-30", "2026-12-05")
+        f.mails = mails; f.entries = entries
+        try? ctx.save()
+        router.path = [.folder(f.id)]
+    }
+
     @MainActor
     static func seedMailAdd(app: AppModel, router: Router) {
         guard mailAddSeed != nil else { return }
