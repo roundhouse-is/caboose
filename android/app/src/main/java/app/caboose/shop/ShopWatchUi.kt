@@ -279,7 +279,7 @@ internal fun ShopWatchesList(id: Long, closed: Boolean, page: ShopPage, watches:
             if (watches.isNotEmpty()) Rule()
             Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (!closed) {
-                    OutlineButton("Add a watch", Modifier.fillMaxWidth()) { ShopDesk.watchSheet.value = ShopDesk.WatchSheet(id) }
+                    if (watches.isEmpty()) OutlineButton("Add a watch", Modifier.fillMaxWidth()) { ShopDesk.watchSheet.value = ShopDesk.WatchSheet(id) }
                     if (watches.isNotEmpty()) OutlineButton(if (page.paused) "Watch again" else "Pause all watches", Modifier.fillMaxWidth()) {
                         scope.launch { dao.setPaused(id, !page.paused); onSnack(if (page.paused) "Watches check again" else "All watches paused") }
                     }

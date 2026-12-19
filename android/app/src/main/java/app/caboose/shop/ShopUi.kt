@@ -41,6 +41,7 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var adding by rememberSaveable { mutableStateOf(false) }
+    var choosing by rememberSaveable { mutableStateOf(false) }
     val page by remember(id) { ShopDesk.dao(ctx).pageFlow(id) }.collectAsStateWithLifecycle(null)
     val orders by remember(id) { ShopDesk.dao(ctx).ordersFlow(id) }.collectAsStateWithLifecycle(emptyList())
     val watches by remember(id) { ShopDesk.dao(ctx).watchesFlow(id) }.collectAsStateWithLifecycle(emptyList())
@@ -56,7 +57,7 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
     val canAskModel = serverReady && (list == null || list.models.any { it.modality == ModelJob.Chat.kind })
     val p = page ?: return
     if (!closed) {
-        if (bigText()) OutlineButton("Add", Modifier.fillMaxWidth()) { adding = true } else OutlineButton("Add") { adding = true }
+        if (bigText()) OutlineButton("Add", Modifier.fillMaxWidth()) { choosing = true } else OutlineButton("Add") { choosing = true }
     }
     val linked = remember(mails) { MailHub.linkedAll(ctx).filter { it.store.value.read } }
     val chosen = f.boxIds()
@@ -127,6 +128,10 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
                 OutlineButton("Add a watch") { ShopDesk.watchSheet.value = ShopDesk.WatchSheet(id) }
             }
         }
+    }
+    if (choosing) app.caboose.ui.PickSheet("Add to Your shopping", { choosing = false }) {
+        app.caboose.ui.SheetRow("A receipt", "A photo or a PDF of a receipt") { choosing = false; adding = true }
+        app.caboose.ui.SheetRow("A watch", "A product page whose price you want to follow") { choosing = false; ShopDesk.watchSheet.value = ShopDesk.WatchSheet(id) }
     }
     if (adding) ShopReceiptSheet(id, onClose = { adding = false }, onAdded = { oid ->
         scope.launch { if (snack.offerUndo(ctx, "Receipt kept")) FolderDesk.dao(ctx).setState(oid, Folder.REMOVED) }

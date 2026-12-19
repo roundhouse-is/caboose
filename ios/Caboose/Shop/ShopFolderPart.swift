@@ -40,7 +40,8 @@ struct ShopFolderPart: View {
                     .buttonStyle(OutlineButton())
                     .background {
                         Color.clear.choices($adding, "Add to Your shopping") {
-                            [Choice(label: "A receipt", detail: "A photo or a PDF of a receipt", icon: "doc.text") { onAddReceipt() }]
+                            [Choice(label: "A receipt", detail: "A photo or a PDF of a receipt", icon: "doc.text") { onAddReceipt() },
+                             Choice(label: "A watch", detail: "A product page whose price you want to follow", icon: "tag") { onAddWatch() }]
                         }
                     }
             }
@@ -135,7 +136,7 @@ struct ShopFolderPart: View {
             HStack(alignment: .firstTextBaseline) {
                 Stencil("Watching", Ink.soft).accessibilityAddTraits(.isHeader)
                 Spacer()
-                if open {
+                if open && watches.isEmpty {
                     Button("Add a watch", action: onAddWatch)
                         .buttonStyle(WordButton(color: Ink.text))
                         .frame(minHeight: 44)
