@@ -63,6 +63,7 @@ class ActionsMutationTest {
         override suspend fun setState(id: Long, state: String) { folders[id]?.let { folders[id] = it.copy(state = state) } }
         override suspend fun setGiven(id: Long, given: String) { folders[id]?.let { folders[id] = it.copy(given = given) } }
         override suspend fun setSaid(id: Long, said: String) { folders[id]?.let { folders[id] = it.copy(said = said) } }
+        override suspend fun setName(id: Long, name: String) { folders[id]?.let { folders[id] = it.copy(name = name) } }
         override suspend fun setTold(id: Long, told: String) { folders[id]?.let { folders[id] = it.copy(told = told) } }
         override suspend fun setBoxes(id: Long, boxes: String) { folders[id]?.let { folders[id] = it.copy(boxes = boxes) } }
         override suspend fun setChecked(id: Long, at: Long) { folders[id]?.let { folders[id] = it.copy(checkedAt = at) } }

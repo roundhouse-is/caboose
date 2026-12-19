@@ -1,0 +1,95 @@
+package app.caboose.folders
+
+import app.caboose.bills.Bill
+import app.caboose.bills.Checks
+import app.caboose.bills.BillRead
+import app.caboose.bills.Mark
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.time.LocalDate
+
+/**
+ * A paper of a folder that reads as a bill, by the rules of the bill card and without a model. Its pay-by day becomes a step of the person, so
+ * it has its reminder and its row in Your turn, and a folder of papers only is drawn as a bill: named after the payee, with a sentence the app
+ * draws from the bill. See docs/design/bills-folder.md, slice 1. Pure.
+ */
+object FolderBill {
+    /** What the bill said, kept on its step as JSON in [FolderEntry.plan]. [counted] when the day was counted from the date of the bill. */
+    @Serializable
+    data class Info(val payee: String = "", val amount: String = "", val currency: String = "", val due: String = "", val counted: Boolean = false, val account: String = "", val reference: String = "")
+
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+    const val DEFAULT_NAME = "New folder"
+
+    /** The bill on [text], or null when it asks for nothing to be paid to an account. */
+    fun read(text: String, today: LocalDate): Bill? =
+        BillRead.read(listOf(text), emptyList(), today).takeIf { it.kind == Bill.PAY && it.account != null && it.amount != null }
+
+    /** The bill of a step that this reading made, or null for any other entry. */
+    fun of(e: FolderEntry): Info? = if (e.kind != "step" || e.label != PAY || e.plan.isEmpty()) null else runCatching { json.decodeFromString<Info>(e.plan) }.getOrNull()
+
+    /**
+     * What the folder keeps of [paper]: the bill's own step and account take the place of what the model read for them, since they were
+     * checked by rule. Everything else the model read stays.
+     */
+    fun merge(paper: FolderMail, model: List<FolderEntry>, bill: Bill?): List<FolderEntry> {
+        if (bill == null) return model
+        val lines = paper.text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val due = bill.due?.let(LocalDate::parse)
+        val info = Info(bill.payee.orEmpty(), bill.amount.orEmpty(), bill.currency.orEmpty(), bill.due.orEmpty(), bill.marks.due == Mark.counted, bill.account.orEmpty(), bill.reference.orEmpty())
+        fun entry(kind: String, label: String, words: String, quote: String, value: String = "", who: String = "", due: String = "", plan: String = "") =
+            FolderEntry(folderId = paper.folderId, kind = kind, label = label, who = who, words = words, value = value, due = due, quote = quote, source = FolderEntry.MAIL, sourceId = paper.id, at = paper.at, plan = plan)
+        val step = entry("step", PAY, pay(info), quote(lines, due, bill.amount), who = "person", due = bill.due.orEmpty(), plan = json.encodeToString(Info.serializer(), info))
+        // In groups of four, as banks print it, so that it breaks between groups at a large text size.
+        val account = bill.account?.let { a -> lines.firstOrNull { Checks.compact(it).contains(a) }?.let { entry("number", "account", "Account", it, value = a.chunked(4).joinToString(" ")) } }
+        val kept = model.filterNot { it.sourceId == paper.id && (it.kind == "step" && it.label == PAY || it.kind == "number" && it.label == "account") }
+        return kept + listOfNotNull(step, account)
+    }
+
+    /** The words of the step: who and how much. The day stands beside them wherever a step is shown. */
+    fun pay(i: Info): String = listOfNotNull("Pay", i.payee.ifEmpty { null }?.let { "$it," }, money(i) ?: "the bill").joinToString(" ")
+
+    private fun money(i: Info) = i.amount.ifEmpty { null }?.let { listOf(it, i.currency).filter(String::isNotEmpty).joinToString(" ") }
+
+    /** The line that names the pay-by day, else the one that says how many days, else the one with the amount. */
+    private fun quote(lines: List<String>, due: LocalDate?, amount: String?): String =
+        due?.let { d -> lines.firstOrNull { l -> app.caboose.bills.BillCheck.dates(l).contains(d) && PAYING.containsMatchIn(l) } ?: lines.lastOrNull { l -> app.caboose.bills.BillCheck.dates(l).contains(d) } }
+            ?: lines.firstOrNull { DAYS.containsMatchIn(it) }
+            ?: amount?.let { a -> lines.firstOrNull { app.caboose.scan.Amounts.of(it).any { m -> m.text == a } } }
+            ?: lines.first()
+
+    /** True when the folder reads a mailbox: one is turned on for it, or a mail is in it. A folder of papers only has no mail to look for. */
+    fun readsMail(f: Folder, mails: List<FolderMail>): Boolean = f.boxIds().isNotEmpty() || mails.any { !it.isPaper }
+
+    /** The newest bill of the folder whose step is not taken out. */
+    fun newest(state: FolderState): Pair<FolderEntry, Info>? = state.bills.lastOrNull()
+
+    /** The payee as the folder's name, when the folder holds papers only, has the app's first name, and the person gave none. */
+    fun name(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>): String? {
+        if (f.given.isNotBlank() || f.name != DEFAULT_NAME || readsMail(f, mails)) return null
+        return entries.filter { !it.gone }.sortedBy { it.at }.mapNotNull(::of).lastOrNull()?.payee?.ifEmpty { null }
+    }
+
+    /**
+     * The sentence on top of a folder of papers only that holds a bill, drawn from the bill alone. A model's sentence could say what a bill
+     * cannot hold, such as an answer to wait for. Null when the folder is not such a folder.
+     */
+    fun line(f: Folder, state: FolderState, today: LocalDate): String? {
+        if (readsMail(f, state.mails)) return null
+        val (e, i) = newest(state) ?: return null
+        val who = i.payee.ifEmpty { null }?.let { "Bill of $it." } ?: "A bill."
+        val how = money(i) ?: "The amount"
+        val open = state.stepCards.any { it.id == e.id }
+        val rest = when {
+            !open -> "$how, paid, you said."
+            i.due.isEmpty() -> "$how to pay. It names no day."
+            LocalDate.parse(i.due) < today -> "$how to pay. The pay-by day was ${FolderState.on(LocalDate.parse(i.due))}."
+            else -> "$how to pay by ${FolderState.on(LocalDate.parse(i.due))}" + (if (i.counted) ", counted from the date of the bill." else ".")
+        }
+        return "$who $rest"
+    }
+
+    const val PAY = "pay"
+    private val PAYING = Regex("(?i)zahl|überweis|begleich|fällig|\\bpay|\\bdue\\b|\\bsettle")
+    private val DAYS = Regex("(?i)\\b\\d{1,3}\\s+(tagen?|wochen?|days?|weeks?)\\b")
+}

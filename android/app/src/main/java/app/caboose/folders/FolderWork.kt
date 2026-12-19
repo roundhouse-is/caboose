@@ -698,9 +698,12 @@ class FolderWork(
                                 )
                             } else e
                         }
-                        Bookings.join(m, checked).let { if (m.isPaper) FolderPapers.fit(m, it, papers, known, zone) else it }
+                        // A paper that is a bill gives its step and account by the rules of the bill card, not by the model's reading.
+                        val billed = if (m.isPaper) FolderBill.merge(m, checked, FolderBill.read(m.text, Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate())) else checked
+                        Bookings.join(m, billed).let { if (m.isPaper) FolderPapers.fit(m, it, papers, known, zone) else it }
                             .map { e -> if (e.source == FolderEntry.MAIL && e.sourceId == m.id && e.quote.isNotBlank() && FolderCheck.find(m.text, e.quote) == null) e.copy(doubt = FolderEntry.COMPARE) else e }
                     } }, dao.mailsOnce(id).filter { it.id in ready }.map { it.copy(readAt = clock(), why = if (it.why == FolderMail.READING) "" else it.why) })
+                    dao.one(id)?.let { f -> FolderBill.name(f, dao.mailsOnce(id), dao.entriesOnce(id))?.let { dao.setName(id, it) } }
                     settled(id)
                 }
                 } catch (e: CancellationException) { mark(FolderMail.READING, ""); throw e
@@ -859,7 +862,10 @@ class FolderWork(
         val state = state(); if (state.timeline.none { it.current }) { if (isOrder(id)) dao.setSaid(id, Folder.NONE); return }
         // What comes next on a journey changes with the hour, so the app says it.
         if (state.trip != null) { dao.setSaid(id, Folder.NONE); return }
-        val m = model(); val today = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate(); val facts = state.facts(name, today)
+        val today = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()
+        // A bill is drawn by the app: a model's sentence could promise an answer that no bill brings.
+        if (dao.one(id)?.let { FolderBill.line(it, state, today) } != null) { dao.setSaid(id, Folder.NONE); return }
+        val m = model(); val facts = state.facts(name, today)
         val said = state.taken(m.ask(FolderRead.say(language), facts)) ?: state.taken(m.ask(FolderRead.say(language), facts)) ?: Folder.NONE
         // The person may have corrected something meanwhile. Then it is asked again.
         writing.withLock { if (state().facts(name, today) == facts) dao.setSaid(id, said) }

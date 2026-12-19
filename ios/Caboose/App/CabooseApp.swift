@@ -486,6 +486,9 @@ struct CabooseApp: App {
         if Debug.orderSeed != nil {
             Debug.seedOrder(app, router: router)
         }
+        if Debug.billSeed != nil {
+            Debug.seedBill(app, router: router)
+        }
         if ShopDebug.seed != nil {
             ShopDebug.apply(app, router: router)
         }

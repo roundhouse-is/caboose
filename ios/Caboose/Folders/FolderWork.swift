@@ -834,13 +834,16 @@ struct FolderWork {
                     out.plan = FolderExpenses.encodeInfo(info)
                     return out
                 }
-                let read = m.isPaper ? FolderPapers.fit(m, checked, mails, known, zone: zone) : Bookings.join(m, checked)
+                // A paper that is a bill gives its step and account by the rules of the bill card, not by the model's reading.
+                let billed = m.isPaper ? FolderBill.merge(m, checked, FolderBill.read(m.text, today: Day(at, zone))) : checked
+                let read = m.isPaper ? FolderPapers.fit(m, billed, mails, known, zone: zone) : Bookings.join(m, billed)
                 return read.map { e in
                     guard e.mail == m.id, !e.quote.isEmpty, FolderCheck.find(m.text, e.quote) == nil else { return e }
                     var x = e; x.doubt = .compare; return x
                 }
             }.map { e in var e = e; e.id = f.numbered(); return e }
             f.mails = f.mails.map { old in var o = old; if ready.contains(o.id) { o.read = true; o.readAt = at; if o.why == .reading { o.why = nil } }; return o }
+            if let payee = FolderBill.name(name: f.name, given: f.given, boxes: f.boxIds, f.mails, f.entries) { f.name = payee }
             settle(f)
             // What is not done yet, or that the server did not answer, is no longer being read.
             try mark(.reading, nil)
@@ -936,7 +939,8 @@ struct FolderWork {
     private func say(_ id: UUID) async throws {
         let f = try one(id), name = f.shown, today = Day(now(), zone), state = FolderState(f.mails, f.entries, zone: zone), facts = state.facts(name, today: today)
         // Health folders and trips show no model-written sentences on top.
-        if f.isHealth || state.trip != nil { f.said = Folder.none; save(); return }
+        // A bill is drawn by the app as well: a model's sentence could promise an answer that no bill brings.
+        if f.isHealth || state.trip != nil || FolderBill.line(boxes: f.boxIds, state, today: today) != nil { f.said = Folder.none; save(); return }
         guard state.timeline.contains(where: \.current) else { return }
         let m = try await model()
         var said: String?

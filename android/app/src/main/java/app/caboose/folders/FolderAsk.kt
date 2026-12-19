@@ -91,7 +91,7 @@ object FolderAsk {
     private fun fenced(w: FolderWhole, b: String) = MailText.wrap(MailView(w.id, "The folder of the user, made from mails", w.folder.shown, "", b))
     /** Where it stands, and the next step. */
     private fun top(w: FolderWhole): List<String> = w.state.let { s -> buildList {
-        if (s.timeline.any { it.current }) add(STANDS + MailText.header(w.folder.said.ifBlank { s.own() }))
+        if (s.timeline.any { it.current }) add(STANDS + MailText.header(FolderBill.line(w.folder, s, java.time.LocalDate.now(w.zone)) ?: w.folder.said.ifBlank { s.own() }))
         s.next?.let { n -> add((if (n.yours) "Whose turn: the user's. " else "Whose turn: the others'. ") + MailText.header(n.words) + (n.by?.let { ", by ${FolderState.on(it)}" } ?: "") + ", since ${FolderState.on(n.since)}" + (n.entry?.let { " [${source(w, it)}]" } ?: "")) }
     } }
 

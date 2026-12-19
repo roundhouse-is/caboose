@@ -315,6 +315,25 @@ A file over a limit keeps a row with the reason in `why`, and the page says it i
 
 Papers are not in the [card of a message](#the-card-in-a-message). The tool gives their names, their entries, and with search words the lines that have them.
 
+### A paper that is a bill
+
+`FolderBill` reads each paper as the [bill card](bills.md) does, by rule and without a model, once the model has read it. When it names an account and an amount to pay, its step and account take the place of what the model read for them:
+
+| Entry | What it holds |
+|---|---|
+| Step of the person, label `pay` | "Pay Abrechnungsstelle Nord GmbH, 189.90 EUR", the pay-by day as its last day, the line that names that day as its sentence, and the bill as JSON in `plan` (`FolderBill.Info`). So it has the reminders of a step and a row in Your turn |
+| Number, label `account` | The account in groups of four, from the line it stands on |
+
+A paper the person put in is no stranger's ask, so neither is marked **New. Check it**. A folder of papers only, which reads no mailbox, is drawn as a bill:
+
+| Part | Rule |
+|---|---|
+| Name | The payee, when the folder still has the app's first name "New folder" and the person gave none |
+| Where it stands | Drawn by the app from the newest bill: "Bill of Abrechnungsstelle Nord GmbH. 189.90 EUR to pay by Wednesday 30 December 2026." No model sentence is asked for, since one could promise an answer that no bill brings |
+| Mail line | Neither **Look now** nor **Connect mail**: nothing is looked for |
+
+An account is never one of the numbers on top, in any folder: it decides nothing in a list and is checked where it is paid. The cases are under `folders` in `bills.json`, read by `FolderBillTest` and `FolderBillTests` on the iPhone. See [Your bills](../design/bills-folder.md).
+
 ## Many mails
 
 [Folders with many mails](../design/folder-many.md) is the design. On Android `ui/FolderMany.kt` has the page parts, `ui/FolderStart.kt` the guided start.

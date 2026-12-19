@@ -160,6 +160,8 @@ nonisolated struct FolderState: Sendable {
     }
     /// Every open step of the person, soonest first. An answer by mail or a word that it is done leaves no row.
     var openSteps: [FolderEntry] { stepCards.filter(\.yours) }
+    /// The bills read from papers, oldest first, with what each said. See `FolderBill`.
+    var bills: [(FolderEntry, FolderBill.Info)] { newest.reversed().compactMap { e in FolderBill.of(e).map { (e, $0) } } }
 
     var next: NextStep? {
         let all = activeSteps, new = pendingSteps, done = endedSteps(all)
@@ -441,6 +443,8 @@ nonisolated struct FolderState: Sendable {
                 return [(o.from.phone, n.from.phone), (o.from.address, n.from.address), (o.to.phone, n.to.phone), (o.to.address, n.to.address)].contains { !$0.isEmpty && !$1.isEmpty && Leg.plain($0) != Leg.plain($1) }
             case .number:
                 guard ["phone", "account", "address"].contains(e.label) else { return false }
+                // A bill that the person put in was read by rule; its account is checked where it is paid.
+                if m?.added == true, e.label == "account", entries.contains(where: { $0.mail == e.mail && !e.said && FolderBill.of($0) != nil }) { return false }
                 // The airline, the hotel and the others of a trip each have a number of their own.
                 let travel = Set(entries.filter { $0.kind == .plan }.compactMap { p in p.said ? nil : mails.first { $0.id == p.mail }?.sender })
                 let old = before.filter { $0.sure && $0.kind == .number && $0.label == e.label && $0.at < e.at }
@@ -448,7 +452,7 @@ nonisolated struct FolderState: Sendable {
                 return !old.contains { same($0, e) } && (!old.isEmpty || e.label == "account" || m?.failed == true)
             case .step:
                 // Who may be forged can write what they like as the label, so the link and the amount count as well.
-                guard e.yours else { return false }
+                guard e.yours, !(m?.added == true && FolderBill.of(e) != nil) else { return false }
                 if e.label == "pay" || m?.failed == true || money.contains(where: { $0.label == "asked" }) { return true }
                 guard let m else { return false }
                 if foreign(m).contains(where: { e.quote.range(of: $0, options: .caseInsensitive) != nil }) { return true }

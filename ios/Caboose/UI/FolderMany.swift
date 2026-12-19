@@ -43,9 +43,9 @@ enum ManyWords {
     /// What **Not this** takes out.
     static func out(_ t: Conversation) -> String { t.mails.count == 1 ? "Takes out the mail and what it says" : "Takes out \(t.mails.count) mails and what they say" }
     static func out(_ g: PaperGroup) -> String { g.mails <= 1 ? "Takes out the paper and what it says" : "Takes out this paper from \(g.mails) mails" }
-    /// The numbers to quote: case, order and booking first.
+    /// The numbers to quote: case, order and booking first. An account is never one: it decides nothing in a list, and it is checked where it is paid.
     static func key(_ numbers: [FolderEntry]) -> [FolderEntry] {
-        let l = numbers.filter { $0.sure && $0.kind == .number }, first = ["case", "order", "booking"]
+        let l = numbers.filter { $0.sure && $0.kind == .number && $0.label != "account" }, first = ["case", "order", "booking"]
         return Array((l.filter { first.contains($0.label) } + l.filter { !first.contains($0.label) }).prefix(2))
     }
 }

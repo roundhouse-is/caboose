@@ -74,8 +74,11 @@ internal object ManyWords {
         if (f == null) return if (shown) name else ""
         return PaperLook.detail(name.takeIf { shown }, kind(g, f), pages, MailFiles.size(f.size))
     }
-    /** Up to two sure numbers to quote, the case first. They stand in the summary and nowhere else on the page. */
-    fun key(numbers: List<FolderEntry>): List<FolderEntry> = numbers.filter { it.sure && it.kind == "number" }.sortedBy { if (it.label in setOf("case", "order", "booking")) 0 else 1 }.take(2)
+    /**
+     * Up to two sure numbers to quote, the case first. They stand in the summary and nowhere else on the page. An account is never one: it
+     * decides nothing in a list, and it is checked where it is paid.
+     */
+    fun key(numbers: List<FolderEntry>): List<FolderEntry> = numbers.filter { it.sure && it.kind == "number" && it.label != "account" }.sortedBy { if (it.label in setOf("case", "order", "booking")) 0 else 1 }.take(2)
     fun from(g: FolderPapers.Group): String = if (g.mails <= 1) PaperWords.from(g.latest) else "In ${g.mails} mails, ${FolderWords.day(g.first.at)} to ${FolderWords.day(g.latest.at)}"
 }
 

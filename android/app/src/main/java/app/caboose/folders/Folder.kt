@@ -256,6 +256,7 @@ interface FolderDao {
     @Query("UPDATE folders SET state = :state WHERE id = :id") suspend fun setState(id: Long, state: String)
     @Query("UPDATE folders SET given = :given WHERE id = :id") suspend fun setGiven(id: Long, given: String)
     @Query("UPDATE folders SET said = :said WHERE id = :id") suspend fun setSaid(id: Long, said: String)
+    @Query("UPDATE folders SET name = :name WHERE id = :id") suspend fun setName(id: Long, name: String)
     @Query("UPDATE folders SET told = :told WHERE id = :id") suspend fun setTold(id: Long, told: String)
     @Query("UPDATE folders SET boxes = :boxes WHERE id = :id") suspend fun setBoxes(id: Long, boxes: String)
     @Query("UPDATE folders SET checkedAt = :at WHERE id = :id") suspend fun setChecked(id: Long, at: Long)

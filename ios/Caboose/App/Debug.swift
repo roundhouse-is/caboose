@@ -597,6 +597,35 @@ enum Debug {
     static var pagesSeed: String? { env["CABOOSE_SEED_PAGES"].flatMap { $0.isEmpty ? nil : $0 } }
     static var partsSeed: String? { env["CABOOSE_SEED_PARTS"].flatMap { $0.isEmpty ? nil : $0 } }
     static var orderSeed: String? { env["CABOOSE_SEED_ORDER"].flatMap { $0.isEmpty ? nil : $0 } }
+    static var billSeed: String? { env["CABOOSE_SEED_BILL"].flatMap { $0.isEmpty ? nil : $0 } }
+
+    /// With `CABOOSE_SEED_BILL=folder`: a folder made from a scan of an invented payment reminder, as reading it leaves it without a model.
+    @MainActor
+    static func seedBill(_ app: AppModel, router: Router) {
+        guard billSeed == "folder" else { return }
+        if !app.ready { app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]; app.settings.out = false }
+        app.greeting = false
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        let ctx = app.store.context, now = Date.now
+        for old in app.store.everyFolder where [FolderBill.defaultName, "Abrechnungsstelle Nord GmbH"].contains(old.name) { ctx.delete(old) }
+        let text = ["Abrechnungsstelle Nord GmbH", "Postfach 12 34, 20999 Hamburg", "Zahlungserinnerung", "Rechnung Nr. 2026-118804 vom 03.11.2026",
+                    "Behandlung vom 14.10.2026, Praxis Dr. med. Erika Muster", "Rechnungsbetrag 187,40 EUR", "Mahngebühr 2,50 EUR", "Offener Betrag 189,90 EUR",
+                    "Bitte überweisen Sie den offenen Betrag bis zum 30.12.2026.", "Zahlungsempfänger: Abrechnungsstelle Nord GmbH", "IBAN: DE89 3704 0044 0532 0130 00", "Verwendungszweck: 2026-118804"].joined(separator: "\n")
+        let f = Folder(name: FolderBill.defaultName, at: now)
+        f.state = .kept
+        var paper = FolderPapers.added(.camera, "Scan", nil, now: now, text: text)
+        paper.id = f.numbered(); paper.place = .inside; paper.read = true; paper.readAt = now
+        f.mails = [paper]
+        var number = FolderEntry(kind: .number, label: "case", words: "Invoice number", quote: "Rechnung Nr. 2026-118804 vom 03.11.2026", mail: paper.id, at: now)
+        number.value = "2026-118804"
+        f.entries = FolderBill.merge(paper, [number], FolderBill.read(text, today: Day(now, .current))).map { e in var e = e; e.id = f.numbered(); return e }
+        if let payee = FolderBill.name(name: f.name, given: f.given, boxes: f.boxIds, f.mails, f.entries) { f.name = payee }
+        f.settle()
+        f.said = Folder.none
+        ctx.insert(f)
+        try? ctx.save()
+        router.path = [.folder(f.id)]
+    }
     static var browserSeed: String? { env["CABOOSE_SEED_BROWSER"].flatMap { $0.isEmpty ? nil : $0 } }
 
     /// Seeds invented web search states for screenshots (`CABOOSE_SEARCH_SEED=free|key|service|source|none`).

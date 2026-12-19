@@ -30,6 +30,8 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     val timeline: List<FolderEntry> = newest.filter { it.kind != "number" && it.kind != "person" && it.doubt != FolderEntry.ASKS }
     /** What speaks against a word of the person and waits for their answer. */
     val asks: List<FolderEntry> = newest.filter { it.doubt == FolderEntry.ASKS && !it.sure }
+    /** The bills read from papers, oldest first, with what each said. See [FolderBill]. */
+    val bills: List<Pair<FolderEntry, FolderBill.Info>> = entries.filter { !it.gone }.sortedWith(compareBy({ it.at }, { it.id })).mapNotNull { e -> FolderBill.of(e)?.let { e to it } }
     val numbers: List<FolderEntry> = newest.filter { (it.kind == "number" || it.kind == "person") && (it.replacedBy == null || !it.sure) }.sortedWith(compareBy({ it.at }, { it.id }))
     /** The mails that belong. The papers stand apart, since one says nothing about who wrote last. */
     val inside = mails.filter { it.place == FolderMail.IN && !it.isPaper }
@@ -294,12 +296,13 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
                     // A booking that says where to go and whom to call, other than before, or that comes from who may be forged.
                     Leg.KIND -> m?.failed == true || Leg.of(e)?.let { n -> before.lastOrNull { it.sure && it.at < e.at && Leg.rank(it, e) > 0 }?.let(Leg::of)?.let { o ->
                         listOf(o.from.phone to n.from.phone, o.from.address to n.from.address, o.to.phone to n.to.phone, o.to.address to n.to.address).any { (a, b) -> a.isNotEmpty() && b.isNotEmpty() && plain(a) != plain(b) } } } == true
-                    "number" -> e.label in setOf("phone", "account", "address") && before.filter { it.sure && it.kind == "number" && it.label == e.label && it.at < e.at }
+                    "number" -> !(m?.added == true && e.label == "account" && l.any { together(it, e) && FolderBill.of(it) != null }) && e.label in setOf("phone", "account", "address") && before.filter { it.sure && it.kind == "number" && it.label == e.label && it.at < e.at }
                         // The airline, the hotel and the others of a trip each have a number of their own.
                         .filter { o -> m == null || m.sender !in travel || mail(o)?.sender == m.sender }
                         .let { old -> old.none { sameValue(it, e) } && (old.isNotEmpty() || e.label == "account" || m?.failed == true) }
                     // Who may be forged can write what they like as the label, so the link and the amount count as well.
-                    "step" -> e.who == "person" && (e.label == "pay" || m?.failed == true || money.any { it.label == "asked" } || m != null &&
+                    // A bill that the person put in was read by rule; its account is checked where it is paid.
+                    "step" -> !(m?.added == true && FolderBill.of(e) != null) && e.who == "person" && (e.label == "pay" || m?.failed == true || money.any { it.label == "asked" } || m != null &&
                         (foreign(m).any { e.quote.contains(it, true) } || strange(m).isNotEmpty() && FolderCheck.amounts(e.quote).any { a -> money.any { FolderCheck.amount(it.value)?.compareTo(a) == 0 } }))
                     else -> false
                 }

@@ -697,7 +697,8 @@ struct FolderPage: View {
                 HealthDiagnosesPart(state: state) { selectedDiagnosis = $0 }
             }
             FolderExpensesView(folder: f, state: state, open: open, onAddExpense: { addRequest = AddRequest(choice: .expense) }) { fixing = $0 }
-            if !f.isHealth || !threads.isEmpty || !state.waiting.isEmpty {
+            // A folder of papers only looks in no mailbox, so it has no line about mail.
+            if FolderBill.readsMail(f), !f.isHealth || !threads.isEmpty || !state.waiting.isEmpty {
                 checked(f).plainRow().listRowSeparator(.hidden)
             }
         }
@@ -736,7 +737,7 @@ struct FolderPage: View {
         VStack(alignment: .leading, spacing: 14) {
             if f.state == .closed { closed(f) } else if let b = desk.busy[f.id] { if b.runs { busy(b) } else { fault(f, b) } }
             if let trip = state.trip { TimelineView(.periodic(from: .now, by: 30)) { TripTop(trip: trip, now: $0.date, acts: tripActs(f.state == .kept)) } } else if !f.isHealth {
-                let said = state.empty ? nil : state.summary(f.said)
+                let said = state.empty ? nil : FolderBill.line(boxes: f.boxIds, state, today: Day(.now, state.zone)) ?? state.summary(f.said)
                 FolderSummary(said: said, numbers: state.numbers, threads: threads, papers: FolderPapers.groups(state.papers).count, reading: f.state == .kept && desk.busy[f.id]?.runs == true, fix: f.state == .kept ? { fixing = $0 } : nil)
             }
             ForEach(Array(state.stepCards.enumerated()), id: \.element.id) { i, e in

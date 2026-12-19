@@ -1,0 +1,89 @@
+import Foundation
+
+/// A paper of a folder that reads as a bill, by the rules of the bill card and without a model. Its pay-by day becomes a step of the person, so it
+/// has its reminder and its row in Your turn, and a folder of papers only is drawn as a bill: named after the payee, with a sentence the app draws
+/// from the bill. See docs/design/bills-folder.md, slice 1. The cases are under `folders` in `bills.json`, as on Android.
+nonisolated enum FolderBill {
+    /// What the bill said, kept on its step as JSON in `plan`. `counted` when the day was counted from the date of the bill.
+    struct Info: Codable, Equatable, Sendable {
+        var payee = "", amount = "", currency = "", due = "", counted = false, account = "", reference = ""
+    }
+    static let defaultName = "New folder"
+    static let pay = "pay"
+
+    /// The bill on `text`, or nil when it asks for nothing to be paid to an account.
+    static func read(_ text: String, today: Day) -> Bill? {
+        let b = BillRead.read([text.components(separatedBy: "\n")], codes: [], today: today.iso)
+        return b.kind == .pay && b.account.value != nil && b.amount.value != nil ? b : nil
+    }
+
+    /// The bill of a step that this reading made, or nil for any other entry.
+    static func of(_ e: FolderEntry) -> Info? {
+        guard e.kind == .step, e.label == pay, let p = e.plan, !p.isEmpty, let d = p.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(Info.self, from: d)
+    }
+
+    /// What the folder keeps of `paper`: the bill's own step and account take the place of what the model read for them, since they were checked
+    /// by rule. Everything else the model read stays.
+    static func merge(_ paper: FolderMail, _ model: [FolderEntry], _ bill: Bill?) -> [FolderEntry] {
+        guard let bill else { return model }
+        let lines = paper.text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let info = Info(payee: bill.payee.value ?? "", amount: bill.amount.value ?? "", currency: bill.currency, due: bill.due.value ?? "",
+                        counted: bill.due.mark == .counted, account: bill.account.value ?? "", reference: bill.reference.value ?? "")
+        func entry(_ kind: FolderEntry.Kind, _ label: String, _ words: String, _ quote: String) -> FolderEntry {
+            FolderEntry(kind: kind, label: label, words: words, quote: quote, mail: paper.id, at: paper.at)
+        }
+        var step = entry(.step, pay, words(info), quote(lines, due: info.due, amount: info.amount))
+        step.yours = true; step.due = info.due
+        step.plan = (try? encoder.encode(info)).flatMap { String(data: $0, encoding: .utf8) }
+        var out = model.filter { !($0.mail == paper.id && ($0.kind == .step && $0.label == pay || $0.kind == .number && $0.label == "account")) }
+        out.append(step)
+        if let a = bill.account.value, let line = lines.first(where: { BillCheck.bare($0).contains(a) }) {
+            // In groups of four, as banks print it, so that it breaks between groups at a large text size.
+            var n = entry(.number, "account", "Account", line); n.value = stride(from: 0, to: a.count, by: 4).map { i in String(Array(a)[i..<min(i + 4, a.count)]) }.joined(separator: " ")
+            out.append(n)
+        }
+        return out
+    }
+
+    /// The words of the step: who and how much. The day stands beside them wherever a step is shown.
+    static func words(_ i: Info) -> String { (["Pay"] + (i.payee.isEmpty ? [] : ["\(i.payee),"]) + [money(i) ?? "the bill"]).joined(separator: " ") }
+
+    private static func money(_ i: Info) -> String? { i.amount.isEmpty ? nil : [i.amount, i.currency].filter { !$0.isEmpty }.joined(separator: " ") }
+
+    /// The line that names the pay-by day, else the one that says how many days, else the one with the amount.
+    private static func quote(_ lines: [String], due: String, amount: String) -> String {
+        let dated = due.isEmpty ? [] : lines.filter { BillCheck.days($0).contains(due) }
+        if let l = dated.first(where: { paying.hit($0) }) ?? dated.last { return l }
+        if let l = lines.first(where: { daysWord.hit($0) }) { return l }
+        if let c = BillCheck.cents(amount), let l = lines.first(where: { BillCheck.amounts($0).contains(c) }) { return l }
+        return lines.first ?? ""
+    }
+
+    /// True when the folder reads a mailbox: one is turned on for it, or a mail is in it. A folder of papers only has no mail to look for.
+    static func readsMail(_ f: Folder) -> Bool { readsMail(boxes: f.boxIds, f.mails) }
+    static func readsMail(boxes: Set<Int>, _ mails: [FolderMail]) -> Bool { !boxes.isEmpty || mails.contains { !$0.isPaper } }
+
+    /// The payee as the folder's name, when the folder holds papers only, has the app's first name, and the person gave none.
+    static func name(name: String, given: String, boxes: Set<Int>, _ mails: [FolderMail], _ entries: [FolderEntry]) -> String? {
+        guard given.trimmingCharacters(in: .whitespaces).isEmpty, name == defaultName, !readsMail(boxes: boxes, mails) else { return nil }
+        let payee = entries.filter { !$0.gone }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }.compactMap(of).last?.payee ?? ""
+        return payee.isEmpty ? nil : payee
+    }
+
+    /// The sentence on top of a folder of papers only that holds a bill, drawn from the bill alone. A model's sentence could say what a bill cannot
+    /// hold, such as an answer to wait for. Nil when the folder is not such a folder.
+    static func line(boxes: Set<Int>, _ state: FolderState, today: Day) -> String? {
+        guard !readsMail(boxes: boxes, state.mails), let (e, i) = state.bills.last else { return nil }
+        let who = i.payee.isEmpty ? "A bill." : "Bill of \(i.payee).", how = money(i) ?? "The amount"
+        let rest: String
+        if !state.stepCards.contains(where: { $0.id == e.id }) { rest = "\(how), paid, you said." }
+        else if let d = Day(i.due) { rest = d < today ? "\(how) to pay. The pay-by day was \(d.full)." : "\(how) to pay by \(d.full)" + (i.counted ? ", counted from the date of the bill." : ".") }
+        else { rest = "\(how) to pay. It names no day." }
+        return "\(who) \(rest)"
+    }
+
+    private static let paying = Finder(#"(?i)zahl|überweis|begleich|fällig|\bpay|\bdue\b|\bsettle"#)
+    private static let daysWord = Finder(#"(?i)\b\d{1,3}\s+(tagen?|wochen?|days?|weeks?)\b"#)
+    private static var encoder: JSONEncoder { let e = JSONEncoder(); e.outputFormatting = .sortedKeys; return e }
+}
