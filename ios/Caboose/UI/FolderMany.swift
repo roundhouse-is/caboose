@@ -391,12 +391,15 @@ struct NewFolderPage: View {
                     if busy { HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text(s.line).voice(.body, Ink.soft) }.accessibilityElement(children: .combine) }
                     if !s.fault.isEmpty { NoteCard(color: Ink.amber, title: s.fault) }
                 }
+                if type.isAccessibilitySize { buttons.padding(.top, 8) }
             }
             .padding(20).frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollDismissesKeyboard(.interactively)
         .grounded().navigationTitle("New folder").toolbarTitleDisplayMode(.inline)
-        .safeAreaInset(edge: .bottom, spacing: 0) { buttons.padding(.horizontal, 20).padding(.vertical, 12).background(Ink.ground).overlay(alignment: .top) { Rule() } }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !type.isAccessibilitySize { buttons.padding(.horizontal, 20).padding(.vertical, 12).background(Ink.ground).overlay(alignment: .top) { Rule() } }
+        }
         .sheet(isPresented: $connecting) { AddMailView() }
         .sheet(item: $again) { AddMailView(old: $0) }
         .onAppear { if desk.start == nil { desk.start = FolderStart() } }

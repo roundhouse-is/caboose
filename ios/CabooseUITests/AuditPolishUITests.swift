@@ -102,6 +102,21 @@ final class AuditPolishUITests: ScreenTest {
         XCTAssertGreaterThan(done.frame.width, app.frame.width * 0.6, "Letter action buttons should be full width")
     }
 
+    func testNewFolderFooterScrollsAtLargestText() {
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        server.add(.words("Hello."))
+        open()
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("New folder")
+        seen("What is it about?")
+        let field = app.textFields["What it is about"].exists ? app.textFields["What it is about"] : app.textViews["What it is about"]
+        XCTAssertTrue(field.waitForExistence(timeout: patience), "the field is not on the page")
+        XCTAssertTrue(field.isHittable, "the field is behind the footer")
+        let start = app.buttons["Start empty"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: patience), "Start empty is not on the page")
+        XCTAssertLessThanOrEqual(field.frame.maxY, start.frame.minY + 1, "the footer overlaps the field")
+    }
+
     func testToolsStackAndEmailAccessibleAtLargestText() {
         relaunch(size: "largest", env: ["CABOOSE_SEED_CONNECTIONS": "demo", "CABOOSE_SEED_SCREEN": "settings"])
         let alexRow = button(containing: "alex@example.com")
