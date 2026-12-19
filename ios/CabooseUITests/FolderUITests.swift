@@ -122,6 +122,19 @@ final class FolderUITests: ScreenTest {
         app.terminate()
     }
 
+    func testWhereToLookSheet() {
+        launchRead("read_slow")
+        seen("Gmail is slow to answer")
+        tap("More for this folder")
+        tap("Where to look")
+        seen("Caboose copies order and shipping mails from these mailboxes")
+        XCTAssert(app.staticTexts["alex@example.com"].waitForExistence(timeout: patience))
+        let switches = app.switches
+        XCTAssertGreaterThanOrEqual(switches.count, 1)
+        XCTAssertEqual(switches.firstMatch.value as? String, "0")
+        app.terminate()
+    }
+
     func testOpeningAfterAFailureTriesAgain() {
         launchRead("read_slow")
         seen("Gmail is slow to answer")

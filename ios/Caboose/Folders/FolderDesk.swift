@@ -4,7 +4,7 @@ import SwiftData
 /// The guided start of a folder while it is under way, see "Three steps" in docs/design/folder-many.md. It outlives the page, so that the
 /// person can connect a mailbox and come back to the same step. `off` are the mailboxes switched off, `months` is 0 for any time and nil until
 /// the person picks one, and `line` is what gathering says now.
-struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], photos = false, months: Int?, line = "", fault = "", healthCard = false }
+struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], photos = false, months: Int?, line = "", fault = "", healthCard = false }
 
 /// The folders of the app. Their work goes on when the page is closed, and what was not finished goes on when the page is opened again.
 @Observable final class FolderDesk {
@@ -99,11 +99,13 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
         s.line = "Starting"; s.fault = ""
         start = s
         let thing = carried
-        let boxes = Set(mailboxes.filter { usable($0) && !s.off.contains($0.id) }.map(\.id)), about = s.about.trimmingCharacters(in: .whitespacesAndNewlines)
+        let boxes = Set(mailboxes.filter { usable($0) && s.boxes.contains($0.id) }.map(\.id)), about = s.about.trimmingCharacters(in: .whitespacesAndNewlines)
         Task {
             do {
                 let w = work
                 let f = about.isEmpty || boxes.isEmpty || !starts ? w.empty(FolderWork.capital(about)) : try await w.begin(about, .init(boxes: boxes, since: since)) { [weak self] l in self?.start?.line = l }
+                f.setBoxes(boxes)
+                try? app.store.context.save()
                 if s.photos { addPaper = f.id }
                 if let thing, let no = await bring(f, thing) { notes[f.id] = no }
                 carried = nil

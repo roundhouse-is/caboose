@@ -63,6 +63,7 @@ struct FolderPage: View {
     @State private var promptedLock = false
     @State private var addReceipt = false
     @State private var screenToken = UUID()
+    @State private var whereOpen = false
 
     init(id: UUID) { self.id = id; _found = Query(filter: #Predicate { $0.id == id }) }
     private var folder: Folder? { found.first }
@@ -143,6 +144,7 @@ struct FolderPage: View {
         .sheet(isPresented: $addReceipt) {
             ShopReceiptSheet { said, undo in back = Back(said: said, undo: undo) }
         }
+        .sheet(isPresented: $whereOpen) { if let folder { FolderWhereToLook(folder: folder) } }
         .sheet(item: $replying) { e in if let folder { FolderReplySheet(folder: folder, entry: e) { back = Back(said: $0, undo: nil) } } }
         healthSheets(shopSheets(base))
             .safeAreaInset(edge: .bottom) { if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }) } }
@@ -429,7 +431,8 @@ struct FolderPage: View {
                 }
             }
         }
-        return orderChoices + [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }, Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + all + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
+        let whereChoice: [Choice] = app.mail.all.contains(where: \.read) && f.state == .kept ? [Choice(label: "Where to look", detail: "Turn mailboxes on or off for this folder", icon: "envelope") { whereOpen = true }] : []
+        return orderChoices + [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }, Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + whereChoice + all + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
     }
     private func keepTrack(_ f: Folder) {
         Task {
@@ -558,7 +561,7 @@ struct FolderPage: View {
                 folder: f,
                 page: sp,
                 open: open,
-                onFindOrders: { Task { await app.shop.findOrders() } },
+                onFindOrders: { only in Task { await app.shop.findOrders(only: only) } },
                 onAddWatch: { showAddWatch = true },
                 onOpenOrder: { router.path.append(.folder($0)) },
                 onAllOrders: { showAllOrders = true },

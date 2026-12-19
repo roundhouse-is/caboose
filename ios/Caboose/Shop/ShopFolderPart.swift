@@ -5,7 +5,7 @@ struct ShopFolderPart: View {
     let folder: Folder
     let page: ShopPage
     let open: Bool
-    var onFindOrders: () -> Void = {}
+    var onFindOrders: (Set<Int>?) -> Void = { _ in }
     var onAddWatch: () -> Void = {}
     var onOpenOrder: (UUID) -> Void = { _ in }
     var onAllOrders: () -> Void = {}
@@ -53,13 +53,40 @@ struct ShopFolderPart: View {
                 .accessibilityElement(children: .combine)
             }
             if open && hasMailbox && canFind && page.findAsked == 0 && (orders.isEmpty || orders.count == 1) {
+                let boxes = app.mail.all.filter(\.read), chosen = folder.boxIds
+                let one = boxes.count == 1 && app.mail.works(boxes[0]) ? boxes[0] : nil
+                let ready = one != nil || boxes.contains { app.mail.works($0) && chosen.contains($0.id) }
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(orders.isEmpty ? "Find your orders in your mail?" : "Find your other orders in your mail?")
+                    let title: String = {
+                        if let one {
+                            let name = MailName.of(MailName.Box(address: one.address, provider: one.provider), boxes.map { MailName.Box(address: $0.address, provider: $0.provider) })
+                            return "Find your orders in \(name)?"
+                        }
+                        return orders.isEmpty ? "Find your orders in your mail?" : "Find your other orders in your mail?"
+                    }()
+                    Text(title)
                         .voice(.lead)
                         .fixedSize(horizontal: false, vertical: true)
+                    Text("Caboose copies order and shipping mails from these mailboxes to this phone, and your server reads them. It looks for new ones until you close Your shopping.")
+                        .voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                    if one == nil {
+                        MailboxRows(boxes: boxes, on: chosen, onChange: { id, on in
+                            var next = folder.boxIds
+                            if on { next.insert(id) } else { next.remove(id) }
+                            folder.setBoxes(next)
+                            try? app.store.context.save()
+                            app.shop.bump()
+                        }, usable: { app.mail.works($0) })
+                    }
                     Pair {
-                        Button("Find them", action: onFindOrders)
+                        if ready {
+                            Button("Find them") {
+                                let use: Set<Int> = one.map { [$0.id] } ?? chosen
+                                if one != nil { folder.setBoxes(use); try? app.store.context.save(); app.shop.bump() }
+                                onFindOrders(use)
+                            }
                             .buttonStyle(MainButton())
+                        }
                         Button("No") { app.shop.dismissFindOrders() }
                             .buttonStyle(OutlineButton())
                     }

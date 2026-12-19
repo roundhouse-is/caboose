@@ -81,7 +81,7 @@ import SwiftData
     var findFault = ""
 
     /// Searches the last `days` of mail (at most `maxMails` mails read), runs `OrderRead`, groups by shop and order number, and joins carrier mails.
-    func findOrders(days: Int = 60, maxMails: Int = 200) async {
+    func findOrders(days: Int = 60, maxMails: Int = 200, only: Set<Int>? = nil) async {
         guard hasMailbox, !finding else { return }
         finding = true
         findFault = ""
@@ -92,7 +92,12 @@ import SwiftData
             let terms = ["order", "bestellung", "dispatch", "shipped", "versand", "parcel", "paket", "delivery", "lieferung", "tracking", "sendung", "refund", "return", "retoure"]
             let criteria = try terms.map { try ImapSearch.build(text: $0, after: since) }
             let perTerm = max(30, (maxMails + terms.count - 1) / terms.count)
-            let (rawMails, _) = try await app.mail.desk.look(criteria, perTerm, only: nil)
+            let use = only ?? app.store.shoppingFolder()?.0.boxIds ?? Set(app.mail.all.filter(\.read).map(\.id))
+            if use.isEmpty {
+                findResult = FindResult(orders: [], unsure: [], mailCount: 0)
+                return
+            }
+            let (rawMails, _) = try await app.mail.desk.look(criteria, perTerm, only: use)
             let unique = Array(rawMails.grouped(by: { $0.1.id.isBlank ? "\($0.0.id):\($0.1.uid)" : $0.1.id }).map { $0.all[0] }.prefix(maxMails))
 
             let modelName = app.list?.helper ?? app.model(.chat)

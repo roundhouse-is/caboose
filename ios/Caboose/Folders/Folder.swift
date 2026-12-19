@@ -36,6 +36,10 @@ import SwiftData
     /// The number that the next mail or entry gets, and how often something changed.
     var next = 1
     var turns = 0
+    /// The mailboxes turned on for this folder, with a comma between their numbers. Empty means none: a source is off until turned on.
+    var boxes = ""
+    var boxIds: Set<Int> { Set(boxes.split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }) }
+    func setBoxes(_ ids: Set<Int>) { boxes = ids.sorted().map(String.init).joined(separator: ",") }
     /// Its `FolderTold`, as text.
     var toldText = ""
     /// Its `bells`.

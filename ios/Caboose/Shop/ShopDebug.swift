@@ -31,6 +31,30 @@ enum ShopDebug {
         let now = Date.now
         let today = Day(now, .current)
 
+        if let status = readingStatus(mode) {
+            let shopping = app.shop.openOrCreateShopping()
+            if mode != "read_nothing_found" {
+                _ = seedVoltwerkOrder(app, shoppingId: shopping.id, now: now, expectedFrom: "2026-12-21", expectedTo: "2026-12-23")
+            }
+            if let p = app.store.shopPage(for: shopping.id) { p.findAsked = 1 }
+            FolderReadStatus.shared.set(shopping.id, status)
+            try? app.store.context.save()
+            router.path = [.folder(shopping.id)]
+            return
+        }
+        if mode == "mailbox_choice" {
+            for b in app.mail.all { app.mail.remove(b) }
+            _ = try? app.mail.keep(Mailbox("lena.hartwig@mail.example", Providers.gmail), "pass")
+            _ = try? app.mail.keep(Mailbox("lena@posteo.example", Provider(name: "Posteo", imap: "i", smtp: "s")), "pass")
+            _ = try? app.mail.keep(Mailbox("l.hartwig@work.example", Provider(name: "Outlook", imap: "i", smtp: "s")), "pass")
+            let shopping = app.shop.openOrCreateShopping()
+            if let p = app.store.shopPage(for: shopping.id) { p.findAsked = 0 }
+            shopping.setBoxes([])
+            try? app.store.context.save()
+            router.path = [.folder(shopping.id)]
+            return
+        }
+
         switch mode {
         case "start":
             router.path = [.newFolder]
@@ -50,14 +74,6 @@ enum ShopDebug {
                 unsure: [],
                 mailCount: 9
             )
-            router.path = [.folder(shopping.id)]
-
-        case "read_slow":
-            let shopping = app.shop.openOrCreateShopping()
-            _ = seedVoltwerkOrder(app, shoppingId: shopping.id, now: now, expectedFrom: "2026-12-21", expectedTo: "2026-12-23")
-            if let p = app.store.shopPage(for: shopping.id) { p.findAsked = 1 }
-            FolderReadStatus.shared.set(shopping.id, ReadStatus(state: .someFailing, cause: .slow, name: "Gmail", time: "18:40", others: "Posteo is read."))
-            try? app.store.context.save()
             router.path = [.folder(shopping.id)]
 
         case "folder":
@@ -286,6 +302,20 @@ enum ShopDebug {
 
         default:
             break
+        }
+    }
+
+    private static func readingStatus(_ mode: String) -> ReadStatus? {
+        switch mode {
+        case "read_slow", "read_some_failing": return ReadStatus(state: .someFailing, cause: .slow, name: "Gmail", time: "18:40", others: "Posteo is read.")
+        case "read_all_well": return ReadStatus(state: .allWell, time: "18:42")
+        case "read_reading": return ReadStatus(state: .reading, name: "Gmail", count: 34, of: 120)
+        case "read_nothing_found": return ReadStatus(state: .nothingFound)
+        case "read_all_failing_same": return ReadStatus(state: .allFailingSame, cause: .slow, time: "18:40")
+        case "read_all_failing_different": return ReadStatus(state: .allFailingDifferent, cause: .signedOut, name: "Gmail", time: "18:40", more: 1)
+        case "read_recovered": return ReadStatus(state: .recovered, count: 12)
+        case "read_none_on": return ReadStatus(state: .noneOn)
+        default: return nil
         }
     }
 

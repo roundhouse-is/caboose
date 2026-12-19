@@ -75,6 +75,17 @@ final class ShopUITests: ScreenTest {
         }
     }
 
+    func testSeveralMailboxesStartOff() {
+        launchSeed("mailbox_choice", theme: "light", large: false)
+        seen("Find your orders in your mail?")
+        let switches = app.switches
+        XCTAssertGreaterThanOrEqual(switches.count, 3, "three mailbox switches")
+        for i in 0..<switches.count { XCTAssertEqual(switches.element(boundBy: i).value as? String, "0") }
+        XCTAssertFalse(app.buttons["Find them"].exists)
+        seen("Gmail"); seen("Posteo"); seen("Outlook")
+        app.terminate()
+    }
+
     func testYourShoppingStartsFromStepOne() {
         launchSeed("start", theme: "light", large: false)
         tap("Your shopping")

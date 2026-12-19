@@ -371,7 +371,7 @@ struct NewFolderPage: View {
     private var months: Int { s.months ?? FolderSpan.closest(FolderSpan.of(s.about, today: today), today: today) }
     /// Read again each time, so that a mailbox connected meanwhile is there on the way back.
     private var boxes: [Mailbox] { desk.mailboxes }
-    private var any: Bool { boxes.contains { desk.usable($0) && !s.off.contains($0.id) } }
+    private var any: Bool { boxes.contains { desk.usable($0) && s.boxes.contains($0.id) } }
 
     var body: some View {
         ScrollView {
@@ -507,14 +507,9 @@ struct NewFolderPage: View {
                 Text("Caboose can look in your mail once a mailbox is connected.").voice(.body).fixedSize(horizontal: false, vertical: true)
                 Button("Connect mail") { connecting = true }.buttonStyle(OutlineButton())
             } else {
-                VStack(spacing: 0) {
-                    ForEach(boxes) { b in
-                        if b.id != boxes[0].id { Rule() }
-                        let ok = desk.usable(b)
-                        toggle(b.address, ok ? "Your mail" : "Needs you to sign in again", Binding { ok && !s.off.contains(b.id) } set: { on in set { if on { $0.off.remove(b.id) } else { $0.off.insert(b.id) } } }, warn: !ok).disabled(!ok)
-                    }
-                }
-                .card(Ink.edge)
+                MailboxRows(boxes: boxes, on: s.boxes, onChange: { id, on in
+                    set { if on { $0.boxes.insert(id) } else { $0.boxes.remove(id) } }
+                }, usable: { desk.usable($0) }, showAddress: true).card(Ink.edge)
                 if let b = boxes.first(where: { !desk.usable($0) }) { Button("Sign in again") { again = b }.buttonStyle(OutlineButton()) }
             }
             toggle("Photos and files", "Add some yourself after it gathered", Binding { s.photos } set: { on in set { $0.photos = on } }).card(Ink.edge)
@@ -565,7 +560,11 @@ struct NewFolderPage: View {
                     Button("Next") { set { $0.step = 2 } }.buttonStyle(MainButton()).disabled(s.about.isBlank)
                 case 2:
                     Button("Back") { set { $0.step = 1 } }.buttonStyle(OutlineButton())
-                    if any { Button("Next") { set { $0.step = 3 } }.buttonStyle(MainButton()) } else { Button("Start empty") { gather() }.buttonStyle(MainButton()) }
+                    if any { Button("Next") { set { $0.step = 3 } }.buttonStyle(MainButton()) }
+                    else if boxes.count == 1, desk.usable(boxes[0]) {
+                        let b = boxes[0], name = MailName.of(MailName.Box(address: b.address, provider: b.provider), boxes.map { MailName.Box(address: $0.address, provider: $0.provider) })
+                        Button("Look in \(name)") { set { $0.boxes = [b.id]; $0.step = 3 } }.buttonStyle(MainButton())
+                    } else { Button("Start empty") { gather() }.buttonStyle(MainButton()) }
                 default:
                     Button("Back") { set { $0.step = 2 } }.buttonStyle(OutlineButton())
                     Button("Gather") { gather() }.buttonStyle(MainButton())
