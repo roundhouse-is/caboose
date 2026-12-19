@@ -84,9 +84,10 @@ nonisolated struct FolderState: Sendable {
     /// The number of this kind that was known before the doubtful `e`.
     func known(_ e: FolderEntry) -> FolderEntry? { numbers.first { $0.sure && $0.label == "phone" && $0.at < e.at && $0.value != e.value } }
 
-    /// The last day of the step `e` had passed when a newer mail came.
+    /// The last day of the step `e` had passed when a newer mail came. A visit is over by the day, also without a reply.
     private func over(_ e: FolderEntry) -> Bool {
         guard let d = FolderCheck.date(e.due) else { return false }
+        if e.kind == .step, e.label == "visit" { return inside.contains { !$0.failed && day($0.at) > d } }
         return inside.contains { !$0.own && !$0.failed && $0.at > e.at && day($0.at) > d }
     }
     /// When the card of its letter said that the step `e` is done, or nil. It is the step of the letter itself or one that asks for the same in
@@ -149,7 +150,7 @@ nonisolated struct FolderState: Sendable {
             if done[e.id] != nil || e.doubt == .new { return false }
             if !e.yours { return true }
             let since = max(e.at, e.mine ? e.fixed ?? e.at : e.at)
-            return ownAfter(e, since) == nil && didAt(e, since) == nil
+            return (e.label == "visit" || ownAfter(e, since) == nil) && didAt(e, since) == nil
         }.sorted { a, b in
             let ay = a.yours ? 0 : 1, by = b.yours ? 0 : 1
             return (ay, a.due.isEmpty ? "9999" : a.due, a.id) < (by, b.due.isEmpty ? "9999" : b.due, b.id)
@@ -164,7 +165,7 @@ nonisolated struct FolderState: Sendable {
         let steps = all.filter { done[$0.id] == nil }, people = steps.filter(\.yours)
         let mineOpen = people.filter { e in
             let since = max(e.at, e.mine ? e.fixed ?? e.at : e.at)
-            return ownAfter(e, since) == nil && didAt(e, since) == nil
+            return (e.label == "visit" || ownAfter(e, since) == nil) && didAt(e, since) == nil
         }
         guard let e = mineOpen.min(by: { due($0) < due($1) }) ?? people.min(by: { due($0) < due($1) }) ?? steps.min(by: { due($0) < due($1) }) else {
             // Only doubtful ones are left, and what they ask for is not repeated here.
@@ -175,7 +176,7 @@ nonisolated struct FolderState: Sendable {
         guard e.yours else { return NextStep(yours: false, words: e.words, by: due ?? promise(day(e.at)), since: day(e.at), entry: e) }
         // Who says after their answer that it is still their turn knows better than the order of the mails.
         let since = max(e.at, e.mine ? e.fixed ?? e.at : e.at)
-        if let answered = ownAfter(e, since) { return NextStep(yours: false, words: "You answered. Wait for \(they)", by: promise(day(answered)), since: day(answered), entry: nil) }
+        if e.label != "visit", let answered = ownAfter(e, since) { return NextStep(yours: false, words: "You answered. Wait for \(they)", by: promise(day(answered)), since: day(answered), entry: nil) }
         if let did = didAt(e, since) { return NextStep(yours: false, words: "You did your part. Wait for \(they)", by: promise(day(did)), since: day(did), entry: nil) }
         return NextStep(yours: true, words: e.words, by: due, since: day(e.at), entry: e)
     }

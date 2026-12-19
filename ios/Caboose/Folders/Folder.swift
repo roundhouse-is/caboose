@@ -183,6 +183,8 @@ nonisolated struct FolderEntry: Codable, Identifiable, Hashable, Sendable {
     var reply: Bool? = false
     /// The choices the mail offers for a reply.
     var options: [ReplyOption]? = nil
+    /// The place of an appointment or visit.
+    var place: TripPlace? = nil
 
     /// The person added it directly from the folder page or a receipt.
     var added: Bool { mail == 0 && message == nil }
@@ -199,6 +201,22 @@ nonisolated struct FolderEntry: Codable, Identifiable, Hashable, Sendable {
 
 /// One choice in a mail that asks the person to pick one, with the words of the mail it comes from.
 nonisolated struct ReplyOption: Codable, Equatable, Hashable, Sendable { var words = "", quote = "" }
+
+/// Where a visit or appointment is: the name, address and town copied from the mail, and its position once found.
+nonisolated struct TripPlace: Codable, Equatable, Hashable, Sendable {
+    var at = "", address = "", town = ""
+    var lat = 0.0, lon = 0.0
+    var empty: Bool { at.isEmpty && address.isEmpty && town.isEmpty }
+
+    static func text(_ place: TripPlace?) -> String {
+        guard let place, !place.empty, let data = try? JSONEncoder().encode(place) else { return "" }
+        return String(decoding: data, as: UTF8.self)
+    }
+    static func parse(_ text: String?) -> TripPlace? {
+        guard let text, !text.isEmpty, let data = text.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(TripPlace.self, from: data)
+    }
+}
 
 /// Extra fields on a paid money entry, kept inside `FolderEntry.plan`.
 nonisolated struct ExpenseInfo: Codable, Equatable, Sendable {

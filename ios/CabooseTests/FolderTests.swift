@@ -177,6 +177,34 @@ import Testing
         #expect(both.summary("") == s(sum, "own"), "a blank summary uses the app's own words")
     }
 
+    @Test func invitationsAreVisitsWithTheirPlace() throws {
+        let v = try #require(doc["visits"])
+        for c in v["cases"]?.items ?? [] {
+            let about = Comment(rawValue: s(c, "about")), text = s(c, "text")
+            let mail = FolderMail(id: 1, box: 1, uid: 1, messageId: "<visit@mail.example>", sender: "people@haldor-systems.example", name: "Haldor Systems", subject: "Your onboarding", at: date(s(c, "date")), text: text)
+            let raw = JSON.obj(("entries", .array(list(c, "entries").map { e in .object((e.fields ?? []) + [.init("mail", .string("1"))]) }))).encoded
+            let got = try #require(FolderRead.parsed(raw, [.init(mail: mail, text: text)], zone: zone)), want = list(c, "expect")
+            #expect(got.count == want.count, about)
+            for (w, g) in zip(want, got) {
+                #expect(g.kind.rawValue == s(w, "kind"), about)
+                #expect(g.label == s(w, "label"), about)
+                #expect((g.kind == .step ? (g.yours ? "person" : "them") : "") == s(w, "who"), about)
+                #expect(g.words == s(w, "words"), about)
+                #expect((g.kind == .step ? g.due : g.value) == (g.kind == .step ? s(w, "due") : s(w, "value")), about)
+                #expect((g.doubt?.rawValue ?? "") == s(w, "doubt"), about)
+                if let wp = w["place"], wp.fields != nil {
+                    let p = try #require(g.place, about)
+                    #expect(p.at == s(wp, "at") && p.address == s(wp, "address") && p.town == s(wp, "town"), about)
+                } else { #expect(g.place == nil, about) }
+            }
+        }
+        let prompt = FolderRead.entries("English")
+        #expect(prompt.contains("asks the owner to come, attend or be somewhere on a day"), "the todo line names coming to a place or attending")
+        #expect(prompt.contains("at, address and town: the place, copied, when the mail gives it"), "the appointment line names its place")
+        #expect(prompt.contains("label: travel or stay when the others say that they book or send the travel or the room"), "the promise line names travel and stay")
+        #expect(FolderRead.owner.words.contains("coming to a place or attending"), "the owner check names coming or attending")
+    }
+
     @Test func replyStepsAndChoicesAreHeldAgainstTheMail() throws {
         let r = try #require(doc["replies"])
         for c in r["cases"]?.items ?? [] {
