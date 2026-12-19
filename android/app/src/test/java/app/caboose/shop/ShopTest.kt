@@ -145,6 +145,39 @@ class ShopTest {
         }
     }
 
+    @Test fun orderMailDraftWritesTheMailByCode() {
+        for (c in doc.cases("mailDrafts")) {
+            val name = c.s("name")
+            val f = c.getValue("facts").jsonObject
+            val facts = OrderMailDraft.Facts(
+                shop = f.s("shop"), orderNumber = f.s("orderNumber"), orderedDay = f.s("orderedDay"),
+                expectedFrom = f.s("expectedFrom"), expectedTo = f.s("expectedTo"),
+                carrier = f.s("carrier"), parcel = f.s("parcel"), deliveredDay = f.s("deliveredDay"),
+                replyTo = f.s("replyTo"), sender = f.s("sender"),
+            )
+            val got = OrderMailDraft.of(facts, c.s("kind"))
+            val e = c.getValue("expect").jsonObject
+            assertEquals("$name to", e.s("to"), got.to)
+            assertEquals("$name subject", e.s("subject"), got.subject)
+            assertEquals("$name body", e.s("body"), got.body)
+            assertEquals("$name note", e.s("note"), got.note)
+        }
+    }
+
+    @Test fun orderLateShowsTheDayAfterTheExpectedDayWithoutAMail() {
+        for (c in doc.cases("lates")) {
+            val name = c.s("name")
+            val stages = c.arr("stages").map { it.jsonObject }.map { o ->
+                OrderStep.Stage(o.s("step"), o.s("at"), o.s("from"), o.s("words"), o.s("amount"))
+            }
+            val got = OrderLate.of(c.s("shop"), c.text("expectedFrom"), c.text("expectedTo"), stages, c.text("receivedAt"), c.text("lateAt"), c.s("today"))
+            val e = c.getValue("expect").jsonObject
+            assertEquals("$name row", e.b("row"), got.row)
+            assertEquals("$name dueDay", e.s("dueDay"), got.dueDay)
+            assertEquals("$name line", e.s("line"), got.line)
+        }
+    }
+
     @Test fun robotsFollowsRfc9309ForCaboose() {
         for (c in doc.cases("robots")) {
             val name = c.s("name")

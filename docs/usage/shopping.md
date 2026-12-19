@@ -51,7 +51,11 @@ An order page has the answer first, then the facts, each line from a mail or fro
 | Timeline, papers and mails | Every mail and every entry, newest first, each opening its source |
 | Own folder | **Keep track of this** in the order page's menu makes a Library folder from the order's mails and papers, with the order page's name. The order page then says "Kept as its own folder too: ..." with **Open the folder**, and the menu reads **Open its folder**. Both read the same new mails. It is offered only with a mailbox connected |
 
-The step moves only on a mail from the shop or the carrier. A mail that states an earlier step joins the timeline and does not move the step back. A failure is shown as the mail says it. **Cancelled**, **Return sent** and **Refunded** end the list. **I have it** makes the step **Received** for good, and later delivered mails only join the timeline. A carrier's delivered mail shows **Delivered**, with the carrier named.
+The step moves only on a mail from the shop or the carrier. A mail that states an earlier step joins the timeline and does not move the step back. A failure is shown as the mail says it. **Cancelled**, **Return sent** and **Refunded** end the list. **I have it** makes the step **Received** for good, clears **It did not come**, and later delivered mails only join the timeline. A carrier's delivered mail shows **Delivered**, with the carrier named. When the expected day has passed with no later mail, the page says "Voltwerk expected it by Wed 23 Dec. No mail since." and the day after puts **Ask Voltwerk about your order** in Your turn. **It did not come** in the page's menu keeps the step as the mails say, adds "You said it did not come, ..." to the timeline and puts **Tell Voltwerk it did not come** in Your turn.
+
+A customs request is let through only from a carrier whose sender check passed and whose mail holds the parcel number of a kept order: it becomes a carrier request row in Your turn and never a **New. Check it** warning. Every other mail that asks for money, customs, a card, an address or a sign-in stays **New. Check it** and moves nothing.
+
+**Write the mail** on a late or missing order opens a draft in your mail app, written by the app from the order's facts: to the shop's reply address or sender, with the subject "Order VW-418833" and a body naming the order, the days and the parcel. Caboose sends nothing. A no-reply sender leaves the address empty and says to add the shop's address. When no mail app is installed, the button reads **Copy the mail** and copies the subject and body. **Later** on a late order and **Done** on a missing order or a carrier request end their rows.
 
 ### Tracking
 
@@ -85,9 +89,12 @@ A deal found today shows under **A deal came in today** on Your shopping and as 
 |---|---|---|---|
 | **Parcel from Voltwerk today** | A mail names today as the delivery day and the parcel is not received | **I have it** and **Track** when there is a link | No, and no notice of its own |
 | **Last day to return** | From three days before the last day until it, unless **Keeping it** | **Keeping it**, **Return it** (opens the shop's return link or a draft chat) | Yes, in the morning notice |
+| **Ask Voltwerk about your order** | The day after the last expected day passed with no mail moving the step, not received, not written or set aside | **Write the mail**, **Later** | Yes |
+| **Tell Voltwerk it did not come** | After **It did not come**, until a later mail or **Done** | **Write the mail**, **Done** | Yes |
+| **Parcelway asks for customs**, **Pick up at the parcel shop by Wed 23 Dec**, **Sign for it** | A checked carrier mail asks the person to act, with or without a day | **Track**, **Done** | Yes, in the morning notice |
 | **A deal** | A deal that is not looked at and not later | **Look**, **Later** | Yes |
 
-On a locked phone the rows say "A parcel today", "A day to return something" and "A deal from your watches", never the product or shop.
+On a locked phone the rows say "A parcel today", "A day to return something", "An order to ask about", "A parcel needs you" and "A deal from your watches", never the product or shop. Without a mailbox no **Ask Voltwerk about your order** row is offered, since no mail can move the step.
 
 ## What is never done
 

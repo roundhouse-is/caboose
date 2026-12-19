@@ -18,6 +18,7 @@ import app.caboose.mail.AccountKind
 import app.caboose.mail.MailAccount
 import app.caboose.mail.MailHub
 import app.caboose.mail.MailState
+import app.caboose.mail.Mime
 import app.caboose.net.RhModel
 import app.caboose.ui.ChatVm
 import kotlinx.coroutines.Dispatchers
@@ -152,6 +153,24 @@ object ShopBuild {
                 seedVw(ctx, id, expectedToday = true)
                 seedFjellbrook(ctx, id)
                 seedDealWatch(ctx, id, true, System.currentTimeMillis())
+                "timetable"
+            }
+            "late" -> {
+                seedBox()
+                val id = ShopDesk.start(ctx)
+                ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_NO)
+                val oid = seedVw(ctx, id)
+                val d = today()
+                val fdao = FolderDesk.dao(ctx)
+                ctxRef = ctx
+                val mails = fdao.mailsOnce(oid)
+                val carrierMail = mails.firstOrNull { Mime.domain(it.sender).endsWith("parcelway.example") } ?: mails.first()
+                val expect = fdao.entriesOnce(oid).filter { it.kind == "expect" }.maxByOrNull { it.at }
+                if (expect != null) fdao.updateEntries(listOf(expect.copy(value = d.minusDays(2).toString(), due = d.minusDays(1).toString())))
+                fdao.updateEntries(fdao.entriesOnce(oid).filter { it.kind == "returns" }.map { it.copy(fix = FolderEntry.GONE) })
+                ShopDesk.dao(ctx).setMissingAt(oid, at(d, 9, 0))
+                entry(oid, "act", value = "customs", words = "Please pay customs by today.", due = d.toString(), quote = "Please pay customs by today.", sourceId = carrierMail.id, at = at(d, 8, 0))
+                entry(oid, "event", label = "not_come", words = "You said it did not come, ${ShopText.day(d.toString())}", quote = "You said it did not come", sourceId = 0, at = at(d, 9, 0))
                 "timetable"
             }
             else -> ""

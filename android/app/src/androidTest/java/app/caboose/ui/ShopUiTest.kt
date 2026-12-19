@@ -8,9 +8,11 @@ import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.data.AppDb
 import app.caboose.folders.*
+import app.caboose.mail.MailAccount
 import app.caboose.mail.MailHub
 import app.caboose.shop.ShopDesk
 import app.caboose.shop.ShopPage
+import app.caboose.shop.ShopText
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
 import kotlinx.coroutines.runBlocking
@@ -83,5 +85,44 @@ class ShopUiTest {
         rule.onNodeWithText("Track the parcel").assertExists()
         rule.onNodeWithText("I have it").assertExists()
         rule.onNodeWithContentDescription("Step 3 of 6, Packed", substring = true).assertExists()
+    }
+
+    @Test fun theSeededLateOrderShowsAskVoltwerkAndWriteTheMailAtTheLargestFontScale() {
+        lateinit var vmApp: AppVm
+        runBlocking {
+            val now = System.currentTimeMillis()
+            val d = LocalDate.now()
+            val core = MailHub.accounts(ctx).save(MailAccount(address = "alex@example.com", imapHost = "imap.example.com", smtpHost = "smtp.example.com", secret = "invented", provider = "Fastmail"), "", now)
+            core.store.update { it.copy(read = true) }
+            val shoppingId = ShopDesk.start(ctx)
+            val orderId = folders.insert(Folder(name = "Voltwerk: Halden Arc 7700 16 GB", state = Folder.KEPT, createdAt = now - 3 * 86_400_000L, checkedAt = now, said = Folder.NONE))
+            shop.putPage(ShopPage(folderId = orderId, role = ShopPage.ORDER, parentId = shoppingId, number = "VW-418833", shop = "voltwerk.example", missingAt = now - 1000))
+            val shopAt = d.minusDays(3).atTime(9, 12).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val carrierAt = d.minusDays(1).atTime(15, 10).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val m1 = folders.insertMail(FolderMail(folderId = orderId, account = core.id, box = "all", uid = 1, sender = "orders@voltwerk.example", senderName = "Voltwerk", subject = "Your Voltwerk order VW-418833", at = shopAt,
+                text = "Order number: VW-418833\nStatus: Packed and ready for dispatch\nExpected delivery: ${ShopText.day(d.minusDays(1).toString())}\n", hosts = "voltwerk.example", place = FolderMail.IN, fits = "yes", byPerson = true, number = "VW-418833", readAt = shopAt))
+            val m2 = folders.insertMail(FolderMail(folderId = orderId, account = core.id, box = "all", uid = 2, sender = "news@parcelway.example", senderName = "Parcelway", subject = "Parcel PW 0148 2271 9935", at = carrierAt,
+                text = "Your parcel is on its way.\nParcel number: PW 0148 2271 9935\nPlease pay customs by today.\n", hosts = "parcelway.example", place = FolderMail.IN, fits = "yes", byPerson = true, number = "VW-418833", readAt = carrierAt))
+            folders.insertEntries(listOf(
+                FolderEntry(folderId = orderId, kind = "number", label = "order", value = "VW-418833", quote = "Order number: VW-418833", sourceId = m1, at = shopAt),
+                FolderEntry(folderId = orderId, kind = "stage", value = "ordered", words = "Thank you for your order.", quote = "Order number: VW-418833", sourceId = m1, at = shopAt),
+                FolderEntry(folderId = orderId, kind = "stage", value = "packed", words = "Packed and ready for dispatch", quote = "Packed and ready for dispatch", sourceId = m1, at = shopAt + 1000),
+                FolderEntry(folderId = orderId, kind = "expect", value = d.minusDays(2).toString(), due = d.minusDays(1).toString(), quote = "Expected delivery: ${ShopText.day(d.minusDays(1).toString())}", sourceId = m1, at = shopAt),
+                FolderEntry(folderId = orderId, kind = "number", label = "tracking", value = "PW 0148 2271 9935", who = "Parcelway", quote = "Parcel number: PW 0148 2271 9935", sourceId = m2, at = carrierAt),
+                FolderEntry(folderId = orderId, kind = "act", value = "customs", words = "Please pay customs by today.", due = d.toString(), quote = "Please pay customs by today.", sourceId = m2, at = carrierAt),
+            ))
+        }
+        rule.runOnIdle { vmApp = AppVm(ctx.applicationContext as android.app.Application) }
+        rule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) { CabooseTheme("light") {
+                TimetableScreen(vmApp, Win(411, 900, 2f), onSettings = {}, onOpenChat = {})
+            } }
+        }
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Ask Voltwerk about your order").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Ask Voltwerk about your order").assertExists()
+        rule.onNodeWithText("Tell Voltwerk it did not come").assertExists()
+        rule.onNodeWithText("Parcelway asks for customs").assertExists()
+        rule.onAllNodesWithText("Write the mail").onFirst().assertExists()
     }
 }

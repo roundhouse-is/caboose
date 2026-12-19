@@ -20,7 +20,10 @@ enum class ActionKind(val key: String) {
     REPLY_DRAFT("reply_draft"),
     PARCEL_TODAY("parcel_today"),
     RETURN_DAY("return_day"),
-    DEAL("deal");
+    DEAL("deal"),
+    ORDER_LATE("order_late"),
+    ORDER_MISSING("order_missing"),
+    CARRIER_ASKS("carrier_asks");
 
     companion object {
         fun of(key: String): ActionKind? = entries.firstOrNull { it.key == key }
@@ -52,6 +55,9 @@ sealed interface ActionTarget {
     data class ParcelToday(val orderId: Long, val trackingUrl: String = "") : ActionTarget
     data class ReturnDay(val orderId: Long, val returnUrl: String = "") : ActionTarget
     data class Deal(val watchId: Long, val dealId: Long) : ActionTarget
+    data class OrderLate(val orderId: Long) : ActionTarget
+    data class OrderMissing(val orderId: Long) : ActionTarget
+    data class CarrierAsks(val orderId: Long, val entryId: Long, val trackingUrl: String = "") : ActionTarget
     data object None : ActionTarget
 }
 
@@ -243,6 +249,9 @@ object ActionRules {
         ActionKind.PARCEL_TODAY -> "I have it"
         ActionKind.RETURN_DAY -> "Keeping it"
         ActionKind.DEAL -> "Look"
+        ActionKind.ORDER_LATE -> "Write the mail"
+        ActionKind.ORDER_MISSING -> "Write the mail"
+        ActionKind.CARRIER_ASKS -> "Track"
     }
 
     fun menuFor(kind: ActionKind): List<String> = when (kind) {
@@ -258,6 +267,9 @@ object ActionRules {
         ActionKind.PARCEL_TODAY -> listOf("Track")
         ActionKind.RETURN_DAY -> listOf("Return it")
         ActionKind.DEAL -> listOf("Later")
+        ActionKind.ORDER_LATE -> listOf("Later")
+        ActionKind.ORDER_MISSING -> listOf("Done")
+        ActionKind.CARRIER_ASKS -> listOf("Done")
     }
 
     /** What a locked phone says for a row of this kind, with no product or shop. */
@@ -265,6 +277,9 @@ object ActionRules {
         ActionKind.PARCEL_TODAY -> "A parcel today"
         ActionKind.RETURN_DAY -> "A day to return something"
         ActionKind.DEAL -> "A deal from your watches"
+        ActionKind.ORDER_LATE -> "An order to ask about"
+        ActionKind.ORDER_MISSING -> "An order to ask about"
+        ActionKind.CARRIER_ASKS -> "A parcel needs you"
         else -> MorningNotice.LOCKED_TITLE
     }
 

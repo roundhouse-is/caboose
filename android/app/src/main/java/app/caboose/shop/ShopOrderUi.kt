@@ -81,6 +81,7 @@ internal fun ShopOrderTop(
     val ret = ReturnDay.of(returns, orderedEntry?.let { ShopText.dateMs(it.at) } ?: ShopText.dateMs(f.createdAt), arrived, region, today, p.keepingAt > 0, shop)
     val expectedEntry = current.filter { it.kind == "expect" }.maxByOrNull { it.at }
     val expectedWords = expectedEntry?.let { e -> OrderWords.Expected(e.value, e.due, mailById[e.sourceId]?.senderName?.ifBlank { null } ?: shop) }
+    val late = OrderLate.of(shop, expectedEntry?.value, expectedEntry?.due, stageList, receivedAt, if (p.lateAt > 0) isoOf(p.lateAt) else null, today)
     val stepStage = stages.lastOrNull { it.value == step.step }
     val stageAt = if (step.step == "received") isoOf(p.receivedAt) else stepStage?.let { isoOf(it.at) }
     val deliveredFromShop = step.step == "delivered" && stepStage != null && fromOf(mailById[stepStage.sourceId]) != "carrier"
@@ -148,6 +149,8 @@ internal fun ShopOrderTop(
                 if (e.source == FolderEntry.MAIL) TextAction("Open the mail", C.text) { onOpenMail(e.sourceId) }
             }
         }
+        if (late.line.isNotBlank()) Text(late.line, style = T.body, color = C.text2)
+        if (p.missingAt > 0L && p.receivedAt == 0L) Text("You said it did not come.", style = T.small, color = C.text2)
         if (!closed) {
             val buttons = buildList {
                 tracking.forEachIndexed { i, t ->

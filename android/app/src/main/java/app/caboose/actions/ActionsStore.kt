@@ -329,8 +329,9 @@ object ActionsStore {
             }
         }
 
-        // Your shopping: the delivery day today, the last day to return and open deals.
+        // Your shopping: the delivery day today, the last day to return, late and missing parcels, carrier requests and open deals.
         val shopDao = db.shop()
+        val hasMailApp = app.caboose.shop.ShopOrderActions.hasMailApp(ctx)
         fun iso(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDateTime().toString().take(16)
         fun dateOf(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().toString()
         fun linksOf(mails: List<app.caboose.folders.FolderMail>) = mails.flatMap { m -> Regex("https?://[^\\s<>\"']+").findAll(m.text).map { it.value.trimEnd('.', ',', ';', ')', ']') }.toList() }
@@ -398,6 +399,61 @@ object ActionsStore {
                     at = returnsEntry?.at ?: folder.createdAt,
                     dueDay = LocalDate.parse(ret.lastDay),
                     target = ActionTarget.ReturnDay(folder.id, returnUrl),
+                )
+            }
+            val lateAt = if (page.lateAt > 0L) iso(page.lateAt) else null
+            val late = app.caboose.shop.OrderLate.of(shop, expected?.value, expected?.due, stages, receivedAt, lateAt, today.toString())
+            if (mailAccounts.isNotEmpty() && late.row) {
+                out += ActionInput(
+                    id = "shop:late:${folder.id}",
+                    kind = ActionKind.ORDER_LATE,
+                    title = "Ask $shop about your order",
+                    fromKind = "Order",
+                    fromName = folder.shown,
+                    at = expected?.at ?: folder.createdAt,
+                    dueDay = LocalDate.parse(late.dueDay),
+                    primaryButton = if (hasMailApp) "" else "Copy the mail",
+                    target = ActionTarget.OrderLate(folder.id),
+                )
+            }
+            if (page.missingAt > 0L && page.receivedAt == 0L && mails.none { !it.own && !it.isPaper && it.at > page.missingAt }) {
+                out += ActionInput(
+                    id = "shop:missing:${folder.id}",
+                    kind = ActionKind.ORDER_MISSING,
+                    title = "Tell $shop it did not come",
+                    fromKind = "Order",
+                    fromName = folder.shown,
+                    at = page.missingAt,
+                    dueDay = today,
+                    primaryButton = if (hasMailApp) "" else "Copy the mail",
+                    target = ActionTarget.OrderMissing(folder.id),
+                )
+            }
+            val parcel = tracking?.value.orEmpty()
+            val carrierDomains = mails.flatMap { it.hosts.split(' ') }.map { it.lowercase() }.filter { it.isNotBlank() && it != page.shop.lowercase() }.distinct()
+            for (e in entries.filter { it.kind == "act" && it.sure }) {
+                val m = mailById[e.sourceId] ?: continue
+                if (m.failed || parcel.isBlank()) continue
+                val order = app.caboose.shop.CarrierOrder(folder.id.toString(), parcel, carrierDomains)
+                if (app.caboose.shop.OrderFit.carrier(m.sender, m.text, listOf(order)) != folder.id.toString()) continue
+                if (entries.any { d -> d.label == app.caboose.folders.FolderEntry.DONE && d.words == app.caboose.folders.FolderState.did(e.words) && d.at >= e.at }) continue
+                val carrierName = tracking?.who?.ifBlank { null } ?: m.senderName.ifBlank { null } ?: "The carrier"
+                val dueDate = app.caboose.shop.ShopText.date(e.due)
+                val title = when (e.value) {
+                    "customs" -> "$carrierName asks for customs"
+                    "pickup" -> "Pick up at the parcel shop" + (dueDate?.let { " by ${app.caboose.shop.ShopText.day(it)}" } ?: "")
+                    "sign" -> "Sign for it"
+                    else -> e.words.ifBlank { "A parcel needs you" }
+                }
+                out += ActionInput(
+                    id = "shop:asks:${folder.id}:${e.id}",
+                    kind = ActionKind.CARRIER_ASKS,
+                    title = title,
+                    fromKind = "Order",
+                    fromName = folder.shown,
+                    at = e.at,
+                    dueDay = dueDate ?: today,
+                    target = ActionTarget.CarrierAsks(folder.id, e.id, trackingUrl),
                 )
             }
         }
@@ -537,6 +593,68 @@ object ActionsStore {
                     label = "Last day to return: $item, ${app.caboose.shop.ShopText.day(ret.lastDay)}",
                     at = lastDay.atTime(9, 0),
                     overdue = lastDay < today,
+                    ownTime = false,
+                    done = false,
+                    snoozedUntil = LaterStore.get(ctx, id, today),
+                )
+            }
+            val mails = mailsByFolder[page.folderId].orEmpty()
+            val expected = entries.filter { it.kind == "expect" }.maxByOrNull { it.at }
+            val stages = stageEntries.map { e ->
+                app.caboose.shop.OrderStep.Stage(e.value, Instant.ofEpochMilli(e.at).atZone(zone).toLocalDateTime().toString().take(16), "shop", e.quote)
+            }
+            val receivedAt = if (page.receivedAt > 0L) dateOfMorning(page.receivedAt) else null
+            val lateAt = if (page.lateAt > 0L) dateOfMorning(page.lateAt) else null
+            val late = app.caboose.shop.OrderLate.of(shop, expected?.value, expected?.due, stages, receivedAt, lateAt, today.toString())
+            if (mailAccounts.isNotEmpty() && late.row) {
+                val id = "shop:late:${folder.id}"
+                val due = LocalDate.parse(late.dueDay)
+                out += MorningCandidate(
+                    id = id,
+                    label = "Ask $shop about your order",
+                    at = Instant.ofEpochMilli(expected?.at ?: folder.createdAt).atZone(zone).toLocalDateTime(),
+                    overdue = due < today,
+                    ownTime = false,
+                    done = false,
+                    snoozedUntil = LaterStore.get(ctx, id, today),
+                )
+            }
+            if (page.missingAt > 0L && page.receivedAt == 0L && mails.none { !it.own && !it.isPaper && it.at > page.missingAt }) {
+                val id = "shop:missing:${folder.id}"
+                out += MorningCandidate(
+                    id = id,
+                    label = "Tell $shop it did not come",
+                    at = Instant.ofEpochMilli(page.missingAt).atZone(zone).toLocalDateTime(),
+                    overdue = false,
+                    ownTime = false,
+                    done = false,
+                    snoozedUntil = LaterStore.get(ctx, id, today),
+                )
+            }
+            val tracking = entries.filter { it.kind == "number" && it.label == "tracking" }.maxByOrNull { it.at }
+            val parcel = tracking?.value.orEmpty()
+            val carrierDomains = mails.flatMap { it.hosts.split(' ') }.map { it.lowercase() }.filter { it.isNotBlank() && it != page.shop.lowercase() }.distinct()
+            for (e in entries.filter { it.kind == "act" && it.sure }) {
+                val m = mails.firstOrNull { it.id == e.sourceId } ?: continue
+                if (m.failed || parcel.isBlank()) continue
+                val order = app.caboose.shop.CarrierOrder(folder.id.toString(), parcel, carrierDomains)
+                if (app.caboose.shop.OrderFit.carrier(m.sender, m.text, listOf(order)) != folder.id.toString()) continue
+                if (entries.any { d -> d.label == app.caboose.folders.FolderEntry.DONE && d.words == app.caboose.folders.FolderState.did(e.words) && d.at >= e.at }) continue
+                val carrierName = tracking?.who?.ifBlank { null } ?: m.senderName.ifBlank { null } ?: "The carrier"
+                val dueDate = app.caboose.shop.ShopText.date(e.due)
+                val title = when (e.value) {
+                    "customs" -> "$carrierName asks for customs"
+                    "pickup" -> "Pick up at the parcel shop" + (dueDate?.let { " by ${app.caboose.shop.ShopText.day(it)}" } ?: "")
+                    "sign" -> "Sign for it"
+                    else -> e.words.ifBlank { "A parcel needs you" }
+                }
+                val id = "shop:asks:${folder.id}:${e.id}"
+                val due = dueDate ?: today
+                out += MorningCandidate(
+                    id = id,
+                    label = title,
+                    at = Instant.ofEpochMilli(e.at).atZone(zone).toLocalDateTime(),
+                    overdue = due < today,
                     ownTime = false,
                     done = false,
                     snoozedUntil = LaterStore.get(ctx, id, today),
@@ -719,6 +837,20 @@ object ActionsStore {
                 app.caboose.shop.ShopDesk.dao(ctx).setKeepingAt(t.orderId, System.currentTimeMillis())
                 suspend { app.caboose.shop.ShopDesk.dao(ctx).setKeepingAt(t.orderId, old); bump() }
             }
+            is ActionTarget.OrderMissing -> {
+                val old = app.caboose.shop.ShopDesk.dao(ctx).page(t.orderId)?.missingAt ?: return@withContext null
+                app.caboose.shop.ShopDesk.dao(ctx).setMissingAt(t.orderId, 0L)
+                suspend { app.caboose.shop.ShopDesk.dao(ctx).setMissingAt(t.orderId, old); bump() }
+            }
+            is ActionTarget.CarrierAsks -> {
+                val work = FolderDesk.work(ctx)
+                val e = work.dao.entriesOnce(t.orderId).firstOrNull { it.id == t.entryId } ?: return@withContext null
+                val now = System.currentTimeMillis()
+                val done = FolderEntry(folderId = t.orderId, kind = "event", label = FolderEntry.DONE, words = FolderState.did(e.words), quote = "Done", source = FolderEntry.SAID, sourceId = -now, at = now, fix = FolderEntry.MINE, fixedAt = now)
+                val id = work.dao.insertEntries(listOf(done)).single()
+                work.settled(t.orderId)
+                suspend { work.dao.dropEntries(listOf(id)); work.settled(t.orderId); bump() }
+            }
             else -> null
         }
         if (undo != null) {
@@ -784,6 +916,11 @@ object ActionsStore {
                 val old = app.caboose.shop.ShopDesk.dao(ctx).deal(t.dealId)?.laterUntil ?: return@withContext null
                 app.caboose.shop.ShopDesk.dao(ctx).setDealLater(t.dealId, tomorrow.toEpochDay())
                 suspend { app.caboose.shop.ShopDesk.dao(ctx).setDealLater(t.dealId, old); bump() }
+            }
+            is ActionTarget.OrderLate -> {
+                val old = app.caboose.shop.ShopDesk.dao(ctx).page(t.orderId)?.lateAt ?: return@withContext null
+                app.caboose.shop.ShopDesk.dao(ctx).setLateAt(t.orderId, System.currentTimeMillis())
+                suspend { app.caboose.shop.ShopDesk.dao(ctx).setLateAt(t.orderId, old); bump() }
             }
             else -> null
         }

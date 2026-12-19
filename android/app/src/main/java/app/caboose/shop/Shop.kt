@@ -124,7 +124,7 @@ interface ShopDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putPage(p: ShopPage)
     @Query("UPDATE shop_pages SET findAsked = :v WHERE folderId = :folderId") suspend fun setFindAsked(folderId: Long, v: Int)
     @Query("UPDATE shop_pages SET paused = :paused WHERE folderId = :folderId") suspend fun setPaused(folderId: Long, paused: Boolean)
-    @Query("UPDATE shop_pages SET receivedAt = :at WHERE folderId = :folderId") suspend fun setReceivedAt(folderId: Long, at: Long)
+    @Query("UPDATE shop_pages SET receivedAt = :at, missingAt = 0 WHERE folderId = :folderId") suspend fun setReceivedAt(folderId: Long, at: Long)
     @Query("UPDATE shop_pages SET keepingAt = :at WHERE folderId = :folderId") suspend fun setKeepingAt(folderId: Long, at: Long)
     @Query("UPDATE shop_pages SET foundAt = :at WHERE folderId = :folderId") suspend fun setFoundAt(folderId: Long, at: Long)
     @Query("UPDATE shop_pages SET trackId = :trackId WHERE folderId = :folderId") suspend fun setTrackId(folderId: Long, trackId: Long)

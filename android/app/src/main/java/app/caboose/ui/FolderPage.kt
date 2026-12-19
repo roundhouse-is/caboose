@@ -160,6 +160,17 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                             .onFailure { snack.showSnackbar(it.message.orEmpty().ifBlank { "The folder could not be made." }) }
                     }
                 } else null,
+                if (shopRole == app.caboose.shop.ShopPage.ORDER && (shopPage?.receivedAt ?: 0L) == 0L && (shopPage?.missingAt ?: 0L) == 0L) MsgAction("It did not come", note = "Caboose asks you to write to the shop") {
+                    val now = System.currentTimeMillis()
+                    val line = "You said it did not come, ${app.caboose.shop.ShopText.day(java.time.LocalDate.now())}"
+                    scope.launch {
+                        runCatching { app.caboose.shop.ShopDesk.dao(ctx).setMissingAt(id, now) }
+                        FolderDesk.word(ctx, id) { w ->
+                            w.add(id, listOf(FolderEntry(folderId = id, kind = "event", label = "not_come", words = line, quote = "You said it did not come", source = FolderEntry.SAID, sourceId = -now, at = now, fix = FolderEntry.MINE, fixedAt = now)))
+                        }
+                        snack.showSnackbar("It did not come")
+                    }
+                } else null,
                 MsgAction("Rename", spoken = "Rename folder ${f.shown}") { renaming = true }.takeUnless { isHealth && lockGate },
                 MsgAction("Share as PDF", note = "One document. You see it first") { sharing = true }.takeUnless { isHealth && lockGate },
                 if (closed) MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Open Your shopping" else "Open again", note = "It looks for new mails again") { reopen() }

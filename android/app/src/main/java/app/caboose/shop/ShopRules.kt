@@ -296,6 +296,85 @@ object OrderWords {
     }
 }
 
+/** The day after the last expected day, when no mail moved the order and the person has not written. */
+object OrderLate {
+    data class Result(val row: Boolean, val dueDay: String, val line: String)
+
+    fun of(shop: String, expectedFrom: String?, expectedTo: String?, stages: List<OrderStep.Stage>, receivedAt: String?, lateAt: String?, today: String?): Result {
+        val last = ShopText.date(expectedTo) ?: ShopText.date(expectedFrom) ?: return Result(false, "", "")
+        val day = ShopText.date(today) ?: return Result(false, "", "")
+        if (!receivedAt.isNullOrBlank()) return Result(false, "", "")
+        val step = OrderStep.of(stages, null, shop, "")
+        val ended = step.step in setOf("delivered", "failed", "cancelled", "return_sent", "refunded", "received")
+        val laterMail = stages.any { s -> ShopText.date(s.at)?.let { it > last } == true }
+        val passed = day > last
+        val line = if (passed && !ended && !laterMail) "$shop expected it by ${ShopText.day(last)}. No mail since." else ""
+        val late = !lateAt.isNullOrBlank()
+        val row = passed && !ended && !laterMail && !late
+        val due = last.plusDays(1)
+        return Result(row, if (row) due.toString() else "", line)
+    }
+}
+
+/** The mail to the shop about a late or missing order, written by code. Caboose opens a draft and sends nothing. */
+object OrderMailDraft {
+    data class Facts(
+        val shop: String,
+        val orderNumber: String,
+        val orderedDay: String = "",
+        val expectedFrom: String = "",
+        val expectedTo: String = "",
+        val carrier: String = "",
+        val parcel: String = "",
+        val deliveredDay: String = "",
+        val replyTo: String = "",
+        val sender: String = "",
+    )
+    data class Result(val to: String, val subject: String, val body: String, val note: String)
+
+    const val LATE = "late"
+    const val MISSING = "missing"
+
+    fun noReply(address: String): Boolean {
+        val local = address.trim().substringBefore('@').lowercase()
+        if (local.isEmpty()) return false
+        val flat = local.replace("-", "").replace("_", "").replace(".", "")
+        return flat.startsWith("noreply") || flat.startsWith("donotreply") || flat in setOf("notifications", "notification", "mailerdaemon", "bounce", "bounces", "autoreply")
+    }
+
+    fun of(facts: Facts, kind: String): Result {
+        val candidates = listOf(facts.replyTo.trim(), facts.sender.trim()).filter { it.isNotEmpty() }
+        val picked = candidates.firstOrNull { !noReply(it) }
+        val to = picked.orEmpty()
+        val note = if (picked == null && candidates.isNotEmpty()) "${facts.shop}'s mail came from an address that takes no replies. Add the shop's address." else ""
+        val subject = "Order ${facts.orderNumber}"
+        val start = "Hello, my order ${facts.orderNumber}" +
+            (ShopText.date(facts.orderedDay)?.let { " of ${ShopText.day(it)}" } ?: "") + " has not arrived."
+        val delivered = if (kind == MISSING) {
+            val d = ShopText.date(facts.deliveredDay)
+            val c = facts.carrier.trim()
+            when {
+                d != null && c.isNotEmpty() -> "$c says it was delivered on ${ShopText.day(d)}, but I did not receive it."
+                d != null -> "It says it was delivered on ${ShopText.day(d)}, but I did not receive it."
+                else -> ""
+            }
+        } else ""
+        val exp = run {
+            val a = ShopText.date(facts.expectedFrom)
+            val b = ShopText.date(facts.expectedTo)
+            when {
+                a != null && b != null && a != b -> "You expected delivery between ${ShopText.range(facts.expectedFrom, facts.expectedTo)}."
+                a != null && b != null -> "You expected delivery on ${ShopText.day(a)}."
+                a != null || b != null -> "You expected delivery on ${ShopText.day((a ?: b)!!)}."
+                else -> ""
+            }
+        }
+        val parcel = if (facts.parcel.isBlank()) "" else "${facts.carrier.trim().ifBlank { "The carrier" }} parcel number ${facts.parcel.trim()}."
+        val body = listOf(start, delivered, exp, parcel, "Please tell me where it is. Thank you.").filter { it.isNotEmpty() }.joinToString(" ")
+        return Result(to, subject, body, note)
+    }
+}
+
 object TrackLink {
     data class Result(val url: String, val source: String)
 

@@ -48,6 +48,7 @@ import app.caboose.messages.MessagesActivity
 import app.caboose.actions.ActionKind
 import app.caboose.actions.ActionRow
 import app.caboose.shop.ShopDesk
+import app.caboose.shop.ShopOrderActions
 import app.caboose.actions.ActionTarget
 import app.caboose.actions.ActionsStore
 import app.caboose.agent.Gates
@@ -59,7 +60,9 @@ import app.caboose.calendar.CalendarAccess
 import app.caboose.calendar.CalendarRead
 import app.caboose.calendar.CalendarText
 import app.caboose.data.*
+import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderSpot
+import app.caboose.shop.OrderMailDraft
 import app.caboose.net.*
 import app.caboose.remind.Reminders
 import app.caboose.work.Notif
@@ -191,6 +194,39 @@ fun TimetableScreen(
         val t = row.input.target as? ActionTarget.ReturnDay ?: return
         if (t.returnUrl.isNotBlank()) openUrl(t.returnUrl) else ShopDesk.returnOrder.value = t.orderId
     }
+    fun writeOrderMail(row: ActionRow) {
+        val target = row.input.target
+        val orderId = when (target) {
+            is ActionTarget.OrderLate -> target.orderId
+            is ActionTarget.OrderMissing -> target.orderId
+            else -> return
+        }
+        scope.launch {
+            val fdao = FolderDesk.dao(ctx); val shopDao = ShopDesk.dao(ctx)
+            val folder = fdao.one(orderId) ?: return@launch
+            val page = shopDao.page(orderId) ?: return@launch
+            val isoDate: (Long) -> String = { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate().toString() }
+            val kind = if (target is ActionTarget.OrderLate) OrderMailDraft.LATE else OrderMailDraft.MISSING
+            val draft = ShopOrderActions.draft(folder.name, page, folder.createdAt, fdao.mailsOnce(orderId), fdao.entriesOnce(orderId), kind, isoDate)
+            val opened = ShopOrderActions.openDraft(ctx, draft)
+            if (opened) {
+                if (target is ActionTarget.OrderLate) { shopDao.setLateAt(orderId, System.currentTimeMillis()); ActionsStore.bump() }
+                snack.showSnackbar(when {
+                    draft.note.isNotBlank() -> draft.note
+                    draft.to.isBlank() -> "Opened in your mail app with no address"
+                    else -> "Opened in your mail app"
+                })
+            } else {
+                ShopOrderActions.copyDraft(ctx, draft)
+                if (target is ActionTarget.OrderLate) { shopDao.setLateAt(orderId, System.currentTimeMillis()); ActionsStore.bump() }
+                snack.showSnackbar(if (draft.note.isNotBlank()) "Copied the mail. ${draft.note}" else "Copied the mail")
+            }
+        }
+    }
+    fun openAsks(row: ActionRow) {
+        val t = row.input.target as? ActionTarget.CarrierAsks ?: return
+        if (t.trackingUrl.isNotBlank()) openUrl(t.trackingUrl) else onOpenFolder(t.orderId, "")
+    }
     fun openSource(row: ActionRow) {
         when (val t = row.input.target) {
             is ActionTarget.ChatGate -> if (t.chatId != null) onOpenChat(t.chatId)
@@ -223,6 +259,9 @@ fun TimetableScreen(
             is ActionTarget.ParcelToday -> if (t.trackingUrl.isNotBlank()) openUrl(t.trackingUrl) else onOpenFolder(t.orderId, "")
             is ActionTarget.ReturnDay -> onOpenFolder(t.orderId, "")
             is ActionTarget.Deal -> ShopDesk.dealOpen.value = t.dealId
+            is ActionTarget.OrderLate -> onOpenFolder(t.orderId, "")
+            is ActionTarget.OrderMissing -> onOpenFolder(t.orderId, "")
+            is ActionTarget.CarrierAsks -> if (t.trackingUrl.isNotBlank()) openUrl(t.trackingUrl) else onOpenFolder(t.orderId, "")
             ActionTarget.None -> {}
         }
     }
@@ -242,7 +281,10 @@ fun TimetableScreen(
                 onPrimary = { row ->
                     when (row.kind) {
                         ActionKind.FOLDER_REPLY -> (row.input.target as? ActionTarget.FolderReply)?.let { replying = it.folderId to it.entryId }
+                        ActionKind.ORDER_MISSING -> writeOrderMail(row)
+                        ActionKind.CARRIER_ASKS -> openAsks(row)
                         ActionKind.FOLDER_STEP, ActionKind.LETTER_STEP, ActionKind.REMINDER, ActionKind.PARCEL_TODAY, ActionKind.RETURN_DAY -> markDone(row)
+                        ActionKind.ORDER_LATE -> writeOrderMail(row)
                         ActionKind.BILL, ActionKind.FOLDER_DECIDE, ActionKind.MAIL_REMINDER, ActionKind.FOLDER_SILENCE, ActionKind.RUN, ActionKind.DEAL -> openSource(row)
                         ActionKind.APPROVAL -> {}
                         ActionKind.REPLY_DRAFT -> openSource(row)
@@ -256,6 +298,7 @@ fun TimetableScreen(
                         "Open the run" -> detailId = (row.input.target as? ActionTarget.RunStop)?.automationId
                         "Dismiss" -> { ActionsStore.dismissDraft(ctx, row); openSource(row) }
                         "Return it" -> returnIt(row)
+                        "Track" -> openAsks(row)
                         else -> openSource(row)
                     }
                 },

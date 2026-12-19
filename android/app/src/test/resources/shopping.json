@@ -1243,6 +1243,298 @@
    }
   ]
  },
+ "mailDrafts": {
+  "about": "OrderMailDraft.of(facts, kind): the mail draft for a late or missing order, written by code. kind is late or missing. facts are shop, orderNumber, orderedDay, expectedFrom, expectedTo, carrier, parcel, deliveredDay, replyTo and sender. 'to' is the newest shop Reply-To, else the sender, unless its local part is noreply or similar, then empty with 'note' asking for the shop's address. Subject is 'Order <number>'. The body says the order has not arrived, adds the carrier's delivered sentence for missing when a day is known, the expected day or span, the carrier's parcel number and asks where it is. Lines with no fact are left out.",
+  "cases": [
+   {
+    "name": "a late order with every fact",
+    "kind": "late",
+    "facts": {
+     "shop": "Voltwerk",
+     "orderNumber": "VW-418833",
+     "orderedDay": "2026-12-15",
+     "expectedFrom": "2026-12-21",
+     "expectedTo": "2026-12-23",
+     "carrier": "Parcelway",
+     "parcel": "PW 0148 2271 9935",
+     "deliveredDay": "",
+     "replyTo": "support@voltwerk.example",
+     "sender": "orders@voltwerk.example"
+    },
+    "expect": {
+     "to": "support@voltwerk.example",
+     "subject": "Order VW-418833",
+     "body": "Hello, my order VW-418833 of Tue 15 Dec has not arrived. You expected delivery between Mon 21 and Wed 23 Dec. Parcelway parcel number PW 0148 2271 9935. Please tell me where it is. Thank you.",
+     "note": ""
+    }
+   },
+   {
+    "name": "a missing order the carrier says was delivered",
+    "kind": "missing",
+    "facts": {
+     "shop": "Voltwerk",
+     "orderNumber": "VW-418833",
+     "orderedDay": "2026-12-15",
+     "expectedFrom": "2026-12-21",
+     "expectedTo": "2026-12-23",
+     "carrier": "Parcelway",
+     "parcel": "PW 0148 2271 9935",
+     "deliveredDay": "2026-12-22",
+     "replyTo": "",
+     "sender": "orders@voltwerk.example"
+    },
+    "expect": {
+     "to": "orders@voltwerk.example",
+     "subject": "Order VW-418833",
+     "body": "Hello, my order VW-418833 of Tue 15 Dec has not arrived. Parcelway says it was delivered on Tue 22 Dec, but I did not receive it. You expected delivery between Mon 21 and Wed 23 Dec. Parcelway parcel number PW 0148 2271 9935. Please tell me where it is. Thank you.",
+     "note": ""
+    }
+   },
+   {
+    "name": "lines with no fact are left out",
+    "kind": "late",
+    "facts": {
+     "shop": "Voltwerk",
+     "orderNumber": "VW-418833",
+     "orderedDay": "",
+     "expectedFrom": "2026-12-22",
+     "expectedTo": "2026-12-22",
+     "carrier": "",
+     "parcel": "",
+     "deliveredDay": "",
+     "replyTo": "",
+     "sender": "orders@voltwerk.example"
+    },
+    "expect": {
+     "to": "orders@voltwerk.example",
+     "subject": "Order VW-418833",
+     "body": "Hello, my order VW-418833 has not arrived. You expected delivery on Tue 22 Dec. Please tell me where it is. Thank you.",
+     "note": ""
+    }
+   },
+   {
+    "name": "a no-reply sender gives no address",
+    "kind": "late",
+    "facts": {
+     "shop": "Voltwerk",
+     "orderNumber": "VW-418833",
+     "orderedDay": "2026-12-15",
+     "expectedFrom": "",
+     "expectedTo": "",
+     "carrier": "",
+     "parcel": "",
+     "deliveredDay": "",
+     "replyTo": "",
+     "sender": "no-reply@voltwerk.example"
+    },
+    "expect": {
+     "to": "",
+     "subject": "Order VW-418833",
+     "body": "Hello, my order VW-418833 of Tue 15 Dec has not arrived. Please tell me where it is. Thank you.",
+     "note": "Voltwerk's mail came from an address that takes no replies. Add the shop's address."
+    }
+   },
+   {
+    "name": "a reply-to address wins over a no-reply sender",
+    "kind": "late",
+    "facts": {
+     "shop": "Voltwerk",
+     "orderNumber": "VW-418833",
+     "orderedDay": "2026-12-15",
+     "expectedFrom": "",
+     "expectedTo": "",
+     "carrier": "",
+     "parcel": "",
+     "deliveredDay": "",
+     "replyTo": "help@voltwerk.example",
+     "sender": "noreply@voltwerk.example"
+    },
+    "expect": {
+     "to": "help@voltwerk.example",
+     "subject": "Order VW-418833",
+     "body": "Hello, my order VW-418833 of Tue 15 Dec has not arrived. Please tell me where it is. Thank you.",
+     "note": ""
+    }
+   }
+  ]
+ },
+ "lates": {
+  "about": "OrderLate.of(shop, expectedFrom, expectedTo, stages, receivedAt, lateAt, today): the late order row and the line under the step. A row shows from the day after the last expected day when the parcel is not received, lateAt is not set, no stage mail came after the last expected day and the step is not delivered, received, failed, cancelled, return_sent or refunded. dueDay is that next day, so the row is Today then and Overdue later. The line is '<shop> expected it by <day>. No mail since.' once the last expected day passed with no later stage mail and the step is not received or delivered. Without an expected day there is neither row nor line.",
+  "cases": [
+   {
+    "name": "the day after the expected last day with no mail",
+    "shop": "Voltwerk",
+    "expectedFrom": "2026-12-21",
+    "expectedTo": "2026-12-23",
+    "stages": [
+     {
+      "step": "ordered",
+      "at": "2026-12-15T09:12",
+      "from": "shop",
+      "words": "Thank you for your order."
+     },
+     {
+      "step": "packed",
+      "at": "2026-12-17T14:02",
+      "from": "shop",
+      "words": "Packed and ready for dispatch"
+     }
+    ],
+    "receivedAt": null,
+    "lateAt": null,
+    "today": "2026-12-24",
+    "expect": {
+     "row": true,
+     "dueDay": "2026-12-24",
+     "line": "Voltwerk expected it by Wed 23 Dec. No mail since."
+    }
+   },
+   {
+    "name": "on the last expected day it is not late",
+    "shop": "Voltwerk",
+    "expectedFrom": "2026-12-21",
+    "expectedTo": "2026-12-23",
+    "stages": [
+     {
+      "step": "packed",
+      "at": "2026-12-17T14:02",
+      "from": "shop",
+      "words": "Packed and ready for dispatch"
+     }
+    ],
+    "receivedAt": null,
+    "lateAt": null,
+    "today": "2026-12-23",
+    "expect": {
+     "row": false,
+     "dueDay": "",
+     "line": ""
+    }
+   },
+   {
+    "name": "a delivered mail ends it",
+    "shop": "Voltwerk",
+    "expectedFrom": "2026-12-21",
+    "expectedTo": "2026-12-23",
+    "stages": [
+     {
+      "step": "packed",
+      "at": "2026-12-17T14:02",
+      "from": "shop",
+      "words": "Packed and ready for dispatch"
+     },
+     {
+      "step": "delivered",
+      "at": "2026-12-23T11:00",
+      "from": "carrier",
+      "words": "Delivered"
+     }
+    ],
+    "receivedAt": null,
+    "lateAt": null,
+    "today": "2026-12-24",
+    "expect": {
+     "row": false,
+     "dueDay": "",
+     "line": ""
+    }
+   },
+   {
+    "name": "received wins",
+    "shop": "Voltwerk",
+    "expectedFrom": "2026-12-21",
+    "expectedTo": "2026-12-23",
+    "stages": [
+     {
+      "step": "packed",
+      "at": "2026-12-17T14:02",
+      "from": "shop",
+      "words": "Packed and ready for dispatch"
+     }
+    ],
+    "receivedAt": "2026-12-22T10:00",
+    "lateAt": null,
+    "today": "2026-12-24",
+    "expect": {
+     "row": false,
+     "dueDay": "",
+     "line": ""
+    }
+   },
+   {
+    "name": "a day after the expected day with a new mail is not late",
+    "shop": "Voltwerk",
+    "expectedFrom": "2026-12-21",
+    "expectedTo": "2026-12-23",
+    "stages": [
+     {
+      "step": "packed",
+      "at": "2026-12-17T14:02",
+      "from": "shop",
+      "words": "Packed and ready for dispatch"
+     },
+     {
+      "step": "carrier",
+      "at": "2026-12-24T08:00",
+      "from": "carrier",
+      "words": "On its way"
+     }
+    ],
+    "receivedAt": null,
+    "lateAt": null,
+    "today": "2026-12-24",
+    "expect": {
+     "row": false,
+     "dueDay": "",
+     "line": ""
+    }
+   },
+   {
+    "name": "lateAt hides the row but the line stays",
+    "shop": "Voltwerk",
+    "expectedFrom": "2026-12-21",
+    "expectedTo": "2026-12-23",
+    "stages": [
+     {
+      "step": "packed",
+      "at": "2026-12-17T14:02",
+      "from": "shop",
+      "words": "Packed and ready for dispatch"
+     }
+    ],
+    "receivedAt": null,
+    "lateAt": "2026-12-24T09:00",
+    "today": "2026-12-25",
+    "expect": {
+     "row": false,
+     "dueDay": "",
+     "line": "Voltwerk expected it by Wed 23 Dec. No mail since."
+    }
+   },
+   {
+    "name": "no expected day",
+    "shop": "Voltwerk",
+    "expectedFrom": null,
+    "expectedTo": null,
+    "stages": [
+     {
+      "step": "packed",
+      "at": "2026-12-17T14:02",
+      "from": "shop",
+      "words": "Packed and ready for dispatch"
+     }
+    ],
+    "receivedAt": null,
+    "lateAt": null,
+    "today": "2026-12-24",
+    "expect": {
+     "row": false,
+     "dueDay": "",
+     "line": ""
+    }
+   }
+  ]
+ },
  "robots": {
   "about": "Robots.allows(body, status, path) for the token Caboose, after RFC 9309. path includes the query. Answers: allowed, refused or notnow. A 4xx is allowed, a 5xx or no answer (status 0) is notnow.",
   "cases": [

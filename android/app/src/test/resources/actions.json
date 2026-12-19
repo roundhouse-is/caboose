@@ -626,5 +626,141 @@
     "parcel_today": "A parcel today",
     "return_day": "A day to return something",
     "deal": "A deal from your watches"
+  },
+  "shopTurnCases": [
+    {
+      "id": "shop-turn-rows",
+      "why": "A late order and a missing order are Today and counted; a customs request is Today, a pick up stands by its day and a sign request that passed its day is Overdue. Today is the file's today, 2026-12-17.",
+      "items": [
+        {
+          "id": "sign",
+          "kind": "carrier_asks",
+          "title": "Sign for it",
+          "fromKind": "Order",
+          "fromName": "Voltwerk: Halden Arc 7700 16 GB",
+          "at": 1765800000000,
+          "dueDay": "2026-12-16"
+        },
+        {
+          "id": "customs",
+          "kind": "carrier_asks",
+          "title": "Parcelway asks for customs",
+          "fromKind": "Order",
+          "fromName": "Voltwerk: Halden Arc 7700 16 GB",
+          "at": 1765959000000,
+          "dueDay": "2026-12-17"
+        },
+        {
+          "id": "late",
+          "kind": "order_late",
+          "title": "Ask Voltwerk about your order",
+          "fromKind": "Order",
+          "fromName": "Voltwerk: Halden Arc 7700 16 GB",
+          "at": 1765960000000,
+          "dueDay": "2026-12-17"
+        },
+        {
+          "id": "missing",
+          "kind": "order_missing",
+          "title": "Tell Voltwerk it did not come",
+          "fromKind": "Order",
+          "fromName": "Voltwerk: Halden Arc 7700 16 GB",
+          "at": 1765961000000,
+          "dueDay": "2026-12-17"
+        },
+        {
+          "id": "pickup",
+          "kind": "carrier_asks",
+          "title": "Pick up at the parcel shop by Wed 23 Dec",
+          "fromKind": "Order",
+          "fromName": "Voltwerk: Halden Arc 7700 16 GB",
+          "at": 1765900000000,
+          "dueDay": "2026-12-23"
+        }
+      ],
+      "expect": {
+        "count": 4,
+        "overdueCount": 1,
+        "groups": [
+          "overdue",
+          "today",
+          "later"
+        ],
+        "order": [
+          "sign",
+          "customs",
+          "late",
+          "missing",
+          "pickup"
+        ],
+        "when": {
+          "sign": "Was due Wed 16 Dec",
+          "customs": "Today",
+          "late": "Today",
+          "missing": "Today",
+          "pickup": "By Wed 23 Dec"
+        },
+        "overdueIds": [
+          "sign"
+        ]
+      }
+    },
+    {
+      "id": "late-overdue",
+      "why": "A late order whose day after the expected day has passed is Overdue and counted.",
+      "items": [
+        {
+          "id": "late",
+          "kind": "order_late",
+          "title": "Ask Voltwerk about your order",
+          "fromKind": "Order",
+          "fromName": "Voltwerk: Halden Arc 7700 16 GB",
+          "at": 1765960000000,
+          "dueDay": "2026-12-16"
+        }
+      ],
+      "expect": {
+        "count": 1,
+        "overdueCount": 1,
+        "groups": [
+          "overdue"
+        ],
+        "order": [
+          "late"
+        ],
+        "when": {
+          "late": "Was due Wed 16 Dec"
+        },
+        "overdueIds": [
+          "late"
+        ]
+      }
+    }
+  ],
+  "shopTurnButtons": {
+    "order_late": {
+      "primary": "Write the mail",
+      "menu": [
+        "Later"
+      ]
+    },
+    "order_missing": {
+      "primary": "Write the mail",
+      "menu": [
+        "Done"
+      ]
+    },
+    "carrier_asks": {
+      "primary": "Track",
+      "menu": [
+        "Done"
+      ],
+      "note": "Track only when the order has a tracking link"
+    }
+  },
+  "shopTurnLocked": {
+    "order_late": "An order to ask about",
+    "order_missing": "An order to ask about",
+    "carrier_asks": "A parcel needs you"
   }
 }
