@@ -177,7 +177,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         val askMissingMail = !temporary && capsNow.tools && action == Action.Main && app.caboose.mail.MailHub.accounts(ctx).all.isEmpty() && app.caboose.suggestions.SuggestionRules.mayConsider(usual.suggestionLedger, app.caboose.suggestions.SuggestionKind.Mail, usual.suggestionsOn, System.currentTimeMillis())
         val sensed = if (usable.isEmpty() || warm && history.isEmpty()) SensorPlan.None else Sensor.planWithMail(if (warm) Sensor.ReadOnly(memo) else memo, usual, Catalog.models, conversationId, usable, userTexts, history.any { it.role == "assistant" }, budget, given = Modes.extra(history) + made.tools + only.orEmpty() + app.caboose.mail.MailTools.given(usable) + FolderTool.given(ctx, usable), decider = if (warm) null else Decide.model(usual), askMissingMail = askMissingMail)
         if (!warm && sensed.needsMail) emit(AgentEvent.MissingConnection(app.caboose.connections.OfferKind.Mail))
-        val kit = ToolKit(usable, budget, sensed.extra) { registry.spec(it, budget.tier) }
+        // What the template adds to the tools: learned from an earlier answer of this model, else a margin on the estimate.
+        val overhead = ToolRoom.learned(ctx, s.url, useModel) ?: ToolRoom.margin(usable, budget)
+        val kit = ToolKit(usable, budget, sensed.extra, overhead, sensed.kept) { registry.spec(it, budget.tier) }
         val strictKnown = Learned.strict(ctx, s.url, useModel)
         val strict = StrictWire(StrictTools.on(strictKnown, prof), strictKnown) { Learned.recordStrict(ctx, s.url, useModel, it) }
         // The words list the tools a chat starts with, without what this turn sensed, so that the head of the prompt is the same in every turn.
@@ -202,7 +204,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         // A request without tools, or a server that refused the calls of earlier turns, gets the words only.
         var plain = usable.isEmpty() || protocol || PlainHistory.of(s.url, useModel)
         var plainFor = 0
-        fun est() = estTokens(sys) + log.size + (if (usable.isEmpty() || protocol) 0 else estTokens(kit.spec.toString())) + live.sumOf { estTokens(it.content) + 4 + (if (it.role == "user" && it.kind == "image") IMAGE_TOKENS else 0) }
+        fun est() = estTokens(sys) + log.size + (if (usable.isEmpty() || protocol) 0 else estTokens(kit.spec.toString()) + overhead) + live.sumOf { estTokens(it.content) + 4 + (if (it.role == "user" && it.kind == "image") IMAGE_TOKENS else 0) }
         // The half of the request that is certain before its message is written.
         fun front(photos: Boolean) = Front(sys, live, photos, log, !plain)
         if (warm) {
@@ -266,6 +268,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         var round = 0
         var maxRounds = budget.maxRounds
         var firstUsage: ChatEvent.Usage? = null
+        // The estimate of the first request, held against what the server counts, see [ToolRoom].
+        var firstEst: Int? = null
         val said = Said()
         var answered = false
         var finish: String? = null
@@ -450,7 +454,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                         is ChatEvent.Reasoning -> if (ev.echo) thought.append(ev.text)
                         is ChatEvent.Usage -> if (firstUsage == null) firstUsage = ev
                     }
-                }) { t, on -> rh.chat(useModel, JsonArray(msgs), t, session, pick.intent, budget.maxOut, onEvent = on) } } } }
+                }) { t, on -> if (firstUsage == null) firstEst = ToolRoom.counted(msgs, t); rh.chat(useModel, JsonArray(msgs), t, session, pick.intent, budget.maxOut, onEvent = on) } } } }
                 registry.sent(conversationId)
                 SelfHelpFaults.clear(ctx, "server", s.of(ModelJob.Chat).id)
                 if (plainFor != 0) { PlainHistory.mark(s.url, useModel, plainFor); plainFor = 0 }
@@ -549,6 +553,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             }
         }
         net.close(said.text.toString(), steps, usual, log.takeIf { sendTools != null }, SkillGuard.pending(skillNamed.toList(), skillOk).let { if (it.isEmpty()) "" else SkillGuard.correction(it) }, { docs.spill(emit) }, emit)
+        firstUsage?.let { u -> firstEst?.takeIf { it > 0 && u.prompt > 0 }?.let { ToolRoom.record(ctx, s.url, useModel, u.prompt, it) } }
         if (!temporary) firstUsage?.let { Telemetry.last.value = TurnStats(served ?: useModel, it.prompt, it.cached, it.completion, kit.defs.size, budget.tier, System.currentTimeMillis(), if (kit.added.isNotEmpty()) SensorPlan.MODEL else sensed.by, budget.ctx) }
         if (skillRepo != null || skillSes.useIds.isNotEmpty()) {
             SkillTurns.record(skillRepo ?: SkillRuntime.repo(ctx), skillSes.tracker.onTurnEnd(steps.size, steps.any { it.status == "failed" }))

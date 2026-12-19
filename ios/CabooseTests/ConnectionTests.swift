@@ -96,7 +96,8 @@ import Testing
     }
     @Test func aSmallWindowLeavesRoomForServersAndHidesNothing() {
         let s = ToolKit(all, small).next(), own = Set(names(s)), listed = Tools.all.map(\.name).filter { !own.contains($0) }
-        #expect(!listed.isEmpty && listed.allSatisfy { text(s).contains($0) } && own.contains("web_search"))
+        // Named one by one, or as their group where the names do not fit beside the app's own tools.
+        #expect(!listed.isEmpty && (listed.allSatisfy { text(s).contains($0) } || text(s).contains("Caboose (\(listed.count))")) && own.contains("web_search"))
         let k = ToolKit(all, small); _ = k.next()
         #expect(k.answer(MoreTools.name, ask(listed[0])).hasPrefix("Ready: \(listed[0])"))
         #expect(names(ToolKit(all, full).next()) == Tools.all.map(\.name) + [MoreTools.name])
@@ -160,7 +161,7 @@ import Testing
     }
     @Test func aSmallModelGetsTheParametersWithoutTheWords() {
         let t = Self.tool("x__t", "X", "Find it. And more.", schema: JSON.parse(#"{"type":"object","description":"long","properties":{"description":{"type":"string","description":"long"}},"required":["description"]}"#)!)
-        #expect(t.spec(.minimal).encoded == #"{"type":"function","function":{"name":"x__t","description":"Find it","parameters":{"type":"object","properties":{"description":{"type":"string"}},"required":["description"]}}}"#)
+        #expect(t.spec(.minimal).encoded == #"{"type":"function","function":{"name":"x__t","description":"Find it. And more.","parameters":{"type":"object","properties":{"description":{"type":"string"}},"required":["description"]}}}"#)
     }
 
     @Test func aFewToolsAreThereFromTheStart() {

@@ -76,6 +76,15 @@ nonisolated enum Cards {
             ("status", type("string")), ("tool", type("string")), ("link", type("object")), ("multi", type("boolean")))))
     }()
 
+    /// For a small window: the fields of a chart, a table and a card, the kinds its short text names. A call with more is still read.
+    static let lean: JSON = {
+        func type(_ t: String, items: JSON? = nil) -> JSON { .object([.init("type", .string(t))] + (items.map { [.init("items", $0)] } ?? [])) }
+        let line = JSON.obj(("type", .string("object")), ("properties", .obj(("name", type("string")), ("y", type("array", items: type("number"))))))
+        return .obj(("type", .string("object")), ("required", .array([.string("type")])), ("properties", .obj(
+            ("type", type("string")), ("title", type("string")), ("x", type("array", items: type("string"))), ("series", type("array", items: line)),
+            ("cols", type("array", items: type("string"))), ("rows", type("array")), ("text", type("string")))))
+    }()
+
     enum Checked: Equatable {
         /// `issue` is a repair the model should hear about once, such as a dropped link. The card still shows.
         case shown(Card, issue: String? = nil)

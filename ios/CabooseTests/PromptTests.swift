@@ -34,7 +34,7 @@ struct PromptTests {
             // `more_tools` is only on Android, where a small model gets its other tools through it.
             let was = row[1].replacing(/,\{"type":"function","function":\{"name":"more_tools".*(?=\],"tool_choice")/, with: "")
             let names = was.matches(of: /"function":\{"name":"(\w+)"/).map { String($0.1) }
-            let tools = names.map { n in JSON.obj(("type", .string("function")), ("function", .obj(("name", .string(n)), ("description", .string(budget.tier == .full ? "Does \(n). More words." : "Does \(n)")), ("parameters", .object([]))))) }
+            let tools = names.map { n in JSON.obj(("type", .string("function")), ("function", .obj(("name", .string(n)), ("description", .string(budget.tier == .full ? "Does \(n). More words." : ToolShort.of(n) ?? ToolShort.cut("Does \(n). More words.", 80))), ("parameters", .object([]))))) }
             #expect(ChatRequest(model: model, messages: messages, tools: tools, session: "c", maxOut: budget.maxOut).body == was, "\(row[0])")
         }
     }

@@ -12,7 +12,9 @@ import kotlinx.serialization.json.*
 data class Verdict(val needsTools: Double?, val add: List<String>, val needsMail: Boolean = false)
 
 /** What a chat was given beyond its base set, oldest first, and what chose the newest of it. */
-data class SensorPlan(val extra: Set<String>, val by: String = WINDOW, val needsMail: Boolean = false) {
+data class SensorPlan(val extra: Set<String>, val by: String = WINDOW, val needsMail: Boolean = false,
+    /** What the chat carried before this message, which keeps its place in the block, see [planTools]. */
+    val kept: Set<String> = extra) {
     companion object {
         const val WINDOW = "window size"; const val DECISION = "decision model"; const val WORDS = "words"; const val MODEL = "the chat model"
         val None = SensorPlan(emptySet())
@@ -147,6 +149,6 @@ object Sensor {
         }
         val next = known + withPartners(add)
         memo.save(conv, h, next)
-        return SensorPlan(next, if (next.size > known.size) by else SensorPlan.WINDOW, needsMail = needsMail)
+        return SensorPlan(next, if (next.size > known.size) by else SensorPlan.WINDOW, needsMail = needsMail, kept = known)
     }
 }

@@ -68,3 +68,4 @@ Entries from December 2026.
 - [Wolfram offered as a suggested service](19-wolfram-suggested-service.md)
 - [Health round 2a and findings 8, 9 and 27 on both phones](19-health-round-2a.md)
 - [Tools and prompt in small windows, measured](19-small-windows.md)
+- [Small windows count what is sent and can always add a tool](19-small-windows-built.md)

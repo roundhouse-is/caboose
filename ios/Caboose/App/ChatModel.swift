@@ -589,7 +589,8 @@ import SwiftData
             if another == nil, has(MailTools.folder), app.folders.any { carry([MailTools.folder]) }
             if another == nil, has(MailTools.search) { carry([MailTools.search, MailTools.read].filter(has)) }
             if another == nil, wishes, let asked { await sense(asked, tools, budget) }
-            let block = tools.isEmpty ? 0 : ToolKit.of(tools, budget, extra: carried).tokens
+            let reserve = app.overhead(model, on: on)
+            let block = tools.isEmpty ? 0 : ToolKit.of(tools, budget, extra: carried, reserve: reserve).tokens
             if another == nil { try await makeRoom(budget, block) }
             let searches = search && tools.contains { $0.name == Need.search.tool }
             let skill = has(SkillTool.name) ? SkillTurn(app.skills, window: app.window(of: model, on: on), sent: another == nil && !app.plain(model, on: on) ? live.compactMap(\.kept) : [], tools: tools, others: app.mem.usable, fetch: { [app] in await app.mem.read($0) }) { [app] in app.settings.level($0) } : nil
@@ -623,7 +624,7 @@ import SwiftData
             }
             let searching = app.searching(), earlier = entries[..<at].last { $0.role == .assistant && !$0.text.isEmpty }?.text
             var agent = Agent(
-                backend: app.chatBackend(of: model, on: on), model: model, session: another == nil ? id : "\(id).think", budget: budget, tools: tools, extra: carried, once: another != nil, strict: caps.strict, inWords: !caps.native, words: words, question: question, decide: { [app] in await app.decide($0, $1, seconds: $2) }, documents: documents,
+                backend: app.chatBackend(of: model, on: on), model: model, session: another == nil ? id : "\(id).think", budget: budget, tools: tools, extra: carried, reserve: reserve, once: another != nil, strict: caps.strict, inWords: !caps.native, words: words, question: question, decide: { [app] in await app.decide($0, $1, seconds: $2) }, documents: documents,
                 context: { [unowned self] alarm in
                     var c = ToolContext(memories: temporary ? nil : app.memories, draw: { try await self.draw(for: $0, $1) }, alarm: alarm, search: { try await searching.text($0) }, searchNotice: { (searching.lastTrace, searching.lastProblem ?? self.app.searchProblem) }, room: budget.pageChars,
                         chats: { [app, store] words, from, to in
@@ -724,6 +725,7 @@ import SwiftData
                     case .added(let names) where another == nil: carry(names)
                     case .added: break
                     case .usage(let u): if !temporary { app.last = LastTurn(model: model, usage: u, tools: tools.count) }
+                    case .counted(let real, let est): app.counted(model, real: real, est: est, on: on)
                     case .finished(let m, let cut): served = m; why = cut
                     }
                 } }

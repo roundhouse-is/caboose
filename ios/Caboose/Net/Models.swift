@@ -82,14 +82,19 @@ nonisolated struct Budget: Equatable {
     enum Tier { case minimal, compact, full }
     let tier: Tier, resultChars: Int, memories: Int, maxOut: Int, rounds: Int
     /// How many tools of servers a chat may carry, and the tokens the whole tool block may take: an eighth of the window, because a server's tools can be long.
+    /// The same as on Android, with no floor: a small window has room for a small block, see `ToolShape`.
     let serverTools: Int, toolTokens: Int
     /// How many messages stay as they are when a chat is summed up, and the words of the summary.
     let keepLast: Int, summaryWords: Int
     /// The window this was made for, and the tokens at which a chat is full and summed up: 70 percent of it. In a very large one, and where a
     /// model reads slowly, it comes earlier, see `ReadSpeed`.
     var window = 8_192, full = 0
+    /// Tokens a request may take: 85 percent of the window, and never so much that the answer has no room.
+    var hard: Int { Self.hardLimit(window, maxOut) }
+    /// A server that states its raw window counts the answer in it, so the prompt leaves `maxOut` free.
+    static func hardLimit(_ window: Int, _ maxOut: Int) -> Int { min(window * 85 / 100, window - maxOut) }
     /// Before a message goes out: the turn would fill the window.
-    func overflows(_ size: Int) -> Bool { size > window * 85 / 100 }
+    func overflows(_ size: Int) -> Bool { size > hard }
     /// Tokens that the files of one message may take whole, and that what tools said may take in a chat. It does not grow with `full`: the
     /// words of people are to have the rest, and a file can still be read page by page.
     var part: Int {
@@ -111,7 +116,7 @@ nonisolated struct Budget: Equatable {
     private static let unknown = 92_000
 
     static func of(window: Int, reads: [ReadSpeed.Seen] = []) -> Budget {
-        let size = window <= 0 ? 8_192 : window, tokens = max(2_048, min(size / 8, 16_000))
+        let size = window <= 0 ? 8_192 : window, tokens = min(size / 8, 16_000)
         var b = switch size {
         case ...8_192: Budget(tier: .minimal, resultChars: 1_500, memories: 3, maxOut: 1_024, rounds: 3, serverTools: 4, toolTokens: tokens, keepLast: 4, summaryWords: 120)
         case ...16_384: Budget(tier: .minimal, resultChars: 3_000, memories: 8, maxOut: 2_048, rounds: 4, serverTools: 6, toolTokens: tokens, keepLast: 6, summaryWords: 160)
@@ -121,7 +126,7 @@ nonisolated struct Budget: Equatable {
         }
         b.window = size
         let most = size * 7 / 10
-        b.full = ReadSpeed.point(reads, usual: min(most, unknown), least: b.part * 3, most: most)
+        b.full = min(b.hard, ReadSpeed.point(reads, usual: min(most, unknown), least: b.part * 3, most: most))
         return b
     }
 }

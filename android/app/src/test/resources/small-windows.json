@@ -1,0 +1,44 @@
+{
+  "hard": [
+    {"window": 2925, "maxOut": 1024, "hard": 1901},
+    {"window": 4096, "maxOut": 1024, "hard": 3072},
+    {"window": 8192, "maxOut": 1024, "hard": 6963},
+    {"window": 16384, "maxOut": 2048, "hard": 13926},
+    {"window": 131072, "maxOut": 8192, "hard": 111411}
+  ],
+  "learn": [
+    {"prev": null, "real": 919, "est": 667, "want": 252},
+    {"prev": 252, "real": 469, "est": 493, "want": 252},
+    {"prev": 100, "real": 500, "est": 300, "want": 200},
+    {"prev": null, "real": 400, "est": 500, "want": 0}
+  ],
+  "margin": [
+    {"block": 667, "all": false, "want": 222},
+    {"block": 300, "all": false, "want": 100},
+    {"block": 6639, "all": true, "want": 414}
+  ],
+  "pages": [
+    {
+      "group": "Tracker",
+      "max": 180,
+      "lines": ["tracker__a: Finds records.", "tracker__b: Lists records by date.", "tracker__c: Changes one record.", "tracker__d: Removes one record.", "tracker__e: Counts records."],
+      "want": [
+        "Tracker has these, ask for the ones you need by name:\ntracker__a: Finds records.\ntracker__b: Lists records by date.\nPage 1 of 3. For more, ask for \"Tracker page 2\".",
+        "Tracker has these, ask for the ones you need by name:\ntracker__c: Changes one record.\ntracker__d: Removes one record.\nPage 2 of 3. For more, ask for \"Tracker page 3\".",
+        "Tracker has these, ask for the ones you need by name:\ntracker__e: Counts records.\nPage 3 of 3."
+      ]
+    },
+    {
+      "group": "Notes",
+      "max": 1500,
+      "lines": ["notes__find: Finds notes.", "notes__add: Adds a note."],
+      "want": ["Notes has these, ask for the ones you need by name:\nnotes__find: Finds notes.\nnotes__add: Adds a note."]
+    }
+  ],
+  "page": [
+    {"asked": "Tracker page 2", "group": "Tracker", "page": 2},
+    {"asked": "tracker page 3", "group": "tracker", "page": 3},
+    {"asked": "Tracker", "group": "Tracker", "page": 1},
+    {"asked": "Tracker page", "group": "Tracker page", "page": 1}
+  ]
+}

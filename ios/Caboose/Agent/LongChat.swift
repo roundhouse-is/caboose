@@ -47,6 +47,8 @@ nonisolated struct Learned: Codable, Equatable {
     /// How much it can read at once, after a chat that was too long for it.
     private var window = 0, windowUntil = Date.distantPast
     private var reads: [ReadSpeed.Seen] = [], readsUntil = Date.distantPast
+    /// What its chat template adds to a request with tools, see `ToolRoom`. Optional, so that notes from before it still decode.
+    private var over: Int?, overUntil: Date?
     private static let week = 7 * 86_400.0, least = 2_048
 
     /// The limit that the error named, else three quarters of what was sent, and never more than was known.
@@ -62,6 +64,9 @@ nonisolated struct Learned: Codable, Equatable {
         return m?.loaded == true && said > 0 ? said : said > 0 && own > 0 ? min(said, own) : max(said, own)
     }
     func reads(_ now: Date = .now) -> [ReadSpeed.Seen] { now > readsUntil ? [] : reads }
+    /// Nil while no answer of this model was counted.
+    func overhead(_ now: Date = .now) -> Int? { overUntil.map { now > $0 } == false ? over : nil }
+    mutating func counted(real: Int, est: Int, now: Date = .now) { over = ToolRoom.learn(overhead(now), real: real, est: est); overUntil = now + Self.week }
 }
 
 /// How long a model takes to read a chat that its server has no longer in its cache. Nothing else says it: not the name of the model, its

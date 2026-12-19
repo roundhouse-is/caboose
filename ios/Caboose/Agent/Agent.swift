@@ -39,6 +39,8 @@ enum AgentEvent {
     /// Tools the chat carries from now on.
     case added([String])
     case usage(Usage)
+    /// What the server counted for the first request with tools, and what the app estimated for it, see `ToolRoom`.
+    case counted(real: Int, est: Int)
     case finished(model: String?, cut: String?)
 }
 
@@ -49,6 +51,8 @@ struct Agent {
     let tools: [Tool]
     /// The tools of servers this chat already carries.
     var extra: [String] = []
+    /// What the template of this model adds to the tools, once an answer showed it, see `ToolRoom`.
+    var reserve: Int?
     /// The model is asked for one answer, so it is not the one to pick another for.
     var once = false
     /// The server states, or showed, that it holds tool calls to their schema, see `StrictTools`.
@@ -78,7 +82,8 @@ struct Agent {
         var messages = front, head = front.count, plain = plain, refused: ServerError?, shortened = false
         var log: [KeptRound] = []
         var steps: [Step] = []
-        let kit = ToolKit.of(tools, budget, extra: extra)
+        let kit = ToolKit.of(tools, budget, extra: extra, reserve: reserve)
+        var est: Int?
         if !kit.added.isEmpty { emit(.added(kit.added)) }
         var inWords = inWords, strict = strict
         var spec = kit.next()
@@ -96,6 +101,7 @@ struct Agent {
             said.round(); documents?.next()
             let strictly = strict && !spec.isEmpty
             let ask = ChatRequest(model: model, messages: messages, tools: strictly ? StrictTools.of(spec) : spec, session: session, maxOut: budget.maxOut)
+            if !counted { est = ToolRoom.counted(ask.messages, ask.tools) }
             do {
                 for try await e in backend.chat(ask) {
                     if let r = refused { refused = nil; emit(.plain(r)) }
@@ -110,7 +116,7 @@ struct Agent {
                     case .calls(let c): calls = strictly ? c.map(StrictTools.unnull) : c
                     case .writing(let i, let more): if let d = documents?.write(i, more) { emit(.document(d)) }
                     case .done(let f, let m): finish = f; served = m ?? served
-                    case .usage(let u): if !counted { counted = true; emit(.usage(u)) }
+                    case .usage(let u): if !counted { counted = true; emit(.usage(u)); if let est, u.prompt > 0 { emit(.counted(real: u.prompt, est: est)) } }
                     case .reasoning(let t, let echo): if echo { thought += t }
                     }
                 }

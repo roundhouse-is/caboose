@@ -273,7 +273,7 @@ class UiShowTest {
         assertTrue(UiShow.DESCRIPTION.startsWith("Show a chart, table or card; the only way to visualize, plot or compare numbers. Call it, do not write its JSON. "))
         // What the small tiers get has to say when to call it, whole.
         fun words(t: Tier) = ToolRegistry.render(listOf(UiShow.def), t)[0].jsonObject["function"]!!.jsonObject["description"]!!.jsonPrimitive.content
-        assertEquals("Show a chart, table or card; the only way to visualize, plot or compare numbers", words(Tier.Minimal))
+        assertEquals(ToolShort.of(UiShow.NAME), words(Tier.Minimal))
         assertTrue(words(Tier.Compact).contains("do not write its JSON"))
         assertTrue(ToolRegistry.render(listOf(UiShow.def), Tier.Minimal).toString().contains(""""series":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"y":{"type":"array","items":{"type":"number"}}}}}"""))
         for (tier in Tier.values()) assertEquals(ToolRegistry.render(listOf(UiShow.def), tier).toString(), ToolRegistry.render(listOf(UiShow.def), tier).toString())

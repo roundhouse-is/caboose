@@ -96,6 +96,8 @@ class ToolDef(
     val group: String,
     /** For a tool of a connected service: whether the service marks it as reading only. Null for the app's own. */
     val reads: Boolean? = null,
+    /** Fewer fields for a small window, where [schema] costs more than the words. Every field is one of [schema], which still checks a call. */
+    val lean: JsonObject? = null,
     val run: suspend (JsonObject, ToolEnv) -> String,
 )
 
@@ -239,7 +241,7 @@ object Builtins {
             "Battery ${bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)}%, ${if (bm.isCharging) "charging" else "not charging"}. Network: $net. Model: ${android.os.Build.MODEL}. Android ${android.os.Build.VERSION.RELEASE}."
         },
         ToolDef(app.caboose.calendar.CalendarAdd.NAME, app.caboose.calendar.CalendarAdd.LABEL, "Only for the user's calendar. When they ask to add something to a folder or a trip, use folder. Add events to the user's calendar, all of them in one call. The app shows them on one card, with what they clash with, and asks. It picks the calendar.",
-            app.caboose.calendar.CalendarAdd.schema, "phone", "ask", "Phone") { a, env -> app.caboose.calendar.CalendarAdd.run(a, env) },
+            app.caboose.calendar.CalendarAdd.schema, "phone", "ask", "Phone", lean = app.caboose.calendar.CalendarAdd.lean) { a, env -> app.caboose.calendar.CalendarAdd.run(a, env) },
         ToolDef("alarm_set", "alarm.set", "Set an alarm on the phone.",
             obj("hour_n" to "Hour, 0 to 23", "minute_n" to "Minute, 0 to 59", "label" to "Label (optional)", required = listOf("hour_n", "minute_n")),
             "phone", "ask", "Phone") { a, env ->
@@ -346,6 +348,12 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
     fun spec(defs: List<ToolDef>, tier: Tier = Tier.Full): JsonArray = render(defs.filter { enabled(it) && perm(it) != "off" }, tier)
 
     companion object {
+        /** A schema without the words about its parameters, at any depth. A property that is itself called "description" stays. */
+        private fun bare(e: JsonElement, inProperties: Boolean = false): JsonElement = when (e) {
+            is JsonObject -> JsonObject(e.filterKeys { inProperties || it != "description" }.mapValues { (k, v) -> bare(v, !inProperties && k == "properties") })
+            is JsonArray -> JsonArray(e.map { bare(it) })
+            else -> e
+        }
         @Volatile private var inst: ServerTools? = null
         private fun shared(auth: McpAuth): ServerTools = inst ?: synchronized(this) {
             inst ?: ServerTools({ s -> McpClient(s.url, app.caboose.data.ServerSecret().open(s.token), auth.bearer(s.url)) }, auth::report).also { inst = it }
@@ -354,12 +362,14 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
         fun render(defs: List<ToolDef>, tier: Tier): JsonArray = JsonArray(defs.map {
             val desc = when (tier) {
                 Tier.Full -> it.description
-                Tier.Compact -> it.description.take(120)
-                Tier.Minimal -> it.description.substringBefore(". ").take(80)
+                Tier.Compact -> ToolShort.of(it.name) ?: ToolShort.cut(it.description, 120)
+                Tier.Minimal -> ToolShort.of(it.name) ?: ToolShort.cut(it.description, 80)
             }
-            val schema = if (tier == Tier.Minimal) JsonObject(it.schema.filterKeys { k -> k != "description" }.mapValues { (k, v) ->
-                if (k == "properties") JsonObject((v as JsonObject).mapValues { (_, p) -> JsonObject((p as JsonObject).filterKeys { f -> f != "description" }) }) else v
-            }) else it.schema
+            val schema = when (tier) {
+                Tier.Full -> it.schema
+                Tier.Compact -> it.lean ?: it.schema
+                Tier.Minimal -> bare(it.lean ?: it.schema) as JsonObject
+            }
             buildJsonObject {
                 put("type", "function")
                 put("function", buildJsonObject { put("name", it.name); put("description", desc); put("parameters", schema) })

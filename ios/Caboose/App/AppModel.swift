@@ -412,6 +412,9 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     func window(of model: String, on s: ModelServer? = nil) -> Int { (learned[sight(model, s)] ?? Learned()).window(listed(model, s)) }
     private var learned: [String: Learned] = [:] { didSet { save(learned, "learned") } }
     /// A chat of about `sent` tokens was too long for `model`.
+    /// What the chat template of this model adds to the tools, nil until an answer was counted, see `ToolRoom`.
+    func overhead(_ model: String, on s: ModelServer? = nil) -> Int? { learned[sight(model, s)]?.overhead() }
+    func counted(_ model: String, real: Int, est: Int, on s: ModelServer? = nil) { learned[sight(model, s), default: Learned()].counted(real: real, est: est) }
     func tooLong(_ model: String, _ e: ServerError, sent: Int) { learned[sight(model), default: Learned()].refused(named: e.window, sent: sent, known: listed(model, nil)?.window ?? 0) }
     /// The window each chat was last sent with, so that a change to a model with less room sums up first. Not kept: a chat that would not fit is found anyway.
     @ObservationIgnored var sentWith: [UUID: Int] = [:]

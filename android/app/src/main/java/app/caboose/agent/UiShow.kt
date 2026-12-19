@@ -51,6 +51,21 @@ object UiShow {
         })
     }
 
+    /** For a small window: the fields of a chart, a table and a card, the kinds its short text names. A call with more is still read. */
+    val lean: JsonObject = buildJsonObject {
+        put("type", "object")
+        put("required", JsonArray(listOf(JsonPrimitive("type"))))
+        put("properties", buildJsonObject {
+            put("type", buildJsonObject { put("type", "string") })
+            put("title", buildJsonObject { put("type", "string") })
+            put("x", buildJsonObject { put("type", "array"); put("items", buildJsonObject { put("type", "string") }) })
+            put("series", schema["properties"]!!.jsonObject["series"]!!)
+            put("cols", buildJsonObject { put("type", "array"); put("items", buildJsonObject { put("type", "string") }) })
+            put("rows", buildJsonObject { put("type", "array") })
+            put("text", buildJsonObject { put("type", "string") })
+        })
+    }
+
     // ---- model ---------------------------------------------------------------------------------
 
     /** Lamp beside a receipt or code card. [None] is hollow and reads REPORTED: the model said so, nothing confirmed it. */
@@ -525,5 +540,5 @@ object UiShow {
     }
 
     /** The tool definition. The turn loop answers the call itself; [run] is never reached. */
-    val def = ToolDef(NAME, LABEL, DESCRIPTION, schema, "read", "auto", "Built in") { _, _ -> "shown" }
+    val def = ToolDef(NAME, LABEL, DESCRIPTION, schema, "read", "auto", "Built in", lean = lean) { _, _ -> "shown" }
 }

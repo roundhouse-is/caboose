@@ -418,4 +418,21 @@ object CalendarAdd {
         })
         put("required", JsonArray(listOf(JsonPrimitive("events"))))
     }
+
+    /** For a small window: the fields of most events. A call with the others is still read. */
+    val lean: JsonObject = buildJsonObject {
+        fun p() = buildJsonObject { put("type", "string") }
+        put("type", "object")
+        put("properties", buildJsonObject {
+            put("events", buildJsonObject {
+                put("type", "array")
+                put("items", buildJsonObject {
+                    put("type", "object")
+                    put("properties", buildJsonObject { put("title", p()); put("start", p()); put("end", p()); put("location", p()) })
+                    put("required", JsonArray(listOf("title", "start").map(::JsonPrimitive)))
+                })
+            })
+        })
+        put("required", JsonArray(listOf(JsonPrimitive("events"))))
+    }
 }

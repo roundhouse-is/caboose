@@ -37,12 +37,18 @@ data class Budget(
     /** After the answer is out: the chat has outgrown its working size. */
     fun overCompactPoint(est: Int) = est > compactAt
 
-    /** Before sending: the turn would pass 85% of the window, so compact first. */
-    fun overHardLimit(est: Int) = est > (ctx * 0.85).toInt()
+    /** Estimated prompt tokens a request may take: 85% of the window, and never so much that the answer has no room. */
+    val hard: Int get() = hardLimit(ctx, maxOut ?: 0)
+
+    /** Before sending: the turn would pass [hard], so compact first. */
+    fun overHardLimit(est: Int) = est > hard
 
     companion object {
         /** 70% of a window of 128k. A larger one is filled further only once it is known how fast the model reads, since a chat is now and then read anew. */
         private const val UNKNOWN = 92_000
+
+        /** A server that states its raw window counts the answer in it, so the prompt leaves [maxOut] free. */
+        fun hardLimit(ctx: Int, maxOut: Int) = minOf(ctx * 85 / 100, ctx - maxOut)
 
         fun forCtx(ctx: Int, toolsUnknown: Boolean = false, seen: List<ReadSpeed.Seen> = emptyList()): Budget {
             val c = if (ctx <= 0) 8_192 else ctx
@@ -52,7 +58,7 @@ data class Budget(
                 c <= 32_768 -> Budget(Tier.Compact, c, 16, at, 8, 6_000, 20, 4_096, 200, 6)
                 c <= 131_072 -> Budget(Tier.Full, c, 40, at, 10, 12_000, 40, 8_192, 300, 6, allBuiltIn = true)
                 else -> Budget(Tier.Full, c, 40, at, 12, 16_000, 40, 16_384, 300, 6, allBuiltIn = true)
-            } }.let { it.copy(compactAt = ReadSpeed.point(seen, usual = minOf(it.compactAt, UNKNOWN), least = it.part * 3, most = it.compactAt)) }
+            } }.let { it.copy(compactAt = minOf(it.hard, ReadSpeed.point(seen, usual = minOf(it.compactAt, UNKNOWN), least = it.part * 3, most = it.compactAt))) }
             return if (toolsUnknown) b.copy(maxTools = minOf(b.maxTools, 12), allBuiltIn = false) else b
         }
     }

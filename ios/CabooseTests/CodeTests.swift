@@ -136,10 +136,10 @@ import UIKit
     /// The text is in every request, so it never changes by itself, and the first sentence is whole for a small model.
     @Test func itsWordsFitASmallModel() throws {
         let t = try #require(Tools.named(CodeRun.name)), short = t.spec(.minimal).encoded
-        #expect(short.contains(#""description":"Run JavaScript for sums and for tables in files; it cannot draw a chart""#) && !short.contains("python"))
-        // With mailboxes it is asked for by name there. Without them it is in every chat.
+        #expect(short.contains("\"description\":\"\(ToolShort.of(CodeRun.name)!)\"") && !short.contains("python"))
+        // A small window starts with the first of the app's tools that leave room to add any other, and the rest are asked for by name.
         let small = ToolKit(Tools.all.filter { !MailTools.names.contains($0.name) }, Budget.of(window: 8_192)).tools.map(\.name)
-        #expect(small.suffix(5) == ["browser_click", "browser_type", "trip_follow", Delegate.name, Research.name], "\(small)")
+        #expect(small.first == "web_search" && !small.contains(Research.name), "\(small)")
         let k = ToolKit(Tools.all, Budget.of(window: 8_192)), spec = k.next()
         #expect(k.find(CodeRun.name) == nil && spec.last?.encoded.contains(MoreTools.name) == true && k.takes(CodeRun.name))
     }

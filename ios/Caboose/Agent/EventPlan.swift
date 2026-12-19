@@ -207,6 +207,9 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
         let list = JSON.obj(("type", .string("array")), ("description", .string("Several events in one call, each an object with title, start and the other fields above. Use it in place of them")), ("items", .obj(("type", .string("object")))))
         return .obj(("type", .string("object")), ("properties", .object(fields.map { .init($0.0, .obj(("type", .string("string")), ("description", .string($0.1)))) } + [.init("events", list)])))
     }()
+    /// For a small window: the fields of most events. A call with the others is still read.
+    nonisolated static let lean: JSON = .obj(("type", .string("object")), ("properties", .object(["title", "start", "end", "location"].map { .init($0, .obj(("type", .string("string")))) }
+        + [.init("events", .obj(("type", .string("array")), ("items", .obj(("type", .string("object"))))))])))
     nonisolated static let name = "calendar_add"
     nonisolated static let description = "Only for the user's calendar. When they ask to add something to a folder or a trip, use folder. Add events to the user's calendar. Several go into one call with events. Times are local, like 2026-12-19T21:40. Give calendar only if the user names one, and uid only to change an event in a calendar through an account."
     static func settle(_ a: Arguments, _ c: ToolContext) async throws -> Settled {

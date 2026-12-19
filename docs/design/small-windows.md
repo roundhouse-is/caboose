@@ -1,16 +1,47 @@
 ---
 type: Design
 title: Tools and prompt in small windows
-description: What the system prompt, the tool block and more_tools take at each window size from 4k to 256k, with and without a connected server, where the prefix is rewritten, how other agents expose tools to small models, and four options with their gains, risks and effect on the stable prefix (proposal, not a decision).
+description: What the system prompt, the tool block and more_tools take at each window size from 4k to 256k, with and without a connected server, where the prefix is rewritten, how other agents expose tools to small models, four options, and what was decided and built (options 1 and 2) with the numbers before and after.
 status: draft
 tags: [design, context, tools, cache, small-models]
 ---
 
 # Tools and prompt in small windows
 
-A server at home often runs with a window of 4k to 32k tokens. Ollama, for example, gives a model 4k by default on a card with less than 24 GiB ([Ollama, context length](https://docs.ollama.com/context-length)). This page measures what Caboose sends at each window, finds what goes wrong, and proposes options. It describes the code as of `00bc77c4` and changes nothing.
+A server at home often runs with a window of 4k to 32k tokens. Ollama, for example, gives a model 4k by default on a card with less than 24 GiB ([Ollama, context length](https://docs.ollama.com/context-length)). This page measures what Caboose sends at each window, finds what goes wrong, and weighs options. The owner chose options 1 and 2, on both apps; [what was built](#what-was-decided-and-built) comes first, and the measurements after it describe the code before the change.
 
 How the engine works today is in [context engine](../architecture/context-engine.md). The words used here: the **head** is the system message and the tool block, the **tail** is what rides at the end of the newest user message.
+
+## What was decided and built
+
+| Part | What the apps do now |
+|---|---|
+| The room for tools counts what is sent | An eighth of the window, at most 16k, on both apps; the iPhone's floor of 2,048 is gone. It holds the base set, `more_tools` and what the chat template adds. |
+| The template's overhead is learned | The server's `prompt_tokens` for the first request with tools, less the app's estimate of the same request, kept with the model for 7 days, the largest seen (`ToolRoom`, `Learned` on iPhone). A request with a photo teaches nothing. Before the first answer a margin stands in: a third of the base block and `more_tools`, a sixteenth where the base is every built-in tool. No table, no model names. |
+| The base set fits the window | Pure in the window and what is on offer, never in what was learned (`ToolShape`). The base is cut from the end of its list, down to `web_search` and `memory_save`, until the largest of the app's tools that `more_tools` names fits beside it with the margin. Where that cannot be, `more_tools` is not offered at all. |
+| `more_tools` names what fits | The names where they fit in its text, else the groups and their size. A server's tool that could never fit is not named. |
+| The block only grows | A new tool joins only where it fits with the overhead. A tool the chat carried keeps its place whatever was learned since. |
+| The answer has room | A request may take 85% of the window or the window less `max_tokens`, whichever is less; compaction comes at or before that point. A raw 4k window cannot overflow with a 1,024-token answer. |
+| A big server is listed page by page | Asking `more_tools` for a group of more than 8 answers with its names and a short text, in pages that fit the result cap, each saying how to ask for the next ("Tracker page 2"). |
+| Short descriptions | Each tool of the app has a short text written for the small tiers, the same on both apps (`tool-short.json`). A server's tool keeps its own text, cut at a sentence end at 120 or 80 characters, never inside a word. Minimal has no parameter words at any depth. `ui_show` and `calendar_add` have a lean schema there. |
+
+Shared vectors: `small-windows.json` (hard limit, learning, margin, pages) and `tool-short.json` (short texts and cuts), run by `SmallWindowsTest` and `SmallWindowsTests`.
+
+### Before and after
+
+Estimated tokens of the app's own tools, typical chat as [below](#how-it-was-measured), Android.
+
+| Window | Base set before | Base set now | Fixed before | Fixed now | `more_tools` now | Room left for an added tool, with the margin | Big server reachable by name |
+|---|---|---|---|---|---|---|---|
+| 2,925 | 4 tools, 453 | 3 tools, 196 | 1,160 | 689 | not offered | 104, for the decision model only | no `more_tools` |
+| 4,096 | 4 tools, 453 | 2 tools, 121 | 1,160 | 713 | 99, groups | 219 (before: none) | 30 of 30 in 3 pages (before: none, "too big in any chat") |
+| 6,826 | 4 tools, 453 | 4 tools, 349 | 1,160 | 941 | 99, groups | 256 | 30 of 30 in 3 pages (before: the list was cut in the middle) |
+| 8,192 | 4 tools, 453 | 4 tools, 349 | 1,160 | 1,046 | 204, names | 287 | 30 of 30 in 3 pages (before: the list was cut in the middle) |
+| 16,384 | 4 tools, 453 | 4 tools, 349 | 1,283 | 1,169 | 204, names | 1,311 | 30 of 30 in 2 pages |
+| 32,768 | 7 tools, 884 | 7 tools, 702 | 2,186 | 2,004 | 204, names | 2,888 | 30 of 30 |
+| 65,536 and up | 37 tools, 6,395 | the same | 7,553 | 7,553 | none without servers | 1,398 at 64k | 30 of 30 |
+
+`ui_show` in minimal went from 268 to about 150 tokens and `calendar_add` from 237 to about 115.
 
 ## How it was measured
 
@@ -171,9 +202,12 @@ Above 32k, a chat starts with every tool on offer, the servers included, wheneve
 
 ### Recommendation
 
-Option 1 and option 2 first: they are fixes, they keep the head as it is, and the 4k chat is broken without them. Then option 3 for windows up to 32k, built only if the two message sets show that calls through `use_tool` are right about as often as native calls. Option 4 for large windows follows from option 3 at little cost.
+Built as described [above](#what-was-decided-and-built). The recommendation was: option 1 and option 2 first: they are fixes, they keep the head as it is, and the 4k chat is broken without them. Then option 3 for windows up to 32k, built only if the two message sets show that calls through `use_tool` are right about as often as native calls. Option 4 for large windows follows from option 3 at little cost.
 
 ## Open questions for the owner
+
+Answered: questions 3 and 4 yes (built). Question 2: below the window where the smallest base and one tool fit, a chat carries its base and no `more_tools`, about 2,925 here. Question 1 waits for the measurement of option 3.
+
 
 1. Is a generic `use_tool` acceptable as the way to call a tool that joined later, if the message sets show no loss? It trades the per-tool grammar for a head that never changes.
 2. Below what window should a chat carry no tools at all, by invariant 2? At 2,925 even a fixed base of two tools leaves about 1,000 tokens for the chat.
