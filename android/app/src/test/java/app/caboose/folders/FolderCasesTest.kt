@@ -138,6 +138,54 @@ class FolderCasesTest {
         assertNull(e.s("about"), s.before(l.single { it.id == c["id"]!!.jsonPrimitive.long }))
     }
 
+    @Test fun aNewQuestionKeepsTheOlderOpenStep() {
+        val o = doc["turns"]!!.jsonObject["open"]!!.jsonObject
+        val mails = o.l("mails").map { row(it["id"]!!.jsonPrimitive.long, it).copy(place = FolderMail.IN, readAt = 1) }
+        fun entry(x: JsonObject) = FolderEntry(id = x["id"]!!.jsonPrimitive.long, folderId = 1, kind = x.s("kind"), words = x.s("words"), who = x.s("who"),
+            due = x.s("due"), at = ms(x.s("at")), sourceId = x["sourceId"]!!.jsonPrimitive.long, quote = x.s("quote"))
+        val entries = o.l("entries").map(::entry)
+        for (c in o.l("cases")) {
+            val decide = c["same"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.booleanOrNull
+            val l = FolderState.settle(entries, mails, zone) { _, _ -> decide }
+            val s = FolderState(mails, l, zone)
+            assertEquals(c.s("about"), c["open"]!!.jsonArray.map { it.jsonPrimitive.content }, s.openSteps.map { it.words })
+            assertEquals(c.s("about"), c.s("next"), s.next!!.words)
+        }
+    }
+
+    @Test fun replyStepsAndChoicesAreHeldAgainstTheMail() {
+        val r = doc["replies"]!!.jsonObject
+        for (c in r.l("cases")) {
+            val text = c.s("text"); val about = c.s("about")
+            val mail = FolderMail(id = 1, folderId = 1, account = "1", box = "all", uid = 1, messageId = "<reply@mail.example>",
+                sender = "onboarding@northwind-jobs.example", senderName = "Northwind", subject = "Your onboarding", at = ms("2026-12-18T09:00:00+01:00"),
+                text = text, place = FolderMail.IN, byPerson = true, readAt = 1, failed = c["failed"]?.jsonPrimitive?.booleanOrNull == true)
+            val raw = c["entry"]?.takeIf { it !is JsonNull }?.jsonObject?.let { e ->
+                buildJsonObject { put("entries", buildJsonArray { add(JsonObject(e + ("mail" to JsonPrimitive("1")))) }) }.toString()
+            }
+            if (raw == null) {
+                assertTrue(about, FolderRead.parsed("{\"entries\":[]}", listOf(FolderRead.Piece(mail, text)), zone).orEmpty().isEmpty())
+                continue
+            }
+            val parsed = FolderRead.parsed(raw, listOf(FolderRead.Piece(mail, text)), zone)!!.single()
+            assertEquals(about, c["reply"]!!.jsonPrimitive.boolean, parsed.reply)
+            assertEquals(about, c.s("who"), parsed.who)
+            assertEquals(about, c["options"]!!.jsonArray.map { it.jsonPrimitive.content }, FolderReply.options(parsed).map { it.words })
+            val l = FolderState.settle(listOf(parsed.copy(id = 1)), listOf(mail), zone)
+            if (c["new"]?.jsonPrimitive?.booleanOrNull == true) assertEquals(about, FolderEntry.NEW, l.single().doubt)
+            val s = FolderState(listOf(mail), l, zone)
+            assertEquals(about, c["canReply"]!!.jsonPrimitive.boolean, FolderReply.canReply(s, l.single()))
+        }
+        val hand = r["hand"]!!.jsonArray.map { it.jsonObject }
+        assertTrue(hand.any { it.s("language") == "German" && "language of the mails" in FolderReply.ASK })
+        assertTrue(hand.any { it.s("language") == "English" && "tone" in FolderReply.ASK })
+    }
+
+    @Test fun replyDraftsAgreeWithTheThreadAndThePersonsWords() {
+        val rd = doc["replyDrafts"]!!.jsonObject
+        for (c in rd.l("cases")) assertEquals(c.s("about"), c["taken"]!!.jsonPrimitive.boolean, FolderReply.taken(c.s("text"), rd.s("thread"), c.s("words")) != null)
+    }
+
     @Test fun aStepWhoseLastDayHasPassedIsOverWhenANewerMailComes() {
         val l = inside.filter { it.s("id") in setOf("send", "received") }
         assertEquals("2026-12-18", page(l.take(1)).next!!.by.toString()); assertNotEquals(true, page(l).next?.yours)

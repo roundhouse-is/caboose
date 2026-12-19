@@ -225,6 +225,6 @@ class SkillBackupAndMigrationTest {
     @Test fun theDatabaseHasNoDestructiveFallbackAndIsAtVersion23() {
         val src = java.io.File("src/main/java/app/caboose/data/Db.kt").readText()
         assertFalse(Regex("fallbackToDestructiveMigration(?!OnDowngrade)").containsMatchIn(src.lines().filter { !it.trim().startsWith("//") }.joinToString("\n")))
-        assertTrue(src.contains("version = 23")); assertTrue(src.contains("MIGRATION_BILLS")); assertTrue(src.contains("MIGRATION_22_23"))
+        assertTrue(src.contains("version = 24")); assertTrue(src.contains("MIGRATION_BILLS")); assertTrue(src.contains("MIGRATION_22_23"))
     }
 }

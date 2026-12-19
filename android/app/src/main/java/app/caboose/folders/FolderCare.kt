@@ -63,12 +63,14 @@ class FolderCare(private val work: FolderWork) {
         note(id) { it.say(r.due.map(Nudge::key), now().toLocalDate()).copy(out = emptyList()) }
     }
 
-    /** The person did what was asked of them. Gives the entry that says so, for [FolderWork.untell], or null when it was not their turn. */
-    suspend fun done(id: Long): Long? = FolderWork.writing.withLock {
+    /** The person did one step, or the next one when [step] is null. Gives the entry that says so, for [FolderWork.untell], or null. */
+    suspend fun done(id: Long, step: Long? = null): Long? = FolderWork.writing.withLock {
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return null
-        val step = state(id).next?.takeIf { it.yours }?.entry?.takeIf { it.sure } ?: return null; val at = work.clock()
-        val e = FolderEntry(folderId = f.id, kind = "event", label = FolderEntry.DONE, words = FolderState.did(step.words), quote = "Done", source = FolderEntry.SAID, sourceId = -at, at = at, fix = FolderEntry.MINE, fixedAt = at)
-        dao.insertEntries(listOf(e)).first().also { work.settled(id); note(id) { it.copy(out = emptyList()) } }
+        val s = state(id)
+        val e = (if (step != null) s.openSteps.firstOrNull { it.id == step && it.who == "person" && it.sure } else s.next?.takeIf { it.yours }?.entry?.takeIf { it.sure }) ?: return null
+        val at = work.clock()
+        val done = FolderEntry(folderId = f.id, kind = "event", label = FolderEntry.DONE, words = FolderState.did(e.words), quote = "Done", source = FolderEntry.SAID, sourceId = -at, at = at, fix = FolderEntry.MINE, fixedAt = at)
+        dao.insertEntries(listOf(done)).first().also { work.settled(id); note(id) { it.copy(out = emptyList(), replies = it.replies.filterNot { r -> r.step == e.id }) } }
     }
 
     /** The person ordered a medicine from its notice: stage collect and ordered today. */
@@ -79,6 +81,50 @@ class FolderCare(private val work: FolderWork) {
         val f = dao.one(id) ?: return@withLock; val r = rules(f); val to = now().toLocalDate().plusDays(days); val keys = FolderTold.of(f).out
         val l = if (about != null) listOf(about) else r.all.filter { it.key in keys && r.canMove(it) }.map { it.about }.distinct()
         note(id) { l.fold(it) { t, a -> t.move(a, to) } }
+    }
+
+    // ---- the reply mail to a question ----
+
+    /** The reply for [stepId] with [option] and the person's own [words]. Kept until the step or the choice changes. */
+    suspend fun replyDraft(id: Long, stepId: Long, option: ReplyOption?, words: String): ReplyDraft {
+        val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: throw RhException("This folder is closed.")
+        val s = state(id); val e = dao.entriesOnce(id).firstOrNull { it.id == stepId } ?: throw RhException("That step is no longer here.")
+        val m = FolderReply.source(s, e) ?: throw RhException("That step cannot be answered by mail.")
+        val choices = FolderReply.options(e)
+        val picked = if (option == null) null else choices.firstOrNull { it.words.equals(option.words, true) && it.quote == option.quote } ?: throw RhException("That choice is no longer in the mail.")
+        val said = words.trim().take(1_000)
+        val key = FolderReply.choiceKey(picked, said)
+        FolderTold.of(f).replies.firstOrNull { it.step == e.id && it.choice == key && it.mail == m.id }?.let { return it }
+        val thread = FolderReply.thread(s, m); val input = FolderReply.input(thread, picked, said, work.zone)
+        val model = work.model()
+        val source = thread.joinToString("\n") { it.text } + "\n" + picked?.words.orEmpty() + "\n" + picked?.quote.orEmpty()
+        suspend fun ask() = model.ask(FolderReply.ASK, input).let { FolderReply.taken(it, source, said) }
+        val body = ask() ?: ask() ?: throw RhException("Your server wrote nothing that agrees with this mail. Write it yourself or try again.")
+        val d = ReplyDraft(e.id, key, m.id, m.sender, FolderReply.subject(m.subject), body)
+        note(id) { t -> t.copy(replies = (t.replies.filterNot { it.step == e.id } + d).takeLast(20)) }
+        return d
+    }
+
+    /** [d] as the call of a mail tool, with the mailbox that received the mail and the thread of that mail. */
+    suspend fun replyCall(id: Long, d: ReplyDraft): JsonObject {
+        val m = dao.mailsOnce(id).firstOrNull { it.id == d.mail } ?: throw MailToolException("The mail that this answers is no longer in the folder.")
+        val l = work.accounts().firstOrNull { it.id == m.account } ?: throw MailToolException("The mailbox of this folder is no longer on this phone.")
+        l.trouble?.let { throw MailToolException("${l.name} $it.") }
+        val ref = when {
+            m.messageId.isBlank() -> null
+            m.uid > 0 -> MsgId(l.id, if (m.box == "all") "all" else "inbox", m.uid)
+            else -> listOf("inbox", "all").firstNotNullOfOrNull { box -> l.open().list(box, ImapSearch.byId(m.messageId), 1).firstOrNull { it.header.messageId == m.messageId }?.let { MsgId(l.id, box, it.header.uid) } }
+        }
+        return JsonObject((mapOf("to" to d.to, "subject" to d.subject, "body" to d.body, "account" to l.address) + if (ref == null) emptyMap() else mapOf("reply_to_id" to "$ref")).mapValues { JsonPrimitive(it.value) })
+    }
+
+    /** The reply went out, as [messageId]. The folder has it at once, and the step is answered by that mail. */
+    suspend fun replySent(id: Long, d: ReplyDraft, messageId: String) = FolderWork.writing.withLock {
+        val all = dao.mailsOnce(id); val m = all.firstOrNull { it.id == d.mail } ?: return@withLock
+        val own = work.accounts().firstOrNull { it.id == m.account }?.address.orEmpty()
+        if (all.none { it.messageId == messageId }) dao.insertMails(listOf(FolderMail(folderId = id, account = m.account, box = "all", uid = 0, messageId = messageId, refs = m.messageId, sender = own, subject = d.subject, at = work.clock(),
+            text = d.body, own = true, place = FolderMail.IN, byPerson = true, foundAt = work.clock())))
+        work.settled(id); note(id) { it.copy(replies = it.replies.filterNot { r -> r.step == d.step }, out = emptyList()) }
     }
 
     // ---- the follow-up mail ----

@@ -18,6 +18,7 @@ import app.caboose.folders.FolderCheck
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderRemind
+import app.caboose.folders.FolderReply
 import app.caboose.folders.FolderState
 import app.caboose.folders.FolderTold
 import app.caboose.folders.FolderWatch
@@ -252,9 +253,10 @@ object ActionsStore {
                 val by = FolderCheck.date(entry.due)
                 val about = if (by != null) "turn:${entry.id}:$by" else "step:${entry.id}"
                 val snoozed = told.moved[about]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                val reply = FolderReply.canReply(state, entry)
                 out += ActionInput(
-                    id = "folder:$fid:step:${entry.id}",
-                    kind = ActionKind.FOLDER_STEP,
+                    id = "folder:$fid:${if (reply) "reply" else "step"}:${entry.id}",
+                    kind = if (reply) ActionKind.FOLDER_REPLY else ActionKind.FOLDER_STEP,
                     title = entry.words,
                     fromKind = "Folder",
                     fromName = f.name,
@@ -262,7 +264,7 @@ object ActionsStore {
                     dueDay = by,
                     folderId = "$fid",
                     snoozedUntil = snoozed,
-                    target = ActionTarget.FolderStep(fid, entry.id),
+                    target = if (reply) ActionTarget.FolderReply(fid, entry.id) else ActionTarget.FolderStep(fid, entry.id),
                 )
             }
 
@@ -641,7 +643,13 @@ object ActionsStore {
         val undo: (suspend () -> Unit)? = when (val t = row.input.target) {
             is ActionTarget.FolderStep -> {
                 val work = FolderDesk.work(ctx)
-                val entryId = FolderCare(work).done(t.folderId) ?: return@withContext null
+                val entryId = FolderCare(work).done(t.folderId, t.entryId) ?: return@withContext null
+                FolderWatch.refresh(ctx)
+                suspend { FolderDesk.work(ctx).untell(t.folderId, listOf(entryId)); FolderWatch.refresh(ctx) }
+            }
+            is ActionTarget.FolderReply -> {
+                val work = FolderDesk.work(ctx)
+                val entryId = FolderCare(work).done(t.folderId, t.entryId) ?: return@withContext null
                 FolderWatch.refresh(ctx)
                 suspend { FolderDesk.work(ctx).untell(t.folderId, listOf(entryId)); FolderWatch.refresh(ctx) }
             }
@@ -726,13 +734,15 @@ object ActionsStore {
         val tomorrow = today.plusDays(1)
         val tomorrowMs = tomorrow.atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val undo: (suspend () -> Unit)? = when (val t = row.input.target) {
-            is ActionTarget.FolderStep -> {
+            is ActionTarget.FolderStep, is ActionTarget.FolderReply -> {
+                val fid = if (t is ActionTarget.FolderStep) t.folderId else (t as ActionTarget.FolderReply).folderId
+                val eid = if (t is ActionTarget.FolderStep) t.entryId else (t as ActionTarget.FolderReply).entryId
                 val care = FolderCare(FolderDesk.work(ctx))
-                val about = if (row.input.dueDay != null) "turn:${t.entryId}:${row.input.dueDay}" else "step:${t.entryId}"
+                val about = if (row.input.dueDay != null) "turn:$eid:${row.input.dueDay}" else "step:$eid"
                 var prev = emptyMap<String, String>()
-                care.tell(t.folderId) { prev = it.moved; it.move(about, tomorrow) }
+                care.tell(fid) { prev = it.moved; it.move(about, tomorrow) }
                 FolderWatch.refresh(ctx)
-                suspend { FolderCare(FolderDesk.work(ctx)).tell(t.folderId) { it.copy(moved = prev) }; FolderWatch.refresh(ctx) }
+                suspend { FolderCare(FolderDesk.work(ctx)).tell(fid) { it.copy(moved = prev) }; FolderWatch.refresh(ctx) }
             }
             is ActionTarget.Medicine -> {
                 val care = FolderCare(FolderDesk.work(ctx))

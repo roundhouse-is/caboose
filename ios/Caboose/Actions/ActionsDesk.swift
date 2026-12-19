@@ -155,7 +155,8 @@ final class ActionsDesk {
             let s = FolderState(f.mails, f.entries, zone: zone)
             let told = f.told
             for entry in s.openSteps where entry.sure {
-                let rowId = "folder:\(f.id.uuidString):step:\(entry.id)"
+                let reply = FolderReply.canReply(s, entry)
+                let rowId = "folder:\(f.id.uuidString):\(reply ? "reply" : "step"):\(entry.id)"
                 let by = FolderCheck.date(entry.due)
                 let about = by.map { "turn:\(entry.id):\($0.iso)" } ?? "step:\(entry.id)"
                 let moved = told.moved[about].flatMap { Day($0) }
@@ -163,7 +164,7 @@ final class ActionsDesk {
                 out.append(
                     ActionInput(
                         id: rowId,
-                        kind: .folderStep,
+                        kind: reply ? .folderReply : .folderStep,
                         title: entry.words,
                         fromKind: "Folder",
                         fromName: f.name,
@@ -172,7 +173,7 @@ final class ActionsDesk {
                         folderId: f.id.uuidString,
                         folderName: f.name,
                         snoozedUntil: snoozed,
-                        target: .folderStep(folderId: f.id, entryId: entry.id)
+                        target: reply ? .folderReply(folderId: f.id, entryId: entry.id) : .folderStep(folderId: f.id, entryId: entry.id)
                     )
                 )
             }
@@ -376,7 +377,7 @@ final class ActionsDesk {
     func done(_ row: ActionRow, store: Store, folders: FolderDesk, today: Day = Day(.now, .current)) -> (() -> Void)? {
         var undo: (() -> Void)?
         switch row.input.target {
-        case .folderStep(let fid, let entryId):
+        case .folderStep(let fid, let entryId), .folderReply(let fid, let entryId):
             guard let f = store.folder(fid) else { return nil }
             guard let doneId = folders.work.done(f, step: entryId) else { return nil }
             undo = { [weak self] in
@@ -461,7 +462,7 @@ final class ActionsDesk {
         let tomorrow = today.plus(days: days)
         var undo: (() -> Void)?
         switch row.input.target {
-        case .folderStep(let fid, let entryId):
+        case .folderStep(let fid, let entryId), .folderReply(let fid, let entryId):
             guard let f = store.folder(fid) else { return nil }
             let about = row.input.dueDay.map { "turn:\(entryId):\($0.iso)" } ?? "step:\(entryId)"
             let prevMoved = f.told.moved

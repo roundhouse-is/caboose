@@ -4,6 +4,7 @@ nonisolated enum ActionKind: String, CaseIterable, Sendable {
     case approval
     case run
     case folderStep = "folder_step"
+    case folderReply = "folder_reply"
     case folderDecide = "folder_decide"
     case folderSilence = "folder_silence"
     case letterStep = "letter_step"
@@ -40,6 +41,7 @@ nonisolated enum ActionTarget: Equatable, Sendable {
     case chatGate(gateId: UUID, chatId: UUID?, temporary: Bool)
     case runStop(number: Int, chatId: UUID?)
     case folderStep(folderId: UUID, entryId: Int)
+    case folderReply(folderId: UUID, entryId: Int)
     case folderDecide(folderId: UUID, entryId: Int)
     case folderSilence(folderId: UUID, about: String)
     case letterStep(entryId: UUID, itemIndex: Int, folderId: UUID?)
@@ -159,7 +161,7 @@ nonisolated enum ActionRules {
         let active = inputs.filter { item in
             if item.excluded { return false }
             if let s = item.snoozedUntil, s > today { return false }
-            if item.kind == .folderStep, !item.folderId.isEmpty, !item.id.contains(":med:"), letterFolders.contains(item.folderId) { return false }
+            if (item.kind == .folderStep || item.kind == .folderReply), !item.folderId.isEmpty, !item.id.contains(":med:"), letterFolders.contains(item.folderId) { return false }
             if (item.kind == .reminder || item.kind == .mailReminder), let d = item.dueDay, d > today { return false }
             return true
         }
@@ -250,6 +252,7 @@ nonisolated enum ActionRules {
         case .approval: "Allow once"
         case .run: "Go on"
         case .folderStep, .letterStep, .reminder: "Done"
+        case .folderReply: "Reply"
         case .bill, .folderDecide: "Open"
         case .mailReminder, .folderSilence: "Read it"
         case .replyDraft: "Open"
@@ -264,6 +267,7 @@ nonisolated enum ActionRules {
         case .approval: ["Open the chat"]
         case .run: ["Open the run"]
         case .folderStep: ["Later", "Open the folder"]
+        case .folderReply: ["Done", "Later", "Open the folder"]
         case .letterStep: ["Later", "Open the letter"]
         case .bill, .mailReminder, .folderSilence: ["Done", "Later"]
         case .reminder: ["Later"]

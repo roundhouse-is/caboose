@@ -4,6 +4,9 @@ import Foundation
 /// the one of the folder that it answers.
 nonisolated struct FolderDraft: Codable, Equatable, Sendable { var about: String, facts: Int, mail: Int, to: String, subject: String, body: String }
 
+/// The reply mail to a step. `step` is the entry it answers, `choice` the chosen option and the person's words, `mail` the mail it answers.
+nonisolated struct FolderReplyDraft: Codable, Equatable, Sendable { var step: Int, choice: String, mail: Int, to: String, subject: String, body: String }
+
 /// A candidate receipt mail found in trip dates, offered with one tap and never added silently.
 nonisolated struct ReceiptOffer: Codable, Equatable, Sendable, Identifiable {
     var id: String { messageId.isEmpty ? "\(box):\(uid)" : messageId }
@@ -28,6 +31,8 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     /// What the person moved with Later, and to which day.
     var moved: [String: String] = [:]
     var draft: FolderDraft?
+    /// The replies that the server wrote for steps, kept until the step or the choice changes.
+    var replies: [FolderReplyDraft] = []
     /// The day of a second notice, for a booking that changed shortly before it.
     var more = ""
     /// Trip-day receipt mails found in the mailbox, offered for one-tap add.
@@ -50,6 +55,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     init(from d: any Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         off = try c.get(.off, false); day = try c.get(.day, ""); said = try c.get(.said, [:]); moved = try c.get(.moved, [:]); draft = try c.decodeIfPresent(FolderDraft.self, forKey: .draft)
+        replies = try c.get(.replies, [])
         more = try c.get(.more, "")
         receipts = try c.get(.receipts, []); notReceipts = try c.get(.notReceipts, [])
         healthOrdered = try c.get(.healthOrdered, "")
@@ -71,6 +77,10 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         var t = self
         t.said = keys(said); t.moved = keys(moved)
         if let d = draft { t.draft = mails[d.mail].map { var d = d; d.mail = $0; return d } }
+        t.replies = replies.compactMap { r in
+            guard let s = entries[r.step], let m = mails[r.mail] else { return nil }
+            var x = r; x.step = s; x.mail = m; return x
+        }
         t.health = health.compactMap { mails[$0] }
         return t
     }
@@ -125,6 +135,8 @@ nonisolated struct FolderRemind: Sendable {
     var booked: Bool { all.contains { $0.kind == .booking && $0.end.map { now < $0 } == true } }
     /// What stands open on the page, said or not.
     func open(_ kind: Nudge.Kind) -> Nudge? { all.filter { $0.kind == kind && $0.due(now) && (told.moved[$0.about] ?? "") <= now.day.iso }.max { $0.at < $1.at } }
+    /// The turn reminder of one step.
+    func openTurn(_ entry: Int) -> Nudge? { all.filter { $0.kind == .turn && $0.entry?.id == entry && $0.due(now) && (told.moved[$0.about] ?? "") <= now.day.iso }.max { $0.at < $1.at } }
     /// When the next notice can come, or nil when nothing is ahead.
     var next: Moment? {
         all.filter { !$0.told && ($0.end.map { now < $0 } ?? true) }.compactMap { n in
@@ -170,9 +182,11 @@ nonisolated struct FolderRemind: Sendable {
     }
 
     private var turn: [Nudge] {
-        guard let n = s.next, n.yours, let e = n.entry, let by = n.by, !cards.contains(Self.day(.step, by.iso)) else { return [] }
-        // A day that has passed is said only when the person moved it there.
-        return nudges(.turn, "turn:\(e.id):\(by.iso)", e, [Stage(name: "before", at: Moment(by.plus(days: -1), Self.morning), end: Moment(by, 0)), Stage(name: "last", at: Moment(by, Self.morning), end: Moment(by.plus(days: 1), 0))])
+        s.openSteps.flatMap { e -> [Nudge] in
+            guard let by = FolderCheck.date(e.due), !cards.contains(Self.day(.step, by.iso)) else { return [] }
+            // A day that has passed is said only when the person moved it there.
+            return nudges(.turn, "turn:\(e.id):\(by.iso)", e, [Stage(name: "before", at: Moment(by.plus(days: -1), Self.morning), end: Moment(by, 0)), Stage(name: "last", at: Moment(by, Self.morning), end: Moment(by.plus(days: 1), 0))])
+        }
     }
 
     private var medicines: [Nudge] {

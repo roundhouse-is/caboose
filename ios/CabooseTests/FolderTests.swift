@@ -155,6 +155,55 @@ import Testing
         #expect(state.before(edited) == nil)
     }
 
+    @Test func aNewQuestionKeepsTheOlderOpenStep() throws {
+        let o = try #require(doc["turns"]?["open"])
+        let mails = (o["mails"]?.items ?? []).map { m in row(m["id"]?.count ?? 1, m) { $0.place = .inside; $0.read = true; $0.readAt = date("2026-12-18T09:00:00+01:00") } }
+        func entry(_ x: JSON) -> FolderEntry {
+            FolderEntry(id: x["id"]?.count ?? 0, kind: .step, words: s(x, "words"), yours: s(x, "who") == "person", due: s(x, "due"), quote: s(x, "quote"), mail: x["sourceId"]?.count ?? 0, at: date(s(x, "at")))
+        }
+        let entries = (o["entries"]?.items ?? []).map(entry)
+        for c in o["cases"]?.items ?? [] {
+            let decide: Bool? = c["same"]?.flag
+            let l = FolderState.settle(entries, mails, zone: zone, sameTask: { _, _ in decide })
+            let state = FolderState(mails, l, zone: zone)
+            #expect(state.openSteps.map(\.words) == (c["open"]?.items ?? []).compactMap(\.text), Comment(rawValue: s(c, "about")))
+            #expect(state.next?.words == s(c, "next"), Comment(rawValue: s(c, "about")))
+        }
+    }
+
+    @Test func replyStepsAndChoicesAreHeldAgainstTheMail() throws {
+        let r = try #require(doc["replies"])
+        for c in r["cases"]?.items ?? [] {
+            let text = s(c, "text"), about = Comment(rawValue: s(c, "about"))
+            var mail = FolderMail(id: 1, box: 1, uid: 1, messageId: "<reply@mail.example>", sender: "onboarding@northwind-jobs.example", name: "Northwind", subject: "Your onboarding", at: date("2026-12-18T09:00:00+01:00"), text: text)
+            mail.place = .inside; mail.byPerson = true; mail.read = true; mail.readAt = date("2026-12-18T09:00:00+01:00"); mail.failed = c["failed"]?.flag == true
+            guard let entry = c["entry"], entry.fields != nil else {
+                #expect(FolderRead.parsed(#"{"entries":[]}"#, [.init(mail: mail, text: text)], zone: zone)?.isEmpty == true, about)
+                continue
+            }
+            let temp = JSON.object((entry.fields ?? []) + [.init("mail", .string("1"))])
+            let raw = JSON.obj(("entries", .array([temp]))).encoded
+            let parsed = try #require(FolderRead.parsed(raw, [.init(mail: mail, text: text)], zone: zone)?.first)
+            #expect(parsed.reply == c["reply"]?.flag, about)
+            #expect((parsed.yours ? "person" : "them") == s(c, "who"), about)
+            #expect(FolderReply.options(parsed).map(\.words) == (c["options"]?.items ?? []).compactMap(\.text), about)
+            let l = FolderState.settle([{ var e = parsed; e.id = 1; return e }()], [mail], zone: zone)
+            if c["new"]?.flag == true { #expect(l[0].doubt == .new, about) }
+            let state = FolderState([mail], l, zone: zone)
+            #expect(FolderReply.canReply(state, l[0]) == c["canReply"]?.flag, about)
+        }
+        let hand = r["hand"]?.items ?? []
+        #expect(hand.contains { s($0, "language") == "German" } && FolderReply.ask.contains("language of the mails"))
+        #expect(hand.contains { s($0, "language") == "English" } && FolderReply.ask.contains("tone"))
+    }
+
+    @Test func replyDraftsAgreeWithTheThreadAndThePersonsWords() throws {
+        let rd = try #require(doc["replyDrafts"]), thread = s(rd, "thread")
+        for c in rd["cases"]?.items ?? [] {
+            #expect((FolderReply.taken(s(c, "text"), source: thread, words: s(c, "words")) != nil) == c["taken"]?.flag, Comment(rawValue: s(c, "about")))
+        }
+    }
+
     @Test func aStepWhoseLastDayHasPassedIsOverWhenANewerMailComes() throws {
         let l = inside.filter { ["send", "received"].contains(s($0, "id")) }
         #expect(try page(Array(l.prefix(1))).state.next?.by?.iso == "2026-12-18" && page(l).state.next?.yours != true)

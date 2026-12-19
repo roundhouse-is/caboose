@@ -176,6 +176,10 @@ nonisolated struct FolderEntry: Codable, Identifiable, Hashable, Sendable {
     var plan: String?
     /// Of a tracking number: the carrier name.
     var who: String? = nil
+    /// True when the person does this step by writing back to the sender.
+    var reply: Bool? = false
+    /// The choices the mail offers for a reply.
+    var options: [ReplyOption]? = nil
 
     /// The person added it directly from the folder page or a receipt.
     var added: Bool { mail == 0 && message == nil }
@@ -189,6 +193,9 @@ nonisolated struct FolderEntry: Codable, Identifiable, Hashable, Sendable {
     var sure: Bool { !gone && (doubt == nil || confirmed || mine) }
     var current: Bool { sure && replaced == nil }
 }
+
+/// One choice in a mail that asks the person to pick one, with the words of the mail it comes from.
+nonisolated struct ReplyOption: Codable, Equatable, Hashable, Sendable { var words = "", quote = "" }
 
 /// Extra fields on a paid money entry, kept inside `FolderEntry.plan`.
 nonisolated struct ExpenseInfo: Codable, Equatable, Sendable {

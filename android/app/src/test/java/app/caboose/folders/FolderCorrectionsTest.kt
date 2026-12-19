@@ -171,7 +171,8 @@ class FolderCorrectionsTest {
             mail(1, "2026-11-30T12:00:00+01:00"); mail(2, "2026-12-02T12:00:00+01:00")
             val s = state(); val new = s.timeline.filter { it.kind == "step" }.maxBy { it.at }
             assertEquals("$said: its own words", "Save the data of your bike computer first", new.words)
-            assertEquals("$said: struck", "Back up the bike computer", FolderWords.struck(s.before(new), new))
+            assertNull("$said: without a yes both steps stay open", FolderWords.struck(s.before(new), new))
+            assertEquals("$said: both steps open", 2, s.openSteps.size)
         }
     }
 

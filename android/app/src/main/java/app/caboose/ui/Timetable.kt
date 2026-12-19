@@ -126,6 +126,7 @@ fun TimetableScreen(
     var detailId by rememberSaveable { mutableStateOf<Long?>(null) }
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var exact by remember { mutableStateOf(Scheduler.canExact(ctx)) }
+    var replying by remember { mutableStateOf<Pair<Long, Long>?>(null) }
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val o = androidx.lifecycle.LifecycleEventObserver { _, e ->
@@ -198,6 +199,7 @@ fun TimetableScreen(
                 onGoOnRun(t.automationId, t.chatId)
             }
             is ActionTarget.FolderStep -> onOpenFolder(t.folderId, FolderSpot.NEXT)
+            is ActionTarget.FolderReply -> onOpenFolder(t.folderId, FolderSpot.entry(t.entryId))
             is ActionTarget.Medicine -> onOpenFolder(t.folderId, FolderSpot.NEXT)
             is ActionTarget.FolderDecide -> onOpenFolder(t.folderId, FolderSpot.entry(t.entryId))
             is ActionTarget.FolderSilence -> onOpenFolder(t.folderId, FolderSpot.READ)
@@ -239,6 +241,7 @@ fun TimetableScreen(
                 win = win,
                 onPrimary = { row ->
                     when (row.kind) {
+                        ActionKind.FOLDER_REPLY -> (row.input.target as? ActionTarget.FolderReply)?.let { replying = it.folderId to it.entryId }
                         ActionKind.FOLDER_STEP, ActionKind.LETTER_STEP, ActionKind.REMINDER, ActionKind.PARCEL_TODAY, ActionKind.RETURN_DAY -> markDone(row)
                         ActionKind.BILL, ActionKind.FOLDER_DECIDE, ActionKind.MAIL_REMINDER, ActionKind.FOLDER_SILENCE, ActionKind.RUN, ActionKind.DEAL -> openSource(row)
                         ActionKind.APPROVAL -> {}
@@ -328,6 +331,7 @@ fun TimetableScreen(
     }
     PassingMessage(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
     }
+    replying?.let { (fid, eid) -> ReplySheet(fid, eid, { replying = null }) { said -> replying = null; scope.launch { snack.showSnackbar(said) } } }
     if (sheet) RunSheet(app, null, onClose = { sheet = false }) { a, t -> scope.launch { val id = dao.insert(a); RunTools.get(ctx).set(id, a.prompt, t); Scheduler.schedule(ctx, a.copy(id = id)) }; sheet = false; ensureCalendar(t) }
     list.firstOrNull { it.id == editingId }?.let { e ->
         RunSheet(app, e, onClose = { editingId = null }) { a, t -> scope.launch { RunTools.get(ctx).set(a.id, a.prompt, t); dao.update(a); Scheduler.schedule(ctx, a) }; editingId = null; ensureCalendar(t) }

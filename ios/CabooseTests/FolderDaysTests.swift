@@ -27,9 +27,13 @@ struct FolderDaysTests {
         return FolderEntry(id: 7, kind: .event, label: FolderEntry.done, words: FolderState.did("Back up your files"), quote: "Done", mail: 0, message: UUID(), at: at, fix: .mine, fixed: at)
     }
 
+    var dids: [FolderEntry] {
+        let at = date("2026-12-16T10:00:00+01:00")
+        return asked.enumerated().map { i, a in FolderEntry(id: 7 + i, kind: .event, label: FolderEntry.done, words: FolderState.did(a.words), quote: "Done", mail: 0, message: UUID(), at: at, fix: .mine, fixed: at) }
+    }
     func state(promised: String = "2026-11-26", done: Bool = true) -> FolderState {
         let mails = [first, second]
-        return FolderState(mails, FolderState.settle([promise(promised), courier, pickup] + asked + (done ? [did] : []), mails, zone: zone), zone: zone)
+        return FolderState(mails, FolderState.settle([promise(promised), courier, pickup] + asked + (done ? dids : []), mails, zone: zone), zone: zone)
     }
 
     @Test func aPromiseThatWasOverWhenThePersonDidTheirPartIsNoDayToWaitFor() throws {

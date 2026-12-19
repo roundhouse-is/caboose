@@ -95,6 +95,17 @@ nonisolated struct FolderState: Sendable {
         func about(_ d: FolderEntry, _ s: FolderEntry) -> Bool { s.kind == .step && Self.same(s, done: d) && (s.id == e.id || last(s) == e.id && Self.alike(s, e)) }
         return now.filter { d in d.posted && d.label == FolderEntry.done && d.at >= from && newest.contains { about(d, $0) } }.map(\.at).min()
     }
+    /// True when the person sent `m` in answer to the mail of `e`. Without a thread reference any own mail counts.
+    private func answers(_ e: FolderEntry, _ m: FolderMail) -> Bool {
+        guard let src = mail(e), !m.refs.isEmpty else { return true }
+        let ids = Set(([src.messageId] + src.refs).filter { !$0.isEmpty })
+        return m.refs.contains { ids.contains($0) }
+    }
+    private func ownAfter(_ e: FolderEntry, _ since: Date) -> Date? { inside.filter { $0.own && $0.at > since && answers(e, $0) }.map(\.at).min() }
+    /// True when the person said after `since` that they did `e`. A Done on a card ends only the step with its words.
+    private func didAt(_ e: FolderEntry, _ since: Date) -> Date? {
+        now.filter { d in d.said && d.label == FolderEntry.done && d.at > since && (d.quote != "Done" || Self.plain(d.words) == Self.plain(Self.did(e.words))) }.map(\.at).min()
+    }
     /// When the person said that they did the step `e`, which a later mail asks for again. The model is told what was done, and a step that has to
     /// be done once more gets words that say so, so the same words are the same step.
     private func redone(_ e: FolderEntry) -> Date? {
@@ -130,21 +141,31 @@ nonisolated struct FolderState: Sendable {
     private func endedSteps(_ all: [FolderEntry]) -> [Int: Date] {
         Dictionary((all + pendingSteps).compactMap { e in (ended(e) ?? redone(e)).map { (e.id, $0) } }) { a, _ in a }
     }
-    /// Every open step of the person, soonest first. An answer by mail or a word that it is done leaves no row.
-    var openSteps: [FolderEntry] {
+    /// Every open step of the folder, the person's first and then the others, soonest first.
+    var stepCards: [FolderEntry] {
         let all = activeSteps, done = endedSteps(all)
         return all.filter { e in
-            if !e.yours || done[e.id] != nil || e.doubt == .new { return false }
+            if done[e.id] != nil || e.doubt == .new { return false }
+            if !e.yours { return true }
             let since = max(e.at, e.mine ? e.fixed ?? e.at : e.at)
-            let answered = inside.contains { $0.own && $0.at > since } || now.contains { $0.said && $0.label == FolderEntry.done && $0.at > since }
-            return !answered
-        }.sorted { ($0.due.isEmpty ? "9999" : $0.due, $0.id) < ($1.due.isEmpty ? "9999" : $1.due, $1.id) }
+            return ownAfter(e, since) == nil && didAt(e, since) == nil
+        }.sorted { a, b in
+            let ay = a.yours ? 0 : 1, by = b.yours ? 0 : 1
+            return (ay, a.due.isEmpty ? "9999" : a.due, a.id) < (by, b.due.isEmpty ? "9999" : b.due, b.id)
+        }
     }
+    /// Every open step of the person, soonest first. An answer by mail or a word that it is done leaves no row.
+    var openSteps: [FolderEntry] { stepCards.filter(\.yours) }
 
     var next: NextStep? {
-        let all = activeSteps, new = pendingSteps, done = endedSteps(all), steps = all.filter { done[$0.id] == nil }
+        let all = activeSteps, new = pendingSteps, done = endedSteps(all)
         func due(_ e: FolderEntry) -> (String, Int) { (e.due.isEmpty ? "9999" : e.due, e.id) }
-        guard let e = steps.filter(\.yours).min(by: { due($0) < due($1) }) ?? steps.first else {
+        let steps = all.filter { done[$0.id] == nil }, people = steps.filter(\.yours)
+        let mineOpen = people.filter { e in
+            let since = max(e.at, e.mine ? e.fixed ?? e.at : e.at)
+            return ownAfter(e, since) == nil && didAt(e, since) == nil
+        }
+        guard let e = mineOpen.min(by: { due($0) < due($1) }) ?? people.min(by: { due($0) < due($1) }) ?? steps.min(by: { due($0) < due($1) }) else {
             // Only doubtful ones are left, and what they ask for is not repeated here.
             if let e = new.first(where: { done[$0.id] == nil }) { return NextStep(yours: true, words: "Look at what is marked New", by: nil, since: day(e.at), entry: e) }
             return done.values.max().map { NextStep(yours: false, words: "You did your part. Wait for \(they)", by: promise(day($0)), since: day($0), entry: nil) }
@@ -153,8 +174,8 @@ nonisolated struct FolderState: Sendable {
         guard e.yours else { return NextStep(yours: false, words: e.words, by: due ?? promise(day(e.at)), since: day(e.at), entry: e) }
         // Who says after their answer that it is still their turn knows better than the order of the mails.
         let since = max(e.at, e.mine ? e.fixed ?? e.at : e.at)
-        if let answered = inside.filter({ $0.own && $0.at > since }).map(\.at).min() { return NextStep(yours: false, words: "You answered. Wait for \(they)", by: promise(day(answered)), since: day(answered), entry: nil) }
-        if let did = now.filter({ $0.said && $0.label == FolderEntry.done && $0.at > since }).map(\.at).min() { return NextStep(yours: false, words: "You did your part. Wait for \(they)", by: promise(day(did)), since: day(did), entry: nil) }
+        if let answered = ownAfter(e, since) { return NextStep(yours: false, words: "You answered. Wait for \(they)", by: promise(day(answered)), since: day(answered), entry: nil) }
+        if let did = didAt(e, since) { return NextStep(yours: false, words: "You did your part. Wait for \(they)", by: promise(day(did)), since: day(did), entry: nil) }
         return NextStep(yours: true, words: e.words, by: due, since: day(e.at), entry: e)
     }
 
@@ -168,9 +189,9 @@ nonisolated struct FolderState: Sendable {
     func own(_ at: Date = .now) -> String {
         if let trip { return trip.said(at) }
         var first = "No mails yet."
-        let n = next
+        let n = next, count = stepCards.count > 1 ? "\(stepCards.count) open steps. " : ""
         if let n {
-            first = n.yours ? "Your turn: \(n.words)" + (n.by.map { ", by \($0.full)." } ?? ".") : "Waiting for \(they) since \(n.since.full)."
+            first = count + (n.yours ? "Your turn: \(n.words)" + (n.by.map { ", by \($0.full)." } ?? ".") : "Waiting for \(they) since \(n.since.full).")
         } else if let last = timeline.first(where: { $0.current && $0.kind == .event }) {
             first = "\(day(last.at).full): \(last.words)."
         } else if let m = inside.first { first = "The last mail came on \(day(m.at).full)." }
@@ -264,19 +285,20 @@ nonisolated struct FolderState: Sendable {
     ///
     /// What the person wrote or took out stands above that. A mail that they did not know of when they decided and that says otherwise only
     /// asks, see `FolderEntry.Doubt`.
-    static func settle(_ entries: [FolderEntry], _ mails: [FolderMail], zone: TimeZone = .current) -> [FolderEntry] {
+    static func settle(_ entries: [FolderEntry], _ mails: [FolderMail], zone: TimeZone = .current, sameTask: @escaping (FolderEntry, FolderEntry) -> Bool? = { _, _ in nil }) -> [FolderEntry] {
         let now = live(entries, mails), ids = Set(now.map(\.id))
-        var settling = Settling(now, mails, zone)
+        var settling = Settling(now, mails, zone, sameTask)
         return entries.filter { !ids.contains($0.id) } + settling.result()
     }
 
     private struct Settling {
         let all: [FolderEntry], mails: [FolderMail], zone: TimeZone, doubts: Doubts
+        let sameTask: (FolderEntry, FolderEntry) -> Bool?
         /// What says the same as a word of the person, with the entry that holds in its place.
         var follows: [Int: Int] = [:]
-        init(_ entries: [FolderEntry], _ mails: [FolderMail], _ zone: TimeZone) {
+        init(_ entries: [FolderEntry], _ mails: [FolderMail], _ zone: TimeZone, _ sameTask: @escaping (FolderEntry, FolderEntry) -> Bool?) {
             all = entries.sorted { ($0.at, $0.id) < ($1.at, $1.id) }
-            self.mails = mails; self.zone = zone; doubts = Doubts(entries: entries, mails: mails)
+            self.mails = mails; self.zone = zone; doubts = Doubts(entries: entries, mails: mails); self.sameTask = sameTask
         }
 
         mutating func result() -> [FolderEntry] {
@@ -318,11 +340,13 @@ nonisolated struct FolderState: Sendable {
             let after = sure.filter { $0.kind == e.kind && $0.at > e.at }
             switch e.kind {
             case .deadline, .expect, .returns: return after.last.flatMap { l in after.first { $0.at == l.at } }?.id
-            // What the person set or added does not take the place of an older step of theirs unless it asks for the same words.
+            // A newer step of the person takes the place of an older one of theirs only when it is the same task.
             case .step:
-                let same = after.filter { n in
-                    !(n.mine && e.yours && !n.said) || FolderState.plain(FolderState.held(n)) == FolderState.plain(FolderState.held(e))
+                let doneAfter = all.contains { $0.said && $0.label == FolderEntry.done && $0.at > e.at }
+                func replaces(_ n: FolderEntry) -> Bool {
+                    !(e.yours && n.yours) || n.said || doneAfter || FolderState.plain(FolderState.held(n)) == FolderState.plain(FolderState.held(e)) || sameTask(e, n) == true
                 }
+                let same = after.filter(replaces)
                 return same.last.flatMap { l in same.first { $0.at == l.at } }?.id
             // One that was over when the newer mail came has taken place.
             case .appointment: return after.last { n in FolderCheck.date(e.value).map { $0 >= Day(n.at, zone) } ?? true }?.id

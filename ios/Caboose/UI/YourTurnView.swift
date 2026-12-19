@@ -16,9 +16,12 @@ struct YourTurnSection: View {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @Environment(\.openURL) private var openURL
+    @State private var reply: ReplyTarget?
+    private struct ReplyTarget: Identifiable { let id = UUID(), folder: UUID, entry: Int }
 
     var body: some View {
         let allRows = board.rows
+        Group {
         if limit != nil, allRows.isEmpty {
             EmptyView()
         } else if allRows.isEmpty {
@@ -84,6 +87,12 @@ struct YourTurnSection: View {
                 }
             }
         }
+        }
+        .sheet(item: $reply) { t in
+            if let f = app.store.folder(t.folder), let e = f.entries.first(where: { $0.id == t.entry }) {
+                FolderReplySheet(folder: f, entry: e) { msg in onUndo(msg, {}) }
+            }
+        }
     }
 
     private func sectionColor(_ group: ActionGroup) -> Color {
@@ -146,6 +155,8 @@ struct YourTurnSection: View {
         case .run:
             router.actions.goOnRun(row, router: router)
             router.actions.sync(board: router.actionsBoard())
+        case .folderReply:
+            if case .folderReply(let fid, let eid) = row.input.target { reply = ReplyTarget(folder: fid, entry: eid) }
         case .folderStep, .letterStep:
             runDone(row)
         case .parcelToday:
@@ -214,7 +225,7 @@ struct YourTurnSection: View {
             }
         case .runStop:
             router.actions.goOnRun(row, router: router)
-        case .folderStep(let fid, _), .folderDecide(let fid, _), .healthMedicine(let fid, _, _):
+        case .folderStep(let fid, _), .folderReply(let fid, _), .folderDecide(let fid, _), .healthMedicine(let fid, _, _):
             _ = router.open(folder: fid, at: nil)
         case .folderSilence(let fid, let about):
             _ = router.open(folder: fid, at: about)

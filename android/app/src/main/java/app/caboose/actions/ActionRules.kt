@@ -10,6 +10,7 @@ enum class ActionKind(val key: String) {
     APPROVAL("approval"),
     RUN("run"),
     FOLDER_STEP("folder_step"),
+    FOLDER_REPLY("folder_reply"),
     FOLDER_DECIDE("folder_decide"),
     FOLDER_SILENCE("folder_silence"),
     LETTER_STEP("letter_step"),
@@ -39,6 +40,7 @@ sealed interface ActionTarget {
     data class ChatGate(val gateId: String, val chatId: String?, val temporary: Boolean) : ActionTarget
     data class RunStop(val automationId: Long, val chatId: String?) : ActionTarget
     data class FolderStep(val folderId: Long, val entryId: Long) : ActionTarget
+    data class FolderReply(val folderId: Long, val entryId: Long) : ActionTarget
     data class Medicine(val folderId: Long, val entryId: Long, val stage: String) : ActionTarget
     data class FolderDecide(val folderId: Long, val entryId: Long) : ActionTarget
     data class FolderSilence(val folderId: Long, val about: String) : ActionTarget
@@ -140,7 +142,7 @@ object ActionRules {
         val active = inputs.filter { item ->
             if (item.excluded) return@filter false
             if (item.snoozedUntil != null && item.snoozedUntil > today) return@filter false
-            if (item.kind == ActionKind.FOLDER_STEP && item.folderId.isNotEmpty() && item.folderId in letterFolders) return@filter false
+            if ((item.kind == ActionKind.FOLDER_STEP || item.kind == ActionKind.FOLDER_REPLY) && item.folderId.isNotEmpty() && item.folderId in letterFolders) return@filter false
             if ((item.kind == ActionKind.REMINDER || item.kind == ActionKind.MAIL_REMINDER) && item.dueDay != null && item.dueDay > today) return@filter false
             true
         }
@@ -234,6 +236,7 @@ object ActionRules {
         ActionKind.APPROVAL -> "Allow once"
         ActionKind.RUN -> "Go on"
         ActionKind.FOLDER_STEP, ActionKind.LETTER_STEP, ActionKind.REMINDER -> "Done"
+        ActionKind.FOLDER_REPLY -> "Reply"
         ActionKind.BILL, ActionKind.FOLDER_DECIDE -> "Open"
         ActionKind.MAIL_REMINDER, ActionKind.FOLDER_SILENCE -> "Read it"
         ActionKind.REPLY_DRAFT -> "Open"
@@ -246,6 +249,7 @@ object ActionRules {
         ActionKind.APPROVAL -> listOf("Open the chat")
         ActionKind.RUN -> listOf("Open the run")
         ActionKind.FOLDER_STEP -> listOf("Later", "Open the folder")
+        ActionKind.FOLDER_REPLY -> listOf("Done", "Later", "Open the folder")
         ActionKind.LETTER_STEP -> listOf("Later", "Open the letter")
         ActionKind.BILL, ActionKind.MAIL_REMINDER, ActionKind.FOLDER_SILENCE -> listOf("Done", "Later")
         ActionKind.REMINDER -> listOf("Later")

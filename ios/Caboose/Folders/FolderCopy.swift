@@ -22,6 +22,9 @@ nonisolated struct FolderCopy: Codable {
         var doubt: String?, confirmed: Bool?, replacedBy: Int?, fix: String?, fixedAt: Int?, was: String?
         /// Of a booking, its `Leg`.
         var plan: String?
+        /// A step that is answered by writing back, and its choices.
+        var reply: Bool?
+        var options: String?
     }
     var folders: [Row] = [], mails: [Mail] = [], entries: [Entry] = []
     var files: [File]?
@@ -68,7 +71,8 @@ nonisolated struct FolderCopy: Codable {
             for (i, e) in l.enumerated() { ids[e.id] = c.entries.count + i + 1 }
             for e in l {
                 c.entries.append(.init(id: ids[e.id] ?? 0, folderId: f.code, kind: e.kind.rawValue, label: e.label, words: e.words, value: e.value, who: e.kind == .step ? e.yours ? mine : "them" : (e.who ?? ""), due: e.due, quote: e.quote, source: e.said ? said : e.added ? added : e.posted ? letter : written, sourceId: e.message.map(message) ?? (e.posted ? card(e, f) : mails[e.mail] ?? 0), at: e.at.milliseconds,
-                    doubt: e.doubt?.rawValue ?? "", confirmed: e.confirmed, replacedBy: e.replaced.flatMap { ids[$0] }, fix: e.fix?.rawValue ?? "", fixedAt: e.fixed?.milliseconds ?? 0, was: e.was ?? "", plan: e.plan ?? ""))
+                    doubt: e.doubt?.rawValue ?? "", confirmed: e.confirmed, replacedBy: e.replaced.flatMap { ids[$0] }, fix: e.fix?.rawValue ?? "", fixedAt: e.fixed?.milliseconds ?? 0, was: e.was ?? "", plan: e.plan ?? "",
+                    reply: e.reply == true ? true : nil, options: e.options?.isEmpty == false ? FolderReply.encode(e.options ?? []) : nil))
             }
             numbers[f.id] = ids
             c.folders[c.folders.count - 1].told = f.told.renumbered(ids, mails).text
@@ -130,6 +134,8 @@ nonisolated struct FolderCopy: Codable {
         e.message = told ? message() : nil; e.doubt = r.doubt.flatMap(FolderEntry.Doubt.init); e.confirmed = r.confirmed ?? false; e.replaced = r.replacedBy
         e.fix = r.fix.flatMap(FolderEntry.Fix.init); e.fixed = time(r.fixedAt); e.was = r.was.flatMap { $0.isEmpty ? nil : $0 }
         e.plan = r.plan.flatMap { $0.isEmpty ? nil : $0 }
+        e.reply = r.reply == true ? true : false
+        e.options = r.options.flatMap { FolderReply.decode($0) }
         return e
     }
 }

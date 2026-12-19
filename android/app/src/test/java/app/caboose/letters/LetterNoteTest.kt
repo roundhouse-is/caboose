@@ -141,7 +141,7 @@ class LetterNoteTest {
         assertEquals(0, dao.entriesOnce(folder).count { it.label == FolderEntry.DONE })
         // A later mail asks for the same once more, and another one for something else, which the letter says nothing about.
         val mail = dao.insertMail(app.caboose.folders.FolderMail(folderId = folder, account = "1", box = "all", uid = 1, sender = "a@amt.example", senderName = "Amt", subject = "", at = now - 3, text = "", place = app.caboose.folders.FolderMail.IN))
-        val again = FolderEntry(folderId = folder, kind = "step", who = "person", words = "Pay the fee", label = "pay", due = "2027-01-08", quote = "", sourceId = mail, at = now - 3); val other = again.copy(words = "Call us", label = "other", due = "")
+        val again = FolderEntry(folderId = folder, kind = "step", who = "person", words = "Pay", label = "pay", due = "2027-01-08", quote = "", sourceId = mail, at = now - 3); val other = again.copy(words = "Call us", label = "other", due = "")
         val one = dao.insertEntries(listOf(again)).first(); work.add(folder, emptyList()); work.confirm(folder, one); told(paid); assertFalse(next()!!.yours)
         dao.dropEntries(listOf(one)); work.add(folder, listOf(other)); assertEquals("Call us", next()!!.words); assertTrue(next()!!.yours)
     }

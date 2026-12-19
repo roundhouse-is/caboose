@@ -133,6 +133,10 @@ data class FolderEntry(
     @ColumnInfo(defaultValue = "''") val was: String = "",
     /** The rest of a booking, as a [Leg]. Blank for every other kind. */
     @ColumnInfo(defaultValue = "''") val plan: String = "",
+    /** True when the person does this step by writing back to the sender. */
+    @ColumnInfo(defaultValue = "0") val reply: Boolean = false,
+    /** The choices the mail offers for a reply, as JSON of [ReplyOption]. */
+    @ColumnInfo(defaultValue = "''") val options: String = "",
 ) {
     val mine get() = fix == MINE
     val gone get() = fix == GONE
@@ -145,6 +149,10 @@ data class FolderEntry(
 
     companion object { const val MAIL = "mail"; /** The card of a letter. */ const val LETTER = "letter"; const val SAID = "said"; const val ADDED = "added"; /** The [label] of an event with which the person did what was asked of them. */ const val DONE = "done"; const val COMPARE = "compare"; const val NEW = "new"; const val ASKS = "asks"; /** Read from a paper and waiting for the person's Keep. */ const val AWAITS = "awaits"; const val MINE = "mine"; const val GONE = "gone" }
 }
+
+/** One choice in a mail that asks the person to pick one, with the words of the mail it comes from. */
+@Serializable
+data class ReplyOption(val words: String, val quote: String)
 
 /** What a folder receipt in a chat holds, so Undo and Add to calendar work after a restart. */
 @Serializable
@@ -310,3 +318,9 @@ internal val MIGRATION_20_21 = listOf("ALTER TABLE `folders` ADD COLUMN `given` 
 
 /** The kind of folder: blank for an ordinary one, health for Your health. */
 internal val MIGRATION_21_22 = listOf("ALTER TABLE `folders` ADD COLUMN `kind` TEXT NOT NULL DEFAULT ''")
+
+/** Reply fields on a step read from a mail. */
+internal val MIGRATION_23_24 = listOf(
+    "ALTER TABLE `folder_entries` ADD COLUMN `reply` INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE `folder_entries` ADD COLUMN `options` TEXT NOT NULL DEFAULT ''",
+)

@@ -2947,7 +2947,102 @@
    "yours": true,
    "before": ""
   }
- },
+ ,
+  "open":   {
+   "about": "A later step from a mail takes the place of an older one only when it is the same task. Without an answer from the decision model both stay open.",
+   "mails": [
+    {
+     "id": 1,
+     "date": "2026-12-16T09:00:00+01:00",
+     "from": "hr@northwind-jobs.example",
+     "name": "Northwind",
+     "subject": "Your employment contract",
+     "messageId": "<contract@mail.example>",
+     "references": "",
+     "auth": "pass",
+     "newsletter": false,
+     "links": [],
+     "text": "Please e-sign the employment contract by Wednesday 31 December 2026.",
+     "sort": {
+      "fits": "yes",
+      "number": ""
+     },
+     "place": "in",
+     "why": "",
+     "entries": []
+    },
+    {
+     "id": 2,
+     "date": "2026-12-18T09:00:00+01:00",
+     "from": "hr@northwind-jobs.example",
+     "name": "Northwind",
+     "subject": "Onboarding in Hamburg or hardware in Munich",
+     "messageId": "<onboarding@mail.example>",
+     "references": "",
+     "auth": "pass",
+     "newsletter": false,
+     "links": [],
+     "text": "Can you let us know by Saturday 19 December whether you are joining us in Hamburg for the onboarding session or whether we should send your hardware package to your address in Munich? Please tell us so we can send it in time.",
+     "sort": {
+      "fits": "yes",
+      "number": ""
+     },
+     "place": "in",
+     "why": "",
+     "entries": []
+    }
+   ],
+   "entries": [
+    {
+     "id": 1,
+     "kind": "step",
+     "words": "E-sign the employment contract",
+     "who": "person",
+     "due": "2026-12-31",
+     "at": "2026-12-16T09:00:00+01:00",
+     "sourceId": 1,
+     "quote": "Please e-sign the employment contract by Wednesday 31 December 2026."
+    },
+    {
+     "id": 2,
+     "kind": "step",
+     "words": "Let them know about onboarding or hardware",
+     "who": "person",
+     "due": "2026-12-19",
+     "at": "2026-12-18T09:00:00+01:00",
+     "sourceId": 2,
+     "quote": "Can you let us know by Saturday 19 December whether you are joining us in Hamburg for the onboarding session or whether we should send your hardware package to your address in Munich?"
+    }
+   ],
+   "cases": [
+    {
+     "about": "Without an answer both stay open",
+     "same": null,
+     "open": [
+      "Let them know about onboarding or hardware",
+      "E-sign the employment contract"
+     ],
+     "next": "Let them know about onboarding or hardware"
+    },
+    {
+     "about": "The decision model says they are not the same task",
+     "same": false,
+     "open": [
+      "Let them know about onboarding or hardware",
+      "E-sign the employment contract"
+     ],
+     "next": "Let them know about onboarding or hardware"
+    },
+    {
+     "about": "The decision model says they are the same task",
+     "same": true,
+     "open": [
+      "Let them know about onboarding or hardware"
+     ],
+     "next": "Let them know about onboarding or hardware"
+    }
+   ]
+  }},
  "edit": {
   "folder": {
    "name": "Lisbon trip",
@@ -3181,6 +3276,286 @@
     "about": "Typed event on the page with no time stands on its day without a time and not in Next",
     "words": "Ferry to Belém",
     "day": "2027-03-20"
+   }
+  ]
+ },
+ "replies":  {
+  "about": "What the reading keeps of a reply step and its choices. Each option must quote the mail. A question with no choices still has Reply. A New. Check it step never has Reply. The German and familiar English threads are to check the language and tone of the draft by hand on a real model.",
+  "cases": [
+   {
+    "about": "Hamburg onboarding or hardware in Munich",
+    "text": "Can you let us know by Saturday 19 December whether you are joining us in Hamburg for the onboarding session or whether we should send your hardware package to your address in Munich? Please tell us so we can send it in time.",
+    "entry": {
+     "kind": "todo",
+     "who": "owner",
+     "label": "answer",
+     "words": "Let them know about onboarding or hardware",
+     "last_day": "2026-12-19",
+     "quote": "Can you let us know by Saturday 19 December whether you are joining us in Hamburg for the onboarding session or whether we should send your hardware package to your address in Munich?",
+     "reply": true,
+     "options": [
+      {
+       "words": "Join in Hamburg",
+       "quote": "joining us in Hamburg for the onboarding session"
+      },
+      {
+       "words": "Send the hardware to Munich",
+       "quote": "send your hardware package to your address in Munich"
+      }
+     ]
+    },
+    "who": "person",
+    "reply": true,
+    "options": [
+     "Join in Hamburg",
+     "Send the hardware to Munich"
+    ],
+    "canReply": true
+   },
+   {
+    "about": "Confirm a day with no choices",
+    "text": "Please confirm that 3 February suits you.",
+    "entry": {
+     "kind": "todo",
+     "who": "owner",
+     "label": "answer",
+     "words": "Confirm 3 February",
+     "quote": "Please confirm that 3 February suits you.",
+     "reply": true
+    },
+    "who": "person",
+    "reply": true,
+    "options": [],
+    "canReply": true
+   },
+   {
+    "about": "Upload a signed contract is not a reply",
+    "text": "Please upload your signed contract by 31 January.",
+    "entry": {
+     "kind": "todo",
+     "who": "owner",
+     "label": "send",
+     "words": "Upload the signed contract",
+     "last_day": "2026-01-31",
+     "quote": "Please upload your signed contract by 31 January.",
+     "reply": false
+    },
+    "who": "person",
+    "reply": false,
+    "options": [],
+    "canReply": false
+   },
+   {
+    "about": "A question to a colleague in Cc is not the person's",
+    "text": "Dana, can you book the room? Thank you. Please copy us.",
+    "entry": {
+     "kind": "todo",
+     "who": "others",
+     "label": "answer",
+     "words": "Book the room",
+     "quote": "Dana, can you book the room?",
+     "reply": true,
+     "options": [
+      {
+       "words": "Book it",
+       "quote": "book the room"
+      },
+      {
+       "words": "Not now",
+       "quote": "Thank you"
+      }
+     ]
+    },
+    "who": "them",
+    "reply": true,
+    "options": [
+     "Book it",
+     "Not now"
+    ],
+    "canReply": false
+   },
+   {
+    "about": "Hardware ships on Monday has no step",
+    "text": "Your hardware ships on Monday.",
+    "entry": null,
+    "who": "",
+    "reply": false,
+    "options": [],
+    "canReply": false
+   },
+   {
+    "about": "An option whose quote is not in the mail is dropped",
+    "text": "Are you joining us in Hamburg for onboarding, or should we send your hardware to Munich? Please tell us.",
+    "entry": {
+     "kind": "todo",
+     "who": "owner",
+     "label": "answer",
+     "words": "Choose onboarding or hardware",
+     "quote": "Are you joining us in Hamburg for onboarding, or should we send your hardware to Munich?",
+     "reply": true,
+     "options": [
+      {
+       "words": "Join in Hamburg",
+       "quote": "joining us in Hamburg for onboarding"
+      },
+      {
+       "words": "Send hardware",
+       "quote": "send your hardware to Munich"
+      },
+      {
+       "words": "Meet in Berlin",
+       "quote": "meet us in Berlin"
+      }
+     ]
+    },
+    "who": "person",
+    "reply": true,
+    "options": [
+     "Join in Hamburg",
+     "Send hardware"
+    ],
+    "canReply": true
+   },
+   {
+    "about": "One option left gives no options",
+    "text": "Shall we send your hardware to Munich? Please tell us.",
+    "entry": {
+     "kind": "todo",
+     "who": "owner",
+     "label": "answer",
+     "words": "Say whether to send hardware",
+     "quote": "Shall we send your hardware to Munich?",
+     "reply": true,
+     "options": [
+      {
+       "words": "Send hardware",
+       "quote": "send your hardware to Munich"
+      },
+      {
+       "words": "Meet in Berlin",
+       "quote": "meet us in Berlin"
+      }
+     ]
+    },
+    "who": "person",
+    "reply": true,
+    "options": [],
+    "canReply": true
+   },
+   {
+    "about": "A New. Check it step never becomes a reply",
+    "text": "Please pay 89.00 EUR now. Tell us when you sent it.",
+    "entry": {
+     "kind": "todo",
+     "who": "owner",
+     "label": "pay",
+     "words": "Pay and confirm",
+     "quote": "Please pay 89.00 EUR now.",
+     "reply": true,
+     "options": [
+      {
+       "words": "Paid",
+       "quote": "Please pay 89.00 EUR now."
+      },
+      {
+       "words": "Not paid",
+       "quote": "Tell us when you sent it."
+      }
+     ]
+    },
+    "who": "person",
+    "reply": true,
+    "options": [
+     "Paid",
+     "Not paid"
+    ],
+    "canReply": false,
+    "new": true,
+    "failed": true
+   }
+  ],
+  "hand": [
+   {
+    "about": "German thread, formal",
+    "language": "German",
+    "tone": "formal",
+    "thread": [
+     "Sehr geehrte Frau Weber,",
+     "bitte bestaetigen Sie, ob Sie am 3. Februar an der Einfuehrung in Hamburg teilnehmen oder ob wir die Hardware nach Muenchen senden sollen."
+    ],
+    "option": {
+     "words": "In Hamburg teilnehmen",
+     "quote": "an der Einfuehrung in Hamburg teilnehmen"
+    },
+    "words": ""
+   },
+   {
+    "about": "Familiar English thread",
+    "language": "English",
+    "tone": "familiar",
+    "thread": [
+     "Hi Sam,",
+     "Are you coming to the Hamburg onboarding on 3 February, or should we just ship the hardware to Munich? Just hit reply."
+    ],
+    "option": {
+     "words": "Join in Hamburg",
+     "quote": "coming to the Hamburg onboarding on 3 February"
+    },
+    "words": "I will be in Hamburg."
+   }
+  ]
+ },
+ "replyDrafts":  {
+  "about": "Replies that the model may write, and whether they agree with the thread and the person's words.",
+  "thread": "Hi Sam,\nCan you let us know by Saturday 19 December whether you are joining us in Hamburg for the onboarding session or whether we should send your hardware package to your address in Munich?\nOur office number is 030 555 0134 and our address is Onboarding Team <onboarding@northwind-jobs.example>.",
+  "cases": [
+   {
+    "about": "A reply that uses the day in the thread",
+    "text": "Thank you. I will join the onboarding in Hamburg on Saturday 19 December. Kind regards",
+    "words": "",
+    "taken": true
+   },
+   {
+    "about": "A day only the person wrote is taken",
+    "text": "I can come on Tuesday 22 December. Kind regards",
+    "words": "I can come on 22 December.",
+    "taken": true
+   },
+   {
+    "about": "A day in neither is not taken",
+    "text": "I will join you on 5 January. Kind regards",
+    "words": "I will join you in Hamburg.",
+    "taken": false
+   },
+   {
+    "about": "An amount in neither is not taken",
+    "text": "I will send the 89.00 EUR fee. Kind regards",
+    "words": "",
+    "taken": false
+   },
+   {
+    "about": "A link is not taken",
+    "text": "Please see https://hardware.example/track for the parcel. Kind regards",
+    "words": "",
+    "taken": false
+   },
+   {
+    "about": "A new address is not taken",
+    "text": "Please write to other@northwind-jobs.example about it. Kind regards",
+    "words": "",
+    "taken": false
+   },
+   {
+    "about": "An address in the thread is taken",
+    "text": "Please write to onboarding@northwind-jobs.example about it. Kind regards",
+    "words": "",
+    "taken": true
+   },
+   {
+    "about": "A gap to fill in is not taken",
+    "text": "I will join on [your date]. Kind regards",
+    "words": "",
+    "taken": false
    }
   ]
  }

@@ -20,6 +20,7 @@ struct FolderPage: View {
     @State private var row: FolderItem?
     @State private var asks = false
     @State private var fixing: FolderEntry?
+    @State private var replying: FolderEntry?
     @State private var sharing = false
     @State private var renaming = false
     @State private var ticket: FolderMail?
@@ -137,6 +138,7 @@ struct FolderPage: View {
             }
         }
         .sheet(item: $writes) { n in if let folder { FolderMailSheet(folder: folder, about: n) { back = Back(said: $0, undo: nil) } } }
+        .sheet(item: $replying) { e in if let folder { FolderReplySheet(folder: folder, entry: e) { back = Back(said: $0, undo: nil) } } }
         healthSheets(shopSheets(base))
             .safeAreaInset(edge: .bottom) { if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }) } }
             .onAppear(perform: appeared)
@@ -334,8 +336,8 @@ struct FolderPage: View {
         let was = desk.work.later(folder, [n.about])
         back = Back(said: "Moved to tomorrow") { desk.work.moved(folder, was) }
     }
-    private func did(_ f: Folder) {
-        let id = desk.word(f) { $0.done(f) }
+    private func did(_ f: Folder, step: FolderEntry? = nil) {
+        let id = desk.word(f) { $0.done(f, step: step?.id) }
         back = Back(said: "Done") { if let id { desk.word(f) { $0.untell(f, [id]) } } }
     }
     private func show() {
@@ -639,17 +641,25 @@ struct FolderPage: View {
         VStack(alignment: .leading, spacing: 14) {
             if f.state == .closed { closed(f) } else if let b = desk.busy[f.id] { if b.runs { busy(b) } else { fault(f, b) } }
             if let trip = state.trip { TimelineView(.periodic(from: .now, by: 30)) { TripTop(trip: trip, now: $0.date, acts: tripActs(f.state == .kept)) } } else if !f.isHealth {
-                FolderSummary(said: state.empty ? nil : f.said.isBlank ? state.own() : f.said, numbers: state.numbers, threads: threads, papers: FolderPapers.groups(state.papers).count, reading: f.state == .kept && desk.busy[f.id]?.runs == true, fix: f.state == .kept ? { fixing = $0 } : nil)
+                let base = state.empty ? nil : f.said.isBlank ? state.own() : f.said
+                let said = base != nil && state.stepCards.count > 1 && !(base ?? "").contains("open steps") ? "\(state.stepCards.count) open steps. \(base ?? "")" : base
+                FolderSummary(said: said, numbers: state.numbers, threads: threads, papers: FolderPapers.groups(state.papers).count, reading: f.state == .kept && desk.busy[f.id]?.runs == true, fix: f.state == .kept ? { fixing = $0 } : nil)
             }
-            if let n = state.next {
-                next(n).id(FolderSpot.Part.next)
-                if f.state == .kept, n.yours, n.entry?.sure == true {
+            ForEach(Array(state.stepCards.enumerated()), id: \.element.id) { i, e in
+                stepCard(e).id(i == 0 ? AnyHashable(FolderSpot.Part.next) : AnyHashable("step-\(e.id)"))
+                if f.state == .kept, e.yours {
                     Pair {
-                        if let turn = remind?.open(.turn) { Button("Later") { later(turn) }.buttonStyle(OutlineButton()).accessibilityLabel("Later, remind me tomorrow") }
-                        Button("Done") { did(f) }.buttonStyle(OutlineButton()).accessibilityLabel("Done: \(n.words)")
+                        if FolderReply.canReply(state, e) {
+                            Button("Reply") { replying = e }.buttonStyle(MainButton()).accessibilityLabel("Reply: \(e.words)")
+                        }
+                        Button("Done") { did(f, step: e) }.buttonStyle(OutlineButton()).accessibilityLabel("Done: \(e.words)")
+                    }
+                    if let turn = remind?.openTurn(e.id) {
+                        Button("Later") { later(turn) }.buttonStyle(OutlineButton()).accessibilityLabel("Later, remind me tomorrow")
                     }
                 }
-            } else if f.isHealth, let dueMed = nearestMedicineTurn(f) {
+            }
+            if state.stepCards.isEmpty, f.isHealth, let dueMed = nearestMedicineTurn(f) {
                 healthTurnCard(f, dueMed.entry, dueMed.plan).id(FolderSpot.Part.next)
             }
         }
@@ -735,16 +745,16 @@ struct FolderPage: View {
         .padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber, fill: Ink.amberFill)
         .onAppear { AccessibilityNotification.Announcement(why).post() }
     }
-    private func next(_ n: NextStep) -> some View {
-        let source = n.entry.flatMap { $0.said ? nil : $0 }
+    private func stepCard(_ e: FolderEntry) -> some View {
+        let source = e.said ? nil : e
         return Button { source.map(read) } label: {
             VStack(alignment: .leading, spacing: 6) {
-                Stencil(n.yours ? "Your turn" : "Their turn", n.yours ? Ink.text : Ink.soft).fixedSize(horizontal: false, vertical: true)
-                Text(n.words).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                if let d = n.by { Text((d < Day(.now, .current) ? "It was due by " : "By ") + d.full).voice(.body).fixedSize(horizontal: false, vertical: true) }
+                Stencil(e.yours ? "Your turn" : "Their turn", e.yours ? Ink.text : Ink.soft).fixedSize(horizontal: false, vertical: true)
+                Text(e.words).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                if let d = FolderCheck.date(e.due) { Text((d < Day(.now, .current) ? "It was due by " : "By ") + d.full).voice(.body).fixedSize(horizontal: false, vertical: true) }
             }
             .multilineTextAlignment(.leading).padding(14).frame(maxWidth: .infinity, alignment: .leading)
-            .card(n.yours ? Ink.amber : Ink.edge, fill: n.yours ? Ink.amberFill : Ink.surface).contentShape(.rect)
+            .card(e.yours ? Ink.amber : Ink.edge, fill: e.yours ? Ink.amberFill : Ink.surface).contentShape(.rect)
         }
         .buttonStyle(.plain).disabled(source == nil).accessibilityElement(children: .combine).accessibilityHint(source.map(FolderWords.opens) ?? "")
     }

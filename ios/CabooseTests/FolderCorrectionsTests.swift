@@ -202,7 +202,8 @@ import Testing
             try await came(t, 1, at: "2026-11-30T12:00:00+01:00"); try await came(t, 2, at: "2026-12-02T12:00:00+01:00")
             let new = try #require(steps(t).last)
             #expect(new.words == "Save the data of your bike computer first", "\(String(describing: said)): its own words")
-            #expect(FolderWords.struck(state(t).before(new), new) == "Back up the bike computer", "\(String(describing: said)): struck")
+            #expect(FolderWords.struck(state(t).before(new), new) == nil, "\(String(describing: said)): without a yes both steps stay open")
+            #expect(state(t).openSteps.count == 2)
         }
     }
 

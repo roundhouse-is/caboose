@@ -346,6 +346,56 @@
         "when": { "draft:abc123": "Today 11:00" },
         "overdueIds": []
       }
+    },
+    {
+      "id": "folder-reply-board",
+      "why": "A reply step is its own kind in the folder step groups: due today is counted, due tomorrow is in Tomorrow, without a day in No day.",
+      "items": [
+        {
+          "id": "reply-today",
+          "kind": "folder_reply",
+          "title": "Answer where the hardware goes",
+          "fromKind": "Folder",
+          "fromName": "New job",
+          "at": 1765950000000,
+          "dueDay": "2026-12-17"
+        },
+        {
+          "id": "reply-tomorrow",
+          "kind": "folder_reply",
+          "title": "Confirm the onboarding day",
+          "fromKind": "Folder",
+          "fromName": "New job",
+          "at": 1765951000000,
+          "dueDay": "2026-12-18"
+        },
+        {
+          "id": "reply-noday",
+          "kind": "folder_reply",
+          "title": "Answer about the contract",
+          "fromKind": "Folder",
+          "fromName": "New job",
+          "at": 1765952000000
+        }
+      ],
+      "expect": {
+        "count": 1,
+        "overdueCount": 0,
+        "groups": [
+          "today",
+          "tomorrow",
+          "noday"
+        ],
+        "order": [
+          "reply-today",
+          "reply-tomorrow",
+          "reply-noday"
+        ],
+        "when": {
+          "reply-tomorrow": "Tomorrow",
+          "reply-noday": ""
+        }
+      }
     }
   ],
   "morningNotices": [
@@ -461,7 +511,15 @@
     "folder_silence": { "primary": "Read it", "menu": ["Done", "Later"] },
     "folder_decide": { "primary": "Open", "menu": [] },
     "reply_draft": { "primary": "Open", "menu": ["Dismiss"] }
-  },
+  ,
+    "folder_reply": {
+      "primary": "Reply",
+      "menu": [
+        "Done",
+        "Later",
+        "Open the folder"
+      ]
+    }},
   "shopBoardCases": [
     {
       "id": "shop-rows",

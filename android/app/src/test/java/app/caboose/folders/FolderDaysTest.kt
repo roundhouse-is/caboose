@@ -24,9 +24,10 @@ class FolderDaysTest {
     private val asked = listOf(step(4, second, "Back up your files", "person"), step(5, second, "Take out the passwords", "person"), step(6, second, "Pack the charger", "person"))
     private val did = ms("2026-12-16T10:00:00+01:00").let { at -> FolderEntry(id = 7, folderId = 1, kind = "event", label = FolderEntry.DONE, words = FolderState.did("Back up your files"), quote = "Done", source = FolderEntry.SAID, sourceId = -at, at = at, fix = FolderEntry.MINE, fixedAt = at) }
 
+    private val dids = asked.mapIndexed { i, a -> did.copy(id = 7L + i, words = FolderState.did(a.words)) }
     private fun state(promised: String = "2026-11-26", done: Boolean = true): FolderState {
         val mails = listOf(first, second)
-        return FolderState(mails, FolderState.settle(listOf(promise(promised), courier, pickup) + asked + if (done) listOf(did) else emptyList(), mails, zone), zone)
+        return FolderState(mails, FolderState.settle(listOf(promise(promised), courier, pickup) + asked + if (done) dids else emptyList(), mails, zone), zone)
     }
 
     @Test fun aPromiseThatWasOverWhenThePersonDidTheirPartIsNoDayToWaitFor() {

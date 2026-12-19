@@ -75,7 +75,7 @@ fun folderReminders(f: Folder?, state: FolderState): FolderRemind? {
     return cards?.let { c -> remember(f.told, f.seenAt, state, seen, c, region) { FolderRemind(state, FolderTold.of(f), f.seenAt, ZonedDateTime.now(), c, region) } }
 }
 
-private fun later(id: Long, n: Nudge, away: Away) = away("Moved to tomorrow") { w -> val c = FolderCare(w); var was = FolderTold(); c.tell(id) { was = it; it }; c.later(id, n.about); { FolderCare(it).tell(id) { t -> t.copy(moved = was.moved) } } }
+internal fun later(id: Long, n: Nudge, away: Away) = away("Moved to tomorrow") { w -> val c = FolderCare(w); var was = FolderTold(); c.tell(id) { was = it; it }; c.later(id, n.about); { FolderCare(it).tell(id) { t -> t.copy(moved = was.moved) } } }
 
 /** What the person can do about their step: say that it is done, or be reminded again tomorrow. */
 @Composable

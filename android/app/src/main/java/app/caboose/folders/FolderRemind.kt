@@ -16,6 +16,10 @@ import java.util.Locale
 @Serializable
 data class FolderDraft(val about: String, val facts: Int, val mail: Long, val to: String, val subject: String, val body: String)
 
+/** The reply mail to a step. [step] is the [FolderEntry] it answers, [choice] the chosen option and the person's words, [mail] the mail it answers. */
+@Serializable
+data class ReplyDraft(val step: Long, val choice: String, val mail: Long, val to: String, val subject: String, val body: String)
+
 /** A candidate receipt mail found in trip dates, offered with one tap and never added silently. */
 @Serializable
 data class ReceiptOffer(
@@ -44,6 +48,8 @@ data class FolderTold(
     /** What the notice says that is out now. */
     val out: List<String> = emptyList(),
     val draft: FolderDraft? = null,
+    /** The replies that the server wrote for steps, kept until the step or the choice changes. */
+    val replies: List<ReplyDraft> = emptyList(),
     /** The day of a second notice, for a booking that changed shortly before it. */
     val more: String = "",
     /** Trip-day receipt mails found in the mailbox, offered for one-tap add. */
@@ -100,6 +106,8 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
 
     /** What stands open on the page, said or not. */
     fun open(kind: Nudge.Kind): Nudge? = all.filter { it.kind == kind && it.due(now) && told.moved[it.about].let { d -> d == null || d <= "$today" } }.maxByOrNull { it.at }
+    /** The turn reminder of one step. */
+    fun openTurn(entry: Long): Nudge? = all.filter { it.kind == Nudge.Kind.Turn && it.entry?.id == entry && it.due(now) && told.moved[it.about].let { d -> d == null || d <= "$today" } }.maxByOrNull { it.at }
 
     /** A booking is ahead, so a change of it may speak up once more. */
     val booked get() = all.any { it.kind == Nudge.Kind.Booking && now < it.end!! }
@@ -124,11 +132,11 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
         return l.map { x -> "$about:${x.name}".let { k -> Nudge(kind, about, k, x.at, x.end, e, k in told.said) } }
     }
 
-    private fun turn(): List<Nudge> {
-        val n = s.next?.takeIf { it.yours } ?: return emptyList(); val e = n.entry ?: return emptyList(); val by = n.by ?: return emptyList(); if (day("step", "$by") in cards) return emptyList()
+    private fun turn(): List<Nudge> = s.openSteps.flatMap { e ->
+        val by = FolderCheck.date(e.due) ?: return@flatMap emptyList(); if (day("step", "$by") in cards) return@flatMap emptyList()
         val about = "turn:${e.id}:$by"
         // A day that has passed is said only when the person moved it there.
-        return nudges(Nudge.Kind.Turn, about, e, listOf(Stage("before", at(by.minusDays(1)), at(by, LocalTime.MIN)), Stage("last", at(by), at(by.plusDays(1), LocalTime.MIN))))
+        nudges(Nudge.Kind.Turn, about, e, listOf(Stage("before", at(by.minusDays(1)), at(by, LocalTime.MIN)), Stage("last", at(by), at(by.plusDays(1), LocalTime.MIN))))
     }
 
     /** True when the day that the others promised has passed without a word from them. */

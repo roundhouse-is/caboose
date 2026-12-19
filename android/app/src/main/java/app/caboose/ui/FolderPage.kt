@@ -94,6 +94,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     /** The mail that is open, with the sentence to show in it. */
     var open by rememberSaveable { mutableStateOf<Pair<Long, String>?>(null) }
     var fixing by rememberSaveable { mutableStateOf<Long?>(null) }
+    var replying by rememberSaveable { mutableStateOf<Long?>(null) }
     var addingAt by remember { mutableStateOf<Pair<AddChoice, LocalDate?>?>(null) }
     LaunchedEffect(id) { if (FolderDesk.addPaper.value == id) { FolderDesk.addPaper.value = null; addingAt = AddChoice.Photo to null } }
     BackHandler(open != null) { open = null }
@@ -190,7 +191,9 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                     if (snack.offerUndo(ctx, "Not an order. Taken out of Your shopping.")) dao.setState(id, Folder.KEPT)
                 }
             })
-            if (trip == null && shopRole == null && !isHealth) Summary(if (entries.isNotEmpty()) f.said.trim().ifBlank { state.own() } else null, state.numbers, inside, groups.size, now?.running == true, if (closed) null else { e -> fixing = e.id })
+            val summary = if (entries.isNotEmpty()) f.said.trim().ifBlank { state.own() } else null
+            val counted = if (summary != null && state.stepCards.size > 1 && "open steps" !in summary) "${state.stepCards.size} open steps. $summary" else summary
+            if (trip == null && shopRole == null && !isHealth) Summary(counted, state.numbers, inside, groups.size, now?.running == true, if (closed) null else { e -> fixing = e.id })
             if (trip == null && shopRole == null && !isHealth) {
                 if (closed) OutlineButton("Ask about this") { onAsk(f) }
                 else if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -224,7 +227,23 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                     OutlineButton("Add") { addingAt = AddChoice.Menu to null }
                 }
             }
-            state.next?.let { Column(spot.mark(FolderSpot.NEXT), verticalArrangement = Arrangement.spacedBy(8.dp)) { Next(it, show); if (!closed) TurnButtons(id, it, remind, ::away) } }
+            state.stepCards.forEachIndexed { i, e ->
+                Column(if (i == 0) spot.mark(FolderSpot.NEXT) else Modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StepCard(e, show)
+                    if (!closed && e.who == "person") {
+                        val done: () -> Unit = { away("Done") { w ->
+                            val idDone = FolderCare(w).done(id, e.id)
+                            val undo: suspend (FolderWork) -> Unit = { if (idDone != null) it.untell(id, listOf(idDone)) }
+                            undo
+                        } }
+                        ButtonPair {
+                            if (FolderReply.canReply(state, e)) PrimaryButton("Reply", spoken = "Reply: ${e.words}") { replying = e.id }
+                            OutlineButton("Done", spoken = "Done: ${e.words}") { done() }
+                        }
+                        remind?.openTurn(e.id)?.let { turn -> TextAction("Later", C.text2, "Later, remind me tomorrow") { later(id, turn, ::away) } }
+                    }
+                }
+            }
             if (isHealth) {
                 CheckThesePart(state, region, onKeep = { e -> FolderDesk.word(ctx, id) { it.keepEntry(id, e.id) } },
                     onNotRight = { e -> away(HealthWords.NOT_RIGHT) { w -> val old = w.notRightEntry(id, e.id); { it.undo(id, entries = old) } } },
@@ -292,6 +311,9 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             fixing = null
             away("Saved") { w -> val old = w.correct(id, new); { it.undo(id, entries = old) } }
         }
+    }
+    replying?.let { eid ->
+        ReplySheet(id, eid, { replying = null }) { said -> replying = null; scope.launch { snack.showSnackbar(said) } }
     }
     medSheet?.let { sid ->
         val initial = if (sid > 0L) entries.firstOrNull { it.id == sid } else null
@@ -382,14 +404,17 @@ internal fun WithMenu(actions: List<MsgAction>, label: String, row: @Composable 
 internal fun Part(title: String, rows: @Composable ColumnScope.() -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Section(title); Panel(content = rows) }
 
 @Composable
-private fun Next(n: NextStep, onOpen: (FolderEntry) -> Unit) =
-    Panel(Modifier.then(if (n.entry == null || n.entry.said) Modifier else Modifier.focusRing(CardShape).clickable(onClickLabel = opening(n.entry), role = Role.Button) { onOpen(n.entry) }), border = if (n.yours) C.amber else C.line, fill = if (n.yours) C.amberBg else C.surface) {
+private fun StepCard(e: FolderEntry, onOpen: (FolderEntry) -> Unit) {
+    val yours = e.who == "person"
+    val canOpen = e.source == FolderEntry.MAIL && !e.said
+    Panel(Modifier.then(if (!canOpen) Modifier else Modifier.focusRing(CardShape).clickable(onClickLabel = opening(e, e.source == FolderEntry.MAIL), role = Role.Button) { onOpen(e) }), border = if (yours) C.amber else C.line, fill = if (yours) C.amberBg else C.surface) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Stencil(if (n.yours) "Your turn" else "Their turn", color = if (n.yours) C.text else C.text2)
-            Text(n.words, style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
-            n.by?.let { Text((if (it < LocalDate.now()) "It was due by " else "By ") + FolderState.on(it), style = T.body, color = C.text) }
+            Stencil(if (yours) "Your turn" else "Their turn", color = if (yours) C.text else C.text2)
+            Text(e.words, style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
+            FolderCheck.date(e.due)?.let { Text((if (it < LocalDate.now()) "It was due by " else "By ") + FolderState.on(it), style = T.body, color = C.text) }
         }
     }
+}
 
 /** What is wrong with a doubtful entry, what to do about it, and the person's word that it is right. */
 @Composable

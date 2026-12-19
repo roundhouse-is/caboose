@@ -54,9 +54,13 @@ extension FolderWork {
     /// The person did what was asked of them. Gives the entry that says so, for `untell`, or nil when it is not their turn. `step` is the one
     /// that they were asked about, when that was a while ago.
     @discardableResult func done(_ f: Folder, step: Int? = nil) -> Int? {
-        guard f.state == .kept, let n = FolderState(f.mails, f.entries, zone: zone).next, n.yours, let e = n.entry, e.sure, step == nil || step == e.id else { return nil }
+        guard f.state == .kept else { return nil }
+        let s = FolderState(f.mails, f.entries, zone: zone)
+        let e = step.flatMap { id in s.openSteps.first { $0.id == id && $0.sure } } ?? (step == nil ? s.next?.yours == true ? s.next?.entry : nil : nil)
+        guard let e, e.sure else { return nil }
         let at = now(), id = f.numbered()
         f.entries += [FolderEntry(id: id, kind: .event, label: FolderEntry.done, words: FolderState.did(e.words), quote: "Done", mail: 0, message: UUID(), at: at, fix: .mine, fixed: at)]
+        note(f) { $0.replies.removeAll { $0.step == e.id } }
         settle(f)
         return id
     }
@@ -102,6 +106,62 @@ extension FolderWork {
     func restoreHealthOrdered(_ f: Folder, entry: FolderEntry, healthOrdered: String) {
         undo(f, entries: [entry])
         note(f) { $0.healthOrdered = healthOrdered }
+    }
+
+    // MARK: The reply mail to a question
+
+    /// The reply for `step` with `option` and the person's own `words`. Kept until the step or the choice changes.
+    func replyDraft(_ id: UUID, step: Int, option: ReplyOption?, words: String) async throws -> FolderReplyDraft {
+        guard let f = store.folder(id), f.state == .kept else { throw ToolFault("This folder is closed.") }
+        let s = FolderState(f.mails, f.entries, zone: zone)
+        guard let e = f.entries.first(where: { $0.id == step }) else { throw ToolFault("That step is no longer here.") }
+        guard let m = FolderReply.source(s, e) else { throw ToolFault("That step cannot be answered by mail.") }
+        let choices = FolderReply.options(e), picked: ReplyOption?
+        if let option {
+            guard let hit = choices.first(where: { $0.words.caseInsensitiveCompare(option.words) == .orderedSame && $0.quote == option.quote }) else { throw ToolFault("That choice is no longer in the mail.") }
+            picked = hit
+        } else { picked = nil }
+        let said = String(words.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1_000))
+        let key = FolderReply.choiceKey(picked, said)
+        if let had = f.told.replies.first(where: { $0.step == e.id && $0.choice == key && $0.mail == m.id }) { return had }
+        let thread = FolderReply.thread(s, m), input = FolderReply.input(thread, picked, words: said, zone: zone)
+        let model = try await model()
+        let source = thread.map(\.text).joined(separator: "\n") + "\n" + (picked?.words ?? "") + "\n" + (picked?.quote ?? "")
+        var body: String?
+        for _ in 0..<2 where body == nil { body = FolderReply.taken(try await model.ask(FolderReply.ask, input), source: source, words: said) }
+        guard let body else { throw ToolFault("Your server wrote nothing that agrees with this mail. Write it yourself or try again.") }
+        let d = FolderReplyDraft(step: e.id, choice: key, mail: m.id, to: m.sender, subject: FolderReply.subject(m.subject), body: body)
+        guard let cur = store.folder(id), cur.state == .kept else { throw ToolFault("This folder is closed.") }
+        note(cur) { $0.replies = Array(($0.replies.filter { $0.step != e.id } + [d]).suffix(20)) }
+        return d
+    }
+
+    /// `d` as the call of a mail tool, with the mailbox that received the mail and the thread of that mail.
+    func replyCall(_ id: UUID, _ d: FolderReplyDraft) async throws -> Arguments {
+        guard let f = store.folder(id), let m = f.mails.first(where: { $0.id == d.mail }) else { throw ToolFault("The mail that this answers is no longer in the folder.") }
+        guard let b = mail.boxes().first(where: { $0.id == m.box }) else { throw ToolFault("The mailbox of this folder is no longer on this iPhone.") }
+        guard mail.works(b) else { throw ToolFault("\(b.address) needs you to sign in again, see Settings, Connections.") }
+        var a: [JSON.Field] = [.init("to", .string(d.to)), .init("subject", .string(d.subject)), .init("body", .string(d.body)), .init("account", .string(b.address))]
+        if !m.messageId.isBlank {
+            if m.uid > 0 { a.append(.init("reply_to_id", .string(MailId(box: m.box, all: true, uid: m.uid).text))) }
+            else if let uid = try await mail.place(of: m.messageId, m.box, m.uid) { a.append(.init("reply_to_id", .string(MailId(box: m.box, all: true, uid: uid).text))) }
+        }
+        guard let call = Arguments(JSON.object(a).encoded) else { throw ToolFault("That did not work.") }
+        return call
+    }
+
+    /// The reply went out, as `messageId`. The folder has it at once, and the step is answered by that mail.
+    func replySent(_ f: Folder, _ d: FolderReplyDraft, _ messageId: String) {
+        let all = f.mails
+        guard let m = all.first(where: { $0.id == d.mail }) else { return }
+        if !all.contains(where: { $0.messageId == messageId }) {
+            var new = FolderMail()
+            new.id = f.numbered(); new.box = m.box; new.messageId = messageId; new.refs = [m.messageId]; new.sender = mail.boxes().first { $0.id == m.box }?.address ?? ""
+            new.subject = d.subject; new.at = now(); new.text = d.body; new.own = true; new.place = .inside; new.byPerson = true; new.found = now()
+            f.mails = all + [new]
+        }
+        note(f) { $0.replies.removeAll { $0.step == d.step } }
+        settle(f)
     }
 
     // MARK: The follow-up mail

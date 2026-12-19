@@ -22,12 +22,12 @@ object FolderRead {
         "number: the case, order, claim or booking number that the mail is about, copied sign by sign. Leave it empty when there is none."
 
     fun entries(language: String) = "You read mails for a folder that a person keeps about one matter. " + DATA + "Write down only what the mails say about this matter. " +
-        "Answer with one JSON object and nothing else: {\"entries\":[{\"mail\":\"1\",\"kind\":\"\",\"words\":\"\",\"value\":\"\",\"who\":\"\",\"label\":\"\",\"last_day\":\"\",\"quote\":\"\"}]}. Leave out fields that do not apply.\n" +
+        "Answer with one JSON object and nothing else: {\"entries\":[{\"mail\":\"1\",\"kind\":\"\",\"words\":\"\",\"value\":\"\",\"who\":\"\",\"label\":\"\",\"last_day\":\"\",\"quote\":\"\",\"reply\":false,\"options\":[{\"words\":\"\",\"quote\":\"\"}]}]}. Leave out fields that do not apply.\n" +
         "quote: one whole sentence of that mail, copied sign by sign. Every entry needs it, and its value has to stand in it.\n" +
         "words: every entry needs them. Up to 12 words in $language that can be understood alone, without dates, amounts and numbers. For a todo they begin with what to do, like: Say yes or no to the new price.\n" +
         "kind is one of these:\n" +
         "event: something that happened or was decided.\n" +
-        "todo: what has to be done next. who: owner when the owner of the folder has to do it, others when somebody else has to. A mail that asks the owner a question, or asks them to answer, tell, confirm, choose, decide, send, bring or pay, is always a todo with who owner, also when the mail says \"we\" or \"us\" and even when it names a day. Only what the sender or another party will do has who others. label: pay, answer, send, visit or other. last_day: YYYY-MM-DD, if there is one.\n" +
+        "todo: what has to be done next. who: owner when the owner of the folder has to do it, others when somebody else has to. A mail that asks the owner a question, or asks them to answer, tell, confirm, choose, decide, send, bring or pay, is always a todo with who owner, also when the mail says \"we\" or \"us\" and even when it names a day. Only what the sender or another party will do has who others. label: pay, answer, send, visit or other. last_day: YYYY-MM-DD, if there is one. reply: true when the person does this todo by writing back to the one who asked, such as answering a question, confirming, deciding or choosing. A question with no choices still has reply true. options: for a reply, the choices the mail offers, at most 4, each {\"words\":\"\",\"quote\":\"\"}: words are the choice in up to 6 words in $language, quote is the part of the mail it comes from, copied sign by sign. Leave options out when the mail offers no choices.\n" +
         "promise: the day by which the others say that something will be ready, sent or there. value: YYYY-MM-DD.\n" +
         "appointment: a day or time at which somebody comes or the owner has to be somewhere. value: YYYY-MM-DD or YYYY-MM-DDTHH:MM.\n" +
         "number: value: the number, copied sign by sign. label: case, order, booking, serial, tracking, phone, account, address or other. Write down each number a person would need to call or write about this, the case number first.\n" +
@@ -263,7 +263,10 @@ object FolderRead {
             val paidWith = MailText.header(o.s("paid_with")).take(60)
             if (day.isNotEmpty() || merchant.isNotEmpty() || paidWith.isNotEmpty()) Json.encodeToString(ExpenseInfo.serializer(), ExpenseInfo(day, merchant, paidWith)) else ""
         } else ""
+        val answer = kind == "step" && !m.isPaper && ((o["reply"] as? JsonPrimitive)?.let { it.booleanOrNull ?: (it.contentOrNull?.lowercase() in setOf("true", "yes")) } ?: false)
+        val choices = FolderReply.clean(o["options"], m.text, answer)
         FolderCheck.of(FolderEntry(folderId = m.folderId, kind = kind, label = label, words = words, value = if (kind in valued) value else "",
-            who = if (kind == "step") { if (o.s("who").lowercase() in mine) "person" else "them" } else "", due = if (kind == "step") (o.s("last_day").ifEmpty { o.s("by") }).take(10).takeIf { FolderCheck.date(it) != null }.orEmpty() else "", quote = quote, source = if (said) FolderEntry.SAID else FolderEntry.MAIL, sourceId = m.id, at = m.at, plan = info), m.text, zone, said)
+            who = if (kind == "step") { if (o.s("who").lowercase() in mine) "person" else "them" } else "", due = if (kind == "step") (o.s("last_day").ifEmpty { o.s("by") }).take(10).takeIf { FolderCheck.date(it) != null }.orEmpty() else "", quote = quote, source = if (said) FolderEntry.SAID else FolderEntry.MAIL, sourceId = m.id, at = m.at, plan = info,
+            reply = answer, options = FolderReply.encode(choices)), m.text, zone, said)
     }?.distinct()
 }
