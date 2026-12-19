@@ -169,6 +169,7 @@ private struct Choosing: ViewModifier {
     let title: String, note: String?, choices: () -> [Choice]
     @State private var next: (() -> Void)?
     @State private var high: CGFloat = 300
+    @Environment(\.dynamicTypeSize) private var type
     func body(content: Content) -> some View {
         // What was chosen starts when this sheet is gone, because it may show one of its own.
         content.sheet(isPresented: $shown) { let act = next; next = nil; act?() } content: {
@@ -187,8 +188,9 @@ private struct Choosing: ViewModifier {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { high = $0 }
             }
             // The detent includes the bottom safe area; the ground inset keeps rows clear of the home indicator while they scroll.
-            .scrollBounceBehavior(.basedOnSize).grounded()
-            .presentationDetents([.height(high)]).presentationBackground(Ink.ground).presentationDragIndicator(.visible)
+            .scrollBounceBehavior(.basedOnSize).scrollIndicatorsFlash(onAppear: true).grounded()
+            // At large text the list opens full height and flashes its scroll bar.
+            .presentationDetents(type.isAccessibilitySize ? [.large] : [.height(high)]).presentationBackground(Ink.ground).presentationDragIndicator(.visible)
         }
     }
     @ViewBuilder private func row(_ c: Choice) -> some View {
