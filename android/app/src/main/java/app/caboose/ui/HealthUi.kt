@@ -284,10 +284,11 @@ internal fun MedicineSheet(
                     Field(left, HealthWords.MED_LEFT, label = HealthWords.MED_LEFT) { left = it.replace("\n", " ") }
                     SourceLine(state, initial) { if (initial.sourceId > 0) onOpenPaper(initial) }
                     ButtonPair {
-                        OutlineButton(HealthWords.MED_LINK) { onClose(); onLink(initial) }
-                        OutlineButton(HealthWords.MED_TAKE_OUT) { onClose(); onTakeOut(initial) }
+                        OutlineButton(HealthWords.MED_LINK, Modifier.heightIn(min = 52.dp)) { onClose(); onLink(initial) }
+                        OutlineButton(HealthWords.MED_TAKE_OUT, Modifier.heightIn(min = 52.dp)) { onClose(); onTakeOut(initial) }
                     }
                 }
+                Spacer(Modifier.height(4.dp))
             }
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ButtonPair {
