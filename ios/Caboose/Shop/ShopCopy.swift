@@ -14,6 +14,9 @@ nonisolated struct ShopCopy: Codable, Sendable {
         var receivedAt: Int
         var keepingAt: Int
         var foundAt: Int
+        var trackId: Int? = nil
+        var missingAt: Int? = nil
+        var lateAt: Int? = nil
     }
 
     struct Watch: Codable, Sendable {
@@ -83,7 +86,10 @@ nonisolated struct ShopCopy: Codable, Sendable {
                 paused: p.paused,
                 receivedAt: p.receivedAt?.milliseconds ?? 0,
                 keepingAt: p.keepingAt?.milliseconds ?? 0,
-                foundAt: p.foundAt?.milliseconds ?? 0
+                foundAt: p.foundAt?.milliseconds ?? 0,
+                trackId: p.trackId.flatMap { codeOf[$0] },
+                missingAt: p.missingAt?.milliseconds,
+                lateAt: p.lateAt?.milliseconds
             ))
         }
 
@@ -168,7 +174,10 @@ nonisolated struct ShopCopy: Codable, Sendable {
                 paused: p.paused,
                 receivedAt: p.receivedAt > 0 ? Date(milliseconds: p.receivedAt) : nil,
                 keepingAt: p.keepingAt > 0 ? Date(milliseconds: p.keepingAt) : nil,
-                foundAt: p.foundAt > 0 ? Date(milliseconds: p.foundAt) : nil
+                foundAt: p.foundAt > 0 ? Date(milliseconds: p.foundAt) : nil,
+                trackId: p.trackId.flatMap { byCode[$0] },
+                missingAt: p.missingAt.flatMap { $0 > 0 ? Date(milliseconds: $0) : nil },
+                lateAt: p.lateAt.flatMap { $0 > 0 ? Date(milliseconds: $0) : nil }
             ))
         }
 

@@ -22,6 +22,12 @@ import SwiftData
     var keepingAt: Date?
     /// When a new order was found from mail; nil once seen or for orders kept by hand.
     var foundAt: Date?
+    /// The Library folder made by Keep track of this.
+    var trackId: UUID?
+    /// When the person said It did not come.
+    var missingAt: Date?
+    /// When the person wrote to the shop about a late order, or said Not now.
+    var lateAt: Date?
 
     init(
         folderId: UUID,
@@ -33,7 +39,10 @@ import SwiftData
         paused: Bool = false,
         receivedAt: Date? = nil,
         keepingAt: Date? = nil,
-        foundAt: Date? = nil
+        foundAt: Date? = nil,
+        trackId: UUID? = nil,
+        missingAt: Date? = nil,
+        lateAt: Date? = nil
     ) {
         self.folderId = folderId
         self.role = role
@@ -45,6 +54,9 @@ import SwiftData
         self.receivedAt = receivedAt
         self.keepingAt = keepingAt
         self.foundAt = foundAt
+        self.trackId = trackId
+        self.missingAt = missingAt
+        self.lateAt = lateAt
     }
 
     var isShopping: Bool { role == "shopping" }

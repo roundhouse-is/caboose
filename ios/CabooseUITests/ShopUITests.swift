@@ -2,7 +2,7 @@ import XCTest
 
 /// UI tests and acceptance screenshots for phase 1 of Your shopping.
 final class ShopUITests: ScreenTest {
-    private static let seeds = ["start", "empty", "find", "folder", "order", "delivered", "chat", "draft", "deal", "turn"]
+    private static let seeds = ["start", "empty", "find", "folder", "order", "order_more", "delivered", "chat", "draft", "deal", "turn"]
 
     private var shotsFolder: URL {
         let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -39,6 +39,8 @@ final class ShopUITests: ScreenTest {
                 seen("Orders")
             case "order":
                 seen("Track the parcel")
+            case "order_more":
+                seen("Kept as its own folder too")
             case "delivered":
                 seen("Return until")
             case "chat":

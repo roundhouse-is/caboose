@@ -24,6 +24,32 @@ nonisolated enum OrderRead {
         var none: Bool = false
     }
 
+    struct InvoiceInfo: Codable, Equatable, Sendable {
+        var link: String = ""
+
+        init(link: String = "") { self.link = link }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            link = (try? c.decodeIfPresent(String.self, forKey: .link)) ?? ""
+        }
+    }
+
+    struct ActInfo: Codable, Equatable, Sendable {
+        var what: String = ""
+        var by: String = ""
+        var words: String = ""
+
+        init(what: String = "", by: String = "", words: String = "") {
+            self.what = what; self.by = by; self.words = words
+        }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            what = (try? c.decodeIfPresent(String.self, forKey: .what)) ?? ""
+            by = (try? c.decodeIfPresent(String.self, forKey: .by)) ?? ""
+            words = (try? c.decodeIfPresent(String.self, forKey: .words)) ?? ""
+        }
+    }
+
     struct Answer: Codable, Equatable, Sendable {
         var kind: String = "none"
         var order: String = ""
@@ -37,9 +63,11 @@ nonisolated enum OrderRead {
         var carrier: String = ""
         var parcel: String = ""
         var asks: String = ""
+        var invoice: InvoiceInfo = InvoiceInfo()
+        var act: ActInfo = ActInfo()
 
         enum CodingKeys: String, CodingKey {
-            case kind, order, shop, step, words, items, paid, expected, carrier, parcel, asks
+            case kind, order, shop, step, words, items, paid, expected, carrier, parcel, asks, invoice, act
             case `return` = "return"
         }
 
@@ -55,7 +83,9 @@ nonisolated enum OrderRead {
             returnInfo: ReturnInfo = ReturnInfo(),
             carrier: String = "",
             parcel: String = "",
-            asks: String = ""
+            asks: String = "",
+            invoice: InvoiceInfo = InvoiceInfo(),
+            act: ActInfo = ActInfo()
         ) {
             self.kind = kind
             self.order = order
@@ -69,6 +99,8 @@ nonisolated enum OrderRead {
             self.carrier = carrier
             self.parcel = parcel
             self.asks = asks
+            self.invoice = invoice
+            self.act = act
         }
 
         init(from decoder: Decoder) throws {
@@ -85,6 +117,8 @@ nonisolated enum OrderRead {
             carrier = (try? c.decodeIfPresent(String.self, forKey: .carrier)) ?? ""
             parcel = (try? c.decodeIfPresent(String.self, forKey: .parcel)) ?? ""
             asks = (try? c.decodeIfPresent(String.self, forKey: .asks)) ?? ""
+            invoice = (try? c.decodeIfPresent(InvoiceInfo.self, forKey: .invoice)) ?? InvoiceInfo()
+            act = (try? c.decodeIfPresent(ActInfo.self, forKey: .act)) ?? ActInfo()
         }
     }
 
@@ -101,8 +135,9 @@ nonisolated enum OrderRead {
      "order": "", "shop": "", "step": "ordered|paid|packed|carrier|out|delivered|failed|cancelled|return_sent|refunded|none",
      "words": "", "items": [{"name": "", "qty": 1, "amount": "549.00 EUR"}], "paid": {"amount": "", "method": ""},
      "expected": {"from": "", "to": ""}, "return": {"days": 0, "from": "delivery|order|", "none": false},
-     "carrier": "", "parcel": "", "asks": "money|customs|card|address|signin|"}
-    Copy order numbers, parcel numbers, amounts, and words verbatim from the email. Leave unknown fields empty. Set kind to "none" for newsletters, sales, or unrelated mail. Set asks when the email asks for extra money, customs fee, card details, a new address, or a sign-in.
+     "carrier": "", "parcel": "", "asks": "money|customs|card|address|signin|",
+     "invoice": {"link": ""}, "act": {"what": "customs|pickup|sign|", "by": "", "words": ""}}
+    Copy order numbers, parcel numbers, amounts, and words verbatim from the email. Leave unknown fields empty. Set kind to "none" for newsletters, sales, or unrelated mail. Set asks when the email asks for extra money, customs fee, card details, a new address, or a sign-in. Set invoice.link only when the email names an invoice link on the sender's own site. Set act when a carrier mail asks the user to pay customs, pick up the parcel or sign for it, with the action, its last day and the words from the mail.
     """
 
     static func decode(_ raw: String) -> Answer? {
@@ -112,14 +147,15 @@ nonisolated enum OrderRead {
         return try? JSONDecoder().decode(Answer.self, from: Data(json.utf8))
     }
 
-    static func accept(text: String, sender: String, sentAt: Date, answer: Answer, mailId: Int = 1) -> Accepted {
+    static func accept(text: String, sender: String, sentAt: Date, answer: Answer, mailId: Int = 1, carrierChecked: Bool = false) -> Accepted {
         let kind = answer.kind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !kind.isEmpty, kind != "none" else {
             return Accepted(kept: [], dropped: [], doubt: "")
         }
 
         let asks = answer.asks.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let doubt: FolderEntry.Doubt? = asks.isEmpty ? nil : .new
+        let allowedAsks = asks.isEmpty || (asks == "customs" && carrierChecked)
+        let doubt: FolderEntry.Doubt? = allowedAsks ? nil : .new
         var kept: [FolderEntry] = []
         var dropped: [String] = []
 
@@ -142,8 +178,33 @@ nonisolated enum OrderRead {
             }
         }
 
+        let invLink = answer.invoice.link.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !invLink.isEmpty {
+            let senderDomain = Providers.domain(sender).lowercased()
+            let host = URLComponents(string: invLink)?.host?.lowercased() ?? ""
+            if FolderCheck.find(text, invLink) != nil, !senderDomain.isEmpty, TrackLink.hostMatches(host, domain: senderDomain) {
+                add(FolderEntry(kind: .invoice, label: "link", value: invLink, quote: invLink, mail: mailId, at: sentAt))
+            } else {
+                dropped.append("invoice")
+            }
+        }
+
+        let actWhat = answer.act.what.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let actBy = answer.act.by.trimmingCharacters(in: .whitespacesAndNewlines)
+        let actWords = answer.act.words.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasAct = !actWhat.isEmpty || !actBy.isEmpty || !actWords.isEmpty
+        if hasAct {
+            let validWhat = ["customs", "pickup", "sign"].contains(actWhat)
+            if carrierChecked, validWhat, allowedAsks, !actWords.isEmpty, FolderCheck.find(text, actWords) != nil {
+                let due = actBy.isEmpty ? "" : (Day(actBy)?.iso ?? "")
+                add(FolderEntry(kind: .act, label: "", words: actWords, value: actWhat, due: due, quote: actWords, mail: mailId, at: sentAt))
+            } else {
+                dropped.append("act")
+            }
+        }
+
         let step = answer.step.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if asks.isEmpty, !step.isEmpty, step != "none" {
+        if allowedAsks, asks.isEmpty, !step.isEmpty, step != "none" {
             let statusQuote = facts.status.trimmingCharacters(in: .whitespacesAndNewlines)
             let answerQuote = answer.words.trimmingCharacters(in: .whitespacesAndNewlines)
             let chosenQuote: String?

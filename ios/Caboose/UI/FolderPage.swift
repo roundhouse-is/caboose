@@ -407,7 +407,25 @@ struct FolderPage: View {
                     }
                 }
         ] : []
-        return [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }, Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + lockChoices + all + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
+        var orderChoices: [Choice] = []
+        if let sp = app.store.shopPage(for: f.id), sp.isOrder {
+            if let tid = sp.trackId, let tracked = app.store.folder(tid), tracked.state != .removed {
+                orderChoices.append(Choice(label: "Open its folder", detail: tracked.shown, icon: "folder") { router.path.append(.folder(tid)) })
+            } else if app.shop.hasMailbox {
+                orderChoices.append(Choice(label: "Keep track of this", detail: "A folder of its own for what goes on", icon: "tray.full") { keepTrack(f) })
+            }
+        }
+        return orderChoices + [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }, Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + lockChoices + all + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
+    }
+    private func keepTrack(_ f: Folder) {
+        Task {
+            do {
+                let tracked = try await app.shop.keepTrack(of: f)
+                back = Back(said: "Kept as its own folder", undo: { app.shop.untrackOrder(f, trackedId: tracked.id) })
+            } catch {
+                back = Back(said: app.told(error, "The order could not be kept in its own folder."), undo: nil)
+            }
+        }
     }
     private func choices(_ s: Stop) -> [Choice] {
         let acts = tripActs(folder?.state == .kept)
@@ -555,6 +573,8 @@ struct FolderPage: View {
                     c.draft = "Help me return this"
                     router.open(c)
                 },
+                onOpenFolder: { router.path.append(.folder($0)) },
+                onOpenPaper: { ticket = $0 },
                 returnInfo: retInfo
             )
             .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)

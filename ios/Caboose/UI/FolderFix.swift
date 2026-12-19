@@ -149,7 +149,7 @@ struct FolderFix: View {
         case .deadline, .appointment: FolderCheck.date(new.value) != nil && !new.words.isBlank
         case .event, .step: !new.words.isBlank
         case .plan, .expect: FolderCheck.date(new.value) != nil
-        case .stage, .item, .returns: !new.value.isBlank || !new.words.isBlank
+        case .stage, .item, .returns, .act, .invoice: !new.value.isBlank || !new.words.isBlank
         }
     }
 }

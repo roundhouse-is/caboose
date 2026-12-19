@@ -68,6 +68,30 @@ enum ShopDebug {
             let order = seedVoltwerkOrder(app, shoppingId: shopping.id, now: now, expectedFrom: "2026-12-21", expectedTo: "2026-12-23")
             router.path = [.folder(order.id)]
 
+        case "order_more":
+            let shopping = app.shop.openOrCreateShopping()
+            let order = seedVoltwerkOrder(app, shoppingId: shopping.id, now: now, expectedFrom: "2026-12-21", expectedTo: "2026-12-23")
+            order.said = "Voltwerk has packed your graphics card and handed it to its depot. Parcelway expects to bring it by Wed 23 Dec."
+            var invoice = FolderMail()
+            invoice.id = order.numbered()
+            invoice.subject = "Invoice VW-418833.pdf"
+            invoice.paper = .mail
+            invoice.part = 1
+            invoice.text = "Invoice\nOrder VW-418833\nHalden Arc 7700 16 GB graphics card, 1 x 549.00 EUR\nTotal paid: 554.90 EUR"
+            invoice.place = .inside
+            invoice.at = now.addingTimeInterval(-86_400 * 3)
+            invoice.read = true
+            invoice.readAt = now
+            invoice.filed = now
+            order.mails = order.mails + [invoice]
+            let tracked = Folder(name: order.shown, at: now.addingTimeInterval(-86_400 * 2))
+            tracked.state = .kept
+            app.store.context.insert(tracked)
+            app.store.number(tracked)
+            if let p = app.store.shopPage(for: order.id) { p.trackId = tracked.id }
+            try? app.store.context.save()
+            router.path = [.folder(order.id)]
+
         case "delivered":
             let shopping = app.shop.openOrCreateShopping()
             let order = seedFjellbrookDelivered(app, shoppingId: shopping.id, now: now, returnInDays: 3)

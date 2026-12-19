@@ -26,6 +26,8 @@ nonisolated struct OrderSummary: Sendable {
     var sentences: String
     var returnUrl: String
     var isDeliveredOrReceived: Bool
+    var invoicePaper: FolderMail?
+    var invoiceLink: String?
 
     static func build(folder: Folder, page: ShopPage, state: FolderState, now: Date = .now, zone: TimeZone = .current) -> OrderSummary {
         let mails = state.inside
@@ -130,7 +132,7 @@ nonisolated struct OrderSummary: Sendable {
         } ?? ""
 
         let isDeliveredOrReceived = step.step == "delivered" || step.step == "received"
-        let sentences = OrderWords.of(
+        let own = OrderWords.of(
             shop: shopName,
             carrier: carrierName,
             step: step.step,
@@ -140,6 +142,18 @@ nonisolated struct OrderSummary: Sendable {
             lastReturnDay: nil,
             zone: zone
         )
+        let written = folder.said.trimmingCharacters(in: .whitespacesAndNewlines)
+        let sentences = written.isEmpty ? own : written
+        func invoiceWord(_ s: String) -> Bool {
+            let l = s.lowercased()
+            return l.contains("invoice") || l.contains("rechnung") || l.contains("receipt")
+        }
+        let invoicePaper = state.papers.first { p in
+            let isPDF = p.file?.kind == PaperFile.pdf || p.subject.lowercased().hasSuffix(".pdf")
+            guard isPDF else { return false }
+            return invoiceWord(p.subject) || invoiceWord(String(p.text.prefix(600)))
+        }
+        let invoiceLink = sureEntries.filter { $0.kind == .invoice && $0.label == "link" }.max { ($0.at, $0.id) < ($1.at, $1.id) }?.value
 
         return OrderSummary(
             shopName: shopName,
@@ -165,7 +179,9 @@ nonisolated struct OrderSummary: Sendable {
             firstItemName: firstItemName,
             sentences: sentences,
             returnUrl: returnUrl,
-            isDeliveredOrReceived: isDeliveredOrReceived
+            isDeliveredOrReceived: isDeliveredOrReceived,
+            invoicePaper: invoicePaper,
+            invoiceLink: invoiceLink
         )
     }
 }
@@ -187,27 +203,37 @@ struct ShopOrderPart: View {
     var onOpenMail: (Int, String) -> Void
     var onNotAnOrder: () -> Void
     var onOpenReturnChat: (Folder) -> Void = { _ in }
+    var onOpenFolder: (UUID) -> Void = { _ in }
+    var onOpenPaper: (FolderMail) -> Void = { _ in }
     var returnInfo: (line: String, source: String, lastDay: Day?)? = nil
 
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var type
     @State private var copied = ""
+    @State private var showCalendar = false
 
     var body: some View {
         let _ = app.shop.revision
         let summary = OrderSummary.build(folder: folder, page: page, state: state)
-        let sentences = OrderWords.of(
-            shop: summary.shopName,
-            carrier: summary.carrier,
-            step: summary.step.step,
-            stageAt: summary.step.stageAt,
-            expected: summary.expected,
-            arrived: summary.arrivedDay,
-            lastReturnDay: returnInfo?.lastDay
-        )
+        let sentences = summary.sentences
 
         VStack(alignment: .leading, spacing: 14) {
+            if let tid = page.trackId, let tracked = app.store.folder(tid), tracked.state != .removed {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Kept as its own folder too: \(tracked.shown)")
+                        .voice(.small, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Open the folder") { onOpenFolder(tid) }
+                        .buttonStyle(WordButton(color: Ink.redText))
+                        .frame(minHeight: 44)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .card(Ink.edge)
+            }
+
             if summary.hasAskWarning {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("New. Check it").voice(.strong, Ink.redText)
@@ -250,6 +276,16 @@ struct ShopOrderPart: View {
                 copied = ""
             }
         }
+        .sheet(isPresented: $showCalendar) {
+            TripCalendar(stops: calendarStops(summary))
+        }
+    }
+
+    private func calendarStops(_ s: OrderSummary) -> [Stop] {
+        guard let exp = s.expected else { return [] }
+        let title = "Parcel from \(s.shopName)"
+        let entry = FolderEntry(kind: .appointment, words: title, value: exp.from.iso, quote: "", mail: 0, at: .now)
+        return [Stop(entry: entry, leg: Leg(type: Leg.other, name: title), start: exp.from.iso)]
     }
 
     private func stepCard(_ s: OrderSummary) -> some View {
@@ -396,6 +432,27 @@ struct ShopOrderPart: View {
                 Rule()
                 returnRow(ret)
             }
+            if let paper = s.invoicePaper {
+                Rule()
+                VStack(alignment: .leading, spacing: 4) {
+                    detailRow("Invoice", paper.subject)
+                    Button("Open") { onOpenPaper(paper) }
+                        .buttonStyle(WordButton(color: Ink.redText))
+                        .frame(minHeight: 44)
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 8)
+                }
+            } else if let link = s.invoiceLink, let url = URL(string: link) {
+                Rule()
+                VStack(alignment: .leading, spacing: 4) {
+                    detailRow("Invoice", "\(s.shopName) keeps the invoice in your account")
+                    Button("Open \(s.shopName)'s order page") { openURL(url) }
+                        .buttonStyle(WordButton(color: Ink.redText))
+                        .frame(minHeight: 44)
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 8)
+                }
+            }
         }
         .card(Ink.edge)
     }
@@ -467,10 +524,23 @@ struct ShopOrderPart: View {
                         .padding(.horizontal, 14)
                         .padding(.bottom, 10)
                 }
+                if canAddToCalendar(s) {
+                    Button("Add to calendar") { showCalendar = true }
+                        .buttonStyle(WordButton(color: Ink.redText))
+                        .frame(minHeight: 44)
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 8)
+                }
             }
         } else {
             detailRow("Expected", "No delivery day given yet")
         }
+    }
+
+    private func canAddToCalendar(_ s: OrderSummary) -> Bool {
+        guard open, page.receivedAt == nil, !s.isDeliveredOrReceived, !OrderStep.terminal.contains(s.step.step), s.expected != nil else { return false }
+        let toolOn = Tools.named(EventPlan.name).map { app.settings.level($0) != .off } == true
+        return toolOn && app.calendarOffer.write
     }
 
     private func returnRow(_ ret: (line: String, source: String, lastDay: Day?)) -> some View {

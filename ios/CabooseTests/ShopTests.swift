@@ -103,6 +103,41 @@ import Testing
         #expect(rDeals[0].verdict == "mark")
     }
 
+    @Test func orderSummaryUsesFolderSaidAndKeepsInvoiceLink() throws {
+        let (app, _) = try makeApp()
+        let shopping = app.shop.openOrCreateShopping()
+        let now = try localDate("2026-12-19T10:00")
+        let mail = FolderMail(id: 1, box: 1, uid: 1, sender: "orders@voltwerk.example", name: "Voltwerk", subject: "Order VW-418833", at: now, text: "Order VW-418833")
+        var paper = FolderMail()
+        paper.id = 2
+        paper.part = 1
+        paper.paper = .mail
+        paper.subject = "Invoice VW-418833.pdf"
+        paper.text = "Invoice VW-418833"
+        paper.place = .inside
+        paper.at = now
+        let link = "https://voltwerk.example/orders/VW-418833/invoice"
+        let entries: [FolderEntry] = [
+            FolderEntry(id: 1, kind: .number, label: "order", value: "VW-418833", quote: "VW-418833", mail: 1, at: now),
+            FolderEntry(id: 2, kind: .item, label: "1", words: "Halden Arc 7700 16 GB", value: "549.00 EUR", quote: "Halden Arc 7700 16 GB", mail: 1, at: now),
+            FolderEntry(id: 3, kind: .stage, value: "packed", quote: "Packed", mail: 1, at: now),
+            FolderEntry(id: 4, kind: .expect, value: "2026-12-21", due: "2026-12-23", quote: "Expected", mail: 1, at: now),
+            FolderEntry(id: 5, kind: .invoice, label: "link", value: link, quote: link, mail: 1, at: now),
+        ]
+        let folder = app.shop.createOrderFolder(shoppingId: shopping.id, shopName: "Voltwerk", shopDomain: "voltwerk.example", orderNumber: "VW-418833", firstItem: "Halden Arc 7700 16 GB", mails: [mail, paper], entries: entries, foundAt: nil)
+        let page = try #require(app.store.shopPage(for: folder.id))
+
+        folder.said = "Voltwerk has packed your graphics card and handed it to its depot."
+        let withModel = OrderSummary.build(folder: folder, page: page, state: FolderState(folder.mails, folder.entries))
+        #expect(withModel.sentences == folder.said)
+        #expect(withModel.invoiceLink == link)
+        #expect(withModel.invoicePaper?.subject == "Invoice VW-418833.pdf")
+
+        folder.said = Folder.none
+        let own = OrderSummary.build(folder: folder, page: page, state: FolderState(folder.mails, folder.entries))
+        #expect(own.sentences.hasPrefix("Packed at Voltwerk"))
+    }
+
     // MARK: Slice 2 vectors (orderReads, steps, words, track, carrier)
 
     private func localDate(_ iso: String) throws -> Date {
@@ -144,6 +179,50 @@ import Testing
                         && (words == nil || e.words == words)
                         && (due == nil || e.due == due)
                         && (who == nil || (e.who ?? "") == who)
+                }
+                #expect(matched, Comment(rawValue: "\(name): missing \(kind)/\(label)/\(value) in \(result.kept)"))
+            }
+        }
+    }
+
+    @Test func orderReads2MatchSharedVectors() throws {
+        let doc = try vectors("shopping")
+        let cases = try #require(doc["orderReads2"]?["cases"]?.items)
+        for c in cases {
+            let name = c["name"]?.text ?? ""
+            let sender = c["sender"]?.text ?? ""
+            let sentAt = try localDate(c["sentAt"]?.text ?? "")
+            let text = c["text"]?.text ?? ""
+            let answerJson = try #require(c["answer"])
+            let answer = try #require(OrderRead.decode(answerJson.encoded))
+            let carrierChecked = c["carrierChecked"]?.flag ?? false
+            let result = OrderRead.accept(text: text, sender: sender, sentAt: sentAt, answer: answer, carrierChecked: carrierChecked)
+            let expect = try #require(c["expect"])
+            let expectedDoubt = expect["doubt"]?.text ?? ""
+            let wantDoubt: FolderEntry.Doubt? = expectedDoubt.isEmpty ? nil : FolderEntry.Doubt(rawValue: expectedDoubt)
+
+            #expect(result.doubt == expectedDoubt, Comment(rawValue: "\(name): doubt"))
+            #expect(Set(result.dropped) == Set(expect["dropped"]?.items?.compactMap(\.text) ?? []), Comment(rawValue: "\(name): dropped \(result.dropped)"))
+
+            let expectedItems = expect["kept"]?.items ?? []
+            #expect(result.kept.count == expectedItems.count, Comment(rawValue: "\(name): count \(result.kept.count) vs \(expectedItems.count)"))
+            for exp in expectedItems {
+                let kind = exp["kind"]?.text ?? ""
+                let label = exp["label"]?.text ?? ""
+                let value = exp["value"]?.text ?? ""
+                let quote = exp["quote"]?.text
+                let words = exp["words"]?.text
+                let due = exp["due"]?.text
+                let who = exp["who"]?.text
+                let matched = result.kept.contains { e in
+                    e.kind.rawValue == kind
+                        && e.label == label
+                        && e.value == value
+                        && (quote == nil || e.quote == quote)
+                        && (words == nil || e.words == words)
+                        && (due == nil || e.due == due)
+                        && (who == nil || (e.who ?? "") == who)
+                        && e.doubt == wantDoubt
                 }
                 #expect(matched, Comment(rawValue: "\(name): missing \(kind)/\(label)/\(value) in \(result.kept)"))
             }

@@ -89,7 +89,7 @@ extension ShopDesk {
                 copy.readAt = start
                 target.mails = target.mails + [copy]
                 target.entries += accepted.kept.map { e in var e = e; e.id = target.numbered(); e.mail = copy.id; return e }
-                target.said = Folder.none
+                target.said = ""
                 knownIds.insert(m.id)
             case .carrier(let folderId):
                 guard let target = app.store.folder(folderId) else { continue }
@@ -102,7 +102,7 @@ extension ShopDesk {
                 copy.readAt = start
                 target.mails = target.mails + [copy]
                 target.entries += accepted.kept.map { e in var e = e; e.id = target.numbered(); e.mail = copy.id; return e }
-                target.said = Folder.none
+                target.said = ""
                 knownIds.insert(m.id)
             case .newOrder(let shopName, let shopDomain, let number, let firstItem):
                 _ = createOrderFolder(

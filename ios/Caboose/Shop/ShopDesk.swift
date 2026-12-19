@@ -269,7 +269,7 @@ import SwiftData
         }
         f.mails = remappedMails
         f.entries = remappedEntries
-        f.said = Folder.none
+        f.said = ""
 
         let page = ShopPage(
             folderId: f.id,
@@ -296,6 +296,47 @@ import SwiftData
         guard let page = app.store.shopPage(for: folder.id) else { return }
         page.keepingAt = .now
         try? app.store.context.save()
+        bump()
+    }
+
+    /// Makes a Library folder from the order's mails and papers as Keep track of this, named as the order page and joined to it.
+    @discardableResult
+    func keepTrack(of orderFolder: Folder) async throws -> Folder {
+        guard let page = app.store.shopPage(for: orderFolder.id) else { throw ToolFault("This order is no longer here.") }
+        guard hasMailbox else { throw ToolFault("Connect a mailbox to keep this order in its own folder.") }
+        let orderMails = orderFolder.mails.filter { !$0.isPaper && !$0.own && $0.box > 0 && $0.uid > 0 }
+        guard let seed = orderMails.max(by: { $0.at < $1.at }) else { throw ToolFault("This order has no mail to start a folder with.") }
+        guard let box = app.mail.all.first(where: { $0.id == seed.box }), let mail = try await app.mail.desk.whole(seed.box, seed.uid) else {
+            throw ToolFault("This order's mail is no longer in your mailbox.")
+        }
+        let work = app.folders.work
+        guard let tracked = try await work.from(box, mail) else { throw ToolFault("No folder could be made from this order's mail.") }
+        tracked.state = .kept
+        tracked.name = orderFolder.shown
+        tracked.given = ""
+        let known = Set(tracked.mails.filter { !$0.messageId.isEmpty }.map(\.messageId))
+        for fm in orderMails where !known.contains(fm.messageId) && fm.messageId != seed.messageId {
+            guard app.mail.desk.reads(fm.box), let got = try? await app.mail.desk.whole(fm.box, fm.uid),
+                  let b = app.mail.all.first(where: { $0.id == fm.box }) else { continue }
+            _ = try? await work.addMail(tracked, b, got)
+        }
+        try await work.read(tracked.id)
+        _ = try? await work.keepPapers(tracked.id)
+        try await work.read(tracked.id)
+        page.trackId = tracked.id
+        try? app.store.context.save()
+        bump()
+        return tracked
+    }
+
+    func untrackOrder(_ orderFolder: Folder, trackedId: UUID) {
+        if let page = app.store.shopPage(for: orderFolder.id), page.trackId == trackedId { page.trackId = nil }
+        if let tracked = app.store.folder(trackedId) {
+            tracked.state = .removed
+            app.store.context.delete(tracked)
+        }
+        try? app.store.context.save()
+        FolderFiles.tidy(app.store)
         bump()
     }
 
@@ -331,6 +372,7 @@ import SwiftData
         out.subject = MailText.header(m.subject)
         out.at = m.date ?? .distantPast
         out.text = MailText.clean(m.parsed.text)
+        out.replyTo = m.parsed.header("reply-to").isBlank ? nil : MailText.header(m.parsed.header("reply-to"))
         out.hosts = Array(m.parsed.links.compactMap { URLComponents(string: $0)?.host }.grouped { $0 }.map(\.key).prefix(40))
         out.own = m.from.lowercased() == b.address.lowercased() && check.isBlank
         out.newsletter = !m.parsed.header("list-id").isBlank || !m.parsed.header("list-unsubscribe").isBlank

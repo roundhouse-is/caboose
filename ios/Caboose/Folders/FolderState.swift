@@ -220,7 +220,13 @@ nonisolated struct FolderState: Sendable {
         }
         for e in timeline.filter({ $0.current && $0.kind != .step }).prefix(12) {
             let past = Self.dated.contains(e.kind) ? over(FolderCheck.date(e.value)) : ""
-            out += "\(e.kind.rawValue) (\(e.said ? "the person said it on" : "mail of") \(day(e.at).full)): \(e.words)" + (e.value.isEmpty ? "" : ": \(Self.shown(e))\(past)") + "\n"
+            var shown = Self.shown(e)
+            if e.kind == .expect {
+                let to = e.due.isEmpty ? "" : " to \(e.due)"
+                shown = e.value + to
+                if let d = Day(e.due), d < today { shown += " (over)" }
+            }
+            out += "\(e.kind.rawValue) (\(e.said ? "the person said it on" : "mail of") \(day(e.at).full)): \(e.words)" + (shown.isEmpty ? "" : ": \(shown)\(e.kind == .expect ? "" : past)") + "\n"
         }
         return out
     }
@@ -233,7 +239,7 @@ nonisolated struct FolderState: Sendable {
 
     /// Every day, amount and number in `text` stands in an entry that holds now.
     func holds(_ text: String) -> Bool {
-        let named = now.flatMap { [$0.kind == .deadline || $0.kind == .appointment ? $0.value : "", $0.due] }.compactMap { FolderCheck.date($0) }
+        let named = now.flatMap { [$0.kind == .deadline || $0.kind == .appointment || $0.kind == .expect ? $0.value : "", $0.due] }.compactMap { FolderCheck.date($0) }
         let days = Set(named + now.map { day($0.at) } + [next?.since].compactMap(\.self)), seen = FolderDates.find(text)
         func fits(_ s: SeenDay) -> Bool { !s.unsure && days.contains { s.names($0) && (s.weekday ?? $0.weekday) == $0.weekday } }
         guard seen.allSatisfy(fits), FolderDates.weekdays(text).allSatisfy({ w in days.contains { $0.weekday == w } }) else { return false }
@@ -364,7 +370,7 @@ nonisolated struct FolderState: Sendable {
             case .number, .person:
                 let same = sure.filter { $0.kind == e.kind && FolderState.same($0, e) }
                 return (same.first(where: \.mine) ?? same.first).flatMap { $0.id == e.id ? nil : $0.id }
-            case .event, .money, .plan, .stage, .item, .medicine, .diagnosis: return nil
+            case .event, .money, .plan, .stage, .item, .act, .invoice, .medicine, .diagnosis: return nil
             }
         }
 

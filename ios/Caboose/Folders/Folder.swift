@@ -132,6 +132,9 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
     /// A program sent it by itself, as an answer that someone is away (RFC 3834).
     var auto: Bool { get { automatic ?? false } set { automatic = newValue ? true : nil } }
 
+    /// The Reply-To header as the mail gave it, when there was one.
+    var replyTo: String?
+
     /// When the page last got something new from it.
     var news: Date? { switch place { case .inside: readAt; case .waits: found; case .out: nil } }
 }
@@ -139,7 +142,7 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
 /// One thing that is known, with the sentence it comes from. Everything on the page is drawn from these. `at` is the time of its mail or
 /// message, which alone decides what is newer.
 nonisolated struct FolderEntry: Codable, Identifiable, Hashable, Sendable {
-    enum Kind: String, Codable { case event, deadline, appointment, step, number, person, money, plan, stage, item, expect, returns, medicine, diagnosis }
+    enum Kind: String, Codable { case event, deadline, appointment, step, number, person, money, plan, stage, item, expect, returns, act, invoice, medicine, diagnosis }
     /// `compare` when it does not agree with its sentence, `new` when a stranger could have asked for it, `asks` when it speaks against a decision
     /// of the person, `awaits` when read from a health paper and waiting for the person's Keep.
     enum Doubt: String, Codable { case compare, new, asks, awaits }

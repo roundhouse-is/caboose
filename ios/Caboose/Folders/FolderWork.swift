@@ -39,6 +39,7 @@ struct FolderWork {
         out.box = b.id; out.uid = m.uid; out.messageId = m.id; out.refs = refs.split(whereSeparator: \.isWhitespace).map(String.init).grouped { $0 }.map(\.key)
         out.sender = m.from; out.name = MailText.header(m.name); out.subject = MailText.header(m.subject); out.at = m.date ?? .distantPast
         out.text = MailText.clean(m.parsed.text); out.hosts = hosts(m); out.data = m.parsed.data.isEmpty ? nil : m.parsed.data
+        out.replyTo = m.parsed.header("reply-to").isBlank ? nil : MailText.header(m.parsed.header("reply-to"))
         // A sent mail was never checked. One that came in with the person's own address is like any other.
         out.own = m.from.lowercased() == b.address.lowercased() && check.isBlank
         out.newsletter = !m.parsed.header("list-id").isBlank || !m.parsed.header("list-unsubscribe").isBlank
@@ -266,7 +267,7 @@ struct FolderWork {
     /// Keeps what was found as an offer, or gives the folder that the person has for it.
     private func offer(_ name: String, _ mails: [FolderMail], _ chat: [ChatLine], kept: Bool = false) async throws -> Folder? {
         // Asked for twice, it is the one that is there. A card that nobody answered makes way for the newer one.
-        let twins = store.everyFolder.filter { $0.state != .removed && FolderFit.twin(mails, $0.mails) }
+        let twins = store.everyFolder.filter { $0.state != .removed && store.shopPage(for: $0.id)?.isOrder != true && FolderFit.twin(mails, $0.mails) }
         if let there = twins.first(where: { $0.state == .kept }) ?? twins.first(where: { $0.state == .closed }) { return there }
         twins.forEach(store.context.delete)
         if mails.isEmpty, let there = named(name) { return there }
@@ -851,10 +852,6 @@ struct FolderWork {
 
     /// Asks for the sentences, and once more when they hold something that no entry has. After that the app's own words stand.
     private func say(_ id: UUID) async throws {
-        if store.shopPage(for: id)?.isOrder == true {
-            if let f = open(id) { f.said = Folder.none; save() }
-            return
-        }
         let f = try one(id), name = f.shown, today = Day(now(), zone), state = FolderState(f.mails, f.entries, zone: zone), facts = state.facts(name, today: today)
         // Health folders and trips show no model-written sentences on top.
         if f.isHealth || state.trip != nil { f.said = Folder.none; save(); return }
