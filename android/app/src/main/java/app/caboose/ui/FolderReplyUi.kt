@@ -134,12 +134,16 @@ fun ReplySheet(folderId: Long, entryId: Long, onClose: () -> Unit, onDone: (Stri
             }
             val toolName = if (tool == REPLY_SEND) REPLY_SEND else REPLY_DRAFT
             val pinned = MailHub.pin(ctx, toolName, call)
-            val prefsNow = Prefs.get(ctx).value
-            val automatic = tool == REPLY_SEND && !MailHub.mustAsk(ctx, toolName, pinned) && (prefsNow.toolPerm[REPLY_SEND] == "auto" || prefsNow.autoMode)
-            if (automatic) withContext(Dispatchers.Main) { go(tool, pinned) }
+            // The sheet itself is the ask for a reply the person read. Other uses of the mail tool keep their own gate.
+            if (tool == REPLY_SEND) withContext(Dispatchers.Main) { go(tool, pinned) }
             else {
-                val label = if (toolName == REPLY_SEND) "email.send" else "email.draft"
-                withContext(Dispatchers.Main) { asks = ReplyAsk(tool, pinned, MailHub.summary(ctx, label, pinned), tool == REPLY_SEND) }
+                val prefsNow = Prefs.get(ctx).value
+                val automatic = !MailHub.mustAsk(ctx, toolName, pinned) && (prefsNow.toolPerm[toolName] == "auto" || prefsNow.autoMode)
+                if (automatic) withContext(Dispatchers.Main) { go(tool, pinned) }
+                else {
+                    val label = "email.draft"
+                    withContext(Dispatchers.Main) { asks = ReplyAsk(tool, pinned, MailHub.summary(ctx, label, pinned), sends = false) }
+                }
             }
         }
     }
@@ -183,6 +187,7 @@ fun ReplySheet(folderId: Long, entryId: Long, onClose: () -> Unit, onDone: (Stri
                         PrimaryButton("Write", Modifier.fillMaxWidth(), enabled = whole && line.isEmpty()) { write() }
                     }
                     draft != null -> {
+                        Stencil("From"); Text(core?.address.orEmpty().ifBlank { "Your mail account" }, style = T.body, color = C.text)
                         Stencil("To"); Field(to, "Address", singleLine = false, label = "To") { to = it.replace("\n", "") }
                         Stencil("Subject"); Field(subject, "Subject", singleLine = false) { subject = it.replace("\n", " ") }
                         Stencil("Mail"); Field(body, "Mail", singleLine = false) { body = it }
@@ -190,7 +195,11 @@ fun ReplySheet(folderId: Long, entryId: Long, onClose: () -> Unit, onDone: (Stri
                         if (sendOff) Text("Sending is off for this mailbox. Turn it on in Connections.", style = T.small, color = C.text2)
                         if (!over) {
                             if (canSend) {
-                                PrimaryButton("Send", Modifier.fillMaxWidth(), enabled = line.isEmpty() && to.isNotBlank() && body.isNotBlank()) { asking(REPLY_SEND) }
+                                PrimaryButton("Send it", Modifier.fillMaxWidth(), enabled = line.isEmpty() && to.isNotBlank() && body.isNotBlank()) { asking(REPLY_SEND) }
+                                TextAction("Always for this tool", C.text) {
+                                    Prefs.get(ctx).update { it.copy(toolPerm = it.toolPerm + (REPLY_SEND to "auto")) }
+                                    asking(REPLY_SEND)
+                                }
                                 ButtonPair {
                                     if (canSave) OutlineButton("Save as draft", Modifier.heightIn(min = 52.dp), enabled = line.isEmpty() && to.isNotBlank() && body.isNotBlank()) { asking("drafts") }
                                     OutlineButton("Copy", Modifier.heightIn(min = 52.dp), enabled = line.isEmpty()) {

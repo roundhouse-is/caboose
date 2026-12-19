@@ -56,7 +56,8 @@ class FolderReplyUiTest {
         MailHub.accounts(ctx).all.forEach { MailHub.accounts(ctx).remove(it.id) }
         Prefs.get(ctx).update { it.copy(toolPerm = emptyMap(), autoMode = false) }
         val now = System.currentTimeMillis()
-        val core = MailHub.accounts(ctx).save(MailAccount(address = "mara@post.example", imapHost = "imap.post.example", smtpHost = "smtp.post.example", secret = "invented"), "", now)
+        val open = java.net.ServerSocket(0).use { it.localPort }
+        val core = MailHub.accounts(ctx).save(MailAccount(address = "mara@post.example", imapHost = "imap.post.example", smtpHost = "127.0.0.1", smtpPort = open, secret = "invented"), "", now)
         account = core.id
         core.store.update { it.copy(read = true, send = true) }
         val today = LocalDate.now(zone)
@@ -187,19 +188,19 @@ class FolderReplyUiTest {
         look("options")
         page.onNodeWithText("Join in Hamburg").performScrollTo().performClick()
         page.onNodeWithText("Write").performScrollTo().performClick()
-        // The draft wrote from the thread and the choice; To is the sender only.
+        // The draft wrote from the thread and the choice; From and To are on the sheet, and its button is the one ask.
         waitText("Dear Northwind team,", substring = true)
         page.onNodeWithText("Re: Onboarding in Hamburg or hardware in Munich").assertExists()
-        look("draft")
-        page.onNodeWithText("Send").performScrollTo().performClick()
-        // Send goes through the gate of every mail, with the whole mail.
-        waitText("Send this email?", substring = true)
-        page.onAllNodesWithText("From: mara@post.example", substring = true).onFirst().assertExists()
-        page.onAllNodesWithText("To: hr@northwind-jobs.example", substring = true).onFirst().assertExists()
+        page.onAllNodesWithText("FROM", substring = true).onFirst().assertExists()
+        page.onAllNodesWithText("mara@post.example", substring = true).onFirst().assertExists()
+        page.onAllNodesWithText("TO", substring = true).onFirst().assertExists()
+        page.onAllNodesWithText("hr@northwind-jobs.example", substring = true).onFirst().assertExists()
         page.onAllNodesWithText("Always for this tool").onFirst().assertExists()
-        look("gate")
-        page.onNodeWithText("Not now").performClick()
-        waitText("Send")
+        look("draft")
+        page.onNodeWithText("Send it").performScrollTo().performClick()
+        // The sheet itself asked. There is no second Send this email? card.
+        waitText("No connection. Rules resume when it returns.", substring = true)
+        page.onAllNodesWithText("Send this email?", substring = true).assertCountEquals(0)
         // With Send off for the mailbox the sheet offers a draft or a copy, and says why.
         val core = MailHub.accounts(ctx).get(account)!!
         runBlocking { core.store.update { it.copy(send = false) } }
