@@ -247,7 +247,7 @@ nonisolated struct Wrap: Layout {
         var x = 0.0, y = 0.0, high = 0.0
         return views.map { v in
             let s = v.sizeThatFits(ProposedViewSize(width: width, height: nil))
-            if x > 0, x + s.width > width { x = 0; y += high; high = 0 }
+            if x > 0, x + s.width > width { x = 0; y += high + gap; high = 0 }
             defer { x += s.width + gap; high = max(high, s.height) }
             return CGRect(x: x, y: y, width: min(s.width, width), height: s.height)
         }
