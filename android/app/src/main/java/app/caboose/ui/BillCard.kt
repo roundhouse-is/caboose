@@ -61,7 +61,6 @@ private const val BANK_NAME = "Your bank checks the name. Stop if it warns you."
 private sealed interface BillAsk {
     data class Type(val field: String, val title: String, val start: String) : BillAsk
     data object Bank : BillAsk
-    data object Leave : BillAsk
     data object Copy : BillAsk
     data object Code : BillAsk
 }
@@ -81,7 +80,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         val link = b.link?.let { BillCode.read(it)?.kind }
         if (b.link != null && n.took != false && (link == BillCode.PAYME || link == BillCode.UPI)) { desk.public(m); return }
         if (bank.id.isEmpty() || desk.gone()) { ask = BillAsk.Bank; return }
-        when (desk.ways(n).firstOrNull()) { null -> ask = BillAsk.Copy; Way.saved -> ask = BillAsk.Leave; else -> desk.hand(m, desk.ways(n).first()) }
+        when (desk.ways(n).firstOrNull()) { null -> ask = BillAsk.Copy; else -> desk.hand(m, desk.ways(n).first()) }
     }
     fun copyAll() = copy(ctx, BillSay.allDetails(b))
     val destination = BillMemory.account(b)
@@ -161,7 +160,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         val asksNow = n.way != null
 
         val incomplete = b.payee == null || b.amount == null || destination == null || (b.scheme == Bill.AU && b.reference == null)
-        if (asksNow) After(m, n, desk, prefs.value.bank.name, temporary, ::remind, { copyAll(); ask = BillAsk.Copy }, ::go, { ask = BillAsk.Leave })
+        if (asksNow) After(m, n, desk, prefs.value.bank.name, temporary, ::remind, { copyAll(); ask = BillAsk.Copy }, ::go, { desk.hand(m, Way.saved) }, { ask = BillAsk.Code })
         else if (incomplete) Text("Type what is missing from the bill.", style = T.small, color = C.text2)
         else if (b.look.isNotEmpty() && !n.matched) {
             Text("Compare the amber lines with your bill.", style = T.body, color = C.text)
@@ -170,7 +169,13 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
             Text("Copy the details into your bank app, in the order it asks for them.", style = T.small, color = C.text2)
             PrimaryButton("Copy details", Modifier.fillMaxWidth()) { copyAll(); ask = BillAsk.Copy }
         } else {
-            PrimaryButton("Open in my bank app", Modifier.fillMaxWidth()) { go() }
+            val bank = prefs.value.bank.name
+            // An app that takes no link opens empty: the button and the line say what to do there.
+            val empty = remember(b, prefs.value.bank, ask) { prefs.value.bank.id.isNotEmpty() && !desk.gone() && desk.ways(n).firstOrNull() == Way.saved }
+            if (empty) {
+                PrimaryButton(BillSay.saveAndOpen(bank), Modifier.fillMaxWidth()) { go() }
+                Text(BillSay.opensEmpty(bank), style = T.body, color = C.text)
+            } else PrimaryButton("Open in my bank app", Modifier.fillMaxWidth()) { go() }
             Text("$ONLY_YOU $BANK_NAME", style = T.small, color = C.text2)
         }
         if (!asksNow) n.remindOn?.let { Text("Reminder on ${BillSay.date(it, today)}.", style = T.small, color = C.text2) }
@@ -189,7 +194,6 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
     when (val a = ask) {
         is BillAsk.Type -> PaperTyped(a.field, a.title, a.start, { ask = null }) { v -> desk.edit(m) { it.type(a.field, v) }; ask = null }
         BillAsk.Bank -> BankSheet(prefs.value.bank.name.takeIf { desk.gone() }, { ask = null }) { desk.choose(it); ask = null; go() }
-        BillAsk.Leave -> LeaveSheet(prefs.value.bank.name, { ask = null }) { ask = null; desk.hand(m, Way.saved) }
         BillAsk.Copy -> CopySheet(b) { ask = null }
         BillAsk.Code -> CodeScreen(b) { ask = null }
         null -> {}
@@ -199,21 +203,23 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
 /** What to ask once the person is back from the bank app. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun After(m: Message, n: BillNote, desk: BillDesk, bank: String, temporary: Boolean, remind: () -> Unit, copy: () -> Unit, again: () -> Unit, saved: () -> Unit) =
+private fun After(m: Message, n: BillNote, desk: BillDesk, bank: String, temporary: Boolean, remind: () -> Unit, copy: () -> Unit, again: () -> Unit, saved: () -> Unit, code: () -> Unit) =
     Column(Modifier.fillMaxWidth().clip(CardShape).background(C.surface2).padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val today = LocalDate.now()
         when {
             n.took == null -> {
-                Text(if (n.way == Way.saved) "Did $bank fill in the details from the saved picture?" else "Did your bank app open with the details?", style = T.bold, color = C.text)
+                if (n.way == Way.saved) Text(BillSay.opensEmpty(bank), style = T.body, color = C.text)
+                Text(BillSay.askAfter(n.way ?: Way.link, bank), style = T.bold, color = C.text)
                 ButtonPair { OutlineButton("No") { desk.took(m, false) }; PrimaryButton("Yes") { desk.took(m, true) } }
             }
             n.took == false -> {
                 // What did not work is now the last way, so the first one left is another, or there is none.
                 val next = remember(n) { desk.ways(n).firstOrNull()?.takeIf { it != n.way } }
                 Text(if (next != null) "Then try another way." else "Then copy the details, or scan the code with a second device.", style = T.bold, color = C.text)
-                when (next) { null -> {}; Way.saved -> PrimaryButton("Save picture", Modifier.fillMaxWidth(), onClick = saved); else -> PrimaryButton(if (next == Way.pdf) "Send it as a PDF" else "Send the payment picture", Modifier.fillMaxWidth()) { desk.hand(m, next) } }
+                when (next) { null -> {}; Way.saved -> PrimaryButton(BillSay.saveAndOpen(bank.ifEmpty { "my bank app" }), Modifier.fillMaxWidth(), onClick = saved); else -> PrimaryButton(if (next == Way.pdf) "Send it as a PDF" else "Send the payment picture", Modifier.fillMaxWidth()) { desk.hand(m, next) } }
                 if (m.mediaPath != null) OutlineButton("Send the original bill", Modifier.fillMaxWidth()) { desk.original(m) }
                 if (n.way == Way.saved) OutlineButton("Try the saved picture again", Modifier.fillMaxWidth(), onClick = saved)
+                if (PaymentPicture.code(n.bill) != null) OutlineButton("Show the code", Modifier.fillMaxWidth(), onClick = code)
                 OutlineButton("Copy details", Modifier.fillMaxWidth(), onClick = copy)
                 ButtonPair { OutlineButton("Not yet paid") { desk.change(m) { x, _ -> x.copy(way = null, took = null) } }; OutlineButton("Paid") { desk.paid(m) } }
             }
@@ -302,16 +308,6 @@ fun BankSheet(gone: String?, onClose: () -> Unit, onPick: (BankApp) -> Unit) {
             items(rest, key = { it.id }) { a -> PaperChoice(a.name, "") { onPick(a) } }
         }
     }
-}
-
-/** For a bank app that takes nothing from other apps. The last thing the person reads before the app changes. */
-@Composable
-private fun LeaveSheet(bank: String, onClose: () -> Unit, onGo: () -> Unit) = PaperSheet(onClose) {
-    PaperHead("Save the picture, then open $bank")
-    Text("In your bank app: Send, scan the code, pick the saved picture.", style = T.bold, color = C.text)
-    Text("A camera cannot scan the screen it is on, so Caboose saves the payment picture to your photos. It is deleted there when you say that you paid.", style = T.body, color = C.text)
-    Text("Only you can send the transfer. $BANK_NAME", style = T.small, color = C.text2)
-    PrimaryButton("Save picture and open $bank", Modifier.fillMaxWidth(), onClick = onGo)
 }
 
 @Composable

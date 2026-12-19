@@ -60,6 +60,7 @@ import app.caboose.agent.SearchBuild
 import app.caboose.agent.OrderBuild
 import app.caboose.agent.PagesBuild
 import app.caboose.agent.PartsBuild
+import app.caboose.bills.BillBuild
 import app.caboose.connections.ConnSeed
 import app.caboose.agent.SelfHelpBuild
 import app.caboose.agent.HealthBuild
@@ -185,6 +186,8 @@ class MainActivity : ComponentActivity() {
         var pagesSeed: String? = null
         var pagesTheme: String? = null
         var partsSeed: String? = null
+        var billSeed: String? = null
+        var billTheme: String? = null
         var partsTheme: String? = null
         var orderSeed: String? = null
         var orderTheme: String? = null
@@ -231,6 +234,8 @@ class MainActivity : ComponentActivity() {
             searchDetail = i.getStringExtra("seed_search_detail")?.takeIf { it.isNotBlank() }
             pagesSeed = i.getStringExtra("seed_pages")?.takeIf { it.isNotBlank() }
             pagesTheme = i.getStringExtra("seed_pages_theme")?.takeIf { it.isNotBlank() }
+            billSeed = i.getStringExtra("seed_bill")?.takeIf { it.isNotBlank() }
+            billTheme = i.getStringExtra("seed_bill_theme")?.takeIf { it.isNotBlank() }
             partsSeed = i.getStringExtra("seed_parts")?.takeIf { it.isNotBlank() }
             partsTheme = i.getStringExtra("parts_theme")?.takeIf { it.isNotBlank() }
             orderSeed = i.getStringExtra("seed_order")?.takeIf { it.isNotBlank() }
@@ -252,6 +257,7 @@ class MainActivity : ComponentActivity() {
             if (searchSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             if (pagesSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             if (partsSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
+            if (billSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             if (screenRouteSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             if (browserPrivateSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             if (browserApprovalSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
@@ -425,6 +431,10 @@ class MainActivity : ComponentActivity() {
                     messagesChat?.let { id -> LaunchedEffect(id) { chat.open(id); goChat() } }
                     pagesSeed?.let { mode -> LaunchedEffect(mode, pagesTheme) {
                         PagesBuild.apply(this@MainActivity, mode, pagesTheme, chat)
+                        goChat()
+                    } }
+                    billSeed?.let { mode -> LaunchedEffect(mode, billTheme) {
+                        BillBuild.apply(this@MainActivity, mode, billTheme, chat)
                         goChat()
                     } }
                     partsSeed?.let { mode -> LaunchedEffect(mode, partsTheme) {

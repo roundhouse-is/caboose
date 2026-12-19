@@ -24,6 +24,9 @@ data class BankPick(val id: String = "", val name: String = "", val worked: Set<
 
     /** What to try for a bill that can go by [can]: first what worked, last what did not. A saved picture is always left. */
     fun order(can: Set<Way>): List<Way> = Way.entries.filter { it in can }.sortedBy { if (knows(it)) 0 else if (key(it) in failed) 2 else 1 }
+
+    /** What follows when [w] did not fill the transfer. A link that opened empty leads straight to the saved picture of the code, where the app reads it from the photos. */
+    fun after(w: Way, can: Set<Way>): Way? = if (w == Way.link && Way.saved in can) Way.saved else order(can - w).firstOrNull()
 }
 
 object BankApps {

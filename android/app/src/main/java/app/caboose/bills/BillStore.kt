@@ -148,6 +148,12 @@ data class BillNote(
 
 /** The words on the card. Pure, so that they can be tested. */
 object BillSay {
+    /** The main button for an app that takes nothing from other apps: it says what happens. */
+    fun saveAndOpen(app: String) = "Save the code and open $app"
+    /** The one line to read before the bank app opens without the details. */
+    fun opensEmpty(app: String) = "$app opens. Start a transfer, tap the scan icon and pick the code from your photos."
+    /** What is asked once the person is back. A saved picture is not a link, so the question is about the picture. */
+    fun askAfter(w: Way, app: String) = if (w == Way.saved) "Did $app read the code from the saved picture?" else "Did your bank app open with the details?"
     private val day = java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale.ENGLISH)
     private val dayYear = java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.ENGLISH)
     fun date(iso: String, today: LocalDate): String = LocalDate.parse(iso).let { if (it.year == today.year || it < today.plusMonths(6) && it > today) day.format(it) else dayYear.format(it) }

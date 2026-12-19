@@ -98,6 +98,26 @@ class BillStoreTest {
         assertEquals(listOf(Way.saved), p.order(setOf(Way.saved)))
     }
 
+    @Test fun `a link that opens an empty app leads straight to the saved picture`() {
+        val can = setOf(Way.link, Way.picture, Way.saved); var p = BankPick("n.bank", "Nordbank")
+        assertEquals(Way.link, p.order(can).first())
+        assertEquals("Save picture first, even where a picture can be sent", Way.saved, p.after(Way.link, can))
+        assertEquals(Way.picture, p.after(Way.link, setOf(Way.link, Way.picture)))
+        assertNull(p.after(Way.link, setOf(Way.link)))
+        p = p.said(Way.link, false).said(Way.saved, true)
+        assertEquals("the next bill skips the link", listOf(Way.saved, Way.picture, Way.link), p.order(can))
+        assertEquals("another app is not told", Way.link, p.copy(id = "o.bank").order(can).first())
+        val noLink = setOf(Way.picture, Way.saved)
+        assertFalse("an app without the link is never tried with it, whatever was noted", Way.link in p.said(Way.link, true).order(noLink))
+        assertEquals(Way.picture, BankPick("o.bank", "Nordbank").order(noLink).first())
+        assertTrue("a plain launch has no question about the details", BillSay.askAfter(Way.saved, "Nordbank").contains("saved picture") && BillSay.askAfter(Way.link, "Nordbank") == "Did your bank app open with the details?")
+    }
+
+    @Test fun `the card says what the main button does and what to do in the bank app`() {
+        assertEquals("Save the code and open Nordbank", BillSay.saveAndOpen("Nordbank"))
+        assertEquals("Nordbank opens. Start a transfer, tap the scan icon and pick the code from your photos.", BillSay.opensEmpty("Nordbank"))
+    }
+
     @Test fun `typed numbers are checked and never put right`() {
         assertEquals(BillTyped.Ok(de), BillTyped.check("account", "de71 1102 2033 0123 4567 89"))
         assertEquals(BillTyped.No("One character is wrong. Compare it with the bill."), BillTyped.check("account", "DE71 1102 2033 0123 4567 88"))
