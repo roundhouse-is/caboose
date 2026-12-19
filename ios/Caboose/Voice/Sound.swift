@@ -187,6 +187,8 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
     private func release() { let all = waiting; waiting = []; all.forEach { $0.resume() } }
     private func going() async { while held, !Task.isCancelled { await withCheckedContinuation { waiting.append($0) } } }
     private static let meter = Duration.milliseconds(50)
+    /// How long a player may say it is playing without moving: on a busy simulator it stayed in that state for minutes.
+    private static let stall = Duration.seconds(10)
     /// Plays 16-bit mono PCM to its end, or until the task is cancelled.
     /// The player has the speed and keeps the pitch, because a server may refuse every speed but its own.
     func play(_ s: Sound, speed: Double) async throws {
@@ -196,8 +198,16 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
         now = player
         defer { player.stop(); level = 0; now = nil }
         // The level moves the ring around the voice. The player has no event for it, so it is read at that pace.
+        var at = player.currentTime, movedAt = ContinuousClock.now
         while player.isPlaying || held {
             try await Task.sleep(for: Self.meter)
+            if held {
+                movedAt = .now
+            } else {
+                let nowAt = player.currentTime
+                if abs(nowAt - at) > 0.001 { at = nowAt; movedAt = .now }
+                else if ContinuousClock.now - movedAt >= Self.stall { break }
+            }
             player.updateMeters()
             level = min(1, pow(10, Double(player.averagePower(forChannel: 0)) / 20) * 6)
         }
