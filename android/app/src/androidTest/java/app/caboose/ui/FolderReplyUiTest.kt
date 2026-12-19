@@ -140,6 +140,9 @@ class FolderReplyUiTest {
             assertFalse("$title is not cut", layout.hasVisualOverflow)
             assertTrue("$title is all in the layout", layout.lineCount > 0 && layout.getLineEnd(layout.lineCount - 1) >= title.length)
         }
+        // The row can sit below the fold at the largest text, where clipped bounds lose its width.
+        page.onNodeWithContentDescription("Reply: Let them know about onboarding or hardware").performScrollTo()
+        page.waitForIdle()
         val title = page.onAllNodesWithText("Let them know about onboarding or hardware", useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
         val meta = page.onAllNodesWithText("Folder New job", substring = true, useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
         val button = page.onNodeWithContentDescription("Reply: Let them know about onboarding or hardware").fetchSemanticsNode().boundsInRoot
