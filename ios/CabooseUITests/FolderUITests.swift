@@ -393,7 +393,7 @@ final class FolderUITests: ScreenTest {
         find("Keep this folder").tap()
         seen("The screen is late.")
         // iOS asks once for each install, and another test may have been first.
-        if button("Allow notices").waitForExistence(timeout: 5) { shot("ask"); tap("Allow notices"); allow("Allow") }
+        if question("Allow").waitForExistence(timeout: 5) { allow("Allow") }
         XCUIDevice.shared.press(.home)
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let notice = home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Say yes or no to the repair of the hinge, by tomorrow' OR label CONTAINS 'Something in a folder has its last day tomorrow.'")).firstMatch

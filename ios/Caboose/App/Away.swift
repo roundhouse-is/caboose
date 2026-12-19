@@ -221,3 +221,8 @@ nonisolated enum NoticeTiming {
     static let reason = "You can leave while an answer is written. Shall Caboose tell you when it is ready?"
     static func offer(leftDuringAnswer: Bool, alreadyAnswered: Bool) -> Bool { leftDuringAnswer && !alreadyAnswered }
 }
+
+/// When iOS is asked for notices: once, at the first item that can come due.
+nonisolated enum NoticeAsk {
+    static func due(actions: Int, folder: Bool, timetable: Bool) -> Bool { actions > 0 || folder || timetable }
+}

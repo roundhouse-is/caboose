@@ -34,10 +34,8 @@ struct FolderPage: View {
     /// The silence that stands open, once the mailboxes have said that no answer is there.
     @State private var quiet: Nudge?
     @State private var writes: Nudge?
-    /// What iOS lets Caboose show, and whether the person was asked about it here.
+    /// What iOS lets Caboose show.
     @State private var leave: UNAuthorizationStatus?
-    @State private var told = true
-    private static let toldKey = "folder notices asked"
     /// The booking whose menu is open, the days of a trip that are over are shown too, and what goes to the calendar.
     @State private var stop: Stop?
     @State private var stopAsks = false
@@ -350,13 +348,11 @@ struct FolderPage: View {
         let w = desk.work, r = w.remind(folder)
         remind = r
         quiet = desk.busy[id]?.runs == true ? nil : r.open(.silence).flatMap { w.looked(folder, $0) ? $0 : nil }
-        if phase == .active { desk.seen(folder) }
+        if phase == .active { desk.seen(folder); if r.next != nil || !r.due.isEmpty { Task { await router.askNoticesIfDue() } } }
     }
     private func ask() async {
-        told = app.kept(Self.toldKey) ?? false
         leave = await Notices.center.settings()?.status
     }
-    private func asked() { app.keep(true, Self.toldKey); Task { await ask(); router.timetable.plan() } }
     private func later(_ n: Nudge) {
         guard let folder else { return }
         let was = desk.work.later(folder, [n.about])
@@ -624,7 +620,6 @@ struct FolderPage: View {
             if open {
                 if let remind {
                     FolderOpen(folder: f, remind: remind, quiet: quiet, later: later) { writes = quiet }.padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(FolderSpot.Part.quiet)
-                    if !told, leave == .notDetermined, remind.next != nil || !remind.due.isEmpty { FolderNotices(over: asked).padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
                 }
                 asked(acts); news(acts)
             }
@@ -686,7 +681,7 @@ struct FolderPage: View {
         )
         if !threads.isEmpty { part("Mails") { FirstFew(all: threads, first: 3, whole: true) { t in conversation(t, open).plainRow() } } }
         if open, !state.waiting.isEmpty { part("Not sure about") { FirstFew(all: state.waiting) { waits(f, $0).plainRow() } } }
-        if open, sp?.isShopping != true, let remind, let leave { FolderSwitch(folder: f, remind: remind, leave: leave, asked: asked).padding(.top, 24).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
+        if open, sp?.isShopping != true, let remind, let leave { FolderSwitch(folder: f, remind: remind, leave: leave).padding(.top, 24).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
     }
     /// The title is a row like the others. One that stays at the top takes a third of the screen in large text.
     @ViewBuilder private func part(_ name: String, at spot: FolderSpot.Part? = nil, @ViewBuilder _ rows: () -> some View) -> some View {

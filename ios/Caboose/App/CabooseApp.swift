@@ -91,6 +91,18 @@ extension ChatModel: Hashable {
     func actionsBoard(today: Day = Day(.now, .current)) -> ActionBoard {
         actions.board(store: app.store, folders: app.folders, timetable: timetable, chats: chats + timetable.live.values, today: today, hasMailbox: app.shop.hasMailbox)
     }
+    /// Asks iOS for notices once, when the first folder item or run is due to come.
+    func askNoticesIfDue() async {
+        guard app.ready, await Bell.needsAsk() else { return }
+        let folders = app.store.folders.contains { f in
+            guard f.state == .kept else { return false }
+            let r = app.folders.work.remind(f)
+            return r.next != nil || !r.due.isEmpty
+        }
+        let runs = timetable.all.contains { $0.on && $0.due != nil }
+        guard NoticeAsk.due(actions: actionsBoard().count, folder: folders, timetable: runs) else { return }
+        await Bell.ask()
+    }
     /// What was deleted from a list and can still be brought back.
     let removal: Removal<Filed>
     var deleted: Chat? { if case .chat(let c) = removal.thing { c } else { nil } }
@@ -561,6 +573,7 @@ struct RootView: View {
             await app.refresh()
             #endif
             await app.store.cleanSteps()
+            await router.askNoticesIfDue()
         }
         .modifier(NetworkWatch())
         .modifier(SignOutUnsure())
@@ -575,10 +588,10 @@ struct RootView: View {
         } message: { Text(PermissionTiming.calendar) }
         .onChange(of: app.link) { if app.link == .ok { app.research.wake(); Task { await router.timetable.wake(); await app.backups.wake() } } }
         .onChange(of: phase) { _, now in
-            if now == .active { router.receive(); Bell.clear(); Task { await app.phone.look(); await app.near.look() } }
-            if now == .active { if let c = router.now { router.timetable.opened(c) }; Task { await router.timetable.wake() } }
+            if now == .active { router.receive(); Bell.clear(); Task { await app.phone.look(); await app.near.look(); await router.askNoticesIfDue() } }
+            if now == .active { if let c = router.now { router.timetable.opened(c) }; Task { await router.timetable.wake(); await router.askNoticesIfDue() } }
             if now == .active, app.link == .ok { app.research.wake() }
-            if now == .active { Task { await app.backups.wake() }; app.mem.wake(); Task { await app.folders.pass(); router.timetable.plan() } }
+            if now == .active { Task { await app.backups.wake() }; app.mem.wake(); Task { await app.folders.pass(); router.timetable.plan(); await router.askNoticesIfDue() } }
             #if DEBUG
             let seededPages = Debug.pagesSeed != nil || Debug.partsSeed != nil || Debug.browserSeed != nil || Debug.orderSeed != nil || ShopDebug.seed != nil || Debug.healthSeed != nil || Debug.navSeed == "chats"
             #else

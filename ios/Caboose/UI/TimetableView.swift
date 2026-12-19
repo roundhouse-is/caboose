@@ -83,7 +83,7 @@ struct TimetableView: View {
         // After the first one was added, and for those that came with a backup.
         .task(id: "\(phase) \(all.isEmpty) \(sheet)") {
             guard phase == .active, !sheet else { return }
-            if !all.isEmpty { await Bell.ask() }
+            await router.askNoticesIfDue()
             refused = await Bell.refused()
         }
     }

@@ -447,6 +447,13 @@ import UserNotifications
         }
     }
 
+    @Test func noticesAreAskedAtTheFirstDueItem() {
+        #expect(!NoticeAsk.due(actions: 0, folder: false, timetable: false))
+        #expect(NoticeAsk.due(actions: 1, folder: false, timetable: false))
+        #expect(NoticeAsk.due(actions: 0, folder: true, timetable: false))
+        #expect(NoticeAsk.due(actions: 0, folder: false, timetable: true))
+    }
+
     @Test func turnCountsMatchesSingleCountDefinition() {
         let today = Day("2026-12-18")!
         let mixed = ActionRules.build([

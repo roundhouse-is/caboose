@@ -31,24 +31,9 @@ struct FolderOpen: View {
     }
 }
 
-/// Asked when there is the first thing to remind of, and once.
-struct FolderNotices: View {
-    let over: () -> Void
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("May Caboose show you a notice when something in this folder is due?").voice(.body).fixedSize(horizontal: false, vertical: true)
-            Pair {
-                Button("No thanks", action: over).buttonStyle(OutlineButton())
-                Button("Allow notices") { Task { await Bell.ask(); over() } }.buttonStyle(MainButton())
-            }
-        }
-        .folderPanel()
-    }
-}
-
 /// The one switch of a folder.
 struct FolderSwitch: View {
-    let folder: Folder, remind: FolderRemind, leave: UNAuthorizationStatus, asked: () -> Void
+    let folder: Folder, remind: FolderRemind, leave: UNAuthorizationStatus
     @Environment(AppModel.self) private var app
     private static let shows: Set<UNAuthorizationStatus> = [.authorized, .provisional, .ephemeral]
 
@@ -68,7 +53,6 @@ struct FolderSwitch: View {
                     OpenSettings().buttonStyle(WordButton(color: Ink.text))
                 } else {
                     Text("iOS shows no notices of Caboose yet, so reminders only show here.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                    Button("Allow notices") { Task { await Bell.ask(); asked() } }.buttonStyle(WordButton(color: Ink.text))
                 }
             }
         }
