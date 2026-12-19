@@ -52,7 +52,10 @@ internal fun ExpensesPart(
     val told = remember(f.told) { FolderTold.of(f) }
     val items = remember(state) { FolderExpenses.items(state, ZoneId.systemDefault()) }
     var hidden by remember(f.id) { mutableStateOf(emptySet<String>()) }
-    val offers = if (closed) emptyList() else told.receipts.filterNot { it.key in hidden }
+    val zone = remember { ZoneId.systemDefault() }
+    val offers = if (closed) emptyList() else told.receipts.filterNot { o ->
+        o.key in hidden || state.trip?.let { FolderExpenses.covered(o, items, it, zone) } == true
+    }
     if (offers.isEmpty() && items.isEmpty()) return
 
     var picking by rememberSaveable { mutableStateOf(false) }

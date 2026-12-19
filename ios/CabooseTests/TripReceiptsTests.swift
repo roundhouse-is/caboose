@@ -148,4 +148,40 @@ import Testing
         #expect(raceFolder.told.receipts.isEmpty, "the in-flight look does not bring it back")
         #expect(raceFolder.told.notReceipts.contains("<race@rail.example>"))
     }
+
+    private func handAdded(_ id: Int, _ amount: String, _ day: String, _ merchant: String) -> FolderEntry {
+        var e = FolderEntry(id: id, kind: .money, label: "paid", words: merchant, value: amount, quote: "", mail: 0, at: date("\(day)T12:00:00+00:00"))
+        e.plan = FolderExpenses.encodeInfo(ExpenseInfo(day: day, merchant: merchant, paidWith: "card ending 4417"))
+        return e
+    }
+
+    private func offer(_ name: String, _ amount: String, _ at: String, uid: Int = 7) -> ReceiptOffer {
+        ReceiptOffer(box: 1, uid: uid, messageId: "<r\(uid)@rides.example>", subject: "\(name) receipt", sender: "billing@rides.example", senderName: name, at: date(at), amount: amount)
+    }
+
+    @Test func aReceiptThatMatchesAnExpenseInTheFolderIsNotOffered() throws {
+        let store = try Store.temporary(), f = try tripFolder(store)
+        f.entries += [handAdded(10, "450.30 EUR", "2027-03-18", "Hotel Miradouro"), handAdded(11, "14.20 EUR", "2027-03-18", "Cafe Aurora")]
+        let state = FolderState(f.mails, f.entries, zone: zone), items = FolderExpenses.items(state: state, zone: zone)
+        let trip = try #require(state.trip)
+        func covered(_ o: ReceiptOffer) -> Bool { FolderExpenses.covered(o, items: items, trip: trip, zone: zone) }
+        #expect(covered(offer("Hotel Miradouro", "450.30 EUR", "2027-03-18T15:05:00+00:00")), "same amount, currency, merchant and a trip day")
+        #expect(covered(offer("HOTEL  miradouro", "450.30 EUR", "2027-03-18T15:05:00+00:00")), "case and spacing do not matter")
+        #expect(!covered(offer("Hotel Miradouro", "450.00 EUR", "2027-03-18T15:05:00+00:00")), "another amount")
+        #expect(!covered(offer("Hotel Miradouro", "450.30 GBP", "2027-03-18T15:05:00+00:00")), "another currency")
+        #expect(!covered(offer("Taxis Lisboa", "450.30 EUR", "2027-03-18T21:15:00+00:00")), "another merchant with the same amount")
+        #expect(!covered(offer("Hotel Miradouro", "450.30 EUR", "2027-04-18T15:05:00+00:00")), "a day outside the trip")
+        #expect(covered(offer("", "14.20 EUR", "2027-03-19T10:00:00+00:00")), "a receipt with no merchant matches on amount and currency")
+    }
+
+    @Test func aLookDoesNotOfferAReceiptTheFolderAlreadyHasAsAnExpense() async throws {
+        let hotel = mail(1, from: "billing@stays.example", name: "Hotel Miradouro", subject: "Hotel Miradouro receipt", at: "2027-03-18T15:05:00+00:00", id: "<stay@stays.example>", text: "Hotel Miradouro receipt.\nTotal paid: 450.30 EUR.")
+        let taxi = mail(2, from: "receipts@taxis.example", name: "Taxis Lisboa", subject: "Your ride receipt", at: "2027-03-18T21:15:00+00:00", id: "<taxi@rides.example>", text: "Taxi ride receipt.\nTotal paid: 14.20 EUR.")
+        let store = try Store.temporary(), f = try tripFolder(store)
+        f.entries += [handAdded(10, "450.30 EUR", "2027-03-18", "Hotel Miradouro")]
+        var w = work(store, Box([hotel, taxi], own: own))
+        w.receipt = { _, _ in true }
+        try await w.look(f.id)
+        #expect(f.told.receipts.map(\.subject) == ["Your ride receipt"])
+    }
 }

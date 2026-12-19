@@ -355,6 +355,7 @@ class FolderWork(
         val seenIds = existingMails.mapNotNull { it.messageId.ifBlank { null } }.toSet()
         val seenUids = existingMails.filter { it.uid != 0L }.map { "${it.account}:${it.uid}" }.toSet()
         val dismissed = told.notReceipts.toSet()
+        val expenses = FolderExpenses.items(state, zone)
         val candidates = ArrayList<ReceiptOffer>()
         for (m in same(found)) {
             val key = FolderExpenses.receiptKey(m)
@@ -367,7 +368,8 @@ class FolderWork(
                 val yes = receipt(FolderRead.RECEIPT, FolderExpenses.receiptAsk(m, trip, win, zone)) ?: continue
                 if (!yes) continue
                 val amt = app.caboose.scan.Amounts.of(m.text).maxByOrNull { it.value }?.let { "${it.text} ${it.currency ?: "EUR"}" }.orEmpty()
-                candidates += ReceiptOffer(m.account, m.box, m.uid, m.messageId, m.subject, m.sender, m.senderName, m.at, amt)
+                val offer = ReceiptOffer(m.account, m.box, m.uid, m.messageId, m.subject, m.sender, m.senderName, m.at, amt)
+                if (!FolderExpenses.covered(offer, expenses, trip, zone)) candidates += offer
             }
         }
         if (candidates.isEmpty()) return

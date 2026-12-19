@@ -161,4 +161,40 @@ class TripReceiptsTest {
         assertTrue("the in-flight look does not bring it back", raceTold.receipts.isEmpty())
         assertTrue(raceTold.notReceipts.contains("<race@rail.example>"))
     }
+
+    private fun handAdded(id: Long, entryId: Long, amount: String, day: String, merchant: String) = FolderEntry(
+        id = entryId, folderId = id, source = FolderEntry.ADDED, kind = "money", label = "paid",
+        words = merchant, value = amount, quote = "", at = ms("${day}T12:00:00+00:00"),
+        plan = FolderExpenses.encodeInfo(ExpenseInfo(day = day, merchant = merchant, paidWith = "card ending 4417")),
+    )
+
+    private fun offer(name: String, amount: String, at: String, uid: Long = 7L) =
+        ReceiptOffer("1", "all", uid, "<r$uid@rides.example>", "$name receipt", "billing@rides.example", name, ms(at), amount)
+
+    @Test fun aReceiptThatMatchesAnExpenseInTheFolderIsNotOffered() = runBlocking {
+        val dao = FakeFolders(); val id = tripFolder(dao)
+        val state = FolderState(emptyList(), dao.entriesOnce(id) + listOf(
+            handAdded(id, 10, "450.30 EUR", "2027-03-18", "Hotel Miradouro"),
+            handAdded(id, 11, "14.20 EUR", "2027-03-18", "Cafe Aurora"),
+        ), zone)
+        val items = FolderExpenses.items(state, zone)
+        val trip = state.trip!!
+        fun covered(o: ReceiptOffer) = FolderExpenses.covered(o, items, trip, zone)
+        assertTrue("same amount, currency, merchant and a trip day", covered(offer("Hotel Miradouro", "450.30 EUR", "2027-03-18T15:05:00+00:00")))
+        assertTrue("case and spacing do not matter", covered(offer("HOTEL  miradouro", "450.30 EUR", "2027-03-18T15:05:00+00:00")))
+        assertFalse("another amount", covered(offer("Hotel Miradouro", "450.00 EUR", "2027-03-18T15:05:00+00:00")))
+        assertFalse("another currency", covered(offer("Hotel Miradouro", "450.30 GBP", "2027-03-18T15:05:00+00:00")))
+        assertFalse("another merchant with the same amount", covered(offer("Taxis Lisboa", "450.30 EUR", "2027-03-18T21:15:00+00:00")))
+        assertFalse("a day outside the trip", covered(offer("Hotel Miradouro", "450.30 EUR", "2027-04-18T15:05:00+00:00")))
+        assertTrue("a receipt with no merchant matches on amount and currency", covered(offer("", "14.20 EUR", "2027-03-19T10:00:00+00:00")))
+    }
+
+    @Test fun aLookDoesNotOfferAReceiptTheFolderAlreadyHasAsAnExpense() = runBlocking {
+        val hotel = full(1L, "billing@stays.example", "Hotel Miradouro", "Hotel Miradouro receipt", "2027-03-18T15:05:00+00:00", "<stay@stays.example>", "Hotel Miradouro receipt.\nTotal paid: 450.30 EUR.")
+        val taxi = full(2L, "receipts@taxis.example", "Taxis Lisboa", "Your ride receipt", "2027-03-18T21:15:00+00:00", "<taxi@rides.example>", "Taxi ride receipt.\nTotal paid: 14.20 EUR.")
+        val dao = FakeFolders(); val id = tripFolder(dao)
+        dao.insertEntries(listOf(handAdded(id, 10, "450.30 EUR", "2027-03-18", "Hotel Miradouro")))
+        work(dao, Backend(own, listOf(hotel, taxi))) { _, _ -> true }.look(id)
+        assertEquals(listOf("Your ride receipt"), FolderTold.of(dao.one(id)!!).receipts.map { it.subject })
+    }
 }

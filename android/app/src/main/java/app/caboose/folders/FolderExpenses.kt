@@ -229,6 +229,23 @@ object FolderExpenses {
         return first..last.plusDays(1)
     }
 
+    /**
+     * Whether an expense of the folder already is what [offer] would add: the same amount and currency,
+     * a day within the trip and, when both name a merchant, the same one. Expenses with no paper link
+     * cannot take the receipt, so such an offer is not shown.
+     */
+    fun covered(offer: ReceiptOffer, items: List<ExpenseItem>, trip: FolderTrip, zone: ZoneId): Boolean {
+        val amount = FolderCheck.amount(offer.amount) ?: return false
+        val cur = currency(offer.amount)
+        val window = tripWindow(trip) ?: return false
+        if (Instant.ofEpochMilli(offer.at).atZone(zone).toLocalDate() !in window) return false
+        val name = normMerchant(offer.senderName)
+        return items.any { it ->
+            it.day in window && it.currency == cur && it.amount.compareTo(amount) == 0 && !it.refund &&
+                normMerchant(it.merchant).let { m -> name.isEmpty() || m.isEmpty() || m == name || m in name || name in m }
+        }
+    }
+
     /** The key that "Not these" keeps, also when the mail has no Message-ID. */
     fun receiptKey(m: FolderMail): String = m.messageId.ifBlank { "${m.account}:${m.uid}" }
 

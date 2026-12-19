@@ -341,6 +341,7 @@ struct FolderWork {
         let seenIds = Set(existingMails.map(\.messageId).filter { !$0.isEmpty })
         let seenUids = Set(existingMails.filter { $0.uid != 0 }.map { "\($0.box):\($0.uid)" })
         let dismissed = Set(told.notReceipts)
+        let expenses = FolderExpenses.items(state: state, zone: zone)
         var candidates: [ReceiptOffer] = []
         for m in Self.same(found) {
             let key = FolderExpenses.receiptKey(m)
@@ -352,7 +353,8 @@ struct FolderWork {
             // Without a decision model nothing is offered: a wrong receipt costs more than a missing one.
             guard let yes = await receipt(FolderRead.receipt, FolderExpenses.receiptAsk(m, trip, win, zone)), yes else { continue }
             let amt = Amounts.of(m.text).max { $0.value < $1.value }.map { "\($0.text) \($0.currency ?? "EUR")" } ?? ""
-            candidates.append(ReceiptOffer(box: m.box, uid: m.uid, messageId: m.messageId, subject: m.subject, sender: m.sender, senderName: m.name, at: m.at, amount: amt))
+            let offer = ReceiptOffer(box: m.box, uid: m.uid, messageId: m.messageId, subject: m.subject, sender: m.sender, senderName: m.name, at: m.at, amount: amt)
+            if !FolderExpenses.covered(offer, items: expenses, trip: trip, zone: zone) { candidates.append(offer) }
         }
         guard !candidates.isEmpty, let cur = open(id) else { return }
         let off = Set(cur.told.notReceipts)

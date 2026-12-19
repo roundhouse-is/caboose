@@ -102,13 +102,29 @@ nonisolated enum FolderExpenses {
 
     private static func normMerchant(_ s: String) -> String { String(s.lowercased().filter { $0.isLetter || $0.isNumber }) }
 
+    /// The trip's days from its first day to the day after its last.
+    static func tripWindow(_ trip: FolderTrip) -> ClosedRange<Day>? {
+        let days = trip.days.map(\.day) + trip.stops.flatMap { [$0.day, $0.endDay].compactMap { $0 } }
+        guard let first = days.min(), let last = days.max() else { return nil }
+        return first...last.plus(days: 1)
+    }
+
+    /// Whether an expense of the folder already is what `offer` would add: the same amount and currency,
+    /// a day within the trip and, when both name a merchant, the same one. Such an expense has no paper
+    /// link to take the receipt, so the offer is not shown.
+    static func covered(_ offer: ReceiptOffer, items: [ExpenseItem], trip: FolderTrip, zone: TimeZone) -> Bool {
+        guard let amount = FolderCheck.amount(offer.amount), let window = tripWindow(trip), window.contains(Day(offer.at, zone)) else { return false }
+        let cur = currency(offer.amount), name = normMerchant(offer.senderName)
+        return items.contains { it in
+            let m = normMerchant(it.merchant)
+            return window.contains(it.day) && it.currency == cur && it.amount == amount && !it.refund
+                && (name.isEmpty || m.isEmpty || m == name || m.contains(name) || name.contains(m))
+        }
+    }
+
     static func items(state: FolderState, zone: TimeZone = .current) -> [ExpenseItem] {
         // A trip counts only what is dated from its first day to the day after its last.
-        let tripWindow: ClosedRange<Day>? = state.trip.flatMap { trip in
-            let days = trip.days.map(\.day) + trip.stops.flatMap { [$0.day, $0.endDay].compactMap { $0 } }
-            guard let first = days.min(), let last = days.max() else { return nil }
-            return first...last.plus(days: 1)
-        }
+        let tripWindow = state.trip.flatMap(Self.tripWindow)
         let raw = state.timeline.compactMap { e -> ExpenseItem? in
             guard e.kind == .money else { return nil }
             let refund = e.label == "refund"

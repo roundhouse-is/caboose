@@ -15,7 +15,12 @@ struct FolderExpensesView: View {
     @State private var picking = false
     @State private var sharing = false
 
-    private var offers: [ReceiptOffer] { open ? folder.told.receipts : [] }
+    private var offers: [ReceiptOffer] {
+        guard open else { return [] }
+        guard let trip = state.trip else { return folder.told.receipts }
+        let zone = TimeZone.current, all = items
+        return folder.told.receipts.filter { !FolderExpenses.covered($0, items: all, trip: trip, zone: zone) }
+    }
     private var items: [FolderExpenses.ExpenseItem] { FolderExpenses.items(state: state) }
 
     var body: some View {
