@@ -840,8 +840,16 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         if (!squeezed) ScreenBar(if (temporary) "Temporary" else title, fit = temporary, calm = true, leading = onLibrary?.let { go -> { IconBtn(Ic.Back, "Back to chats", onClick = go) } }) {
             if (TempChat.canSwitch(convId, live != null)) IconToggle(Ic.ChatTemp, "Temporary chat", temporary, vm::setTemporary)
             PanelToggle()
-            IconBtnLong(Ic.Plus, "New chat", "New temporary chat", vm::newTemporaryChat, vm::newChat)
-            if (gear) IconBtn(Ic.Gear, "Settings", onClick = onSettings)
+            if (big) {
+                MoreMenu(listOfNotNull(
+                    MsgAction("New chat", Ic.Plus) { vm.newChat() },
+                    MsgAction("New temporary chat", Ic.Plus) { vm.newTemporaryChat() },
+                    if (gear) MsgAction("Settings", Ic.Gear, run = onSettings) else null,
+                ), C.text, "More for this chat")
+            } else {
+                IconBtnLong(Ic.Plus, "New chat", "New temporary chat", vm::newTemporaryChat, vm::newChat)
+                if (gear) IconBtn(Ic.Gear, "Settings", onClick = onSettings)
+            }
         }
         if (temporary && !(squeezed && messages.isNotEmpty())) TemporaryNote(big)
         if (s.connectedLine && link == Link.Ok && !temporary && messages.none { it.role == "assistant" }) Notice(C.greenBg, C.green, { Text("Connected to ${ServerLogic.connectedLineName(s, lists)}.", style = T.small, color = C.text) }) { TextAction("What works", C.text) { readySheet = true } }

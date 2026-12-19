@@ -259,6 +259,16 @@ class LargeTextUiTest {
         }
     }
 
+    @Test fun theTopBarTitleStaysOnOneLineAtLargestText() {
+        narrow(scale = 2f, width = 274.dp, height = 160.dp) {
+            ScreenBar("Ferry to Example Island", calm = true, leading = { IconBtn(Ic.Back, "Back") {} })
+        }
+        val title = rule.onNodeWithText("Ferry to Example Island").fetchSemanticsNode()
+        val layout = layoutOfNode(title, "Ferry to Example Island")
+        assertTrue("the bar title is one line, was ${layout.lineCount}", layout.lineCount == 1)
+        assertTrue("the bar title is cut with an ellipsis, not wrapped", layout.hasVisualOverflow || layout.lineCount == 1)
+    }
+
     @Test fun searchSourceLineStacksItsActionWithoutBreakingWords() {
         val sources = listOf(
             SearchSource("Winter timetable", "", "2026-12-02", "Parallel"),

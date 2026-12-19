@@ -546,7 +546,7 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(Unit) { ChatGptSignIn.resume(this@MainActivity); (ChatGptSignIn.status.value as? ChatGptSignIn.Status.Waiting)?.takeIf { it.again }?.let { nav.navigate("server/" + chatGptPage(it.server)) } }
                     LaunchedEffect(Unit) { if (KagiSignIn.resume(this@MainActivity)) { searchDetailState.value = "kagi"; Links.wanted.value = Place.Connections("search"); goDest(Dest.Tools) } }
                     LaunchedEffect(caps.live, route) { if (!caps.live && route == "live") { if (!nav.popBackStack()) ChatNav.noticeChat(nav) } }
-                    if (chrome && win.nav == NavKind.Bar && !imeUp) NavBar(route, live = caps.live, timetableCount = actions.count, timetableOverdue = actions.overdueCount, onRecent = { recentOpen.value = true }) { d -> goDest(d) }
+                    if (chrome && win.nav == NavKind.Bar && !imeUp && Chrome.tabsVisible(route, win.bigFont)) NavBar(route, live = caps.live, timetableCount = actions.count, timetableOverdue = actions.overdueCount, onRecent = { recentOpen.value = true }) { d -> goDest(d) }
                     }
                     }
                     over?.let { p -> Box(Modifier.fillMaxSize().pointerInput(Unit) {}) { Constrained(win) { DocumentReader(chat, p, beside = false, canAsk, onChat = { if (route != "chat") goChat() }, onModels = { goSettings("Models") }) } } }
