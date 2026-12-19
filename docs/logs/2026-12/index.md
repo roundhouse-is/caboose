@@ -43,3 +43,4 @@ Entries from December 2026.
 - [Live on a server that only chats](19-live-on-a-chat-only-server.md)
 - [Answer a mail from Your turn, and several open steps per folder](19-answer-from-the-timetable.md)
 - [Finding realtime voice on any server by probing](19-realtime-voice-probe.md)
+- [Shopping, the remaining build spec](19-shopping-remaining-build.md)
