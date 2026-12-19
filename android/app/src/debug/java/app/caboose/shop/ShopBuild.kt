@@ -113,6 +113,25 @@ object ShopBuild {
                 val oid = seedFjellbrook(ctx, id)
                 "folder:$oid"
             }
+            "receipt" -> {
+                seedBox()
+                val id = ShopDesk.start(ctx)
+                ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_NO)
+                val d = today()
+                val created = at(d, 10, 0)
+                val oid = newOrderFolder(ctx, id, "Kornhaus", "Desk lamp", "", "", created)
+                ctxRef = ctx
+                val text = "Kornhaus GmbH\nReceipt\n${ShopText.day(d.toString())}\nDesk lamp, 1 x 24.90 EUR\nTotal 24.90 EUR\nPaid by card ending 4417\n"
+                val pid = FolderDesk.dao(ctx).insertMail(FolderMail(folderId = oid, account = "", box = app.caboose.folders.FolderPapers.BOX, uid = ++uid, sender = "", senderName = "Kornhaus", subject = "Receipt", at = created,
+                    text = text, place = FolderMail.IN, byPerson = true, paper = FolderMail.CAMERA, filesAt = created, readAt = created))
+                val fid = FolderDesk.dao(ctx).insertFile(app.caboose.folders.FolderFile(folderId = oid, mailId = pid, name = "Receipt.jpg", mime = "image/jpeg", size = 12000))
+                FolderDesk.dao(ctx).setPaper(pid, fid)
+                entry(oid, "stage", value = "received", words = "Your receipt", quote = "Your receipt", sourceId = pid, at = created)
+                entry(oid, "item", label = "1", words = "Desk lamp", value = "24.90 EUR", quote = "Desk lamp, 1 x 24.90 EUR", sourceId = pid, at = created)
+                entry(oid, "money", label = "paid", words = "card ending 4417", value = "24.90 EUR", quote = "Total 24.90 EUR", sourceId = pid, at = created)
+                FolderDesk.dao(ctx).setSaid(oid, Folder.NONE)
+                "folder:$oid"
+            }
             "chat" -> {
                 seedBox()
                 prefs.update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, "", "Roundhouse"))) }
@@ -126,6 +145,26 @@ object ShopBuild {
                 val mail = FolderMail(id = 1, account = "1", box = "all", uid = ++uid, sender = "orders@voltwerk.example", senderName = "Voltwerk", subject = "Your Voltwerk order VW-418833", at = at(d.minusDays(3), 9, 12),
                     text = vwText(d), hosts = "voltwerk.example", place = FolderMail.IN, fits = "yes", byPerson = true, number = "VW-418833", readAt = now)
                 ShopOffer.lines.value = mapOf(cid to ShopOffer.Line(answer = ans, mail = "seed", state = ShopOffer.State.OFFER, shop = "Voltwerk", domain = "voltwerk.example", number = "VW-418833", item = "Halden Arc 7700 16 GB", mails = listOf(mail)))
+                chat.open(cid)
+                "chat"
+            }
+            "chat_card" -> {
+                seedBox()
+                prefs.update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, "", "Roundhouse"))) }
+                val now = System.currentTimeMillis()
+                val dao = db.dao(); val cid = "seed-shop-chat"
+                dao.deleteMessages(cid); dao.deleteConversation(cid)
+                dao.upsert(Conversation(cid, "Voltwerk order", now - 60_000L, now))
+                dao.insert(Message(conversationId = cid, role = "user", content = "Where is my Voltwerk order VW-418833?", createdAt = now - 50_000L))
+                val ans = dao.insert(Message(conversationId = cid, role = "assistant", content = "Voltwerk packed your order on Thu 17 Dec. Parcelway will take it from there. Voltwerk expects delivery between Mon 21 and Wed 23 Dec.", createdAt = now - 40_000L))
+                val d = today()
+                val mail = FolderMail(id = 1, account = "1", box = "all", uid = ++uid, sender = "orders@voltwerk.example", senderName = "Voltwerk", subject = "Your Voltwerk order VW-418833", at = at(d.minusDays(3), 9, 12),
+                    text = vwText(d), hosts = "voltwerk.example", place = FolderMail.IN, fits = "yes", byPerson = true, number = "VW-418833", readAt = now)
+                ShopOffer.lines.value = mapOf(cid to ShopOffer.Line(
+                    answer = ans, mail = "seed", state = ShopOffer.State.OFFER, shop = "Voltwerk", domain = "voltwerk.example", number = "VW-418833", item = "Halden Arc 7700 16 GB", mails = listOf(mail),
+                    step = "packed", stepLabel = "Packed", stepWords = "Packed and ready for dispatch", parcel = "PW 0148 2271 9935", carrier = "Parcelway",
+                    trackUrl = "https://parcelway.example/track?parcel=PW014822719935",
+                ))
                 chat.open(cid)
                 "chat"
             }

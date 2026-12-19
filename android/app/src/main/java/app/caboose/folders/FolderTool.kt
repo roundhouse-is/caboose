@@ -201,20 +201,134 @@ object FolderTool {
     private suspend fun add(name: String, mailArg: String, paperArg: String, env: ToolEnv): String {
         checkMutable(env)
         val work = FolderDesk.work(env.ctx)
+        if (mailArg.isNotEmpty()) {
+            val ids = mailArg.split(',', ';', ' ').map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(MAX_ADD_MAILS)
+            if (ids.isEmpty()) return "Give a mail id from email_search."
+            val fetched = fetchMails(work, ids) ?: return "That mail is not in the mailbox any more."
+            val shop = AppDb.get(env.ctx).shop()
+            val shopping = shop.shoppingOnce()?.takeIf { it.state == Folder.KEPT }
+            val chosen = choose(name, work.all(), env)
+            val hit = chosen.first
+            if (hit != null && shopping != null && hit.folder.id == shopping.id) {
+                checkOpen(hit.folder, env)?.let { return it }
+                return addOrderMails(shopping.id, fetched, work, env, null)
+            }
+            if (hit == null) {
+                val wantsShop = name.trim().equals("Your shopping", true) || name.trim().equals(app.caboose.shop.ShopDesk.NAME, true)
+                if (wantsShop) {
+                    val sid = shopping?.id ?: app.caboose.shop.ShopOrders.ensureShopping(env.ctx)
+                    val folder = work.dao.one(sid) ?: return "Your shopping is no longer here."
+                    checkOpen(folder, env)?.let { return it }
+                    return addOrderMails(sid, fetched, work, env, null)
+                }
+                if (name.trim().isEmpty()) {
+                    val reads = readOrders(fetched, work, env)
+                    if (reads.any { it.kind.isNotEmpty() && it.kind != "none" && it.number.isNotBlank() }) {
+                        val sid = shopping?.id ?: app.caboose.shop.ShopOrders.ensureShopping(env.ctx)
+                        val folder = work.dao.one(sid) ?: return "Your shopping is no longer here."
+                        checkOpen(folder, env)?.let { return it }
+                        return addOrderMails(sid, fetched, work, env, reads)
+                    }
+                }
+                return chosen.second
+            }
+            val f = hit.folder; checkOpen(f, env)?.let { return it }
+            return addMails(fetched, f, work, env)
+        }
         val (hit, ask) = choose(name, work.all(), env); if (hit == null) return ask
         val f = hit.folder; checkOpen(f, env)?.let { return it }
-        if (mailArg.isNotEmpty()) return addMails(f, mailArg, work, env)
         if (paperArg.isNotEmpty()) return addPaper(f, paperArg, work, env)
         return "Give mail (ids from email_search) or paper (a file of this chat or a Library document) to add to ${MailText.header(f.shown)}."
     }
 
-    private suspend fun addMails(f: Folder, mailArg: String, work: FolderWork, env: ToolEnv): String {
-        val ids = mailArg.split(',', ';', ' ').map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(MAX_ADD_MAILS)
-        if (ids.isEmpty()) return "Give a mail id from email_search."
-        val fetched = ids.map { raw ->
+    private suspend fun fetchMails(work: FolderWork, ids: List<String>): List<Pair<String, Full>>? {
+        val out = ArrayList<Pair<String, Full>>()
+        for (raw in ids) {
             val got = try { work.mail(raw) } catch (e: MailToolException) { throw RhException(e.message.orEmpty()) } catch (e: MailException) { throw RhException(e.message.orEmpty()) }
-            got ?: return "That mail is not in the mailbox any more."
+            out += got ?: return null
         }
+        return out
+    }
+
+    private class OrderReadOne(val account: String, val full: Full, val kind: String, val number: String, val item: String, val shop: String, val domain: String)
+
+    private suspend fun readOrders(fetched: List<Pair<String, Full>>, work: FolderWork, env: ToolEnv): List<OrderReadOne> {
+        val model = work.model()
+        val out = ArrayList<OrderReadOne>()
+        for ((account, full) in fetched) {
+            val h = full.header
+            val mail = FolderMail(account = account, box = if (h.messageId.isBlank()) "inbox" else "all", uid = h.uid, messageId = h.messageId,
+                refs = (h.references + " " + h.inReplyTo).split(Regex("\\s+")).filter { it.isNotBlank() }.distinct().joinToString(" "),
+                sender = h.from, senderName = MailText.header(h.fromName), subject = MailText.header(h.subject), at = h.dateMs,
+                text = MailText.clean(full.parsed.text), hosts = full.parsed.links.mapNotNull { runCatching { java.net.URI(it).host }.getOrNull() }.distinct().take(40).joinToString(" "),
+                data = full.parsed.data, failed = false, auto = Conversations.auto(full.parsed::header), place = FolderMail.IN)
+            val r = runCatching { app.caboose.shop.ShopReader.read(work, mail) { s, u -> model.ask(s, u) } }.getOrNull() ?: continue
+            val domain = Mime.domain(h.from).lowercase()
+            val shop = MailText.header(h.fromName).ifBlank { domain.substringBefore('.').replaceFirstChar { it.uppercase() } }
+            out += OrderReadOne(account, full, r.kind, r.number, r.item, shop, domain)
+        }
+        return out
+    }
+
+    private suspend fun addOrderMails(shoppingId: Long, fetched: List<Pair<String, Full>>, work: FolderWork, env: ToolEnv, known: List<OrderReadOne>?): String {
+        val reads = (known ?: readOrders(fetched, work, env)).filter { it.kind.isNotEmpty() && it.kind != "none" && it.number.isNotBlank() }
+        if (reads.isEmpty()) return "No order was read in these mails."
+        env.progress("Keeping the order in Your shopping")
+        val groups = reads.groupBy { it.domain.lowercase() + "|" + it.number.lowercase() }
+        val madeFolder = ArrayList<Long>()
+        var firstReceipt: FolderReceipt? = null
+        var firstShop = ""
+        var firstNew = false
+        val ctx = env.ctx
+        for ((_, group) in groups) {
+            val first = group.first()
+            val domain = first.domain.lowercase()
+            val existing = app.caboose.shop.ShopDesk.dao(ctx).allOrderPagesOnce().firstOrNull { it.number == first.number && (it.shop.equals(domain, true) || it.shop.isBlank()) }
+            val addedIds = ArrayList<Long>()
+            val folderId: Long
+            val isNew: Boolean
+            if (existing != null) {
+                folderId = existing.folderId
+                isNew = false
+                for (r in group) {
+                    val res = runCatching { work.addMail(folderId, r.account, r.full) }.getOrNull()
+                    if (res != null && res.status != FolderWork.PutStatus.ALREADY) addedIds += res.mail.id
+                }
+                FolderDesk.rest(ctx, folderId).join()
+            } else {
+                val rows = group.map { r ->
+                    val h = r.full.header
+                    FolderMail(account = r.account, box = if (h.messageId.isBlank()) "inbox" else "all", uid = h.uid, messageId = h.messageId,
+                        refs = (h.references + " " + h.inReplyTo).split(Regex("\\s+")).filter { it.isNotBlank() }.distinct().joinToString(" "),
+                        sender = h.from, senderName = MailText.header(h.fromName), subject = MailText.header(h.subject), at = h.dateMs,
+                        text = MailText.clean(r.full.parsed.text), hosts = r.full.parsed.links.mapNotNull { runCatching { java.net.URI(it).host }.getOrNull() }.distinct().take(40).joinToString(" "),
+                        data = r.full.parsed.data, place = FolderMail.IN, fits = "yes", byPerson = true, number = r.number, foundAt = System.currentTimeMillis())
+                }
+                folderId = app.caboose.shop.ShopOrders.create(ctx, shoppingId, first.shop, domain, first.number, rows, itemName = first.item)
+                addedIds += folderDaoAll(ctx, folderId)
+                isNew = true
+            }
+            madeFolder += folderId
+            if (firstReceipt == null) {
+                firstShop = first.shop
+                firstNew = isNew
+                val f = FolderDesk.dao(ctx).one(folderId)
+                firstReceipt = FolderReceipt(
+                    folder = folderId, createdAt = f?.createdAt ?: 0L, action = "keep_order",
+                    mailTitle = "Kept in Your shopping: ${first.shop} order",
+                    mails = addedIds, oldMails = emptyList(), newOrder = isNew, call = env.call,
+                )
+            }
+        }
+        val names = madeFolder.mapNotNull { FolderDesk.dao(ctx).one(it)?.shown }
+        firstReceipt?.let { env.show(AgentEvent.Offer(receiptText(it), call = env.call)) }
+        val what = if (madeFolder.size == 1) "${firstShop} order" else "${madeFolder.size} orders"
+        return "Kept in Your shopping: $what. The order page is ${names.joinToString(", ") { it }}. A card with Undo is on the screen."
+    }
+
+    private suspend fun folderDaoAll(ctx: Context, folderId: Long): List<Long> = FolderDesk.dao(ctx).mailsOnce(folderId).filter { it.place == FolderMail.IN }.map { it.id }
+
+    private suspend fun addMails(fetched: List<Pair<String, Full>>, f: Folder, work: FolderWork, env: ToolEnv): String {
         val title = MailText.header(f.shown)
         env.progress("Adding to $title")
         val addedMailIds = ArrayList<Long>(); val oldMails = ArrayList<FolderMail>(); val already = ArrayList<String>()
@@ -453,7 +567,7 @@ object FolderTool {
                 if (r.undone) continue
                 val f = dao.one(r.folder)?.takeIf { it.createdAt == r.createdAt } ?: continue
                 val work = FolderDesk.work(env.ctx)
-                val summary = undoReceiptWork(work, f, r)
+                val summary = undoReceiptWork(env.ctx, work, f, r)
                 env.db.dao().update(m.copy(content = receiptText(r.copy(undone = true))))
                 FolderDesk.word(env.ctx, f.id) {}
                 return "Taken back from the folder ${MailText.header(f.shown)}$summary. It is no longer in the folder. Say so in one short sentence."
@@ -466,7 +580,7 @@ object FolderTool {
         return "Nothing was taken back: nothing that this chat changed is in a folder now."
     }
 
-    private suspend fun undoReceiptWork(work: FolderWork, f: Folder, r: FolderReceipt): String = when (r.action) {
+    private suspend fun undoReceiptWork(ctx: Context, work: FolderWork, f: Folder, r: FolderReceipt): String = when (r.action) {
         ADD -> {
             work.unadd(f.id, r.mails, r.oldMails, r.entries)
             if (r.mailTitle.isNotEmpty()) ": ${MailText.header(r.mailTitle)}" else ""
@@ -475,6 +589,11 @@ object FolderTool {
             work.undo(f.id, r.oldMails, r.oldEntries)
             val label = r.oldEntries.firstOrNull()?.words ?: r.mailTitle
             if (label.isNotEmpty()) ": ${MailText.header(label)}" else ""
+        }
+        "keep_order" -> {
+            if (r.newOrder) work.dao.setState(f.id, Folder.REMOVED)
+            else if (r.mails.isNotEmpty()) work.decide(f.id, r.mails.toSet(), false)
+            if (r.mailTitle.isNotEmpty()) ": ${MailText.header(r.mailTitle)}" else ""
         }
         else -> {
             work.untell(f.id, r.entries)
@@ -489,7 +608,7 @@ object FolderTool {
             if (r.undone) return
             val dao = FolderDesk.dao(ctx)
             val f = dao.one(r.folder)?.takeIf { it.createdAt == r.createdAt } ?: return
-            undoReceiptWork(FolderDesk.work(ctx), f, r)
+            undoReceiptWork(ctx, FolderDesk.work(ctx), f, r)
             db.dao().update(m.copy(content = receiptText(r.copy(undone = true))))
             FolderDesk.word(ctx, f.id) {}
             return

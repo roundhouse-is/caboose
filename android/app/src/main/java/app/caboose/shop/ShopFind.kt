@@ -26,14 +26,14 @@ object ShopFind {
         ContextEngine.scope.launch { ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_NO) }
     }
 
-    fun find(ctx: Context, id: Long) {
-        if (state.value[id]?.card != null) return
+    fun find(ctx: Context, id: Long, days: Int = 60, max: Int = 200) {
+        if (days == 60 && state.value[id]?.card != null) return
         val app = ctx.applicationContext
         ContextEngine.scope.launch {
             state.value = state.value + (id to Found(line = "Searching your mail"))
             try {
                 runCatching { ShopDesk.dao(app).setFindAsked(id, ShopPage.ASK_YES) }
-                val card = withContext(Dispatchers.IO) { scan(app) }
+                val card = withContext(Dispatchers.IO) { scan(app, days, max) }
                 state.value = state.value + (id to Found(card = card))
             } catch (e: Exception) {
                 state.value = state.value + (id to Found(fault = FolderDesk.why(e)))
@@ -41,12 +41,12 @@ object ShopFind {
         }
     }
 
-    suspend fun scan(ctx: Context): Card {
+    suspend fun scan(ctx: Context, days: Int = 60, max: Int = 200): Card {
         val work = FolderDesk.work(ctx)
         val model = work.model()
-        val since = java.time.LocalDate.now().minusDays(60).toString()
+        val since = java.time.LocalDate.now().minusDays(days.toLong()).toString()
         val terms = listOf("order", "Bestellung", "shipping", "Versand", "dispatch", "delivery", "Lieferung", "parcel", "Sendung", "invoice", "receipt")
-        val mails = work.candidates(terms, since, 200).filter { !it.own && !it.newsletter }.distinctBy { app.caboose.folders.FolderFit.same(it) }
+        val mails = work.candidates(terms, since, max).filter { !it.own && !it.newsletter }.distinctBy { app.caboose.folders.FolderFit.same(it) }
         val reads = ArrayList<ReadMail>()
         for (mail in mails) {
             val r = runCatching { ShopReader.read(work, mail) { system, user -> model.ask(system, user) } }.getOrNull() ?: continue

@@ -24,11 +24,19 @@ Nothing is scanned until you start it. With a mailbox connected, Caboose reads n
 
 **Orders** lists the orders on the way and the ones still in their return time, newest first, up to five, with **All orders** for the rest. Each row names the product, the shop, the step and the next day that counts. Past orders stay in **All orders** as a record of what was bought.
 
-An order is found from its order and shipping mails, or from a chat. A shop's order number decides what is one order, sign by sign: mails with the same number belong together, and a carrier's mail joins the order whose parcel number it names. A carrier mail whose parcel number matches no order waits under **Not sure about**. A mail that asks for money, customs, a card, a new address or a sign-in is marked **New. Check it**, moves no step and never turns its links into buttons.
+An order is found from its order and shipping mails, from a chat, or from a receipt. A shop's order number decides what is one order, sign by sign: mails with the same number belong together, and a carrier's mail joins the order whose parcel number it names. A carrier mail whose parcel number matches no order waits under **Not sure about**. A mail that asks for money, customs, a card, a new address or a sign-in is marked **New. Check it**, moves no step and never turns its links into buttons.
 
-Orders created automatically from new mail carry a **New** line with **Not an order** and **Undo**.
+Under a chat answer that read an order mail, the app draws the order card above **Keep this order in Your shopping?**: the shop, the first item, the step in plain words with the shop's words in quotes, the parcel number with copy, and **Track the parcel** when there is a safe link. An order already kept also has **Open the order** beside it. The card is drawn by the app and never sent to the model.
+
+Orders created automatically from new mail carry a **New** line with **Not an order** and **Undo**. The `folder` tool's `add` can also put mails into Your shopping or add mails that read as an order: each joins the order page with the same shop and order number or makes a new one, with the receipt "Kept in Your shopping: Voltwerk order" and **Undo**.
 
 The first kept order offers once to look for other orders in your mail of the last 60 days. **Find them** reads at most 200 mails and shows a start card with the orders and their mails, the sure ones ticked and the doubtful ones apart. **Keep these** makes their pages, with a receipt and **Undo**. **No** never asks again. Without a mailbox those parts do not show.
+
+At the end of **All orders**, once the 60-day find has run or was declined, **Look further back** searches the last two years (at most 600 mails read) and shows the same start card. It is hidden without a mailbox.
+
+### A receipt
+
+**Add** on Your shopping offers **A receipt**: a photo or a PDF from a shop, taken in as a paper the folder engine reads. The phone reads its words and `ReceiptRead` checks the shop, day, items, total and payment method against those words; nothing that is not printed there is kept. It makes an order page with no delivery parts: no Ships to, no carrier and no delivery day. Its step is **Received** on the receipt's day with "Your receipt" as its source, and its return line reads "Bought in the shop: the shop's own return rules". A receipt can be undone with **Undo** right after it is kept. Where the server has no model that reads pictures, the photo choices are not shown; a PDF with words still works.
 
 ### The order page
 

@@ -22,6 +22,7 @@ object ShopOffer {
     data class Line(
         val answer: Long, val mail: String, val state: State, val orderId: Long = 0, val shop: String = "", val domain: String = "",
         val number: String = "", val item: String = "", val mails: List<FolderMail> = emptyList(), val fresh: Boolean = false,
+        val step: String = "", val stepLabel: String = "", val stepWords: String = "", val parcel: String = "", val carrier: String = "", val trackUrl: String = "",
     )
     val lines = MutableStateFlow<Map<String, Line>>(emptyMap())
     private fun kv(ctx: Context) = ctx.getSharedPreferences("shop_offer", Context.MODE_PRIVATE)
@@ -50,8 +51,29 @@ object ShopOffer {
         val existing = ShopDesk.dao(ctx).allOrderPagesOnce().firstOrNull { it.number == r.number && (it.shop.equals(domain, true) || it.shop.isBlank()) }
         val same = rows.values.distinctBy { FolderFit.same(it) }.filter { Mime.domain(it.sender).equals(domain, true) && (FolderFit.has(it, r.number) || it.id == newest.id) }.sortedBy { it.at }
         val mailKey = rows.entries.firstOrNull { it.value.id == newest.id }?.key.orEmpty()
-        val line = if (existing != null) Line(answer.id, mailKey, State.KEPT, orderId = existing.folderId, shop = ShopReader.shopName(newest), domain = domain, number = r.number, item = r.item)
-        else Line(answer.id, mailKey, State.OFFER, shop = ShopReader.shopName(newest), domain = domain, number = r.number, item = r.item, mails = same)
+        val entries = r.accepted.entries
+        val shopName = ShopReader.shopName(newest)
+        val stages = entries.filter { it.kind == "stage" }.map { e ->
+            val m = rows.values.firstOrNull { it.id == e.sourceId } ?: newest
+            val senderDomain = Mime.domain(m.sender).lowercase()
+            val carrierHost = app.caboose.mail.Tracking.carriers.any { c -> c.hosts.any { senderDomain == it || senderDomain.endsWith(".$it") } }
+            val from = if (carrierHost || (senderDomain.isNotBlank() && senderDomain != domain)) "carrier" else "shop"
+            val at = e.at.takeIf { it > 0L } ?: m.at
+            OrderStep.Stage(e.value, java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime().toString().take(16), from, e.words.ifBlank { e.quote }, "")
+        }
+        val tracking = entries.firstOrNull { it.kind == "number" && it.label == "tracking" }
+        val parcel = tracking?.value.orEmpty()
+        val carrier = tracking?.who.orEmpty()
+        val stepResult = OrderStep.of(stages, null, shopName, carrier)
+        val links = same.flatMap { m -> Regex("https?://[^\\s<>\"']+").findAll(m.text).map { it.value.trimEnd('.', ',', ';', ')', ']') }.toList() }
+        val senderDomains = (same.filter { !it.failed }.map { Mime.domain(it.sender).lowercase() } + domain).filter { it.isNotBlank() }.distinct()
+        val trackUrl = TrackLink.of(links, senderDomains, carrier, parcel, r.number).url
+        fun line(state: State, orderId: Long = 0, fresh: Boolean = false, mails: List<FolderMail> = emptyList()) = Line(
+            answer = answer.id, mail = mailKey, state = state, orderId = orderId, shop = shopName, domain = domain,
+            number = r.number, item = r.item, mails = mails, fresh = fresh,
+            step = stepResult.step, stepLabel = stepResult.label, stepWords = stepResult.words, parcel = parcel, carrier = carrier, trackUrl = trackUrl,
+        )
+        val line = if (existing != null) line(State.KEPT, orderId = existing.folderId) else line(State.OFFER, mails = same)
         lines.update { it + (chat to line) }
     }
 

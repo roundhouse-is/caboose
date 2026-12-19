@@ -68,6 +68,8 @@ internal fun ShopOrderTop(
     val carrier = tracking.lastOrNull()?.who.orEmpty()
     val receivedAt = if (p.receivedAt > 0) isoOf(p.receivedAt) else null
     val step = remember(stageList, receivedAt, shop, carrier) { OrderStep.of(stageList, receivedAt, shop, carrier) }
+    val isReceipt = current.any { it.kind == "stage" && it.value == "received" }
+    val receivedStage = stages.lastOrNull { it.value == "received" }
     val orderNumber = current.firstOrNull { it.kind == "number" && it.label == "order" }?.value?.ifBlank { p.number }.orEmpty().ifBlank { p.number }
     val links = remember(mails) { mails.flatMap { m -> Regex("https?://[^\\s<>\"']+").findAll(m.text).map { it.value.trimEnd('.', ',', ';', ')', ']') }.toList() } }
     val senderDomains = remember(mails, p.shop) { (mails.filter { !it.failed }.map { Mime.domain(it.sender).lowercase() } + p.shop.lowercase()).filter { it.isNotBlank() }.distinct() }
@@ -83,7 +85,10 @@ internal fun ShopOrderTop(
     val expectedWords = expectedEntry?.let { e -> OrderWords.Expected(e.value, e.due, mailById[e.sourceId]?.senderName?.ifBlank { null } ?: shop) }
     val late = OrderLate.of(shop, expectedEntry?.value, expectedEntry?.due, stageList, receivedAt, if (p.lateAt > 0) isoOf(p.lateAt) else null, today)
     val stepStage = stages.lastOrNull { it.value == step.step }
-    val stageAt = if (step.step == "received") isoOf(p.receivedAt) else stepStage?.let { isoOf(it.at) }
+    val stageAt = when {
+        step.step == "received" && p.receivedAt > 0L -> isoOf(p.receivedAt)
+        else -> stepStage?.let { isoOf(it.at) }
+    }
     val deliveredFromShop = step.step == "delivered" && stepStage != null && fromOf(mailById[stepStage.sourceId]) != "carrier"
     val wordsCarrier = if (deliveredFromShop) "" else carrier
     val where = f.said.takeIf { it.isNotBlank() && it != Folder.NONE } ?: OrderWords.of(shop, wordsCarrier, step.step, stageAt, expectedWords, arrived, ret.lastDay.takeIf { it.isNotEmpty() })
@@ -140,8 +145,8 @@ internal fun ShopOrderTop(
         Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.semantics(mergeDescendants = true) {}) {
             if (step.label.isNotEmpty()) Text(step.label, style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp), color = C.text)
             if (step.line.isNotEmpty()) Text(step.line, style = T.body, color = C.text2)
-            if (step.words.isNotEmpty()) Text("\"${step.words}\"", style = T.body, color = C.text)
-            stepStage?.let { e ->
+            if (step.words.isNotEmpty() && step.words != step.line) Text("\"${step.words}\"", style = T.body, color = C.text)
+            if (!(isReceipt && stepStage?.value == "received")) stepStage?.let { e ->
                 val m = mailById[e.sourceId]
                 val name = m?.senderName?.ifBlank { null } ?: shop
                 val source = if (e.value == "failed" || step.step == "failed") "$name's mail, ${ShopText.stamp(e.at)}" else "${senderName(m, shop)}'s mail, ${ShopText.stamp(e.at)}"
@@ -158,7 +163,7 @@ internal fun ShopOrderTop(
                     if (link.url.isNotEmpty()) add(Triple(t, link.url, i))
                 }
             }
-            if (buttons.isNotEmpty() || p.receivedAt == 0L) {
+            if (buttons.isNotEmpty() || (p.receivedAt == 0L && !isReceipt)) {
                 val stack = bigText()
                 @Composable fun buttonItem(t: FolderEntry?, url: String?, index: Int) {
                     val label = when {
@@ -173,19 +178,19 @@ internal fun ShopOrderTop(
                 }
                 if (stack) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     buttons.forEach { (t, url, i) -> buttonItem(t, url, i) }
-                    if (p.receivedAt == 0L) buttonItem(null, null, 0)
+                    if (p.receivedAt == 0L && !isReceipt) buttonItem(null, null, 0)
                 } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     buttons.forEach { (t, url, i) -> buttonItem(t, url, i) }
-                    if (p.receivedAt == 0L) buttonItem(null, null, 0)
+                    if (p.receivedAt == 0L && !isReceipt) buttonItem(null, null, 0)
                 }
             }
         }
         OrderSteps(shop, stages, mailById, step.reached)
         Panel {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OrderDetail("Shop", "$shop, ${p.shop}")
+                OrderDetail("Shop", if (p.shop.isNotBlank()) "$shop, ${p.shop}" else shop)
                 if (orderNumber.isNotEmpty()) OrderDetail("Order number", orderNumber, copySpoken = "Copy order number") { copyText(ctx, orderNumber) }
-                val ordered = stages.firstOrNull { it.value == "ordered" } ?: stages.minByOrNull { it.at }
+                val ordered = stages.firstOrNull { it.value == "ordered" }
                 ordered?.let { OrderDetail("Ordered", ShopText.day(ShopText.dateMs(it.at))) }
                 val items = current.filter { it.kind == "item" }.sortedBy { it.id }
                 if (items.isNotEmpty()) {
@@ -198,10 +203,11 @@ internal fun ShopOrderTop(
                 }
                 val paid = current.filter { it.kind == "money" && it.label == "paid" }.maxByOrNull { it.at }
                 paid?.let { e ->
+                    val paidDay = if (isReceipt) ShopText.day(ShopText.dateMs(receivedStage?.at ?: e.at)) else ShopText.day(ShopText.dateMs(e.at))
                     val bits = listOfNotNull(
-                        ShopText.money(e.value) + " with delivery",
+                        ShopText.money(e.value) + (if (isReceipt) "" else " with delivery"),
                         e.words.takeIf { it.isNotBlank() },
-                        ShopText.day(ShopText.dateMs(e.at)),
+                        paidDay.takeIf { it.isNotBlank() },
                     )
                     OrderDetail("Paid", bits.joinToString(", "))
                 }
@@ -211,23 +217,27 @@ internal fun ShopOrderTop(
                     OrderDetail(if (delivered) "Delivered to" else "Ships to", address.value)
                 }
                 val track = tracking.lastOrNull()
-                if (track != null) {
-                    OrderDetail("Carrier", "${track.who}, parcel number ${track.value}", copySpoken = "Copy parcel number") { copyText(ctx, track.value) }
-                } else {
-                    OrderDetail("Carrier", "$shop has not named a carrier yet")
+                if (!isReceipt) {
+                    if (track != null) {
+                        OrderDetail("Carrier", "${track.who}, parcel number ${track.value}", copySpoken = "Copy parcel number") { copyText(ctx, track.value) }
+                    } else {
+                        OrderDetail("Carrier", "$shop has not named a carrier yet")
+                    }
                 }
                 val expected = current.filter { it.kind == "expect" }.maxByOrNull { it.at }
-                if (expected != null) {
-                    val span = ShopText.rangeTo(expected.value, expected.due).ifEmpty { ShopText.day(expected.value) }
-                    val by = mailById[expected.sourceId]?.senderName?.ifBlank { null } ?: shop
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        OrderDetail("Expected", "$span, $by's words")
-                        if (canCalendar && calStop.isNotEmpty() && p.receivedAt == 0L && !closed) {
-                            TextAction("Add to calendar", C.accentText, "Add to calendar") { showCal = true }
+                if (!isReceipt) {
+                    if (expected != null) {
+                        val span = ShopText.rangeTo(expected.value, expected.due).ifEmpty { ShopText.day(expected.value) }
+                        val by = mailById[expected.sourceId]?.senderName?.ifBlank { null } ?: shop
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            OrderDetail("Expected", "$span, $by's words")
+                            if (canCalendar && calStop.isNotEmpty() && p.receivedAt == 0L && !closed) {
+                                TextAction("Add to calendar", C.accentText, "Add to calendar") { showCal = true }
+                            }
                         }
+                    } else {
+                        OrderDetail("Expected", "No delivery day given yet")
                     }
-                } else {
-                    OrderDetail("Expected", "No delivery day given yet")
                 }
                 if (invoicePaper != null) {
                     val (paper, file) = invoicePaper
@@ -241,7 +251,9 @@ internal fun ShopOrderTop(
                         TextAction("Open $shop's order page", C.text, "Open $shop's order page") { openUrl(invoiceEntry.value) }
                     }
                 }
-                if (ret.line.isNotEmpty() || ret.lastDay.isNotEmpty()) {
+                if (isReceipt) {
+                    OrderDetail("Return", "Bought in the shop: the shop's own return rules")
+                } else if (ret.line.isNotEmpty() || ret.lastDay.isNotEmpty()) {
                     val shown = if (ret.lastDay.isEmpty() && ret.source.isNotEmpty() && ret.source != "The law, 14 days") "${ret.line}, ${ret.source}" else ret.line
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         OrderDetail("Return", shown)

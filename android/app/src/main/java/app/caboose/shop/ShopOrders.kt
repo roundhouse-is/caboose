@@ -54,7 +54,7 @@ object ShopReader {
             val from = raw.indexOf('{'); val to = raw.lastIndexOf('}')
             if (from < 0 || to < from) null else kotlinx.serialization.json.Json.parseToJsonElement(raw.substring(from, to + 1)).jsonObject
         }.getOrNull() ?: return null
-        return ReadMail(mail, o, OrderRead.accept(mail.text, mail.sender, sent, o))
+        return ReadMail(mail, o, OrderRead.accept(mail.text, mail.sender, sent, o, 0, mail.id, mail.at))
     }
 
     fun shopName(mail: FolderMail): String = mail.senderName.ifBlank { Mime.domain(mail.sender).substringBefore('.').replaceFirstChar { it.uppercase() } }

@@ -212,6 +212,9 @@ internal fun ReceiptPanel(f: Folder, r: FolderReceipt, all: List<FolderEntry>, o
                         Text(removedLabel, style = T.body.copy(textDecoration = TextDecoration.LineThrough), color = C.text2)
                     }
                 }
+                r.action == "keep_order" -> {
+                    Text(r.mailTitle.ifBlank { "Kept in Your shopping" }, style = T.body, color = C.text, modifier = Told)
+                }
                 else -> {
                     Text(if (liveEntries.isEmpty()) "Taken out again" else "Noted", style = T.small, color = C.text2, modifier = Told)
                     liveEntries.forEach { SaidLines(it) }

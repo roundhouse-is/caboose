@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,8 +40,10 @@ import kotlinx.coroutines.launch
 const val SHOP_MAIL_LINE = "New order and shipping mails are read by your server until you close Your shopping."
 
 @Composable
-internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) -> Unit, onOpenDeal: (Long) -> Unit, onSnack: (String) -> Unit) {
+internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) -> Unit, onOpenDeal: (Long) -> Unit, onSnack: (String) -> Unit, snack: SnackbarHostState) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var adding by rememberSaveable { mutableStateOf(false) }
     val page by remember(id) { ShopDesk.dao(ctx).pageFlow(id) }.collectAsStateWithLifecycle(null)
     val orders by remember(id) { ShopDesk.dao(ctx).ordersFlow(id) }.collectAsStateWithLifecycle(emptyList())
     val watches by remember(id) { ShopDesk.dao(ctx).watchesFlow(id) }.collectAsStateWithLifecycle(emptyList())
@@ -56,6 +59,9 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
     val canAskModel = serverReady && (list == null || list.models.any { it.modality == ModelJob.Chat.kind })
     val p = page ?: return
     if (hasMailbox) Text(SHOP_MAIL_LINE, style = T.small, color = C.text2)
+    if (!closed) {
+        if (bigText()) OutlineButton("Add", Modifier.fillMaxWidth()) { adding = true } else OutlineButton("Add") { adding = true }
+    }
     val findState by ShopFind.state.collectAsStateWithLifecycle()
     val finding = findState[id]
     if (!closed && hasMailbox && canAskModel && p.findAsked == ShopPage.ASK_NOT && finding == null) {
@@ -94,7 +100,7 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
             }
         }
     }
-    ShopOrdersPart(id, closed, orders, onOpenOrder)
+    ShopOrdersPart(id, closed, orders, onOpenOrder, canFurther = hasMailbox && p.findAsked != ShopPage.ASK_NOT)
     ShopWatchesPart(id, closed, p, watches, hasMailbox, orders.isNotEmpty(), onOpenDeal, onSnack)
     if (!hasMailbox && orders.isEmpty() && watches.isEmpty()) {
         Panel {
@@ -104,6 +110,9 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
             }
         }
     }
+    if (adding) ShopReceiptSheet(id, onClose = { adding = false }, onAdded = { oid ->
+        scope.launch { if (snack.offerUndo(ctx, "Receipt kept")) FolderDesk.dao(ctx).setState(oid, Folder.REMOVED) }
+    }, onFault = { msg -> scope.launch { snack.showSnackbar(msg) } })
 }
 
 private fun shopFindKeep(ctx: android.content.Context, id: Long, card: ShopFind.Card, chosen: Set<String>, onSnack: (String) -> Unit) {
@@ -159,7 +168,7 @@ private fun ShopFindCard(card: ShopFind.Card, mailLine: String?, onKeep: (Set<St
 }
 
 @Composable
-private fun ShopOrdersPart(id: Long, closed: Boolean, orders: List<ShopPage>, onOpenOrder: (Long) -> Unit) {
+private fun ShopOrdersPart(id: Long, closed: Boolean, orders: List<ShopPage>, onOpenOrder: (Long) -> Unit, canFurther: Boolean) {
     if (orders.isEmpty()) return
     var all by rememberSaveable { mutableStateOf(false) }
     val rows = orders
@@ -173,7 +182,7 @@ private fun ShopOrdersPart(id: Long, closed: Boolean, orders: List<ShopPage>, on
             TextAction("All orders", C.text) { all = true }
         }
     }
-    if (all) ShopAllOrders(rows, onOpenOrder) { all = false }
+    if (all) ShopAllOrders(rows, onOpenOrder, id, canFurther) { all = false }
 }
 
 @Composable
@@ -217,7 +226,7 @@ private fun ShopOrderRow(page: ShopPage, onOpenOrder: (Long) -> Unit) {
 }
 
 @Composable
-private fun ShopAllOrders(rows: List<ShopPage>, onOpenOrder: (Long) -> Unit, onClose: () -> Unit) {
+private fun ShopAllOrders(rows: List<ShopPage>, onOpenOrder: (Long) -> Unit, shoppingId: Long, canFurther: Boolean, onClose: () -> Unit) {
     val ctx = LocalContext.current
     var q by rememberSaveable { mutableStateOf("") }
     val search = rows.size >= 10
@@ -240,6 +249,13 @@ private fun ShopAllOrders(rows: List<ShopPage>, onOpenOrder: (Long) -> Unit, onC
                     key(page.folderId) { ShopOrderRow(page, onOpenOrder) }
                 }
                 if (shown.isEmpty()) Text("No order matches.", style = T.body, color = C.text2)
+                if (canFurther) {
+                    Rule()
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Orders from the last two years", style = T.small, color = C.text2)
+                        OutlineButton("Look further back") { ShopFind.find(ctx, shoppingId, days = 730, max = 600); onClose() }
+                    }
+                }
             }
         }
     }

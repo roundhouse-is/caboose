@@ -1535,6 +1535,176 @@
    }
   ]
  },
+ "receipts": {
+  "about": "ReceiptRead.accept(text, answer): a receipt paper's words and a model answer to the accepted fields. shop is kept only when its words stand in the paper; day is kept only when it parses (it sets the Received step's day); each item needs its name found in the paper and its amount, when given, standing sign by sign; total is kept as money paid only when it stands sign by sign; method is kept when found in the paper, else dropped as method. The stage entry is kind stage value received, words and quote Your receipt. dropped names the answer fields refused: shop, day, items, total, method. kept entries compare kind, label, value, words and quote where given.",
+  "cases": [
+   {
+    "name": "a full receipt from a shop",
+    "text": "Kornhaus GmbH\nReceipt\n18 December 2026\nDesk lamp, 1 x 24.90 EUR\nTotal 24.90 EUR\nPaid by card ending 4417\nThank you.\n",
+    "answer": {
+     "shop": "Kornhaus",
+     "day": "2026-12-18",
+     "items": [
+      {
+       "name": "Desk lamp",
+       "qty": 1,
+       "amount": "24.90 EUR"
+      }
+     ],
+     "total": "24.90 EUR",
+     "method": "card ending 4417"
+    },
+    "expect": {
+     "shop": "Kornhaus",
+     "dropped": [],
+     "kept": [
+      {
+       "kind": "stage",
+       "label": "",
+       "value": "received",
+       "words": "Your receipt",
+       "quote": "Your receipt"
+      },
+      {
+       "kind": "item",
+       "label": "1",
+       "value": "24.90 EUR",
+       "words": "Desk lamp"
+      },
+      {
+       "kind": "money",
+       "label": "paid",
+       "value": "24.90 EUR",
+       "words": "card ending 4417"
+      }
+     ]
+    }
+   },
+   {
+    "name": "an item amount not in the paper is dropped",
+    "text": "Kornhaus GmbH\nReceipt\n18 December 2026\nDesk lamp, 1 x 24.90 EUR\nTotal 24.90 EUR\nPaid by card ending 4417\n",
+    "answer": {
+     "shop": "Kornhaus",
+     "day": "2026-12-18",
+     "items": [
+      {
+       "name": "Desk lamp",
+       "qty": 1,
+       "amount": "29.90 EUR"
+      }
+     ],
+     "total": "24.90 EUR",
+     "method": "card ending 4417"
+    },
+    "expect": {
+     "shop": "Kornhaus",
+     "dropped": [
+      "items"
+     ],
+     "kept": [
+      {
+       "kind": "stage",
+       "label": "",
+       "value": "received",
+       "words": "Your receipt",
+       "quote": "Your receipt"
+      },
+      {
+       "kind": "money",
+       "label": "paid",
+       "value": "24.90 EUR",
+       "words": "card ending 4417"
+      }
+     ]
+    }
+   },
+   {
+    "name": "a shop, day and method not in the paper are dropped",
+    "text": "Corner shop\nReceipt\nPencil, 1 x 1.50 EUR\nTotal 1.50 EUR\n",
+    "answer": {
+     "shop": "Kornhaus",
+     "day": "yesterday",
+     "items": [
+      {
+       "name": "Pencil",
+       "qty": 1,
+       "amount": "1.50 EUR"
+      }
+     ],
+     "total": "1.50 EUR",
+     "method": "cash"
+    },
+    "expect": {
+     "shop": "",
+     "dropped": [
+      "shop",
+      "day",
+      "method"
+     ],
+     "kept": [
+      {
+       "kind": "stage",
+       "label": "",
+       "value": "received",
+       "words": "Your receipt",
+       "quote": "Your receipt"
+      },
+      {
+       "kind": "item",
+       "label": "1",
+       "value": "1.50 EUR",
+       "words": "Pencil"
+      },
+      {
+       "kind": "money",
+       "label": "paid",
+       "value": "1.50 EUR",
+       "words": ""
+      }
+     ]
+    }
+   },
+   {
+    "name": "a total not in the paper is dropped",
+    "text": "Corner shop\nReceipt\nPencil, 1 x 1.50 EUR\nTotal 1.50 EUR\n",
+    "answer": {
+     "shop": "Corner shop",
+     "day": "2026-12-18",
+     "items": [
+      {
+       "name": "Pencil",
+       "qty": 1,
+       "amount": "1.50 EUR"
+      }
+     ],
+     "total": "9.99 EUR",
+     "method": "cash"
+    },
+    "expect": {
+     "shop": "Corner shop",
+     "dropped": [
+      "total",
+      "method"
+     ],
+     "kept": [
+      {
+       "kind": "stage",
+       "label": "",
+       "value": "received",
+       "words": "Your receipt",
+       "quote": "Your receipt"
+      },
+      {
+       "kind": "item",
+       "label": "1",
+       "value": "1.50 EUR",
+       "words": "Pencil"
+      }
+     ]
+    }
+   }
+  ]
+ },
  "robots": {
   "about": "Robots.allows(body, status, path) for the token Caboose, after RFC 9309. path includes the query. Answers: allowed, refused or notnow. A 4xx is allowed, a 5xx or no answer (status 0) is notnow.",
   "cases": [

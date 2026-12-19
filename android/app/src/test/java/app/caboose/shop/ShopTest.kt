@@ -178,6 +178,27 @@ class ShopTest {
         }
     }
 
+    @Test fun receiptReadKeepsOnlyWhatStandsInThePaper() {
+        for (c in doc.cases("receipts")) {
+            val name = c.s("name")
+            val got = ReceiptRead.accept(c.s("text"), c.getValue("answer").jsonObject)
+            val e = c.getValue("expect").jsonObject
+            assertEquals("$name shop", e.s("shop"), got.shop)
+            assertEquals("$name dropped", e.strs("dropped").toSet(), got.dropped.toSet())
+            val want = e.arr("kept").map { it.jsonObject }
+            assertEquals("$name kept size", want.size, got.entries.size)
+            for (w in want) {
+                val hit = got.entries.firstOrNull { x ->
+                    x.kind == w.s("kind") && x.label == w.s("label") && x.value == w.s("value") &&
+                        (!w.containsKey("words") || x.words == w.s("words")) &&
+                        (!w.containsKey("quote") || x.quote == w.s("quote"))
+                }
+                val shown = got.entries.map { listOf(it.kind, it.label, it.value, it.words, it.quote) }
+                assertNotNull("$name missing $w in $shown", hit)
+            }
+        }
+    }
+
     @Test fun robotsFollowsRfc9309ForCaboose() {
         for (c in doc.cases("robots")) {
             val name = c.s("name")

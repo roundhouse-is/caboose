@@ -160,7 +160,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                             .onFailure { snack.showSnackbar(it.message.orEmpty().ifBlank { "The folder could not be made." }) }
                     }
                 } else null,
-                if (shopRole == app.caboose.shop.ShopPage.ORDER && (shopPage?.receivedAt ?: 0L) == 0L && (shopPage?.missingAt ?: 0L) == 0L) MsgAction("It did not come", note = "Caboose asks you to write to the shop") {
+                if (shopRole == app.caboose.shop.ShopPage.ORDER && (shopPage?.receivedAt ?: 0L) == 0L && (shopPage?.missingAt ?: 0L) == 0L && entries.none { it.kind == "stage" && it.value == "received" }) MsgAction("It did not come", note = "Caboose asks you to write to the shop") {
                     val now = System.currentTimeMillis()
                     val line = "You said it did not come, ${app.caboose.shop.ShopText.day(java.time.LocalDate.now())}"
                     scope.launch {
@@ -206,7 +206,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             val trip = state.trip
             val inside = remember(state) { Conversations.of(state.inside) }
             val groups = remember(state, files) { FolderPapers.groups(state.papers, files) }
-            if (shopRole == app.caboose.shop.ShopPage.SHOPPING) app.caboose.shop.ShopHome(id, f, closed, onOpenOrder = { Links.wanted.value = Place.Folder(it) }, onOpenDeal = { app.caboose.shop.ShopDesk.dealOpen.value = it }, onSnack = { scope.launch { snack.showSnackbar(it) } })
+            if (shopRole == app.caboose.shop.ShopPage.SHOPPING) app.caboose.shop.ShopHome(id, f, closed, onOpenOrder = { Links.wanted.value = Place.Folder(it) }, onOpenDeal = { app.caboose.shop.ShopDesk.dealOpen.value = it }, onSnack = { scope.launch { snack.showSnackbar(it) } }, snack = snack)
             if (shopRole == app.caboose.shop.ShopPage.ORDER) app.caboose.shop.ShopOrderTop(id, f, state.mails, entries, files, closed, onOpenMail = { open = it to "" }, onOpenFile = { viewed.value = it.id }, onSnack = { scope.launch { snack.showSnackbar(it) } }, onNotOrder = {
                 scope.launch {
                     dao.setState(id, Folder.REMOVED)
