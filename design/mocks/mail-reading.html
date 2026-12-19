@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: reading mail for a folder (mock)</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+@font-face{font-family:"Archivo";src:url("../../site/assets/fonts/archivo-body.woff2") format("woff2");font-weight:400 900}
+@font-face{font-family:"Archivo Display";src:url("../../site/assets/fonts/archivo-display.woff2") format("woff2");font-weight:900}
+@font-face{font-family:"JetBrains Mono";src:url("../../site/assets/fonts/jetbrains-mono.woff2") format("woff2")}
+:root{--font-display:"Archivo Display","Archivo","Arial Narrow",sans-serif}
+:root,[data-theme="dark"]{--amber-text:#f5b21b}
+[data-theme="light"]{--amber-text:#805300}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface-2);color:var(--text);font:16px/1.45 var(--font-body)}
+h1,h2,h3,p{margin:0}
+.wrap{max-width:1640px;margin:0 auto;padding:24px 16px 48px}
+.intro{max-width:96ch;margin-bottom:16px;color:var(--text-2)}
+.toggle{min-height:48px;padding:0 16px;border:2px solid var(--text);border-radius:var(--r-pill);background:none;font:inherit;font-weight:800;font-size:15px;color:var(--text);margin:0 8px 24px 0;cursor:pointer}
+:focus-visible{outline:3px solid var(--lamp-amber);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(4,360px);gap:36px 28px;justify-content:center;align-items:start}
+section{width:360px;background:var(--surface-2);color:var(--text);padding:10px 0 0;border-radius:18px}
+.round{grid-column:1/-1;width:auto;border-top:2px solid var(--text);padding-top:14px;display:flex;flex-direction:column;gap:6px;border-radius:0}
+.round h2{font-size:34px}
+.round p{color:var(--text-2);max-width:120ch}
+.tag{display:inline-block;font:800 12px/1 var(--font-body);letter-spacing:.12em;text-transform:uppercase;padding:6px 8px;border-radius:6px;border:2px solid var(--edge);margin-right:6px;color:var(--text)}
+.tag.after{background:var(--text);color:var(--bg);border-color:var(--text)}
+.cap{margin:0 8px 10px;min-height:196px;font-size:14px;color:var(--text-2);display:flex;flex-direction:column;gap:3px}
+.cap b{display:block;font-size:16px;color:var(--text);margin:4px 0 2px}
+.cap .ux b{display:inline;font-size:inherit;margin:0}
+.cap .ux i{font-style:normal;font-weight:800;color:var(--text);font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin-right:4px}
+.phone{width:360px;height:780px;border:2px solid var(--line);background:var(--bg);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.and{border-radius:30px}
+.ios{border-radius:48px}
+.sb{display:flex;justify-content:space-between;align-items:center;padding:12px 22px 4px;font:600 14px/1 var(--font-body);color:var(--text);flex:none}
+.ios .sb{padding:16px 30px 6px;font-size:15px;font-weight:700}
+.island{width:98px;height:28px;border-radius:14px;background:#000;margin-top:-4px}
+.sbi{display:flex;gap:6px;align-items:center}
+.sbi i{display:block;width:14px;height:10px;border-radius:2px;background:var(--text)}
+.sbi i.w{width:22px}
+.abar{display:flex;align-items:center;gap:14px;padding:14px 16px 12px;border-bottom:2px solid var(--text);flex:none;min-height:60px}
+.abar .t{font-weight:800;font-size:20px;flex:1;min-width:0;line-height:1.2}
+.ib{width:28px;height:28px;flex:none;display:inline-flex;align-items:center;justify-content:center}
+.ib svg{width:100%;height:100%;fill:none;stroke:var(--text);stroke-width:2}
+.inav{display:flex;justify-content:space-between;align-items:center;padding:6px 16px 0;flex:none}
+.circ{width:44px;height:44px;border-radius:50%;background:var(--surface);border:1px solid var(--line);display:flex;align-items:center;justify-content:center}
+.circ svg{width:22px;height:22px;fill:none;stroke:var(--text);stroke-width:2.2}
+.ltitle{padding:6px 18px 10px;border-bottom:2px solid var(--text);font-family:var(--font-body);font-weight:900;font-size:30px;line-height:1.1;flex:none}
+.body{flex:1;min-height:0;overflow:hidden;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.body>*{flex-shrink:0}
+.handle{flex:none;height:18px;display:flex;align-items:center;justify-content:center;background:var(--bg)}
+.handle::after{content:"";width:120px;height:5px;border-radius:3px;background:var(--text-2)}
+.ios .handle::after{width:136px;background:var(--text)}
+.st{font:800 12px/1.3 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2)}
+.small{font-size:14px;color:var(--text-2);line-height:1.4}
+.card{border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.card .q{font-weight:800;line-height:1.25}
+.btn{min-height:48px;padding:8px 16px;border:2px solid var(--text);border-radius:var(--r-pill);font-weight:800;font-size:15px;line-height:1.2;background:none;text-align:center;display:inline-flex;align-items:center;justify-content:center;color:var(--text)}
+.btn.p{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+.btn.off{opacity:.4}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btns.r{justify-content:flex-end}
+.lamp{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none;background:var(--lamp-green)}
+.lamp.a{background:var(--lamp-amber)}
+.old{color:var(--amber-text);font-size:16px;line-height:1.35}
+/* the status line */
+.rl{border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.rl.quiet{border:none;background:none;padding:0;font-size:14px;color:var(--text-2);flex-direction:row;align-items:center;gap:6px}
+.rl.quiet::after{content:"\203A";font-size:18px;line-height:1}
+.rl .h{display:flex;gap:10px;align-items:flex-start}
+.rl .h .lamp{margin-top:6px}
+.rl .tx{display:flex;flex-direction:column;gap:1px;flex:1;min-width:0}
+.rl .tx b{line-height:1.3}
+.rl .tx span{font-size:14px;color:var(--text-2);line-height:1.35}
+.rl .chev{font-size:20px;color:var(--text-2);line-height:1}
+.rl .btn{align-self:flex-start;min-height:44px;padding:6px 16px}
+.prog{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.prog i{display:block;height:100%;background:var(--lamp-amber)}
+/* orders */
+.part{display:flex;flex-direction:column}
+.part .st{margin-bottom:4px}
+.orow{display:flex;flex-direction:column;gap:1px;padding:9px 0;border-bottom:1px solid var(--line)}
+.orow b{line-height:1.25}
+.orow span{font-size:14px;color:var(--text-2)}
+.orow.new{animation:none}
+.tick{display:flex;gap:12px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line)}
+.box{width:22px;height:22px;border-radius:5px;border:2px solid var(--edge);flex:none;margin-top:2px;display:flex;align-items:center;justify-content:center}
+.box.on{background:var(--text);border-color:var(--text)}
+.box.on::after{content:"";width:10px;height:5px;border-left:2.5px solid var(--bg);border-bottom:2.5px solid var(--bg);transform:rotate(-45deg);margin-top:-3px}
+.tick .k{display:flex;flex-direction:column}
+.tick .k span{font-size:14px;color:var(--text-2)}
+/* switches */
+.sw{display:flex;align-items:center;gap:12px;min-height:58px;padding:8px 0;border-bottom:1px solid var(--line)}
+.sw:last-child{border-bottom:none}
+.sw .k{flex:1;min-width:0;display:flex;flex-direction:column}
+.sw .k b{line-height:1.25}
+.sw .k span{font-size:14px;color:var(--text-2);line-height:1.3;overflow-wrap:break-word}
+.sw .k .s{display:flex;gap:6px;align-items:center;color:var(--text)}
+.tg{width:52px;height:32px;border-radius:16px;border:2px solid var(--edge);background:var(--surface-2);position:relative;flex:none}
+.tg::after{content:"";position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:50%;background:var(--edge)}
+.tg.on{background:var(--text);border-color:var(--text)}
+.tg.on::after{left:24px;background:var(--bg)}
+.sheet{position:absolute;left:0;right:0;bottom:0;top:120px;background:var(--bg);border-top:2px solid var(--text);border-radius:22px 22px 0 0;padding:10px 16px;display:flex;flex-direction:column;gap:10px}
+.sheet .grab{align-self:center;width:44px;height:5px;border-radius:3px;background:var(--edge)}
+.sheet h3{font-size:24px;font-weight:900}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.45)}
+.amber-old{border:2px solid var(--lamp-amber);background:var(--amber-bg);border-radius:12px;padding:10px 12px}
+.note{border:2px dashed var(--edge);border-radius:12px;padding:8px 10px;font-size:13px;color:var(--text-2);line-height:1.4}
+.notes{max-width:120ch;margin-bottom:24px;background:var(--surface);border:2px solid var(--edge);border-radius:var(--r-card);padding:12px 16px}
+.notes ol{margin:6px 0 0;padding-left:1.3em;display:flex;flex-direction:column;gap:6px}
+.mono{font-family:var(--font-mono);font-size:13px}
+/* largest text */
+.big .abar .t{font-size:30px}
+.big .ltitle{font-size:42px}
+.big .body{font-size:31px;line-height:1.28;padding:12px 14px;gap:14px}
+.big .small,.big .rl .tx span,.big .orow span,.big .tick .k span,.big .sw .k span{font-size:26px}
+.big .st{font-size:21px}
+.big .btn{font-size:29px;min-height:68px;padding:8px 18px;width:100%}
+.big .rl .btn{width:100%;min-height:68px}
+.big .btns{flex-direction:column}
+.big .lamp{width:16px;height:16px}
+.big .rl .h .lamp{margin-top:12px}
+.big .rl.quiet{font-size:26px}
+.big .tg{width:64px;height:40px;border-radius:20px}
+.big .tg::after{width:28px;height:28px}
+.big .tg.on::after{left:28px}
+.big .box{width:32px;height:32px}
+.big .sb{font-size:18px}
+.big .and .abar{padding:24px 16px 22px}
+.big .old{font-size:31px}
+.big .sheet h3{font-size:36px}
+.big .sheet{font-size:31px;line-height:1.28}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="st" style="margin-bottom:8px">Caboose design mock, draft</p>
+  <h1 class="display" style="font-size:44px;margin-bottom:12px">Reading mail for a folder</h1>
+  <p class="intro">Static, no network. Spec: docs/design/mail-reading.md. Android frames have the bar at the top and square corners; iPhone frames are rounder with the island. Each frame is drawn in the look named in its caption: light, dark or the largest text. The buttons below switch every frame at once. Every name, shop, address and number is invented. Nothing here is built.</p>
+  <div class="notes"><b>For the owner to decide</b><ol>
+<li><b>Mailboxes start off on New folder step 2 too</b>, not only for Your shopping and Your health. Recommended: yes, one rule, and with one mailbox the button names it.</li>
+<li><b>A mailbox connected later</b>: one row per folder, "Look in Posteo too?", once. Recommended: yes.</li>
+<li><b>No notification</b> when a folder cannot read mail for days; the amber line on Chats after a day. Recommended: yes.</li>
+<li><b>Gaps between tries</b>: 1, 5, 15 and 60 minutes, then every 6 hours. Recommended: yes.</li>
+<li><b>No renaming of a mailbox</b>: the provider, and the name part when two share one. Recommended: yes.</li>
+</ol></div>
+  <button class="toggle" type="button" id="th">Switch light and dark</button><button class="toggle" type="button" id="tx">Switch largest text</button>
+  <div class="grid" id="grid"></div>
+</div>
+<script>
+const I={
+ back:'<path d="M19 12H5M11 6l-6 6 6 6"/>',
+ more:'<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>',
+ bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'
+};
+const svg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
+function android(title,body,extra=''){return `<div class="phone and"><div class="sb"><span>18:31</span><span class="sbi"><i class="w"></i><i></i><i></i></span></div><div class="abar"><span class="ib">${svg('back')}</span><span class="t">${title}</span><span class="ib">${svg('more')}</span></div><div class="body">${body}</div><div class="handle"></div>${extra}</div>`}
+function iphone(title,body,extra=''){return `<div class="phone ios"><div class="sb"><span>18:31</span><span class="island"></span><span class="sbi"><i class="w"></i><i class="w"></i></span></div><div class="inav"><span class="circ">${svg('back')}</span><span class="circ">${svg('more')}</span></div><div class="ltitle">${title}</div><div class="body">${body}</div><div class="handle"></div>${extra}</div>`}
+function cap(after,n,t,does,chooses,removed){return `<div class="cap"><span><span class="tag${after?' after':''}">${after?'After':'Before'}</span></span><b>${n}. ${t}</b><span class="ux"><i>Does</i>${does}</span><span class="ux"><i>Chooses</i>${chooses}</span><span class="ux"><i>Removed</i>${removed}</span></div>`}
+const rl=(lamp,b,s,btn,bar)=>`<div class="rl"><div class="h">${lamp?`<span class="lamp ${lamp}"></span>`:''}<div class="tx"><b>${b}</b>${s?`<span>${s}</span>`:''}</div><span class="chev">›</span></div>${bar?`<div class="prog"><i style="width:${bar}%"></i></div>`:''}${btn?`<span class="btn">${btn}</span>`:''}</div>`;
+const quiet=t=>`<div class="rl quiet">${t}</div>`;
+const add='<div class="btns"><span class="btn">Add</span></div>';
+const order=(shop,item,state)=>`<div class="orow"><b>${item}</b><span>${shop} · ${state}</span></div>`;
+const orders=(rows,h='Orders')=>`<div class="part"><span class="st">${h}</span>${rows.join('')}</div>`;
+const tick=(on,item,shop)=>`<div class="tick"><span class="box${on?' on':''}"></span><span class="k"><b>${item}</b><span>${shop}</span></span></div>`;
+const sw=(on,name,addr,state)=>`<div class="sw"><span class="k"><b>${name}</b><span>${addr.replace('@','@<wbr>')}</span>${state?`<span class="s">${state}</span>`:''}</span><span class="tg${on?' on':''}"></span></div>`;
+const O1=order('Ferrohaus','Cordless drill, 18 V','Arrives Tue 22 Dec'),O2=order('Nordlicht Books','The Long Coast, hardback','Delivered Thu 17 Dec'),O3=order('Kettle &amp; Co.','Glass kettle, 1.5 l','Sent, no day yet'),O4=order('Wollwerk','Wool socks, 3 pairs','Delivered Mon 14 Dec');
+const F=[];
+const round=(t,p)=>F.push(`<section class="round"><h2 class="display">${t}</h2><p>${p}</p></section>`);
+const frame=(theme,big,c,ph)=>F.push(`<section data-theme="${theme}"${big?' class="big"':''}>${c}${ph}</section>`);
+
+round('The page today','What the owner saw on Android, with invented addresses: a grey line about the server next to mail faults, two raw addresses in amber, and nothing to do. What changes: the mailbox choice, off until turned on; a mailbox called Gmail, not by its address; one status line at the top with one action at most and no amber text; reading in small steps that are kept, show orders at once and try again after 1, 5, 15 and 60 minutes, then every 6 hours.');
+frame('dark',0,cap(0,1,'Android today, Your shopping, dark','Reads two lines and cannot act.','Every mailbox, in one go of 20 seconds each.','-'),
+ android('Your shopping',`<span class="small">New order and shipping mails are read by your server until you close Your shopping.</span><span class="old">lena.hartwig@mail.example: did not answer in time.</span><span class="old">l.hartwig@work.example: did not answer in time.</span>`));
+frame('light',0,cap(1,2,'Android after, all well, light','Sees orders; the mail state is one quiet line.','Tapping the line opens Where to look.','The grey line, the amber addresses.'),
+ android('Your shopping',`${quiet('Mail checked today at 18:42')}${add}${orders([O1,O2,O3,O4])}<div class="note"><b>All well.</b> The status line is one quiet line. Tapping it opens Where to look.</div>`));
+
+round('Where to look','Your shopping and Your health get the rows of New folder step 2. Each mailbox starts off. With one mailbox the button names it, so the tap is the turning on.');
+frame('light',0,cap(1,3,'Android, Your shopping, three mailboxes, light','Turns on the mailbox they shop with.','Nothing is on; Find them waits for one.','The grey line at the top.'),
+ android('Your shopping',`${add}<div class="card"><span class="q">Find your orders in your mail?</span><span class="small">Caboose copies order and shipping mails from the mailboxes you turn on to this phone, and your server reads them. It looks for new ones until you close Your shopping.</span><div>${sw(0,'Gmail','lena.hartwig@mail.example')}${sw(0,'Posteo','lena@posteo.example')}${sw(0,'Outlook','l.hartwig@work.example')}</div><div class="btns r"><span class="btn">No</span></div></div>`));
+frame('dark',0,cap(1,4,'iPhone, Your shopping, one mailbox, dark','Taps Find them.','The only mailbox is named in the question.','The switch, for one mailbox.'),
+ iphone('Your shopping',`${add}<div class="card"><span class="q">Find your orders in Gmail?</span><span class="small">Caboose copies order and shipping mails to this phone, and your server reads them. It looks for new ones until you close Your shopping.</span><div class="btns r"><span class="btn">No</span><span class="btn p">Find them</span></div></div>`));
+frame('dark',1,cap(1,5,'Android, largest text, dark','Turns on Gmail; Find them shows.','Rows stack; buttons go full width.','-'),
+ android('Your shopping',`<div class="card"><span class="q">Find your orders in your mail?</span><div>${sw(1,'Gmail','lena.hartwig@mail.example')}${sw(0,'Posteo','lena@posteo.example')}</div><div class="btns"><span class="btn p">Find them</span><span class="btn">No</span></div></div>`));
+frame('light',0,cap(1,6,'iPhone, Your health, start step 2, light','Starts with mail off, or turns one on.','Off for each; Start works with none.','The switches that started on.'),
+ iphone('Your health',`<span class="display" style="font-size:28px">Look in your mail too?</span><span class="small">Caboose copies letters from your practice and pharmacy from the mailboxes you turn on to this phone, and your server reads them.</span><div class="card" style="padding:4px 14px">${sw(0,'Gmail','lena.hartwig@mail.example')}${sw(0,'Posteo','lena@posteo.example')}</div><span style="flex:1"></span><div class="btns r"><span class="btn">Back</span><span class="btn p">Start</span></div>`));
+
+round('Reading','The status line sits under the title, above Add. It holds the state of every mailbox in at most two short lines and one button; the rows below fill as orders are read.');
+frame('dark',0,cap(1,7,'Android, first read, dark','Sees orders appear while it reads; may keep them now.','Newest first; 25 headers, then 10 bodies at a time.','Searching your mail, with nothing until the end.'),
+ android('Your shopping',`${rl('a','Reading your mail: 34 of about 120','What is found shows below as it comes.','',28)}<div class="card"><span class="q">Found so far</span>${tick(1,'Cordless drill, 18 V','Ferrohaus, 3 mails')}${tick(1,'The Long Coast, hardback','Nordlicht Books, 2 mails')}${tick(0,'Parcel 0042 1187','Not sure: no order number')}<div class="btns r"><span class="btn">Not now</span><span class="btn p">Keep these</span></div></div>`));
+frame('light',0,cap(1,8,'iPhone, first read, light','The same, on iPhone.','The bar counts mails, not time.','-'),
+ iphone('Your shopping',`${rl('a','Reading your mail: 82 of about 120','What is found shows below as it comes.','',68)}<div class="card"><span class="q">Found so far</span>${tick(1,'Cordless drill, 18 V','Ferrohaus, 3 mails')}${tick(1,'The Long Coast, hardback','Nordlicht Books, 2 mails')}${tick(1,'Glass kettle, 1.5 l','Kettle &amp; Co., 2 mails')}<div class="btns r"><span class="btn">Not now</span><span class="btn p">Keep these</span></div></div>`));
+frame('light',0,cap(1,9,'Android, read, nothing found, light','Knows the read is done and empty.','One way on: further back.','An empty page with no word.'),
+ android('Your shopping',`${rl('','No order mails in the last 60 days','New ones show here when they come.','Look further back')}${add}<div class="card"><span class="small">Add a watch to hear when a price drops.</span><div><span class="btn">Add a watch</span></div></div>`));
+frame('dark',0,cap(1,10,'iPhone, one slow mailbox, dark','Sees what Posteo gave; may try Gmail now.','Gmail goes on where it stopped, in smaller steps.','The address in amber.'),
+ iphone('Your shopping',`${rl('a','Gmail is slow to answer','Caboose goes on where it stopped, by itself or when you open this folder. Posteo is read.','Try now')}${add}${orders([O1,O2,O4])}`));
+frame('light',1,cap(1,11,'Android, one slow mailbox, largest text, light','Reads the line; Try now is full width.','No amber text; the lamp marks it.','-'),
+ android('Your shopping',`${rl('a','Gmail is slow to answer','Caboose goes on where it stopped, at 18:40. Posteo is read.','Try now')}${orders([O1])}`));
+frame('dark',0,cap(1,12,'Android, both slow, dark','Waits, or taps Try now.','One line for both, the same cause.','Two lines of addresses.'),
+ android('Your shopping',`${rl('a','Your mailboxes are slow to answer','Caboose goes on where it stopped, at 18:40.','Try now')}${add}<div class="note"><b>Next tries</b> 1, 5, 15, 60 minutes, then every 6 hours. A good step resets it; no internet waits for the network.</div>`));
+frame('light',1,cap(1,13,'iPhone, signed out, largest text, light','Signs in again.','No timed try: it can only fail.','Try now, here.'),
+ iphone('Your shopping',`${rl('a','Gmail needs you to sign in again','Reading goes on after that.','Sign in again')}${orders([O2])}`));
+frame('dark',0,cap(1,14,'iPhone, no internet, dark','Nothing to do.','Goes on when the network is back.','Try now, which could only fail.'),
+ iphone('Your shopping',`${rl('a','No internet on this phone','Reading goes on when it is back.','')}${add}${orders([O1,O2])}`));
+frame('light',0,cap(1,15,'Android, server did not answer, light','Waits, or taps Try now.','Mails stay on the phone; only the server step is tried.','Fetching the mails again.'),
+ android('Your shopping',`${rl('a','Your server did not answer','34 mails are on this phone and wait for it. Caboose asks again at 18:40.','Try now')}${add}${orders([O1,O2])}`));
+frame('dark',0,cap(1,16,'Android, recovered, dark','Sees it is done.','Green once; back to the quiet line after leaving.','-'),
+ android('Your shopping',`${rl('g','All read. 12 orders found.','','')}${add}${orders([O1,O3,O2,O4])}`));
+
+round('Where each mailbox stands','Tapping the status line, or Where to look in the folder menu, opens one sheet: each mailbox with its switch and its own state and action.');
+frame('light',0,cap(1,17,'Android, Where to look, light','Turns a mailbox on or off; sees why one waits.','One row per mailbox, its address in grey.','-'),
+ android('Your shopping',`${rl('a','Gmail is slow to answer','','')}`,`<div class="scrim"></div><div class="sheet"><span class="grab"></span><h3>Where to look</h3><span class="small">Caboose copies order and shipping mails from these mailboxes to this phone, and your server reads them.</span><div>${sw(1,'Gmail','lena.hartwig@mail.example','<span class="lamp a"></span>Slow, goes on at 18:40')}${sw(1,'Posteo','lena@posteo.example','<span class="lamp"></span>Read, 4 orders')}${sw(0,'Outlook','l.hartwig@work.example','Off')}</div><div class="btns"><span class="btn">Try Gmail now</span></div></div>`));
+frame('dark',1,cap(1,18,'iPhone, Where to look, largest text, dark','The same, at the largest text.','The address wraps; the state is its own line.','-'),
+ iphone('Your shopping','',`<div class="scrim"></div><div class="sheet" style="top:70px"><span class="grab"></span><h3>Where to look</h3><div>${sw(1,'Gmail','lena.hartwig@mail.example','<span class="lamp a"></span>Slow')}${sw(1,'Posteo','lena@posteo.example','<span class="lamp"></span>Read')}</div><div class="btns"><span class="btn">Try Gmail now</span></div></div>`));
+document.getElementById('grid').innerHTML=F.join('');
+const p=new URLSearchParams(location.search),h=document.documentElement;
+document.getElementById('th').onclick=()=>document.querySelectorAll('section[data-theme]').forEach(s=>s.dataset.theme=s.dataset.theme==='dark'?'light':'dark');
+document.getElementById('tx').onclick=()=>document.querySelectorAll('.grid>section:not(.round)').forEach(s=>s.classList.toggle('big'));
+</script>
+</body>
+</html>
