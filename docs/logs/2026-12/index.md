@@ -69,3 +69,4 @@ Entries from December 2026.
 - [Health round 2a and findings 8, 9 and 27 on both phones](19-health-round-2a.md)
 - [Tools and prompt in small windows, measured](19-small-windows.md)
 - [Small windows count what is sent and can always add a tool](19-small-windows-built.md)
+- [A design for a trip folder](19-trip-folder-design.md)
