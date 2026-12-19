@@ -370,9 +370,15 @@ class FolderWork(
                 candidates += ReceiptOffer(m.account, m.box, m.uid, m.messageId, m.subject, m.sender, m.senderName, m.at, amt)
             }
         }
-        val merged = (told.receipts + candidates).distinctBy { it.messageId.ifBlank { "${it.account}:${it.uid}" } }.take(12)
-        if (merged != told.receipts) writing.withLock {
-            dao.one(id)?.let { cur -> dao.setTold(id, FolderTold.write(FolderTold.of(cur).copy(receipts = merged))) }
+        if (candidates.isEmpty()) return
+        writing.withLock {
+            val cur = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return@withLock
+            val t = FolderTold.of(cur)
+            val off = t.notReceipts.toSet()
+            val fresh = candidates.filter { it.key !in off && it.messageId !in off }
+            if (fresh.isEmpty()) return@withLock
+            val merged = (t.receipts + fresh).distinctBy { it.key }.take(12)
+            if (merged != t.receipts) dao.setTold(id, FolderTold.write(t.copy(receipts = merged)))
         }
     }
 
@@ -384,22 +390,22 @@ class FolderWork(
             val full = runCatching { l.open().get(o.box, o.uid) }.getOrNull() ?: continue
             addMail(id, l.id, full)
         }
-        val acceptedKeys = offers.map { it.messageId.ifBlank { "${it.account}:${it.uid}" } }.toSet()
+        val acceptedKeys = offers.map { it.key }.toSet()
         writing.withLock {
             dao.one(id)?.let { cur ->
                 val t = FolderTold.of(cur)
-                dao.setTold(id, FolderTold.write(t.copy(receipts = t.receipts.filterNot { it.messageId.ifBlank { "${it.account}:${it.uid}" } in acceptedKeys })))
+                dao.setTold(id, FolderTold.write(t.copy(receipts = t.receipts.filterNot { it.key in acceptedKeys })))
             }
         }
     }
 
     /** Dismisses [offers] so they are not offered again. */
     suspend fun dismissReceipts(id: Long, offers: List<ReceiptOffer>) = writing.withLock {
-        val keys = offers.map { it.messageId.ifBlank { "${it.account}:${it.uid}" } }.toSet()
+        val keys = offers.map { it.key }.toSet()
         dao.one(id)?.let { cur ->
             val t = FolderTold.of(cur)
             dao.setTold(id, FolderTold.write(t.copy(
-                receipts = t.receipts.filterNot { it.messageId.ifBlank { "${it.account}:${it.uid}" } in keys },
+                receipts = t.receipts.filterNot { it.key in keys },
                 notReceipts = (t.notReceipts + keys).distinct().takeLast(60),
             )))
         }

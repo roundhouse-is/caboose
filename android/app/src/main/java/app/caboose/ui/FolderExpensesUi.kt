@@ -49,10 +49,10 @@ internal fun ExpensesPart(
     onSnack: (String) -> Unit,
 ) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     val told = remember(f.told) { FolderTold.of(f) }
     val items = remember(state) { FolderExpenses.items(state, ZoneId.systemDefault()) }
-    val offers = if (closed) emptyList() else told.receipts
+    var hidden by remember(f.id) { mutableStateOf(emptySet<String>()) }
+    val offers = if (closed) emptyList() else told.receipts.filterNot { it.key in hidden }
     if (offers.isEmpty() && items.isEmpty()) return
 
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -65,7 +65,10 @@ internal fun ExpensesPart(
                 busy = busy,
                 onAddAll = { FolderDesk.word(ctx, f.id) { it.acceptReceipts(f.id, offers) } },
                 onPick = { picking = true },
-                onDismiss = { scope.launch { FolderDesk.work(ctx).dismissReceipts(f.id, offers) } },
+                onDismiss = {
+                    hidden = hidden + offers.map { it.key }
+                    FolderDesk.word(ctx, f.id) { it.dismissReceipts(f.id, offers) }
+                },
             )
         }
         if (items.isNotEmpty()) {

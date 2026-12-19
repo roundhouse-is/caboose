@@ -32,7 +32,10 @@ data class ReceiptOffer(
     val senderName: String,
     val at: Long,
     val amount: String = "",
-)
+) {
+    /** The key that "Not these" keeps, also when the mail has no Message-ID. */
+    val key: String get() = messageId.ifBlank { "$account:$uid" }
+}
 
 /** What a folder knows about its reminders. Days are as 2027-01-04. It is kept with the folder, so a restore does not say everything once more. */
 @Serializable

@@ -354,11 +354,16 @@ struct FolderWork {
             let amt = Amounts.of(m.text).max { $0.value < $1.value }.map { "\($0.text) \($0.currency ?? "EUR")" } ?? ""
             candidates.append(ReceiptOffer(box: m.box, uid: m.uid, messageId: m.messageId, subject: m.subject, sender: m.sender, senderName: m.name, at: m.at, amount: amt))
         }
+        guard !candidates.isEmpty, let cur = open(id) else { return }
+        let off = Set(cur.told.notReceipts)
+        let fresh = candidates.filter { !off.contains($0.id) && !off.contains($0.messageId) }
+        guard !fresh.isEmpty else { return }
         var seenOffer = Set<String>()
-        let merged = Array((told.receipts + candidates).filter { seenOffer.insert($0.id).inserted }.prefix(12))
-        if merged != told.receipts, let f = open(id) {
-            var nextTold = f.told; nextTold.receipts = merged; f.told = nextTold
+        let merged = Array((cur.told.receipts + fresh).filter { seenOffer.insert($0.id).inserted }.prefix(12))
+        if merged != cur.told.receipts {
+            var nextTold = cur.told; nextTold.receipts = merged; cur.told = nextTold
         }
+        save()
     }
 
     func acceptReceipts(_ f: Folder, _ offers: [ReceiptOffer]) async throws {

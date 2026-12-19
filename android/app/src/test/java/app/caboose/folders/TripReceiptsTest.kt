@@ -100,4 +100,36 @@ class TripReceiptsTest {
     }
 
 
+
+    @Test fun dismissedReceiptsNeverComeBackIncludingBlankMessageIdAndDuringALook() = runBlocking {
+        val noId = full(1L, "receipts@rides.example", "Rides", "Taxi receipt without id", "2027-03-18T21:15:00+00:00", "", "Taxi ride receipt.\nTotal paid: 14.20 EUR.")
+        val withId = full(2L, "receipts@cafe.example", "Cafe", "Restaurant receipt", "2027-03-19T13:00:00+00:00", "<cafe@meal.example>", "Restaurant lunch receipt.\nTotal paid: 22.00 EUR.")
+        val all = listOf(noId, withId)
+        val dao = FakeFolders(); val id = tripFolder(dao)
+        val w = work(dao, Backend(own, all)) { _, _ -> true }
+        w.look(id)
+        val first = FolderTold.of(dao.one(id)!!)
+        assertEquals(2, first.receipts.size)
+        w.dismissReceipts(id, first.receipts)
+        val after = FolderTold.of(dao.one(id)!!)
+        assertTrue("the card's offers are gone at once", after.receipts.isEmpty())
+        assertTrue(after.notReceipts.contains("1:1"))
+        w.look(id)
+        assertTrue("a later look does not add them back", FolderTold.of(dao.one(id)!!).receipts.isEmpty())
+
+        // A look that read the old offers before its search must not write them back over Not these.
+        val race = full(3L, "receipts@rail.example", "Rail", "Rail receipt while looking", "2027-03-19T11:00:00+00:00", "<race@rail.example>", "Rail ticket receipt.\nTotal paid: 31.00 EUR.")
+        val gate = CountDownLatch(1); val entered = CountDownLatch(1)
+        val daoRace = FakeFolders(); val idRace = tripFolder(daoRace)
+        val wr = work(daoRace, Backend(own, listOf(race), gate = gate, entered = entered)) { _, _ -> true }
+        val job = launch(Dispatchers.Default) { wr.look(idRace) }
+        assertTrue("the receipt search started", entered.await(5, TimeUnit.SECONDS))
+        val pending = ReceiptOffer("1", "all", 3L, "<race@rail.example>", race.header.subject, race.header.from, race.header.fromName, race.header.dateMs)
+        wr.dismissReceipts(idRace, listOf(pending))
+        gate.countDown()
+        job.join()
+        val raceTold = FolderTold.of(daoRace.one(idRace)!!)
+        assertTrue("the in-flight look does not bring it back", raceTold.receipts.isEmpty())
+        assertTrue(raceTold.notReceipts.contains("<race@rail.example>"))
+    }
 }

@@ -95,4 +95,31 @@ import Testing
     }
 
 
+
+    @Test func dismissedReceiptsNeverComeBackIncludingBlankMessageIdAndDuringALook() async throws {
+        let noId = mail(1, from: "receipts@rides.example", name: "Rides", subject: "Taxi receipt without id", at: "2027-03-18T21:15:00+00:00", id: "", text: "Taxi ride receipt.\nTotal paid: 14.20 EUR.")
+        let withId = mail(2, from: "receipts@cafe.example", name: "Cafe", subject: "Restaurant receipt", at: "2027-03-19T13:00:00+00:00", id: "<cafe@meal.example>", text: "Restaurant lunch receipt.\nTotal paid: 22.00 EUR.")
+        let store = try Store.temporary(), f = try tripFolder(store)
+        var w = work(store, Box([noId, withId], own: own))
+        w.receipt = { _, _ in true }
+        try await w.look(f.id)
+        #expect(f.told.receipts.count == 2)
+        w.dismissReceipts(f, f.told.receipts)
+        #expect(f.told.receipts.isEmpty && f.told.notReceipts.contains("1:1"))
+        try await w.look(f.id)
+        #expect(f.told.receipts.isEmpty, "a later look does not add them back")
+
+        let race = mail(3, from: "receipts@rail.example", name: "Rail", subject: "Rail receipt while looking", at: "2027-03-19T11:00:00+00:00", id: "<race@rail.example>", text: "Rail ticket receipt.\nTotal paid: 31.00 EUR.")
+        let gate = Gate(), storeRace = try Store.temporary(), raceFolder = try tripFolder(storeRace)
+        var wr = work(storeRace, Box([race], own: own, gate: gate))
+        wr.receipt = { _, _ in true }
+        let task = Task { try await wr.look(raceFolder.id) }
+        await gate.waitEntered()
+        let pending = ReceiptOffer(box: 1, uid: 3, messageId: "<race@rail.example>", subject: race.subject, sender: race.from, senderName: race.name, at: race.date ?? .distantPast, amount: "31.00 EUR")
+        wr.dismissReceipts(raceFolder, [pending])
+        await gate.release()
+        _ = try await task.value
+        #expect(raceFolder.told.receipts.isEmpty, "the in-flight look does not bring it back")
+        #expect(raceFolder.told.notReceipts.contains("<race@rail.example>"))
+    }
 }
