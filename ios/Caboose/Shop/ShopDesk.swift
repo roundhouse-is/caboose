@@ -132,7 +132,7 @@ import SwiftData
                 let shop = ShopGate.shop(answer: answer.shop, mail: fm)
                 let domain = shop.domain
                 let orderNo = accepted.kept.first { $0.kind == .number && $0.label == "order" }?.value ?? ""
-                if orderNo.isEmpty {
+                if orderNo.isEmpty || accepted.delivery {
                     carrierPending.append((fm, answer))
                     continue
                 }
@@ -179,7 +179,8 @@ import SwiftData
                     cm.readAt = .now
                     byKey[hit]?.mails.append(cm)
                     byKey[hit]?.entries.append(contentsOf: accepted.kept)
-                } else {
+                } else if !accepted.delivery {
+                    // A delivery update that matches no order is left out.
                     unsure.append(item.mail)
                 }
             }

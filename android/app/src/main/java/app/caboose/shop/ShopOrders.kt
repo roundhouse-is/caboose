@@ -34,7 +34,8 @@ object ShopOrders {
 
 /** The mail a search found and the order read made of it. */
 class ReadMail(val mail: FolderMail, val answer: kotlinx.serialization.json.JsonObject, val accepted: OrderRead.Accepted) {
-    val kind get() = if (accepted.rejected) "none" else (answer["kind"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull.orEmpty().lowercase()
+    /** A delivery update reads as carrier, whatever kind the model gave it. */
+    val kind get() = if (accepted.rejected) "none" else if (accepted.delivery) "carrier" else (answer["kind"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull.orEmpty().lowercase()
     val asks get() = (answer["asks"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull.orEmpty().isNotBlank()
     val number get() = accepted.entries.firstOrNull { it.kind == "number" && it.label == "order" }?.value.orEmpty()
     val parcel get() = accepted.entries.firstOrNull { it.kind == "number" && it.label == "tracking" }?.value.orEmpty()

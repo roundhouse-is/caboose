@@ -64,6 +64,7 @@ class ShopTest {
             }
             val got = OrderRead.accept(c.s("text"), v.sender, "2026-12-18T10:00", c.getValue("answer").jsonObject)
             assertEquals("$name rejected", expect.b("rejected"), got.rejected)
+            assertEquals("$name delivery", expect.b("delivery"), got.delivery)
             if (got.rejected) assertTrue("$name keeps nothing", got.entries.isEmpty())
         }
     }

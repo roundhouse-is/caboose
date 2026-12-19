@@ -38,12 +38,13 @@ nonisolated enum ShopLook {
             if let hit = existing.first(where: { !$0.1.number.isEmpty && $0.1.number == orderNo && (domain.isEmpty || $0.1.shop.isEmpty || TrackLink.hostMatches(domain, domain: $0.1.shop)) }) {
                 return .existing(hit.0.id)
             }
-            if !mail.failed && accepted.doubt.isEmpty {
+            if !mail.failed && accepted.doubt.isEmpty && !accepted.delivery {
                 let shop = ShopGate.shop(answer: answer.shop, mail: mail)
                 let firstItem = accepted.kept.first { $0.kind == .item }?.words ?? ""
                 return .newOrder(shopName: shop.name, shopDomain: shop.domain, number: orderNo, firstItem: firstItem)
             }
-            return .ignore
+            // A delivery update is no order of its own: it joins the order its parcel names, or is left out.
+            if !accepted.delivery { return .ignore }
         }
 
         let matched = OrderFit.carrier(sender: mail.sender, text: mail.text, orders: fitOrders(existing))

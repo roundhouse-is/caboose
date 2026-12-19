@@ -446,6 +446,7 @@ import Testing
             }
             let got = OrderRead.accept(text: text, sender: v.sender, sentAt: Date(), answer: answer)
             #expect(got.rejected == (expect["rejected"]?.flag ?? false), Comment(rawValue: "\(name): rejected"))
+            #expect(got.delivery == (expect["delivery"]?.flag ?? false), Comment(rawValue: "\(name): delivery"))
             if got.rejected { #expect(got.kept.isEmpty, Comment(rawValue: "\(name): keeps nothing")) }
         }
     }

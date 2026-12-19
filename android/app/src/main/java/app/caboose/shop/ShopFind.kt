@@ -95,6 +95,8 @@ object ShopFind {
                 val g = groups[hit]
                 if (g != null) { g.mails += r.mail; if (r.asks || r.mail.failed) g.doubt = true; continue }
             }
+            // A delivery update that matches no order is left out.
+            if (r.kind == "carrier") continue
             unsure += Candidate("u${r.mail.id}", r.seller, r.sellerDomain, r.number, r.item.ifBlank { if (r.parcel.isNotBlank()) "Parcel ${r.parcel}" else r.mail.subject }, day(r.mail.at), listOf(r.mail), true, why = if (r.parcel.isNotBlank()) "parcel" else "unsure", parcel = r.parcel)
         }
         val out = groups.values.map { g -> Candidate(g.domain + "|" + g.number, g.shop, g.domain, g.number, g.item, g.ordered, g.mails.distinctBy { app.caboose.folders.FolderFit.same(it) }, g.doubt, parcel = g.parcel) } + unsure

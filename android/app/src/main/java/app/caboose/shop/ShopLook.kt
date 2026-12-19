@@ -74,8 +74,7 @@ object ShopLook {
             if (carrier) {
                 val hit = OrderFit.carrier(r.mail.sender, r.mail.text, orders)
                 if (hit.isNotEmpty()) { addToOrder(app, hit.toLongOrNull() ?: 0, r.mail, "parcel", now); added += hit.toLongOrNull() ?: 0; continue }
-                val withoutParcel = r.parcel.isBlank()
-                addUnsure(app, shopping.id, r.mail, if (withoutParcel) FolderFit.UNSURE else FolderFit.SENDER, now)
+                // A delivery update that matches no order is left out.
                 continue
             }
             if (r.number.isNotBlank()) {

@@ -3511,7 +3511,7 @@
   ]
  },
  "orderGate": {
-  "about": "The facts that stand before the order question, with invented mails. rejected: the mail is no order (the model says none, or booking is travel or event). sender, forwarded and seller are what the reader judges: a forward is read by its original sender, and a person's name is never the seller. A mail with no original part left in a forward has no seller. shop and shopDomain are the order's seller and the domain kept for it: the model's shop when it is a company, else the sender's name, else the name of its domain; never a raw address. A payment service is never the seller: its receipt names the shop that was paid, and its own domain is not kept for the order.",
+  "about": "The facts that stand before the order question, with invented mails. rejected: the mail is no order (the model says none, or booking is travel or event). sender, forwarded and seller are what the reader judges: a forward is read by its original sender, and a person's name is never the seller. A mail with no original part left in a forward has no seller. shop and shopDomain are the order's seller and the domain kept for it: the model's shop when it is a company, else the sender's name, else the name of its domain; never a raw address. A payment service is never the seller: its receipt names the shop that was paid, and its own domain is not kept for the order. booking also leaves out a subscription (an app store or streaming receipt or renewal) and a mail a person wrote, such as about ending a contract: rejected. booking parcel is a carrier's notice about a parcel: no order of its own but a delivery update, delivery true, which only joins the order it matches and is left out otherwise.",
   "cases": [
    {
     "name": "a rail ticket is a booking, not an order",
@@ -3800,6 +3800,91 @@
      "seller": "Voltwerk",
      "shop": "Voltwerk GmbH",
      "shopDomain": "mail.voltwerk.example"
+    }
+   },
+   {
+    "name": "a carrier's notice is a delivery update, not an order",
+    "subject": "Your parcel arrives today",
+    "sender": "noreply@paket-beispiel.example",
+    "senderName": "Paket Beispiel",
+    "text": "Hello,\nyour parcel 00340434161234567890 arrives today between 10:00 and 14:00.\nSender: Voltwerk\n",
+    "answer": {
+     "kind": "order",
+     "booking": "parcel",
+     "step": "out",
+     "words": "your parcel 00340434161234567890 arrives today between 10:00 and 14:00.",
+     "parcel": "00340434161234567890",
+     "carrier": "Paket Beispiel"
+    },
+    "expect": {
+     "rejected": false,
+     "delivery": true,
+     "forwarded": false,
+     "sender": "noreply@paket-beispiel.example",
+     "seller": "Paket Beispiel"
+    }
+   },
+   {
+    "name": "a carrier mail is a delivery update",
+    "subject": "Parcel 00340434161234567890",
+    "sender": "noreply@paket-beispiel.example",
+    "senderName": "Paket Beispiel",
+    "text": "Parcel 00340434161234567890 was delivered.\n",
+    "answer": {
+     "kind": "carrier",
+     "booking": "none",
+     "step": "delivered",
+     "words": "Parcel 00340434161234567890 was delivered.",
+     "parcel": "00340434161234567890"
+    },
+    "expect": {
+     "rejected": false,
+     "delivery": true,
+     "forwarded": false,
+     "sender": "noreply@paket-beispiel.example",
+     "seller": "Paket Beispiel"
+    }
+   },
+   {
+    "name": "a person's mail about ending a contract is no order",
+    "subject": "Ending the contract",
+    "sender": "jo@mail.example",
+    "senderName": "Jo Example",
+    "text": "Hi Alex,\nI want to end the contract for the garage by 31 January. The last payment of 60.00 EUR goes out on 2 January.\nBest, Jo\n",
+    "answer": {
+     "kind": "cancel",
+     "booking": "person",
+     "step": "cancelled",
+     "words": "I want to end the contract for the garage by 31 January."
+    },
+    "expect": {
+     "rejected": true,
+     "delivery": false,
+     "forwarded": false,
+     "sender": "jo@mail.example",
+     "seller": "Jo Example"
+    }
+   },
+   {
+    "name": "an app store subscription receipt is no order",
+    "subject": "Your receipt",
+    "sender": "no_reply@appladen.example",
+    "senderName": "Appladen",
+    "text": "Receipt\nNotizen Pro, monthly subscription, 4.99 EUR\nRenews on 18 January 2027\nOrder ID: MX7Q2K9L4\n",
+    "answer": {
+     "kind": "payment",
+     "booking": "subscription",
+     "order": "MX7Q2K9L4",
+     "shop": "Appladen",
+     "step": "paid",
+     "words": "Notizen Pro, monthly subscription, 4.99 EUR"
+    },
+    "expect": {
+     "rejected": true,
+     "delivery": false,
+     "forwarded": false,
+     "sender": "no_reply@appladen.example",
+     "seller": "Appladen"
     }
    }
   ]
