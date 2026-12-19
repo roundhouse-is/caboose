@@ -115,7 +115,7 @@ private fun LazyListScope.section(title: String, l: List<LibraryEntry>, chosen: 
     if (l.isEmpty()) return
     item("h$title") {
         // The heading belongs to the rows under it, so the room is above it. Select is 48 dp high and sets the least.
-        HeadingAction(Modifier.fillMaxWidth().padding(top = if (first) 0.dp else 20.dp), heading = { Section("$title \u00b7 ${l.size}") },
+        HeadingAction(Modifier.fillMaxWidth().padding(top = if (first) 0.dp else 32.dp), heading = { Section("$title \u00b7 ${l.size}") },
             action = if (chosen == null && onSelect != null) ({ TextAction("Select", onClick = onSelect) }) else null)
     }
     byMonth(if (most < l.size) l.sortedByDescending { it.at }.take(most) else l) { it.at }.forEach { (month, some) ->
