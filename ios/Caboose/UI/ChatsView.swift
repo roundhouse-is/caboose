@@ -54,6 +54,8 @@ struct ChatsView: View {
     /// What comes closest to the words in meaning.
     @State private var near: Meanings.Near?
     @State private var settings = false
+    /// The height of the bar at the bottom, so the list leaves room for it.
+    @State private var bar: CGFloat = 0
     /// The chat that something is about to be done with.
     @State private var more: Chat?
     @State private var asks = false
@@ -128,6 +130,7 @@ struct ChatsView: View {
                     }
                 }
                 .listStyle(.plain).scrollContentBackground(.hidden).grounded()
+                .contentMargins(.bottom, bar, for: .scrollContent)
                 .scrollDismissesKeyboard(.interactively)
                 .onAppear { focusReturned(proxy) }
                 .onChange(of: router.returned) { focusReturned(proxy) }
@@ -145,6 +148,7 @@ struct ChatsView: View {
                 // No top padding: the list ends at the box so no row is cut early by the bar.
                 .padding(.horizontal, 16).padding(.bottom, 8).background(Ink.ground)
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bar = $0 }
         }
         .background(Ink.ground.ignoresSafeArea(edges: .bottom))
         .safeAreaInset(edge: .top, spacing: 0) { if let mailBanner { TurnBanner(text: mailBanner) { self.mailBanner = nil } } }

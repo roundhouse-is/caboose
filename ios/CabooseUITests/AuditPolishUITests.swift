@@ -137,6 +137,19 @@ final class AuditPolishUITests: ScreenTest {
         XCTAssertLessThanOrEqual(field.frame.maxY, start.frame.minY + 1, "the footer overlaps the field")
     }
 
+    private func chatsInset(size: String) {
+        relaunch(size: size, env: ["CABOOSE_SEED_NAV": "chats"])
+        let search = app.searchFields["Search chats, files, memory"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: patience), "the search box is not on the screen")
+        let last = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Dentist appointment'")).firstMatch
+        for _ in 0..<16 { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(last.waitForExistence(timeout: patience), "the last chat is not on the screen")
+        RunLoop.current.run(until: .now + 0.5)
+        XCTAssertGreaterThanOrEqual(search.frame.minY - last.frame.maxY, search.frame.height - 2, "the list is not inset by the search bar at \(size)")
+    }
+    func testChatsListIsInsetByTheSearchBar() { chatsInset(size: "normal") }
+    func testChatsListIsInsetByTheSearchBarLargest() { chatsInset(size: "largest") }
+
     func testToolsStackAndEmailAccessibleAtLargestText() {
         relaunch(size: "largest", env: ["CABOOSE_SEED_CONNECTIONS": "demo", "CABOOSE_SEED_SCREEN": "settings"])
         let alexRow = button(containing: "alex@example.com")
