@@ -92,7 +92,8 @@ import XCTest
     func tap(_ start: String, _ file: StaticString = #filePath, _ line: UInt = #line) {
         let b = button(start)
         // A row further down is made only when the list gets there.
-        for _ in 0..<8 { if b.waitForExistence(timeout: 2), b.isHittable { break }; app.swipeUp() }
+        // A list that came back scrolled to a row has its start above it, so it is searched upwards too.
+        for step in 0..<16 { if b.waitForExistence(timeout: 2), b.isHittable { break }; if step < 8 { app.swipeUp() } else { app.swipeDown() } }
         XCTAssert(b.waitForExistence(timeout: patience), "\(start) is not on the screen", file: file, line: line)
         b.tap()
     }
