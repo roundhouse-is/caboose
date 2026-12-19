@@ -24,7 +24,8 @@ enum class ActionKind(val key: String) {
     DEAL("deal"),
     ORDER_LATE("order_late"),
     ORDER_MISSING("order_missing"),
-    CARRIER_ASKS("carrier_asks");
+    CARRIER_ASKS("carrier_asks"),
+    WATCH_STILL("watch_still");
 
     companion object {
         fun of(key: String): ActionKind? = entries.firstOrNull { it.key == key }
@@ -38,6 +39,7 @@ enum class ActionGroup(val key: String, val title: String) {
     TOMORROW("tomorrow", "Tomorrow"),
     LATER("later", "Later"),
     NO_DAY("noday", "No day"),
+    LOOK("look", "To look at"),
 }
 
 sealed interface ActionTarget {
@@ -59,6 +61,7 @@ sealed interface ActionTarget {
     data class OrderLate(val orderId: Long) : ActionTarget
     data class OrderMissing(val orderId: Long) : ActionTarget
     data class CarrierAsks(val orderId: Long, val entryId: Long, val trackingUrl: String = "") : ActionTarget
+    data class WatchStill(val groupId: Long, val watchId: Long) : ActionTarget
     data object None : ActionTarget
 }
 
@@ -201,6 +204,7 @@ object ActionRules {
     private fun groupOf(item: ActionInput, today: LocalDate): ActionGroup = when {
         item.kind == ActionKind.APPROVAL || item.kind == ActionKind.RUN -> ActionGroup.OK
         item.kind == ActionKind.REPLY_DRAFT || item.kind == ActionKind.PARCEL_TODAY || item.kind == ActionKind.DEAL -> ActionGroup.TODAY
+        item.kind == ActionKind.WATCH_STILL -> ActionGroup.LOOK
         item.dueDay == null -> ActionGroup.NO_DAY
         item.dueDay < today -> ActionGroup.OVERDUE
         item.dueDay == today -> ActionGroup.TODAY
@@ -210,7 +214,7 @@ object ActionRules {
 
     private fun sortGroup(group: ActionGroup, rows: List<ActionRow>): List<ActionRow> = when (group) {
         ActionGroup.OK, ActionGroup.NO_DAY -> rows.sortedWith(compareBy({ it.input.at }, { it.id }))
-        ActionGroup.OVERDUE, ActionGroup.TODAY, ActionGroup.TOMORROW, ActionGroup.LATER -> rows.sortedWith(
+        ActionGroup.OVERDUE, ActionGroup.TODAY, ActionGroup.TOMORROW, ActionGroup.LATER, ActionGroup.LOOK -> rows.sortedWith(
             compareBy<ActionRow>(
                 { it.input.dueDay ?: LocalDate.MAX },
                 { it.input.dueTime ?: LocalTime.MAX },
@@ -263,6 +267,7 @@ object ActionRules {
         ActionKind.ORDER_LATE -> "Write the mail"
         ActionKind.ORDER_MISSING -> "Write the mail"
         ActionKind.CARRIER_ASKS -> "Track"
+        ActionKind.WATCH_STILL -> "Keep watching"
     }
 
     fun menuFor(kind: ActionKind): List<String> = when (kind) {
@@ -281,6 +286,7 @@ object ActionRules {
         ActionKind.ORDER_LATE -> listOf("Later")
         ActionKind.ORDER_MISSING -> listOf("Done")
         ActionKind.CARRIER_ASKS -> listOf("Done")
+        ActionKind.WATCH_STILL -> listOf("Stop watching")
     }
 
     /** The second button beside the main one, for a parcel that came without a mail. */
@@ -297,6 +303,7 @@ object ActionRules {
         ActionKind.ORDER_LATE -> "An order to ask about"
         ActionKind.ORDER_MISSING -> "An order to ask about"
         ActionKind.CARRIER_ASKS -> "A parcel needs you"
+        ActionKind.WATCH_STILL -> "A watch to look at"
         else -> MorningNotice.LOCKED_TITLE
     }
 

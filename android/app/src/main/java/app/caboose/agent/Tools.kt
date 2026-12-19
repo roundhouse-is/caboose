@@ -293,6 +293,7 @@ object Builtins {
             obj("question" to "The question to research"), "remote", "ask", "Built in") { a, env -> Research.tool(a.str("question"), env) },
         // After research on purpose, for the same reason. The turn loop answers this call itself (see UiShow.Turn).
         UiShow.def,
+        app.caboose.shop.ShopTool.def,
     ) + app.caboose.browser.BrowserTools.all + app.caboose.documents.DocWrite.def + ClipTool.def + app.caboose.bills.BillTool.def + app.caboose.letters.LetterTool.def + ReadOut.def + SelfHelpTools.status + SelfHelpTools.change + app.caboose.messages.ChatTools.read + app.caboose.messages.ChatTools.draft
 }
 

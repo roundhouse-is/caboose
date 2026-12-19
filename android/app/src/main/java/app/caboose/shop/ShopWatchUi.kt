@@ -6,8 +6,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -16,8 +19,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -35,77 +41,145 @@ fun ShopWatchHost() {
 private fun AddWatchSheet(sheet: ShopDesk.WatchSheet, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var url by rememberSaveable(sheet) { mutableStateOf(sheet.draft?.url.orEmpty()) }
+    val groupMode = sheet.groupId > 0
+    var input by rememberSaveable(sheet) { mutableStateOf(sheet.link.ifEmpty { sheet.draft?.url.orEmpty() }) }
     var mark by rememberSaveable(sheet) { mutableStateOf(sheet.draft?.markCents?.takeIf { it >= 0 }?.let { ShopText.money(it).substringBefore('\u00A0') }.orEmpty()) }
+    var piecesIn by rememberSaveable(sheet) { mutableStateOf(sheet.draft?.pieces?.takeIf { it > 0 && !sheet.draft.piecesKnown }?.toString().orEmpty()) }
+    val orderStart = sheet.order
     var draft by remember(sheet) { mutableStateOf(sheet.draft) }
+    var ticked by remember(sheet) { mutableStateOf(sheet.draft?.picks?.filter { it.ticked && !it.doubt }?.map { it.url }?.toSet() ?: emptySet()) }
     var fault by remember(sheet) { mutableStateOf("") }
     var reading by remember(sheet) { mutableStateOf(false) }
+    val canName = remember { ShopTool.searchOn(ctx) }
+    fun faultText(code: String): String = when (code) {
+        ShopWatch.ROBOTS -> "Its site asks apps not to read it. Caboose cannot watch this page."
+        ShopWatch.NOPRICE -> "Caboose cannot read a price on this page yet."
+        else -> "Could not open this page."
+    }
+    fun addGroupShop() {
+        val clean = input.trim()
+        if (clean.isEmpty()) return
+        reading = true; fault = ""
+        scope.launch {
+            val res = ShopWatchDraft.addShop(ctx, sheet.folderId, sheet.groupId, clean, ShopText.cents(mark) ?: -1)
+            reading = false
+            when (res) {
+                is ShopWatchDraft.ReadResult.Ok -> onClose()
+                is ShopWatchDraft.ReadResult.Fail -> fault = when (res.fault) {
+                    "same" -> "That shop is already watched here."
+                    else -> faultText(res.fault)
+                }
+            }
+        }
+    }
+    fun readPage() {
+        val clean = input.trim()
+        if (clean.isEmpty()) return
+        reading = true; fault = ""
+        val markCents = ShopText.cents(mark) ?: -1
+        scope.launch {
+            val isUrl = clean.startsWith("http://") || clean.startsWith("https://") || (clean.contains('.') && !clean.contains(' '))
+            val r = if (isUrl) ShopWatchDraft.read(ctx, clean, markCents) else ShopTool.nameDraft(ctx, clean, markCents)
+            reading = false
+            when (r) {
+                is WatchRead.Draft -> {
+                    val d0 = r.draft
+                    val ord = orderStart
+                    val pieces = if (d0.piecesKnown && d0.pieces > 0) d0.pieces else (piecesIn.trim().toIntOrNull()?.takeIf { it > 0 } ?: d0.pieces.takeIf { it > 0 } ?: 1)
+                    val unit = d0.unit.ifBlank { ord?.unit.orEmpty() }
+                    draft = if (ord != null) d0.copy(orderId = ord.orderId, pieces = pieces, unit = unit, piecesKnown = d0.piecesKnown) else d0
+                    ticked = d0.allPicks.filter { it.ticked && !it.doubt }.map { it.url }.toSet()
+                    if (d0.piecesKnown) piecesIn = d0.pieces.toString()
+                }
+                is WatchRead.Fault -> fault = if (!isUrl) when (r.fault) {
+                    "nosearch" -> "Turn on web search to start from a product's name."
+                    "search" -> "The web search does not answer right now."
+                    "noprice" -> "Caboose found no shop with a price for $clean."
+                    else -> "Could not open this page."
+                } else faultText(r.fault)
+            }
+        }
+    }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when {
-                    fault.isNotEmpty() -> {
-                        Display("Add a watch", 28)
-                        val message = when (fault) {
-                            ShopWatch.ROBOTS -> "Its site asks apps not to read it. Caboose cannot watch this page."
-                            ShopWatch.NOPRICE -> "Caboose cannot read a price on this page yet."
-                            else -> "Could not open this page."
+                    groupMode -> {
+                        Display("Add a shop", 28)
+                        if (fault.isNotEmpty()) Text(fault, style = T.body, color = C.text, modifier = Told)
+                        else {
+                            Text("Link to the product page", style = T.small, color = C.text2)
+                            Field(input, "https://shop.example/product", label = "Link to the product page") { input = it.trim() }
                         }
-                        Text(message, style = T.body, color = C.text, modifier = Told)
+                    }
+                    fault.isNotEmpty() -> {
+                        Display(if (draft != null) "Add a watch" else "Add a watch", 28)
+                        Text(fault, style = T.body, color = C.text, modifier = Told)
+                        if (draft != null) DraftCardBody(draft!!, ticked, mark) { ticked = it }
                     }
                     reading -> {
                         Display("Add a watch", 28)
-                        TaskLine("Reading the page...")
+                        TaskLine(if (input.trim().let { it.startsWith("http") || it.contains('/') }) "Reading the page..." else "Searching the web...")
                     }
                     draft != null -> {
                         val d = draft!!
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Display("A watch", 28)
-                            Text("Draft", style = T.bold.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold), color = C.accentText)
+                        DraftCardBody(d, ticked, mark, piecesIn, canEditPieces = d.orderId > 0 && !d.piecesKnown, onPieces = { piecesIn = it }) { ticked = it }
+                        if (d.orderId > 0 && !d.piecesKnown) {
+                            val ord = orderStart
+                            val note = if (ord != null && ord.qty > 0 && ord.totalCents > 0) "The shop's page does not say. Your order was ${ord.qty} ${if (ord.unit.isNotBlank()) (if (ord.qty == 1) ord.unit else ord.unit + "s") else if (ord.qty == 1) "piece" else "pieces"} for ${ShopText.money(ord.totalCents)}." else "The shop's page does not say."
+                            Text(note, style = T.small, color = C.text2)
                         }
-                        Text(d.title, style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text)
-                        val price = d.price
-                        Text("Today: ${ShopText.money(price.cents, price.currency)} at ${d.host}", style = T.body, color = C.text)
-                        Text(if (price.deliveryCents >= 0) "Delivery: ${ShopText.money(price.deliveryCents, price.currency)}" else "Delivery not stated on the page", style = T.body, color = C.text)
-                        Text(if (d.markCents >= 0) "Tell me when: it costs ${ShopText.money(d.markCents)} or less with delivery" else "Tell me when: it is the lowest Caboose has seen", style = T.body, color = C.text)
-                        Text("Where Caboose looks: this page, once a day", style = T.body, color = C.text)
-                        Text("Until: you stop it", style = T.body, color = C.text)
                     }
                     else -> {
                         Display("Add a watch", 28)
-                        Text("Link to the product page", style = T.small, color = C.text2)
-                        Field(url, "https://shop.example/product", label = "Link to the product page") { url = it.trim() }
+                        Text(if (canName) "Link or product name" else "Link to the product page", style = T.small, color = C.text2)
+                        Field(input, if (canName) "https://shop.example/product or a product name" else "https://shop.example/product", label = if (canName) "Link or product name" else "Link to the product page") { input = it.trim() }
+                        if (!canName) Text("Turn on web search to start from a product's name.", style = T.small, color = C.text2)
+                        if (orderStart != null) {
+                            Text("Pieces in one pack", style = T.small, color = C.text2)
+                            Field(piecesIn, "", label = "Pieces in one pack") { piecesIn = it.filter(Char::isDigit) }
+                            val ord = orderStart
+                            val unitText = ord.unit.ifBlank { "piece" }
+                            if (ord.qty > 0) Text("Your order was ${ord.qty} ${if (ord.qty == 1) unitText else unitText + "s"} for ${if (ord.totalCents > 0) ShopText.money(ord.totalCents) else "—"}.", style = T.small, color = C.text2)
+                        }
                         Text("Tell me when it costs", style = T.small, color = C.text2)
                         Field(mark, "90 €", label = "Tell me when it costs") { mark = it.replace("\n", " ") }
-                        Text("Leave empty to hear when it is the lowest Caboose has seen", style = T.small, color = C.text2)
+                        Text(if (orderStart != null) "Leave empty to hear when it is cheaper per ${orderStart.unit.ifBlank { "piece" }} than last time." else "Leave empty to hear when it is the lowest Caboose has seen", style = T.small, color = C.text2)
                     }
                 }
                 Spacer(Modifier.height(4.dp))
             }
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when {
-                    fault.isNotEmpty() -> OutlineButton("Close", Modifier.fillMaxWidth(), onClick = onClose)
+                    groupMode -> if (fault.isNotEmpty()) OutlineButton("Close", Modifier.fillMaxWidth(), onClick = onClose) else PrimaryButton("Add the shop", Modifier.fillMaxWidth(), enabled = input.isNotBlank() && !reading, onClick = { addGroupShop() })
+                    fault.isNotEmpty() && draft == null -> OutlineButton("Close", Modifier.fillMaxWidth(), onClick = onClose)
                     reading -> Unit
                     draft != null -> {
                         val d = draft!!
+                        val act: () -> Unit = {
+                            scope.launch {
+                                val folder = if (sheet.folderId > 0) sheet.folderId else ShopOrders.ensureShopping(ctx)
+                                val picks = if (d.picks.isNotEmpty()) d.picks.map { if (it.doubt) it.copy(ticked = false) else it.copy(ticked = it.url in ticked) } else d.picks
+                                val parsedPieces = piecesIn.trim().toIntOrNull()?.takeIf { it > 0 } ?: if (d.piecesKnown) d.pieces else 1
+                                val finalDraft = d.copy(
+                                    markCents = ShopText.cents(mark) ?: d.markCents,
+                                    picks = picks,
+                                    pieces = if (d.orderId > 0) parsedPieces else d.pieces,
+                                )
+                                ShopWatchDraft.create(ctx, folder, finalDraft)
+                                onClose()
+                            }
+                            Unit
+                        }
                         if (bigText()) {
-                            PrimaryButton("Watch it", Modifier.fillMaxWidth()) { scope.launch { ShopWatchDraft.create(ctx, sheet.folderId, d); onClose() } }
+                            PrimaryButton("Watch it", Modifier.fillMaxWidth(), onClick = act)
                             OutlineButton("Cancel", Modifier.fillMaxWidth(), onClick = onClose)
                         } else ButtonPair {
                             OutlineButton("Cancel", onClick = onClose)
-                            PrimaryButton("Watch it") { scope.launch { ShopWatchDraft.create(ctx, sheet.folderId, d); onClose() } }
+                            PrimaryButton("Watch it", onClick = act)
                         }
                     }
-                    else -> OutlineButton("Read the page", Modifier.fillMaxWidth(), enabled = url.isNotBlank(), onClick = {
-                        reading = true; fault = ""
-                        scope.launch {
-                            when (val r = ShopWatchDraft.read(ctx, url, ShopText.cents(mark) ?: -1L)) {
-                                is WatchRead.Draft -> { draft = r.draft }
-                                is WatchRead.Fault -> { fault = r.fault }
-                            }
-                            reading = false
-                        }
-                    })
+                    else -> OutlineButton(if (canName) "Read the page" else "Read the page", Modifier.fillMaxWidth(), enabled = input.isNotBlank(), onClick = { readPage() })
                 }
             }
         }
@@ -113,16 +187,94 @@ private fun AddWatchSheet(sheet: ShopDesk.WatchSheet, onClose: () -> Unit) {
 }
 
 @Composable
+private fun DraftCardBody(d: WatchDraft, ticked: Set<String>, mark: String, piecesIn: String = "", canEditPieces: Boolean = false, onPieces: (String) -> Unit = {}, onTick: (Set<String>) -> Unit) {
+    val picks = d.picks
+    val multi = picks.size > 1 || picks.any { it.doubt }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Display("A watch", 28)
+        Text("Draft", style = T.bold.copy(fontWeight = FontWeight.ExtraBold), color = C.accentText)
+    }
+    if (multi) {
+        Text(if (d.name.isNotBlank()) d.name else d.title, style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text)
+        val visible = picks.filter { !it.doubt }
+        Text("Caboose found ${visible.size} shops with a price for ${d.name.ifBlank { d.title }}. Untick any that is not the same product.", style = T.body, color = C.text)
+        visible.forEach { p ->
+            val on = p.url in ticked
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on, role = Role.Checkbox) { onTick(if (on) ticked - p.url else ticked + p.url) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Checkbox(on, null, colors = CheckboxDefaults.colors(checkedColor = C.text, checkmarkColor = C.bg, uncheckedColor = C.edge))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val price = ShopText.money(p.price.cents, p.price.currency)
+                    Text("$price at ${p.host}" + if (p.price.deliveryCents < 0) ", delivery not stated" else "", style = T.bold, color = C.text)
+                    if (p.price.deliveryCents == 0L) Text("Free delivery", style = T.small, color = C.text2)
+                    else if (p.price.deliveryCents > 0L) Text("Delivery: ${ShopText.money(p.price.deliveryCents, p.price.currency)}", style = T.small, color = C.text2)
+                }
+            }
+        }
+        val doubts = picks.filter { it.doubt }
+        if (doubts.isNotEmpty()) {
+            Section("Not sure about")
+            doubts.forEach { p ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Checkbox(false, null, enabled = false, colors = CheckboxDefaults.colors(uncheckedColor = C.edge))
+                    Column(Modifier.weight(1f)) {
+                        val price = ShopText.money(p.price.cents, p.price.currency)
+                        Text("$price at ${p.host}" + if (p.price.deliveryCents < 0) ", delivery not stated" else "", style = T.bold, color = C.text2)
+                    }
+                }
+            }
+        }
+        if (d.orderId > 0 && !d.piecesKnown) {
+            Text("Pieces in one pack", style = T.small, color = C.text2)
+            Field(piecesIn, "", label = "Pieces in one pack") { onPieces(it.filter(Char::isDigit)) }
+            Text("Leave empty to hear when it is cheaper per piece than last time.", style = T.small, color = C.text2)
+        }
+        Text("Tell me when it costs", style = T.small, color = C.text2)
+        Text(if (mark.isNotBlank()) "Tell me when: it costs ${mark} or less with delivery" else "Tell me when: it is the lowest Caboose has seen", style = T.body, color = C.text)
+        Text("Where Caboose looks: these pages, once a day", style = T.body, color = C.text)
+        Text("Until: you stop it", style = T.body, color = C.text)
+    } else {
+        Text(d.title, style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text)
+        val price = d.price
+        Text("Today: ${ShopText.money(price.cents, price.currency)} at ${d.host}", style = T.body, color = C.text)
+        Text(if (price.deliveryCents >= 0) "Delivery: ${ShopText.money(price.deliveryCents, price.currency)}" else "Delivery not stated on the page", style = T.body, color = C.text)
+        if (d.orderId > 0 && !d.piecesKnown) {
+            Text("Pieces in one pack", style = T.small, color = C.text2)
+            Field(piecesIn, "", label = "Pieces in one pack") { onPieces(it.filter(Char::isDigit)) }
+        }
+        Text(if (d.markCents >= 0) "Tell me when: it costs ${ShopText.money(d.markCents)} or less with delivery" else "Tell me when: it is the lowest Caboose has seen", style = T.body, color = C.text)
+        Text("Where Caboose looks: this page, once a day", style = T.body, color = C.text)
+        Text("Until: you stop it", style = T.body, color = C.text)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
 internal fun ShopWatchesList(id: Long, closed: Boolean, page: ShopPage, watches: List<ShopWatch>, onSnack: (String) -> Unit) {
     if (closed && watches.isEmpty()) return
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val dao = remember { ShopDesk.dao(ctx) }
+    val alerts by remember { dao.allAlertsFlow() }.collectAsStateWithLifecycle(emptyList())
+    val groups = remember(watches) { watches.groupBy { if (it.groupId > 0) it.groupId else it.id }.map { (gid, ws) -> gid to ws.sortedBy { it.createdAt } }.sortedByDescending { it.second.firstOrNull()?.createdAt ?: 0L } }
+    val ids = remember(watches) { watches.map { it.id to it.checkedAt } }
+    var latest by remember { mutableStateOf<Map<Long, ShopPrice?>>(emptyMap()) }
+    LaunchedEffect(ids) {
+        latest = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { watches.associate { it.id to dao.pricesOnce(it.id).lastOrNull() } }
+    }
     Part("Watching") {
         Column {
-            watches.forEachIndexed { i, w ->
+            groups.forEachIndexed { i, (gid, ws) ->
                 if (i > 0) Rule()
-                WatchRow(w, onStop = { scope.launch { ShopWatchDraft.stop(ctx, w.id); onSnack("Stopped: ${w.title}") } }, onOpen = { ShopDesk.watchOpen.value = w.id })
+                val best = ws.mapNotNull { w -> latest[w.id]?.let { w to it } }.minByOrNull { ShopCheck.total(it.second.cents, it.second.deliveryCents) }?.first ?: ws.first()
+                val multi = ws.size > 1
+                GroupWatchRow(ws, best, latest, multi, alerts.filter { it.state == ShopAlert.ASKED && it.watchId == gid || it.watchId in ws.map { w -> w.id } && it.state == ShopAlert.ASKED },
+                    onStop = { scope.launch { ShopWatchDraft.stop(ctx, best.id); onSnack("Stopped: ${best.title}") } },
+                    onOpen = { ShopDesk.watchOpen.value = best.id },
+                    onAlert = { alert, yes -> scope.launch {
+                        dao.setAlert(alert.id, if (yes) gid else 0, if (yes) ShopAlert.YES else ShopAlert.NO)
+                        onSnack(if (yes) "Alert kept for ${best.title}" else "Not this watch")
+                    } },
+                )
             }
             if (watches.isNotEmpty()) Rule()
             Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -139,25 +291,44 @@ internal fun ShopWatchesList(id: Long, closed: Boolean, page: ShopPage, watches:
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun WatchRow(w: ShopWatch, onStop: () -> Unit, onOpen: () -> Unit) {
+private fun GroupWatchRow(ws: List<ShopWatch>, best: ShopWatch, latest: Map<Long, ShopPrice?>, multi: Boolean, alerts: List<ShopAlert>, onStop: () -> Unit, onOpen: () -> Unit, onAlert: (ShopAlert, Boolean) -> Unit) {
     val ctx = LocalContext.current
-    val prices by remember(w.id) { ShopDesk.dao(ctx).pricesFlow(w.id) }.collectAsStateWithLifecycle(emptyList())
-    val last = prices.lastOrNull()
     val menu = remember { mutableStateOf(false) }
-    val faultLine = when (w.fault) {
-        ShopWatch.ROBOTS -> "Its site asks apps not to read it. Not checked."
-        ShopWatch.NOPRICE -> "Could not find the price on this page since ${ShopText.day(ShopText.dateMs(w.faultSince))}"
-        ShopWatch.ANSWERED -> "The shop's page did not answer since ${ShopText.day(ShopText.dateMs(w.faultSince))}"
+    val last = latest[best.id]
+    val faultLine = when (best.fault) {
+        ShopWatch.ROBOTS -> "Its site asks not to read it. Not checked."
+        ShopWatch.NOPRICE -> "Could not find the price on this page since ${ShopText.day(ShopText.dateMs(best.faultSince))}"
+        ShopWatch.ANSWERED -> "The shop's page did not answer since ${ShopText.day(ShopText.dateMs(best.faultSince))}"
+        ShopWatch.SERVER -> "Waiting for your server to read this page" + if (best.faultSince > 0) " since ${ShopText.day(ShopText.dateMs(best.faultSince))}" else ""
         else -> ""
     }
-    Row(Modifier.fillMaxWidth().clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape).combinedClickable(role = Role.Button, onClickLabel = "open", onLongClickLabel = "Stop watching", onLongClick = { menu.value = true }, onClick = onOpen).heightIn(min = 56.dp).padding(start = 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(w.title, style = T.bold, color = C.text)
-            val now = last?.let { ShopText.money(ShopCheck.total(it.cents, it.deliveryCents), it.currency) + " now" + if (w.markCents >= 0) ". You said ${ShopText.money(w.markCents)}" else "" }
-            if (now != null) Text(now, style = T.body, color = C.text)
-            if (faultLine.isNotEmpty()) Text(faultLine, style = T.small, color = C.amberText)
-            else if (w.checkedAt > 0) Text("Checked ${ShopText.clock(w.checkedAt)}", style = T.small, color = C.text2)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape).combinedClickable(role = Role.Button, onClickLabel = "open", onLongClickLabel = "Stop watching", onLongClick = { menu.value = true }, onClick = onOpen).heightIn(min = 56.dp).padding(start = 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(best.title, style = T.bold, color = C.text)
+                val hostLabel = best.host.removePrefix("www.").substringBefore('.').replaceFirstChar { it.uppercase() }
+                val now = last?.let { ShopText.money(ShopCheck.total(it.cents, it.deliveryCents), it.currency) + (if (multi) " at $hostLabel now, ${ws.size} shops" else " now") + if (best.markCents >= 0) ". You said ${ShopText.money(best.markCents)}" else "" }
+                if (now != null) Text(now, style = T.body, color = C.text)
+                if (faultLine.isNotEmpty()) Text(faultLine, style = T.small, color = if (best.fault == ShopWatch.SERVER) C.text2 else C.amberText)
+                else if (best.checkedAt > 0) Text("Checked ${ShopText.clock(best.checkedAt)}", style = T.small, color = C.text2)
+            }
+            MoreMenu(listOf(MsgAction("Stop watching") { menu.value = false; onStop() }), C.text2, "More for ${best.title}", menu)
         }
-        MoreMenu(listOf(MsgAction("Stop watching") { menu.value = false; onStop() }), C.text2, "More for ${w.title}", menu)
+        alerts.forEach { alert ->
+            val sender = alert.sender.substringAfter('@')
+            Panel {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Is this price alert from $sender about ${best.title}?", style = T.bold, color = C.text)
+                    Text("\"${alert.title}\"", style = T.small, color = C.text2)
+                    if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlineButton("No", Modifier.fillMaxWidth()) { onAlert(alert, false) }
+                        PrimaryButton("Yes", Modifier.fillMaxWidth()) { onAlert(alert, true) }
+                    } else ButtonPair {
+                        OutlineButton("No") { onAlert(alert, false) }
+                        PrimaryButton("Yes") { onAlert(alert, true) }
+                    }
+                }
+            }
+        }
     }
 }

@@ -33,7 +33,7 @@ class SkillAgentTest {
         assertEquals(a, ToolRegistry.render(listOf(d), Tier.Full).toString())
         assertTrue(a.contains(SkillTool.DESCRIPTION))
         // Registered before delegate and research, which stay last.
-        assertEquals(listOf("skill", "delegate", "research"), Builtins.all.dropLast(14).takeLast(3).map { it.name })
+        assertEquals(listOf("skill", "delegate", "research"), Builtins.all.dropLast(15).takeLast(3).map { it.name })
     }
 
     @Test fun skillIsACoreToolInTheLargerTiers() {

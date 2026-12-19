@@ -1,0 +1,172 @@
+package app.caboose.shop
+
+import android.content.Context
+import app.caboose.agent.AgentEvent
+import app.caboose.agent.Builtins
+import app.caboose.agent.MoreTools
+import app.caboose.agent.Searching
+import app.caboose.agent.ToolDef
+import app.caboose.agent.ToolEnv
+import app.caboose.agent.ToolStep
+import app.caboose.agent.Jobs
+import app.caboose.agent.obj
+import app.caboose.data.ModelJob
+import app.caboose.data.Prefs
+import app.caboose.net.Scored
+import app.caboose.net.Decide
+import app.caboose.ui.searchReady
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.*
+import java.time.Instant
+import java.time.ZoneId
+
+@Serializable
+data class ShopDraftNote(
+    val kind: String = "watch",
+    val title: String = "",
+    val product: String = "",
+    val url: String = "",
+    val host: String = "",
+    val markCents: Long = -1,
+    val picks: List<Pick> = emptyList(),
+    val orderId: Long = 0,
+    val pieces: Int = 1,
+    val unit: String = "",
+    val piecesKnown: Boolean = false,
+    val state: String = "draft",
+    val at: Long = 0,
+) {
+    @Serializable
+    data class Pick(
+        val host: String = "", val url: String = "", val title: String = "", val cents: Long = 0,
+        val deliveryCents: Long = -1, val listCents: Long = -1, val currency: String = "EUR",
+        val etag: String = "", val modified: String = "", val ticked: Boolean = true, val doubt: Boolean = false,
+        val source: String = ShopPrice.PAGE, val stated30Cents: Long = -1,
+    )
+
+    fun encode(): String = Json.encodeToString(this)
+    fun draft(): WatchDraft {
+        val first = picks.firstOrNull()
+        val price = PriceRead.Price(first?.cents ?: 0, first?.currency ?: "EUR", first?.deliveryCents ?: -1, first?.listCents ?: -1, title)
+        return WatchDraft(
+            url = first?.url ?: url, host = first?.host ?: host, title = title.ifBlank { product }, price = price, markCents = markCents,
+            etag = first?.etag.orEmpty(), modified = first?.modified.orEmpty(),
+            picks = picks.map { WatchPick(it.host, it.url, it.title.ifBlank { title }, PriceRead.Price(it.cents, it.currency, it.deliveryCents, it.listCents, it.title), it.etag, it.modified, it.ticked, it.doubt, it.source, it.stated30Cents) },
+            orderId = orderId, pieces = pieces, unit = unit, piecesKnown = piecesKnown, name = product,
+        )
+    }
+
+    companion object {
+        const val KIND = "shop_draft"
+        fun of(text: String): ShopDraftNote? = runCatching { Json.decodeFromString<ShopDraftNote>(text) }.getOrNull()
+        fun watch(title: String, product: String, url: String, host: String, price: PriceRead.Price, markCents: Long, picks: List<WatchPick> = emptyList(), orderId: Long = 0, pieces: Int = 1, unit: String = "", piecesKnown: Boolean = false): ShopDraftNote {
+            val all = if (picks.isNotEmpty()) picks else listOf(WatchPick(host, url, title, price, ticked = true))
+            return ShopDraftNote(kind = "watch", title = title, product = product, url = url, host = host, markCents = markCents,
+                picks = all.map { Pick(it.host, it.url, it.title, it.price.cents, it.price.deliveryCents, it.price.listCents, it.price.currency, it.etag, it.modified, it.ticked, it.doubt, it.source, it.stated30Cents) },
+                orderId = orderId, pieces = pieces, unit = unit, piecesKnown = piecesKnown, state = "draft", at = System.currentTimeMillis())
+        }
+    }
+}
+
+object ShopTool {
+    const val NAME = "shop"
+    const val LABEL = "Help with shopping"
+    const val GROUP = "Built in"
+
+    val schema = buildJsonObject {
+        fun s(desc: String, vararg e: String) = buildJsonObject {
+            put("type", "string"); if (e.isNotEmpty()) put("enum", JsonArray(e.map(::JsonPrimitive))); put("description", desc)
+        }
+        put("type", "object")
+        put("properties", buildJsonObject {
+            put("action", s("watch: draft a price watch for one product from its page link or its name. check: check a listing link for warning signs", "watch", "check"))
+            put("link", s("The product page or listing link the user gave or shared"))
+            put("name", s("A product's name, for watch when the user named the product without a link"))
+            put("mark", s("The price the user named, like 90 EUR"))
+        })
+        put("required", JsonArray(listOf(JsonPrimitive("action"))))
+    }
+
+    val def = ToolDef(
+        NAME, LABEL,
+        "Shopping help. watch: draft a price watch for one product from its page link or its name; the app shows the draft and the user starts it with a tap. " +
+            "check: check a listing link from a marketplace or a shop for warning signs; the app shows the facts as a card. Never use it to buy, pay or write to a seller.",
+        schema, "read", "auto", GROUP
+    ) { a, env -> run(a, env) }
+
+    private fun JsonObject.str(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
+
+    fun searchOn(ctx: Context): Boolean = SearchOn(ctx)
+
+    private fun SearchOn(ctx: Context): Boolean {
+        val s = Prefs.get(ctx).value
+        val k = s.searchKind
+        val login = s.searchLogin(k)
+        return searchReady(k, login.url, login.key.isNotEmpty())
+    }
+
+    private suspend fun scoreName(ctx: Context, product: String, title: String): Double? {
+        val settings = Prefs.get(ctx).value
+        val decide = Decide.of(settings)
+        val state = buildJsonObject { put("product", product.take(200)); put("title", title.take(200)) }
+        val got = decide.score("Is the page title the same product as the product the person named? Two names that differ only in brand punctuation, storage size written another way, or a short model suffix still count as the same product. Answer yes or no.", state, 3_000, "interactive")
+        return (got as? Scored.Of)?.p()
+    }
+
+    suspend fun nameDraft(ctx: Context, name: String, markCents: Long, progress: suspend (String) -> Unit = {}): WatchRead {
+        if (name.isBlank()) return WatchRead.Fault("noanswer")
+        if (!searchOn(ctx)) return WatchRead.Fault("nosearch")
+        progress("Searching the web")
+        val settings = Prefs.get(ctx).value
+        val hits = runCatching { Searching.of(settings).hits(name) }.getOrElse { return WatchRead.Fault("search") }
+        progress("Reading the shops")
+        val draft = ShopNameSearch.run(name, hits, read = { ShopWatchDraft.fetchPage(ctx, it) }, score = { scoreName(ctx, name, it) })
+        if (draft.all.isEmpty()) return WatchRead.Fault("noprice")
+        val picks = draft.all.map { WatchPick(it.host, it.url, it.title, it.price, it.etag, it.modified, it.ticked, it.doubt, it.source, it.stated30Cents) }
+        val first = draft.all.first()
+        return WatchRead.Draft(WatchDraft(first.url, first.host, name, first.price, markCents, first.etag, first.modified,
+            picks = picks, name = name))
+    }
+
+    suspend fun run(a: JsonObject, env: ToolEnv): String {
+        return when (a.str("action").lowercase()) {
+            "watch" -> watch(a, env)
+            "check" -> app.caboose.shop.ShopListingTool.check(a, env)
+            else -> throw app.caboose.net.RhException("Use watch or check.")
+        }
+    }
+
+    private suspend fun watch(a: JsonObject, env: ToolEnv): String {
+        val link = a.str("link").let { if (ShopLinks.isLink(it)) it else "" }
+        val name = a.str("name").let { if (it.isBlank() && !ShopLinks.isLink(a.str("link"))) a.str("link") else it }
+        val mark = ShopText.cents(a.str("mark")) ?: -1
+        if (link.isEmpty()) {
+            if (name.isBlank()) return "Ask the user for the product's link or its name."
+            val read = nameDraft(env.ctx, name, mark) { env.progress(it) }
+            if (read is WatchRead.Fault) return when (read.fault) {
+                "nosearch" -> "No web search is set up, so a watch needs the product's link. Ask the user for it."
+                "search" -> "The web search does not answer right now. Ask the user for the product's link."
+                else -> "Caboose found no shop with a price for $name. Ask the user for the product's link."
+            }
+            val d = (read as WatchRead.Draft).draft
+            val note = ShopDraftNote.watch(d.title, d.name, d.url, d.host, d.price, mark, picks = d.picks)
+            env.show(AgentEvent.ShopDraft(note))
+            return if (d.allPicks.size == 1) "A draft watch for $name at ${d.host}, ${ShopText.money(d.price.cents, d.price.currency)} today, is shown to the user. Nothing is watched until they tap Watch it."
+            else "A draft watch for $name at ${d.allPicks.size} shops is shown to the user. Nothing is watched until they tap Watch it."
+        }
+        env.progress("Reading the page")
+        val got = ShopWatchDraft.fetchPage(env.ctx, link)
+        if (got is ShopWatchDraft.ReadResult.Fail) return when (got.fault) {
+            ShopWatch.ROBOTS -> "Its site asks apps not to read it."
+            ShopWatch.NOPRICE -> "Caboose cannot read a price on this page yet."
+            else -> "Could not open this page."
+        }
+        val page = (got as ShopWatchDraft.ReadResult.Ok).page
+        val note = ShopDraftNote.watch(page.title, page.title, page.url, page.host, page.price, mark,
+            picks = listOf(WatchPick(page.host, page.url, page.title, page.price, page.etag, page.modified, true, false, page.source, page.stated30Cents)),
+            pieces = if (page.pieces > 0) page.pieces else 1, unit = page.unit, piecesKnown = page.piecesKnown)
+        env.show(AgentEvent.ShopDraft(note))
+        return "A draft watch for ${page.title} at ${page.host}, ${ShopText.money(page.price.cents, page.price.currency)} today, is shown to the user. Nothing is watched until they tap Watch it."
+    }
+}

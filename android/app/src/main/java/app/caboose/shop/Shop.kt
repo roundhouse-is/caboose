@@ -49,6 +49,11 @@ data class ShopWatch(
     val modified: String = "",
     val fault: String = "",
     val faultSince: Long = 0,
+    @ColumnInfo(defaultValue = "0") val groupId: Long = 0,
+    @ColumnInfo(defaultValue = "0") val stillAt: Long = 0,
+    @ColumnInfo(defaultValue = "0") val orderId: Long = 0,
+    @ColumnInfo(defaultValue = "1") val pieces: Int = 1,
+    @ColumnInfo(defaultValue = "") val unit: String = "",
 ) {
     companion object {
         const val ON = "on"
@@ -57,6 +62,7 @@ data class ShopWatch(
         const val ROBOTS = "robots"
         const val NOPRICE = "noprice"
         const val ANSWERED = "answered"
+        const val SERVER = "server"
     }
 }
 
@@ -71,8 +77,10 @@ data class ShopPrice(
     val listCents: Long = -1,
     val currency: String = "EUR",
     val source: String = PAGE,
+    @ColumnInfo(defaultValue = "-1") val stated30Cents: Long = -1,
+    @ColumnInfo(defaultValue = "") val ref: String = "",
 ) {
-    companion object { const val PAGE = "page"; const val SAME = "same"; const val PERSON = "person" }
+    companion object { const val PAGE = "page"; const val SAME = "same"; const val PERSON = "person"; const val MODEL = "model"; const val MAIL = "mail" }
 }
 
 @Serializable @Entity(tableName = "shop_deals", indices = [Index("watchId")],
@@ -88,7 +96,9 @@ data class ShopDeal(
     val laterUntil: Long = 0,
     val gone: Boolean = false,
     val verdict: String = "mark",
-)
+) {
+    companion object { const val PIECE = "piece" }
+}
 
 @Serializable @Entity(tableName = "shop_robots")
 data class ShopRobots(
@@ -98,6 +108,22 @@ data class ShopRobots(
     val body: String,
 )
 
+/** A price alert mail matched to a watch, or waiting to be asked about. */
+@Serializable @Entity(tableName = "shop_alerts", indices = [Index("watchId")])
+data class ShopAlert(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val watchId: Long = 0,
+    val mailKey: String,
+    val sender: String,
+    val title: String,
+    val currency: String = "EUR",
+    val state: String = ASKED,
+    val cents: Long,
+    val at: Long,
+) {
+    companion object { const val ASKED = "asked"; const val YES = "yes"; const val NO = "no" }
+}
+
 @Serializable
 class ShopCopy(
     val pages: List<ShopPage> = emptyList(),
@@ -105,6 +131,7 @@ class ShopCopy(
     val prices: List<ShopPrice> = emptyList(),
     val deals: List<ShopDeal> = emptyList(),
     val robots: List<ShopRobots> = emptyList(),
+    val alerts: List<ShopAlert> = emptyList(),
 )
 
 @Dao
@@ -143,12 +170,21 @@ interface ShopDao {
     @Query("UPDATE shop_watches SET state = :state WHERE id = :id") suspend fun setWatchState(id: Long, state: String)
     @Query("UPDATE shop_watches SET checkedAt = :at, etag = :etag, modified = :modified, fault = :fault, faultSince = :faultSince, title = :title, currency = :currency WHERE id = :id")
     suspend fun setWatchChecked(id: Long, at: Long, etag: String, modified: String, fault: String, faultSince: Long, title: String, currency: String)
+    @Query("UPDATE shop_watches SET groupId = :groupId WHERE id = :id") suspend fun setGroup(id: Long, groupId: Long)
+    @Query("UPDATE shop_watches SET stillAt = :at WHERE id = :id") suspend fun setStillAt(id: Long, at: Long)
+    @Query("UPDATE shop_watches SET stillAt = :at WHERE id = :groupId OR groupId = :groupId") suspend fun setStillGroup(groupId: Long, at: Long)
+    @Query("UPDATE shop_watches SET state = :state WHERE id = :groupId OR groupId = :groupId") suspend fun setGroupState(groupId: Long, state: String)
+    @Query("UPDATE shop_watches SET orderId = :orderId WHERE id = :id") suspend fun setWatchOrder(id: Long, orderId: Long)
+    @Query("UPDATE shop_watches SET pieces = :pieces, unit = :unit WHERE id = :id") suspend fun setWatchPieces(id: Long, pieces: Int, unit: String)
+    @Query("SELECT * FROM shop_watches WHERE folderId = :folderId ORDER BY createdAt DESC") fun allFolderWatchesFlow(folderId: Long): Flow<List<ShopWatch>>
 
     @Query("SELECT * FROM shop_prices WHERE watchId = :watchId ORDER BY at, id") suspend fun pricesOnce(watchId: Long): List<ShopPrice>
     @Query("SELECT * FROM shop_prices WHERE watchId = :watchId ORDER BY at, id") fun pricesFlow(watchId: Long): Flow<List<ShopPrice>>
     @Insert suspend fun insertPrice(p: ShopPrice): Long
     @Query("UPDATE shop_prices SET cents = :cents, deliveryCents = :delivery, listCents = :list, currency = :currency WHERE id = :id")
     suspend fun setPrice(id: Long, cents: Long, delivery: Long, list: Long, currency: String)
+    @Query("UPDATE shop_prices SET cents = :cents, deliveryCents = :delivery, listCents = :list, stated30Cents = :stated30, currency = :currency, source = :source WHERE id = :id")
+    suspend fun setPriceMore(id: Long, cents: Long, delivery: Long, list: Long, stated30: Long, currency: String, source: String)
 
     @Query("SELECT * FROM shop_deals WHERE watchId = :watchId ORDER BY at") suspend fun dealsOnce(watchId: Long): List<ShopDeal>
     @Query("SELECT * FROM shop_deals WHERE id = :id") suspend fun deal(id: Long): ShopDeal?
@@ -164,6 +200,15 @@ interface ShopDao {
     @Query("UPDATE shop_deals SET gone = 1 WHERE watchId = :watchId AND cents < :cents AND gone = 0") suspend fun goneBelow(watchId: Long, cents: Long)
     @Query("UPDATE shop_deals SET gone = 1 WHERE watchId = :watchId") suspend fun goneAll(watchId: Long)
 
+    @Insert suspend fun insertAlert(a: ShopAlert): Long
+    @Query("SELECT * FROM shop_alerts ORDER BY at, id") suspend fun allAlertsOnce(): List<ShopAlert>
+    @Query("SELECT * FROM shop_alerts ORDER BY at, id") fun allAlertsFlow(): Flow<List<ShopAlert>>
+    @Query("SELECT * FROM shop_alerts WHERE id = :id") suspend fun alert(id: Long): ShopAlert?
+    @Query("UPDATE shop_alerts SET watchId = :watchId, state = :state WHERE id = :id") suspend fun setAlert(id: Long, watchId: Long, state: String)
+    @Query("UPDATE shop_alerts SET state = :state WHERE id = :id") suspend fun setAlertState(id: Long, state: String)
+    @Query("DELETE FROM shop_alerts WHERE watchId = :watchId") suspend fun dropAlertsFor(watchId: Long)
+    @Query("DELETE FROM shop_alerts") suspend fun clearAlerts()
+
     @Query("SELECT * FROM shop_robots WHERE host = :host") suspend fun robots(host: String): ShopRobots?
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putRobots(r: ShopRobots)
 
@@ -176,10 +221,11 @@ interface ShopDao {
         val watchIds = watches.map { it.id }.toSet()
         val prices = allPrices().filter { it.watchId in watchIds }
         val deals = allDeals().filter { it.watchId in watchIds }
-        return ShopCopy(pages, watches, prices, deals, allRobots())
+        val alerts = allAlertsOnce().filter { it.watchId in watchIds }
+        return ShopCopy(pages, watches, prices, deals, allRobots(), alerts)
     }
     @Transaction suspend fun replace(c: ShopCopy, folderIds: Set<Long>) {
-        clearPages(); clearWatches(); clearPrices(); clearDeals(); clearRobots()
+        clearPages(); clearWatches(); clearPrices(); clearDeals(); clearRobots(); clearAlerts()
         c.pages.filter { it.folderId in folderIds }.forEach { putPage(it) }
         val watches = c.watches.filter { it.folderId in folderIds }
         watches.forEach { insertWatch(it) }
@@ -187,6 +233,7 @@ interface ShopDao {
         c.prices.filter { it.watchId in watchIds }.forEach { insertPrice(it) }
         c.deals.filter { it.watchId in watchIds }.forEach { insertDeal(it) }
         c.robots.forEach { putRobots(it) }
+        c.alerts.filter { it.watchId in watchIds }.forEach { insertAlert(it) }
     }
     @Query("SELECT * FROM shop_pages") suspend fun allPages(): List<ShopPage>
     @Query("SELECT * FROM shop_watches") suspend fun allWatches(): List<ShopWatch>
@@ -214,4 +261,16 @@ internal val MIGRATION_SHOP_1A = listOf(
     "ALTER TABLE `shop_pages` ADD COLUMN `trackId` INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE `shop_pages` ADD COLUMN `missingAt` INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE `shop_pages` ADD COLUMN `lateAt` INTEGER NOT NULL DEFAULT 0",
+)
+
+internal val MIGRATION_SHOP_1B = listOf(
+    "ALTER TABLE `shop_watches` ADD COLUMN `groupId` INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE `shop_watches` ADD COLUMN `stillAt` INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE `shop_watches` ADD COLUMN `orderId` INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE `shop_watches` ADD COLUMN `pieces` INTEGER NOT NULL DEFAULT 1",
+    "ALTER TABLE `shop_watches` ADD COLUMN `unit` TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE `shop_prices` ADD COLUMN `stated30Cents` INTEGER NOT NULL DEFAULT -1",
+    "ALTER TABLE `shop_prices` ADD COLUMN `ref` TEXT NOT NULL DEFAULT ''",
+    "CREATE TABLE IF NOT EXISTS `shop_alerts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `watchId` INTEGER NOT NULL, `mailKey` TEXT NOT NULL, `sender` TEXT NOT NULL, `title` TEXT NOT NULL, `currency` TEXT NOT NULL, `state` TEXT NOT NULL, `cents` INTEGER NOT NULL, `at` INTEGER NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS `index_shop_alerts_watchId` ON `shop_alerts` (`watchId`)",
 )

@@ -18,6 +18,8 @@ object MadeRows {
         is AgentEvent.Bill -> ev.note.row(conv, now, ev.file)
         is AgentEvent.Letter -> ev.note.row(conv, now, ev.file)
         is AgentEvent.SelfHelp -> Message(conversationId = conv, role = "system", content = ev.card, createdAt = now, kind = SelfHelp.KIND)
+        is AgentEvent.ShopDraft -> Message(conversationId = conv, role = "system", content = ev.note.encode(), createdAt = now, kind = app.caboose.shop.ShopDraftNote.KIND)
+        is AgentEvent.ShopListing -> Message(conversationId = conv, role = "system", content = ev.note.encode(), createdAt = now, kind = app.caboose.shop.ShopListingNote.KIND)
         else -> null
     }
 }

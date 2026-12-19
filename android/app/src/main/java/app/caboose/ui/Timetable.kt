@@ -45,6 +45,7 @@ import app.caboose.messages.MessagesActivity
 import app.caboose.actions.ActionKind
 import app.caboose.actions.ActionRow
 import app.caboose.shop.ShopDesk
+import app.caboose.shop.ShopWatch
 import app.caboose.shop.ShopOrderActions
 import app.caboose.actions.ActionTarget
 import app.caboose.actions.ActionsStore
@@ -174,6 +175,32 @@ fun TimetableScreen(
         scope.launch { s.undo() }
     }
 
+    fun keepStill(row: ActionRow) {
+        val t = row.input.target as? ActionTarget.WatchStill ?: return
+        scope.launch {
+            val dao = ShopDesk.dao(ctx)
+            val before = dao.allWatchesOnce().filter { it.id == t.groupId || it.groupId == t.groupId }.map { it.id to it.stillAt }
+            val now = System.currentTimeMillis()
+            dao.setStillGroup(t.groupId, now)
+            ActionsStore.bump()
+            view.announceForAccessibility("Keeping the watch")
+            if (snack.offerUndo(ctx, "Still watching")) dao.allWatchesOnce().forEach { w -> before.firstOrNull { it.first == w.id }?.let { dao.setStillAt(w.id, it.second) } }
+        }
+    }
+
+    fun stopStill(row: ActionRow) {
+        val t = row.input.target as? ActionTarget.WatchStill ?: return
+        scope.launch {
+            val dao = ShopDesk.dao(ctx)
+            val before = dao.allWatchesOnce().filter { it.id == t.groupId || it.groupId == t.groupId }.map { it.id to it.state }
+            dao.setGroupState(t.groupId, ShopWatch.STOPPED)
+            dao.goneAll(t.groupId)
+            ActionsStore.bump()
+            view.announceForAccessibility("Stopped watching")
+            if (snack.offerUndo(ctx, "Watch stopped")) dao.allWatchesOnce().forEach { w -> before.firstOrNull { it.first == w.id }?.let { dao.setWatchState(w.id, it.second) } }
+        }
+    }
+
     fun markHaveIt(row: ActionRow) {
         scope.launch {
             val undo = ActionsStore.markOrderReceived(ctx, row) ?: return@launch
@@ -266,6 +293,7 @@ fun TimetableScreen(
             is ActionTarget.OrderLate -> onOpenFolder(t.orderId, "")
             is ActionTarget.OrderMissing -> onOpenFolder(t.orderId, "")
             is ActionTarget.CarrierAsks -> if (t.trackingUrl.isNotBlank()) openUrl(t.trackingUrl) else onOpenFolder(t.orderId, "")
+            is ActionTarget.WatchStill -> ShopDesk.watchOpen.value = t.watchId
             ActionTarget.None -> {}
         }
     }
@@ -289,6 +317,7 @@ fun TimetableScreen(
                         ActionKind.ORDER_MISSING -> writeOrderMail(row)
                         ActionKind.CARRIER_ASKS -> openAsks(row)
                         ActionKind.PARCEL_TODAY -> markHaveIt(row)
+                        ActionKind.WATCH_STILL -> keepStill(row)
                         ActionKind.FOLDER_STEP, ActionKind.LETTER_STEP, ActionKind.REMINDER, ActionKind.RETURN_DAY -> markDone(row)
                         ActionKind.ORDER_LATE -> writeOrderMail(row)
                         ActionKind.BILL, ActionKind.FOLDER_DECIDE, ActionKind.MAIL_REMINDER, ActionKind.FOLDER_SILENCE, ActionKind.RUN, ActionKind.DEAL -> openSource(row)
@@ -306,6 +335,7 @@ fun TimetableScreen(
                         "Dismiss" -> { ActionsStore.dismissDraft(ctx, row); openSource(row) }
                         "Return it" -> returnIt(row)
                         "Track" -> openAsks(row)
+                        "Stop watching" -> stopStill(row)
                         else -> openSource(row)
                     }
                 },

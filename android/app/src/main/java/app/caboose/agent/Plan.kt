@@ -49,6 +49,7 @@ private val intents = listOf(
     "email_send" to Regex("\\b(send (an? |the )?(e-?mail|mail|reply)|e-?mail (him|her|them|\\w+) |reply to)\\b", RegexOption.IGNORE_CASE),
     "email_watch" to Regex("\\b(tell me when|let me know when|notify me when|remind me if|no reply|hasn.t replied|watch (for )?(my )?(e-?mail|mail|inbox)|when .{1,30} (writes|e-?mails|replies))\\b", RegexOption.IGNORE_CASE),
     "folder" to Regex("\\b(keep track of|keep (an eye|tabs) on|track (my|the|our)|folders?|this trip|the trip|a trip)\\b", RegexOption.IGNORE_CASE),
+    app.caboose.shop.ShopTool.NAME to Regex("\\b(watch|price|price alert|deal|deals|listing|gift|used|refurbished|preis|preisalarm|angebot|schn(ä|ae)ppchen|geschenk|gebraucht|general(ü|ue)berholt)\\b", RegexOption.IGNORE_CASE),
 ) + app.caboose.automation.ScreenLane.intents
 
 private fun words(s: String) = Regex("[a-z0-9]{4,}").findAll(s.lowercase()).map { it.value }.toSet()

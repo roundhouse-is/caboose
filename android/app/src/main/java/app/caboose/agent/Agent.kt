@@ -67,6 +67,10 @@ sealed interface AgentEvent {
     data class MissingConnection(val kind: app.caboose.connections.OfferKind) : AgentEvent
     /** The app drew its own state card from the same report that `app_status` returned. */
     data class SelfHelp(val card: String) : AgentEvent
+    /** A watch draft card the shop tool made, drawn under the answer. */
+    data class ShopDraft(val note: app.caboose.shop.ShopDraftNote) : AgentEvent
+    /** A listing check card the shop tool made. */
+    data class ShopListing(val note: app.caboose.shop.ShopListingNote) : AgentEvent
 }
 
 /** The turn loop: stream the model, run tools (asking first when required), feed results back. */

@@ -415,8 +415,8 @@ class ShopTest {
             assertEquals("$name place", e.s("place"), fields.place)
             assertEquals("$name dropped", e.strs("dropped").toSet(), fields.dropped.toSet())
             val got = ListingCheck.of(fields, c.s("today"), c.getValue("knownCents").jsonPrimitive.long, c.b("marketplace"))
-            val want = e.arr("lines").map { it.jsonObject }.map { ListingCheck.Line(it.s("level"), it.s("text")) }
-            assertEquals("$name lines", want, got.lines)
+            val want = e.arr("lines").map { it.jsonObject }.map { ListingCheck.Line(it.s("level"), plain(it.s("text"))) }
+            assertEquals("$name lines", want, got.lines.map { ListingCheck.Line(it.level, plain(it.text)) })
         }
     }
 

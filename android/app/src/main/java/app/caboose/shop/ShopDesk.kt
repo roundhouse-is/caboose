@@ -71,6 +71,7 @@ object ShopDesk {
     val watchOpen = MutableStateFlow<Long?>(null)
     /** An order whose return should open a new chat with its card and a draft, not sent. */
     val returnOrder = MutableStateFlow<Long?>(null)
-    data class WatchSheet(val folderId: Long, val draft: WatchDraft? = null)
+    data class OrderStart(val orderId: Long, val name: String = "", val qty: Int = 1, val totalCents: Long = -1, val unit: String = "")
+    data class WatchSheet(val folderId: Long, val draft: WatchDraft? = null, val link: String = "", val groupId: Long = 0, val order: OrderStart? = null)
     val watchSheet = MutableStateFlow<WatchSheet?>(null)
 }

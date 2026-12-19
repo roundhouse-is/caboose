@@ -479,6 +479,30 @@ object ActionsStore {
             )
         }
 
+        val allW = shopDao.allWatchesOnce()
+        val allDeals = shopDao.allDeals()
+        val stillWatches = allW.filter { w -> w.state == app.caboose.shop.ShopWatch.ON && keptFolders[w.folderId]?.state == Folder.KEPT }
+            .map { w ->
+                val key = if (w.groupId > 0) w.groupId.toString() else w.id.toString()
+                app.caboose.shop.WatchStill.Watch(w.id.toString(), if (w.groupId > 0) w.groupId.toString() else "", w.title, dateOf(w.createdAt), if (w.stillAt > 0) dateOf(w.stillAt) else "", w.state)
+            }
+        val stillDeals = allDeals.map { d -> app.caboose.shop.WatchStill.Deal(d.watchId.toString(), dateOf(d.at)) }
+        val still = app.caboose.shop.WatchStill.of(stillWatches, stillDeals, today.toString())
+        if (still.row) {
+            val first = allW.firstOrNull { it.id.toString() == still.watchId }
+            val groupKey = first?.let { if (it.groupId > 0) it.groupId else it.id } ?: still.watchId.toLongOrNull() ?: 0L
+            val title = still.title
+            out += ActionInput(
+                id = "shop:still:$groupKey",
+                kind = ActionKind.WATCH_STILL,
+                title = title,
+                fromKind = "Watch",
+                fromName = first?.title.orEmpty(),
+                at = first?.createdAt ?: today.atStartOfDay(zone).toInstant().toEpochMilli(),
+                target = ActionTarget.WatchStill(groupKey, first?.id ?: groupKey),
+            )
+        }
+
         for (r in db.reminders().allOnce()) {
             if (r.id in ownedReminders) continue
             val zdt = Instant.ofEpochMilli(r.at).atZone(zone)

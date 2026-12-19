@@ -8,6 +8,10 @@ import app.caboose.data.Prefs
 import app.caboose.data.ModelJob
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
+import android.app.Application
+import androidx.lifecycle.SavedStateHandle
+import app.caboose.shop.ShopWatchHost
+import app.caboose.surfaces.Handoff
 import app.caboose.data.AppDb
 import app.caboose.folders.*
 import app.caboose.mail.MailAccount
@@ -18,6 +22,7 @@ import app.caboose.shop.ShopText
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -234,5 +239,27 @@ class ShopUiTest {
         rule.onNodeWithText("Parcelway asks for customs").assertExists()
         rule.onAllNodesWithText("Write the mail").onFirst().assertExists()
         assertEquals(2, rule.onAllNodesWithText("I have it").fetchSemanticsNodes().size)
+    }
+
+    @Test fun aSharedLinkShowsWatchItsPriceAndOpensTheSheetWithTheLinkInIt() {
+        val app = ctx.applicationContext as Application
+        lateinit var vmApp: AppVm
+        lateinit var vmChat: ChatVm
+        rule.runOnIdle {
+            vmApp = AppVm(app)
+            vmChat = ChatVm(app, SavedStateHandle())
+            Handoff.offer(Handoff.start(Handoff.ASK, "https://bytehaus.example/p/tern-nv2-2tb"))
+        }
+        rule.setContent { CabooseTheme("light") {
+            ChatScreen(vmChat, vmApp, onLibrary = null)
+            ShopWatchHost()
+        } }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Watch its price").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Watch its price").assertExists()
+        rule.onNodeWithText("Watch its price").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Add a watch").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Add a watch").assertExists()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("https://bytehaus.example/p/tern-nv2-2tb").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("https://bytehaus.example/p/tern-nv2-2tb").assertExists()
     }
 }

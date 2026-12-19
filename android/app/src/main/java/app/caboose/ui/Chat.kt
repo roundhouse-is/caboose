@@ -1,6 +1,13 @@
 package app.caboose.ui
 
 import app.caboose.bills.BillNote
+import app.caboose.shop.ShopDesk
+import app.caboose.shop.SharedShopRow
+import app.caboose.shop.ShopLinks
+import app.caboose.shop.ShopDraftCardRow
+import app.caboose.shop.ShopDraftNote
+import app.caboose.shop.ShopListingNote
+import app.caboose.shop.ShopListingCardRow
 import app.caboose.documents.DocCard
 import app.caboose.folders.FolderTool
 import app.caboose.folders.Folder
@@ -617,6 +624,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     }
     val chatHealth = chatFolderLoaded && chatFolder?.kind == Folder.HEALTH
     var input by vm.draft
+    var shareLink by rememberSaveable(convId) { mutableStateOf<String?>(null) }
     var mode by vm.mode
     val caps by app.caps.collectAsStateWithLifecycle()
     val skillsOn = caps.skills && SkillPrefs.get(ctx).on.collectAsStateWithLifecycle().value
@@ -760,6 +768,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             if (p.text.isNotEmpty() || p.images.isNotEmpty() || p.files.isNotEmpty() || p.pasted.isNotEmpty()) mode = "Text"
             input = Handoff.after(input, p.text)
             if (p.pasted.isNotEmpty()) vm.paste(p.pasted)
+            if (p.shared && mode == "Text") { ShopLinks.one(p.text).takeIf { it.isNotEmpty() }?.let { shareLink = it } }
             vm.bills.shared(p) {
                 vm.paper.value = p.files.all { classify(it.mime, it.name) == FileKind.Pdf }
                 if (p.images.isNotEmpty()) add(p.images.map { Attachment.Image(it, "shared image") })
@@ -964,6 +973,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                         m.kind == FolderTool.KIND -> Box(Modifier.padding(start = gutter())) { FolderCard(m.content, onUndo = { vm.undoNote(m) }) }
                         m.kind == BillNote.KIND -> BillCardRow(m, vm.bills, app.prefs, temporary)
                         m.kind == LetterNote.KIND -> LetterCardRow(m, vm.letters, vm.bills, temporary)
+                        m.kind == ShopDraftNote.KIND -> ShopDraftCardRow(m, temporary)
+                        m.kind == ShopListingNote.KIND -> ShopListingCardRow(m)
                         m.kind == "msgdraft" -> MessageDraftCardRow(m, temporary)
                         m.kind == DocCard.KIND -> DocumentRow(m, DocCard.of(m)?.doc.let { id -> papers == null || papers!!.any { it.id == id } }, vm.papers::open)
                         papers?.let { Reports.of(m, it) } != null -> papers?.let { Reports.of(m, it) }?.let { d -> ReportRow(d, vm.papers::open) }
@@ -1095,6 +1106,13 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             OptionSlot(about.isNotEmpty()) { FolderStrip(about) { vm.pickAbout("") } }
             OptionSlot(vm.quote.value.isNotEmpty() && vm.quotes(mode)) { QuoteStrip(vm.quote.value) { vm.quote.value = "" } }
             OptionSlot(pickedLine(mode) != null) { PickedLine(pickedLine(mode).orEmpty()) { mode = "Text" } }
+            OptionSlot(shareLink != null) { shareLink?.let { link -> SharedShopRow(link, canCheck = caps.tools, onWatch = {
+                shareLink = null
+                ShopDesk.watchSheet.value = ShopDesk.WatchSheet(folderId = 0, link = link)
+            }, onCheck = {
+                shareLink = null
+                vm.send("Check this listing: $link", emptyList(), "Text")
+            }) } }
             OptionSlot(reading != null) { reading?.let { ReadingLine(it, vm::stopReading) } }
             OptionSlot(bill != null) { bill?.let { ReadingLine(it, vm.bills::stop) } }
             // What another app shared may be a paper. One tap shows its card, without a question in words.
@@ -1124,7 +1142,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                     if (input.isEmpty()) FitLabel(when { recording -> if (big) "Listening" else "Listening, tap the mic to finish"; transcribing -> "Transcribing"; else -> "Message" }, T.body, C.text3, Modifier.padding(start = 3.dp))
                     // Text that was shared, dictated or picked is there to be gone on with, so the cursor stands after it.
                     var field by remember { mutableStateOf(TextFieldValue(input, TextRange(input.length))) }
-                    BasicTextField(if (field.text == input) field else TextFieldValue(input, TextRange(input.length)), { field = it; vm.typed(it.text) }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), maxLines = 6,
+                    BasicTextField(if (field.text == input) field else TextFieldValue(input, TextRange(input.length)), { if (shareLink != null) shareLink = null; field = it; vm.typed(it.text) }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), maxLines = 6,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Default), modifier = Modifier.fillMaxWidth().focusRequester(typeHere).onFocusChanged { if (it.isFocused || (focused && life.currentState == androidx.lifecycle.Lifecycle.State.RESUMED)) typing = it.isFocused; focused = it.isFocused }.sendOnEnter { if (!busy && (input.isNotBlank() || attach.isNotEmpty()) && !cannotSend) submit() }.semantics { contentDescription = "Message" })
                 }
                 // One button for all it can do: a screen reader that pressed it still stands on it when it turns into the next.
