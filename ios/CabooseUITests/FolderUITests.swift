@@ -122,6 +122,16 @@ final class FolderUITests: ScreenTest {
         app.terminate()
     }
 
+    func testOpeningAfterAFailureTriesAgain() {
+        launchRead("read_slow")
+        seen("Gmail is slow to answer")
+        let again = app.buttons["Try now"].firstMatch
+        XCTAssert(again.waitForExistence(timeout: patience))
+        again.tap()
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Gmail")).firstMatch.waitForExistence(timeout: patience))
+        app.terminate()
+    }
+
     func testAFolderIsStartedReadAndDeleted() throws {
         try start()
         XCTAssert(app.staticTexts["Laptop repair"].firstMatch.isHittable || button("Your repair").exists)

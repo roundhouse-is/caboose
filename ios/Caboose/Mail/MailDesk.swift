@@ -22,8 +22,8 @@ struct MailDesk {
     var now: () -> Date = { .now }
     /// Opens the mail app of the phone. False when there is none or Caboose is not on the screen.
     var show: (URL) async -> Bool = { await UIApplication.shared.open($0) }
-    /// Seconds that several mailboxes have for an answer.
-    var most = 20.0
+    /// Seconds that several mailboxes have for an answer, when a caller sets a whole budget. A folder pass has none: each step has its own bound.
+    var most: Double? = nil
 
     private static let signIn = "needs a new password, see Settings, Services"
     private static let signInAgain = "needs you to sign in again, see Settings, Connections"
@@ -84,11 +84,19 @@ struct MailDesk {
     /// Asks several at the same time. One that fails or hangs is named and holds up nobody. It is an error only when all fail.
     private func ask<T: Sendable>(_ l: [Mailbox], _ act: @escaping (MailBackend) async throws -> T) async throws -> (got: [(Mailbox, T)], missed: [(box: Mailbox, why: String)]) {
         if l.count == 1 { return ([(l[0], try await ask(l[0], act))], []) }
-        let jobs = l.map { b in (b, Task { try await ask(b, act) }) }, end = ContinuousClock.now + .seconds(most)
+        let jobs = l.map { b in (b, Task { try await ask(b, act) }) }, deadline = most.map { ContinuousClock.now + .seconds($0) }
         defer { jobs.forEach { $0.1.cancel() } }
         var got: [(Mailbox, T)] = [], missed: [(Mailbox, String)] = []
         for (b, job) in jobs {
-            do { got.append((b, try await patiently(max(0.01, (end - .now) / .seconds(1)), job))) } catch {
+            do {
+                let value: T
+                if let deadline {
+                    value = try await patiently(max(0.01, (deadline - .now) / .seconds(1)), job)
+                } else {
+                    value = try await job.value
+                }
+                got.append((b, value))
+            } catch {
                 try Task.checkCancellation()
                 let why = error is MailFault || error is ToolFault ? error.told("") : "did not answer in time"
                 missed.append((b, why.hasSuffix(".") ? String(why.dropLast()) : why))

@@ -165,12 +165,59 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
     @discardableResult func rename(_ f: Folder, _ name: String?) -> String { work.rename(f, name) }
     func restoreGiven(_ f: Folder, _ given: String) { work.restoreGiven(f, given) }
 
+    /// The retry state kept for a folder, if its last try failed.
+    private func retryState(_ id: UUID) -> ReadRetry.TryState? {
+        let rows = (try? app.store.context.fetch(FetchDescriptor<MailCursor>(predicate: #Predicate { $0.folderId == id && $0.cause != "" }))) ?? []
+        guard let row = rows.max(by: { $0.failures < $1.failures }), let cause = row.causeOrNil() else { return nil }
+        let failedAt: Date
+        if let next = row.nextAt {
+            let wait = ReadRetry.waitSeconds(cause, max(row.failures, 1)) ?? 0
+            failedAt = next.addingTimeInterval(-wait)
+        } else { failedAt = .distantPast }
+        return ReadRetry.TryState(cause: cause, failures: row.failures, lastFailedAt: failedAt)
+    }
+
+    private func recordRetry(_ id: UUID, _ error: Error?) {
+        guard folder(id) != nil else { return }
+        let rows = (try? app.store.context.fetch(FetchDescriptor<MailCursor>(predicate: #Predicate { $0.folderId == id }))) ?? []
+        if error == nil {
+            for r in rows { if !r.cause.isEmpty { r.cause = ""; r.nextAt = nil; r.failures = 0 } }
+            save()
+            return
+        }
+        let fault = (error as? MailFault) ?? MailFault(.other, "")
+        let cause = ReadLine.cause(fault.kind, noNetwork: !app.network)
+        let prev = retryState(id) ?? ReadRetry.TryState()
+        let state = ReadRetry.afterFailure(prev, cause: cause, now: .now)
+        let row: MailCursor
+        if let first = rows.first { row = first } else {
+            row = MailCursor(folderId: id, boxId: 0)
+            app.store.context.insert(row)
+        }
+        row.apply(.init(since: row.since, uidValidity: row.uidValidity, pending: row.pendingUids(), oldestDone: row.oldestDone), cause: state.cause, nextAt: ReadRetry.nextAt(state, now: .now), failures: state.failures)
+        save()
+    }
+
+    /// Called when the phone comes back onto a network: folders that waited for it start their pass.
+    func networkBack() async {
+        let rows = (try? app.store.context.fetch(FetchDescriptor<MailCursor>(predicate: #Predicate { $0.cause == "no_internet" }))) ?? []
+        for id in Set(rows.map(\.folderId)) where retryState(id).map({ ReadRetry.due($0, now: .now, networkBack: true) }) == true {
+            look(id)
+        }
+    }
+
     /// Opens the page of a folder, or the person asks for it: looks for new mails, reads them, and goes on where the app was closed.
     @discardableResult func look(_ id: UUID, asked: Bool = false) -> Task<Void, Never> {
         run(id) { [weak self] w in
-            guard let self, let f = app.store.folder(id), app.store.shopPage(for: id)?.isShopping != true, w.due(f, asked: asked) else { return "" }
+            guard let self, let f = app.store.folder(id), app.store.shopPage(for: id)?.isShopping != true else { return "" }
+            let retry = retryState(id).map { ReadRetry.due($0, now: .now, opening: !asked) } ?? false
+            guard asked || w.due(f, asked: false) || retry else { return "" }
             busy[id] = Busy(looking: true)
-            do { return try await w.look(id).joined(separator: " ") } catch let e as MailFault { return Self.why(e) } catch let e as ToolFault { return e.told("") }
+            do {
+                let said = try await w.look(id).joined(separator: " ")
+                recordRetry(id, nil)
+                return said
+            } catch let e as MailFault { recordRetry(id, e); return Self.why(e) } catch let e as ToolFault { recordRetry(id, e); return e.told("") }
         }
     }
     /// Until the jobs of a folder are done, also those that came in the meantime.
