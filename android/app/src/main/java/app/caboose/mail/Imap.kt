@@ -34,6 +34,9 @@ object ImapSearch {
         return if (ascii) all else "CHARSET UTF-8 $all"
     }
 
+    /** The searches that find a [sender]'s mails: by From, by To, and by its words, which a mail forwarded by somebody else holds in its text. */
+    fun forSender(sender: String, since: String = ""): List<String> = listOf(build(from = sender, after = since), build(to = sender, after = since), build(text = sender, after = since))
+
     /** Full criteria from several terms joined by OR, with the common window kept once. */
     fun orCriteria(criteria: List<String>): String {
         val clean = criteria.map { it.trim() }.filter { it.isNotEmpty() }.distinct()

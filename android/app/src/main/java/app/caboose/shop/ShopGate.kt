@@ -11,26 +11,11 @@ object ShopGate {
     /** The mail as the reader judges it: a forward is read by its original sender, never by the person who forwarded it. */
     data class View(val sender: String, val senderName: String, val subject: String, val forwarded: Boolean, val seller: String)
 
-    private val marker = Regex(
-        "(?im)^\\s*(-{2,}\\s*(forwarded message|weitergeleitete nachricht|original message|urspr\\S* nachricht)\\s*-{2,}|begin forwarded message:?|anfang der weitergeleiteten nachricht:?|content-type:\\s*message/rfc822.*)\\s*$",
-    )
-    private val prefix = Regex("(?i)^\\s*(fwd?|wg|tr)\\s*:")
-    private val fromLine = Regex("(?im)^\\s*(from|von|de)\\s*:\\s*(.+)$")
-    private val subjectLine = Regex("(?im)^\\s*(subject|betreff)\\s*:\\s*(.+)$")
-    private val address = Regex("([^<>\"]*?)\\s*<([^<>\\s]+@[^<>\\s]+)>|([^\\s<>]+@[^\\s<>]+)")
-
     fun view(subject: String, sender: String, senderName: String, text: String): View {
-        val at = marker.find(text)
-        val forwarded = at != null || prefix.containsMatchIn(subject)
-        if (!forwarded) return View(sender, senderName, subject, false, seller(senderName, sender, text))
-        val head = if (at != null) text.substring(at.range.last + 1).lines().take(14).joinToString("\n") else ""
-        val from = fromLine.find(head)?.groupValues?.get(2)?.trim().orEmpty()
-        val a = address.find(from)
-        val origSender = a?.groupValues?.let { it[2].ifEmpty { it[3] } }.orEmpty()
-        val origName = a?.groupValues?.get(1)?.trim()?.trim('"').orEmpty()
-        val origSubject = subjectLine.find(head)?.groupValues?.get(2)?.trim().orEmpty()
-        if (origSender.isEmpty()) return View(sender, senderName, subject, true, "")
-        return View(origSender, origName, origSubject.ifEmpty { subject }, true, seller(origName, origSender, text))
+        val f = app.caboose.mail.Forwarded.read(subject, text)
+        if (!f.forwarded) return View(sender, senderName, subject, false, seller(senderName, sender, text))
+        if (f.sender.isEmpty()) return View(sender, senderName, subject, true, "")
+        return View(f.sender, f.name, f.subject, true, seller(f.name, f.sender, text))
     }
 
     private val salutation = Regex("(?im)^\\s*(dear|hello|hi|hallo|sehr geehrte[r]?|guten tag|liebe[r]?)\\s+(?:(?:mr|mrs|ms|miss|herr|frau)\\.?\\s+)?([^,!:\\n]+)[,!:]?\\s*$")

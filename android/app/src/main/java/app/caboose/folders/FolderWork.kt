@@ -46,8 +46,10 @@ class FolderWork(
 ) {
     private fun row(l: Linked, box: String, f: Full): FolderMail {
         val h = f.header; val own = h.from.equals(l.address, true); val check = f.parsed.header("authentication-results")
+        // A forward is judged by what it was: its original sender, subject and day. The one who forwarded it is never its sender.
+        val j = Forwarded.judge(h.from, MailText.header(h.fromName), MailText.header(h.subject), h.dateMs, f.parsed.text)
         return FolderMail(account = l.id, box = box, uid = h.uid, messageId = h.messageId, refs = (h.references + " " + h.inReplyTo).split(Regex("\\s+")).filter { it.isNotBlank() }.distinct().joinToString(" "),
-            sender = h.from, senderName = MailText.header(h.fromName), subject = MailText.header(h.subject), at = h.dateMs, text = MailText.clean(f.parsed.text), hosts = hosts(f), data = f.parsed.data,
+            sender = j.sender, senderName = j.name, subject = j.subject, at = j.at, text = MailText.clean(f.parsed.text), hosts = hosts(f), data = f.parsed.data,
             // A sent mail was never checked. One that came in with the person's own address is like any other.
             own = own && check.isBlank(), newsletter = h.listHeader, failed = FolderFit.failed(check), auto = Conversations.auto(f.parsed::header))
     }
@@ -145,7 +147,7 @@ class FolderWork(
         val start = FolderFit.start(all); val others = others()
         if (start != null) {
             val since = maxOf(Instant.ofEpochMilli(all.filter { it.fits == "yes" }.minOf { it.at }).atZone(zone).toLocalDate().minusDays(7).toString(), reach.since)
-            val wide = start.numbers.map { ImapSearch.build(text = it) } + start.senders.flatMap { listOf(ImapSearch.build(from = it, after = since), ImapSearch.build(to = it, after = since)) }
+            val wide = start.numbers.map { ImapSearch.build(text = it) } + start.senders.flatMap { ImapSearch.forSender(it, since) }
             all = wider(name, all, start, others, wide, reach)
         }
         return offer(name, (if (start == null) all.map { it.copy(place = FolderMail.WAITS, why = FolderFit.UNSURE) } else FolderFit.settle(all, start, others)).filterNot { FolderFit.stray(it, start) }, chat, reach.kept)
@@ -172,7 +174,7 @@ class FolderWork(
         progress("Looking for mails that belong to it")
         val first = seed.copy(number = number, place = FolderMail.IN, byPerson = true); val others = others()
         val start = FolderKey.of(listOf(first)); val since = Instant.ofEpochMilli(seed.at).atZone(zone).toLocalDate().minusDays(BACK).toString()
-        val wide = start.numbers.map { ImapSearch.build(text = it) } + start.senders.flatMap { listOf(ImapSearch.build(from = it, after = since), ImapSearch.build(to = it, after = since)) }
+        val wide = start.numbers.map { ImapSearch.build(text = it) } + start.senders.flatMap { ImapSearch.forSender(it, since) }
         val all = if (wide.isEmpty()) listOf(first) else wider(name, listOf(first), start, others, wide)
         // The yes is that of the button on the card, like for every other mail on it.
         return offer(name, FolderFit.settle(all, start, others).filterNot { FolderFit.stray(it, start) }.map { it.copy(byPerson = false) }, chat)
@@ -353,7 +355,7 @@ class FolderWork(
         val old = dao.mailsOnce(id); val key = FolderKey.of(old)
         // A search goes by whole days in the time of the mail server.
         val since = Instant.ofEpochMilli(f.checkedAt).atZone(zone).toLocalDate().minusDays(2).toString()
-        val words = key.numbers.map { ImapSearch.build(text = it, after = since) } + key.senders.flatMap { listOf(ImapSearch.build(from = it, after = since), ImapSearch.build(to = it, after = since)) }
+        val words = key.numbers.map { ImapSearch.build(text = it, after = since) } + key.senders.flatMap { ImapSearch.forSender(it, since) }
         val title = f.shown
         val (found, missed) = search(words.ifEmpty { listOf(ImapSearch.build(text = title, after = since)) }, PER_LOOK, folderId = id)
         val new = same(old + found).drop(old.size)

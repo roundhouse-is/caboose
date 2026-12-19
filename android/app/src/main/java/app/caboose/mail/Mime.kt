@@ -90,14 +90,16 @@ object Mime {
     fun parse(raw: ByteArray): Parsed {
         val root = split(raw)
         val plain = StringBuilder(); val html = StringBuilder(); val atts = ArrayList<Attachment>()
-        walk(root, plain, html, atts, 0)
+        val fwd = StringBuilder(); val fwdHtml = StringBuilder()
+        walk(root, plain, html, atts, 0, fwd, fwdHtml)
         val links = href.findAll(html).map { MailText.decodeEntities(it.groupValues[1]) }.filter { it.startsWith("http") }.toList()
-        val text = if (plain.isNotBlank()) plain.toString() else MailText.htmlToText(html.toString())
+        val text = (if (plain.isNotBlank()) plain.toString() else MailText.htmlToText(html.toString())) + fwd
         val hs = root.headers.mapValues { decodeWords(it.value) }
-        return Parsed(hs, MailText.clean(text), (links + Regex("https?://[^\\s<>\"')\\]]+").findAll(text).map { it.value.trimEnd('.', ',', ';') }).distinct(), atts, MailData.of(html.toString()))
+        return Parsed(hs, MailText.clean(text), (links + Regex("https?://[^\\s<>\"')\\]]+").findAll(text).map { it.value.trimEnd('.', ',', ';') }).distinct(), atts, MailData.of(html.toString() + fwdHtml))
     }
 
-    private fun walk(e: Entity, plain: StringBuilder, html: StringBuilder, atts: MutableList<Attachment>, depth: Int) {
+    /** A forwarded mail (message/rfc822) is read as the mail it was and put after the text, with its header lines as a forward block, see [Forwarded]. */
+    private fun walk(e: Entity, plain: StringBuilder, html: StringBuilder, atts: MutableList<Attachment>, depth: Int, fwd: StringBuilder, fwdHtml: StringBuilder) {
         if (depth > 8) return
         val ct = e.headers["content-type"].orEmpty().ifBlank { "text/plain" }
         val type = ct.substringBefore(';').trim().lowercase()
@@ -111,8 +113,18 @@ object Mime {
             for (p in parts) {
                 if (p.startsWith("--")) break
                 val trimmed = p.removePrefix("\r\n").removePrefix("\n")
-                walk(split(trimmed.toByteArray(latin1)), plain, html, atts, depth + 1)
+                walk(split(trimmed.toByteArray(latin1)), plain, html, atts, depth + 1, fwd, fwdHtml)
             }
+            return
+        }
+        if (type == "message/rfc822") {
+            val inner = split(decodeBody(e.body, e.headers["content-transfer-encoding"].orEmpty()))
+            val p = StringBuilder(); val h = StringBuilder()
+            walk(inner, p, h, atts, depth + 1, fwd, fwdHtml)
+            val head = listOf("from" to "From", "date" to "Date", "subject" to "Subject", "to" to "To").mapNotNull { (k, l) -> inner.headers[k]?.let { "$l: ${decodeWords(it)}" } }
+            fwd.append("\n---------- Forwarded message ---------\n").append(head.joinToString("\n")).append("\n\n")
+                .append(if (p.isNotBlank()) p.toString() else MailText.htmlToText(h.toString())).append('\n')
+            fwdHtml.append(h)
             return
         }
         val attachment = disp.trim().lowercase().startsWith("attachment") || (name.isNotBlank() && !type.startsWith("text/"))

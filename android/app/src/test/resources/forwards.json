@@ -1,0 +1,131 @@
+{
+ "about": "Forwarded booking mails for trip folders, with invented data. reads: Forwarded.read on a subject and text. mails: raw messages through Mime.parse, Forwarded.judge (the sender, name, subject and day the folder judges, never the forwarder's) and Bookings (the data inside a forwarded part is read like a direct one, the provider is never the forwarder). searches: the criteria for a sender, which also match a forward by its text.",
+ "reads": {
+  "cases": [
+   {
+    "name": "inline forward by a partner",
+    "subject": "Fwd: Your ticket BX 4F7K2Q",
+    "text": "Here is the ticket for Tuesday.\n\n---------- Forwarded message ---------\nFrom: Bahn Beispiel <tickets@bahn-beispiel.example>\nDate: Mon, 14 Dec 2026 08:05:00 +0100\nSubject: Your ticket BX 4F7K2Q\nTo: Pat Partner <pat@family.example>\n\nHello,\nBooking number: BX 4F7K2Q\nSuper Sparpreis, Exampletown Hbf - Sampleburg Hbf\nTravel day: Tue 22 Dec 2026, departure 08:14\nPassenger: Alex Example\n",
+    "expect": {
+     "forwarded": true,
+     "sender": "tickets@bahn-beispiel.example",
+     "name": "Bahn Beispiel",
+     "subject": "Your ticket BX 4F7K2Q",
+     "day": "2026-12-14"
+    }
+   },
+   {
+    "name": "a german forward",
+    "subject": "WG: Ihr Ticket",
+    "text": "Hier die Buchung.\n\nAnfang der weitergeleiteten Nachricht:\n\nVon: \"Bahn Beispiel\" <tickets@bahn-beispiel.example>\nBetreff: Ihr Ticket BX 4F7K2Q\nDatum: 14. Dezember 2026\n\nGuten Tag,\nBuchung BX 4F7K2Q\n",
+    "expect": {
+     "forwarded": true,
+     "sender": "tickets@bahn-beispiel.example",
+     "name": "Bahn Beispiel",
+     "subject": "Ihr Ticket BX 4F7K2Q",
+     "day": ""
+    }
+   },
+   {
+    "name": "a direct mail is not a forward",
+    "subject": "Your ticket BX 4F7K2Q",
+    "text": "Hello,\nBooking number: BX 4F7K2Q\n",
+    "expect": {
+     "forwarded": false,
+     "sender": "",
+     "name": "",
+     "subject": "",
+     "day": ""
+    }
+   },
+   {
+    "name": "a forward with nothing left of the original",
+    "subject": "Fwd: tickets",
+    "text": "See you there.\n",
+    "expect": {
+     "forwarded": true,
+     "sender": "",
+     "name": "",
+     "subject": "",
+     "day": ""
+    }
+   }
+  ]
+ },
+ "mails": {
+  "cases": [
+   {
+    "name": "a forwarded rail ticket",
+    "raw": "From: Pat Partner <pat@family.example>\nTo: alex@example.test\nSubject: Fwd: Your ticket BX 4F7K2Q\nDate: Tue, 15 Dec 2026 18:00:00 +0100\nContent-Type: text/plain; charset=utf-8\n\nHere is the ticket for Tuesday.\n\n---------- Forwarded message ---------\nFrom: Bahn Beispiel <tickets@bahn-beispiel.example>\nDate: Mon, 14 Dec 2026 08:05:00 +0100\nSubject: Your ticket BX 4F7K2Q\nTo: Pat Partner <pat@family.example>\n\nHello,\nBooking number: BX 4F7K2Q\nSuper Sparpreis, Exampletown Hbf - Sampleburg Hbf\nTravel day: Tue 22 Dec 2026, departure 08:14\nPassenger: Alex Example\n",
+    "expect": {
+     "sender": "tickets@bahn-beispiel.example",
+     "senderName": "Bahn Beispiel",
+     "subject": "Your ticket BX 4F7K2Q",
+     "day": "2026-12-14",
+     "textHas": "Booking number: BX 4F7K2Q",
+     "bookings": []
+    }
+   },
+   {
+    "name": "a forwarded hotel booking with its data in the attached mail",
+    "raw": "From: Pat Partner <pat@family.example>\nTo: alex@example.test\nSubject: Fwd: Booking confirmed HB-5521\nDate: Tue, 15 Dec 2026 18:00:00 +0100\nContent-Type: multipart/mixed; boundary=\"XB\"\n\n--XB\nContent-Type: text/plain; charset=utf-8\n\nFor the trip, see attached.\n\n--XB\nContent-Type: message/rfc822\nContent-Disposition: attachment\n\nFrom: Hotel Beispiel <stay@hotel-beispiel.example>\nTo: partner@family.example\nSubject: Booking confirmed HB-5521\nDate: Mon, 14 Dec 2026 09:30:00 +0100\nContent-Type: text/html; charset=utf-8\n\n<html><head><script type=\"application/ld+json\">{\"@context\":\"http://schema.org\",\"@type\":\"LodgingReservation\",\"reservationNumber\":\"HB-5521\",\"reservationFor\":{\"@type\":\"LodgingBusiness\",\"name\":\"Hotel Beispiel\"},\"checkinTime\":\"2026-12-22T15:00:00+01:00\",\"checkoutTime\":\"2026-12-24T11:00:00+01:00\"}</script></head><body><p>Your booking HB-5521 is confirmed.</p></body></html>\n\n--XB--\n",
+    "expect": {
+     "sender": "stay@hotel-beispiel.example",
+     "senderName": "Hotel Beispiel",
+     "subject": "Booking confirmed HB-5521",
+     "day": "2026-12-14",
+     "textHas": "Your booking HB-5521 is confirmed.",
+     "bookings": [
+      {
+       "booking": "HB-5521",
+       "name": "Hotel Beispiel",
+       "start": "2026-12-22T15:00"
+      }
+     ]
+    }
+   },
+   {
+    "name": "a direct hotel booking still passes",
+    "raw": "From: Hotel Beispiel <stay@hotel-beispiel.example>\nTo: alex@example.test\nSubject: Booking confirmed HB-5521\nDate: Mon, 14 Dec 2026 09:30:00 +0100\nContent-Type: text/html; charset=utf-8\n\n<html><head><script type=\"application/ld+json\">{\"@context\":\"http://schema.org\",\"@type\":\"LodgingReservation\",\"reservationNumber\":\"HB-5521\",\"reservationFor\":{\"@type\":\"LodgingBusiness\",\"name\":\"Hotel Beispiel\"},\"checkinTime\":\"2026-12-22T15:00:00+01:00\",\"checkoutTime\":\"2026-12-24T11:00:00+01:00\"}</script></head><body><p>Your booking HB-5521 is confirmed.</p></body></html>\n",
+    "expect": {
+     "sender": "stay@hotel-beispiel.example",
+     "senderName": "Hotel Beispiel",
+     "subject": "Booking confirmed HB-5521",
+     "day": "2026-12-14",
+     "textHas": "Your booking HB-5521 is confirmed.",
+     "bookings": [
+      {
+       "booking": "HB-5521",
+       "name": "Hotel Beispiel",
+       "start": "2026-12-22T15:00"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "searches": {
+  "cases": [
+   {
+    "name": "a domain is found by its sender, its receiver and its words in a forward",
+    "sender": "bahn-beispiel.example",
+    "since": "2026-12-01",
+    "expect": [
+     "FROM \"bahn-beispiel.example\" SINCE 01-Dec-2026",
+     "TO \"bahn-beispiel.example\" SINCE 01-Dec-2026",
+     "TEXT \"bahn-beispiel.example\" SINCE 01-Dec-2026"
+    ]
+   },
+   {
+    "name": "no window",
+    "sender": "hotel-beispiel.example",
+    "since": "",
+    "expect": [
+     "FROM \"hotel-beispiel.example\"",
+     "TO \"hotel-beispiel.example\"",
+     "TEXT \"hotel-beispiel.example\""
+    ]
+   }
+  ]
+ }
+}

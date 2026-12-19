@@ -40,8 +40,10 @@ struct FolderWork {
     nonisolated private static func row(_ b: Mailbox, _ m: Mail) -> FolderMail {
         let check = m.parsed.header("authentication-results"), refs = m.parsed.header("references") + " " + m.parsed.header("in-reply-to")
         var out = FolderMail()
+        // A forward is judged by what it was: its original sender, subject and day. The one who forwarded it is never its sender.
+        let j = Forwarded.judge(sender: m.from, name: MailText.header(m.name), subject: MailText.header(m.subject), at: m.date ?? .distantPast, text: m.parsed.text)
         out.box = b.id; out.uid = m.uid; out.messageId = m.id; out.refs = refs.split(whereSeparator: \.isWhitespace).map(String.init).grouped { $0 }.map(\.key)
-        out.sender = m.from; out.name = MailText.header(m.name); out.subject = MailText.header(m.subject); out.at = m.date ?? .distantPast
+        out.sender = j.sender; out.name = j.name; out.subject = j.subject; out.at = j.at
         out.text = MailText.clean(m.parsed.text); out.hosts = hosts(m); out.data = m.parsed.data.isEmpty ? nil : m.parsed.data
         out.replyTo = m.parsed.header("reply-to").isBlank ? nil : MailText.header(m.parsed.header("reply-to"))
         // A sent mail was never checked. One that came in with the person's own address is like any other.
@@ -62,7 +64,7 @@ struct FolderWork {
     /// Everything with the numbers of `key`, and what its senders and the person wrote to each other after the day `since`.
     private static func around(_ key: FolderKey, since: String, numbersToo: Bool = false) throws -> [String] {
         try key.numbers.map { try ImapSearch.build(text: $0, after: numbersToo ? since : "") }
-            + key.senders.flatMap { [try ImapSearch.build(from: $0, after: since), try ImapSearch.build(to: $0, after: since)] }
+            + key.senders.flatMap { try ImapSearch.forSender($0, after: since) }
     }
 
     /// `l` with what the model says about each. A mail that talks to assistants is not shown to it and stays unsure.

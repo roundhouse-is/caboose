@@ -15,6 +15,10 @@ nonisolated enum ImapSearch {
         f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = .gmt; f.dateFormat = format; f.isLenient = false
         return f
     }
+    /// The searches that find a sender's mails: by From, by To, and by its words, which a mail forwarded by somebody else holds in its text.
+    static func forSender(_ sender: String, after: String = "") throws -> [String] {
+        [try build(from: sender, after: after), try build(to: sender, after: after), try build(text: sender, after: after)]
+    }
     static func byId(_ id: String) -> String { "HEADER Message-ID \(quote(id))" }
     /// Full criteria from several terms joined by OR, with the common window kept once.
     /// Full criteria from several terms joined by OR, with the common window kept once.

@@ -108,7 +108,7 @@ nonisolated enum Mime {
     private static let href = Finder(#"(?i)href\s*=\s*["']([^"']+)["']"#), link = Finder(#"https?://[^\s<>"')\]]+"#)
     static func parse(_ raw: Data) -> Parsed {
         let root = split(raw)
-        var plain = "", html = "", out = Parsed()
+        var plain = "", html = "", fwd = "", fwdHtml = "", out = Parsed()
         func walk(_ e: Entity, _ depth: Int) {
             guard depth <= 8 else { return }
             let given = e.headers["content-type"] ?? "", kind = given.isBlank ? "text/plain" : given, type = kind.prefix { $0 != ";" }.trimmingCharacters(in: .whitespaces).lowercased()
@@ -126,6 +126,18 @@ nonisolated enum Mime {
                 }
             }
             let body = decoded(e.body, e.headers["content-transfer-encoding"] ?? "")
+            if type == "message/rfc822" {
+                // A forwarded mail is read as the mail it was and put after the text, with its header lines as a forward block, see `Forwarded`.
+                let inner = split(body), (p0, h0) = (plain, html)
+                plain = ""; html = ""
+                walk(inner, depth + 1)
+                let (p, h) = (plain, html)
+                plain = p0; html = h0
+                let head = [("from", "From"), ("date", "Date"), ("subject", "Subject"), ("to", "To")].compactMap { k, l in inner.headers[k].map { "\(l): \(words($0))" } }
+                fwd += "\n---------- Forwarded message ---------\n" + head.joined(separator: "\n") + "\n\n" + (p.isBlank ? MailText.seen(h) : p) + "\n"
+                fwdHtml += h
+                return
+            }
             if attached(place, name, type) { out.attachments.append(.init(name: name.isBlank ? "attachment" : name, size: body.count, inline: !place.lowercased().hasPrefix("attachment") && !(e.headers["content-id"] ?? "").isBlank)); return }
             if type == "text/plain" {
                 let t = text(body, parameter(kind, "charset"))
@@ -133,10 +145,10 @@ nonisolated enum Mime {
             } else if type == "text/html" { html += text(body, parameter(kind, "charset")) + "\n" }
         }
         walk(root, 0)
-        let seen = plain.isBlank ? MailText.seen(html) : plain
+        let seen = (plain.isBlank ? MailText.seen(html) : plain) + fwd
         let all = href.groups(html).compactMap { $0[1].map(MailText.entities) }.filter { $0.hasPrefix("http") } + link.groups(seen).compactMap { $0[0]?.trimmingCharacters(in: CharacterSet(charactersIn: ".,;")) }
         out.links = all.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
-        out.headers = root.headers.mapValues(words); out.text = MailText.clean(seen); out.data = MailData.of(html)
+        out.headers = root.headers.mapValues(words); out.text = MailText.clean(seen); out.data = MailData.of(html + fwdHtml)
         return out
     }
 

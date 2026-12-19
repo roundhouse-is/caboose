@@ -10,11 +10,6 @@ nonisolated enum ShopGate {
     }
 
     private static func re(_ p: String) -> NSRegularExpression { try! NSRegularExpression(pattern: p, options: [.caseInsensitive, .anchorsMatchLines]) }
-    private static let marker = re(#"^\s*(-{2,}\s*(forwarded message|weitergeleitete nachricht|original message|urspr\S* nachricht)\s*-{2,}|begin forwarded message:?|anfang der weitergeleiteten nachricht:?|content-type:\s*message/rfc822.*)\s*$"#)
-    private static let prefix = re(#"^\s*(fwd?|wg|tr)\s*:"#)
-    private static let fromLine = re(#"^\s*(from|von|de)\s*:\s*(.+)$"#)
-    private static let subjectLine = re(#"^\s*(subject|betreff)\s*:\s*(.+)$"#)
-    private static let address = re(#"([^<>"]*?)\s*<([^<>\s]+@[^<>\s]+)>|([^\s<>]+@[^\s<>]+)"#)
     private static let salutation = re(#"^\s*(dear|hello|hi|hallo|sehr geehrte[r]?|guten tag|liebe[r]?)\s+(?:(?:mr|mrs|ms|miss|herr|frau)\.?\s+)?([^,!:\n]+)[,!:]?\s*$"#)
     private static let labelled = re(#"^\s*(passenger|traveller|traveler|reisende[r]?|fahrgast|guest|gast|customer|kunde|name)\s*:\s*([^\n,]+)"#)
 
@@ -31,20 +26,10 @@ nonisolated enum ShopGate {
     }
 
     static func view(subject: String, sender: String, name: String, text: String) -> View {
-        let whole = NSRange(text.startIndex..., in: text)
-        let at = marker.firstMatch(in: text, range: whole)
-        let forwarded = at != nil || prefix.firstMatch(in: subject, range: NSRange(subject.startIndex..., in: subject)) != nil
-        guard forwarded else { return View(sender: sender, name: name, subject: subject, forwarded: false, seller: seller(name: name, sender: sender, text: text)) }
-        var head = ""
-        if let at, let r = Range(at.range, in: text) { head = text[r.upperBound...].split(separator: "\n", omittingEmptySubsequences: false).prefix(14).joined(separator: "\n") }
-        let from = group(fromLine, head, 2) ?? ""
-        guard let a = address.firstMatch(in: from, range: NSRange(from.startIndex..., in: from)) else {
-            return View(sender: sender, name: name, subject: subject, forwarded: true, seller: "")
-        }
-        let origSender = (Range(a.range(at: 2), in: from).map { String(from[$0]) } ?? Range(a.range(at: 3), in: from).map { String(from[$0]) } ?? "")
-        let origName = (Range(a.range(at: 1), in: from).map { String(from[$0]) } ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "\" ").union(.whitespaces))
-        let origSubject = group(subjectLine, head, 2) ?? ""
-        return View(sender: origSender, name: origName, subject: origSubject.isEmpty ? subject : origSubject, forwarded: true, seller: seller(name: origName, sender: origSender, text: text))
+        let f = Forwarded.read(subject: subject, text: text)
+        guard f.forwarded else { return View(sender: sender, name: name, subject: subject, forwarded: false, seller: seller(name: name, sender: sender, text: text)) }
+        guard !f.sender.isEmpty else { return View(sender: sender, name: name, subject: subject, forwarded: true, seller: "") }
+        return View(sender: f.sender, name: f.name, subject: f.subject, forwarded: true, seller: seller(name: f.name, sender: f.sender, text: text))
     }
 
     /// A name that the mail itself gives to a person: after a greeting, or as the traveller, guest or customer.
