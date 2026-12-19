@@ -16,6 +16,15 @@ struct InkTests {
         let x = light(UIColor(a).resolvedColor(with: look)), y = light(UIColor(b).resolvedColor(with: look))
         return (max(x, y) + 0.05) / (min(x, y) + 0.05)
     }
+    /// The lamp beside a folder's status line is a mark, so it is seen beside the words on every ground.
+    @Test(arguments: [UIUserInterfaceStyle.light, .dark], [UIAccessibilityContrast.normal, .high]) func theReadLampIsSeenOnEveryGround(_ style: UIUserInterfaceStyle, _ more: UIAccessibilityContrast) {
+        let look = UITraitCollection { $0.userInterfaceStyle = style; $0.accessibilityContrast = more }
+        for (n, lamp) in ["amber": Ink.amber, "green": Ink.green] {
+            for (g, ground) in ["ground": Ink.ground, "surface": Ink.surface, "raised": Ink.raised] {
+                #expect(contrast(lamp, ground, look) >= 3, "\(n) on \(g)")
+            }
+        }
+    }
     @Test(arguments: [UIUserInterfaceStyle.light, .dark], [UIAccessibilityContrast.normal, .high]) func wordsCanBeRead(_ style: UIUserInterfaceStyle, _ more: UIAccessibilityContrast) {
         let look = UITraitCollection { $0.userInterfaceStyle = style; $0.accessibilityContrast = more }, least = more == .high ? 7.0 : 4.5
         let inks = ["text": Ink.text, "soft": Ink.soft, "faint": Ink.faint, "redText": Ink.redText, "amberText": Ink.amberText], grounds = ["ground": Ink.ground, "surface": Ink.surface, "raised": Ink.raised]

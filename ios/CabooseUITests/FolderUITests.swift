@@ -94,6 +94,34 @@ final class FolderUITests: ScreenTest {
         return b
     }
 
+    private func launchRead(_ seed: String, theme: String = "light", large: Bool = false) {
+        app.launchEnvironment["CABOOSE_FRESH"] = "1"
+        app.launchEnvironment["CABOOSE_SEED_SHOP"] = seed
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", large ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        app.launch()
+    }
+
+    func testOneSlowMailboxShowsTryNow() {
+        launchRead("read_slow")
+        seen("Gmail is slow to answer")
+        seen("Posteo is read.")
+        XCTAssert(app.buttons["Try now"].waitForExistence(timeout: patience))
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "New order and shipping mails")).firstMatch.exists)
+        app.terminate()
+    }
+
+    func testReadLineAtTheLargestText() {
+        launchRead("read_slow", large: true)
+        seen("Gmail is slow to answer")
+        let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Gmail is slow to answer")).firstMatch
+        let button = app.buttons["Try now"].firstMatch
+        XCTAssert(button.waitForExistence(timeout: patience))
+        XCTAssertGreaterThanOrEqual(button.frame.minY, line.frame.maxY - 2)
+        XCTAssertTrue(button.isHittable)
+        app.terminate()
+    }
+
     func testAFolderIsStartedReadAndDeleted() throws {
         try start()
         XCTAssert(app.staticTexts["Laptop repair"].firstMatch.isHittable || button("Your repair").exists)

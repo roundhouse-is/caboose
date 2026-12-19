@@ -35,12 +35,6 @@ struct ShopFolderPart: View {
                 dealsSection
             }
 
-            if hasMailbox {
-                Text("New order and shipping mails are read by your server until you close Your shopping.")
-                    .voice(.small, Ink.soft)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
             if open {
                 Button("Add") { adding = true }
                     .buttonStyle(OutlineButton())
@@ -58,10 +52,6 @@ struct ShopFolderPart: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            if !app.shop.findFault.isEmpty {
-                NoteCard(color: Ink.amber, title: app.shop.findFault)
-            }
-
             if open && hasMailbox && canFind && page.findAsked == 0 && (orders.isEmpty || orders.count == 1) {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(orders.isEmpty ? "Find your orders in your mail?" : "Find your other orders in your mail?")

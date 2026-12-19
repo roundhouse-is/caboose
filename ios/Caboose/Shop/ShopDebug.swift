@@ -52,6 +52,14 @@ enum ShopDebug {
             )
             router.path = [.folder(shopping.id)]
 
+        case "read_slow":
+            let shopping = app.shop.openOrCreateShopping()
+            _ = seedVoltwerkOrder(app, shoppingId: shopping.id, now: now, expectedFrom: "2026-12-21", expectedTo: "2026-12-23")
+            if let p = app.store.shopPage(for: shopping.id) { p.findAsked = 1 }
+            FolderReadStatus.shared.set(shopping.id, ReadStatus(state: .someFailing, cause: .slow, name: "Gmail", time: "18:40", others: "Posteo is read."))
+            try? app.store.context.save()
+            router.path = [.folder(shopping.id)]
+
         case "folder":
             let shopping = app.shop.openOrCreateShopping()
             _ = seedVoltwerkOrder(app, shoppingId: shopping.id, now: now, expectedFrom: "2026-12-21", expectedTo: "2026-12-23")

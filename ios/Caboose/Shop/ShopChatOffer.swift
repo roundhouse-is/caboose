@@ -193,7 +193,7 @@ struct ShopOrderOfferLine: View {
                     .buttonStyle(OutlineButton())
                 }
                 if !shoppingExists {
-                    Text("New order and shipping mails are read by your server until you close Your shopping.")
+                    Text("Caboose copies order and shipping mails from these mailboxes to this phone, and your server reads them. It looks for new ones until you close Your shopping.")
                         .voice(.small, Ink.soft)
                         .fixedSize(horizontal: false, vertical: true)
                 }

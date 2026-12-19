@@ -544,6 +544,14 @@ struct FolderPage: View {
         let open = f.state == .kept, acts = acts(open), threads = Conversations.of(state.inside)
         let sp = shopPage
         title(f)
+        FolderReadLine(folder: f.id) { label in
+            switch label {
+            case "Try now": desk.look(f.id, asked: true)
+            case "Look further back": Task { await app.shop.findOrders(days: 730, maxMails: 600) }
+            default: break
+            }
+        }
+        .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
         if let sp, sp.isShopping {
             if f.state == .closed { closed(f).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
             ShopFolderPart(

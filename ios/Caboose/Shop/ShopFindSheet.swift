@@ -18,9 +18,6 @@ struct ShopFindSheet: View {
     var body: some View {
         SheetPage(title: "Find your orders") {
             Text(headerText).voice(.lead).accessibilityAddTraits(.isHeader)
-            Text("New order and shipping mails are read by your server until you close Your shopping.")
-                .voice(.small, Ink.soft)
-                .fixedSize(horizontal: false, vertical: true)
 
             if result.orders.isEmpty {
                 Text("No orders were found in the last 60 days.")
