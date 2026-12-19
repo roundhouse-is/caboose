@@ -36,6 +36,12 @@ object PaperPages {
     fun read(ctx: Context, f: File, pdf: Boolean, words: Boolean = true, step: (Int, Int) -> Unit = { _, _ -> }): List<PaperPage> =
         if (pdf) pdf(ctx, f, words, step) else listOf(photo(ctx, f, words).also { step(1, 1) })
 
+    /** [b] turned so that its words stand upright, or [b] itself when they do or when no turn reads better. */
+    fun upright(ctx: Context, b: Bitmap): Bitmap {
+        val turn = PageWords.turnOf(ctx, grey(b)); if (turn == 0) return b
+        return Bitmap.createBitmap(b, 0, 0, b.width, b.height, android.graphics.Matrix().apply { postRotate(90f * turn) }, true).also { b.recycle() }
+    }
+
     fun isPdf(f: File): Boolean = f.inputStream().use { i -> ByteArray(5).also { i.read(it) }.decodeToString() == "%PDF-" }
 
     private fun photo(ctx: Context, f: File, words: Boolean): PaperPage {
@@ -153,23 +159,39 @@ object PageWords {
      * A poor read is tried again on the other three turns of a small copy, and the best of the four is read in full.
      */
     @Synchronized
-    fun read(ctx: Context, g: Grey): PageRead = try {
+    fun read(ctx: Context, g: Grey): PageRead = reading(ctx, PageRead(emptyList(), ReadQuality(0, 0f))) { t ->
+        val first = page(t, g)
+        if (!first.quality.poor) first else {
+            val best = choose(t, g)
+            if (best == 0) first else page(t, g.quarter(best)).let { PageRead(it.pieces, it.quality, best) }.takeUnless { it.quality.score <= first.quality.score } ?: first
+        }
+    }
+
+    /** How many quarter turns to the right put the words of [g] upright, 0 when they are, or when no turn reads better. Reads a small copy only. */
+    @Synchronized
+    fun turnOf(ctx: Context, g: Grey): Int = reading(ctx, 0) { t ->
+        val n = shrink(g)
+        if (!page(t, g.smaller(n)).quality.poor) 0 else choose(t, g)
+    }
+
+    private fun shrink(g: Grey) = maxOf(1, maxOf(g.width, g.height) / CHOOSE_EDGE)
+
+    private fun <T> reading(ctx: Context, none: T, use: (TessBaseAPI) -> T): T = try {
         val t = TessBaseAPI()
-        try {
-            if (!t.init(data(ctx).path, "deu", TessBaseAPI.OEM_LSTM_ONLY)) PageRead(emptyList(), ReadQuality(0, 0f)) else {
-                val first = page(t, g, 300)
-                if (!first.quality.poor) first else {
-                    val n = maxOf(1, maxOf(g.width, g.height) / CHOOSE_EDGE); val small = g.smaller(n); val dpi = 300 / n
-                    val best = (0..3).map { it to page(t, small.quarter(it), dpi).quality.score }.maxByOrNull { it.second }!!
-                    if (best.first == 0) first else page(t, g.quarter(best.first), 300).let { PageRead(it.pieces, it.quality, best.first) }.takeUnless { it.quality.score <= first.quality.score } ?: first
-                }
-            }
-        } finally { t.recycle() }
-    } catch (_: UnsatisfiedLinkError) { PageRead(emptyList(), ReadQuality(0, 0f)) } catch (_: NoClassDefFoundError) { PageRead(emptyList(), ReadQuality(0, 0f)) }
+        try { if (!t.init(data(ctx).path, "deu", TessBaseAPI.OEM_LSTM_ONLY)) none else use(t) } finally { t.recycle() }
+    } catch (_: UnsatisfiedLinkError) { none } catch (_: NoClassDefFoundError) { none }
 
-    private fun page(t: TessBaseAPI, g: Grey, dpi: Int): PageRead {
+    /** The turn with the best read of a small copy, 0 when the page as it is reads as well. */
+    private fun choose(t: TessBaseAPI, g: Grey): Int {
+        val small = g.smaller(shrink(g))
+        val scores = (0..3).map { page(t, small.quarter(it)).quality.score }
+        val best = scores.indices.maxByOrNull { scores[it] }!!
+        return if (scores[best] > scores[0]) best else 0
+    }
 
-        t.setVariable("user_defined_dpi", dpi.toString())
+    private fun page(t: TessBaseAPI, g: Grey): PageRead {
+        // The size of the words tells the reader how big they are. A page of 4800 points on its long edge is one of 300 dots per inch.
+        t.setVariable("user_defined_dpi", (300 * maxOf(g.width, g.height) / 4800).coerceAtLeast(70).toString())
         val page = lines(t, g, TessBaseAPI.PageSegMode.PSM_SINGLE_COLUMN)
         // A wide gap can hide the column of amounts. A page of a bill without any is looked at again, piece by piece.
         if (page.pieces.isEmpty() || page.pieces.any { Amounts.of(it.text).isNotEmpty() }) return page

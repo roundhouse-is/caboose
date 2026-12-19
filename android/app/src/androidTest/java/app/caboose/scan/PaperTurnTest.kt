@@ -89,4 +89,13 @@ class PaperTurnTest {
         val q = read(stored(b)); Log.i("TURN", "photo ${q.quality}")
         assertTrue(q.poor)
     }
+
+    @Test fun aKeptPictureIsTurnedUpright() {
+        for (deg in listOf(90f, 180f, 270f)) {
+            val b = PaperPages.upright(ctx, Bitmap.createScaledBitmap(turned(page(), deg), if (deg == 180f) 1200 else 1650, if (deg == 180f) 1650 else 1200, true))
+            val again = PaperPages.upright(ctx, b)
+            assertTrue("$deg: ${b.width}x${b.height}", b.height > b.width)
+            assertSame("an upright picture is not turned again", b, again)
+        }
+    }
 }

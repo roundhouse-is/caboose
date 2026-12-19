@@ -179,8 +179,8 @@ object FolderFiles {
             } }
             val kinds = came.map { kind(it) }
             val (file, mime) = if (came.size == 1 && (kinds[0] == FolderFile.PDF || kinds[0] == FolderFile.PASS || kinds[0] == "image/png")) came[0] to kinds[0]!! else {
-                // A photo loses what its file says about the place and the device.
-                val l = came.map { f -> temp().also { to -> val b = runCatching { Photo.decode(ctx, Uri.fromFile(f), KEEP_EDGE) }.getOrNull() ?: throw PaperFault("Only PDF files, pictures and passes can be kept here."); to.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }; b.recycle() } }
+                // A photo loses what its file says about the place and the device. A page that lies on its side is kept upright.
+                val l = came.map { f -> temp().also { to -> val b = runCatching { Photo.decode(ctx, Uri.fromFile(f), KEEP_EDGE) }.getOrNull()?.let { PaperPages.upright(ctx, it) } ?: throw PaperFault("Only PDF files, pictures and passes can be kept here."); to.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }; b.recycle() } }
                 if (how != FolderMail.CAMERA && l.size == 1) l[0] to "image/jpeg" else temp().also { f -> f.outputStream().use { PicturePdf.write(l, it) } } to FolderFile.PDF
             }
             one.withLock {
