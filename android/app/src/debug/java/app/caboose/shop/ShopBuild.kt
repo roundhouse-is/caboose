@@ -36,7 +36,8 @@ object ShopBuild {
 
     suspend fun apply(ctx: Context, mode: String, theme: String?, chat: ChatVm): String = withContext(Dispatchers.IO) {
         val prefs = Prefs.get(ctx)
-        prefs.update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse", key = "k")), onboarded = true, theme = theme ?: it.theme, shopNoticeDay = "") }
+        val before = prefs.value
+        prefs.update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse", key = "k")), onboarded = true, theme = theme ?: it.theme, shopNoticeDay = "", saidIn = app.caboose.data.PersonLanguage.name(before)) }
         Catalog.put(ModelServer.FIRST, SavedList(listOf(RhModel("auto", "text", "auto", alias = true, tools = true)), state = ListState.Full), keep = false)
         runCatching { app.caboose.ui.GatewayLink.set(ModelServer.FIRST, app.caboose.ui.Link.Ok, "1 model") }
         ShopOffer.lines.value = emptyMap()
