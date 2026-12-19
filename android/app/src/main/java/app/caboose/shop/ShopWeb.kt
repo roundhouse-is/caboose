@@ -233,13 +233,12 @@ object ShopFetch {
     }
 }
 
-/** One polite check of one watched page: robots, conditional request, structured price. */
+/** One polite check of one watched page: robots, conditional request, structured price, and a model read only where the page needs one. */
 object ShopCheck {
-    suspend fun check(store: ShopStore, watch: ShopWatch, now: Long): ShopWatch {
+    suspend fun check(store: ShopStore, watch: ShopWatch, now: Long, pageRead: (suspend (String) -> PageRead.Result?)? = null): ShopWatch {
         val (robots, path) = ShopFetch.robotsFor(watch.url, store, now)
         if (Robots.allows(robots.body, robots.status, path) != "allowed") {
-            val faultSince = if (watch.fault == ShopWatch.ROBOTS && watch.faultSince > 0) watch.faultSince else now
-            val updated = watch.copy(checkedAt = now, fault = ShopWatch.ROBOTS, faultSince = faultSince)
+            val updated = watch.copy(checkedAt = now, fault = ShopWatch.ROBOTS, faultSince = if (watch.fault == ShopWatch.ROBOTS && watch.faultSince > 0) watch.faultSince else now)
             store.updateWatch(updated)
             return updated
         }
@@ -249,7 +248,7 @@ object ShopCheck {
         val res = ShopFetch.get(watch.url, headers)
         if (res.status == 304) {
             val last = store.prices(watch.id).lastOrNull()
-            if (last != null) store.addPrice(ShopPrice(watchId = watch.id, at = now, cents = last.cents, deliveryCents = last.deliveryCents, listCents = last.listCents, currency = last.currency, source = ShopPrice.SAME))
+            if (last != null) store.addPrice(ShopPrice(watchId = watch.id, at = now, cents = last.cents, deliveryCents = last.deliveryCents, listCents = last.listCents, currency = last.currency, source = ShopPrice.SAME, stated30Cents = last.stated30Cents))
             val updated = watch.copy(checkedAt = now, fault = "", faultSince = 0, etag = res.etag.ifBlank { watch.etag }, modified = res.modified.ifBlank { watch.modified })
             store.updateWatch(updated)
             return updated
@@ -257,19 +256,45 @@ object ShopCheck {
         if (res.status in 200..299) {
             val price = PriceRead.of(res.body, res.url.ifBlank { watch.url })
             if (price != null) {
-                store.addPrice(ShopPrice(watchId = watch.id, at = now, cents = price.cents, deliveryCents = price.deliveryCents, listCents = price.listCents, currency = price.currency, source = ShopPrice.PAGE))
+                var stated30 = -1L
+                if (price.listCents >= 0) {
+                    val result = readModel(res.body, pageRead)
+                    if (result == null) return serverFault(store, watch, now)
+                    stated30 = result.stated30Cents
+                }
+                store.addPrice(ShopPrice(watchId = watch.id, at = now, cents = price.cents, deliveryCents = price.deliveryCents, listCents = price.listCents, currency = price.currency, source = ShopPrice.PAGE, stated30Cents = stated30))
                 store.markDealsGone(watch.id, total(price.cents, price.deliveryCents))
                 val updated = watch.copy(checkedAt = now, fault = "", faultSince = 0, etag = res.etag, modified = res.modified, title = price.title.ifBlank { watch.title }, currency = price.currency.ifBlank { watch.currency })
                 store.updateWatch(updated)
                 return updated
             }
-            val faultSince = if (watch.fault == ShopWatch.NOPRICE && watch.faultSince > 0) watch.faultSince else now
-            val updated = watch.copy(checkedAt = now, fault = ShopWatch.NOPRICE, faultSince = faultSince)
+            val result = readModel(res.body, pageRead)
+            if (result == null) return serverFault(store, watch, now)
+            if (result.cents < 0) {
+                val updated = watch.copy(checkedAt = now, fault = ShopWatch.NOPRICE, faultSince = if (watch.fault == ShopWatch.NOPRICE && watch.faultSince > 0) watch.faultSince else now)
+                store.updateWatch(updated)
+                return updated
+            }
+            val total = total(result.cents, result.deliveryCents)
+            store.addPrice(ShopPrice(watchId = watch.id, at = now, cents = result.cents, deliveryCents = result.deliveryCents, listCents = result.listCents, currency = result.currency, source = ShopPrice.MODEL, stated30Cents = result.stated30Cents))
+            store.markDealsGone(watch.id, total)
+            val updated = watch.copy(checkedAt = now, fault = "", faultSince = 0, etag = res.etag, modified = res.modified,
+                title = result.title.ifBlank { watch.title }, currency = result.currency.ifBlank { watch.currency }, pieces = if (result.pieces > 0) result.pieces else watch.pieces, unit = result.unit.ifBlank { watch.unit })
             store.updateWatch(updated)
             return updated
         }
-        val faultSince = if (watch.fault == ShopWatch.ANSWERED && watch.faultSince > 0) watch.faultSince else now
-        val updated = watch.copy(checkedAt = now, fault = ShopWatch.ANSWERED, faultSince = faultSince)
+        val updated = watch.copy(checkedAt = now, fault = ShopWatch.ANSWERED, faultSince = if (watch.fault == ShopWatch.ANSWERED && watch.faultSince > 0) watch.faultSince else now)
+        store.updateWatch(updated)
+        return updated
+    }
+
+    private suspend fun readModel(html: String, pageRead: (suspend (String) -> PageRead.Result?)?): PageRead.Result? {
+        if (pageRead == null) return null
+        return pageRead(PageRead.visible(html))
+    }
+
+    private suspend fun serverFault(store: ShopStore, watch: ShopWatch, now: Long): ShopWatch {
+        val updated = watch.copy(checkedAt = now, fault = ShopWatch.SERVER, faultSince = if (watch.fault == ShopWatch.SERVER && watch.faultSince > 0) watch.faultSince else now)
         store.updateWatch(updated)
         return updated
     }

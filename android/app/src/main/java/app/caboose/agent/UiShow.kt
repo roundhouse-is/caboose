@@ -72,7 +72,7 @@ object UiShow {
     data class Departures(override val title: String, override val alt: String, val rows: List<Pick>, val multi: Boolean, override val more: Int) : Card { override val type get() = "departures" }
     data class Table(override val title: String, override val alt: String, val cols: List<String>, val rows: List<List<Cell>>, val caption: String, override val more: Int) : Card { override val type get() = "table" }
     data class Code(override val title: String, override val alt: String, val text: String, val lang: String, val exit: Int?, val lamp: Lamp, val tool: String) : Card { override val type get() = "code"; override val more get() = 0 }
-    data class Chart(override val title: String, override val alt: String, val kind: String, val x: List<String>, val series: List<Series>, val unit: String, override val more: Int) : Card { override val type get() = "chart" }
+    data class Chart(override val title: String, override val alt: String, val kind: String, val x: List<String>, val series: List<Series>, val unit: String, override val more: Int, val ref: Double? = null) : Card { override val type get() = "chart" }
     data class Note(override val title: String, override val alt: String, val text: String, val facts: List<Pair<String, String>>, val actions: List<Action>, val link: Link?) : Card { override val type get() = "card"; override val more get() = 0 }
     data class Receipt(override val title: String, override val alt: String, val detail: String, val status: String, val tool: String, val link: Link?, val lamp: Lamp) : Card { override val type get() = "receipt"; override val more get() = 0 }
 

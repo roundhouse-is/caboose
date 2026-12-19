@@ -237,7 +237,7 @@ private fun Plot(c: UiShow.Chart, st: ChartState, whole: Boolean) {
     val read = st.sel.takeIf { it in 0 until n }?.let { i -> c.x[i] + ": " + shown.joinToString(", ") { s -> (if (c.series.size > 1) ChartData.name(c, s) + " " else "") + ChartData.value(c, i, s) } }
     // It has its place before anything is picked, so the chart does not move under the finger.
     Text(read ?: "Tap or drag to read a value.", style = if (read == null) T.small else T.monoB, color = if (read == null) C.text3 else C.text, minLines = if (c.series.size > 1) 2 else 1, modifier = Modifier.semantics { if (read != null) liveRegion = LiveRegionMode.Polite })
-    val inks = inks(); val line = C.line; val strong = C.text3; val tint = C.surface2
+    val inks = inks(); val line = C.line; val strong = C.text3; val tint = C.surface2; val amber = C.amber
     val m = rememberTextMeasurer()
     val small = T.mono.copy(fontSize = 12.sp, lineHeight = 14.sp, color = C.text2)
     val sp = LocalDensity.current
@@ -279,6 +279,10 @@ private fun Plot(c: UiShow.Chart, st: ChartState, whole: Boolean) {
         val wide = names.maxOf { it.size.width } + 8.dp.toPx()
         val every = kotlin.math.ceil(wide / ((w - side) / names.size)).toInt().coerceAtLeast(1)
         names.forEachIndexed { i, t -> if (i % every == 0) { val x = if (along != null) side + (w - side) * along.at(along.steps[i]) else place(i, w); drawText(t, topLeft = Offset((x - t.size.width / 2f).coerceIn(0f, w - t.size.width), h + 6.dp.toPx())) } }
+        c.ref?.let { ref ->
+            val yRef = y(ref)
+            if (yRef in top..h) drawLine(amber, Offset(side, yRef), Offset(w, yRef), 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
+        }
         when (c.kind) {
             "bar" -> {
                 val band = (w - side) / n; val thick = band * 0.72f / shown.size
