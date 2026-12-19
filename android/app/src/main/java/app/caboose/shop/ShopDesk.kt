@@ -4,6 +4,8 @@ import android.content.Context
 import app.caboose.data.AppDb
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** The shopping folder and its rows, kept on the phone. */
@@ -22,6 +24,42 @@ object ShopDesk {
         val id = folderDao.insert(Folder(name = NAME, state = Folder.KEPT, createdAt = now, checkedAt = now))
         dao.putPage(ShopPage(folderId = id, role = ShopPage.SHOPPING))
         return id
+    }
+
+    /** Marks an order received and clears did not come, with an Undo that restores the page and its entries. */
+    suspend fun markReceived(ctx: Context, orderId: Long): (suspend () -> Unit)? = withContext(Dispatchers.IO) {
+        val app = ctx.applicationContext
+        val db = AppDb.get(app)
+        val dao = db.shop()
+        val folderDao = db.folders()
+        val oldPage = dao.page(orderId) ?: return@withContext null
+        val oldEntries = folderDao.entriesOnce(orderId)
+        val notCome = oldEntries.filter(OrderReceived::didNotCome)
+        dao.setReceived(orderId, System.currentTimeMillis())
+        if (notCome.isNotEmpty()) {
+            folderDao.dropEntries(notCome.map { it.id })
+            FolderDesk.work(app).settled(orderId)
+        }
+        suspend {
+            dao.putPage(oldPage)
+            if (notCome.isNotEmpty()) {
+                folderDao.insertEntries(notCome)
+                FolderDesk.work(app).settled(orderId)
+            }
+        }
+    }
+
+    /** Marks that the person wrote to the shop, with an Undo that puts the order back in Your turn. */
+    suspend fun markAsked(ctx: Context, orderId: Long): (suspend () -> Unit)? = withContext(Dispatchers.IO) {
+        val dao = dao(ctx)
+        val page = dao.page(orderId) ?: return@withContext null
+        if (page.lateAt > 0L) return@withContext null
+        dao.setLateAt(orderId, System.currentTimeMillis())
+        suspend { dao.setLateAt(orderId, 0L) }
+    }
+
+    suspend fun clearAsked(ctx: Context, orderId: Long) = withContext(Dispatchers.IO) {
+        dao(ctx).setLateAt(orderId, 0L)
     }
 
     suspend fun replace(ctx: Context, c: ShopCopy) {

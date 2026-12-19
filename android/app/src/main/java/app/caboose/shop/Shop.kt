@@ -124,13 +124,13 @@ interface ShopDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putPage(p: ShopPage)
     @Query("UPDATE shop_pages SET findAsked = :v WHERE folderId = :folderId") suspend fun setFindAsked(folderId: Long, v: Int)
     @Query("UPDATE shop_pages SET paused = :paused WHERE folderId = :folderId") suspend fun setPaused(folderId: Long, paused: Boolean)
-    @Query("UPDATE shop_pages SET receivedAt = :at, missingAt = 0 WHERE folderId = :folderId") suspend fun setReceivedAt(folderId: Long, at: Long)
+    @Query("UPDATE shop_pages SET receivedAt = :at, missingAt = 0, lateAt = 0 WHERE folderId = :folderId") suspend fun setReceivedAt(folderId: Long, at: Long)
     @Query("UPDATE shop_pages SET keepingAt = :at WHERE folderId = :folderId") suspend fun setKeepingAt(folderId: Long, at: Long)
     @Query("UPDATE shop_pages SET foundAt = :at WHERE folderId = :folderId") suspend fun setFoundAt(folderId: Long, at: Long)
     @Query("UPDATE shop_pages SET trackId = :trackId WHERE folderId = :folderId") suspend fun setTrackId(folderId: Long, trackId: Long)
     @Query("UPDATE shop_pages SET missingAt = :at WHERE folderId = :folderId") suspend fun setMissingAt(folderId: Long, at: Long)
     @Query("UPDATE shop_pages SET lateAt = :at WHERE folderId = :folderId") suspend fun setLateAt(folderId: Long, at: Long)
-    @Query("UPDATE shop_pages SET receivedAt = :at, missingAt = 0 WHERE folderId = :folderId") suspend fun setReceived(folderId: Long, at: Long)
+    @Query("UPDATE shop_pages SET receivedAt = :at, missingAt = 0, lateAt = 0 WHERE folderId = :folderId") suspend fun setReceived(folderId: Long, at: Long)
     @Query("UPDATE shop_pages SET number = :number, shop = :shop, parentId = :parentId WHERE folderId = :folderId") suspend fun setOrder(folderId: Long, number: String, shop: String, parentId: Long)
 
     @Query("SELECT * FROM shop_watches WHERE folderId = :folderId AND state = 'on' ORDER BY createdAt DESC") fun watchesFlow(folderId: Long): Flow<List<ShopWatch>>

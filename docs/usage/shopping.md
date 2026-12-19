@@ -63,7 +63,7 @@ The step moves only on a mail from the shop or the carrier. A mail that states a
 
 A customs request is let through only from a carrier whose sender check passed and whose mail holds the parcel number of a kept order: it becomes a carrier request row in Your turn and never a **New. Check it** warning. Every other mail that asks for money, customs, a card, an address or a sign-in stays **New. Check it** and moves nothing.
 
-**Write the mail** on a late or missing order opens a draft in your mail app, written by the app from the order's facts: to the shop's reply address or sender, with the subject "Order VW-418833" and a body naming the order, the days and the parcel. Caboose sends nothing. A no-reply sender leaves the address empty and says to add the shop's address. When no mail app is installed, the button reads **Copy the mail** and copies the subject and body. **Later** on a late order and **Done** on a missing order or a carrier request end their rows.
+**Write the mail** on a late or missing order opens a draft in your mail app, written by the app from the order's facts: to the shop's reply address or sender, with the subject "Order VW-418833" and a body naming the order, the days and the parcel. Caboose sends nothing. A no-reply sender leaves the address empty and says to add the shop's address. When no mail app is installed, the button reads **Copy the mail** and copies the subject and body. **Later** on a late order hides it until the next morning. **I have it** on a late or missing order marks it received and clears **It did not come**. **Done** on a carrier request ends that row.
 
 ### Tracking
 
@@ -97,8 +97,8 @@ A deal found today shows under **A deal came in today** on Your shopping and as 
 |---|---|---|---|
 | **Parcel from Voltwerk today** | A mail names today as the delivery day and the parcel is not received | **I have it** and **Track** when there is a link | No, and no notice of its own |
 | **Last day to return** | From three days before the last day until it, unless **Keeping it** | **Keeping it**, **Return it** (opens the shop's return link or a draft chat) | Yes, in the morning notice |
-| **Ask Voltwerk about your order** | The day after the last expected day passed with no mail moving the step, not received, not written or set aside | **Write the mail**, **Later** | Yes |
-| **Tell Voltwerk it did not come** | After **It did not come**, until a later mail or **Done** | **Write the mail**, **Done** | Yes |
+| **Ask Voltwerk about your order** | The day after the last expected day passed with no mail moving the step, not received, not written or set aside | **Write the mail**, **I have it**, with **Later** in the row menu | Yes |
+| **Tell Voltwerk it did not come** | After **It did not come**, until a later mail or **I have it** | **Write the mail**, **I have it** | Yes |
 | **Parcelway asks for customs**, **Pick up at the parcel shop by Wed 23 Dec**, **Sign for it** | A checked carrier mail asks the person to act, with or without a day | **Track**, **Done** | Yes, in the morning notice |
 | **A deal** | A deal that is not looked at and not later | **Look**, **Later** | Yes |
 

@@ -106,6 +106,19 @@ class ActionRulesTest {
         }
     }
 
+    @Test fun `shop late and missing rows offer i have it and no done`() {
+        val late = ActionRules.build(listOf(ActionInput("late", ActionKind.ORDER_LATE, "Ask Voltwerk about your order", "Order", "Voltwerk: Halden Arc 7700 16 GB", 100L, LocalDate.parse("2026-12-17"))), today).rows.single()
+        assertEquals("Write the mail", late.button)
+        assertEquals("I have it", ActionRules.secondButton(late.kind))
+        assertTrue(late.menu.contains("Later"))
+
+        val missing = ActionRules.build(listOf(ActionInput("missing", ActionKind.ORDER_MISSING, "Tell Voltwerk it did not come", "Order", "Voltwerk: Halden Arc 7700 16 GB", 100L, LocalDate.parse("2026-12-17"))), today).rows.single()
+        assertEquals("Write the mail", missing.button)
+        assertEquals("I have it", ActionRules.secondButton(missing.kind))
+        assertFalse("Done is gone from a missing order row", missing.menu.contains("Done"))
+        assertNull(ActionRules.secondButton(ActionKind.DEAL))
+    }
+
     @Test fun `shop turn buttons and locked words match shared vectors`() {
         val buttons = doc.getValue("shopTurnButtons").jsonObject
         for ((k, v) in buttons) {

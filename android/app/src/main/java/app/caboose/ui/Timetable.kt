@@ -178,6 +178,14 @@ fun TimetableScreen(
         scope.launch { s.undo() }
     }
 
+    fun markHaveIt(row: ActionRow) {
+        scope.launch {
+            val undo = ActionsStore.markOrderReceived(ctx, row) ?: return@launch
+            view.announceForAccessibility("${row.title}, marked received. Undo is in the bar")
+            if (snack.offerUndo(ctx, "Marked received")) undo()
+        }
+    }
+
     fun markLater(row: ActionRow) {
         scope.launch {
             val undo = ActionsStore.later(ctx, row) ?: return@launch
@@ -283,13 +291,15 @@ fun TimetableScreen(
                         ActionKind.FOLDER_REPLY -> (row.input.target as? ActionTarget.FolderReply)?.let { replying = it.folderId to it.entryId }
                         ActionKind.ORDER_MISSING -> writeOrderMail(row)
                         ActionKind.CARRIER_ASKS -> openAsks(row)
-                        ActionKind.FOLDER_STEP, ActionKind.LETTER_STEP, ActionKind.REMINDER, ActionKind.PARCEL_TODAY, ActionKind.RETURN_DAY -> markDone(row)
+                        ActionKind.PARCEL_TODAY -> markHaveIt(row)
+                        ActionKind.FOLDER_STEP, ActionKind.LETTER_STEP, ActionKind.REMINDER, ActionKind.RETURN_DAY -> markDone(row)
                         ActionKind.ORDER_LATE -> writeOrderMail(row)
                         ActionKind.BILL, ActionKind.FOLDER_DECIDE, ActionKind.MAIL_REMINDER, ActionKind.FOLDER_SILENCE, ActionKind.RUN, ActionKind.DEAL -> openSource(row)
                         ActionKind.APPROVAL -> {}
                         ActionKind.REPLY_DRAFT -> openSource(row)
                     }
                 },
+                onHaveIt = ::markHaveIt,
                 onUndo = ::undoRow,
                 onMenu = { row, choice ->
                     when (choice) {

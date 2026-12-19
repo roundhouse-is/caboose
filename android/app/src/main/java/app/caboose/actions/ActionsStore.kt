@@ -412,11 +412,12 @@ object ActionsStore {
                     fromName = folder.shown,
                     at = expected?.at ?: folder.createdAt,
                     dueDay = LocalDate.parse(late.dueDay),
+                    snoozedUntil = LaterStore.get(ctx, "shop:late:${folder.id}", today),
                     primaryButton = if (hasMailApp) "" else "Copy the mail",
                     target = ActionTarget.OrderLate(folder.id),
                 )
             }
-            if (page.missingAt > 0L && page.receivedAt == 0L && mails.none { !it.own && !it.isPaper && it.at > page.missingAt }) {
+            if (page.missingAt > 0L && page.receivedAt == 0L && page.lateAt == 0L && step.step !in setOf("cancelled", "return_sent", "refunded") && mails.none { !it.own && !it.isPaper && it.at > page.missingAt }) {
                 out += ActionInput(
                     id = "shop:missing:${folder.id}",
                     kind = ActionKind.ORDER_MISSING,
@@ -619,7 +620,7 @@ object ActionsStore {
                     snoozedUntil = LaterStore.get(ctx, id, today),
                 )
             }
-            if (page.missingAt > 0L && page.receivedAt == 0L && mails.none { !it.own && !it.isPaper && it.at > page.missingAt }) {
+            if (page.missingAt > 0L && page.receivedAt == 0L && page.lateAt == 0L && stageEntries.none { it.value in setOf("cancelled", "return_sent", "refunded") } && mails.none { !it.own && !it.isPaper && it.at > page.missingAt }) {
                 val id = "shop:missing:${folder.id}"
                 out += MorningCandidate(
                     id = id,
@@ -837,11 +838,6 @@ object ActionsStore {
                 app.caboose.shop.ShopDesk.dao(ctx).setKeepingAt(t.orderId, System.currentTimeMillis())
                 suspend { app.caboose.shop.ShopDesk.dao(ctx).setKeepingAt(t.orderId, old); bump() }
             }
-            is ActionTarget.OrderMissing -> {
-                val old = app.caboose.shop.ShopDesk.dao(ctx).page(t.orderId)?.missingAt ?: return@withContext null
-                app.caboose.shop.ShopDesk.dao(ctx).setMissingAt(t.orderId, 0L)
-                suspend { app.caboose.shop.ShopDesk.dao(ctx).setMissingAt(t.orderId, old); bump() }
-            }
             is ActionTarget.CarrierAsks -> {
                 val work = FolderDesk.work(ctx)
                 val e = work.dao.entriesOnce(t.orderId).firstOrNull { it.id == t.entryId } ?: return@withContext null
@@ -858,6 +854,24 @@ object ActionsStore {
             runCatching { WidgetSync.render(ctx) }
         }
         undo
+    }
+
+    /** Marks a parcel or order received, clearing did not come, with Undo. */
+    suspend fun markOrderReceived(ctx: Context, row: ActionRow): (suspend () -> Unit)? = withContext(Dispatchers.IO) {
+        val orderId = when (val t = row.input.target) {
+            is ActionTarget.ParcelToday -> t.orderId
+            is ActionTarget.OrderLate -> t.orderId
+            is ActionTarget.OrderMissing -> t.orderId
+            else -> return@withContext null
+        }
+        val undo = app.caboose.shop.ShopDesk.markReceived(ctx, orderId) ?: return@withContext null
+        bump()
+        runCatching { WidgetSync.render(ctx) }
+        suspend {
+            undo()
+            bump()
+            runCatching { WidgetSync.render(ctx) }
+        }
     }
 
     /** Moves [row] to tomorrow morning on its original store and returns an Undo callback. */
@@ -891,7 +905,7 @@ object ActionsStore {
                 FolderWatch.refresh(ctx)
                 suspend { FolderCare(FolderDesk.work(ctx)).tell(t.folderId) { it.copy(moved = prev) }; FolderWatch.refresh(ctx) }
             }
-            is ActionTarget.LetterStep, is ActionTarget.BillPay -> {
+            is ActionTarget.LetterStep, is ActionTarget.BillPay, is ActionTarget.OrderLate -> {
                 val prev = LaterStore.get(ctx, row.id, today)
                 LaterStore.set(ctx, row.id, tomorrow)
                 suspend { LaterStore.set(ctx, row.id, prev) }
@@ -916,11 +930,6 @@ object ActionsStore {
                 val old = app.caboose.shop.ShopDesk.dao(ctx).deal(t.dealId)?.laterUntil ?: return@withContext null
                 app.caboose.shop.ShopDesk.dao(ctx).setDealLater(t.dealId, tomorrow.toEpochDay())
                 suspend { app.caboose.shop.ShopDesk.dao(ctx).setDealLater(t.dealId, old); bump() }
-            }
-            is ActionTarget.OrderLate -> {
-                val old = app.caboose.shop.ShopDesk.dao(ctx).page(t.orderId)?.lateAt ?: return@withContext null
-                app.caboose.shop.ShopDesk.dao(ctx).setLateAt(t.orderId, System.currentTimeMillis())
-                suspend { app.caboose.shop.ShopDesk.dao(ctx).setLateAt(t.orderId, old); bump() }
             }
             else -> null
         }

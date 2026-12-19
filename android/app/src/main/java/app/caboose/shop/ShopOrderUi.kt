@@ -172,7 +172,7 @@ internal fun ShopOrderTop(
                         else -> "Track the parcel"
                     }
                     OutlineButton(label, Modifier.then(if (stack) Modifier.fillMaxWidth() else Modifier), onClick = {
-                        if (t == null) scope.launch { dao.setReceivedAt(id, System.currentTimeMillis()); onSnack("Received") }
+                        if (t == null) scope.launch { ShopDesk.markReceived(ctx, id); onSnack("Received") }
                         else if (url != null) { val opened = runCatching { ShareFiles.start(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(url)), false) }.getOrDefault(false); if (!opened) onSnack("Could not open the tracking page.") }
                     })
                 }

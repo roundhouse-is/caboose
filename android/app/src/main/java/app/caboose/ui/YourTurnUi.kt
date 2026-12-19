@@ -51,6 +51,7 @@ fun YourTurnSection(
     struck: Map<String, StruckAction>,
     win: Win,
     onPrimary: (ActionRow) -> Unit,
+    onHaveIt: (ActionRow) -> Unit,
     onUndo: (ActionRow) -> Unit,
     onMenu: (ActionRow, String) -> Unit,
     onOpen: (ActionRow) -> Unit,
@@ -95,6 +96,7 @@ fun YourTurnSection(
                             struck = isStruck,
                             big = win.bigFont,
                             onPrimary = { if (isStruck) onUndo(row) else onPrimary(row) },
+                            onHaveIt = { onHaveIt(row) },
                             onMenu = { choice -> onMenu(row, choice) },
                             onOpen = { onOpen(row) },
                         )
@@ -184,15 +186,18 @@ private fun ActionItemRow(
     struck: Boolean,
     big: Boolean,
     onPrimary: () -> Unit,
+    onHaveIt: () -> Unit,
     onMenu: (String) -> Unit,
     onOpen: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     val btnLabel = if (struck) "Undo" else row.button
+    val secondLabel = if (struck) null else ActionRules.secondButton(row.kind)
     val spoken = ActionRules.rowSpoken(row)
     val a11yActions = buildList {
         if (!struck) {
             add(CustomAccessibilityAction(row.button) { onPrimary(); true })
+            if (secondLabel != null) add(CustomAccessibilityAction(secondLabel) { onHaveIt(); true })
             row.menu.forEach { m -> add(CustomAccessibilityAction(m) { onMenu(m); true }) }
         } else {
             add(CustomAccessibilityAction("Undo") { onPrimary(); true })
@@ -286,6 +291,19 @@ private fun ActionItemRow(
                 }
             }
             OutlineButton(btnLabel, Modifier.fillMaxWidth(), spoken = "$btnLabel: ${row.title}", onClick = onPrimary)
+            if (secondLabel != null) OutlineButton(secondLabel, Modifier.fillMaxWidth(), spoken = "$secondLabel: ${row.title}", onClick = onHaveIt)
+        }
+    } else if (secondLabel != null) {
+        Column(rowSem, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.clearAndSetSemantics {}) { rowLamp() }
+                rowWords(Modifier.weight(1f))
+                moreMenu()
+            }
+            ButtonPair {
+                OutlineButton(btnLabel, spoken = "$btnLabel: ${row.title}", onClick = onPrimary)
+                OutlineButton(secondLabel, spoken = "$secondLabel: ${row.title}", onClick = onHaveIt)
+            }
         }
     } else {
         Row(rowSem, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

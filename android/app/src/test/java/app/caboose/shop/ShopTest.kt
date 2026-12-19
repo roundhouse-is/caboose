@@ -1,6 +1,7 @@
 package app.caboose.shop
 
 import app.caboose.actions.ActionKind
+import app.caboose.folders.FolderEntry
 import app.caboose.actions.ActionRules
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
@@ -143,6 +144,16 @@ class ShopTest {
             assertEquals("$name line", e.s("line"), got.line)
             assertEquals("$name row", e.b("row"), got.row)
         }
+    }
+
+    @Test fun receivedOrderClearsDidNotCome() {
+        val notCome = FolderEntry(kind = "event", words = "You said it did not come, Thu 24 Dec", quote = "", source = FolderEntry.SAID, sourceId = -1L, at = 10L)
+        val fromMail = FolderEntry(kind = "event", words = "You said it did not come", quote = "", source = FolderEntry.MAIL, sourceId = 2L, at = 10L)
+        val other = FolderEntry(kind = "event", words = "Left with neighbour", quote = "", source = FolderEntry.SAID, sourceId = -2L, at = 11L)
+        assertTrue(OrderReceived.didNotCome(notCome))
+        assertFalse(OrderReceived.didNotCome(fromMail))
+        assertFalse(OrderReceived.didNotCome(other))
+        assertEquals(listOf(fromMail, other), OrderReceived.without(listOf(notCome, fromMail, other)))
     }
 
     @Test fun orderMailDraftWritesTheMailByCode() {

@@ -159,7 +159,7 @@ object ActionRules {
             val whenText = whenLabel(item, group)
             val fromText = fromLabel(item)
             val button = item.primaryButton.ifEmpty { defaultButton(item.kind) }
-            val menu = menuFor(item.kind)
+            val menu = menuFor(item.kind).let { if (item.kind == ActionKind.ORDER_MISSING) it - "Done" else it }
             ActionRow(
                 id = item.id,
                 kind = item.kind,
@@ -270,6 +270,12 @@ object ActionRules {
         ActionKind.ORDER_LATE -> listOf("Later")
         ActionKind.ORDER_MISSING -> listOf("Done")
         ActionKind.CARRIER_ASKS -> listOf("Done")
+    }
+
+    /** The second button beside the main one, for a parcel that came without a mail. */
+    fun secondButton(kind: ActionKind): String? = when (kind) {
+        ActionKind.ORDER_LATE, ActionKind.ORDER_MISSING -> "I have it"
+        else -> null
     }
 
     /** What a locked phone says for a row of this kind, with no product or shop. */

@@ -340,6 +340,12 @@ object ReceiptRead {
     }
 }
 
+/** What saying I have it takes off the order page. */
+object OrderReceived {
+    fun didNotCome(e: FolderEntry): Boolean = e.kind == "event" && e.source != FolderEntry.MAIL && e.words.startsWith("You said it did not come")
+    fun without(entries: List<FolderEntry>): List<FolderEntry> = entries.filterNot(::didNotCome)
+}
+
 /** The day after the last expected day, when no mail moved the order and the person has not written. */
 object OrderLate {
     data class Result(val row: Boolean, val dueDay: String, val line: String)
