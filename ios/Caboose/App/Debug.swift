@@ -770,6 +770,17 @@ enum Debug {
             let chart = "https://example.com/blog/lumen-3/chart.png"
             _ = add(.assistant, .text, "On the one test the page charts, yes: Lumen 3 scores 61 on TaskBench, ahead of Orbit 2 at 54. The text itself gives no numbers; they come from the chart.\n\n![TaskBench, higher is better](\(chart))\n\nThe page does not say how the test was run, so treat it as the maker's own claim.")
             PageReading.keepPicture(KeptPicture(address: chart, host: "example.com", kind: "chart", say: "A chart shows Lumen 3 ahead of four other open models on TaskBench, 61 to 54.", detail: "Bars compare Lumen 3 and four other open models on TaskBench. Lumen 3 scores 61, the next best 54.", jpeg: chartJPEG(), at: now))
+        } else if mode == "library" {
+            // A scanned file that was read by the server, with its PDF kept so that it can be read again.
+            let user = add(.user, .text, "Is the notice period fair?")
+            var text = FileText(unit: FileText.page, parts: ["Lease of flat 3\nThe rent is due monthly.\nKitchen 12 m2", "Notice period three months.\nSigned Erika Beispiel"], total: 2)
+            text.by = .server
+            let file = Attached(order: 0, name: "Lease.pdf", text: text)
+            let box = CGRect(x: 0, y: 0, width: 300, height: 400)
+            let pdf = UIGraphicsPDFRenderer(bounds: box).pdfData { c in for i in 1...2 { c.beginPage(); ("Lease page \(i)" as NSString).draw(at: CGPoint(x: 30, y: 30), withAttributes: nil) } }
+            file.original = (try? app.store.keep(pdf, as: "pdf", for: chat)) ?? ""
+            ctx.insert(file); file.entry = user
+            _ = add(.assistant, .text, "Three months is common for a flat lease.")
         } else {
             _ = add(.user, .text, "What does this say about rooftop solar? example.com/energy/solar-2026")
             _ = add(.assistant, .text, "Rooftop systems grew fastest in homes with a battery, the page says.\n\nThe page has 3 charts that I cannot see, since no model on your server looks at pictures. Their captions say: \"Installed rooftop solar by year\" and \"Share of homes with a battery\".")
