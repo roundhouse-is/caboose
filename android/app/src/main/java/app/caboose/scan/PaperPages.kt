@@ -15,9 +15,12 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 
 /** What was read from one page. [look] draws it for the card: upright, even, and small enough to keep. */
-class PaperPage(val lines: List<Piece>, val codes: List<String>, /** The words were read from a picture and can hold a misread letter. */ val fromPicture: Boolean, val look: () -> ByteArray?) {
+class PaperPage(val lines: List<Piece>, val codes: List<String>, /** The words were read from a picture and can hold a misread letter. */ val fromPicture: Boolean, val quality: ReadQuality = ReadQuality.NONE, val look: () -> ByteArray?) {
+    /** The phone could not read this picture well, so its words are not trusted. */
+    val poor get() = quality.poor
     val text get() = lines.joinToString("\n") { it.text }
 }
+
 
 /** Opens a bill: a photo or a PDF. All of it happens on the phone. */
 object PaperPages {
@@ -41,7 +44,8 @@ object PaperPages {
         val codes = CodeEye.find(g)
         if (!words) return PaperPage(emptyList(), codes, true) { null }
         val clean = PageLight.clean(sized(g))
-        return PaperPage(PageWords.read(ctx, clean), codes, true) { jpeg(clean) }
+        val r = PageWords.read(ctx, clean)
+        return PaperPage(r.pieces, codes, true, r.quality) { jpeg(clean.quarter(r.turn)) }
     }
 
     /** Words are read best when they are as large as on a scan. */
@@ -64,7 +68,7 @@ object PaperPages {
                     when {
                         !words -> PaperPage(emptyList(), codes, false) { null }
                         said.isNotBlank() -> PaperPage(said.lines().filter { it.isNotBlank() }.map { l -> Piece(l.trim(), spot(p, l.trim())) }, codes, false) { DocScan.opened(f) { again -> again.openPage(i).use { q -> jpeg(draw(q, LOOK_EDGE.toFloat())) } } }
-                        read < MAX_READ -> { read++; PaperPage(PageWords.read(ctx, g), codes, true) { jpeg(g) } }
+                        read < MAX_READ -> { read++; val r = PageWords.read(ctx, g); PaperPage(r.pieces, codes, true, r.quality) { jpeg(g.quarter(r.turn)) } }
                         else -> PaperPage(emptyList(), codes, true) { null }
                     }
                 }
@@ -103,9 +107,38 @@ object PaperPages {
     private fun jpeg(b: Bitmap): ByteArray = ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 80, it); b.recycle() }.toByteArray()
 }
 
+/**
+ * How well the phone read a picture, by Tesseract's own figures: [mean] is its mean confidence of the page, 0 to 100, and [sure] the
+ * share of words that it is confident in. A word list says nothing here, whatever the language.
+ *
+ * Measured on the pages drawn in PaperTurnTest (11 lines of a receipt, 37 words, at 300 dots per inch): upright, the page reads at mean
+ * 94 to 95 with 0.97 to 1.0 of its words sure. On its side, the same page reads at mean 0 to 28 with at most 3 of 37 words sure. Noise
+ * and a photo without words give no words at all, and Tesseract then reports a meaningless mean of 95, so the share decides there.
+ * The limits stand in the wide gap between the two.
+ */
+class ReadQuality(val mean: Int, val sure: Float) {
+    val poor get() = mean < MEAN_MIN || sure < SURE_MIN
+    /** Higher is better, to choose between turns. */
+    val score get() = mean * sure
+    override fun toString() = "mean=$mean sure=$sure"
+    companion object {
+        const val MEAN_MIN = 70
+        const val SURE_MIN = 0.6f
+        /** A word counts as sure from this confidence. */
+        const val WORD_SURE = 70
+        /** Pages that were not read from a picture, and pictures that are not looked at. */
+        val NONE = ReadQuality(100, 1f)
+    }
+}
+
+/** What Tesseract made of a page, after [turn] quarter turns to the right that put its words upright. */
+class PageRead(val pieces: List<Piece>, val quality: ReadQuality, val turn: Int = 0)
+
 /** Reads printed words from a picture, on the phone. Tesseract has no network access and needs nothing from Google. It reads German and English with the same file. */
 object PageWords {
     private const val DATA = "deu.traineddata"
+    /** The turn is chosen on a copy with this long edge. */
+    private const val CHOOSE_EDGE = 1500
 
     /** The reader wants a folder of its own and not a file inside the app. */
     private fun data(ctx: Context): File {
@@ -115,31 +148,53 @@ object PageWords {
         return dir
     }
 
-    /** One after the other: each takes a lot of memory. Nothing is read on a chip that the reader has no build for. */
+    /**
+     * One after the other: each takes a lot of memory. Nothing is read on a chip that the reader has no build for.
+     * A poor read is tried again on the other three turns of a small copy, and the best of the four is read in full.
+     */
     @Synchronized
-    fun read(ctx: Context, g: Grey): List<Piece> = try {
+    fun read(ctx: Context, g: Grey): PageRead = try {
         val t = TessBaseAPI()
         try {
-            if (!t.init(data(ctx).path, "deu", TessBaseAPI.OEM_LSTM_ONLY)) emptyList() else {
-                t.setVariable("user_defined_dpi", "300")
-                val page = lines(t, g, TessBaseAPI.PageSegMode.PSM_SINGLE_COLUMN)
-                // A wide gap can hide the column of amounts. A page of a bill without any is looked at again, piece by piece.
-                if (page.isEmpty() || page.any { Amounts.of(it.text).isNotEmpty() }) page
-                else lines(t, g, TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT).takeIf { l -> l.any { Amounts.of(it.text).isNotEmpty() } } ?: page
+            if (!t.init(data(ctx).path, "deu", TessBaseAPI.OEM_LSTM_ONLY)) PageRead(emptyList(), ReadQuality(0, 0f)) else {
+                val first = page(t, g, 300)
+                if (!first.quality.poor) first else {
+                    val n = maxOf(1, maxOf(g.width, g.height) / CHOOSE_EDGE); val small = g.smaller(n); val dpi = 300 / n
+                    val best = (0..3).map { it to page(t, small.quarter(it), dpi).quality.score }.maxByOrNull { it.second }!!
+                    if (best.first == 0) first else page(t, g.quarter(best.first), 300).let { PageRead(it.pieces, it.quality, best.first) }.takeUnless { it.quality.score <= first.quality.score } ?: first
+                }
             }
         } finally { t.recycle() }
-    } catch (_: UnsatisfiedLinkError) { emptyList() } catch (_: NoClassDefFoundError) { emptyList() }
+    } catch (_: UnsatisfiedLinkError) { PageRead(emptyList(), ReadQuality(0, 0f)) } catch (_: NoClassDefFoundError) { PageRead(emptyList(), ReadQuality(0, 0f)) }
 
-    private fun lines(t: TessBaseAPI, g: Grey, mode: Int): List<Piece> {
+    private fun page(t: TessBaseAPI, g: Grey, dpi: Int): PageRead {
+
+        t.setVariable("user_defined_dpi", dpi.toString())
+        val page = lines(t, g, TessBaseAPI.PageSegMode.PSM_SINGLE_COLUMN)
+        // A wide gap can hide the column of amounts. A page of a bill without any is looked at again, piece by piece.
+        if (page.pieces.isEmpty() || page.pieces.any { Amounts.of(it.text).isNotEmpty() }) return page
+        return lines(t, g, TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT).takeIf { l -> l.pieces.any { Amounts.of(it.text).isNotEmpty() } } ?: page
+    }
+
+    private fun lines(t: TessBaseAPI, g: Grey, mode: Int): PageRead {
         // Set anew, or the reader gives the words of the last time.
         t.setImage(g.at, g.width, g.height, 1, g.width)
         t.pageSegMode = mode; t.getUTF8Text()
+        val mean = t.meanConfidence()
         val out = mutableListOf<Piece>(); val level = TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE
         t.resultIterator?.let { it ->
             it.begin()
             do { val w = it.getUTF8Text(level)?.trim().orEmpty(); val r = it.getBoundingRect(level); if (w.isNotEmpty() && r != null) out += Piece(w, Spot(r.left.toFloat() / g.width, r.top.toFloat() / g.height, r.right.toFloat() / g.width, r.bottom.toFloat() / g.height)) } while (it.next(level))
             it.delete()
         }
-        return PageLines.of(out)
+        var words = 0; var sure = 0
+        t.resultIterator?.let { it ->
+            it.begin()
+            do { if (it.getUTF8Text(TessBaseAPI.PageIteratorLevel.RIL_WORD)?.isNotBlank() == true) { words++; if (it.confidence(TessBaseAPI.PageIteratorLevel.RIL_WORD) >= ReadQuality.WORD_SURE) sure++ } } while (it.next(TessBaseAPI.PageIteratorLevel.RIL_WORD))
+            it.delete()
+        }
+        // The reader keeps the last page and its layout otherwise, and a page of another size then ends the program.
+        t.clear()
+        return PageRead(PageLines.of(out), ReadQuality(mean, if (words == 0) 0f else sure.toFloat() / words))
     }
 }

@@ -30,6 +30,17 @@ class Grey(val width: Int, val height: Int, val at: ByteArray) {
         }
         return Grey(w, h, out)
     }
+
+    /** Turned [n] quarters to the right. */
+    fun quarter(n: Int): Grey {
+        val k = ((n % 4) + 4) % 4; if (k == 0) return this
+        val w = if (k == 2) width else height; val h = if (k == 2) height else width; val out = ByteArray(w * h)
+        for (y in 0 until height) for (x in 0 until width) {
+            val (nx, ny) = when (k) { 1 -> height - 1 - y to x; 2 -> width - 1 - x to height - 1 - y; else -> y to width - 1 - x }
+            out[ny * w + nx] = at[y * width + x]
+        }
+        return Grey(w, h, out)
+    }
 }
 
 /** Finds and draws the square codes of payments. All payment codes are QR codes, so the codes of the post in other formats are not even looked at. */
