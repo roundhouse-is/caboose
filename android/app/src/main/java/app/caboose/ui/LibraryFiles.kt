@@ -107,14 +107,15 @@ internal fun LibraryFiles(all: List<LibraryEntry>, chosen: Set<String>?, act: Li
     LazyColumn(modifier, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
         section("Documents", papers, chosen, act, onSelect, cols, if (few) FEW else papers.size)
         if (few) item("all") { Box(Modifier.offset(x = (-8).dp)) { TextAction("Show all ${papers.size} documents", C.text) { whole = true } } }
-        section("Pictures and files", files, chosen, act, onSelect.takeIf { papers.isEmpty() }, cols)
+        section("Pictures and files", files, chosen, act, onSelect, cols, first = papers.isEmpty())
     }
 }
 
-private fun LazyListScope.section(title: String, l: List<LibraryEntry>, chosen: Set<String>?, act: LibraryActions, onSelect: (() -> Unit)?, cols: Int, most: Int = l.size) {
+private fun LazyListScope.section(title: String, l: List<LibraryEntry>, chosen: Set<String>?, act: LibraryActions, onSelect: (() -> Unit)?, cols: Int, most: Int = l.size, first: Boolean = true) {
     if (l.isEmpty()) return
     item("h$title") {
-        HeadingAction(Modifier.fillMaxWidth().heightIn(min = 48.dp), heading = { Section("$title \u00b7 ${l.size}") },
+        // The heading belongs to the rows under it, so the room is above it. Select is 48 dp high and sets the least.
+        HeadingAction(Modifier.fillMaxWidth().padding(top = if (first) 0.dp else 20.dp), heading = { Section("$title \u00b7 ${l.size}") },
             action = if (chosen == null && onSelect != null) ({ TextAction("Select", onClick = onSelect) }) else null)
     }
     byMonth(if (most < l.size) l.sortedByDescending { it.at }.take(most) else l) { it.at }.forEach { (month, some) ->
