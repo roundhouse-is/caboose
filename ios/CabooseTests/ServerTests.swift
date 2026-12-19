@@ -153,8 +153,21 @@ struct LookTests {
         #expect(!s.chats[0].body.contains("alarm_set") && s.chats[0].body.contains("timer_set"))
     }
 
+    @Test func aCallWithArgumentsThatCannotRunNeverAsksAndTheModelIsTold() async throws {
+        let s = try StandIn(.call("timer_set", #"{"minutes_n":20}"#), .words("No timer was set."))
+        let (_, c) = try saved(s)
+        c.submit("Set a 20 minute timer")
+        try await done("the turn ends", within: .seconds(8)) { await c.wait() }
+        #expect(c.approval == nil)
+        let step = try #require(c.entries.flatMap(\.steps).first { $0.tool == "timer_set" })
+        #expect(step.state == .failed)
+        #expect(s.chats.count == 2)
+        #expect(s.chats[1].body.contains("A timer takes 1 second to 24 hours."))
+        #expect(c.entries.last?.text == "No timer was set.")
+    }
+
     @Test func stopEndsAnApprovalAndAnAnswer() async throws {
-        let s = try StandIn(.call("timer_set", #"{"minutes_n":5}"#), .words(String(repeating: "slow ", count: 200), gap: 0.05))
+        let s = try StandIn(.call("timer_set", #"{"seconds_n":300}"#), .words(String(repeating: "slow ", count: 200), gap: 0.05))
         let (_, c) = try saved(s)
         c.submit("Timer"); try await until { c.approval != nil }
         c.stop(); await c.wait()

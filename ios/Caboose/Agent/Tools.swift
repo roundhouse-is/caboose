@@ -146,6 +146,8 @@ struct Tool: Identifiable {
     var plans = false
     /// What an approval says will happen.
     var ask: @MainActor (Arguments) -> String = { _ in "" }
+    /// Checks that the arguments fit the tool before anybody is asked about it.
+    var check: (@MainActor (Arguments) throws -> Void)?
     /// Fills in what the call leaves open, or says why it cannot be done.
     var settle: (@MainActor (Arguments, ToolContext) async throws -> Settled)?
     /// What the receipt says after it.
@@ -184,7 +186,8 @@ enum Tools {
     /// The order is part of the prompt. A new tool goes at the end.
     static let all: [Tool] = [
         Tool(name: "web_search", label: "Search the web", icon: "magnifyingglass", description: "Search the web. Returns titles, links and snippets.", usual: .auto,
-             parameters: [("query", "What to search for", true)], ask: { "Search for \"\($0.text("query"))\"" }) { a, c in
+             parameters: [("query", "What to search for", true)], ask: { "Search for \"\($0.text("query"))\"" },
+             check: { a in guard !a.text("query").isEmpty else { throw ToolFault("There was nothing to search for.") } }) { a, c in
             let out = try await c.search(a.text("query"))
             let (trace, problem) = c.searchNotice()
             c.onSearch(trace, problem)
@@ -192,7 +195,8 @@ enum Tools {
         },
         Tool(name: WebPages.name, label: "Read a web page", icon: "doc.text", description: "Open and read a web page as text, without asking. A long page comes in parts: use search to find a place in it.", usual: .auto,
              parameters: [("url", "Full https address", true), ("search", "Words to find on a long page, in its language", false), ("parts", "Parts to read, like 5 or 3-9", false)],
-             ask: { a in "Read \(a.text("url"))" + (a.text("search").isEmpty ? "" : "\nLook for \"\(a.text("search"))\"") }) { a, c in
+             ask: { a in "Read \(a.text("url"))" + (a.text("search").isEmpty ? "" : "\nLook for \"\(a.text("search"))\"") },
+             check: { a in guard !a.text("url").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ToolFault("Give a web address to read.") } }) { a, c in
             let url = a.text("url"), first = a.text("search").isEmpty && a.text("parts").isEmpty
             do {
                 return try await WebPages.read(url, search: a.text("search"), parts: a.text("parts"), room: c.room, onRead: { c.onRead($0) }, onPage: { p in
@@ -206,7 +210,8 @@ enum Tools {
             }
         },
         Tool(name: "memory_save", label: "Save to memory", icon: "bookmark", description: "Remember a lasting fact or preference about the user. Keep it to one short sentence.", usual: .auto,
-             parameters: [("text", "The fact to remember", true)], ask: { "Remember: \($0.text("text"))" }) { a, c in
+             parameters: [("text", "The fact to remember", true)], ask: { "Remember: \($0.text("text"))" },
+             check: { a in guard !a.text("text").isEmpty else { throw ToolFault("Nothing to remember.") } }) { a, c in
             let t = a.text("text")
             guard !t.isEmpty else { throw ToolFault("Nothing to remember.") }
             c.memories?.save(t, learned: true)
@@ -218,7 +223,8 @@ enum Tools {
             return hits.isEmpty ? "Nothing remembered about that." : hits.map { "- \($0)" }.joined(separator: "\n")
         },
         Tool(name: "image_generate", label: "Draw an image", icon: "photo", description: "Draw an image from a description using the user's image model. The image is shown to the user.", usual: .auto,
-             parameters: [("prompt", "A detailed description of the image", true), ("count_n", "How many different images, 1 to \(Pictures.most). Only when the user asks for more than one", false)], ask: { "Draw: \($0.text("prompt"))" }) { a, c in
+             parameters: [("prompt", "A detailed description of the image", true), ("count_n", "How many different images, 1 to \(Pictures.most). Only when the user asks for more than one", false)], ask: { "Draw: \($0.text("prompt"))" },
+             check: { a in guard !a.text("prompt").isEmpty else { throw ToolFault("There was no description to draw.") } }) { a, c in
             let p = a.text("prompt")
             guard !p.isEmpty else { throw ToolFault("There was no description to draw.") }
             return try await c.draw(p, a.int("count_n") ?? 1)
@@ -230,10 +236,18 @@ enum Tools {
         },
         Tool(name: "reminder_add", label: "Add a reminder", icon: "checklist", description: "Add a reminder to the user's list. Give a time only when the user wants one. Times are local, like 2026-12-19T21:40.", usual: .ask,
              parameters: [("title", "What to be reminded of", true), ("due", "When, local ISO time (optional)", false)],
-             ask: { a in "Remind you: \(a.text("title"))" + (a.text("due").isEmpty ? "" : "\n\(When.words(a.text("due")))") + "\nCaboose shows a notice then." }, receipt: "Reminder added") { a, _ in try await Phone.addReminder(a) },
+             ask: { a in "Remind you: \(a.text("title"))" + (a.text("due").isEmpty ? "" : "\n\(When.words(a.text("due")))") + "\nCaboose shows a notice then." },
+             check: { a in
+                 guard !a.text("title").isEmpty else { throw ToolFault("There was nothing to be reminded of.") }
+                 if !a.text("due").isEmpty, When.date(a.text("due")) == nil { throw ToolFault("I could not read the time \"\(a.text("due"))\". Use 2026-12-19T21:40.") }
+             }, receipt: "Reminder added") { a, _ in try await Phone.addReminder(a) },
         Tool(name: "alarm_set", label: "Set an alarm", icon: "alarm", description: "Set an alarm on the phone for the next time the clock shows this time.", usual: .ask,
              parameters: [("hour_n", "Hour, 0 to 23", true), ("minute_n", "Minute, 0 to 59", true), ("label", "Label (optional)", false)],
-             ask: { a in "Set an alarm for \(When.clock(a.int("hour_n") ?? 0, a.int("minute_n") ?? 0))" + (a.text("label").isEmpty ? "" : "\n\(a.text("label"))") }, receipt: "Alarm set") { a, c in
+             ask: { a in "Set an alarm for \(When.clock(a.int("hour_n") ?? 0, a.int("minute_n") ?? 0))" + (a.text("label").isEmpty ? "" : "\n\(a.text("label"))") },
+             check: { a in
+                 guard let h = a.int("hour_n"), (0..<24).contains(h) else { throw ToolFault("Missing hour.") }
+                 if let m = a.int("minute_n"), !(0..<60).contains(m) { throw ToolFault("A minute is 0 to 59.") }
+             }, receipt: "Alarm set") { a, c in
             guard let h = a.int("hour_n"), (0..<24).contains(h) else { throw ToolFault("Missing hour.") }
             try await Phone.mayRing()
             let at = When.next(hour: h, minute: a.int("minute_n") ?? 0), title = a.text("label").isEmpty ? "Alarm" : a.text("label")
@@ -243,7 +257,8 @@ enum Tools {
         },
         Tool(name: "timer_set", label: "Start a timer", icon: "timer", description: "Start a countdown timer on the phone.", usual: .ask,
              parameters: [("seconds_n", "Length in seconds", true), ("label", "Label (optional)", false)],
-             ask: { a in "Start a \(When.length(a.int("seconds_n") ?? 0)) timer" + (a.text("label").isEmpty ? "" : "\n\(a.text("label"))") }, receipt: "Timer set") { a, c in
+             ask: { a in "Start a \(When.length(a.int("seconds_n") ?? 0)) timer" + (a.text("label").isEmpty ? "" : "\n\(a.text("label"))") },
+             check: { a in guard let s = a.int("seconds_n"), s > 0, s <= 86_400 else { throw ToolFault("A timer takes 1 second to 24 hours.") } }, receipt: "Timer set") { a, c in
             guard let s = a.int("seconds_n"), s > 0, s <= 86_400 else { throw ToolFault("A timer takes 1 second to 24 hours.") }
             // The time runs from the answer to the question of iOS, so that a short timer is not over before it is set.
             try await Phone.mayRing()
@@ -279,11 +294,13 @@ enum Tools {
              ask: { a in [a.text("file"), a.text("pages").isEmpty ? "" : "Pages \(a.text("pages"))", a.text("search").isEmpty ? "" : "\"\(a.text("search"))\""].filter { !$0.isEmpty }.joined(separator: "\n") }) { a, c in c.document(a.text("file"), a.text("pages"), a.text("search")) },
         Tool(name: MapLink.name, label: "Open Maps", icon: "map", description: "Open the maps app with the way to a place, or with a search near the user such as pharmacies. It shows the route, travel time and turns, which you cannot see.", usual: .ask,
              parameters: [("to", "Place, address or coordinates to go to", false), ("by", "walk, bike, transit or drive (optional)", false), ("search", "Instead of to: what to look for near the user, such as pharmacy", false)],
-             ask: { a in a.text("to").isEmpty ? "Look for \"\(a.text("search"))\" in Maps" : "Show the way to \(a.text("to")) in Maps" + (MapLink.by(a.text("by")).map { "\n\($0.words)" } ?? "") }, receipt: "Opened in Maps") { a, _ in try await MapLink.open(a.text("to"), a.text("by"), a.text("search")) },
+             ask: { a in a.text("to").isEmpty ? "Look for \"\(a.text("search"))\" in Maps" : "Show the way to \(a.text("to")) in Maps" + (MapLink.by(a.text("by")).map { "\n\($0.words)" } ?? "") },
+             check: { a in guard !a.text("to").isEmpty || !a.text("search").isEmpty else { throw ToolFault("Give to, or search.") } }, receipt: "Opened in Maps") { a, _ in try await MapLink.open(a.text("to"), a.text("by"), a.text("search")) },
         // Here too the question of iOS is the consent.
         Tool(name: WhereTool.name, label: "Find where you are", icon: "location", description: "Where the user is now, from the phone's GPS, and how far a place is from there. Use it for here, near me, how far, weather where they are, where they parked. Not when the message names the town or area it is about: take that one. Call it each time: a remembered or earlier place is not where they are now. Distances are in a straight line. In a web search or a page address write the town or area, never the coordinates, unless the user asks for something that needs them. To remember a spot, save the address, the coordinates and the time.", usual: .auto,
              parameters: [("to", "A place, an address or coordinates like 47.3769, 8.5417, to get the distance and direction to it. Leave out to only get where the user is", false), ("from", "Measure from this place instead of from the user", false)],
-             ask: { a in a.text("from").isEmpty ? "Look up where you are" + (a.text("to").isEmpty ? "" : "\nHow far it is to \(a.text("to"))") : "Look up how far it is from \(a.text("from")) to \(a.text("to"))" }) { a, c in
+             ask: { a in a.text("from").isEmpty ? "Look up where you are" + (a.text("to").isEmpty ? "" : "\nHow far it is to \(a.text("to"))") : "Look up how far it is from \(a.text("from")) to \(a.text("to"))" },
+             check: { a in if !a.text("from").isEmpty, a.text("to").isEmpty { throw ToolFault("Give to as well: the place to measure to.") } }) { a, c in
             try await WhereTool.read(a.text("to"), from: a.text("from"), c.position, elsewhere: c.elsewhere)
         },
         // It gives the model words and nothing else: no skill allows a tool or answers a question for the user.
@@ -292,7 +309,8 @@ enum Tools {
         Tool(name: Delegate.name, label: "Work on several tasks at once", icon: "square.split.2x2", description: Delegate.description, usual: .auto, parameters: [],
              ask: { a in Delegate.tasks(a).enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n") }, schema: Delegate.schema) { a, c in try await Delegate.run(a, c) },
         Tool(name: Research.name, label: "Research a question", icon: "text.magnifyingglass", description: "Research a question on the web: searches, reads sources, returns a cited report. Slow and costly; use only when asked to research.", usual: .ask,
-             parameters: [("question", "The question to research", true)], plans: true, ask: { "Research \"\($0.text("question"))\"" }) { a, c in
+             parameters: [("question", "The question to research", true)], plans: true, ask: { "Research \"\($0.text("question"))\"" },
+             check: { a in guard !a.text("question").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ToolFault("No question to research.") } }) { a, c in
             let q = a.text("question").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !q.isEmpty else { throw ToolFault("No question to research.") }
             return c.research(q)

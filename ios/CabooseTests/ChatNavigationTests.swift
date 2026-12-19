@@ -109,7 +109,7 @@ import Testing
         #expect(!LiveBack.isBackSwipe(startX: 10, dx: 40, dy: 5))
         #expect(!LiveBack.isBackSwipe(startX: 10, dx: 90, dy: 90))
 
-        let s = try StandIn(.call("timer_set", #"{"minutes_n":10}"#), .words("Should not say no."))
+        let s = try StandIn(.call("timer_set", #"{"seconds_n":600}"#), .words("Should not say no."))
         let (a, c) = try saved(s), r = Router(a)
         r.open(c)
         r.startLive(in: c, origin: .chat)

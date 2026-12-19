@@ -298,6 +298,13 @@ struct Agent {
 
         guard let tool, level(tool) != .off else { end(.failed, "This tool is switched off or gone."); return "Error: that tool is not available." }
         guard var args = Arguments(c.arguments) else { end(.failed, "The model asked in a way that Caboose could not read."); return "Error: the arguments were not valid JSON." }
+        if let check = tool.check {
+            do { try check(args) } catch {
+                let why = error.told("It did not work.")
+                end(.failed, why)
+                return "Error: \(why)"
+            }
+        }
         var alarm: UUID?
         var events: [String]?, undo: String?, foundTrace: SearchTrace?, foundProblem: SearchProblem?, readNote: String?, readPage: ReadPageCard?, context = context { alarm = $0 }
         context.events = { events = $0 }; context.call = c.id; context.setUndo = { undo = $0 }; context.onRead = { readNote = $0 }; context.onReadPage = { readPage = $0 }

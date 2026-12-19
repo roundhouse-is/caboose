@@ -69,7 +69,7 @@ final class FirstRunTests: ScreenTest {
     }
 
     func testSetupChatApprovalAndHistory() {
-        server.add(.words("A **turntable** turns engines."), .call("timer_set", #"{"minutes_n":20}"#), .words("No timer then."))
+        server.add(.words("A **turntable** turns engines."), .call("timer_set", #"{"seconds_n":1200}"#), .words("No timer then."))
         connect()
         say("What is a turntable?")
         seen("turns engines.")
