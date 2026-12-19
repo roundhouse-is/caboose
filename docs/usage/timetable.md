@@ -14,7 +14,7 @@ Timetable opens on **Your turn**, the single list of what waits for you, with sa
 
 ## Your turn
 
-Rows point at the source that raised them (a chat or run approval, a folder's next step or `You decide` question, a folder waiting with no reply, a letter card, a bill, or a reminder). Nothing is copied: **Done**, **Later** and approvals change the original and leave an **Undo** bar for steps and bills. Tomorrow, Later and No day appear in the list without adding to the tab badge.
+Rows point at the source that raised them (a chat or run approval, a folder's open steps or `You decide` question, a folder waiting with no reply, a letter card, a bill, or a reminder). Every open step of a folder has its own row; when a mail asks you a question its button is **Reply**, with **Done**, **Later** and **Open the folder** in the menu. Nothing is copied: **Done**, **Later** and approvals change the original and leave an **Undo** bar for steps and bills. Tomorrow, Later and No day appear in the list without adding to the tab badge.
 
 | Group | What lands here | Main button |
 |---|---|---|
@@ -23,7 +23,7 @@ Rows point at the source that raised them (a chat or run approval, a folder's ne
 | Today | Items due today, timed before untimed | **Done**, **Open** or **Read it** |
 | Tomorrow | Steps, bills and letters due tomorrow | **Done** or **Open** |
 | Later | Dated items two or more days away | **Done** or **Open** |
-| No day | Undated steps and folder `You decide` questions | **Done** or **Open** |
+| No day | Undated steps and folder `You decide` questions | **Done**, **Reply** or **Open** |
 
 A draft of a reply that you asked for and did not send waits under **Today** for 24 hours at most. **Open** goes to its card or the WhatsApp page; **Dismiss** removes it. It never becomes overdue.
 

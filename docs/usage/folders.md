@@ -48,8 +48,8 @@ The page is written in your language, whatever language the mails are in: the on
 
 | Part | What it is |
 |---|---|
-| **Where it stands** | Where the matter stands in one or two sentences, up to two numbers such as the case number, a tap copies one and a long press puts it right, and when the last mail came and how many there are. The sentences know what day it is: a day that has passed is never told as one to come, and they are written again when one passes |
-| **Your turn** or **Their turn** | The next step, and by when. A question from a mail to you is your step. If a folder has more steps open for you, each stands on the [Timetable](timetable.md#your-turn). A day they promised that had passed before you answered or did your part was for an earlier step, so it is not shown as their day |
+| **Where it stands** | Where the matter stands in one or two sentences, up to two numbers such as the case number, a tap copies one and a long press puts it right, and when the last mail came and how many there are. When several steps are open it names their count. The sentences know what day it is: a day that has passed is never told as one to come, and they are written again when one passes |
+| **Your turn** or **Their turn** | Every open step of the folder as its own card at the top, your steps first and then theirs, soonest first, each with its own **Done**, and **Reply** when a mail asks you a question. A newer step does not hide an older open one unless it asks for the same task. A day they promised that had passed before you answered or did your part was for an earlier step, so it is not shown as their day. Every open step of yours also stands on the [Timetable](timetable.md#your-turn) |
 | **You decide** | A mail speaks against something you wrote or took out. See [When something is not right](#when-something-is-not-right) |
 | **No news since** | Nothing came in the time there is for an answer. See [A mail that asks for news](#a-mail-that-asks-for-news) |
 | **Since you last looked** | What new mails brought, with what it replaced struck through. Each row says where it came from and when, as in "Mail of 16 December"; the day it is about stands below. A step struck through is the same step told before, in other words. Told in the same words, nothing is struck through |
@@ -63,6 +63,16 @@ The page is written in your language, whatever language the mails are in: the on
 | **Reminders** | The switch for the [reminders](#reminders) of this folder, and when the next one can come |
 
 Long parts show their first few rows and **Show all**, with how many there are.
+
+## Answer a question from a mail
+
+When a mail asks you to choose, confirm or answer something, its step has **Reply** instead of only **Done**. Tap **Reply**:
+
+1. **Choose.** The question and the sentence it comes from, then one button for each choice the mail offers and **Something else** for your own words. You can pick a choice and add words too. A question without choices has only the box for words.
+2. **Write.** Your server writes a reply in the language and tone of the thread. You can change To, Subject and the text. The reply goes to the sender only; add anyone else in To yourself. **Save as draft** and **Copy** send nothing, and the card stays.
+3. **Send.** **Send** opens the usual gate with From, To, Subject and the whole mail. **Always for this tool** and auto mode apply as for any send. After sending, the step leaves the page and Your turn and the turn passes to the other side, without an undo.
+
+If sending is off for that mailbox, the sheet offers **Save as draft**, **Open in mail app** and **Copy**, and says "Sending is off for this mailbox. Turn it on in Connections." A draft is kept with the folder until the step or your choice changes.
 
 ## Rename a folder
 
