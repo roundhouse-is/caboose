@@ -183,7 +183,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
             // What the question above offers already is not said twice.
             if (n.took != false && !copyOnly) TextAction("Copy details", C.text) { copyAll(); ask = BillAsk.Copy }
             if (!temporary && n.remindOn == null && !n.notYet) TextAction("Remind me", C.text) { remind() }
-            if (n.ready && PaymentPicture.code(b) != null) TextAction("Show the code", C.text) { ask = BillAsk.Code }
+            if (n.ready && n.took != false && PaymentPicture.code(b) != null) TextAction("Show the code", C.text) { ask = BillAsk.Code }
             if (!asksNow) TextAction("I paid it", C.text) { desk.paid(m) }
             // A notice of a fine or a fee has more days than the one to pay by.
             if (m.mediaPath != null) TextAction("What else does it say?", C.text) { desk.letter(m) }
@@ -193,7 +193,11 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
 
     when (val a = ask) {
         is BillAsk.Type -> PaperTyped(a.field, a.title, a.start, { ask = null }) { v -> desk.edit(m) { it.type(a.field, v) }; ask = null }
-        BillAsk.Bank -> BankSheet(prefs.value.bank.name.takeIf { desk.gone() }, { ask = null }) { desk.choose(it); ask = null; go() }
+        BillAsk.Bank -> BankSheet(prefs.value.bank.name.takeIf { desk.gone() }, { ask = null }) { a ->
+            val can = BankApps.ways(ctx, a.id, b); desk.choose(a); ask = null
+            // An app that takes no link is not opened yet: the card first says what the button does and what to do there.
+            if (Way.link in can || can.isEmpty()) go()
+        }
         BillAsk.Copy -> CopySheet(b) { ask = null }
         BillAsk.Code -> CodeScreen(b) { ask = null }
         null -> {}
@@ -216,6 +220,7 @@ private fun After(m: Message, n: BillNote, desk: BillDesk, bank: String, tempora
                 // What did not work is now the last way, so the first one left is another, or there is none.
                 val next = remember(n) { desk.ways(n).firstOrNull()?.takeIf { it != n.way } }
                 Text(if (next != null) "Then try another way." else "Then copy the details, or scan the code with a second device.", style = T.bold, color = C.text)
+                if (n.way == Way.saved) Text(BillSay.opensEmpty(bank), style = T.body, color = C.text)
                 when (next) { null -> {}; Way.saved -> PrimaryButton(BillSay.saveAndOpen(bank.ifEmpty { "my bank app" }), Modifier.fillMaxWidth(), onClick = saved); else -> PrimaryButton(if (next == Way.pdf) "Send it as a PDF" else "Send the payment picture", Modifier.fillMaxWidth()) { desk.hand(m, next) } }
                 if (m.mediaPath != null) OutlineButton("Send the original bill", Modifier.fillMaxWidth()) { desk.original(m) }
                 if (n.way == Way.saved) OutlineButton("Try the saved picture again", Modifier.fillMaxWidth(), onClick = saved)
