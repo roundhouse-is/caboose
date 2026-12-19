@@ -999,7 +999,6 @@ struct OrderNowSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var copied = false
-    @State private var more = false
 
     private var telURL: URL? {
         let digits = practicePhone.filter { $0.isASCII && $0.isNumber || $0 == "+" }
@@ -1026,31 +1025,13 @@ struct OrderNowSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    if more {
-                        Text(words)
-                            .voice(.lead)
-                            .textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(16)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .card(Ink.edge)
-                    } else {
-                        Text(words)
-                            .voice(.lead)
-                            .textSelection(.enabled)
-                            .lineLimit(3)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(16)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .card(Ink.edge)
-                    }
-                    if !more {
-                        Button(HealthWords.more) { more = true }
-                            .buttonStyle(WordButton(color: Ink.text))
-                    } else {
-                        Button(HealthWords.less) { more = false }
-                            .buttonStyle(WordButton(color: Ink.text))
-                    }
+                    Text(words)
+                        .voice(.lead)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .card(Ink.edge)
                     if let card = orderWords.card {
                         Text(card)
                             .voice(.body, Ink.soft)

@@ -206,10 +206,8 @@ final class HealthUITests: ScreenTest {
         seen("Copy")
         XCTAssertTrue(app.buttons["Copy"].isHittable, "Copy is not in the visible footer")
         seen("I ordered")
-        let more = app.buttons["More"].firstMatch
-        XCTAssertTrue(more.waitForExistence(timeout: patience), "More is not on the order sheet")
-        more.tap()
-        XCTAssertTrue(app.buttons["Less"].waitForExistence(timeout: patience), "Less is not on the order sheet")
+        XCTAssertFalse(app.buttons["More"].exists, "the order text is cut behind More")
+        XCTAssertFalse(app.buttons["Less"].exists, "the order text is cut behind More")
     }
 
     func testMedicineEditorTitlesTheMedicineAndSaveChanges() {
