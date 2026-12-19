@@ -111,9 +111,7 @@ class Health2aUiTest {
         page.waitUntil(8_000) { page.onAllNodesWithText("Copy").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("Copy").assertIsDisplayed()
         page.onNodeWithText("I ordered").assertIsDisplayed()
-        page.onNodeWithText("More").performClick()
-        page.waitForIdle()
-        page.onNodeWithText("Less").assertExists()
+        page.onNodeWithText("More").assertDoesNotExist()
     }
 
     @Test fun practicePartShowsNoticesAndReminds() {

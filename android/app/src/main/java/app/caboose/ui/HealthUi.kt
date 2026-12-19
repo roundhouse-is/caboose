@@ -26,7 +26,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -581,17 +580,11 @@ internal fun OrderNowSheet(
     val words = HealthOrders.words(e, state.health, region, today)
     val practice = state.health.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
     val phone = practice?.let { HealthOrders.parsePractice(it).phone }.orEmpty()
-    var more by rememberSaveable { mutableStateOf(false) }
-    var overflow by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Display("Order ${e.value}", 28)
-                Text(words.lines.joinToString("\n\n"), style = T.bold.copy(fontSize = 20.sp, lineHeight = 27.sp), color = C.text,
-                    maxLines = if (more) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
-                    onTextLayout = { if (!more) overflow = it.hasVisualOverflow })
-                val many = words.lines.joinToString(" ").length > 30
-                if (overflow || many || more) TextAction(if (more) HealthWords.LESS else HealthWords.MORE, C.text) { more = !more }
+                Text(words.lines.joinToString("\n\n"), style = T.bold.copy(fontSize = 20.sp, lineHeight = 27.sp), color = C.text)
                 words.card?.let { Text(it, style = T.body, color = C.text2) }
             }
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
