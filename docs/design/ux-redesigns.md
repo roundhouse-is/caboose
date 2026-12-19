@@ -1,14 +1,14 @@
 ---
 type: Design
-title: Four UX hot spots, redesigned
-description: The folder page at the largest text, a server that lists only model names, Settings with Tools folded in and a More row, and one search on one home, the same on Android and iPhone, with exact words, edge cases and a frozen build slice per phone.
+title: Five UX hot spots, redesigned
+description: The folder page at the largest text, a server that lists only model names, Settings with Tools folded in and a More row, one search on one home, and many folders on Chats, the same on Android and iPhone, with exact words, edge cases and a frozen build slice per phone.
 status: draft
 tags: [design, ux, folder, onboarding, settings, search, navigation, accessibility, android, ios]
 ---
 
-# Four UX hot spots, redesigned
+# Five UX hot spots, redesigned
 
-**Verdict.** The UX review of 19 December 2026 found four places where a person sees text, levers or places they do not need. Each gets one design that both phones share:
+**Verdict.** The UX review of 19 December 2026 found five places where a person sees text, levers or places they do not need. Each gets one design that both phones share:
 
 | # | Problem | The design in one line |
 |---|---|---|
@@ -16,10 +16,11 @@ tags: [design, ux, folder, onboarding, settings, search, navigation, accessibili
 | 12 | A server that lists only names: iPhone picks a model, Android asks for one per job | Both try each model with one word and keep the first that answers. The card says which model chats. No job to pick |
 | 17 | Android has Tools as a tab and a Settings row, a gear on every tab, 14 Settings rows; iPhone has 12 sections | One Settings on both: 7 rows and **More**. Tools leaves the tab bar and becomes **Connections** and **What Caboose may do** |
 | 18 | Android has two searches and two homes | One home, **Chats**, with Memory and Files on it and one search that finds chats, folders, files and memory. The Library tab goes |
+| 19 | Every folder is a full card on Chats, so with many folders the chats start screens down | Chats shows at most 3 folders, those that need the person first, then one row **All folders** to a page sorted the same way |
 
 Screens: `design/mocks/ux-redesigns.html`, before and after for each, both phones, light and dark, the key screens at the largest text. All names, practices and numbers in them are invented.
 
-## What the four share
+## What the five share
 
 | Rule | How it shows here |
 |---|---|
@@ -373,9 +374,169 @@ Each group shows 3 rows, then **Show all {n}**. A group with nothing is left out
 
 No data change. Search stays a `LIKE` with `likeEscape` on Android and `localizedStandardContains` on iPhone; [finding by meaning](find-by-meaning.md) is unchanged.
 
+## 19. Many folders on Chats
+
+### Problem
+
+Chats draws every kept folder, each as a full row with its name and one status line, above the first chat. Closed folders fold after two; open ones never fold. The order is the day the folder was made, newest first, so the folder used yesterday can be last.
+
+| Piece | Android | iPhone |
+|---|---|---|
+| The shelf | `FolderShelf` in `ui/FolderCard.kt:324`, the first item of the list in `ui/Chats.kt:287` | `FolderShelf` in `UI/FolderCard.swift:358`, in `UI/ChatsView.swift:100` |
+| Above it | The title, **New chat**, the search box | The title, Your turn (up to 3), **Memory**, **Files**, **Timetable** |
+| Order | `FolderDao.shelf()`: open first, then `createdAt DESC` (`folders/Folder.kt:210`) | `@Query` sorted by `created`, reversed; open first (`ChatsView.swift:44`, `:74`) |
+| Row | A card of 2 dp border, 64 dp at least: icon, name, status line, new mails | A list row, 48 pt at least: icon, name, status line, new mails |
+| Status line | `FolderWords.stands` (`FolderCard.kt:74`) | `FolderWords.stands` (`UI/FolderCard.swift:62`) |
+
+**How many fit before the first chat.** Worked out from the sizes in the code, on a phone of 412 by 915 dp (Android, gesture bar, three tabs) and 393 by 852 pt (iPhone). The list window is what is left between the bars: about 650 dp and 690 pt. Normal text first, then the largest (Android font scale 2, where 14 sp grows to about 26; iPhone AX5, where 17 pt grows to 53).
+
+| Folders | Android, normal | Android, largest | iPhone, normal | iPhone, largest |
+|---|---|---|---|---|
+| One row | About 81 dp with its gap | About 200 dp: 2 lines of name, 3 of "Their turn, by Thursday 17 December 2026" | About 64 pt | About 480 pt: 3 lines of name, 5 of status |
+| 3 | 300 dp, half the window. About 5 chats still show | 710 dp. No chat on the first screen | Starts about 400 pt down, under Your turn, Memory, Files and Timetable. With 2 Your turn rows, no chat on the first screen | 3 rows fill 2 screens. No chat until the fourth |
+| 10 | No chat on the first screen. The first is 1.4 screens down | 3.5 screens down | 1.6 screens down | About 8 screens down |
+| 30 | 3.9 screens down | 10 screens down | 3.5 screens down | About 22 screens down |
+
+On Android the chats leave the first screen at 7 folders at normal text. Slice 18 adds **Memory** and **Files** rows above the folders, which moves that to 5.
+
+**Verdict: yes, it is a UX issue, and it starts early.**
+
+| Where it breaks | When | Why it matters |
+|---|---|---|
+| First screen | Android at 7 folders, iPhone at 3 with Your turn showing, both phones at 3 at the largest text | The screen is called Chats. A person who opens it to go back to a chat sees no chat |
+| Finding a chat | From about 10 | Every visit is a scroll past all folders. Search helps, but only if the person knows the words |
+| Scanning folders | From about 5 | All rows look the same and come in the order they were made. The folder that needs the person hides among those that do not |
+| Largest text | From 3 | Each row is 3 to 8 lines, so a few folders are screens of text |
+
+Two smaller things in the same screen:
+
+| Seen | Cause in the code | Judgement |
+|---|---|---|
+| A dot and "An answer is ready" on nearly every chat | Android: `isUnseenAnswer(answerId, seenId)` (`data/LibraryLogic.kt:42`) counts a chat with no seen record as unseen. The seen records live in preferences (`Prefs.kt:340`), not in the backup, so after a restore, and for every chat answered before the dot came, each chat with an answer gets a dot. iPhone sets `unseen` only when an answer ends while its chat is not on screen (`App/ChatModel.swift:481`) | Noise, and a fault on Android. When every row is marked, no row is. The owner decided "a dot for an answer not yet seen" ([moving between chats](chat-navigation.md)); the iPhone rule is that meaning |
+| "Their turn, by Thursday 17 December 2026" on 19 December | `FolderWords.stands` prints `FolderState.on(by)` (`EEEE d MMMM yyyy`) with no check against today, on both phones | Wrong in a quiet way: it reads as still to come. A day that passed is the moment the person may want to ask for news. The year is noise in the current year |
+
+### Options
+
+| Option | What the person gets | Verdict |
+|---|---|---|
+| A. Every folder, as a shorter row | One line each. 30 folders are still 30 rows above the chats; at the largest text a row cannot be one line | No: it scales with the count |
+| B. Only the folders that need the person, then **All folders** | At most 3 folders on Chats, those that need the person first. The rest on one page, sorted the same way | **Chosen** |
+| C. Folders as a row of chips that scrolls sideways | Short, but the status line goes, a sideways scroll hides most of it, and at the largest text a chip holds one word | No |
+
+A fourth tab for folders was not weighed again: the owner chose three tabs (slice 17).
+
+### Design
+
+**On Chats**, the Folders part keeps its place and its heading with **New folder**. On iPhone **New folder** moves from its own row to the right of the heading, as on Android, and wraps under it at the largest text; that gives one row back. Under the heading:
+
+1. At most **3 folder rows**, **2 at the largest text** (Android `bigText()`, iPhone `dynamicTypeSize.isAccessibilitySize`). Open folders only.
+2. Folders that need the person come first, in the order below. Free places go to the other open folders, the one with the newest mail, entry or paper first.
+3. When folders are left over, one more row: **All folders**, with the count on the right. If any left over need the person, the value says so in amber: "30, 2 more need you". Nothing that needs the person is hidden without a word.
+4. If only one folder would be left over, it shows in place of **All folders**: the row would take the same room.
+
+With 3 open folders and none closed, Chats shows the same 3 rows as today, only in the new order. The person with few folders loses nothing.
+
+**What needs the person**, in this order (a pure rule, the same on both phones):
+
+| Rank | Folder | Within the rank |
+|---|---|---|
+| 1 | Your turn, the day has passed | Oldest day first |
+| 2 | Your turn, with a day | Soonest first |
+| 3 | Your turn, no day | Oldest step first |
+| 4 | Their turn, the day they gave has passed | Oldest day first |
+| 5 | New mails not yet seen | Newest mail first |
+| 6 | Not finished: reading stopped and waits for a tap | Newest first |
+
+Their turn on time, a folder only kept for its papers, and a busy folder still reading do not need the person. A closed folder never shows on Chats.
+
+**The Folders page**, from **All folders**. Pushed over Chats; back returns to Chats.
+
+| # | Part | Holds |
+|---|---|---|
+| 1 | Title **Folders**, then **New folder** | As on Chats |
+| 2 | **Needs you · {n}** | Ranks 1 to 6, in that order |
+| 3 | **Open · {n}** | The other open folders, newest activity first |
+| 4 | **Closed · {n}** | Closed folders, newest first, 2 shown, then **Show {n} more closed**, as today |
+
+A group with nothing is left out. Each row is the row of Chats, with the same menu: **Rename**, **Close folder** or **Open again**, **Share as PDF**, **Delete folder**. The page has no search, no sort and no filter: the box on Chats already finds folders by name (slice 18), and the order is chosen for the person.
+
+**The status line, both phones, every list row of a folder.**
+
+| Case | Normal text | Largest text |
+|---|---|---|
+| Your turn, a day to come | "Your turn, by Monday 21 December" | "Your turn, by Mon 21 Dec" |
+| Your turn, the day passed | "Your turn, was due Thursday 17 December" | "Your turn, was due Thu 17 Dec" |
+| Their turn, a day to come | "Their turn, by Monday 21 December" | "Their turn, by Mon 21 Dec" |
+| Their turn, the day passed | "Their turn, was due Thursday 17 December" | "Their turn, was due Thu 17 Dec" |
+| A day in another year | "Your turn, by Monday 4 January 2027" | "Your turn, by Mon 4 Jan 2027" |
+| No step | "Last mail 16 December" | The same |
+| Closed | "Closed folder" | The same |
+
+Lines of ranks 1 to 4 are drawn in the amber text colour and bold; the words alone say it, so colour is never the only sign. "Was due" is the wording of slice 7's step card. The rule is the same as on the folder page: a day is passed when it is before today in the phone's zone.
+
+**The answer dot.** Android takes the iPhone rule: a chat gets a dot only when an answer ends while that chat is not on screen. A chat with no seen record counts as seen. One number, `seenFloor`, the newest message id when the new version first runs or when a backup is restored, stands in for every older answer, so nothing that came before gets a dot. Words stay: "An answer is ready" and the dot, as decided. iPhone does not change.
+
+Options weighed for the dot: drop the words and keep the dot (still on every row, so still noise); a count on the tab (one more sign to learn); fix the rule (chosen: the dot means what it was decided to mean).
+
+### Exact words
+
+| Place | Words |
+|---|---|
+| Row under the folders on Chats | **All folders**, value "{n}" |
+| The same, some left over need the person | **All folders**, value "{n}, {m} more need(s) you" in amber |
+| Screen reader for that row | "All folders, 30. 2 more need you. Button" |
+| Folders page title | **Folders** |
+| Groups | **Needs you · {n}**, **Open · {n}**, **Closed · {n}** |
+| Fold of closed folders | **Show {n} more closed** (unchanged) |
+| Status lines | The table above |
+
+Gone: the year in a status line of the current year, and "by" before a day that has passed.
+
+### What moves where
+
+| What | From | To |
+|---|---|---|
+| Open folders past the third (second at the largest text) | Chats | The Folders page, behind **All folders** |
+| Closed folders | Chats, two then **Show more closed** | The Folders page, **Closed** |
+| The order of folders | Day made, newest first | What needs the person, then newest activity |
+| **New folder** | Heading on Chats (Android), its own row (iPhone) | The heading on both, and on the Folders page |
+
+### Edge cases
+
+| Case | What shows |
+|---|---|
+| No folder | The line that says what a folder is, with **New folder**, as today |
+| 1 to 3 open, none closed (2 at the largest text) | All of them, no **All folders** |
+| 4 open at normal text | All 4: one left over shows in place of the row |
+| Only closed folders | No folder row; **All folders**, "{n}" |
+| More than 3 need the person | The first 3 by rank; the row says "{m} more need you" |
+| iPhone, a folder whose step stands in Your turn above on Chats | It is one of the 3, but it is not drawn again under Folders, and it does not count in "more need you": the person already sees it. With 3 such folders, Folders shows only **All folders**. On the Folders page it shows as usual. Android has Your turn on the Timetable tab, so nothing is skipped |
+| Locked health folder | Its row says only its locked words, as today. It ranks by its latest activity only, never in Needs you on Chats, so its place does not tell what is inside |
+| A shop order's folder | Left out, as today (`shop_pages` role `order` on Android, `orderIds` on iPhone) |
+| A folder changes rank while Chats is on screen | The order holds until Chats is shown again, so a row never jumps under a finger. Its status line updates at once |
+| Text size changes | The count of rows follows at once (3 or 2) |
+| Search typed | The search groups of slice 18. **Folders · {n}** lists every folder that matches, open or closed, 3 then **Show all {n}** |
+| Wide screens (Android sidebar) | The same rule; **All folders** opens the page in the right pane |
+| The answer dot after a restore | No chat has a dot; new answers from then on do |
+
+### Screen reader
+
+Each folder row reads as today: name, status line, new mails, then the actions **Rename** and **More**. **All folders** reads its count and, when some need the person, how many. The groups on the Folders page are headings, so a person can jump between **Needs you**, **Open** and **Closed**.
+
+### Build slice 19, frozen
+
+**The rule** (pure, shared): `FolderShelfRules.home(folders, today, big, inTurn)` gives the rows on Chats, the count for **All folders** (0 for no row) and how many left over need the person; `FolderShelfRules.page(folders, today)` gives the three groups. Each folder comes in as its state, its next step with whose turn and day, its newest activity, its new mails, its busy or stopped state and whether it is locked. `FolderWords.stands(f, s, today, short)` gives the status line. Cases in `android/app/src/test/resources/folder-shelf.json`, read by both apps: none; 2; 3; 4 open (one left over shows); 30 with 5 needing the person; 30 with none; only closed; largest text with 3; a your-turn day passed; a their-turn day passed; a day next year; a locked health folder with an open step; iPhone `inTurn` skip; a shop order folder; a stopped read.
+
+| Phone | Files | Tests, seen failing first |
+|---|---|---|
+| Android | `folders/FolderShelfRules.kt` (new, pure); `folders/Folder.kt` (`FolderDao.shelfMails()` and `shelfEntries()`, flows of the mails and entries of kept and closed folders, so the order is known before rows draw); `ui/FolderCard.kt` (`FolderShelf(home: Boolean)` reads the rule, draws the **All folders** row, order held while shown; `FolderWords.stands` takes `today` and `short`); `ui/FoldersPage.kt` (new: title, **New folder**, the three groups); `surfaces/Links.kt` (`Place.Folders`); `MainActivity.kt` (route `folders`); `data/LibraryLogic.kt` (`isUnseenAnswer(answerId, seenId, floor)`); `data/Prefs.kt` (`seenFloor`, set on the first run of the version and after a restore in `BackupCodec`) | Unit: `folders/FolderShelfRulesTest.kt` reads `folder-shelf.json`; `ui/LibraryLogicTest.kt` gains `noRecordBelowTheFloorIsSeen` and `anAnswerAfterTheFloorIsNew`. UI: `FolderManyUiTest.thirtyFoldersLeaveTheChatsOnTheFirstScreen` (30 seeded, the first chat row inside the window at font scale 1 and 2, **All folders** shows "30, 2 more need you"); `FolderManyUiTest.allFoldersOpensThePageInItsOrder`; `noFolderYetSaysWhatOneIs` and the `lightLargest`, `darkLargest` tours keep passing |
+| iPhone | `Folders/FolderShelfRules.swift` (new, pure); `UI/FolderCard.swift` (`FolderShelf` takes the rule's rows, draws **All folders**, and **New folder** beside the heading; `FolderWords.stands` with `today` and `short`); `UI/FoldersPage.swift` (new); `App/CabooseApp.swift` (`Router.Page.folders` and its destination); `UI/ChatsView.swift` (passes the folders in Your turn as `inTurn`, holds the order while shown) | Unit: `CabooseTests/FolderTests.swift` gains `folderShelfFollowsTheSharedCases`. UI: `FolderUITests.testThirtyFoldersLeaveTheChatsInSight` (seeded, normal and AX5: a chat row is hittable without a scroll at normal text, **All folders** is, at AX5); `testAllFoldersOpensThePage`. `testItIsFoundAgainInTheLargestText` keeps passing |
+
+No data change on iPhone. On Android, one preference, `seenFloor`; no migration, the Room version stays. Light and dark use the existing amber text colours (`C.amberText`, `Ink.amberText`), measured by `ContrastTest` and `InkTests` as today.
+
 ## Order to build
 
-Slices 17 and 18 share the Android tab bar, so they land together on Android: **18 first** (Memory and Files move off Library), **then 17** (Tools leaves). Slices 7 and 12 stand alone and can go in any order. Each slice is whole on its own on each phone.
+Slices 17 and 18 share the Android tab bar, so they land together on Android: **18 first** (Memory and Files move off Library), **then 17** (Tools leaves). Slices 7 and 12 stand alone and can go in any order. Slice 19 comes after 18 on Android, since both change the top of Chats; on iPhone it stands alone. Each slice is whole on its own on each phone.
 
 ## Open questions for the owner
 
@@ -384,3 +545,5 @@ Slices 17 and 18 share the Android tab bar, so they land together on Android: **
 | Android tab bar of three (**Chats**, **Live**, **Timetable**), or four with **Folders** as a tab | Three: folders live on Chats on both phones, and a fourth tab is one more place to know. (recommended, not yet confirmed) |
 | **Lock** at the top level only when a health folder exists | Yes. (recommended, not yet confirmed) |
 | The step card above the summary at every size, not only the largest | Yes: one order is easier to learn and to test. (recommended, not yet confirmed) |
+| How many folders on Chats before **All folders** | 3, and 2 at the largest text. (recommended, not yet confirmed) |
+| A their-turn day that has passed counts as "needs you" | Yes: it is when the person may ask for news. (recommended, not yet confirmed) |
