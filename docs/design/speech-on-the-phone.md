@@ -15,7 +15,7 @@ Marks: **[M]** measured on 2026-12-13 and 14 on one Android 15 phone with a Snap
 ## Recommendation
 
 1. **The server keeps both jobs when it can do them. What it cannot do, the phone does.** Live then opens on a server that only chats.
-2. **Where Parakeet fits, only speech that stays on the phone is used.** On phones that cannot run Parakeet, the phone's own recognizer hears instead; sending sound to Google or Apple is acceptable (owner decision, 19 December 2026).
+2. **Where Parakeet fits, only speech that stays on the phone is used.** On phones that cannot run Parakeet, the phone's own recognizer hears instead; sending sound to Google or Apple is acceptable (owner decision, 19 December 2026). Keeping speech on the phone was not an owner rule: Android's usual recognizer sent the sound to Google [M], and the owner chose Parakeet for its quality and because Android's own recognizer could hang, not for where its speech is handled.
 3. **Parakeet TDT 0.6B v3 in int8 hears wherever it fits.** Android's own recognizer does not replace it there: it was [measured](#hearing-measured) below Parakeet in German and English, and some recordings stop it for every app on the phone until its process is ended, which no app can do. Where `EarFit` fails, that recognizer is the fallback and every recognition is bounded, so a hang is cancelled and destroyed and told.
 4. **A speech model of our own hears**, Parakeet TDT 0.6B v3 in int8. The owner set aside the older limits of 250 MB to load and 600 MB of memory, and the plan to measure it before building: others have published its numbers.
 
@@ -46,7 +46,7 @@ The figures for wrong words are from the makers and for the full models, not for
 | Decision | Why |
 |---|---|
 | A process of its own | Native code that hangs cannot be stopped inside the app. A process can, at any time, and its memory comes back whole |
-| 19 December 2026: where `EarFit` fails, the phone's own speech recognizer hears | Live and dictation still work below 6 GB of memory. Google or Apple may receive the sound, accepted by the owner. The measured hang is bounded by the recording plus a timeout; on timeout the recognizer is cancelled and destroyed and the person is told to try again |
+| 19 December 2026: where `EarFit` fails, the phone's own speech recognizer hears | Live and dictation still work below 6 GB of memory. Google or Apple may receive the sound. The measured hang is bounded by the recording plus a timeout; on timeout the recognizer is cancelled and destroyed and the person is told to try again |
 | 6 GB of memory | 1.3 GB beside the system and the other apps. Guessed [I], a phone with 6 GB was not at hand |
 | sherpa-onnx 2.0.4 with ONNX Runtime inside, arm64 only, compressed in the APK | 10 MB more to download, 27 MB as it is. Its library is ready for pages of 16 KB |
 | Words after the pause, not while one speaks | The model takes whole recordings |
@@ -143,7 +143,7 @@ Nothing here is built. The phone's own voice speaks when no server does, and it 
 | **Built since:** `Voice.getQuality` on Android and `quality` on iOS, for the usual voice | The best voice there is as the usual one, above all on an iPhone with an enhanced or premium voice. Google's engine on Android gave all nine English voices of an emulator the same value, so nothing changes there | The same |
 | Voices that are offered but not installed | A way to the phone's own page for them | The same |
 | Other speech engines, `TextToSpeech.getEngines` | Whatever the person has installed | The text goes to that app, which may send it on |
-| Voices where `isNetworkConnectionRequired` is true | Perhaps better sound [T] | The text of every answer goes to the maker of the engine. Against rule 2 above, so only after asking |
+| Voices where `isNetworkConnectionRequired` is true | Perhaps better sound [T] | The text of every answer goes to the maker of the engine, so only after asking |
 
 **Models**
 
