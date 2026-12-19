@@ -81,8 +81,11 @@ internal object ManyWords {
 
 /** The panel on top: where it stands, the numbers to quote, and the facts that the rows give. Nothing in it is written for it. */
 @Composable
-internal fun Summary(said: String?, numbers: List<FolderEntry>, threads: List<Thread>, papers: Int, reading: Boolean, hasMail: Boolean = true, fix: ((FolderEntry) -> Unit)?) = Part("Where it stands") {
+internal fun Summary(said: String?, numbers: List<FolderEntry>, threads: List<Thread>, papers: Int, reading: Boolean, hasMail: Boolean = true, fix: ((FolderEntry) -> Unit)?) {
+    val facts = hasMail || threads.isNotEmpty() || papers > 0
+    if (said.isNullOrBlank() && numbers.isEmpty() && !facts && !reading) return
     val ctx = LocalContext.current
+    Part("Where it stands") {
     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!said.isNullOrBlank()) Text(said, style = T.body.copy(fontSize = 19.sp, lineHeight = 26.sp), color = C.text)
         val key = ManyWords.key(numbers)
@@ -99,8 +102,9 @@ internal fun Summary(said: String?, numbers: List<FolderEntry>, threads: List<Th
                 }
             }
         }
-        if (hasMail || threads.isNotEmpty() || papers > 0) Text(ManyWords.facts(threads, papers), style = T.body, color = C.text2)
+        if (facts) Text(ManyWords.facts(threads, papers), style = T.body, color = C.text2)
         if (reading) Text("Caboose is still reading these mails.", style = T.body, color = C.text2)
+    }
     }
 }
 
