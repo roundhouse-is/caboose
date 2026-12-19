@@ -2,7 +2,13 @@ import XCTest
 
 final class FilesUITests: ScreenTest {
     /// A chat whose document and picture are far above its newest message.
-    func testFilesAreOpenedFoundAndDeleted() {
+    func testFilesAreOpenedFoundAndDeleted() { filesFlow() }
+    /// The same flow at the largest text size.
+    func testFilesAreOpenedFoundAndDeletedAtLargestText() {
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        filesFlow()
+    }
+    private func filesFlow() {
         server.add(.words("# Packing\n\nA tent for two nights."), .call("image_generate", #"{"prompt":"A small red train"}"#), .words("Here it is."), .words((1...60).map { "Line \($0) of the long answer." }.joined(separator: "\n\n")))
         open()
         sleep(3); say("What do I take?"); seen("A tent for two nights.")
