@@ -2,7 +2,7 @@
 type: Design
 title: Answer a mail from Your turn
 description: When a mail in a folder asks the person to choose, the step becomes a Reply row in Your turn. Caboose shows the choices it read in the mail and a box for their own words, the chat model writes the answer in that thread, and the person reads it and sends it with an OK. What happens when no mailbox can send, both phones, and the tests.
-status: accepted
+status: stable
 tags: [design, folder, mail, timetable, approvals]
 ---
 
