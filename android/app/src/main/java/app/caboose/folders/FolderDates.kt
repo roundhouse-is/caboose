@@ -36,6 +36,9 @@ object FolderDates {
     private val after = Regex("^\\s*\\((\\p{L}+)\\.?\\)")
     private val word = Regex("\\p{L}+")
 
+    /** The month that [word] names, 1 to 12, in the same languages. */
+    fun month(word: String): Int? = months[key(word)]
+
     fun find(text: String): List<SeenDay> {
         val out = ArrayList<SeenDay>()
         fun add(m: MatchResult, d: Int?, mo: Int?, y: Int?, unsure: Boolean = false) {

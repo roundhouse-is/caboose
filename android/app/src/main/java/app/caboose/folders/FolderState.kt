@@ -150,6 +150,10 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     /** The journey, when the bookings make one. */
     val trip: FolderTrip? by lazy { FolderTrip.of(this, zone) }
 
+    /** Where and when the trip is, from what the person set, the bookings and the [line]. Null while nothing gives a place or a day. */
+    fun frame(data: TripData, line: String, today: LocalDate, calendar: List<TripEvent> = emptyList()): TripFrame? =
+        TripFrame.of(data, FolderTrip.of(this, zone, least = 1)?.booked().orEmpty(), line, calendar, today).takeIf { !it.empty }
+
     /** Where it stands in the app's own words. They say less than a model would, and nothing that is not in an entry. */
     fun own(at: Instant = Instant.now()): String {
         trip?.let { t -> return t.said(at) }

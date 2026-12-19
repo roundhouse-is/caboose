@@ -121,6 +121,8 @@ class FolderTrip private constructor(private val state: FolderState, val stops: 
     }
 
     fun paper(s: Stop) = state.mail(s.entry)?.isPaper == true
+    /** The bookings as [TripFrame] reads them, with the day of the mail each comes from. */
+    fun booked(): List<TripBooking> = stops.map { s -> TripBooking(s.entry.id, s.leg, s.start, if (s.entry.added || s.entry.said || s.entry.mine) null else state.mail(s.entry)?.let { state.day(it.at) }) }
     /** The mails and papers that [s] comes from. */
     fun mails(s: Stop): Set<Long> = state.chain(s.entry).filter { it.source == FolderEntry.MAIL }.flatMap { e -> listOfNotNull(e.sourceId, state.mail(e)?.part?.takeIf { it != 0L }) }.toSet()
 

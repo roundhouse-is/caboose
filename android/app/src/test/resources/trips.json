@@ -1,0 +1,1443 @@
+{
+ "about": "Shared cases of trip folders, read by TripFrameTest on Android and TripFrameTests on the iPhone. Every place, person and date is invented. frames: TripFrame.of from what the person or the line stated, the bookings, the line and the calendar, on the day today. added: stops that bookings brought in since the person last had the page, as its receipt says it.",
+ "frames": [
+  {
+   "id": "one-rental",
+   "line": "Selvhaven Trip December 2026",
+   "today": "2026-12-19",
+   "stated": {},
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23T10:00",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "car",
+      "name": "Fjordbil",
+      "from": {
+       "name": "Fjordbil Selvhaven Airport",
+       "address": "Lufthavnsvei 1, 8800 Selvhaven, Norland"
+      },
+      "to": {
+       "name": "Fjordbil Selvhaven Airport",
+       "address": "Lufthavnsvei 1, 8800 Selvhaven, Norland"
+      },
+      "end": "2026-12-30T16:00"
+     }
+    }
+   ],
+   "expect": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "from": "2026-12-23",
+      "to": "2026-12-30",
+      "source": "From the rental's mail of 2 Dec",
+      "bookings": [
+       1
+      ],
+      "cancelled": false
+     }
+    ],
+    "first": "2026-12-23",
+    "last": "2026-12-30",
+    "month": false,
+    "days": "From the rental's mail of 2 Dec",
+    "places": "Selvhaven",
+    "when": "Wed 23 to Wed 30 Dec",
+    "line": "Selvhaven, Wed 23 to Wed 30 Dec",
+    "who": [],
+    "compare": [],
+    "asks": [],
+    "added": []
+   }
+  },
+  {
+   "id": "stay-and-flight",
+   "line": "Selvhaven",
+   "today": "2026-12-19",
+   "me": "Ola Berg",
+   "stated": {},
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23T08:15",
+     "mail": "2026-11-28",
+     "leg": {
+      "type": "flight",
+      "number": "NV 210",
+      "from": {
+       "name": "Berlin",
+       "code": "BER"
+      },
+      "to": {
+       "name": "Selvhaven",
+       "code": "SLV"
+      },
+      "end": "2026-12-23T10:40",
+      "people": [
+       {
+        "name": "Ola Berg"
+       },
+       {
+        "name": "Mia Berg"
+       }
+      ]
+     }
+    },
+    {
+     "id": 2,
+     "start": "2026-12-23",
+     "mail": "2026-12-01",
+     "leg": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "Strandgata 2, 8802 Selvhaven, Norland"
+      },
+      "end": "2026-12-27",
+      "people": [
+       {
+        "name": "Ola Berg"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "from": "2026-12-23",
+      "to": "2026-12-27",
+      "source": "From Hotel Brygga's mail of 1 Dec",
+      "bookings": [
+       2
+      ],
+      "cancelled": false
+     }
+    ],
+    "first": "2026-12-23",
+    "last": "2026-12-27",
+    "month": false,
+    "days": "From the flight's mail of 28 Nov",
+    "places": "Selvhaven",
+    "when": "Wed 23 to Sun 27 Dec",
+    "line": "Selvhaven, Wed 23 to Sun 27 Dec",
+    "who": [
+     "Ola Berg",
+     "Mia Berg"
+    ],
+    "whoLine": "You and Mia Berg",
+    "compare": [],
+    "asks": [],
+    "added": []
+   }
+  },
+  {
+   "id": "three-stays",
+   "line": "Norland in winter",
+   "today": "2026-12-19",
+   "stated": {},
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23",
+     "mail": "2026-12-01",
+     "leg": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "Strandgata 1, 8801 Selvhaven, Norland"
+      },
+      "end": "2026-12-26"
+     }
+    },
+    {
+     "id": 2,
+     "start": "2026-12-26T11:04",
+     "mail": "2026-12-03",
+     "leg": {
+      "type": "train",
+      "number": "R 41",
+      "from": {
+       "name": "Selvhaven"
+      },
+      "to": {
+       "name": "Kornmark"
+      },
+      "end": "2026-12-26T13:20"
+     }
+    },
+    {
+     "id": 3,
+     "start": "2026-12-26",
+     "mail": "2026-12-04",
+     "leg": {
+      "type": "stay",
+      "name": "Pension Lind",
+      "from": {
+       "name": "Pension Lind",
+       "address": "Strandgata 3, 8803 Kornmark, Norland"
+      },
+      "end": "2026-12-28"
+     }
+    },
+    {
+     "id": 4,
+     "start": "2026-12-28",
+     "mail": "2026-12-05",
+     "leg": {
+      "type": "stay",
+      "name": "Tindvik Fjordhotell",
+      "from": {
+       "name": "Tindvik Fjordhotell",
+       "address": "Strandgata 4, 8804 Tindvik, Norland"
+      },
+      "end": "2026-12-30"
+     }
+    }
+   ],
+   "expect": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "from": "2026-12-23",
+      "to": "2026-12-26",
+      "source": "From Hotel Brygga's mail of 1 Dec",
+      "bookings": [
+       1
+      ],
+      "cancelled": false
+     },
+     {
+      "place": "Kornmark",
+      "from": "2026-12-26",
+      "to": "2026-12-28",
+      "source": "From Pension Lind's mail of 4 Dec",
+      "bookings": [
+       3
+      ],
+      "cancelled": false
+     },
+     {
+      "place": "Tindvik",
+      "from": "2026-12-28",
+      "to": "2026-12-30",
+      "source": "From Tindvik Fjordhotell's mail of 5 Dec",
+      "bookings": [
+       4
+      ],
+      "cancelled": false
+     }
+    ],
+    "first": "2026-12-23",
+    "last": "2026-12-30",
+    "month": false,
+    "days": "From Hotel Brygga's mail of 1 Dec",
+    "places": "Selvhaven, Kornmark, Tindvik",
+    "when": "Wed 23 to Wed 30 Dec",
+    "line": "Selvhaven, Kornmark, Tindvik",
+    "who": [],
+    "compare": [],
+    "asks": [],
+    "added": []
+   }
+  },
+  {
+   "id": "line-three-towns",
+   "line": "Selvhaven, Kornmark and Tindvik in December",
+   "today": "2026-12-19",
+   "stated": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "source": "line"
+     },
+     {
+      "place": "Kornmark",
+      "source": "line"
+     },
+     {
+      "place": "Tindvik",
+      "source": "line"
+     }
+    ]
+   },
+   "bookings": [],
+   "expect": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "from": null,
+      "to": null,
+      "source": "From the folder name",
+      "bookings": [],
+      "cancelled": false
+     },
+     {
+      "place": "Kornmark",
+      "from": null,
+      "to": null,
+      "source": "From the folder name",
+      "bookings": [],
+      "cancelled": false
+     },
+     {
+      "place": "Tindvik",
+      "from": null,
+      "to": null,
+      "source": "From the folder name",
+      "bookings": [],
+      "cancelled": false
+     }
+    ],
+    "first": "2026-12-01",
+    "last": "2026-12-31",
+    "month": true,
+    "days": "From the folder name",
+    "places": "Selvhaven, Kornmark, Tindvik",
+    "when": "December 2026",
+    "line": "Selvhaven, Kornmark, Tindvik",
+    "who": [],
+    "compare": [],
+    "asks": [],
+    "added": []
+   }
+  },
+  {
+   "id": "line-towns-then-a-stay",
+   "line": "Selvhaven, Kornmark and Tindvik in December",
+   "today": "2026-12-19",
+   "stated": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "source": "line"
+     },
+     {
+      "place": "Kornmark",
+      "source": "line"
+     },
+     {
+      "place": "Tindvik",
+      "source": "line"
+     }
+    ]
+   },
+   "bookings": [
+    {
+     "id": 3,
+     "start": "2026-12-26",
+     "mail": "2026-12-04",
+     "leg": {
+      "type": "stay",
+      "name": "Pension Lind",
+      "from": {
+       "name": "Pension Lind",
+       "address": "Strandgata 3, 8803 Kornmark, Norland"
+      },
+      "end": "2026-12-28"
+     }
+    }
+   ],
+   "expect": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "from": null,
+      "to": null,
+      "source": "From the folder name",
+      "bookings": [],
+      "cancelled": false
+     },
+     {
+      "place": "Kornmark",
+      "from": "2026-12-26",
+      "to": "2026-12-28",
+      "source": "From the folder name",
+      "bookings": [
+       3
+      ],
+      "cancelled": false
+     },
+     {
+      "place": "Tindvik",
+      "from": null,
+      "to": null,
+      "source": "From the folder name",
+      "bookings": [],
+      "cancelled": false
+     }
+    ],
+    "first": "2026-12-26",
+    "last": "2026-12-28",
+    "month": false,
+    "days": "From Pension Lind's mail of 4 Dec",
+    "places": "Selvhaven, Kornmark, Tindvik",
+    "when": "Sat 26 to Mon 28 Dec",
+    "line": "Selvhaven, Kornmark, Tindvik",
+    "who": [],
+    "compare": [],
+    "asks": [],
+    "added": []
+   }
+  },
+  {
+   "id": "a-town-twice",
+   "line": "Selvhaven and Kornmark",
+   "today": "2026-12-19",
+   "stated": {},
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23",
+     "mail": "2026-12-01",
+     "leg": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "Strandgata 1, 8801 Selvhaven, Norland"
+      },
+      "end": "2026-12-25"
+     }
+    },
+    {
+     "id": 2,
+     "start": "2026-12-25",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "stay",
+      "name": "Pension Lind",
+      "from": {
+       "name": "Pension Lind",
+       "address": "Strandgata 2, 8802 Kornmark, Norland"
+      },
+      "end": "2026-12-27"
+     }
+    },
+    {
+     "id": 3,
+     "start": "2026-12-27",
+     "mail": "2026-12-03",
+     "leg": {
+      "type": "stay",
+      "name": "Havnehuset",
+      "from": {
+       "name": "Havnehuset",
+       "address": "Strandgata 3, 8803 Selvhaven, Norland"
+      },
+      "end": "2026-12-30"
+     }
+    }
+   ],
+   "expect": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "from": "2026-12-23",
+      "to": "2026-12-25",
+      "source": "From Hotel Brygga's mail of 1 Dec",
+      "bookings": [
+       1
+      ],
+      "cancelled": false
+     },
+     {
+      "place": "Kornmark",
+      "from": "2026-12-25",
+      "to": "2026-12-27",
+      "source": "From Pension Lind's mail of 2 Dec",
+      "bookings": [
+       2
+      ],
+      "cancelled": false
+     },
+     {
+      "place": "Selvhaven",
+      "from": "2026-12-27",
+      "to": "2026-12-30",
+      "source": "From Havnehuset's mail of 3 Dec",
+      "bookings": [
+       3
+      ],
+      "cancelled": false
+     }
+    ],
+    "first": "2026-12-23",
+    "last": "2026-12-30",
+    "month": false,
+    "days": "From Hotel Brygga's mail of 1 Dec",
+    "places": "Selvhaven, Kornmark, Selvhaven",
+    "when": "Wed 23 to Wed 30 Dec",
+    "line": "Selvhaven, Kornmark, Selvhaven",
+    "who": [],
+    "compare": [],
+    "asks": [],
+    "added": []
+   }
+  },
+  {
+   "id": "a-change-of-train",
+   "line": "Selvhaven and Tindvik",
+   "today": "2026-12-19",
+   "stated": {},
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23",
+     "mail": "2026-12-01",
+     "leg": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "Strandgata 1, 8801 Selvhaven, Norland"
+      },
+      "end": "2026-12-26"
+     }
+    },
+    {
+     "id": 2,
+     "start": "2026-12-26T09:00",
+     "mail": "2026-12-03",
+     "leg": {
+      "type": "train",
+      "number": "R 41",
+      "from": {
+       "name": "Selvhaven"
+      },
+      "to": {
+       "name": "Kornmark"
+      },
+      "end": "2026-12-26T10:30"
+     }
+    },
+    {
+     "id": 3,
+     "start": "2026-12-26T11:15",
+     "mail": "2026-12-03",
+     "leg": {
+      "type": "train",
+      "number": "R 77",
+      "from": {
+       "name": "Kornmark"
+      },
+      "to": {
+       "name": "Tindvik"
+      },
+      "end": "2026-12-26T13:00"
+     }
+    },
+    {
+     "id": 4,
+     "start": "2026-12-26",
+     "mail": "2026-12-05",
+     "leg": {
+      "type": "stay",
+      "name": "Tindvik Fjordhotell",
+      "from": {
+       "name": "Tindvik Fjordhotell",
+       "address": "Strandgata 4, 8804 Tindvik, Norland"
+      },
+      "end": "2026-12-30"
+     }
+    }
+   ],
+   "expect": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "from": "2026-12-23",
+      "to": "2026-12-26",
+      "source": "From Hotel Brygga's mail of 1 Dec",
+      "bookings": [
+       1
+      ],
+      "cancelled": false
+     },
+     {
+      "place": "Tindvik",
+      "from": "2026-12-26",
+      "to": "2026-12-30",
+      "source": "From Tindvik Fjordhotell's mail of 5 Dec",
+      "bookings": [
+       4
+      ],
+      "cancelled": false
+     }
+    ],
+    "first": "2026-12-23",
+    "last": "2026-12-30",
+    "month": false,
+    "days": "From Hotel Brygga's mail of 1 Dec",
+    "places": "Selvhaven, Tindvik",
+    "when": "Wed 23 to Wed 30 Dec",
+    "line": "Selvhaven, Tindvik",
+    "who": [],
+    "compare": [],
+    "asks": [],
+    "added": []
+   }
+  },
+  {
+   "id": "a-night-after-a-train",
+   "line": "Norland",
+   "today": "2026-12-19",
+   "stated": {},
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23",
+     "mail": "2026-12-01",
+     "leg": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "Strandgata 1, 8801 Selvhaven, Norland"
+      },
+      "end": "2026-12-26"
+     }
+    },
+    {
+     "id": 2,
+     "start": "2026-12-26T17:10",
+     "mail": "2026-12-03",
+     "leg": {
+      "type": "train",
+      "number": "R 41",
+      "from": {
+       "name": "Selvhaven"
+      },
+      "to": {
+       "name": "Kornmark"
+      },
+      "end": "2026-12-26T19:40"
+     }
+    },
+    {
+     "id": 3,
+     "start": "2026-12-27T09:10",
+     "mail": "2026-12-03",
+     "leg": {
+      "type": "train",
+      "number": "R 77",
+      "from": {
+       "name": "Kornmark"
+      },
+      "to": {
+       "name": "Tindvik"
+      },
+      "end": "2026-12-27T11:00"
+     }
+    },
+    {
+     "id": 4,
+     "start": "2026-12-27",
+     "mail": "2026-12-05",
+     "leg": {
+      "type": "stay",
+      "name": "Tindvik Fjordhotell",
+      "from": {
+       "name": "Tindvik Fjordhotell",
+       "address": "Strandgata 4, 8804 Tindvik, Norland"
+      },
+      "end": "2026-12-30"
+     }
+    }
+   ],
+   "expect": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "from": "2026-12-23",
+      "to": "2026-12-26",
+      "source": "From Hotel Brygga's mail of 1 Dec",
+      "bookings": [
+       1
+      ],
+      "cancelled": false
+     },
+     {
+      "place": "Kornmark",
+      "from": "2026-12-26",
+      "to": "2026-12-27",
+      "source": "From the train's mail of 3 Dec",
+      "bookings": [
+       2
+      ],
+      "cancelled": false
+     },
+     {
+      "place": "Tindvik",
+      "from": "2026-12-27",
+      "to": "2026-12-30",
+      "source": "From Tindvik Fjordhotell's mail of 5 Dec",
+      "bookings": [
+       4
+      ],
+      "cancelled": false
+     }
+    ],
+    "first": "2026-12-23",
+    "last": "2026-12-30",
+    "month": false,
+    "days": "From Hotel Brygga's mail of 1 Dec",
+    "places": "Selvhaven, Kornmark, Tindvik",
+    "when": "Wed 23 to Wed 30 Dec",
+    "line": "Selvhaven, Kornmark, Tindvik",
+    "who": [],
+    "compare": [],
+    "asks": [],
+    "added": []
+   }
+  },
+  {
+   "id": "two-stays-one-night",
+   "line": "Norland",
+   "today": "2026-12-19",
+   "stated": {},
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23",
+     "mail": "2026-12-01",
+     "leg": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "Strandgata 1, 8801 Selvhaven, Norland"
+      },
+      "end": "2026-12-27"
+     }
+    },
+    {
+     "id": 2,
+     "start": "2026-12-26",
+     "mail": "2026-12-04",
+     "leg": {
+      "type": "stay",
+      "name": "Pension Lind",
+      "from": {
+       "name": "Pension Lind",
+       "address": "Strandgata 2, 8802 Kornmark, Norland"
+      },
+      "end": "2026-12-28"
+     }
+    }
+   ],
+   "expect": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "from": "2026-12-23",
+      "to": "2026-12-27",
+      "source": "From Hotel Brygga's mail of 1 Dec",
+      "bookings": [
+       1
+      ],
+      "cancelled": false
+     },
+     {
+      "place": "Kornmark",
+      "from": "2026-12-26",
+      "to": "2026-12-28",
+      "source": "From Pension Lind's mail of 4 Dec",
+      "bookings": [
+       2
+      ],
+      "cancelled": false
+     }
+    ],
+    "first": "2026-12-23",
+    "last": "2026-12-28",
+    "month": false,
+    "days": "From Hotel Brygga's mail of 1 Dec",
+    "places": "Selvhaven, Kornmark",
+    "when": "Wed 23 to Mon 28 Dec",
+    "line": "Selvhaven, Kornmark",
+    "who": [],
+    "compare": [
+     {
+      "day": "2026-12-26",
+      "words": "Two stays on Sat 26 Dec: Hotel Brygga and Pension Lind."
+     }
+    ],
+    "asks": [],
+    "added": []
+   }
+  },
+  {
+   "id": "a-rebooked-stop",
+   "line": "Norland",
+   "today": "2026-12-19",
+   "stated": {},
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23",
+     "mail": "2026-12-01",
+     "leg": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "Strandgata 1, 8801 Selvhaven, Norland"
+      },
+      "end": "2026-12-26"
+     }
+    },
+    {
+     "id": 2,
+     "start": "2026-12-26",
+     "mail": "2026-12-05",
+     "leg": {
+      "type": "stay",
+      "name": "Pension Lind",
+      "from": {
+       "name": "Pension Lind",
+       "address": "Strandgata 2, 8802 Kornmark, Norland"
+      },
+      "end": "2026-12-28",
+      "cancelled": true
+     }
+    },
+    {
+     "id": 3,
+     "start": "2026-12-26",
+     "mail": "2026-12-06",
+     "leg": {
+      "type": "stay",
+      "name": "Kornmark Gjestehus",
+      "from": {
+       "name": "Kornmark Gjestehus",
+       "address": "Strandgata 3, 8803 Kornmark, Norland"
+      },
+      "end": "2026-12-29"
+     }
+    }
+   ],
+   "expect": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "from": "2026-12-23",
+      "to": "2026-12-26",
+      "source": "From Hotel Brygga's mail of 1 Dec",
+      "bookings": [
+       1
+      ],
+      "cancelled": false
+     },
+     {
+      "place": "Kornmark",
+      "from": "2026-12-26",
+      "to": "2026-12-29",
+      "source": "From Pension Lind's mail of 5 Dec",
+      "bookings": [
+       3,
+       2
+      ],
+      "cancelled": false
+     }
+    ],
+    "first": "2026-12-23",
+    "last": "2026-12-29",
+    "month": false,
+    "days": "From Hotel Brygga's mail of 1 Dec",
+    "places": "Selvhaven, Kornmark",
+    "when": "Wed 23 to Tue 29 Dec",
+    "line": "Selvhaven, Kornmark",
+    "who": [],
+    "compare": [],
+    "asks": [],
+    "added": []
+   }
+  },
+  {
+   "id": "a-stop-all-cancelled",
+   "line": "Norland",
+   "today": "2026-12-12",
+   "stated": {},
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23",
+     "mail": "2026-12-01",
+     "leg": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "Strandgata 1, 8801 Selvhaven, Norland"
+      },
+      "end": "2026-12-26"
+     }
+    },
+    {
+     "id": 2,
+     "start": "2026-12-26",
+     "mail": "2026-12-10",
+     "leg": {
+      "type": "stay",
+      "name": "Pension Lind",
+      "from": {
+       "name": "Pension Lind",
+       "address": "Strandgata 2, 8802 Kornmark, Norland"
+      },
+      "end": "2026-12-28",
+      "cancelled": true
+     }
+    }
+   ],
+   "expect": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "from": "2026-12-23",
+      "to": "2026-12-26",
+      "source": "From Hotel Brygga's mail of 1 Dec",
+      "bookings": [
+       1
+      ],
+      "cancelled": false
+     },
+     {
+      "place": "Kornmark",
+      "from": "2026-12-26",
+      "to": "2026-12-28",
+      "source": "From Pension Lind's mail of 10 Dec",
+      "bookings": [
+       2
+      ],
+      "cancelled": true
+     }
+    ],
+    "first": "2026-12-23",
+    "last": "2026-12-26",
+    "month": false,
+    "days": "From Hotel Brygga's mail of 1 Dec",
+    "places": "Selvhaven",
+    "when": "Wed 23 to Sat 26 Dec",
+    "line": "Selvhaven, Wed 23 to Sat 26 Dec",
+    "who": [],
+    "compare": [],
+    "asks": [],
+    "added": []
+   }
+  },
+  {
+   "id": "a-cancelled-stop-goes-after-a-week",
+   "line": "Norland",
+   "today": "2026-12-18",
+   "stated": {},
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23",
+     "mail": "2026-12-01",
+     "leg": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "Strandgata 1, 8801 Selvhaven, Norland"
+      },
+      "end": "2026-12-26"
+     }
+    },
+    {
+     "id": 2,
+     "start": "2026-12-26",
+     "mail": "2026-12-10",
+     "leg": {
+      "type": "stay",
+      "name": "Pension Lind",
+      "from": {
+       "name": "Pension Lind",
+       "address": "Strandgata 2, 8802 Kornmark, Norland"
+      },
+      "end": "2026-12-28",
+      "cancelled": true
+     }
+    }
+   ],
+   "expect": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "from": "2026-12-23",
+      "to": "2026-12-26",
+      "source": "From Hotel Brygga's mail of 1 Dec",
+      "bookings": [
+       1
+      ],
+      "cancelled": false
+     }
+    ],
+    "first": "2026-12-23",
+    "last": "2026-12-26",
+    "month": false,
+    "days": "From Hotel Brygga's mail of 1 Dec",
+    "places": "Selvhaven",
+    "when": "Wed 23 to Sat 26 Dec",
+    "line": "Selvhaven, Wed 23 to Sat 26 Dec",
+    "who": [],
+    "compare": [],
+    "asks": [],
+    "added": []
+   }
+  },
+  {
+   "id": "a-named-stop-stays-cancelled",
+   "line": "Selvhaven and Kornmark",
+   "today": "2026-12-18",
+   "stated": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "source": "line"
+     },
+     {
+      "place": "Kornmark",
+      "source": "line"
+     }
+    ]
+   },
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23",
+     "mail": "2026-12-01",
+     "leg": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "Strandgata 1, 8801 Selvhaven, Norland"
+      },
+      "end": "2026-12-26"
+     }
+    },
+    {
+     "id": 2,
+     "start": "2026-12-26",
+     "mail": "2026-12-10",
+     "leg": {
+      "type": "stay",
+      "name": "Pension Lind",
+      "from": {
+       "name": "Pension Lind",
+       "address": "Strandgata 2, 8802 Kornmark, Norland"
+      },
+      "end": "2026-12-28",
+      "cancelled": true
+     }
+    }
+   ],
+   "expect": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "from": "2026-12-23",
+      "to": "2026-12-26",
+      "source": "From the folder name",
+      "bookings": [
+       1
+      ],
+      "cancelled": false
+     },
+     {
+      "place": "Kornmark",
+      "from": "2026-12-26",
+      "to": "2026-12-28",
+      "source": "From the folder name",
+      "bookings": [
+       2
+      ],
+      "cancelled": true
+     }
+    ],
+    "first": "2026-12-23",
+    "last": "2026-12-26",
+    "month": false,
+    "days": "From Hotel Brygga's mail of 1 Dec",
+    "places": "Selvhaven",
+    "when": "Wed 23 to Sat 26 Dec",
+    "line": "Selvhaven, Wed 23 to Sat 26 Dec",
+    "who": [],
+    "compare": [],
+    "asks": [],
+    "added": []
+   }
+  },
+  {
+   "id": "the-persons-days-and-a-later-booking",
+   "line": "Selvhaven Trip December 2026",
+   "today": "2026-12-20",
+   "stated": {
+    "from": "2026-12-23",
+    "to": "2026-12-30",
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "source": "line"
+     }
+    ]
+   },
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23T10:00",
+     "mail": "2026-12-20",
+     "leg": {
+      "type": "car",
+      "name": "Fjordbil",
+      "from": {
+       "name": "Fjordbil Selvhaven Airport",
+       "address": "Lufthavnsvei 1, 8800 Selvhaven, Norland"
+      },
+      "to": {
+       "name": "Fjordbil Selvhaven Airport",
+       "address": "Lufthavnsvei 1, 8800 Selvhaven, Norland"
+      },
+      "end": "2027-01-01T16:00"
+     }
+    }
+   ],
+   "expect": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "from": "2026-12-23",
+      "to": "2027-01-01",
+      "source": "From the folder name",
+      "bookings": [
+       1
+      ],
+      "cancelled": false
+     }
+    ],
+    "first": "2026-12-23",
+    "last": "2026-12-30",
+    "month": false,
+    "days": "You set this",
+    "places": "Selvhaven",
+    "when": "Wed 23 to Wed 30 Dec",
+    "line": "Selvhaven, Wed 23 to Wed 30 Dec",
+    "who": [],
+    "compare": [],
+    "asks": [
+     "The rental now ends Fri 1 Jan, after your trip. Make the trip end then?"
+    ],
+    "added": []
+   }
+  },
+  {
+   "id": "a-stop-the-person-added",
+   "line": "Selvhaven",
+   "today": "2026-12-19",
+   "stated": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "source": "line"
+     },
+     {
+      "place": "Kornmark",
+      "from": "2026-12-27",
+      "to": "2026-12-29",
+      "source": "mine"
+     }
+    ]
+   },
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23T10:00",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "car",
+      "name": "Fjordbil",
+      "from": {
+       "name": "Fjordbil Selvhaven Airport",
+       "address": "Lufthavnsvei 1, 8800 Selvhaven, Norland"
+      },
+      "to": {
+       "name": "Fjordbil Selvhaven Airport",
+       "address": "Lufthavnsvei 1, 8800 Selvhaven, Norland"
+      },
+      "end": "2026-12-30T16:00"
+     }
+    }
+   ],
+   "expect": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "from": "2026-12-23",
+      "to": "2026-12-30",
+      "source": "From the folder name",
+      "bookings": [
+       1
+      ],
+      "cancelled": false
+     },
+     {
+      "place": "Kornmark",
+      "from": "2026-12-27",
+      "to": "2026-12-29",
+      "source": "You set this",
+      "bookings": [],
+      "cancelled": false
+     }
+    ],
+    "first": "2026-12-23",
+    "last": "2026-12-30",
+    "month": false,
+    "days": "From the rental's mail of 2 Dec",
+    "places": "Selvhaven, Kornmark",
+    "when": "Wed 23 to Wed 30 Dec",
+    "line": "Selvhaven, Kornmark",
+    "who": [],
+    "compare": [],
+    "asks": [],
+    "added": []
+   }
+  },
+  {
+   "id": "days-from-the-calendar",
+   "line": "Selvhaven",
+   "today": "2026-12-19",
+   "stated": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "source": "line"
+     }
+    ]
+   },
+   "bookings": [],
+   "calendar": [
+    {
+     "title": "Selvhaven with Mia",
+     "from": "2026-12-23",
+     "to": "2026-12-30",
+     "place": "Selvhaven",
+     "whole": true
+    },
+    {
+     "title": "Dentist",
+     "from": "2026-12-21",
+     "to": "2026-12-21",
+     "place": "Kornmark",
+     "whole": false
+    }
+   ],
+   "expect": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "from": "2026-12-23",
+      "to": "2026-12-30",
+      "source": "From the folder name",
+      "bookings": [],
+      "cancelled": false
+     }
+    ],
+    "first": "2026-12-23",
+    "last": "2026-12-30",
+    "month": false,
+    "days": "From your calendar",
+    "places": "Selvhaven",
+    "when": "Wed 23 to Wed 30 Dec",
+    "line": "Selvhaven, Wed 23 to Wed 30 Dec",
+    "who": [],
+    "compare": [],
+    "asks": [],
+    "added": []
+   }
+  },
+  {
+   "id": "days-from-the-line",
+   "line": "Selvhaven 23 to 30 Dec",
+   "today": "2026-12-19",
+   "stated": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "source": "line"
+     }
+    ]
+   },
+   "bookings": [],
+   "expect": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "from": null,
+      "to": null,
+      "source": "From the folder name",
+      "bookings": [],
+      "cancelled": false
+     }
+    ],
+    "first": "2026-12-23",
+    "last": "2026-12-30",
+    "month": false,
+    "days": "From the folder name",
+    "places": "Selvhaven",
+    "when": "Wed 23 to Wed 30 Dec",
+    "line": "Selvhaven, Wed 23 to Wed 30 Dec",
+    "who": [],
+    "compare": [],
+    "asks": [],
+    "added": []
+   }
+  },
+  {
+   "id": "nothing-known",
+   "line": "Trip",
+   "today": "2026-12-19",
+   "stated": {},
+   "bookings": [],
+   "expect": {
+    "stops": [],
+    "first": null,
+    "last": null,
+    "month": false,
+    "days": "",
+    "places": "",
+    "when": "",
+    "line": "",
+    "who": [],
+    "compare": [],
+    "asks": [],
+    "added": []
+   }
+  },
+  {
+   "id": "stops-added-by-bookings",
+   "line": "Norland in winter",
+   "today": "2026-12-19",
+   "stated": {
+    "seen": [
+     "Selvhaven"
+    ]
+   },
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23",
+     "mail": "2026-12-01",
+     "leg": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "Strandgata 1, 8801 Selvhaven, Norland"
+      },
+      "end": "2026-12-26"
+     }
+    },
+    {
+     "id": 2,
+     "start": "2026-12-26T11:04",
+     "mail": "2026-12-03",
+     "leg": {
+      "type": "train",
+      "number": "R 41",
+      "from": {
+       "name": "Selvhaven"
+      },
+      "to": {
+       "name": "Kornmark"
+      },
+      "end": "2026-12-26T13:20"
+     }
+    },
+    {
+     "id": 3,
+     "start": "2026-12-26",
+     "mail": "2026-12-04",
+     "leg": {
+      "type": "stay",
+      "name": "Pension Lind",
+      "from": {
+       "name": "Pension Lind",
+       "address": "Strandgata 3, 8803 Kornmark, Norland"
+      },
+      "end": "2026-12-28"
+     }
+    },
+    {
+     "id": 4,
+     "start": "2026-12-28",
+     "mail": "2026-12-05",
+     "leg": {
+      "type": "stay",
+      "name": "Tindvik Fjordhotell",
+      "from": {
+       "name": "Tindvik Fjordhotell",
+       "address": "Strandgata 4, 8804 Tindvik, Norland"
+      },
+      "end": "2026-12-30"
+     }
+    }
+   ],
+   "expect": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "from": "2026-12-23",
+      "to": "2026-12-26",
+      "source": "From Hotel Brygga's mail of 1 Dec",
+      "bookings": [
+       1
+      ],
+      "cancelled": false
+     },
+     {
+      "place": "Kornmark",
+      "from": "2026-12-26",
+      "to": "2026-12-28",
+      "source": "From Pension Lind's mail of 4 Dec",
+      "bookings": [
+       3
+      ],
+      "cancelled": false
+     },
+     {
+      "place": "Tindvik",
+      "from": "2026-12-28",
+      "to": "2026-12-30",
+      "source": "From Tindvik Fjordhotell's mail of 5 Dec",
+      "bookings": [
+       4
+      ],
+      "cancelled": false
+     }
+    ],
+    "first": "2026-12-23",
+    "last": "2026-12-30",
+    "month": false,
+    "days": "From Hotel Brygga's mail of 1 Dec",
+    "places": "Selvhaven, Kornmark, Tindvik",
+    "when": "Wed 23 to Wed 30 Dec",
+    "line": "Selvhaven, Kornmark, Tindvik",
+    "who": [],
+    "compare": [],
+    "asks": [],
+    "added": [
+     "Kornmark added, from Pension Lind's mail of 4 Dec",
+     "Tindvik added, from Tindvik Fjordhotell's mail of 5 Dec"
+    ]
+   }
+  }
+ ]
+}
