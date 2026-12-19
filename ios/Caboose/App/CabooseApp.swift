@@ -286,6 +286,7 @@ extension ChatModel: Hashable {
         if !parcel.pictures.isEmpty {
             if app.caps.vision { c.attach(photos: parcel.pictures) } else { c.hint = "Your chat model cannot read pictures, so \(parcel.pictures.count == 1 ? "the picture was" : "the pictures were") left out." }
         }
+        if parcel.files.isEmpty, let link = Optional(ShopLinks.one(parcel.text)), !link.isEmpty { c.sharedLink = link }
         // The phone reads the words of a paper itself, so its card needs no model that sees.
         c.shared = parcel.text.isEmpty && parcel.files.allSatisfy { FileReader.kind($0) == .pdf } ? parcel.pictures : nil
         // The files go when they were read, so their bytes are taken first.
@@ -353,6 +354,7 @@ extension ChatModel: Hashable {
     var spot: FolderSpot?
     /// A watch deal card to open when landing in Your shopping.
     var spotDeal: UUID?
+    var spotWatch: UUID?
     /// False when there is no such chat any more.
     func open(ref: String) -> Bool {
         guard let c = app.store.chat(ref), c != deleted else { return false }

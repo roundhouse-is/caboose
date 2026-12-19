@@ -318,6 +318,7 @@ struct EntryView: View {
         case .audio: if let n = entry.audio { AudioCard(entry: entry, note: n, chat: chat) }
         case .selfHelp: StateCardView(state: SelfHelp.readState(entry.text), chat: chat)
         case .messageDraft: if let n = MessageDraftNote.of(entry.text) { MessageDraftCard(entry: entry, note: n) }
+        case .shopDraft: if let n = ShopDraftNote.decode(entry.text) { ShopDraftCardRow(entry: entry, note: n) }
         case .photo: question
         case .text: entry.role == .user ? AnyView(question) : AnyView(answer)
         }

@@ -101,7 +101,7 @@ struct YourTurnSection: View {
         case .ok: Ink.amberText
         case .overdue: Ink.redText
         case .today: Ink.text
-        case .tomorrow, .later, .noday: Ink.soft
+        case .tomorrow, .later, .noday, .look: Ink.soft
         }
     }
 
@@ -179,6 +179,8 @@ struct YourTurnSection: View {
             writeOrderMail(row)
         case .carrierAsk:
             if row.button == "Track" { runTrack(row) } else { runDone(row) }
+        case .watchStill:
+            keepStill(row)
         case .bill, .folderDecide, .folderSilence:
             open(row)
         case .approval, .reminder, .mailReminder, .replyDraft:
@@ -207,7 +209,40 @@ struct YourTurnSection: View {
         router.actions.sync(board: router.actionsBoard())
     }
 
+    private func keepStill(_ row: ActionRow) {
+        guard case .shopStill(let gid, _) = row.input.target else { return }
+        let watches = app.store.allShopWatches.filter { $0.id == gid || $0.groupId == gid }
+        let before = watches.map { ($0, $0.stillAt) }
+        let now = Date.now
+        for w in watches { w.stillAt = now }
+        try? app.store.context.save()
+        app.shop.bump()
+        onUndo("Keeping the watch") {
+            for (w, old) in before { w.stillAt = old }
+            try? app.store.context.save()
+            app.shop.bump()
+        }
+        router.actions.sync(board: router.actionsBoard())
+    }
+
+    private func stopStill(_ row: ActionRow) {
+        guard case .shopStill(let gid, _) = row.input.target else { return }
+        let watches = app.store.allShopWatches.filter { $0.id == gid || $0.groupId == gid }
+        let before = watches.map { ($0, $0.state) }
+        for w in watches { w.state = "stopped" }
+        for d in app.store.allShopDeals where d.gone == false && watches.contains(where: { $0.id == d.watchId }) { d.gone = true }
+        try? app.store.context.save()
+        app.shop.bump()
+        onUndo("Stopped watching") {
+            for (w, old) in before { w.state = old }
+            try? app.store.context.save()
+            app.shop.bump()
+        }
+        router.actions.sync(board: router.actionsBoard())
+    }
+
     private func haveIt(_ row: ActionRow) {
+        if row.kind == .watchStill { stopStill(row); return }
         if let undo = router.actions.markOrderReceived(row, store: app.store) {
             app.shop.bump()
             onUndo("Marked received") { undo(); app.shop.bump() }
@@ -274,6 +309,10 @@ struct YourTurnSection: View {
             }
         case .shopParcel(let fid, _), .shopReturn(let fid, _), .shopOrderMail(let fid, _), .shopCarrierAsk(let fid, _, _):
             _ = router.open(folder: fid, at: nil)
+        case .shopStill(_, let wid):
+            if app.store.shopWatch(wid) != nil, let shopping = app.store.shoppingFolder()?.0 {
+                _ = router.open(folder: shopping.id, at: nil)
+            }
         case .shopDeal(_, let dealId):
             if let shopping = app.store.shoppingFolder()?.0 {
                 router.spotDeal = dealId
@@ -408,6 +447,9 @@ private struct YourTurnRowCard: View {
             }
             if row.menu.contains("Later") {
                 Button("Later", systemImage: "clock.arrow.circlepath", action: onLater)
+            }
+            if row.menu.contains("Stop watching") {
+                Button("Stop watching", systemImage: "stop.circle", action: onHaveIt)
             }
             if let openLabel = row.menu.first(where: { $0.hasPrefix("Open") }) {
                 Button(openLabel, systemImage: "arrow.up.right.square", action: onOpen)

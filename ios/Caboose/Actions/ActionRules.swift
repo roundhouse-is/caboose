@@ -18,6 +18,7 @@ nonisolated enum ActionKind: String, CaseIterable, Sendable {
     case orderLate = "order_late"
     case orderMissing = "order_missing"
     case carrierAsk = "carrier_asks"
+    case watchStill = "watch_still"
 }
 
 nonisolated enum ActionGroup: String, CaseIterable, Sendable {
@@ -27,6 +28,7 @@ nonisolated enum ActionGroup: String, CaseIterable, Sendable {
     case tomorrow
     case later
     case noday
+    case look
 
     var title: String {
         switch self {
@@ -36,6 +38,7 @@ nonisolated enum ActionGroup: String, CaseIterable, Sendable {
         case .tomorrow: "Tomorrow"
         case .later: "Later"
         case .noday: "No day"
+        case .look: "To look at"
         }
     }
 }
@@ -56,6 +59,7 @@ nonisolated enum ActionTarget: Equatable, Sendable {
     case shopDeal(watchId: UUID, dealId: UUID)
     case shopOrderMail(folderId: UUID, kind: String)
     case shopCarrierAsk(folderId: UUID, actId: Int, trackUrl: String)
+    case shopStill(groupId: UUID, watchId: UUID)
     case plain(id: String)
     case none
 }
@@ -233,7 +237,7 @@ nonisolated enum ActionRules {
 
     private static func sortGroup(_ group: ActionGroup, _ rows: [ActionRow]) -> [ActionRow] {
         switch group {
-        case .ok, .noday:
+        case .ok, .noday, .look:
             return rows.sorted { ($0.input.at, $0.id) < ($1.input.at, $1.id) }
         case .overdue, .today, .tomorrow, .later:
             return rows.sorted { a, b in
@@ -281,6 +285,7 @@ nonisolated enum ActionRules {
         case .deal: "Look"
         case .orderLate, .orderMissing: "Write the mail"
         case .carrierAsk: "Track"
+        case .watchStill: "Keep watching"
         }
     }
 
@@ -288,6 +293,7 @@ nonisolated enum ActionRules {
     static func secondButton(_ kind: ActionKind) -> String? {
         switch kind {
         case .orderLate, .orderMissing: "I have it"
+        case .watchStill: "Stop watching"
         default: nil
         }
     }
@@ -309,6 +315,7 @@ nonisolated enum ActionRules {
         case .orderLate: ["Later"]
         case .orderMissing: ["Done"]
         case .carrierAsk: ["Done"]
+        case .watchStill: ["Stop watching"]
         }
     }
 
@@ -319,6 +326,7 @@ nonisolated enum ActionRules {
         case .deal: "A deal from your watches"
         case .orderLate, .orderMissing: "An order to ask about"
         case .carrierAsk: "A parcel needs you"
+        case .watchStill: "A watch to look at"
         default: nil
         }
     }
@@ -346,7 +354,7 @@ nonisolated enum ActionRules {
             if row.whenText == "Tomorrow" { return "" }
             if row.whenText.hasPrefix("Tomorrow ") { return String(row.whenText.dropFirst("Tomorrow ".count)) }
             return row.whenText
-        case .ok, .overdue, .later, .noday:
+        case .ok, .overdue, .later, .noday, .look:
             return row.whenText
         }
     }

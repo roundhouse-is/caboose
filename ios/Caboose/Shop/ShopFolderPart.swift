@@ -119,8 +119,19 @@ struct ShopFolderPart: View {
         }
     }
 
+    private var groups: [[ShopWatch]] {
+        var byKey: [UUID: [ShopWatch]] = [:]
+        for w in watches { byKey[w.groupId ?? w.id, default: []].append(w) }
+        return byKey.values.map { $0.sorted { $0.createdAt < $1.createdAt } }
+            .sorted { ($0.first?.createdAt ?? .distantPast) > ($1.first?.createdAt ?? .distantPast) }
+    }
+    private func best(_ group: [ShopWatch]) -> ShopWatch {
+        group.min { ($0.latestPrice?.totalCents ?? Int.max) < ($1.latestPrice?.totalCents ?? Int.max) } ?? group[0]
+    }
+
     private var watchingSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let all = groups
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Stencil("Watching", Ink.soft).accessibilityAddTraits(.isHeader)
                 Spacer()
@@ -130,11 +141,11 @@ struct ShopFolderPart: View {
                         .frame(minHeight: 44)
                 }
             }
-            if !watches.isEmpty {
+            if !all.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(watches.enumerated()), id: \.element.id) { idx, w in
+                    ForEach(Array(all.enumerated()), id: \.element[0].id) { idx, group in
                         if idx > 0 { Rule() }
-                        watchRow(w)
+                        watchRow(group)
                     }
                 }
                 .card(Ink.edge)
@@ -148,45 +159,57 @@ struct ShopFolderPart: View {
         }
     }
 
-    private func watchRow(_ w: ShopWatch) -> some View {
+    private func watchRow(_ group: [ShopWatch]) -> some View {
+        let best = best(group)
+        let multi = group.count > 1
+        let latest = best.latestPrice
+        let shopLabel = best.host.split(separator: ".").first.map { String($0).capitalized } ?? best.host
         let priceLine: String = {
-            guard let latest = w.latestPrice else { return "No price yet" }
-            let now = "\(ShopMoney.euro(latest.totalCents)) now"
-            if w.markCents >= 0 {
-                return "\(now). You said \(ShopMoney.euro(w.markCents))"
-            }
-            return now
+            guard let latest else { return "No price yet" }
+            let now = multi
+                ? "\(ShopMoney.euro(latest.totalCents)) at \(shopLabel) now, \(group.count) shops"
+                : "\(ShopMoney.euro(latest.totalCents)) now"
+            return best.markCents >= 0 ? "\(now). You said \(ShopMoney.euro(best.markCents))" : now
         }()
-        let faultLine = ShopCheck.faultText(w)
+        let faultLine = ShopCheck.faultText(best)
         let statusLine: String = {
             if !faultLine.isEmpty { return faultLine }
-            guard let at = w.checkedAt else { return "Not checked yet" }
+            guard let at = best.checkedAt else { return "Not checked yet" }
             return "Checked \(ActionRules.timeText(Moment(at, .current).minute))"
         }()
-        return Button { onOpenWatch(w) } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(w.title)
-                    .voice(.strong)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(priceLine)
-                    .voice(.small, Ink.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(statusLine)
-                    .voice(.small, faultLine.isEmpty ? Ink.soft : Ink.amberText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-            .multilineTextAlignment(.leading)
-            .padding(14)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .contextMenu {
-            if open {
-                Button("Stop watching", systemImage: "stop.circle") {
-                    app.shop.stopWatch(w)
+        let ids = Set(group.map(\.id))
+        let asked = app.store.allShopAlerts.filter { $0.state == "asked" && ($0.watchId.map { ids.contains($0) } ?? false) }
+        return VStack(alignment: .leading, spacing: 6) {
+            Button { onOpenWatch(best) } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(best.title).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                    Text(priceLine).voice(.small, Ink.text).fixedSize(horizontal: false, vertical: true)
+                    Text(statusLine).voice(.small, faultLine.isEmpty ? Ink.soft : Ink.amberText).fixedSize(horizontal: false, vertical: true)
                 }
+                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).multilineTextAlignment(.leading)
+                .padding(14).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .contextMenu {
+                if open {
+                    Button("Stop watching", systemImage: "stop.circle") { app.shop.stopWatch(best) }
+                }
+            }
+            ForEach(asked) { alert in
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Is this price alert from \((alert.sender.split(separator: "@").last.map(String.init) ?? alert.sender)) about \(best.title)?").voice(.strong).fixedSize(horizontal: false, vertical: true)
+                    Text("\"\(alert.title)\"").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                    if open {
+                        Pair {
+                            Button("No") { Task { await app.shop.answerAlert(alert, yes: false) } }.buttonStyle(OutlineButton())
+                            Button("Yes") { Task { await app.shop.answerAlert(alert, yes: true) } }.buttonStyle(MainButton())
+                        }
+                    }
+                }
+                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Ink.amberFill, in: .rect(cornerRadius: 12)).overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Ink.amber, lineWidth: 2) }
+                .padding(.horizontal, 14).padding(.bottom, 10)
             }
         }
     }

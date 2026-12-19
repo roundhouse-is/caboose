@@ -266,6 +266,12 @@ struct FolderPage: View {
                 openCard = OpenShopCard(watch: watch, deal: deal)
             }
         }
+        if let watchId = router.spotWatch, shopPage?.isShopping == true {
+            router.spotWatch = nil
+            if let watch = app.store.shopWatch(watchId) {
+                openCard = OpenShopCard(watch: watch, deal: nil)
+            }
+        }
     }
     @ViewBuilder private func medicineSheet(_ target: MedicineSheetTarget) -> some View {
         if let folder {

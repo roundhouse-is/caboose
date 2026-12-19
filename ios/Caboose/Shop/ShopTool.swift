@@ -1,0 +1,70 @@
+import Foundation
+
+/// The shop tool: fixed description, one action drafts or checks and draws a card; never buys, pays or writes to a seller.
+nonisolated enum ShopTool {
+    static let name = "shop", label = "Help with shopping"
+
+    static let description = "Shopping help. watch: draft a price watch for one product from its page link or its name; the app shows the draft and the user starts it with a tap. check: check a listing link from a marketplace or a shop for warning signs; the app shows the facts as a card. Never use it to buy, pay or write to a seller."
+
+    static let schema: JSON = .obj(
+        ("type", .string("object")),
+        ("properties", .obj(
+            ("action", .obj(("type", .string("string")), ("enum", .array([.string("watch"), .string("check")])), ("description", .string("watch: draft a price watch for one product from its page link or its name. check: check a listing link for warning signs")))),
+            ("link", .obj(("type", .string("string")), ("description", .string("The product page or listing link the user gave or shared")))),
+            ("name", .obj(("type", .string("string")), ("description", .string("A product's name, for watch when the user named the product without a link")))),
+            ("mark", .obj(("type", .string("string")), ("description", .string("The price the user named, like 90 EUR"))))
+        )),
+        ("required", .array([.string("action")]))
+    )
+
+    static let tool = Tool(name: name, label: label, icon: "bag", description: description, usual: .auto, parameters: [], schema: schema) { a, c in
+        try await c.shop(a)
+    }
+}
+
+extension ChatModel {
+    /// Runs one `shop` call: drafts a watch or checks a listing, leaving a card after the answer.
+    func shopAction(_ a: Arguments) async throws -> String {
+        let action = a.text("action").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let rawLink = a.text("link").trimmingCharacters(in: .whitespacesAndNewlines)
+        let mark = ShopMoney.parseCents(a.text("mark")) ?? -1
+        if action == "watch" {
+            let isLink = ShopLinks.isLink(rawLink)
+            let name = isLink ? "" : (a.text("name").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? rawLink : a.text("name").trimmingCharacters(in: .whitespacesAndNewlines))
+            let result: Result<AddWatchSheet.Draft, ShopCheck.PageFault>
+            if isLink {
+                result = await app.shop.fetchDraft(urlString: rawLink, markCents: mark, progress: { [weak self] line in self?.scanning = line })
+            } else {
+                if name.isEmpty { return "Ask the user for the product's link or its name." }
+                if !app.shop.canSearch { return "No web search is set up, so a watch needs the product's link. Ask the user for it." }
+                result = await app.shop.searchName(name, markCents: mark, progress: { [weak self] line in self?.scanning = line })
+            }
+            self.scanning = nil
+            switch result {
+            case .failure(let f):
+                switch f {
+                case .robots: return "Its site asks apps not to read it."
+                case .noPrice: return isLink ? "Caboose cannot read a price on this page yet." : "Caboose found no shop with a price for \(name)."
+                case .server: return isLink ? "Waiting for your server to read this page." : "The web search does not answer right now. Ask the user for the product's link."
+                case .failed: return "Could not open this page."
+                }
+            case .success(let d):
+                let note = ShopDraftNote.watch(title: d.title, product: d.name.isEmpty ? d.title : d.name, url: d.url, host: d.host, offer: d.offer, markCents: d.markCents,
+                    picks: d.picks, orderId: d.orderId, pieces: d.pieces, piecesKnown: d.piecesKnown, unit: d.unit)
+                readShopCards.append((.shopDraft, note.encode()))
+                await app.shop.noteDraft(d)
+                return d.allPicks.count == 1 && !d.allPicks[0].doubt
+                    ? "A draft watch for \(note.title) at \(note.host), \(ShopMoney.euro(note.picks[0].cents)) today, is shown to the user. Nothing is watched until they tap Watch it."
+                    : "A draft watch for \(note.product) at \(note.allPicksCount) shops is shown to the user. Nothing is watched until they tap Watch it."
+            }
+        }
+        return "Error: Use watch or check."
+    }
+}
+
+extension ShopDraftNote {
+    var allPicksCount: Int { picks.count }
+}
+extension ShopDesk {
+    func noteDraft(_ draft: AddWatchSheet.Draft) {}
+}

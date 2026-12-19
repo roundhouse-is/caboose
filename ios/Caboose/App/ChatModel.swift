@@ -68,6 +68,8 @@ import SwiftData
     private(set) var quiet = false
     /// The photos that another app shared, when nothing but photos and PDFs came. They may be a paper, and then one tap shows its card.
     var shared: [Data]?
+    /// One web link from a shared text, offered as Watch its price or Check this listing until tapped or the person types.
+    var sharedLink: String?
     /// What is being done with a bill or a letter, see `BillDesk`.
     var scanning: String?
     @ObservationIgnored var scan: Task<Void, Never>?
@@ -129,7 +131,7 @@ import SwiftData
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines), mode = mode
         let protected = app.lock.covers(chatId: chat?.id, about: about, store: store, links: app.links)
         let part = alone(mode) ? "" : part, photos = photos.compactMap { try? store.keep($0, as: "jpg", complete: protected) }, files = alone(mode) ? [] : files.take()
-        draft = ""; self.part = ""; self.photos = []; shared = nil; hint = nil; self.mode = .text
+        draft = ""; self.part = ""; self.photos = []; shared = nil; sharedLink = nil; hint = nil; self.mode = .text
         defer { many = 1 }
         submit(text, part: part, photos: photos, files: files, mode: mode)
     }
@@ -178,6 +180,7 @@ import SwiftData
     }
     /// A long text that came into the box at once becomes a card, so that the chat stays easy to scroll. A picture is drawn from the box only.
     func typed(_ before: String) {
+        if sharedLink != nil, draft != before { sharedLink = nil }
         if !alone(mode), let p = Paste.of(before, draft), paste(p.text) { draft = p.rest }
         if !draft.isBlank { warm() }
     }
@@ -189,7 +192,7 @@ import SwiftData
     }
     func paste(_ text: String) -> Bool { files.paste(text, taken: chat?.files.map(\.name) ?? []) }
     /// Takes over what is written but not sent.
-    func continues(_ c: ChatModel) { draft = c.draft; part = c.part; photos = c.photos; files = c.files; shared = c.shared; mode = c.mode }
+    func continues(_ c: ChatModel) { draft = c.draft; part = c.part; photos = c.photos; files = c.files; shared = c.shared; sharedLink = c.sharedLink; mode = c.mode }
     /// The PDF of a file that has pages read from a picture, which is kept to read again. Nil for any other file.
     static func original(_ d: FileDrafts.Draft) -> Data? { d.text.by != nil || !d.text.bare.isEmpty ? d.pdf : nil }
     private func kept(_ files: [FileDrafts.Draft]) -> [Attached] {
@@ -465,7 +468,7 @@ import SwiftData
         QuietRead.forget(id.uuidString)
         app.warm.answer(in: id)
         spokenTurn = spoken
-        streaming = ""; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; thought = ""; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil; readBills = []; readLetters = []; slips = []
+        streaming = ""; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; thought = ""; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil; readBills = []; readLetters = []; readShopCards = []; slips = []
         let meter = CostMeter()
         self.meter = meter
         work = Task {
@@ -784,6 +787,8 @@ import SwiftData
         bills.forEach { _ = put($0) }
         let letters = readLetters; readLetters = []
         letters.forEach(put)
+        let shopCards = readShopCards; readShopCards = []
+        for (kind, text) in shopCards { add(Entry(order: 0, role: .system, kind: kind, text: text)) }
         slips.forEach(put)
         slips = []
         remembered.forEach { add(Entry(order: 0, role: .system, kind: .memory, text: $0)) }
@@ -881,6 +886,7 @@ import SwiftData
     /// The bills that the model asked to have shown in this turn.
     @ObservationIgnored var readBills: [Bill] = []
     @ObservationIgnored var readLetters: [LetterNote] = []
+    @ObservationIgnored var readShopCards: [(Entry.Kind, String)] = []
     @ObservationIgnored private var remembered: [String] = []
 
     /// Writes down how the files of a question go out, in the size of the window that answers it first.

@@ -511,39 +511,16 @@ import SwiftData
 
     // MARK: Watches
 
-    @discardableResult
-    func addWatch(from draft: AddWatchSheet.Draft, now: Date = .now) -> ShopWatch {
-        let shopping = openOrCreateShopping()
-        let cur = draft.offer.currency.isEmpty ? "EUR" : draft.offer.currency
-        let watch = ShopWatch(
-            folderId: shopping.id,
-            url: draft.url,
-            host: draft.host,
-            title: draft.title,
-            currency: cur,
-            markCents: draft.markCents,
-            state: "on",
-            createdAt: now,
-            checkedAt: now
-        )
-        watch.prices = [ShopPrice(
-            id: 1,
-            at: now,
-            cents: draft.offer.cents,
-            deliveryCents: draft.offer.deliveryCents,
-            listCents: draft.offer.listCents,
-            currency: cur,
-            source: "page"
-        )]
-        app.store.context.insert(watch)
-        try? app.store.context.save()
-        ShopCheck.scheduleNext(now: now)
-        bump()
-        return watch
-    }
-
     func stopWatch(_ watch: ShopWatch) {
-        watch.state = "stopped"
+        if let gid = watch.groupId {
+            for w in app.store.allShopWatches where w.id == gid || w.groupId == gid {
+                w.state = "stopped"
+                for d in app.store.shopDeals(for: w.id) where !d.gone { d.gone = true }
+            }
+        } else {
+            watch.state = "stopped"
+            for d in app.store.shopDeals(for: watch.id) where !d.gone { d.gone = true }
+        }
         try? app.store.context.save()
         bump()
     }
@@ -586,6 +563,7 @@ import SwiftData
             entries: entries,
             foundAt: nil
         )
+        watch.orderId = folder.id
         try? app.store.context.save()
         bump()
         return folder
@@ -634,6 +612,15 @@ import SwiftData
         if !newDeals.isEmpty {
             _ = await ShopBell.notifyIfNeeded(deals: newDeals, defaults: app.defaults, now: now, zone: zone)
         }
+        bump()
+    }
+
+    func stopStillWatch(groupId: UUID) {
+        for w in app.store.allShopWatches where w.id == groupId || w.groupId == groupId {
+            w.state = "stopped"
+            for d in app.store.shopDeals(for: w.id) where !d.gone { d.gone = true }
+        }
+        try? app.store.context.save()
         bump()
     }
 

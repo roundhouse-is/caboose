@@ -291,7 +291,7 @@ extension AppModel {
             ("Memory and past chats", ["memory_save", "memory_search", "chats_search"]),
             ("Look at this phone", ["calendar_read", "location_read", "trip_follow", "device_info"]),
             ("Do things on this phone", ["calendar_add", "reminder_add", "alarm_set", "timer_set", "message_draft", "maps_open"]),
-            ("Cards, documents and parts", ["ui_show", "document_write", "bill_read", "letter_read", "delegate"]),
+            ("Cards, documents and parts", ["ui_show", "document_write", "bill_read", "letter_read", "delegate", ShopTool.name]),
             ("Read mail", [MailTools.search, MailTools.read, MailTools.draft, MailTools.folder]),
             ("Draft, send and watch", [MailTools.send]),
         ]

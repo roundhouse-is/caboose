@@ -44,8 +44,8 @@ import Testing
         }
         #expect(!names(speak: false, phone: false).contains(ReadOut.name) && !names(speak: false, phone: false).contains(Clip.name))
         #expect(names(speak: false, phone: true).contains(ReadOut.name) && !names(speak: false, phone: true).contains(Clip.name), "the phone makes no clips")
-        #expect(names(speak: true, phone: false).suffix(4) == [Clip.name, ReadOut.name, SelfHelp.statusName, SelfHelp.changeName])
-        #expect(Tools.all.suffix(4).map(\.name) == [Clip.name, ReadOut.name, SelfHelp.statusName, SelfHelp.changeName], "the tools before them keep their place")
+        #expect(names(speak: true, phone: false).suffix(5) == [Clip.name, ReadOut.name, SelfHelp.statusName, SelfHelp.changeName, ShopTool.name])
+        #expect(Tools.all.suffix(5).map(\.name) == [Clip.name, ReadOut.name, SelfHelp.statusName, SelfHelp.changeName, ShopTool.name], "the tools before them keep their place")
         let without = names(speak: false, phone: false), with = names(speak: true, phone: true)
         #expect(with.filter { $0 != Clip.name && $0 != ReadOut.name } == without)
         #expect(Tools.named(ReadOut.name)?.label == "Read out a page or file" && Tools.named(ReadOut.name)?.description == ReadOut.description)

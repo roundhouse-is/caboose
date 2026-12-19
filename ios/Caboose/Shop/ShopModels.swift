@@ -73,10 +73,34 @@ nonisolated struct ShopPrice: Codable, Equatable, Identifiable, Sendable {
     /// `-1` when no list/strikethrough price was stated on the page.
     var listCents: Int
     var currency: String
-    /// `"page"`, `"same"`, or `"person"`.
+    /// `"page"`, `"same"`, `"person"`, `"model"` or `"mail"`.
     var source: String
+    /// The shop's stated lowest price of the last 30 days, `-1` when not stated.
+    var stated30Cents: Int
+    /// The alert mail's key for a price from mail.
+    var ref: String
 
     var totalCents: Int { deliveryCents >= 0 ? cents + deliveryCents : cents }
+
+    init(id: Int, at: Date, cents: Int, deliveryCents: Int, listCents: Int, currency: String, source: String, stated30Cents: Int = -1, ref: String = "") {
+        self.id = id; self.at = at; self.cents = cents; self.deliveryCents = deliveryCents; self.listCents = listCents
+        self.currency = currency; self.source = source; self.stated30Cents = stated30Cents; self.ref = ref
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, at, cents, deliveryCents, listCents, currency, source, stated30Cents, ref }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        at = try c.decode(Date.self, forKey: .at)
+        cents = try c.decode(Int.self, forKey: .cents)
+        deliveryCents = try c.decode(Int.self, forKey: .deliveryCents)
+        listCents = try c.decode(Int.self, forKey: .listCents)
+        currency = try c.decode(String.self, forKey: .currency)
+        source = try c.decode(String.self, forKey: .source)
+        stated30Cents = try c.decodeIfPresent(Int.self, forKey: .stated30Cents) ?? -1
+        ref = try c.decodeIfPresent(String.self, forKey: .ref) ?? ""
+    }
 }
 
 /// A product page watched once a day for price drops.
@@ -98,6 +122,18 @@ nonisolated struct ShopPrice: Codable, Equatable, Identifiable, Sendable {
     /// Not `fault`: CoreData has an internal Bool `isFault` that collides with a `String` property named `fault` at runtime.
     var problem = ""
     var faultSince: Date?
+    /// The first watch's id when one product is watched at several shops.
+    var groupId: UUID?
+    /// When Still want this? was last answered Keep watching.
+    var stillAt: Date?
+    /// The order page it was bought on last.
+    var orderId: UUID?
+    /// How many pieces are in one pack, 1 when unknown.
+    var pieces = 1
+    /// True when the page stated how many pieces are in one pack.
+    var piecesKnown = false
+    /// The shop's word for one piece, like pair or piece.
+    var unit = ""
     @Attribute(.externalStorage) var priceData = Data()
 
     var fault: String {
@@ -120,6 +156,12 @@ nonisolated struct ShopPrice: Codable, Equatable, Identifiable, Sendable {
         modified: String = "",
         fault: String = "",
         faultSince: Date? = nil,
+        groupId: UUID? = nil,
+        stillAt: Date? = nil,
+        orderId: UUID? = nil,
+        pieces: Int = 1,
+        piecesKnown: Bool = false,
+        unit: String = "",
         priceData: Data = Data()
     ) {
         self.id = id
@@ -136,6 +178,12 @@ nonisolated struct ShopPrice: Codable, Equatable, Identifiable, Sendable {
         self.modified = modified
         self.problem = fault
         self.faultSince = faultSince
+        self.groupId = groupId
+        self.stillAt = stillAt
+        self.orderId = orderId
+        self.pieces = pieces
+        self.piecesKnown = piecesKnown
+        self.unit = unit
         self.priceData = priceData
     }
 
@@ -185,6 +233,26 @@ nonisolated struct ShopPrice: Codable, Equatable, Identifiable, Sendable {
         self.laterUntil = laterUntil
         self.gone = gone
         self.verdict = verdict
+    }
+}
+
+/// A price alert mail matched to a watch, or waiting to be asked about.
+@Model final class ShopAlert {
+    var id = UUID()
+    /// The watch the alert was matched to; nil while unmatched.
+    var watchId: UUID?
+    var mailKey = ""
+    var sender = ""
+    var title = ""
+    var currency = "EUR"
+    /// `"asked"`, `"yes"` or `"no"`.
+    var state = "asked"
+    var cents = 0
+    var at = Date.now
+
+    init(id: UUID = UUID(), watchId: UUID? = nil, mailKey: String, sender: String, title: String, currency: String = "EUR", state: String = "asked", cents: Int, at: Date = .now) {
+        self.id = id; self.watchId = watchId; self.mailKey = mailKey; self.sender = sender; self.title = title
+        self.currency = currency; self.state = state; self.cents = cents; self.at = at
     }
 }
 
@@ -247,5 +315,17 @@ extension Store {
 
     func shopDeal(_ id: UUID) -> ShopDeal? {
         try? context.fetch(FetchDescriptor<ShopDeal>(predicate: #Predicate { $0.id == id })).first
+    }
+
+    var allShopAlerts: [ShopAlert] {
+        (try? context.fetch(FetchDescriptor<ShopAlert>(sortBy: [SortDescriptor(\.at), SortDescriptor(\.id)]))) ?? []
+    }
+
+    func shopAlert(_ id: UUID) -> ShopAlert? {
+        try? context.fetch(FetchDescriptor<ShopAlert>(predicate: #Predicate { $0.id == id })).first
+    }
+
+    func shopAlerts(for watchId: UUID) -> [ShopAlert] {
+        allShopAlerts.filter { $0.watchId == watchId }
     }
 }

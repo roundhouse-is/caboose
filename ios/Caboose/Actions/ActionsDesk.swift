@@ -449,6 +449,19 @@ final class ActionsDesk {
             ))
         }
 
+        let keptFolderIds = Set(store.everyFolder.filter { $0.state == .kept }.map(\.id))
+        let onWatches = store.allShopWatches.filter { $0.isOn && keptFolderIds.contains($0.folderId) }
+        if !onWatches.isEmpty {
+            let w = onWatches.map { w in WatchStill.Watch(id: w.id.uuidString, groupId: w.groupId?.uuidString ?? "", title: w.title,
+                createdAt: Day(w.createdAt, zone).iso, stillAt: w.stillAt.map { Day($0, zone).iso } ?? "", state: w.state) }
+            let d = store.allShopDeals.map { deal in WatchStill.Deal(watchId: deal.watchId.uuidString, at: Day(deal.at, zone).iso) }
+            let still = WatchStill.of(watches: w, deals: d, today: today.iso)
+            if still.row, let wid = UUID(uuidString: still.watchId), let watch = store.shopWatch(wid) {
+                let gid = watch.groupId ?? watch.id
+                out.append(ActionInput(id: "shop:still:\(gid.uuidString)", kind: .watchStill, title: still.title, fromKind: "Watch", fromName: watch.title,
+                    at: Int64(watch.createdAt.timeIntervalSince1970 * 1000), target: .shopStill(groupId: gid, watchId: watch.id)))
+            }
+        }
         return out
     }
 

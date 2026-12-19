@@ -34,6 +34,11 @@ nonisolated struct ShopCopy: Codable, Sendable {
         var modified: String
         var fault: String
         var faultSince: Int
+        var groupId: Int? = nil
+        var stillAt: Int? = nil
+        var orderId: Int? = nil
+        var pieces: Int? = nil
+        var unit: String? = nil
     }
 
     struct Price: Codable, Sendable {
@@ -45,6 +50,20 @@ nonisolated struct ShopCopy: Codable, Sendable {
         var listCents: Int
         var currency: String
         var source: String
+        var stated30Cents: Int? = nil
+        var ref: String? = nil
+    }
+
+    struct Alert: Codable, Sendable {
+        var id: Int
+        var watchId: Int?
+        var mailKey: String
+        var sender: String
+        var title: String
+        var currency: String
+        var state: String
+        var cents: Int
+        var at: Int
     }
 
     struct Deal: Codable, Sendable {
@@ -64,6 +83,7 @@ nonisolated struct ShopCopy: Codable, Sendable {
     var watches: [Watch] = []
     var prices: [Price] = []
     var deals: [Deal] = []
+    var alerts: [Alert]? = nil
 
     @MainActor static func of(_ store: Store) -> ShopCopy? {
         let allPages = store.shopPages
@@ -114,7 +134,12 @@ nonisolated struct ShopCopy: Codable, Sendable {
                 etag: w.etag,
                 modified: w.modified,
                 fault: w.fault,
-                faultSince: w.faultSince?.milliseconds ?? 0
+                faultSince: w.faultSince?.milliseconds ?? 0,
+                groupId: w.groupId.flatMap { watchIds[$0] },
+                stillAt: w.stillAt?.milliseconds,
+                orderId: w.orderId.flatMap { codeOf[$0] },
+                pieces: w.pieces,
+                unit: w.unit
             ))
             for pr in w.prices {
                 let pid = nextPriceId
@@ -199,7 +224,12 @@ nonisolated struct ShopCopy: Codable, Sendable {
                 etag: w.etag,
                 modified: w.modified,
                 fault: w.fault,
-                faultSince: w.faultSince > 0 ? Date(milliseconds: w.faultSince) : nil
+                faultSince: w.faultSince > 0 ? Date(milliseconds: w.faultSince) : nil,
+                groupId: nil,
+                stillAt: w.stillAt.flatMap { $0 > 0 ? Date(milliseconds: $0) : nil },
+                orderId: w.orderId.flatMap { byCode[$0] },
+                pieces: w.pieces ?? 1,
+                unit: w.unit ?? ""
             )
             let wPrices = (pricesByWatch[w.id] ?? []).sorted { ($0.at, $0.id) < ($1.at, $1.id) }
             var decoded: [ShopPrice] = []

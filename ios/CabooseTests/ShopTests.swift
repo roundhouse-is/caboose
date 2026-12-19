@@ -1059,6 +1059,28 @@ import Testing
         #expect(app.store.shopDeals(for: watch.id).count == 1)
         #expect(kept.showing.count + kept.waiting.count == 1)
     }
+
+    @Test func closedListMatchesSharedVectors() throws {
+        let doc = try vectors("shopping")
+        for c in try #require(doc["closed"]?["cases"]?.items) {
+            #expect(Closed.isClosed(c["host"]?.text ?? "") == (c["expect"]?.flag ?? false), Comment(rawValue: c["name"]?.text ?? ""))
+        }
+    }
+
+    @Test func stillWantMatchesSharedVectors() throws {
+        let doc = try vectors("shopping")
+        for c in try #require(doc["still"]?["cases"]?.items) {
+            let name = c["name"]?.text ?? ""
+            let watches = (c["watches"]?.items ?? []).map { w in WatchStill.Watch(id: w["id"]?.text ?? "", groupId: w["groupId"]?.text ?? "", title: w["title"]?.text ?? "", createdAt: w["createdAt"]?.text ?? "", stillAt: w["stillAt"]?.text ?? "", state: w["state"]?.text ?? "on") }
+            let deals = (c["deals"]?.items ?? []).map { WatchStill.Deal(watchId: $0["watchId"]?.text ?? "", at: $0["at"]?.text ?? "") }
+            let got = WatchStill.of(watches: watches, deals: deals, today: c["today"]?.text ?? "")
+            let e = try #require(c["expect"])
+            #expect(got.row == (e["row"]?.flag ?? false), Comment(rawValue: "\(name): row"))
+            #expect(got.watchId == (e["watchId"]?.text ?? ""), Comment(rawValue: "\(name): watchId"))
+            #expect(got.title == (e["title"]?.text ?? ""), Comment(rawValue: "\(name): title"))
+            #expect(got.why == (e["why"]?.text ?? ""), Comment(rawValue: "\(name): why"))
+        }
+    }
 }
 
 private nonisolated final class ShopStubMode: @unchecked Sendable {

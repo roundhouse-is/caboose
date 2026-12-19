@@ -242,6 +242,12 @@ struct ShopOrderPart: View {
     @Environment(\.dynamicTypeSize) private var type
     @State private var copied = ""
     @State private var showCalendar = false
+    @State private var watchingItem: ItemWatch?
+    private struct ItemWatch: Identifiable {
+        let id = UUID()
+        let link: String
+        let order: AddWatchSheet.OrderStart
+    }
 
     var body: some View {
         let _ = app.shop.revision
@@ -323,6 +329,11 @@ struct ShopOrderPart: View {
         }
         .sheet(isPresented: $showCalendar) {
             TripCalendar(stops: OrderCalendar.stops(summary))
+        }
+        .sheet(item: $watchingItem) { req in
+            AddWatchSheet(initialLink: req.link, orderStart: req.order) { d in
+                _ = app.shop.addWatch(from: d)
+            }
         }
     }
 
@@ -443,6 +454,22 @@ struct ShopOrderPart: View {
         }
     }
 
+    private func openWatch(for item: FolderEntry, in s: OrderSummary) {
+        let domain = s.shopDomain.lowercased()
+        let links = state.mails.filter { !$0.own && !$0.failed && !$0.isPaper }.flatMap { MailOrderLinks.extract(from: $0.text) }
+        let own = links.first { l in
+            guard !domain.isEmpty, let h = URLComponents(string: l)?.host?.lowercased() else { return false }
+            return h == domain || h.hasSuffix(".\(domain)")
+        } ?? ""
+        let raw = (item.words + " " + item.quote).lowercased()
+        let unit: String = {
+            if let m = raw.firstMatch(of: /(pairs?|pieces?|packs?)/) { return String(m.1).hasSuffix("s") ? String(m.1.dropLast()) : String(m.1) }
+            return ""
+        }()
+        let ord = AddWatchSheet.OrderStart(orderId: folder.id, name: item.words, qty: max(1, Int(item.label) ?? 1), totalCents: ShopMoney.parseCents(item.value) ?? -1, unit: unit)
+        watchingItem = ItemWatch(link: own, order: ord)
+    }
+
     private func detailsList(_ s: OrderSummary) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             detailRow("Shop", s.isReceipt ? s.shopName : "\(s.shopName), \(WrapWords.host(s.shopDomain))")
@@ -456,10 +483,23 @@ struct ShopOrderPart: View {
             }
             if !s.items.isEmpty {
                 Rule()
-                let lines = s.items.map { item in
-                    [item.words, item.label, ShopMoney.display(item.value)].filter { !$0.isEmpty }.joined(separator: ", ")
-                }.joined(separator: "\n")
-                detailRow("Items", lines)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Items").voice(.small, Ink.soft).padding(.horizontal, 14).padding(.top, 10)
+                    ForEach(s.items) { item in
+                        let text = [item.words, item.label, ShopMoney.display(item.value)].filter { !$0.isEmpty }.joined(separator: ", ")
+                        HStack(alignment: .center, spacing: 8) {
+                            Text(text).voice(.body).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                            Menu {
+                                Button("Watch its price") { openWatch(for: item, in: s) }
+                            } label: {
+                                Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).frame(width: 44, height: 44).contentShape(.rect)
+                            }
+                            .accessibilityLabel("More for \(item.words)")
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 6)
+                    }
+                    Spacer().frame(height: 8)
+                }
             }
             if let paid = s.paidEntry {
                 Rule()

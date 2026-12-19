@@ -76,6 +76,8 @@ struct ToolContext {
     var letter: @MainActor (String) async throws -> String = { _ in "error: letters are not available here." }
     /// Asks a folder, tells it something or starts one, for a call with this id, and returns what the model is told.
     var folder: @MainActor (Arguments, String) async throws -> String = { _, _ in "error: folders are not available here." }
+    /// The shop tool: drafts a watch or checks a listing and leaves its card in the chat.
+    var shop: @MainActor (Arguments) async throws -> String = { _ in "error: shopping is not available here." }
     /// The id of the call that runs.
     var call = ""
     var mem: Mem?
@@ -314,6 +316,7 @@ enum Tools {
             c.setUndo(r.undo)
             return r.text
         },
+        ShopTool.tool,
     ]
     private static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
     static func named(_ name: String) -> Tool? { byName[name] ?? MemTools.named(name) ?? byName[name.replacingOccurrences(of: ".", with: "_")] }
