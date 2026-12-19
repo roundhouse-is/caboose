@@ -28,6 +28,13 @@ import UIKit
         #expect(near.hasPrefix("\u{2026}") && near.hasSuffix("\u{2026}") && near.contains("dry. The rent goes up in May") && near.count < 140)
         #expect(f.map(\.name) == ["Report", "A red train", "Photo"] && f.map(\.what) == ["Document", "Picture", "Photo"] && f[2].line == "What plant is this?" && f[0].from.hasPrefix("The flat, "))
     }
+    @Test func theChatTitleIsLeftOutWhereItOnlyRepeatsTheNameOrTheLine() {
+        #expect(Filed.fromLine(chat: "Plan the garden", name: "Garden plan", line: "Plan the garden for spring", day: "Mon") == "Mon")
+        #expect(Filed.fromLine(chat: "garden plan", name: "Garden plan", line: "", day: "Mon") == "Mon")
+        #expect(Filed.fromLine(chat: "Spring jobs", name: "Garden plan", line: "Beds and seeds", day: "Mon") == "Spring jobs, Mon")
+        #expect(Filed.fromLine(chat: "", name: "Garden plan", line: "", day: "Mon") == "Mon")
+        #expect(Filed.fromLine(chat: "Spring jobs", name: "Garden plan", line: "Seen Mon", day: "Mon") == "Spring jobs")
+    }
     @Test func aDeletedFileIsOutOfSightAndComesBack() throws {
         let (a, r, c, f) = try made()
         r.removal.start(f[1])

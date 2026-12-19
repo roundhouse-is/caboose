@@ -13,9 +13,12 @@ enum Filed: Hashable, Identifiable {
     var name: String { switch self { case .chat(let c): c.title; case .picture(let e): e.kind == .picture && !e.text.isBlank ? e.text : what; case .document(let d): d.name; case .file(let f): f.name } }
     /// What it is about. A photo has the question that it came with.
     var line: String { switch self { case .chat: ""; case .picture(let e): e.kind == .picture ? "" : e.text; case .document(let d): d.about; case .file(let f): f.status } }
-    var from: String {
-        let day = When.dayYear(at)
-        return [chat?.title ?? "", line.localizedStandardContains(day) ? "" : day].filter { !$0.isEmpty }.joined(separator: ", ")
+    var from: String { Self.fromLine(chat: chat?.title ?? "", name: name, line: line, day: When.dayYear(at)) }
+    /// Where it came from. The chat's title is left out where it only repeats the name or the line, and the day where the line has it.
+    static func fromLine(chat: String, name: String, line: String, day: String) -> String {
+        func same(_ a: String, _ b: String) -> Bool { !a.isBlank && !b.isBlank && (a.localizedStandardContains(b) || b.localizedStandardContains(a)) }
+        let c = chat.trimmingCharacters(in: .whitespacesAndNewlines)
+        return [same(c, name) || same(c, line) ? "" : c, line.localizedStandardContains(day) ? "" : day].filter { !$0.isEmpty }.joined(separator: ", ")
     }
     /// Where it stands in its chat.
     var place: UUID? {
