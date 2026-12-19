@@ -98,7 +98,8 @@ import UIKit
         nonisolated(unsafe) let heard = NotificationCenter.default.addObserver(forName: CodeRoom.working, object: nil, queue: nil) { _ in MainActor.assumeIsolated { seen.workers += 1 } }
         defer { NotificationCenter.default.removeObserver(heard) }
         let t = Task { try await CodeRoom.run("for (;;) {}", seconds: 30) }
-        try await until(within: .seconds(10)) { seen.workers > 0 }
+        // The room itself allows `CodeRoom.starts` for WebKit to load the page, which can take over ten seconds after heavy use.
+        try await until(within: .seconds(CodeRoom.starts + 10)) { seen.workers > 0 }
         return t
     }
     @Test func stopEndsItAtOnce() async throws {

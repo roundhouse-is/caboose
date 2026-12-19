@@ -24,7 +24,7 @@ import Testing
     @Test func aLongAnswerAsksOnceAndIsToldWhenNobodyLooks() async throws {
         let server = try StandIn(.words(Self.slow, gap: 0.03)), (a, c) = try saved(server), (g, s) = away(a)
         c.submit("Tell me a story")
-        try await until { s.asked == 1 }
+        try await until { s.asked == 1 && g.lines.contains("Writing") && g.sizes == g.sizes.sorted() }
         s.open = false; await c.wait()
         #expect(s.asked == 1 && g.done == true && s.told == [.ready] && s.chats == [c.chat?.id] && c.entries.map(\.kind) == [.text, .text] && c.chat?.half == nil)
         #expect(g.lines.contains("Writing") && g.sizes == g.sizes.sorted())
