@@ -110,6 +110,16 @@ class ShopUiTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Marked as asked").fetchSemanticsNodes().isEmpty() }
     }
 
+    @Test fun theTurnBannerShowsItsNoteAndDismisses() {
+        var closed = false
+        rule.setContent { CabooseTheme("light") {
+            TurnBanner("Voltwerk's mail came from an address that takes no replies. Add the shop's address.") { closed = true }
+        } }
+        rule.onNodeWithText("Add the shop's address", substring = true).assertExists()
+        rule.onNodeWithContentDescription("Dismiss").performClick()
+        rule.runOnIdle { assert(closed) }
+    }
+
     @Test fun theSeededLateOrderShowsAskVoltwerkAndWriteTheMailAtTheLargestFontScale() {
         lateinit var vmApp: AppVm
         runBlocking {

@@ -17,11 +17,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -312,6 +314,21 @@ private fun ActionItemRow(
             OutlineButton(btnLabel, spoken = "$btnLabel: ${row.title}", onClick = onPrimary)
             moreMenu()
         }
+    }
+}
+
+/** A note in Caboose while the mail app opens, such as a shop that takes no replies. */
+@Composable
+fun TurnBanner(text: String, close: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(14.dp)).background(C.amberBg).border(2.dp, C.amber, RoundedCornerShape(14.dp))
+            .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.padding(top = 5.dp)) { Lamp(C.amber) }
+        Text(text, style = T.small, color = C.text, modifier = Modifier.weight(1f).padding(top = 4.dp))
+        IconBtn(Ic.Close, "Dismiss", C.text, close)
     }
 }
 

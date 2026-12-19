@@ -130,6 +130,7 @@ fun TimetableScreen(
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var exact by remember { mutableStateOf(Scheduler.canExact(ctx)) }
     var replying by remember { mutableStateOf<Pair<Long, Long>?>(null) }
+    var mailBanner by remember { mutableStateOf<String?>(null) }
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val o = androidx.lifecycle.LifecycleEventObserver { _, e ->
@@ -218,6 +219,7 @@ fun TimetableScreen(
             val draft = ShopOrderActions.draft(folder.name, page, folder.createdAt, fdao.mailsOnce(orderId), fdao.entriesOnce(orderId), kind, isoDate)
             val opened = ShopOrderActions.openDraft(ctx, draft)
             if (opened) {
+                if (draft.note.isNotBlank()) mailBanner = draft.note
                 val undo = ShopDesk.markAsked(ctx, orderId)
                 if (undo != null) {
                     ActionsStore.bump()
@@ -279,6 +281,7 @@ fun TimetableScreen(
     ListDetail(win, win.split && shown != null, "Timetable", "Run", detail = { shown?.let { a -> key(a.id) { RunPane(a, runs, onOpenChat, { Scheduler.runNow(ctx, a) }, { editingId = a.id }, { pause(a) }, { delete(a) }) } } }) {
     Column(Modifier.fillMaxSize().background(C.bg)) {
         ScreenBar("Timetable") { IconBtn(Ic.Plus, "New run") { sheet = true }; IconBtn(Ic.Gear, "Settings", onClick = onSettings) }
+        mailBanner?.let { note -> TurnBanner(note) { mailBanner = null } }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             YourTurnSection(
                 board = board,
