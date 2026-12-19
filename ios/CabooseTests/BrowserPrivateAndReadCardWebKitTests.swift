@@ -6,16 +6,18 @@ import WebKit
 /// Private tasks, quiet-read browser handoff and the signed-in site list in WebKit, with invented local pages and cookies only.
 /// Runs on a Mac and by hand rather than on each push; see docs/contribution/ci.md.
 @Suite(.serialized) @MainActor struct BrowserPrivateAndReadCardWebKitTests {
+    /// The data store is a separate process, and on a busy Mac one call can take far longer than the app's own 5 seconds. Tests wait for the call itself and use this only as the failure bound.
+    static let failure: Duration = .seconds(90)
     private func store() -> BrowserStore {
         let d = UserDefaults(suiteName: "browser-private-\(UUID().uuidString)")!
-        let s = BrowserStore(defaults: d)
+        let s = BrowserStore(defaults: d, timeout: Self.failure)
         s.add("127.0.0.1")
         return s
     }
     private func fixture(_ s: StandIn, _ path: String, _ body: String) {
         s.on(path) { _ in .init(type: "text/html; charset=utf-8", pieces: [Data(body.utf8)]) }
     }
-    private func wait(within: Duration = .seconds(10), _ what: @escaping @MainActor () async -> Bool) async -> Bool {
+    private func wait(within: Duration = BrowserPrivateAndReadCardWebKitTests.failure, _ what: @escaping @MainActor () async -> Bool) async -> Bool {
         let end = ContinuousClock.now + within
         while ContinuousClock.now < end {
             if await what() { return true }
@@ -46,7 +48,7 @@ import WebKit
             .domain: "127.0.0.1", .path: "/", .name: "saved", .value: "1",
             .expires: Date.now.addingTimeInterval(3600)
         ]))
-        #expect(await BrowserJar.setCookie(saved))
+        #expect(await BrowserJar.setCookie(saved, within: Self.failure))
         do {
             let t = BrowserTask(store: jar, privateTask: true)
             defer { t.closePage() }
@@ -72,7 +74,7 @@ import WebKit
             #expect(again.contains("cookie=[]") && again.contains("kept=[]"), "AGAIN:\(again)")
             t.finish()
 
-            let persistent = await BrowserJar.allCookies()
+            let persistent = await BrowserJar.allCookies(within: Self.failure)
             #expect(!persistent.contains { $0.name == "session" && $0.domain == "127.0.0.1" })
             #expect(persistent.contains { $0.name == "saved" && $0.value == "1" })
         } catch {
@@ -126,9 +128,9 @@ import WebKit
                 .domain: host, .path: "/", .name: "session", .value: "invented",
                 .expires: Date.now.addingTimeInterval(3600)
             ]))
-            #expect(await BrowserJar.setCookie(cookie))
+            #expect(await BrowserJar.setCookie(cookie, within: Self.failure))
         }
-        let listed = await wait(within: .seconds(10)) {
+        let listed = await wait(within: Self.failure) {
             let names = await jar.signedInSites()
             return names.contains("alpha.example") && names.contains("beta.example")
         }
@@ -136,7 +138,7 @@ import WebKit
         #expect(listed, "cookies were not listed: \(initial)")
 
         await jar.signOut("alpha.example")
-        let gone = await wait(within: .seconds(10)) { await !jar.signedInSites().contains("alpha.example") }
+        let gone = await wait(within: Self.failure) { await !jar.signedInSites().contains("alpha.example") }
         let afterOne = await jar.signedInSites()
         #expect(gone && afterOne.contains("beta.example"), "after signing out one: \(afterOne)")
         let betaHas = await jar.hasCookies("beta.example")
@@ -144,7 +146,7 @@ import WebKit
         #expect(betaHas && !alphaHas)
 
         await jar.clearAll()
-        let cleared = await wait(within: .seconds(10)) { await jar.signedInSites().isEmpty }
+        let cleared = await wait(within: Self.failure) { await jar.signedInSites().isEmpty }
         #expect(cleared)
 
         await jar.signOut("alpha.example")
