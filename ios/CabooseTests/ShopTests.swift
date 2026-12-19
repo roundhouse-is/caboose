@@ -1060,6 +1060,49 @@ import Testing
         #expect(kept.showing.count + kept.waiting.count == 1)
     }
 
+    @Test func pageReadsMatchSharedVectors() throws {
+        let doc = try vectors("shopping")
+        let cases = try #require(doc["pageReads"]?["cases"]?.items)
+        for c in cases {
+            let name = c["name"]?.text ?? ""
+            let answer = try #require(c["answer"])
+            let got = PageRead.accept(text: c["text"]?.text ?? "", answer: answer)
+            let e = try #require(c["expect"])
+            #expect(got.title == (e["title"]?.text ?? ""), Comment(rawValue: "\(name): title"))
+            #expect(got.cents == (e["priceCents"]?.count ?? -1), Comment(rawValue: "\(name): price"))
+            #expect(got.currency == (e["currency"]?.text ?? ""), Comment(rawValue: "\(name): currency"))
+            #expect(got.deliveryCents == (e["deliveryCents"]?.count ?? -1), Comment(rawValue: "\(name): delivery"))
+            #expect(got.listCents == (e["listCents"]?.count ?? -1), Comment(rawValue: "\(name): list"))
+            #expect(got.stated30Cents == (e["stated30Cents"]?.count ?? -1), Comment(rawValue: "\(name): stated30"))
+            #expect(got.stated30Words == (e["stated30Words"]?.text ?? ""), Comment(rawValue: "\(name): stated30Words"))
+            #expect(got.pieces == (e["pieces"]?.count ?? 0), Comment(rawValue: "\(name): pieces"))
+            #expect(got.unit == (e["unit"]?.text ?? ""), Comment(rawValue: "\(name): unit"))
+            #expect(Set(got.dropped) == Set(e["dropped"]?.items?.compactMap(\.text) ?? []), Comment(rawValue: "\(name): dropped \(got.dropped)"))
+        }
+    }
+
+    @Test func verdicts2MatchSharedVectors() throws {
+        let doc = try vectors("shopping")
+        let cases = try #require(doc["verdicts2"]?["cases"]?.items)
+        for c in cases {
+            let name = c["name"]?.text ?? ""
+            let record: [Verdict.Point] = try (c["record"]?.items ?? []).map { r in
+                let d = try #require(Day(r["day"]?.text ?? ""))
+                return Verdict.Point(day: d, cents: r["cents"]?.count ?? 0, deliveryCents: r["deliveryCents"]?.count ?? -1, source: r["source"]?.text ?? "page")
+            }
+            let got = Verdict.of(record: record, markCents: c["markCents"]?.count ?? -1, listCents: c["listCents"]?.count ?? -1,
+                toldCents: c["toldCents"]?.items?.compactMap(\.count) ?? [], stated30Cents: c["stated30Cents"]?.count ?? -1,
+                pieces: c["pieces"]?.count ?? 1, unit: c["unit"]?.text ?? "", orderTotalCents: c["orderTotalCents"]?.count ?? -1,
+                orderPieces: c["orderPieces"]?.count ?? 1, orderDay: c["orderDay"]?.text ?? "")
+            let e = try #require(c["expect"])
+            func plain(_ s: String) -> String { s.replacingOccurrences(of: ShopMoney.nbsp, with: " ") }
+            #expect(got.verdict == (e["verdict"]?.text ?? ""), Comment(rawValue: "\(name): verdict"))
+            #expect(plain(got.words) == (e["words"]?.text ?? ""), Comment(rawValue: "\(name): words \(got.words)"))
+            #expect(got.deal == (e["deal"]?.flag ?? false), Comment(rawValue: "\(name): deal"))
+            #expect(plain(got.flag) == (e["flag"]?.text ?? ""), Comment(rawValue: "\(name): flag \(got.flag)"))
+        }
+    }
+
     @Test func closedListMatchesSharedVectors() throws {
         let doc = try vectors("shopping")
         for c in try #require(doc["closed"]?["cases"]?.items) {

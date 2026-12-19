@@ -153,7 +153,9 @@ nonisolated struct ShopCopy: Codable, Sendable {
                     deliveryCents: pr.deliveryCents,
                     listCents: pr.listCents,
                     currency: pr.currency,
-                    source: pr.source
+                    source: pr.source,
+                    stated30Cents: pr.stated30Cents ?? -1,
+                    ref: pr.ref ?? ""
                 ))
             }
         }
@@ -243,7 +245,9 @@ nonisolated struct ShopCopy: Codable, Sendable {
                     deliveryCents: pr.deliveryCents,
                     listCents: pr.listCents,
                     currency: pr.currency,
-                    source: pr.source
+                    source: pr.source,
+                    stated30Cents: pr.stated30Cents ?? -1,
+                    ref: pr.ref ?? ""
                 ))
             }
             model.prices = decoded

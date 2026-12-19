@@ -592,16 +592,21 @@ import SwiftData
     func checkWatches(_ watches: [ShopWatch], now: Date = .now, zone: TimeZone = .current) async {
         var newDeals: [(deal: ShopDeal, watchTitle: String)] = []
         for watch in watches where !Task.isCancelled {
-            let changed = await checker.check(watch, now: now, zone: zone)
+            let changed = await checker.check(watch, now: now, zone: zone) { [app] text in
+                await ShopReads.pageRead(app, text: text)
+            }
             guard changed, let latest = watch.latestPrice else { continue }
             let total = latest.totalCents
             let existingDeals = app.store.shopDeals(for: watch.id)
             for d in existingDeals where !d.gone && total > d.cents {
                 d.gone = true
             }
-            let points = watch.prices.map { Verdict.Point(day: Day($0.at, zone), cents: $0.cents, deliveryCents: $0.deliveryCents) }
+            let points = watch.prices.map { Verdict.Point(day: Day($0.at, zone), cents: $0.cents, deliveryCents: $0.deliveryCents, source: $0.source) }
             let toldCents = existingDeals.map(\.cents)
-            let v = Verdict.of(record: points, markCents: watch.markCents, listCents: latest.listCents, toldCents: toldCents)
+            let piece = orderPiece(watch.orderId)
+            let v = Verdict.of(record: points, markCents: watch.markCents, listCents: latest.listCents, toldCents: toldCents,
+                stated30Cents: latest.stated30Cents, pieces: watch.pieces, unit: watch.unit,
+                orderTotalCents: piece?.totalCents ?? -1, orderPieces: piece?.qty ?? 1, orderDay: piece?.day.iso ?? "")
             if v.deal {
                 let deal = ShopDeal(watchId: watch.id, priceId: latest.id, cents: total, at: now, toldAt: now, verdict: v.verdict)
                 app.store.context.insert(deal)

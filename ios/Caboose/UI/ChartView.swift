@@ -268,6 +268,13 @@ private struct Plot: View {
             stroke(CGPoint(x: side, y: y(v)), CGPoint(x: w, y: y(v)), v == 0 || v == scale.steps.first ? Ink.faint : Ink.line, StrokeStyle(lineWidth: v == 0 ? 2 : 1))
             c.draw(words(ChartNumbers.text(v, d)), at: CGPoint(x: side - 8, y: y(v)), anchor: .trailing)
         }
+        if let ref = chart.reference {
+            let ry = y(ref)
+            if ry >= top && ry <= h {
+                let path = Path { p in p.move(to: CGPoint(x: side, y: ry)); p.addLine(to: CGPoint(x: w, y: ry)) }
+                c.stroke(path, with: .color(Ink.amber), style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
+            }
+        }
         if let i = look.at {
             if chart.kind == .bar { c.fill(Path(CGRect(x: side + band * Double(i), y: top, width: band, height: h - top)), with: .color(Ink.raised)) }
             else { let x = place(i, side, w); stroke(CGPoint(x: x, y: top), CGPoint(x: x, y: h), Ink.faint, StrokeStyle(lineWidth: 2)) }

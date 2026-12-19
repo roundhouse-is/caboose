@@ -23,6 +23,8 @@ nonisolated enum Card: Equatable, Sendable {
         enum Kind: String, CaseIterable, Sendable { case bar, line, pie, point, range }
         var head: Head
         let kind: Kind, x: [String], series: [Series], unit: String
+        /// A dashed reference line, such as the shop's stated 30-day lowest. Nil for none.
+        var reference: Double? = nil
     }
     struct Note: Equatable, Sendable { var head: Head; let text: String, facts: [Fact], actions: [Action], link: Link? }
     struct Receipt: Equatable, Sendable { var head: Head; let detail: String, status: String, tool: String, link: Link?, lamp: Lamp }
