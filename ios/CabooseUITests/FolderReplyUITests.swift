@@ -138,11 +138,15 @@ final class FolderReplyUITests: ScreenTest {
         XCTAssertTrue((draftField.value as? String ?? "").contains("Dear Northwind"), "the draft wrote the answer")
         sleepToSettle()
         shot("reply-draft-light-normal")
-        tap("Send")
-        seen("Send this email?")
-        seen("To: hr@northwind-jobs.example")
-        seen("Always for this tool")
-        shot("reply-gate-light-normal")
+        seen("From")
+        let toField = app.textFields["To"].exists ? app.textFields["To"] : app.textViews["To"]
+        XCTAssertEqual(toField.value as? String, "hr@northwind-jobs.example", "the sheet names the sender it answers")
+        XCTAssertTrue(app.buttons["Send it"].waitForExistence(timeout: patience), "the sheet's button sends it")
+        XCTAssertTrue(app.buttons["Always for this tool"].exists, "Always for this tool stays on the sheet")
+        tap("Send it")
+        XCTAssertFalse(app.staticTexts["Send this email?"].waitForExistence(timeout: 2), "no second gate for a mail just read")
+        seen("Sent")
+        XCTAssertEqual(mail.sent.count, 1, "the reply went out")
     }
     private func sleepToSettle() { RunLoop.current.run(until: .now + 0.6) }
 
