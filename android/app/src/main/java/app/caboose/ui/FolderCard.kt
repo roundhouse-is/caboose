@@ -311,7 +311,7 @@ internal fun MailLines(m: FolderMail, why: String, modifier: Modifier = Modifier
 @Composable
 fun FolderRow(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, onPage: (Long) -> Unit = toPage) {
     val ctx = LocalContext.current
-    val lockRevision by AppLock.revision.collectAsStateWithLifecycle()
+    val lockRevision = AppLock.revision
     val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val locked = f.kind == Folder.HEALTH && AppLock.applies(ctx) && AppLock.shut(ctx)
     val line = if (locked) "" else remember(f.state, mails, entries) { FolderWords.stands(f, FolderState(mails, entries)) }
@@ -337,7 +337,7 @@ fun FolderShelf(modifier: Modifier = Modifier, snack: SnackbarHostState? = null)
     val host = snack ?: remember { SnackbarHostState() }
     val all by remember { dao.shelf() }.collectAsStateWithLifecycle(null)
     val l = all ?: return
-    val lockRevision by AppLock.revision.collectAsStateWithLifecycle()
+    val lockRevision = AppLock.revision
     val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     var whole by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Folder?>(null) }
@@ -390,7 +390,7 @@ fun FolderShelf(modifier: Modifier = Modifier, snack: SnackbarHostState? = null)
 @Composable
 private fun FolderShelfRow(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, actions: List<MsgAction>, onRename: () -> Unit, menu: MutableState<Boolean>) {
     val ctx = LocalContext.current
-    val lockRevision by AppLock.revision.collectAsStateWithLifecycle()
+    val lockRevision = AppLock.revision
     val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val locked = f.kind == Folder.HEALTH && AppLock.applies(ctx) && AppLock.shut(ctx)
     val line = if (locked) "" else remember(f.state, mails, entries) { FolderWords.stands(f, FolderState(mails, entries)) }

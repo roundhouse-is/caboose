@@ -608,7 +608,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val transcribing by vm.transcribing.collectAsStateWithLifecycle()
     val convId by vm.convId.collectAsStateWithLifecycle()
     val temporary by vm.temporary.collectAsStateWithLifecycle()
-    val lockRevision by AppLock.revision.collectAsStateWithLifecycle()
+    val lockRevision = AppLock.revision
     val chatFolderId = remember(convId) { HealthChats.folderId(ctx, convId) }
     var chatFolderLoaded by remember(chatFolderId) { mutableStateOf(chatFolderId <= 0L) }
     val chatFolder by produceState<Folder?>(null, chatFolderId) {
@@ -840,20 +840,15 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     }
     if (chatLocked) {
         val lockedName = chatFolder?.shown ?: HealthWords.TITLE
-        Box(Modifier.fillMaxSize().background(C.bg)) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                ScreenBar(HealthWords.lockedTitle(lockedName), calm = true, leading = onLibrary?.let { go -> { IconBtn(Ic.Back, "Back to chats", onClick = go) } })
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
-                    LockedFolder(
-                        title = HealthWords.lockedTitle(lockedName),
-                        onUnlock = { AppLockUi.ask(ctx, HealthWords.LOCK_REASON) { ok -> if (ok) { AppLock.unlock(ctx); lockTick++ } } },
-                        hasScreenLock = AppLock.hasScreenLock(ctx),
-                        onSettings = { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)) } },
-                    )
-                    Text(HealthWords.lockedChat(lockedName), style = T.small, color = C.text2, modifier = Modifier.padding(top = 10.dp))
-                }
-            }
-        }
+        LockedScreen(
+            title = HealthWords.lockedTitle(lockedName),
+            bar = HealthWords.lockedTitle(lockedName),
+            chatLine = HealthWords.lockedChat(lockedName),
+            onUnlock = { AppLockUi.ask(ctx, HealthWords.LOCK_REASON) { ok -> if (ok) { AppLock.unlock(ctx); lockTick++ } } },
+            hasScreenLock = AppLock.hasScreenLock(ctx),
+            onSettings = { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)) } },
+            onBack = onLibrary?.let { go -> { go() } },
+        )
         return
     }
 

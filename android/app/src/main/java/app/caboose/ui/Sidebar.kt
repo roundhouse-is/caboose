@@ -97,7 +97,7 @@ fun NavSidebar(current: String, live: Boolean, openId: String?, timetableCount: 
 @Composable
 private fun SidebarRow(c: Conversation, on: Boolean, onOpen: () -> Unit, onPin: () -> Unit, onTrack: (() -> Unit)?, onDelete: () -> Unit) {
     val ctx = LocalContext.current
-    val lockRevision by AppLock.revision.collectAsStateWithLifecycle()
+    val lockRevision = AppLock.revision
     val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val shownTitle = chatShownTitle(ctx, c)
     var menu by remember { mutableStateOf(false) }

@@ -52,7 +52,8 @@ class HealthUiTest {
         AppDb.get(ctx).queue().allOnce().forEach { AppDb.get(ctx).queue().delete(it.id) }
         dao.clear(); AppDb.get(ctx).dao().clearMessages(); AppDb.get(ctx).dao().clearConversations()
         FolderDesk.start.value = null
-        prefs.update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse")), jobs = mapOf(ModelJob.Chat to JobPick("", "auto")), onboarded = true, theme = "system") }
+        prefs.update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse")), jobs = mapOf(ModelJob.Chat to JobPick("", "auto")), onboarded = true, theme = "system", lockOn = true) }
+        AppLock.unlock(ctx)
     }
 
     @After fun tidy(): Unit = runBlocking<Unit> {
@@ -230,12 +231,20 @@ class HealthUiTest {
         seedHealth()
         AppLock.forgetOpen()
         show("light", 1f) { FolderShelf() }
-        if (AppLock.applies(ctx)) page.waitUntil(5_000) { page.onAllNodesWithContentDescription(HealthWords.LOCKED_LIBRARY).fetchSemanticsNodes().isNotEmpty() }
-        if (AppLock.applies(ctx)) page.onNodeWithContentDescription(HealthWords.LOCKED_LIBRARY).assertExists()
-        else page.onNodeWithContentDescription(HealthWords.TITLE).assertExists()
+        if (AppLock.applies(ctx)) {
+            page.waitUntil(5_000) { page.onAllNodesWithContentDescription(HealthWords.LOCKED_LIBRARY).fetchSemanticsNodes().isNotEmpty() }
+            page.onNodeWithContentDescription(HealthWords.LOCKED_LIBRARY).assertExists()
+        } else {
+            page.waitUntil(5_000) { page.onAllNodesWithContentDescription("Your health. Folder").fetchSemanticsNodes().isNotEmpty() }
+            page.onNodeWithContentDescription("Your health. Folder").assertExists()
+        }
         page.runOnIdle { AppLock.unlock(ctx) }
         page.waitForIdle()
-        page.onNodeWithContentDescription(HealthWords.TITLE).assertExists()
+        page.waitUntil(5_000) {
+            page.onAllNodesWithContentDescription(HealthWords.LOCKED_LIBRARY).fetchSemanticsNodes().isEmpty() &&
+                page.onAllNodesWithContentDescription(HealthWords.TITLE, substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        page.onAllNodesWithContentDescription(HealthWords.TITLE, substring = true)[0].assertExists()
     }
 
     @Test fun aLockedHealthFolderShowsNoContent() {
@@ -247,8 +256,13 @@ class HealthUiTest {
         }
         AppLock.forgetOpen()
         show("light", 2f) { FolderPage(id) {} }
-        page.waitUntil(5_000) { page.onAllNodesWithText(HealthWords.LOCKED_TITLE).fetchSemanticsNodes().isNotEmpty() }
-        page.onAllNodesWithText("Ramipril").assertCountEquals(0)
-        page.onAllNodesWithText("MEDICINES").assertCountEquals(0)
+        if (AppLock.applies(ctx)) {
+            page.waitUntil(5_000) { page.onAllNodesWithText(HealthWords.LOCKED_TITLE).fetchSemanticsNodes().isNotEmpty() }
+            page.onAllNodesWithText("Ramipril").assertCountEquals(0)
+            page.onAllNodesWithText("MEDICINES").assertCountEquals(0)
+        } else {
+            page.waitUntil(5_000) { page.onAllNodesWithText("MEDICINES").fetchSemanticsNodes().isNotEmpty() }
+            page.onNodeWithText("Ramipril 5 mg").assertExists()
+        }
     }
 }

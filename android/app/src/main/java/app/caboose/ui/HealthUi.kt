@@ -3,6 +3,7 @@ package app.caboose.ui
 import android.app.DatePickerDialog
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -465,6 +466,27 @@ internal fun LockedFolder(title: String = HealthWords.LOCKED_TITLE, onUnlock: ()
             else {
                 Text(HealthWords.SET_LOCK_FIRST, style = T.body, color = C.text)
                 OutlineButton(HealthWords.OPEN_SETTINGS, Modifier.fillMaxWidth()) { onSettings() }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LockedScreen(
+    title: String,
+    bar: String = title,
+    chatLine: String? = null,
+    onUnlock: () -> Unit,
+    hasScreenLock: Boolean,
+    onSettings: () -> Unit,
+    onBack: (() -> Unit)? = null,
+) {
+    Box(Modifier.fillMaxSize().background(C.bg)) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            ScreenBar(bar, calm = true, leading = onBack?.let { go -> { IconBtn(Ic.Back, "Back to chats", onClick = go) } })
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
+                LockedFolder(title, onUnlock, hasScreenLock, onSettings)
+                if (chatLine != null) Text(chatLine, style = T.small, color = C.text2, modifier = Modifier.padding(top = 10.dp))
             }
         }
     }

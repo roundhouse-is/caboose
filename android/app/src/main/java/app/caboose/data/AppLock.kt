@@ -6,7 +6,9 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import app.caboose.folders.HealthWords
-import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 
 /**
  * One lock for every health folder and every chat on it. The state is for this run of the app: the screen lock opens it
@@ -57,8 +59,9 @@ object AppLock {
     private var lastCanLock: Boolean? = null
 
     /** Bumped on every change, so screens reading the lock look again. */
-    val revision = MutableStateFlow(0)
-    private fun bump() { revision.value = revision.value + 1 }
+    var revision by mutableIntStateOf(0)
+        private set
+    private fun bump() { revision += 1 }
 
     fun hasScreenLock(ctx: Context): Boolean {
         val can = ctx.applicationContext.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true

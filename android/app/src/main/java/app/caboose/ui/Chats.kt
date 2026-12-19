@@ -94,7 +94,7 @@ internal fun ChatRow(
     onDelete: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    val lockRevision by AppLock.revision.collectAsStateWithLifecycle()
+    val lockRevision = AppLock.revision
     val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val shownTitle = chatShownTitle(ctx, c)
     val menu = remember { mutableStateOf(false) }
@@ -183,7 +183,7 @@ fun ChatsScreen(
     val subs by remember { dao.facts().map { subtitles(it) }.flowOn(Dispatchers.Default) }.collectAsStateWithLifecycle(emptyMap())
     val answers by remember { dao.lastAnswers() }.collectAsStateWithLifecycle(emptyList())
     val s by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
-    val lockRevision by AppLock.revision.collectAsStateWithLifecycle()
+    val lockRevision = AppLock.revision
     val running by Turns.running.collectAsStateWithLifecycle()
     val writingIds = remember(running) { running.mapNotNull { it.chat }.toSet() }
     val answerById = remember(answers) { answers.associate { it.conversationId to it.answerId } }
@@ -357,7 +357,7 @@ fun RecentChatsSheet(
     val subs by remember { dao.facts().map { subtitles(it) }.flowOn(Dispatchers.Default) }.collectAsStateWithLifecycle(emptyMap())
     val answers by remember { dao.lastAnswers() }.collectAsStateWithLifecycle(emptyList())
     val s by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
-    val lockRevision by AppLock.revision.collectAsStateWithLifecycle()
+    val lockRevision = AppLock.revision
     val running by Turns.running.collectAsStateWithLifecycle()
     val writingIds = remember(running) { running.mapNotNull { it.chat }.toSet() }
     val answerById = remember(answers) { answers.associate { it.conversationId to it.answerId } }

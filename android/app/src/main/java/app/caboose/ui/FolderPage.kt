@@ -77,7 +77,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     val hasMailbox = remember(ctx) { runCatching { MailHub.linkedAll(ctx).any { it.trouble == null } }.getOrDefault(false) }
     val busy by FolderDesk.busy.collectAsStateWithLifecycle()
     val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
-    val lockRevision by AppLock.revision.collectAsStateWithLifecycle()
+    val lockRevision = AppLock.revision
     val isHealth = read?.kind == Folder.HEALTH
     val lockActive = isHealth && AppLock.applies(ctx)
     val lockShut = lockActive && AppLock.shut(ctx)
