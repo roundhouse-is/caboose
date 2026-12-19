@@ -179,7 +179,7 @@
   "good": [
    {"before": 3, "afterFirst": 3, "afterSecond": 6},
    {"before": 6, "afterFirst": 6, "afterSecond": 12},
-   {"before": 12, "afterFirst": 12, "afterSecond": 25},
+   {"before": 12, "afterFirst": 12, "afterSecond": 24},
    {"before": 25, "afterFirst": 25, "afterSecond": 25}
   ]
  },

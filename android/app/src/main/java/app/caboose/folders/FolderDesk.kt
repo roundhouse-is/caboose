@@ -76,7 +76,7 @@ object FolderDesk {
                 val orders = listOf(app.caboose.shop.CarrierOrder(fid.toString(), parcel, domains))
                 app.caboose.shop.OrderFit.carrier(sender, text, orders) == fid.toString()
             }
-        })
+        }, cursors = AppDb.get(ctx).mailReads())
 
     /** The running jobs, which end when a restore puts other folders in their place. */
     @Volatile private var jobs = SupervisorJob()

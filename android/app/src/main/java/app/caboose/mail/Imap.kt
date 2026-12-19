@@ -34,6 +34,32 @@ object ImapSearch {
         return if (ascii) all else "CHARSET UTF-8 $all"
     }
 
+    /** Full criteria from several terms joined by OR, with the common window kept once. */
+    fun orCriteria(criteria: List<String>): String {
+        val clean = criteria.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (clean.size <= 1) return clean.firstOrNull() ?: "ALL"
+        val window = Regex("\\b(SINCE|BEFORE) \\S+").findAll(clean.joinToString(" ")).map { it.value }.distinct().toList()
+        val keys = clean.map { c ->
+            c.removePrefix("CHARSET UTF-8 ").replace(Regex("\\s*\\b(?:SINCE|BEFORE) \\S+"), "").trim().ifEmpty { "ALL" }
+        }.distinct()
+        val head = keys.drop(1).fold(keys[0]) { acc, k -> "OR ($acc) ($k)" }
+        val all = (listOf(head) + window).joinToString(" ")
+        return if (all.all { it.code < 128 }) all else "CHARSET UTF-8 $all"
+    }
+
+    /** Multiple text terms joined by OR, with the window as SINCE. Empty terms fall back to ALL. */
+    fun any(terms: List<String>, since: String = ""): String {
+        val clean = terms.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.map { "TEXT ${quote(it)}" }
+        val window = if (since.isNotBlank()) "SINCE ${date(since)}" else ""
+        val head = when {
+            clean.isEmpty() -> "ALL"
+            clean.size == 1 -> clean[0]
+            else -> clean.drop(1).fold(clean[0]) { acc, t -> "OR $acc $t" }
+        }
+        val all = listOf(head, window).filter { it.isNotEmpty() }.joinToString(" ")
+        return if (all.all { it.code < 128 }) all else "CHARSET UTF-8 $all"
+    }
+
     /** Messages that answer [messageId]: they name it in In-Reply-To or References. */
     fun byId(messageId: String): String = "HEADER Message-ID ${quote(messageId)}"
     fun replies(messageId: String): String = "OR HEADER In-Reply-To ${quote(messageId)} HEADER References ${quote(messageId)}"

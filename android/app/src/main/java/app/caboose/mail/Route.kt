@@ -89,19 +89,21 @@ object MailRoute {
 /** Asks several accounts at the same time. One that fails or hangs is reported and holds up nobody. */
 class Fan<T>(val got: List<Pair<Linked, T>>, val missed: List<Pair<Linked, String>>) {
     companion object {
-        const val LIMIT_MS = 20_000L
         const val LATE = "did not answer in time"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-        /** With one account its error is thrown as it is. With several an error is thrown only when all fail. */
-        suspend fun <T> out(accounts: List<Linked>, limitMs: Long = LIMIT_MS, ask: (Linked) -> T): Fan<T> {
+        /**
+         * With one account its error is thrown as it is. With several an error is thrown only when all fail. There is no budget over all
+         * the work: a mailbox answers on its own step time, and finished steps are kept by its pass.
+         */
+        suspend fun <T> out(accounts: List<Linked>, limitMs: Long? = null, ask: (Linked) -> T): Fan<T> {
             accounts.singleOrNull()?.let { return Fan(listOf(it to ask(it)), emptyList()) }
             // Not children of the caller: a socket read cannot be cancelled, so a hung one is left to its own timeout.
             val jobs = accounts.map { l -> l to scope.async { runCatching { ask(l) } } }
             val got = ArrayList<Pair<Linked, T>>(); val missed = ArrayList<Pair<Linked, String>>()
-            val end = System.nanoTime() + limitMs * 1_000_000
+            val end = limitMs?.let { System.nanoTime() + it * 1_000_000 }
             for ((l, j) in jobs) {
-                val r = if (j.isCompleted) j.await() else withTimeoutOrNull((end - System.nanoTime()) / 1_000_000) { j.await() }
+                val r = if (j.isCompleted || end == null) j.await() else withTimeoutOrNull((end - System.nanoTime()) / 1_000_000) { j.await() }
                 when {
                     r == null -> missed += l to LATE
                     r.isSuccess -> got += l to r.getOrThrow()

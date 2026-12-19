@@ -5,6 +5,7 @@ import app.caboose.mail.*
 import app.caboose.net.RhException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -40,6 +41,8 @@ class FolderWork(
     internal val isOrder: suspend (Long) -> Boolean = { false },
     /** True when a mail of an order is from a carrier of that order and holds its parcel number. */
     internal val isCheckedCarrier: suspend (orderId: Long, sender: String, text: String) -> Boolean = { _, _, _ -> false },
+    /** Where each folder's mailbox cursors are kept, when they are stored on the phone. */
+    internal val cursors: MailReadDao? = null,
 ) {
     private fun row(l: Linked, box: String, f: Full): FolderMail {
         val h = f.header; val own = h.from.equals(l.address, true); val check = f.parsed.header("authentication-results")
@@ -51,12 +54,36 @@ class FolderWork(
 
     private fun hosts(f: Full) = f.parsed.links.mapNotNull { runCatching { java.net.URI(it).host }.getOrNull() }.distinct().take(40).joinToString(" ")
 
-    /** What the mailboxes have for [criteria], and why some of them could not say. An exception of a mailbox is always one of the mail package. */
-    private suspend fun search(criteria: List<String>, most: Int, reach: Reach = Reach()): Pair<List<FolderMail>, List<String>> {
+    private class SearchBox(val mails: List<FolderMail>, val missed: String? = null)
+
+    /** What the mailboxes have for [criteria], and why some of them could not say. Each reads in kept steps on one connection. */
+    private suspend fun search(criteria: List<String>, most: Int, reach: Reach = Reach(), folderId: Long = 0): Pair<List<FolderMail>, List<String>> {
         val pick = MailRoute.readable(accounts().filter { reach.boxes == null || it.id in reach.boxes }, "", "Read and search") { it.read }
-        val fan = try { Fan.out(pick.use) { l -> l.open().let { b -> criteria.flatMap { c -> b.list(BOX, c, most).map { row(l, BOX, it) } } } } }
+        val fan = try { Fan.out(pick.use) { l -> readOne(l, criteria, most, folderId) } }
             catch (e: CancellationException) { throw e } catch (e: MailToolException) { throw e } catch (e: Exception) { throw Faults.classify(e) }
-        return fan.got.flatMap { it.second } to (pick.out.map { "${it.name} needs you to sign in again." } + fan.missed.map { "${it.first.name} could not be reached." })
+        return fan.got.flatMap { it.second.mails } to (pick.out.map { "${it.name} needs you to sign in again." } + fan.missed.map { "${it.first.name} could not be reached." } + fan.got.mapNotNull { it.second.missed })
+    }
+
+    /** One mailbox's pass through the plan. Every finished step is kept in its cursor, so a timeout keeps what already came. */
+    private fun readOne(l: Linked, criteria: List<String>, most: Int, folderId: Long): SearchBox {
+        val saved = if (folderId > 0) cursors?.let { c -> runBlocking { c.one(folderId, l.id) } } else null
+        val plan = ReadPlan()
+        val finished = ArrayList<FolderMail>()
+        val res = l.open().collect(criteria, most, cursor = saved?.planCursor(), since = saved?.since.orEmpty(), plan = plan) { step, cur ->
+            if (step.isNotEmpty()) finished += step.map { row(l, BOX, it) }
+            if (folderId > 0 && cursors != null) runBlocking {
+                cursors.put(MailCursor.of(folderId, l.id, cur, saved?.causeOrNull(), saved?.nextAt ?: 0, saved?.failures ?: 0))
+            }
+        }
+        if (folderId > 0 && cursors != null) runBlocking {
+            cursors.put(MailCursor.of(folderId, l.id, res.cursor, saved?.causeOrNull(), saved?.nextAt ?: 0, saved?.failures ?: 0))
+        }
+        if (res.error != null && res.mails.isEmpty() && finished.isEmpty()) throw res.error
+        val mails = if (res.mails.isNotEmpty()) res.mails.map { row(l, BOX, it) } else finished
+        val missed = if (res.error != null) {
+            if (res.timedOut) "${l.name} did not answer in time." else "${l.name} could not be reached."
+        } else null
+        return SearchBox(mails, missed)
     }
 
     /** The mails with these [ids], as a chat knows them, each with a number of its own. One that is gone is left out. */
@@ -316,7 +343,7 @@ class FolderWork(
         val since = Instant.ofEpochMilli(f.checkedAt).atZone(zone).toLocalDate().minusDays(2).toString()
         val words = key.numbers.map { ImapSearch.build(text = it, after = since) } + key.senders.flatMap { listOf(ImapSearch.build(from = it, after = since), ImapSearch.build(to = it, after = since)) }
         val title = f.shown
-        val (found, missed) = search(words.ifEmpty { listOf(ImapSearch.build(text = title, after = since)) }, PER_LOOK)
+        val (found, missed) = search(words.ifEmpty { listOf(ImapSearch.build(text = title, after = since)) }, PER_LOOK, folderId = id)
         val new = same(old + found).drop(old.size)
         if (new.isNotEmpty()) {
             val others = others(id); fun waits(l: List<FolderMail>) = l.filter { it.place == FolderMail.WAITS && !it.byPerson }
@@ -351,7 +378,7 @@ class FolderWork(
         val win = FolderExpenses.receiptWindow(trip, Instant.ofEpochMilli(at).atZone(zone).toLocalDate()) ?: return
         val told = FolderTold.of(f)
         val queries = FolderExpenses.queryTerms().map { ImapSearch.build(text = it, after = win.first.toString(), before = win.second.plusDays(1).toString()) }
-        val (found, _) = runCatching { search(queries, 15) }.getOrNull() ?: return
+        val (found, _) = runCatching { search(queries, 15, folderId = id) }.getOrNull() ?: return
         val seenIds = existingMails.mapNotNull { it.messageId.ifBlank { null } }.toSet()
         val seenUids = existingMails.filter { it.uid != 0L }.map { "${it.account}:${it.uid}" }.toSet()
         val dismissed = told.notReceipts.toSet()

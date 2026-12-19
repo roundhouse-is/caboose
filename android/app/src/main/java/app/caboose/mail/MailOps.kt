@@ -6,6 +6,9 @@ import kotlinx.serialization.json.*
 /** One message as a backend returns it: headers, the recipients line and the parsed text. */
 class Full(val header: Header, val to: String, val parsed: Parsed, /** The files that can be opened, in the order of the mail. */ val files: List<MailFile> = emptyList())
 
+/** What one kept pass found, how far it got, and anything that stopped it after some steps finished. */
+data class ReadResult(val mails: List<Full>, val cursor: ReadPlan.Cursor, val error: Throwable? = null, val timedOut: Boolean = false)
+
 /** A live mailbox session. Blocking calls; the caller runs them off the main thread. */
 interface MailBackend {
     /** The account's own address, lower case. */
@@ -21,6 +24,20 @@ interface MailBackend {
     fun mark(): String = ""
     /** Messages that name [messageId] in In-Reply-To or References. */
     fun replies(messageId: String): List<Header>
+}
+
+/**
+ * Reads the matches in kept steps and calls [onStep] as each step finishes. A backend without a server reads through [list] once and keeps
+ * its finished result; the live IMAP backend keeps one connection for the whole pass.
+ */
+fun MailBackend.collect(criteria: List<String>, limit: Int, cursor: ReadPlan.Cursor? = null, since: String = "",
+                        plan: ReadPlan = ReadPlan(), onStep: (List<Full>, ReadPlan.Cursor) -> Unit = { _, _ -> }): ReadResult {
+    if (this is ImapBackend) return runPass(criteria, limit, cursor, since, plan, onStep)
+    val got = criteria.flatMap { list("all", it, limit) }.sortedByDescending { it.header.dateMs }
+    val start = ReadPlan.start(since, 0, got.map { it.header.uid })
+    val done = ReadPlan.done(start, got.map { it.header.uid })
+    if (got.isNotEmpty()) onStep(got, done)
+    return ReadResult(got, done)
 }
 
 class MailToolException(message: String) : Exception(message)

@@ -30,14 +30,14 @@ object MailParse {
     }
 }
 
-/** A live IMAP and SMTP backend for one account. Each call opens a session and closes it: nothing relies on a long connection. */
-class ImapBackend(address: String, private val account: () -> MailAccount) : MailBackend {
-    constructor(a: MailAccount) : this(a.address, { a })
+/** A live IMAP and SMTP backend for one account. A pass keeps one connection; each other call opens and closes its own. */
+class ImapBackend(address: String, private val fakeOpen: (() -> ImapClient)? = null, private val account: () -> MailAccount) : MailBackend {
+    constructor(a: MailAccount) : this(a.address, null, { a })
 
     override val own = address.lowercase()
 
     /** For an OAuth account this refreshes the access token when it is about to end. */
-    private fun open() = ImapClient.open(account())
+    private fun open() = fakeOpen?.invoke() ?: ImapClient.open(account())
 
     private fun folderName(c: ImapClient, folder: String) = if (folder == "all") c.special("\\All", "INBOX") else "INBOX"
 
@@ -64,6 +64,52 @@ class ImapBackend(address: String, private val account: () -> MailAccount) : Mai
         val a = account()
         val s = SmtpClient.open(a.smtpHost, a.smtpPort, a.smtpStarttls)
         try { s.send("localhost", a.username, a.secret, a.address, to, raw, a.kind == AccountKind.imap_oauth) } catch (e: Exception) { throw Faults.classify(e) } finally { s.close() }
+    }
+
+    fun runPass(criteria: List<String>, limit: Int, cursor: ReadPlan.Cursor?, since: String, plan: ReadPlan, onStep: (List<Full>, ReadPlan.Cursor) -> Unit): ReadResult {
+        if (criteria.isEmpty()) return ReadResult(emptyList(), cursor ?: ReadPlan.start(since, 0, emptyList()))
+        return open().use { c ->
+            var failed: Throwable? = null
+            var timedOut = false
+            val out = ArrayList<Full>()
+            var current = cursor
+            try {
+                val all = c.examine(folderName(c, "all"))
+                // A kept cursor with the same UIDVALIDITY resumes its UIDs without searching again.
+                val resumed = cursor != null && cursor.uidValidity == all.uidValidity && cursor.pending.isNotEmpty()
+                val uids = if (resumed) cursor!!.pending else c.search(ImapSearch.orCriteria(criteria)).sortedDescending().take(limit)
+                if (current == null || !resumed) current = ReadPlan.start(since, all.uidValidity, uids)
+                var pending = uids
+                while (pending.isNotEmpty()) {
+                    val batch = plan.next(pending)
+                    try {
+                        // Headers first: mail of the person and newsletters are dropped before any body is fetched.
+                        val headers = c.fetch(batch, "HEADER.FIELDS (FROM TO SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES LIST-ID LIST-UNSUBSCRIBE AUTHENTICATION-RESULTS CONTENT-TYPE)", "").map { MailParse.full(it) }
+                        val keep = headers.filter { !it.header.listHeader && !it.header.from.equals(own, true) }.map { it.header.uid }
+                        val dropped = batch - keep.toSet()
+                        if (dropped.isNotEmpty()) {
+                            current = ReadPlan.done(current!!, dropped)
+                            onStep(emptyList(), current!!)
+                        }
+                        for (chunk in keep.chunked(ReadPlan.BODY_BATCH)) {
+                            val full = c.fetch(chunk, "", "<0.$PARTIAL>").map { MailParse.full(it) }
+                            out += full
+                            current = ReadPlan.done(current!!, chunk)
+                            plan.onGood()
+                            onStep(full, current!!)
+                        }
+                    } catch (e: java.net.SocketTimeoutException) {
+                        plan.onSlow()
+                        throw e
+                    }
+                    pending = pending.drop(batch.size)
+                }
+            } catch (e: Exception) {
+                failed = e
+                timedOut = e is java.net.SocketTimeoutException
+            }
+            ReadResult(out, current ?: ReadPlan.start(since, 0, emptyList()), failed, timedOut)
+        }
     }
 
     override fun mark(): String = open().use { c -> c.examine(folderName(c, "all")).let { if (it.uidNext == 0L) "" else "${it.uidValidity}:${it.uidNext}" } }

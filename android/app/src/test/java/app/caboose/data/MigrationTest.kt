@@ -120,6 +120,17 @@ class MigrationTest {
         }
     }
 
+    @Test fun theMailReadsAreTheOnesRoomExpects() = assertEquals(created().filter { "`mail_reads`" in it }.toSet(), app.caboose.folders.MIGRATION_27_28.toSet())
+    @Test fun theMigrationsFrom21Through28MatchRoom() {
+        val at26 = app.caboose.folders.MIGRATION_13_14.toMutableList().apply { addAll((app.caboose.folders.MIGRATION_17_18 + app.caboose.folders.MIGRATION_18_19).filter { it.startsWith("CREATE") }) }
+        applyAlters(at26, app.caboose.folders.MIGRATION_15_16 + app.caboose.folders.MIGRATION_16_17 + app.caboose.folders.MIGRATION_17_18 + app.caboose.folders.MIGRATION_18_19 + app.caboose.folders.MIGRATION_19_20 + app.caboose.folders.MIGRATION_20_21 + app.caboose.folders.MIGRATION_21_22)
+        val at27 = at26.toMutableList().also { applyAlters(it, app.caboose.folders.MIGRATION_23_24 + app.caboose.folders.MIGRATION_25_26 + app.caboose.folders.MIGRATION_PAPER_READER) }
+        val folders = created().filter { ("`folders`" in it || "`folder_" in it) && "`shop_" !in it }.toSet()
+        assertEquals(folders, at27.toSet())
+        val src = java.io.File("src/main/java/app/caboose/data/Db.kt").readText()
+        assertTrue(Regex("""Migration\(27, 28\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*app\.caboose\.folders\.MIGRATION_27_28""").containsMatchIn(src))
+    }
+
     @Test fun theHealthKindMatchesTheMigration() {
         val folders = created().single { it.startsWith("CREATE TABLE IF NOT EXISTS `folders`") }
         assertTrue(folders.endsWith(", `kind` TEXT NOT NULL DEFAULT '')"))
