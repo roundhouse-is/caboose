@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Speech
-description: "How speech becomes words and an answer becomes sound: who listens, the model on the phone, who speaks, the words a voice says, parts a speech model can take, and what happens when it refuses one."
+description: "How speech becomes words and an answer becomes sound: who listens, the model on the phone or the phone's own recognizer where it cannot fit, who speaks, the words a voice says, parts a speech model can take, and what happens when it refuses one."
 status: stable
 tags: [architecture, voice]
 ---
@@ -44,6 +44,15 @@ On the test phone a sentence took 0.15 to 0.3 seconds to make, and the engine 0.
 | **This phone** is chosen, or the server of that job is known to be down | Phone | Nobody. Whoever chose the phone did it for a voice that stays there |
 | Only one can | That one | Nobody |
 
+`WhoHears.now` walks the same list at each turn: the server model first when there is one; else Parakeet when `EarFit` passes, as above; else the phone's own speech recognizer when the phone has one. Where Parakeet fits, nothing changes and the system recognizer is never added. Where `EarFit` fails, below about 6 GB of memory or without a 64-bit ARM chip, the system recognizer steps in and `Caps.stt` is true, so dictation and Live show without a download. The owner decided this on 19 December 2026: sound may go to Google or Apple, and the measured quality and hang of Android's recognizer are accepted on phones that cannot run Parakeet.
+
+| Part | What it does |
+|---|---|
+| Android | `SpeechRecognizer.isRecognitionAvailable`, with `createOnDeviceSpeechRecognizer` where it is available and the default recognizer otherwise. Android 13 and later gets the same 16 kHz recording through `EXTRA_AUDIO_SOURCE`, fed at four times the speed of speech because a long recording at once can fail; before 13 the recognizer listens live for the turn. It is named `Your phone's speech recognition (Google)` |
+| iPhone | `SpeechAnalyzer` with `SpeechTranscriber` where supported, else `SFSpeechRecognizer`, on-device not required. It takes the 16 kHz recording as buffers. `NSSpeechRecognitionUsageDescription` is asked the first time the recognizer is needed, not at launch. It is named `Your phone's speech recognition (Apple)` |
+| Bound | Every recognition is bounded by the recording plus `EarLimits.hear` (10 s more) as a failure bound, not a wait. On timeout the recognizer is cancelled and destroyed, and the person sees one line that it did not hear and to try again. Live goes on to the next turn |
+| No new setting | Where the phone's own recognizer hears, the hearing settings and Live's first line name it plainly. The choice between server and phone stays as before |
+
 A phone that has not loaded the model yet counts for `Caps.stt` too, with `Caps.earToLoad`: the microphone and Live are there and offer the download.
 
 ```mermaid
@@ -65,7 +74,7 @@ flowchart LR
 | `PhoneEar` | Starts the process when recording begins, so that loading happens while one speaks. Ends it with Live, a minute after dictation and when memory is short |
 | Limits | 60 s to start, and 10 s more than the recording lasts to hear it. After that the process is ended and the person is told. When Android ended the process, it is started once more |
 | `EarCut` | Cuts a recording of more than 30 s in the quietest moment, because the memory grows with the length |
-| `EarFit` | arm64 and 6 GB of memory, which phones report as about 5.5 |
+| `EarFit` | arm64 and 6 GB of memory, which phones report as about 5.5. Where it fails, `SystemEar` is used when the phone has a recognizer |
 
 The runtime is in both flavors, for arm64 only and compressed. Its package comes from the release page of sherpa-onnx, and `android/gradle/verification-metadata.xml` holds its sum.
 
@@ -128,7 +137,9 @@ The speed is that of `AVAudioPlayer`, which keeps the pitch. A backup takes it a
 
 ### The iPhone listens
 
-`WhoHears.swift` has the order of [Who listens](#who-listens) and the rules for cutting, hesitations, time and memory, with the tests of Android. Only Live uses it, because the keyboard of iOS has the dictation key. Model, version, sizes and sums are those of `EarModel` on Android.
+`WhoHears.swift` has the order of [Who listens](#who-listens), including the phone's own recognizer where `EarFit` fails, and the rules for cutting, hesitations, time and memory, with the tests of Android. Only Live uses it, because the keyboard of iOS has the dictation key. Model, version, sizes and sums are those of `EarModel` on Android.
+
+Where `EarFit` fails and the iPhone has a speech recognizer, `SystemEar.swift` listens instead: `SpeechAnalyzer` with `SpeechTranscriber` where supported, else `SFSpeechRecognizer`, on-device not required. It takes the 16 kHz recording as buffers, asks for speech recognition permission the first time it is needed, names itself `Your phone's speech recognition (Apple)`, and is bounded by the recording plus `EarLimits.hear`. On timeout it cancels and destroys the recognition and says that it did not hear and to try again.
 
 iOS gives an app no process of its own for the model, and it ends an app that takes too much. So this part is built another way:
 

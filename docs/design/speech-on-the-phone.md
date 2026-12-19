@@ -15,8 +15,8 @@ Marks: **[M]** measured on 2026-12-13 and 14 on one Android 15 phone with a Snap
 ## Recommendation
 
 1. **The server keeps both jobs when it can do them. What it cannot do, the phone does.** Live then opens on a server that only chats.
-2. **Only speech that stays on the phone is used.** Android's usual recogniser is not that: it sent the sound to Google [M].
-3. **Android's own recogniser does not get the job of hearing.** It was [measured](#hearing-measured): German and English both miss the mark, and some recordings stop it for every app on the phone until its process is ended, which no app can do.
+2. **Where Parakeet fits, only speech that stays on the phone is used.** On phones that cannot run Parakeet, the phone's own recognizer hears instead; sending sound to Google or Apple is acceptable (owner decision, 19 December 2026).
+3. **Parakeet TDT 0.6B v3 in int8 hears wherever it fits.** Android's own recognizer does not replace it there: it was [measured](#hearing-measured) below Parakeet in German and English, and some recordings stop it for every app on the phone until its process is ended, which no app can do. Where `EarFit` fails, that recognizer is the fallback and every recognition is bounded, so a hang is cancelled and destroyed and told.
 4. **A speech model of our own hears**, Parakeet TDT 0.6B v3 in int8. The owner set aside the older limits of 250 MB to load and 600 MB of memory, and the plan to measure it before building: others have published its numbers.
 
 Mock: `design/mocks/speech-on-the-phone.html`.
@@ -46,6 +46,7 @@ The figures for wrong words are from the makers and for the full models, not for
 | Decision | Why |
 |---|---|
 | A process of its own | Native code that hangs cannot be stopped inside the app. A process can, at any time, and its memory comes back whole |
+| 19 December 2026: where `EarFit` fails, the phone's own speech recognizer hears | Live and dictation still work below 6 GB of memory. Google or Apple may receive the sound, accepted by the owner. The measured hang is bounded by the recording plus a timeout; on timeout the recognizer is cancelled and destroyed and the person is told to try again |
 | 6 GB of memory | 1.3 GB beside the system and the other apps. Guessed [I], a phone with 6 GB was not at hand |
 | sherpa-onnx 2.0.4 with ONNX Runtime inside, arm64 only, compressed in the APK | 10 MB more to download, 27 MB as it is. Its library is ready for pages of 16 KB |
 | Words after the pause, not while one speaks | The model takes whole recordings |
@@ -116,7 +117,7 @@ Every total lies between pass and fail. In German, "km" and "Kilometer" count as
 | Without Android's formatting of the text, once | Hung as well |
 | Ending the process of Android System Intelligence from a computer | The recogniser worked again at once, every time, and the languages stayed installed |
 
-There is no error and no end, only silence. **An app cannot bring the recogniser back**: since Android 14 it can end only its own processes [S6], so the person would have to find that system app in the settings or start the phone again. What an app can do is notice: the last words are normally there after 0.15 s, so 2 s without an end is a hang. It can then send the recording to the server, if the server hears, or say that this phone cannot listen now.
+There is no error and no end, only silence. **An app cannot bring the recogniser back**: since Android 14 it can end only its own processes [S6], so the person would have to find that system app in the settings or start the phone again. What an app can do is notice: the last words are normally there after 0.15 s, so 2 s without an end is a hang. It can then send the recording to the server, if the server hears, or say that this phone cannot listen now. Where this recognizer is the fallback, Caboose instead bounds the turn by the recording plus 10 s, cancels and destroys the recognizer, says that it did not hear and to try again, and stays ready for the next turn.
 
 ### Guessed [I]
 
@@ -195,8 +196,9 @@ Each job goes down its own list and stops at the first that works.
 | 1 | What the person chose in Settings | The same | No |
 | 2 | The server | The server | No, connecting was consent |
 | 3 | Android: [a model of our own](#hearing-as-built). Not `createOnDeviceSpeechRecognizer`, see [the hang](#hearing-measured). iPhone: the same model | `TextToSpeech` with a voice where `isNetworkConnectionRequired` is false. iPhone: `AVSpeechSynthesizer` | No. A download on mobile data is asked |
-| 4 | Another recogniser app, named | None | **Yes, once.** [For the owner](#for-the-owner) |
-| 5 | Nobody: the button is hidden | Nobody: the same | |
+| 4 | Where `EarFit` fails: the phone's own speech recognizer, `Your phone's speech recognition (Google)` or `(Apple)`. Android uses `createOnDeviceSpeechRecognizer` when available, else the default; iPhone uses SpeechAnalyzer/SpeechTranscriber where available, else SFSpeechRecognizer | Same as row 3 | No. Android needs no extra permission; iPhone asks speech recognition the first time it is needed |
+| 5 | Another recogniser app, named | None | **Yes, once.** [For the owner](#for-the-owner) |
+| 6 | Nobody: the button is hidden | Nobody: the same | |
 
 | Question | Answer | Reason |
 |---|---|---|
@@ -293,7 +295,8 @@ The button lists the phone's languages, then those the person has written in, th
 | Check failed twice | "No German on this phone", with the other language and **Try again**. Tried again by itself after a system update |
 | Words come later than 2 s after the pause, three times in a row | "This phone is slow at listening. You can type." Live stays open |
 | Nothing understood | "Nothing came through. Say it again." |
-| Recogniser busy, gone, or silent 2 s after the sound ended | The server hears the same recording, if it can. Else one quiet new start, then "This phone cannot listen now. You can type." |
+| Recogniser busy, gone, or silent 2 s after the sound ended | Parakeet: the server hears the same recording, if it can. Else one quiet new start, then "This phone cannot listen now. You can type." |
+| The phone's own recognizer does not answer within the recording plus 10 s | It is cancelled and destroyed, and one line says "Your phone's speech recognition did not hear that. Try again." Live stays open for the next turn |
 
 ## Screens and words
 
@@ -328,6 +331,7 @@ No screen names a kind of model. The mock was rendered in light and dark, at nor
 | `speech/PhoneEar.kt`, `EarFiles.kt`, `EarService.kt`, built | Download, check, and the words of a recording |
 | `speech/PhoneVoice.kt`, new | Voices without network, and `speech(text, voice)` as PCM and rate |
 | `speech/WhoSpeaks.kt`, `speech/WhoHears.kt`, built | The table in section 1 as pure functions with tests |
+| `speech/SystemEar.kt`, built | The phone's own recognizer where `EarFit` fails: Android 13+ `EXTRA_AUDIO_SOURCE`, older versions live for the turn, bounded timeout and cancel/destroy |
 | `agent/Caps.kt` | `of` also takes the facts of the phone. `stt` and `tts` are true when either can. Clips ask for the server's voice |
 | `agent/Catalog.kt` | `Jobs.use` stays as it is. Null is what lets the phone step in |
 | `data/ModelServers.kt`, `data/Backup.kt` | "This phone" as a choice for the two jobs |
@@ -338,7 +342,8 @@ No screen names a kind of model. The mock was rendered in light and dark, at nor
 
 | iPhone | Change |
 |---|---|
-| `Voice/PhoneEar.swift`, `EarFiles.swift`, `WhoHears.swift`, built | The model of Android, its download and who listens. Not `SpeechAnalyzer`: both apps hear with the same model |
+| `Voice/PhoneEar.swift`, `EarFiles.swift`, `WhoHears.swift`, built | The model of Android, its download and who listens. Not `SpeechAnalyzer` where Parakeet fits |
+| `Voice/SystemEar.swift`, built | The phone's own recognizer where `EarFit` fails: SpeechAnalyzer/SpeechTranscriber else SFSpeechRecognizer, buffers, permission on first need, bounded timeout |
 | `Voice/PhoneVoice.swift`, built | `AVSpeechSynthesizer.write` into PCM |
 | `Net/Models.swift`, `App/AppModel.swift` | `Caps.hear` and `Caps.speak` with the facts of the phone |
 | `UI/LiveView.swift`, `UI/SettingsView.swift`, `UI/PowerView.swift`, `project.yml` | The words above and the microphone text |
@@ -383,7 +388,7 @@ Each slice is useful alone.
 
 | | Question | Recommendation |
 |---|---|---|
-| 1 | Android's recogniser is between pass and fail in both languages, and it can hang until its process is ended. Use it, or a model of our own? | Decided: a model of our own, Parakeet, without measuring it first |
+| 1 | Android's recogniser is between pass and fail in both languages, and it can hang until its process is ended. Use it, or a model of our own? | Decided: a model of our own, Parakeet, without measuring it first. On 19 December 2026 the owner added it as the fallback where `EarFit` fails, with a timeout |
 | 2 | On a phone without its own recogniser, may Caboose offer another app, after asking, which may send the voice to its maker? | Not now. Build it when somebody has such a phone. Screen 8 of the mock shows how it would ask |
 | 3 | A natural voice as a download, see [Speaking, compared](#speaking-compared)? | Decided on 15 December 2026: no, because of the licence. The best installed voice reads |
 

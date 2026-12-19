@@ -40,7 +40,8 @@ Your server writes down what you say when it has a model for it. When the server
 
 - A service whose list has only names, such as OpenAI with a key of its own, does not say what its models do. Pick one for **Speech to text** and one for **Text to speech** when you add it. If it does not list its voices either, type the name of one in **Voice** in Settings.
 - The phone understands 25 languages of Europe, German and English among them, and finds out by itself which one you speak. For other languages you need a server that listens.
-- It needs a 64-bit ARM chip and 6 GB of memory. On a smaller phone **Voice** says so, and nothing is offered.
+- Parakeet needs a 64-bit ARM chip and 6 GB of memory. Where it cannot run, the phone's own speech recognition listens instead when the phone has one. **Who listens** and Live name it plainly: **Your phone's speech recognition (Google)** or **(Apple)**. Nothing is downloaded, and the sound may go to Google or Apple.
+- That recognizer can hang. Each attempt is bounded by the length of the recording plus 10 seconds; when it does not answer, Caboose cancels it, says in one line that it did not hear and to try again, and Live stays open for the next turn.
 - When the server fails to hear a recording, a phone that has the download hears the same one. When you picked **This phone**, the server never gets your voice.
 - The first words after a pause take a few seconds longer, because the model has to start. It leaves the memory when Live ends, a minute after dictation, and when memory is short.
 
@@ -49,7 +50,7 @@ On iPhone it is the same with these differences:
 - Caboose has no microphone button in a chat, because the keyboard has one. So only Live asks **How should Caboose listen?**, with a voice service first and the download on this iPhone second. Once the download is here, it says **Listen on this iPhone**. Before the system microphone question, both apps show one plain sentence with **Not now** and **Allow**; Android's dictation in the text box does the same when you tap its mic.
 - **Who listens** is a row of its own in Settings.
 - It listens with the screen off too. The model leaves the memory when Live ends or when iOS says that memory is short, and the next words start it again.
-- It needs an iPhone with 6 GB of memory. On a smaller one **Who listens** says so.
+- Parakeet needs an iPhone with 6 GB of memory. Where it cannot run, the iPhone's own speech recognition listens instead, with SpeechAnalyzer where available and SFSpeechRecognizer otherwise. It asks for speech recognition permission the first time it is needed, not at launch, and the sound may go to Apple.
 - Closing Caboose does not end the download. iOS goes on with it, and Caboose checks it when you open it again.
 
 ## Voice and speed
