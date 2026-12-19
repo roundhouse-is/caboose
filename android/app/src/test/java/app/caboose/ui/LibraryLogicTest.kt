@@ -103,4 +103,11 @@ class CapsReportTest {
         assertFalse(r.loaded); assertTrue(r.hidden.isEmpty())
         assertTrue(r.lines().single().contains("not answered yet"))
     }
+
+    @Test fun fromLineDropsAChatTitleThatRepeatsTheNameOrTheLine() {
+        assertEquals("Mon", libraryFrom("Plan the garden", "Garden plan", "Plan the garden for spring", "Mon"))
+        assertEquals("Mon", libraryFrom("garden plan", "Garden plan", "", "Mon"))
+        assertEquals("Spring jobs, Mon", libraryFrom("Spring jobs", "Garden plan", "Beds and seeds", "Mon"))
+        assertEquals("Mon", libraryFrom("", "Garden plan", "", "Mon"))
+    }
 }

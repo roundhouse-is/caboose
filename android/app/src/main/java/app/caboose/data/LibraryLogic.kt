@@ -150,3 +150,10 @@ fun search(query: String, chats: List<Conversation>, messageHits: Set<String>, m
         .filter { it.second > 0 }.sortedWith(compareByDescending<Pair<MediaItem, Int>> { it.second }.thenByDescending { it.first.createdAt }).map { it.first }
     return SearchResults(c, m, f)
 }
+
+/** The line under a file that says where it came from. The chat's title is left out when it only repeats the name or the line above it. */
+fun libraryFrom(chat: String, name: String, about: String, whenText: String): String {
+    fun same(a: String, b: String) = a.isNotBlank() && b.isNotBlank() && (a.contains(b, true) || b.contains(a, true))
+    val c = chat.trim()
+    return listOf(if (same(c, name.trim()) || same(c, about.trim())) "" else c, whenText).filter { it.isNotEmpty() }.joinToString(", ")
+}

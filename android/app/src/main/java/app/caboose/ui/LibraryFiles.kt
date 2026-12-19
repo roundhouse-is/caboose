@@ -44,6 +44,7 @@ import app.caboose.data.MediaItem
 import app.caboose.data.Message
 import app.caboose.data.byMonth
 import app.caboose.data.humanSize
+import app.caboose.data.libraryFrom
 import app.caboose.docs.DocScan
 import app.caboose.docs.DocText
 import app.caboose.folders.FolderFile
@@ -72,7 +73,7 @@ internal class LibraryEntry(val doc: DocItem?, val media: MediaItem?, val title:
     val name = doc?.name ?: media!!.label
     val picture get() = media?.isImage == true
     val place = if (title.isEmpty()) null else doc?.let { Place(it.chat, doc = it.id, at = it.createdAt) } ?: media?.takeIf { it.message > 0 }?.let { Place(it.chat, it.message) }
-    val from get() = listOf(title, whenLabel(at)).filter { it.isNotEmpty() }.joinToString(", ")
+    val from get() = libraryFrom(title, name, doc?.about.orEmpty(), whenLabel(at))
     val icon: ImageVector get() = if (media?.isClip == true) Ic.Wave else Ic.Doc
     /** It can go into a folder: a document, a picture, or a file whose words or pages the app keeps. A clip cannot. */
     val folders get() = doc != null || media!!.isImage || media.isText || media.mime in setOf(FolderFile.PDF, FolderFile.PASS)
