@@ -289,9 +289,14 @@ private struct Plot: View {
             return (t, t.measure(in: CGSize(width: CGFloat.infinity, height: .infinity)).width)
         }
         let every = max(1, Int(((names.map(\.1).max() ?? 0) + small) / ((w - side) / Double(names.count)) + 0.999))
+        var taken = -CGFloat.infinity
         for (i, (t, wide)) in names.enumerated() where i % every == 0 {
             let x = along.map { side + (w - edge - side) * $0.scale.at($0.scale.steps[i]) } ?? place(i, side, w)
-            c.draw(t, at: CGPoint(x: min(max(0, x - wide / 2), w - wide), y: h + 6), anchor: .topLeading)
+            let left = min(max(0, x - wide / 2), w - wide)
+            // A name that would touch the one before it stays out.
+            guard left >= taken + small else { continue }
+            c.draw(t, at: CGPoint(x: left, y: h + 6), anchor: .topLeading)
+            taken = left + wide
         }
         for (k, s) in shown.enumerated() {
             let ink = Mark.ink(s), values = chart.series[s].y.enumerated()
