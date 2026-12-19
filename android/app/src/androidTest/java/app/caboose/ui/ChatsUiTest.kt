@@ -16,10 +16,12 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
+import app.caboose.agent.ToolStep
 import app.caboose.data.AppDb
 import app.caboose.data.Conversation
 import app.caboose.data.Message
 import app.caboose.data.Prefs
+import app.caboose.data.SavedSteps
 import app.caboose.folders.FolderDesk
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -79,7 +81,7 @@ class ChatsUiTest {
         runBlocking {
             AppDb.get(ctx).dao().insert(Message(conversationId = "c1", role = "user", content = "How do engines work?", createdAt = 1_700_000_000_000L))
             AppDb.get(ctx).dao().insert(Message(conversationId = "c1", role = "assistant", content = "**Steam engines** turn heat into motion.\n\nThey were used in trains.",
-                createdAt = 1_700_000_001_000L, toolJson = """[{"id":"1","name":"alarm_set"}]"""))
+                createdAt = 1_700_000_001_000L, toolJson = SavedSteps.encode(listOf(ToolStep(id = "1", name = "alarm_set", status = "done")))))
             prefs.update { it.copy(chatSeen = mapOf("c1" to Long.MAX_VALUE)) }
         }
         lateinit var chat: ChatVm
