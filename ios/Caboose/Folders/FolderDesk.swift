@@ -34,11 +34,7 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
         var w = FolderWork(store: app.store, mail: app.mail.desk, model: model, language: app.settings.spoken)
         w.owner = { [app] line, task in await app.decide([FolderRead.owner], FolderRead.owned(line, task), seconds: FolderDesk.wait).chance(FolderRead.owner.name).map { $0 >= FolderRead.ownerEnough } }
         w.same = { [app] before, now in await app.decide([FolderRead.same], FolderRead.same(before, now), seconds: FolderDesk.wait).chance(FolderRead.same.name).map { $0 >= FolderRead.sameEnough } }
-        w.see = { @MainActor [app] in
-            guard let model = PaperServer.model(app.list, chat: app.model(.chat), server: app.settings.of(.chat)) else { return nil }
-            let server = app.server
-            return { jpeg in await PaperServer.read(jpeg, model: model, via: server) }
-        }
+        w.see = { @MainActor [app] in app.pageEye() }
         w.receipt = { [app] question, state in await app.decide([question], state, seconds: FolderDesk.wait).chance(question.name).map { $0 >= FolderRead.receiptEnough } }
         return w
     }

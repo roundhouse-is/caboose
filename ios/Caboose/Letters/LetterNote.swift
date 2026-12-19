@@ -250,6 +250,7 @@ nonisolated enum LetterSay {
     static let cut = "The letter is long. Only its start was read."
     static let noServer = "Your server is needed to read a letter, and it does not answer. Try again later."
     static let nothing = "I could not read any words. Take the photo again in good light, or share the PDF."
+    static let poor = "This iPhone could not read the picture well, so its words are not used. Take the photo again, flat and in good light, or share the PDF."
     static let unread = "The letter could not be read. Try again."
 
     /// What the card tells about its reading.

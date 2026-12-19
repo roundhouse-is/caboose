@@ -12,6 +12,11 @@ nonisolated struct FileText: Equatable, Sendable {
     var pasted = false
     /// The pages without words that go with the message as pictures.
     var shown: [Int] = []
+    /// Who put pages into words from a picture last. Nil when nobody did.
+    var by: PaperReader?
+    /// The pages that were read from a picture in this read. It is not kept, so it does not count when two texts are compared.
+    var eyed: Set<Int> = []
+    static func == (a: FileText, b: FileText) -> Bool { a.unit == b.unit && a.parts == b.parts && a.total == b.total && a.pasted == b.pasted && a.shown == b.shown && a.by == b.by }
 
     var chars: Int { parts.reduce(0) { $0 + $1.utf16.count } }
     var empty: Int { parts.count(where: \.isBlank) }
@@ -54,7 +59,7 @@ nonisolated struct FileText: Equatable, Sendable {
     // MARK: Keeping
 
     /// As one piece: what it is on the first line, then the parts with a form feed between them. No part has one.
-    var data: Data { Data("\(unit) \(total)\(pasted ? " pasted" : "")\(shown.isEmpty ? "" : " shown:" + shown.map(String.init).joined(separator: ","))\n\(parts.joined(separator: "\u{c}"))".utf8) }
+    var data: Data { Data("\(unit) \(total)\(pasted ? " pasted" : "")\(shown.isEmpty ? "" : " shown:" + shown.map(String.init).joined(separator: ","))\(by.map { " by:\($0.rawValue)" } ?? "")\n\(parts.joined(separator: "\u{c}"))".utf8) }
     init?(_ data: Data) {
         guard let s = String(data: data, encoding: .utf8), let end = s.firstIndex(of: "\n") else { return nil }
         let head = s[..<end].split(separator: " ")
@@ -62,5 +67,21 @@ nonisolated struct FileText: Equatable, Sendable {
         self.init(unit: String(head[0]), parts: s[s.index(after: end)...].split(separator: "\u{c}", omittingEmptySubsequences: false).map(String.init), total: total)
         pasted = head.contains("pasted")
         shown = head.first { $0.hasPrefix("shown:") }?.dropFirst(6).split(separator: ",").compactMap { Int($0) } ?? []
+        by = head.first { $0.hasPrefix("by:") }.flatMap { PaperReader(rawValue: String($0.dropFirst(3))) }
+    }
+}
+
+extension FileText {
+    /// This text after a new read of its pages, or nil when no page was put into words. Only a page that was read from a picture is replaced, and
+    /// only by words: the old words of a page that now reads worse, or not at all, stay. The same rule as `PaperRead.fill` on Android.
+    func refilled(by new: FileText, reader: PaperReader) -> FileText? {
+        var out = parts, changed = false
+        for i in parts.indices where new.eyed.contains(i) && new.parts.indices.contains(i) && !new.parts[i].isBlank {
+            out[i] = new.parts[i]; changed = true
+        }
+        guard changed else { return nil }
+        var t = FileText(unit: unit, parts: out, total: total)
+        t.pasted = pasted; t.shown = shown.filter { out[$0 - 1].isBlank }; t.by = reader
+        return t
     }
 }

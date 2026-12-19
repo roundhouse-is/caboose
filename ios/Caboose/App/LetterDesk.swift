@@ -19,7 +19,7 @@ extension ChatModel {
     /// a message of this chat.
     func letter(_ paper: Paper, _ pdf: Data?, here: Bool) async throws -> LetterRead {
         let text = LetterCheck.text(paper.pages.map { $0.joined(separator: "\n") })
-        guard text.count(where: \.isLetter) >= 20 else { return .no(LetterSay.nothing) }
+        guard text.count(where: \.isLetter) >= 20 else { return .no(paper.poor ? LetterSay.poor : LetterSay.nothing) }
         let room = app.budget.fileChars, cut = text.count > room, read = cut ? String(text.prefix(room)) : text
         let known = temporary ? [] : LetterBook(store: store).known + BillBook(store: store).payees.map { Known(sender: $0.name, label: LetterItem.account, value: $0.account, at: $0.last) }
         scanning = "Asking your server about the letter"

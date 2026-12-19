@@ -134,7 +134,7 @@ import SwiftData
         submit(text, part: part, photos: photos, files: files, mode: mode)
     }
 
-    func attach(_ urls: [URL], mine: Bool = false) { hint = nil; files.add(urls, mine: mine, sees: app.caps.vision, taken: chat?.files.map(\.name) ?? []) }
+    func attach(_ urls: [URL], mine: Bool = false) { hint = nil; files.add(urls, mine: mine, sees: app.caps.vision, eye: app.pageEye(), taken: chat?.files.map(\.name) ?? []) }
     /// Takes the events of a step out of the calendar again. The next turns read that they are gone.
     func takeBack(_ s: Step, _ e: Entry) async -> Bool {
         guard let ids = s.events, await Phone.takeBack(ids) else { return false }
@@ -166,7 +166,7 @@ import SwiftData
         SelfHelpTailStore.shared.watch(id.uuidString, parts ?? SelfHelp.parts, app: app)
     }
 
-    func attach(pages: Int, _ photo: @escaping (Int) -> UIImage) { hint = nil; files.add(pages: pages, sees: app.caps.vision, taken: chat?.files.map(\.name) ?? [], photo) }
+    func attach(pages: Int, _ photo: @escaping (Int) -> UIImage) { hint = nil; files.add(pages: pages, sees: app.caps.vision, eye: app.pageEye(), taken: chat?.files.map(\.name) ?? [], photo) }
     func ask(about words: String) {
         part = Quote.clip(words)
         if alone(mode) { mode = .text }
@@ -356,7 +356,7 @@ import SwiftData
                 if FileManager.default.fileExists(atPath: url.path) {
                     let ext = (paper.subject as NSString).pathExtension.isEmpty ? ".\(f.end)" : ""
                     let name = FileMessage.name(FolderWords.subject(paper) + ext)
-                    if let got = try? await FileReader.read(url, as: name, sees: sees, step: { _, _ in }) {
+                    if let got = try? await FileReader.read(url, as: name, sees: sees, eye: app.pageEye(), step: { _, _ in }) {
                         attached.append(FileDrafts.Draft(name: name, text: got.text, pictures: got.pictures))
                     }
                 }

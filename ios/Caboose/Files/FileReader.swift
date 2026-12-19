@@ -40,7 +40,7 @@ nonisolated enum FileReader {
     private static let mostShown = 3
 
     /// The words, and the first pages without words as pictures. A file that has nothing else needs a chat model that `sees`. Nil: no picture can go along, whatever the model. `step` hears which page of how many is read.
-    @concurrent static func read(_ url: URL, as name: String, sees: Bool?, step: @escaping @Sendable (Int, Int) async -> Void) async throws -> (text: FileText, pictures: [Data]) {
+    @concurrent static func read(_ url: URL, as name: String, sees: Bool?, eye: (@Sendable (Data) async -> String?)? = nil, step: @escaping @Sendable (Int, Int) async -> Void) async throws -> (text: FileText, pictures: [Data]) {
         guard let kind = kind(url) else { throw ToolFault(refusal(name)) }
         let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize
         guard let size else { throw ToolFault("\(name) could not be opened.") }
@@ -48,7 +48,7 @@ nonisolated enum FileReader {
         do {
             var pictures: [Data] = []
             let text = switch kind {
-            case .pdf: try await pdf(url, &pictures, step)
+            case .pdf: try await pdf(url, &pictures, eye, step)
             case .word: try WordFile.read(url)
             case .open: try OpenTextFile.read(url)
             case .sheet: try SheetFile.read(url)
@@ -61,10 +61,10 @@ nonisolated enum FileReader {
         } catch let e as ToolFault { throw ToolFault((e.errorDescription ?? "").replacingOccurrences(of: "This file", with: name)) }
     }
 
-    private static func pdf(_ url: URL, _ pictures: inout [Data], _ step: @Sendable (Int, Int) async -> Void) async throws -> FileText {
+    private static func pdf(_ url: URL, _ pictures: inout [Data], _ eye: (@Sendable (Data) async -> String?)?, _ step: @Sendable (Int, Int) async -> Void) async throws -> FileText {
         guard let d = PDFDocument(url: url) else { throw ToolFault(Zip.broken) }
         guard !d.isLocked else { throw ToolFault(locked) }
-        var pages: [String] = [], length = 0
+        var pages: [String] = [], length = 0, eyed: Set<Int> = [], seen: [PaperReader] = []
         for i in 0..<d.pageCount {
             try Task.checkCancellation()
             if i % 10 == 0 { await step(i + 1, d.pageCount) }
@@ -72,13 +72,17 @@ nonisolated enum FileReader {
             var t = autoreleasepool { PdfText.words(page) }
             if !FileText.readable(t) {
                 await step(i + 1, d.pageCount)
-                t = try await PageEye.words(page)
+                let got = try await PageEye.wordsBy(page, eye: eye)
+                t = got.text
+                if let by = got.by { eyed.insert(pages.count); seen.append(by) }
             }
             length += t.utf16.count
             if length > FileText.most { break }
             pages.append(t)
         }
         var text = FileText(pages: pages, total: d.pageCount)
+        text.eyed = eyed
+        text.by = seen.isEmpty ? nil : seen.allSatisfy { $0 == .poor } ? .poor : seen.contains(.server) ? .server : .phone
         for p in text.bare where pictures.count < mostShown {
             try Task.checkCancellation()
             if let data = d.page(at: p - 1).flatMap(PageEye.picture) { pictures.append(data); text.shown.append(p) }

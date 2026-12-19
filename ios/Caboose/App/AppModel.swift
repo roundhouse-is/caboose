@@ -136,6 +136,13 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     /// What is known of each server. What follows here without the name of a job is about the server that chats run on.
     let states: ServerStates
     var list: ModelList? { list(of: .chat) }
+    /// The way the server reads a picture, when it has a model that can and somebody is set up. Nil sends nothing anywhere, and then the phone reads.
+    /// Every paper that the phone would read goes through it: a paper of a folder, a bill, a letter and a scanned file of a chat.
+    func pageEye() -> (@Sendable (Data) async -> String?)? {
+        guard let model = PaperServer.model(list, chat: model(.chat), server: settings.of(.chat)) else { return nil }
+        let server = self.server
+        return { jpeg in await PaperServer.read(jpeg, model: model, via: server) }
+    }
     var key: String { states[settings.url].key }
     var link: Link { link(of: .chat) }
     var last: LastTurn?

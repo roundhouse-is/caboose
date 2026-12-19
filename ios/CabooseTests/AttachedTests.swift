@@ -249,12 +249,13 @@ struct OpenAndSheetTests {
         let draft = FileDrafts.Draft(name: "plan.pdf", text: text, pictures: pictures)
         #expect(draft.seen(false).text.status == "1 of 6 pages read, pages 2 to 6 have no words" && draft.seen(false).pictures.isEmpty && draft.seen(true).text == text)
 
-        let s = try StandIn(.words("A house.")), (a, c) = try saved(s)
+        // The server is asked to read each page that has no words, and has nothing to say, so they go along as pictures.
+        let s = try StandIn(.words(""), .words(""), .words(""), .words(""), .words(""), .words("A house.")), (a, c) = try saved(s)
         c.attach([try file("plan.pdf", data)])
         while c.files.isEmpty { await Task.yield() }
         while c.files.reading != nil { await Task.yield() }
         c.send(); await c.wait()
-        let sent = s.chats[0].body, f = try #require(c.entries[0].files.first)
+        let sent = try #require(s.chats.last).body, f = try #require(c.entries[0].files.first)
         #expect(sent.components(separatedBy: "data:image").count == 4 && sent.contains("Pages 3 to 5 are in this message as pictures.") && f.shots.count == 3)
         // A model that cannot see is told so.
         let turn = try #require(c.entries[0].turn), plain = Prompt.replay([turn]) { _ in nil }.map(\.encoded).joined()
@@ -290,7 +291,8 @@ struct OpenAndSheetTests {
     }
     /// The pages of the camera are one file, and nothing goes out while they are read.
     @Test func photographedPagesAreOneFile() async throws {
-        let s = try StandIn(.words("On Thursday.")), (_, c) = try saved(s), all = [try photo("Parents' evening on Thursday"), try photo("Bring the blue folder")]
+        // The server is asked to read the pages first and has nothing to say, so the phone reads them.
+        let s = try StandIn(.words(""), .words(""), .words("On Thursday.")), (_, c) = try saved(s), all = [try photo("Parents' evening on Thursday"), try photo("Bring the blue folder")]
         c.draft = "When is it?"
         c.attach(pages: 2) { all[$0] }
         #expect(c.files.reading != nil && !c.canSend)
@@ -298,7 +300,7 @@ struct OpenAndSheetTests {
         let f = try #require(c.files.all.first)
         #expect(c.files.all.count == 1 && f.name == "Pages.pdf" && f.text.status == "All 2 pages read" && f.text.parts[0].contains("evening on Thursday") && f.text.parts[1].contains("blue folder"))
         c.send(); await c.wait()
-        #expect(s.chats[0].body.contains("blue folder") && !s.chats[0].body.contains("data:image"), "words are enough")
+        #expect(try #require(s.chats.last).body.contains("blue folder") && !(s.chats.last?.body.contains("data:image") ?? true), "words are enough")
         c.attach(pages: 1) { all[$0] }
         while c.files.reading != nil { await Task.yield() }
         #expect(c.files.all.map(\.name) == ["Page.pdf"])

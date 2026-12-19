@@ -5,10 +5,12 @@ import Vision
 /// What was read on a paper: the words of each page, line by line, and its payment codes.
 nonisolated struct Paper: Sendable {
     var pages: [[String]] = [], codes: [String] = []
+    /// A page was read poorly by the phone, so its words are not here. Its codes are.
+    var poor = false
     var lines: [String] { pages.flatMap(\.self) }
     var isEmpty: Bool { pages.isEmpty && codes.isEmpty }
     func bill(today: String) -> Bill { BillRead.read(pages, codes: codes, today: today) }
-    static func + (a: Paper, b: Paper) -> Paper { Paper(pages: a.pages + b.pages, codes: a.codes + b.codes) }
+    static func + (a: Paper, b: Paper) -> Paper { Paper(pages: a.pages + b.pages, codes: a.codes + b.codes, poor: a.poor || b.poor) }
 }
 
 /// Looks at the pages of a paper on the phone: the codes, the words of a photo, and the places where a person has to compare. Nothing leaves
@@ -47,16 +49,38 @@ nonisolated enum BillEye {
         return (older?.features(in: CIImage(cgImage: picture)) ?? []).compactMap { ($0 as? CIQRCodeFeature)?.messageString }.filter { BillCode.read($0) != nil }
     }
 
+    /// What one page picture says and who read it. `poor` is the phone failing to read it well, which gives no words.
+    struct Rows: Equatable, Sendable { var lines: [String] = [], by: PaperReader?, poor = false }
+
+    /// The words of a page picture by the best reader, as for a paper of a folder: the server's model when `eye` is given and answers, else
+    /// the phone, which gives no words for a page that it reads poorly. `jpeg` makes the upright picture, and is not called without `eye`.
+    /// `phone` gives the rows and how well Vision read them.
+    static func settled(jpeg: () -> Data?, eye: (@Sendable (Data) async -> String?)?, phone: () async throws -> (lines: [String], quality: ReadQuality)) async rethrows -> Rows {
+        if let eye, let data = jpeg(), let said = await eye(data) {
+            let lines = said.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            if !lines.isEmpty { return Rows(lines: lines, by: .server) }
+        }
+        let got = try await phone()
+        return got.quality.poor ? Rows(by: .poor, poor: true) : Rows(lines: got.lines, by: .phone)
+    }
+
+    static func rows(_ page: PDFPage, eye: (@Sendable (Data) async -> String?)?) async throws -> Rows {
+        guard let drawn = autoreleasepool(invoking: { PageEye.draw(page, fine) }) else { return Rows() }
+        // A page that lies on its side is turned upright first.
+        let picture = PageTurn.rotated(drawn, await PageTurn.of(drawn).turn) ?? drawn
+        // How well it reads is judged on the page as it is read, and not on the small copy that finds the turn: small print needs the large one.
+        return try await settled(jpeg: { UIImage(cgImage: picture).jpegData(compressionQuality: 0.85) }, eye: eye) { try await phone(picture) }
+    }
     /// The words of a photo, row by row. An amount stands at the right edge, far from the word that says what it is, and a reader of paragraphs
     /// takes the two for columns. A photo is never quite straight, so the rows are found along the slope of its lines.
-    static func rows(_ page: PDFPage) async throws -> [String] {
-        guard let drawn = autoreleasepool(invoking: { PageEye.draw(page, fine) }) else { return [] }
-        // A page that lies on its side is turned upright first.
-        let picture = await PageTurn.rotated(drawn, PageTurn.of(drawn).turn) ?? drawn
+    private static func phone(_ picture: CGImage) async throws -> (lines: [String], quality: ReadQuality) {
         let size = CGSize(width: picture.width, height: picture.height)
         struct Piece { let x: CGFloat, y: CGFloat, high: CGFloat, words: String }
         var slopes: [(slope: CGFloat, wide: CGFloat)] = []
-        let seen = try await lines(picture).compactMap { l -> (NormalizedPoint, CGFloat, String)? in
+        let observed = try await lines(picture)
+        let c = observed.map { Double($0.confidence) }
+        let quality = c.isEmpty ? ReadQuality() : ReadQuality(mean: c.reduce(0, +) / Double(c.count), sure: Double(c.filter { $0 >= ReadQuality.lineSure }.count) / Double(c.count))
+        let seen = observed.compactMap { l -> (NormalizedPoint, CGFloat, String)? in
             guard let t = l.topCandidates(1).first?.string else { return nil }
             let a = l.topLeft.toImageCoordinates(size, origin: .upperLeft), b = l.topRight.toImageCoordinates(size, origin: .upperLeft), c = l.bottomLeft.toImageCoordinates(size, origin: .upperLeft)
             if b.x - a.x > 100 { slopes.append(((b.y - a.y) / (b.x - a.x), b.x - a.x)) }
@@ -66,7 +90,7 @@ nonisolated enum BillEye {
         let pieces = seen.map { p, high, t in let at = p.toImageCoordinates(size, origin: .upperLeft); return Piece(x: at.x, y: at.y - at.x * slope + high / 2, high: high, words: t) }.sorted { $0.y < $1.y }
         var out: [[Piece]] = []
         for p in pieces { if let last = out.last?.last, abs(last.y - p.y) < min(last.high, p.high) * 0.6 { out[out.count - 1].append(p) } else { out.append([p]) } }
-        return out.map { $0.sorted { $0.x < $1.x }.map(\.words).joined(separator: " ") }
+        return (out.map { $0.sorted { $0.x < $1.x }.map(\.words).joined(separator: " ") }, quality)
     }
     private static func lines(_ picture: CGImage) async throws -> [RecognizedTextObservation] {
         var ask = RecognizeTextRequest()
@@ -92,20 +116,22 @@ nonisolated enum BillEye {
         return d.dataRepresentation()
     }
     /// Reads every page. `step` hears which of how many it is.
-    @concurrent static func read(_ pdf: Data, step: @Sendable (Int, Int) async -> Void = { _, _ in }) async throws -> Paper {
+    @concurrent static func read(_ pdf: Data, eye: (@Sendable (Data) async -> String?)? = nil, step: @Sendable (Int, Int) async -> Void = { _, _ in }) async throws -> Paper {
         guard let d = PDFDocument(data: pdf) else { throw ToolFault(Zip.broken) }
         guard !d.isLocked else { throw ToolFault(FileReader.locked) }
         guard d.pageCount <= most else { throw ToolFault("This file has \(d.pageCount) pages. Share only the pages of the paper.") }
-        var pages: [[String]] = [], found: [String] = []
+        var pages: [[String]] = [], found: [String] = [], poor = false
         for i in 0..<d.pageCount {
             try Task.checkCancellation()
             await step(i + 1, d.pageCount)
             guard let page = d.page(at: i) else { continue }
             found += await codes(page)
             let t = autoreleasepool { page.string ?? "" }
-            pages.append(FileText.readable(t) ? t.components(separatedBy: .newlines) : try await rows(page))
+            if FileText.readable(t) { pages.append(t.components(separatedBy: .newlines)); continue }
+            let seen = try await rows(page, eye: eye)
+            pages.append(seen.lines); poor = poor || seen.poor
         }
-        return Paper(pages: pages, codes: found)
+        return Paper(pages: pages, codes: found, poor: poor)
     }
     static let most = 30
     /// Looking for a code takes a moment for each page, so a longer file in a chat is only read for its words.

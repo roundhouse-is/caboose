@@ -154,6 +154,8 @@ struct MailDesk {
         let text: FileText
         if let had = opened(id, one.file.part) { text = had } else {
             guard let d = try await ask(b, { try await $0.file(all: id.all, id.uid, one.file) }), !d.isEmpty else { throw ToolFault("\(one.name) could not be loaded from the mailbox.") }
+            // The phone reads a scan here: this desk is closures over the mailboxes and has no model list to find the server's reader in. The
+            // paper is read again by the server when it becomes a card or goes into a folder.
             text = try await MailFile.read(d, as: one.name)
             opened.keep(id, one.file.part, text, one.name, d)
         }

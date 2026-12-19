@@ -84,7 +84,7 @@ extension ChatModel {
     }
     func look(_ pdf: Data?) async throws -> Paper {
         guard let pdf else { return Paper() }
-        let line = scanning ?? "Reading the paper", paper = try await BillEye.read(pdf) { page, of in if of > 1 { await MainActor.run { self.scanning = "\(line), page \(page) of \(of)" } } }
+        let line = scanning ?? "Reading the paper", paper = try await BillEye.read(pdf, eye: app.pageEye()) { page, of in if of > 1 { await MainActor.run { self.scanning = "\(line), page \(page) of \(of)" } } }
         try Task.checkCancellation()
         return paper
     }
@@ -108,7 +108,7 @@ extension ChatModel {
             // Codes that came without a file were read before, and those of a file are read again.
             let paper = try await pdf == nil ? Paper(pages: words(of: n)?.parts.map { $0.components(separatedBy: .newlines) } ?? [], codes: n.codes) : look(pdf)
             let b = paper.bill(today: Self.today())
-            if b.kind == .nothing { hint = Self.noBill } else { _ = put(await finish(b, paper.lines, pdf)) }
+            if b.kind == .nothing { hint = paper.poor ? LetterSay.poor : Self.noBill } else { _ = put(await finish(b, paper.lines, pdf)) }
         }
     }
     /// Asks for what the rules left open, and cuts out the places that a person has to compare.
@@ -142,14 +142,14 @@ extension ChatModel {
         var photos = asked.map(photos(at:)) ?? []
         if photos.isEmpty, file == nil, files.isEmpty { photos = entries.lastIndex { $0.role == .user && $0.file != nil }.map(photos(at:)) ?? [] }
         defer { scanning = nil }
-        var b: Bill?
+        var b: Bill?, poor = false
         if let f = photos.isEmpty ? file ?? files.last : name.isBlank ? here.last : file {
             let lines = (f.text?.parts ?? []).map { $0.components(separatedBy: .newlines) }
             b = await finish(BillRead.read(lines, codes: f.codes, today: Self.today()), lines.flatMap(\.self), nil)
-        } else if let pdf = await BillEye.pages(photos.compactMap(store.data)), let got = try? await BillEye.read(pdf) {
-            b = await finish(got.bill(today: Self.today()), got.lines, pdf)
+        } else if let pdf = await BillEye.pages(photos.compactMap(store.data)), let got = try? await BillEye.read(pdf, eye: app.pageEye()) {
+            b = await finish(got.bill(today: Self.today()), got.lines, pdf); poor = got.poor
         }
-        guard let b, b.kind != .nothing else { return "No payment details were found. Tell the user to photograph the bill again, or to attach the PDF." }
+        guard let b, b.kind != .nothing else { return (poor ? "The phone could not read the picture well, so no words were used. " : "No payment details were found. ") + "Tell the user to photograph the bill again, or to attach the PDF." }
         readBills.append(b)
         return "The card of the bill is shown below your answer. Say so in one short sentence, without its details. Only the user can pay, in their bank app."
     }

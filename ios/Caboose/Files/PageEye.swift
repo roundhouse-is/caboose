@@ -14,8 +14,17 @@ nonisolated enum PageEye {
         /// For a model that sees. The picture is upright.
         var jpeg: Data? { UIImage(cgImage: picture).jpegData(compressionQuality: 0.85) } }
 
-    /// Empty when the page shows no words, or when the phone could not read them well.
-    static func words(_ page: PDFPage) async throws -> String { try await read(page).text }
+    /// Empty when the page shows no words, or when the phone could not read them well. The server's model reads it first when `eye` is given and
+    /// answers, as for a paper of a folder. The picture goes nowhere else.
+    static func words(_ page: PDFPage, eye: (@Sendable (Data) async -> String?)? = nil) async throws -> String { try await wordsBy(page, eye: eye).text }
+
+    /// The same, and who read it: nil for a page that shows no words.
+    static func wordsBy(_ page: PDFPage, eye: (@Sendable (Data) async -> String?)? = nil) async throws -> (text: String, by: PaperReader?) {
+        guard let l = await look(page) else { return ("", nil) }
+        if let eye, let jpeg = l.jpeg, let said = await eye(jpeg), !said.isEmpty { return (said, .server) }
+        let got = try await read(l)
+        return (got.text, got.poor ? .poor : .phone)
+    }
 
     /// The page drawn and turned upright, which is judged on a small copy. Nil for a page with nothing on it.
     static func look(_ page: PDFPage) async -> Look? {

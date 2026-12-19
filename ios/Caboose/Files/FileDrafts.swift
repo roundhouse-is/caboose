@@ -21,14 +21,14 @@ import UIKit
 
     /// Reads files one after the other. `mine` are copies, each in a folder of its own, that go when they were read, `taken` the names that the chat has.
     /// `sees` is whether the chat model reads pictures.
-    func add(_ urls: [URL], mine: Bool = false, sees: Bool, taken: [String] = []) {
+    func add(_ urls: [URL], mine: Bool = false, sees: Bool, eye: (@Sendable (Data) async -> String?)? = nil, taken: [String] = []) {
         let before = work
         problem = nil
-        work = Task { await before?.value; await read(urls, mine: mine, sees: sees, taken: taken) }
+        work = Task { await before?.value; await read(urls, mine: mine, sees: sees, eye: eye, taken: taken) }
     }
     /// Photographed pages as one file. `photo` gives a page when its turn comes, because all of them at once can fill the memory. It counts
     /// as being read from the first moment, so a message does not go out without it.
-    func add(pages: Int, sees: Bool, taken: [String] = [], _ photo: @escaping (Int) -> UIImage) {
+    func add(pages: Int, sees: Bool, eye: (@Sendable (Data) async -> String?)? = nil, taken: [String] = [], _ photo: @escaping (Int) -> UIImage) {
         let before = work, name = pages == 1 ? "Page.pdf" : "Pages.pdf"
         problem = nil; reading = "Reading \(name)"
         work = Task {
@@ -43,10 +43,10 @@ import UIKit
                 reading = nil
                 return
             }
-            await read([file], mine: true, sees: sees, taken: taken)
+            await read([file], mine: true, sees: sees, eye: eye, taken: taken)
         }
     }
-    private func read(_ urls: [URL], mine: Bool, sees: Bool, taken: [String]) async {
+    private func read(_ urls: [URL], mine: Bool, sees: Bool, eye: (@Sendable (Data) async -> String?)?, taken: [String]) async {
         for url in urls {
             let open = !mine && url.startAccessingSecurityScopedResource()
             defer { if open { url.stopAccessingSecurityScopedResource() }; if mine { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) } }
@@ -55,7 +55,7 @@ import UIKit
             guard all.count < FileMessage.most else { problem = "One message takes \(FileMessage.most) files. \(name) was left out."; continue }
             reading = "Reading \(name)"
             do {
-                let got = try await FileReader.read(url, as: name, sees: sees) { page, of in await MainActor.run { self.reading = "Reading \(name), page \(page) of \(of)" } }
+                let got = try await FileReader.read(url, as: name, sees: sees, eye: eye) { page, of in await MainActor.run { self.reading = "Reading \(name), page \(page) of \(of)" } }
                 let pdf = FileReader.kind(url) == .pdf ? try? Data(contentsOf: url) : nil, codes = if let pdf { await BillEye.codes(of: pdf, most: BillEye.mostInChat) } else { [String]() }
                 try Task.checkCancellation()
                 all.append(Draft(name: FileMessage.unused(name, all.map(\.name) + taken), text: got.text, pictures: got.pictures, codes: codes, pdf: pdf))

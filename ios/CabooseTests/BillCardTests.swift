@@ -11,13 +11,14 @@ import UIKit
     private let seminar = ["Seminarhaus am See", "Beleg 88123 vom 9. Dezember 2026", "Offener Posten 240 Euro", "Überweisen an Beispiel Seminare, DE89 3704 0044 0532 0130 00", "Kennwort Winterkurs"]
 
     @Test func aBillWithACodeNeedsNoServer() async throws {
-        let s = try StandIn(), (_, c) = try saved(s)
+        // The server is asked to read the picture first and has nothing to say, so the phone reads it and the code.
+        let s = try StandIn(.words("")), (_, c) = try saved(s)
         c.scan(try #require(await BillEye.pages([BillEyeTests.photo(["Musterstrom GmbH"], code: BillEyeTests.epc)])))
         #expect(c.scanning != nil && !c.empty)
         await settled(c)
         let (e, b) = try shown(c)
         #expect(b.ready && b.account.value == "DE71110220330123456789" && PaymentPicture.code(b) == BillEyeTests.epc)
-        #expect(s.requests.allSatisfy { !$0.body.contains("Musterstrom") } && s.chats.isEmpty)
+        #expect(s.requests.allSatisfy { !$0.body.contains("Musterstrom") } && s.chats.count == 1 && s.chats[0].body.contains("The picture."))
         #expect(e.turn == nil && c.title == Bill.title() && !c.title.contains("Musterstrom"), "the model never gets any of it")
         // The bill goes with its chat.
         let file = try #require(b.original), at = c.store.media.appending(path: file)
@@ -27,11 +28,11 @@ import UIKit
     }
     /// A paper with a gap may be a letter, so that question comes first. When money is all that it wants, the bill takes over.
     @Test func theServerIsAskedForWhatTheRulesDidNotFind() async throws {
-        let s = try StandIn(.words(#"{"sender":"Seminarhaus am See","items":[{"kind":"do","label":"pay","words":"Pay the course","quote":"Offener Posten 240 Euro"}]}"#), .words(#"{"payee":"Beispiel Holding","amount":"240 Euro","reference":"Winterkurs","due":""}"#)), (_, c) = try saved(s)
+        let s = try StandIn(.words(""), .words(#"{"sender":"Seminarhaus am See","items":[{"kind":"do","label":"pay","words":"Pay the course","quote":"Offener Posten 240 Euro"}]}"#), .words(#"{"payee":"Beispiel Holding","amount":"240 Euro","reference":"Winterkurs","due":""}"#)), (_, c) = try saved(s)
         c.scan(try #require(await BillEye.pages([BillEyeTests.photo(seminar)])))
         await settled(c)
         let (e, b) = try shown(c)
-        #expect(s.chats.count == 2 && s.chats.allSatisfy { $0.body.contains("88123") && !$0.body.contains("data:image") })
+        #expect(s.chats.count == 3 && s.chats.dropFirst().allSatisfy { $0.body.contains("88123") && !$0.body.contains("data:image") })
         #expect(try FileManager.default.contentsOfDirectory(atPath: c.store.media.path()).count(where: { $0.hasSuffix(".txt") }) == 0, "nothing of the letter stays")
         #expect(b.payee.value == nil && b.amount == { var f = Bill.Field("240.00", .compare); f.cut = b.amount.cut; return f }() && b.amount.cut != nil && b.reference.value == "Winterkurs" && !b.ready && !b.whole)
         c.typed(e, BillTyped(payee: "Beispiel Seminare", account: "DE89370400440532013000", amount: "240.00", reference: "Winterkurs", due: nil))
@@ -47,10 +48,10 @@ import UIKit
         #expect(b.unread && b.account.value == "DE89370400440532013000")
     }
     @Test func withoutAnAnswerThereIsNoCard() async throws {
-        let s = try StandIn(.words("I cannot say."), .words("I cannot say.")), (_, c) = try saved(s)
+        let s = try StandIn(.words(""), .words("I cannot say."), .words("I cannot say.")), (_, c) = try saved(s)
         c.scan(try #require(await BillEye.pages([BillEyeTests.photo(["Liebe Leserinnen und Leser,", "die Bücherei bleibt geschlossen."])])))
         await settled(c)
-        #expect(c.entries.isEmpty && c.chat == nil && c.hint == LetterSay.unread && s.chats.count == 2)
+        #expect(c.entries.isEmpty && c.chat == nil && c.hint == LetterSay.unread && s.chats.count == 3)
     }
     @Test func codeAgainstPrintWaitsForAPerson() throws {
         let s = try StandIn(), (_, c) = try saved(s)
