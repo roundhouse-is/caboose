@@ -30,6 +30,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -298,6 +299,47 @@ class LargeTextUiTest {
         } finally {
             GatewayLink.forget(ModelServer.FIRST)
         }
+    }
+
+    private fun chatWithSpeech() = runBlocking {
+        val db = AppDb.get(app)
+        db.dao().upsert(Conversation("menu", "New chat", 1L, 2L))
+        db.dao().clearMessages()
+        val server = ModelServer(ModelServer.FIRST, "https://roundhouse.invalid", "Roundhouse")
+        val models = listOf(RhModel("chat", "text", "Chat", alias = false, tools = true), RhModel("speaks", "speech", "Speaks", alias = false, tools = false))
+        Catalog.put(ModelServer.FIRST, SavedList(models = models, state = ListState.Full), keep = false)
+        Prefs.get(ctx).update { it.copy(servers = listOf(server), autoMode = false).choose(ModelJob.Chat, "chat").choose(ModelJob.Tts, "speaks") }
+        lateinit var vmApp: AppVm
+        lateinit var vmChat: ChatVm
+        rule.runOnIdle {
+            vmApp = AppVm(app)
+            vmChat = ChatVm(app, SavedStateHandle())
+        }
+        narrow(scale = 1f, width = 411.dp, height = 900.dp) {
+            ChatScreen(vmChat, vmApp, onLibrary = {}, onTalk = {})
+        }
+        rule.waitForIdle()
+    }
+
+    @Test fun plusSheetHoldsOnlyThingsToAdd() {
+        chatWithSpeech()
+        rule.onNodeWithContentDescription("Add").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Connections").fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodesWithText("Auto mode").assertCountEquals(0)
+        rule.onAllNodesWithText("Read answers aloud").assertCountEquals(0)
+        rule.onNodeWithText("Photo").assertExists()
+        rule.onNodeWithText("Search the web").assertExists()
+    }
+
+    @Test fun chatMenuHoldsTheSwitches() {
+        chatWithSpeech()
+        rule.onNodeWithContentDescription("More for this chat").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Auto mode").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Read answers aloud").assertExists()
+        rule.onNodeWithText("Auto mode").performClick()
+        rule.waitUntil(5_000) { Prefs.get(ctx).value.autoMode }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Auto on").fetchSemanticsNodes().isNotEmpty() }
+        Prefs.get(ctx).update { it.copy(autoMode = false) }
     }
 
     @Test fun searchSourceLineStacksItsActionWithoutBreakingWords() {

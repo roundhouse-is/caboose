@@ -842,13 +842,14 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         if (!squeezed) ScreenBar(if (temporary) "Temporary" else title, fit = temporary, calm = true, leading = onLibrary?.let { go -> { IconBtn(Ic.Back, "Back to chats", onClick = go) } }) {
             if (TempChat.canSwitch(convId, live != null)) IconToggle(Ic.ChatTemp, "Temporary chat", temporary, vm::setTemporary)
             PanelToggle()
-            if (big) {
-                MoreMenu(listOfNotNull(
-                    MsgAction("New chat", Ic.Plus) { vm.newChat() },
-                    MsgAction("New temporary chat", Ic.Plus) { vm.newTemporaryChat() },
-                    if (gear) MsgAction("Settings", Ic.Gear, run = onSettings) else null,
-                ), C.text, "More for this chat")
-            } else {
+            MoreMenu(listOfNotNull(
+                MsgAction("Auto mode", note = if (s.autoMode) "On. Nothing asks first" else "Off. Tools ask first") { app.prefs.update { it.copy(autoMode = !it.autoMode) } },
+                if (caps.tts) MsgAction("Read answers aloud", note = if (s.speakReplies) "On" else "Off") { app.prefs.update { it.copy(speakReplies = !it.speakReplies) } } else null,
+                if (big) MsgAction("New chat", Ic.Plus) { vm.newChat() } else null,
+                if (big) MsgAction("New temporary chat", Ic.Plus) { vm.newTemporaryChat() } else null,
+                if (big && gear) MsgAction("Settings", Ic.Gear, run = onSettings) else null,
+            ), C.text, "More for this chat")
+            if (!big) {
                 IconBtnLong(Ic.Plus, "New chat", "New temporary chat", vm::newTemporaryChat, vm::newChat)
                 if (gear) IconBtn(Ic.Gear, "Settings", onClick = onSettings)
             }
@@ -1131,8 +1132,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         { camBill = false; camera() },
         { pickFile.launch(arrayOf("text/*", *docMime.keys.toTypedArray(), "application/msword", "image/*", "application/json", "application/xml", "application/octet-stream")) },
         { scanning = true }.takeIf { !busy && bill == null },
-        menu, s.autoMode.takeIf { it || caps.tools }, { v -> app.prefs.update { it.copy(autoMode = v) } },
-        s.speakReplies.takeIf { caps.tts }, { v -> app.prefs.update { it.copy(speakReplies = v) } }, { vm.pickMode(it); ComposerFocus.wanted.value = true }, onConnections = { onConnections("") })
+        menu, { vm.pickMode(it); ComposerFocus.wanted.value = true }, onConnections = { onConnections("") })
     if (scanning) ScanSheet({ scanning = false }, { camBill = true; camera() }, { pickBill.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, { pickBillFile.launch(arrayOf("application/pdf", "image/*")) })
     if (askEar) EarSheet(s, { askEar = false }, { askEar = false; onPage(ADD_SERVER) }) {
         askEar = false

@@ -21,12 +21,12 @@ import androidx.compose.ui.unit.dp
 /** Something Caboose can be told to do with the next message. [needs] says what is missing for it right now. */
 class Todo(val mode: String, val icon: ImageVector, val label: String, val needs: String? = null)
 
-/** The menu of the **+** button: what to attach, what to do with the next message, and what holds until it is turned off. Everything in it can be scrolled to. */
+/** The menu of the **+** button: only what can be attached or added to the next message. Everything in it can be scrolled to. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddSheet(
     onClose: () -> Unit, canAttach: Boolean, photos: Boolean, onPhoto: () -> Unit, onCamera: () -> Unit, onFile: () -> Unit, /** A bill or a letter. Null where none can be read now. */ onBill: (() -> Unit)?,
-    todo: List<Todo>, /** Null when there is nothing to switch, for both. */ auto: Boolean?, onAuto: (Boolean) -> Unit, aloud: Boolean?, onAloud: (Boolean) -> Unit, onPick: (String) -> Unit, onConnections: () -> Unit = {},
+    todo: List<Todo>, onPick: (String) -> Unit, onConnections: () -> Unit = {},
 ) = ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
         if (canAttach) {
@@ -36,24 +36,13 @@ fun AddSheet(
         if (canAttach && (todo.isNotEmpty() || onBill != null)) Apart()
         onBill?.let { AddRow(Ic.Bill, "Scan a bill or letter") { onClose(); it() } }
         todo.forEach { t -> AddRow(t.icon, t.label, t.needs) { onClose(); onPick(t.mode) } }
-        if ((canAttach || todo.isNotEmpty() || onBill != null) && (auto != null || aloud != null)) Apart()
-        auto?.let { AddSwitch("Auto mode", "Runs every tool without asking", it, C.amber, onAuto) }
-        aloud?.let { AddSwitch("Read answers aloud", "Speaks each new answer", it, C.green, onAloud) }
-        if (canAttach || todo.isNotEmpty() || onBill != null || auto != null || aloud != null) Apart()
+        if (canAttach || todo.isNotEmpty() || onBill != null) Apart()
         AddRow(Ic.Plug, "Connections", "Search, memory, mail and services", trailing = Ic.Chevron) { onClose(); onConnections() }
     }
 }
 
 @Composable
 private fun Apart() { Spacer(Modifier.height(8.dp)); Rule(color = C.line); Spacer(Modifier.height(8.dp)) }
-
-@Composable
-private fun AddSwitch(label: String, detail: String, on: Boolean, lamp: Color, onChange: (Boolean) -> Unit) =
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRing(CardShape).toggleable(on, role = Role.Switch, onValueChange = onChange).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.size(iconSize()), contentAlignment = Alignment.Center) { Lamp(if (on) lamp else C.edge, size = iconSize(10)) }
-        TitleAndDetail(label, detail, Modifier.weight(1f), strong = true)
-        Text(if (on) "On" else "Off", style = T.small, color = C.text)
-    }
 
 /** One that cannot work now is dim, says why, and does nothing. */
 @Composable
