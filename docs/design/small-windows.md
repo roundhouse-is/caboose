@@ -1,0 +1,181 @@
+---
+type: Design
+title: Tools and prompt in small windows
+description: What the system prompt, the tool block and more_tools take at each window size from 4k to 256k, with and without a connected server, where the prefix is rewritten, how other agents expose tools to small models, and four options with their gains, risks and effect on the stable prefix (proposal, not a decision).
+status: draft
+tags: [design, context, tools, cache, small-models]
+---
+
+# Tools and prompt in small windows
+
+A server at home often runs with a window of 4k to 32k tokens. Ollama, for example, gives a model 4k by default on a card with less than 24 GiB ([Ollama, context length](https://docs.ollama.com/context-length)). This page measures what Caboose sends at each window, finds what goes wrong, and proposes options. It describes the code as of `00bc77c4` and changes nothing.
+
+How the engine works today is in [context engine](../architecture/context-engine.md). The words used here: the **head** is the system message and the tool block, the **tail** is what rides at the end of the newest user message.
+
+## How it was measured
+
+- A throwaway unit test called `Budget.forCtx`, `baseTools`, `planTools`, `MoreTools.spec`, `ToolKit.answer`, `ToolRegistry.render`, `ContextEngine.head` and `buildTail` with the real built-in tools of Android. It was not committed.
+- "Typical" means: user instructions of 120 characters, 8 memories of 85 characters (or fewer where the tier allows fewer), 10 saved skills, and the message "What is on my calendar tomorrow, and will it rain in Graz?" with its tail. No mail and no Nowledge Mem.
+- Two invented servers: a small one with 3 tools (423 estimated tokens in full) and a big one with 30 tools (9,790 in full, 2,723 in the minimal tier).
+- Figures are the app's estimate (`estTokens`, 3.6 characters a token) unless marked real. Real counts came from 12 requests with `max_tokens: 1` to two local models with different chat templates, called model A and model B here.
+- The gateway reports a usable `context_length` below the raw window, such as 2,925 for a 4,096 window and 6,826 for 8,192. The app takes that figure, so both rows are shown.
+
+## What a turn takes, by window
+
+Estimated tokens. "Fixed" is the typical system prompt, the base tool block, `more_tools` and the newest message with its tail.
+
+| Window the app sees | Tier | System prompt | Base tools | Base block | `more_tools` | Tail and message | Fixed | Left before compaction | Tool room (`toolTokens`) |
+|---|---|---|---|---|---|---|---|---|---|
+| 2,925 (a 4k server) | Minimal | 382 | 4 | 453 | 214 | 111 | 1,160 | 887 | 365 |
+| 4,096 | Minimal | 382 | 4 | 453 | 214 | 111 | 1,160 | 1,707 | 512 |
+| 6,826 (an 8k server) | Minimal | 382 | 4 | 453 | 214 | 111 | 1,160 | 3,618 | 853 |
+| 8,192 | Minimal | 382 | 4 | 453 | 214 | 111 | 1,160 | 4,574 | 1,024 |
+| 16,384 | Minimal | 505 | 4 | 453 | 214 | 111 | 1,283 | 10,185 | 2,048 |
+| 32,768 | Compact | 987 | 7 | 884 | 204 | 111 | 2,186 | 20,751 | 4,096 |
+| 65,536 | Full | 1,047 | 37 | 6,395 | none | 111 | 7,553 | 38,322 | 8,192 |
+| 131,072 | Full | 1,047 | 37 | 6,395 | none | 111 | 7,553 | 84,197 | 16,000 |
+| 262,144 | Full | 1,047 | 37 | 6,395 | none | 111 | 7,553 | 84,447 | 16,000 |
+
+The system prompt without instructions, memories and skills is 247 tokens in the minimal tier and 408 above. With the most memories a tier allows it grows to 1,287 at 32k and 1,847 from 64k on. The skill index is only there where `skill` is in the base set, so from 32k on.
+
+Which tools each tier starts with:
+
+| Window | Base set |
+|---|---|
+| up to 16k | `web_search`, `code_run`, `memory_save`, `ui_show` |
+| up to 32k | the four above, `web_fetch`, `memory_search`, `skill` |
+| above 32k, tool calling known | all 37 built-in tools, `document_read` included |
+| above 32k, tool calling not known | the seven of 32k, at most 12 in all |
+
+### Real tokens
+
+The app's estimate against what two local servers counted, for the head of an 8k chat.
+
+| Part | Estimate | Model A, real | Model B, real |
+|---|---|---|---|
+| System prompt and newest message, no tools | 493 | 469 | 466 |
+| Base block of 4 tools and `more_tools` | 667 | 661 | 919 |
+| All 37 built-in tools, full | 6,395 | 5,803 | 6,512 |
+| All 36 built-in tools, minimal | 2,997 | 2,735 | not run |
+| Big server, full | 9,790 | 9,381 | not run |
+
+The estimate is close for long blocks. For a short block it can be 28% low, because the chat template of model B wraps tools in about 250 tokens of its own instructions. That overhead is paid once per request, and it weighs most where the window is smallest. At 2,925 the real fixed part is 1,130 to 1,385 tokens: 39% to 47% of the window, before any history.
+
+### How much shortening saves
+
+| Rendering of all built-in tools | Estimated tokens | Saving |
+|---|---|---|
+| Full | 6,228 (36 tools) | none |
+| Compact: description cut at 120 characters | 4,865 | 22% |
+| Minimal: first sentence, at most 80 characters, no parameter words | 2,997 | 52% |
+
+The cut is mechanical and has gaps:
+
+| Tool | Full | Minimal | What the minimal tier says |
+|---|---|---|---|
+| `ui_show` | 331 | 268 | Its schema is the cost, not its words |
+| `calendar_add` | 310 | 237 | "Only for the user's calendar". Nested parameter words stay |
+| `document_write` | 435 | 137 | "Write or change a document to keep, send or print" |
+| `shop` | 256 | 76 | "Shopping help" |
+| `skill` | 174 | 101 | "Reusable procedures" |
+| `image_generate` | 160 | 78 | Cut in the middle of a word: "... or cha" |
+
+`ui_show` alone is 268 of the 453 tokens of the small base block, and `calendar_add` is the largest tool a small chat adds. A server's tool is cut the same way: its own description is first capped at 500 characters, then the tier rule applies.
+
+## With one connected server
+
+| Window | `more_tools` with small server | Small server, all asked for | `more_tools` with big server | Big server, all asked for | Asking for one server tool |
+|---|---|---|---|---|---|
+| 2,925 | 228 | 0 of 3 | 225 | 0 of 30 | "too big for this model's window, in any chat" |
+| 4,096 | 228 | 0 of 3 | 225 | 0 of 30 | the same |
+| 6,826 and 8,192 | 228 | 3 of 3 | 225 | 6 of 30 | Ready |
+| 16,384 | 228 | 3 of 3 | 225 | 8 of 30 | Ready |
+| 32,768 | 219 | 3 of 3 | 354 | 9 of 30 | Ready |
+| 65,536 | 109 | 3 of 3 | 244 | 5 of 30 | Ready |
+| 131,072 and more | 109 | 3 of 3 | 244 | 29 of 30 | Ready |
+
+What `more_tools` lists:
+
+- Up to 32k: the names of every built-in tool outside the base, by group, then the server. Its text may take 900 characters in the minimal tier, and the built-in names take most of that, so a server with more than a few tools is listed as "Tracker: 30 tools, ask for \"Tracker\"".
+- From 64k: the server tools only, by name, up to 2,000 characters.
+- Asking for a server of more than 8 tools returns each name with 80 characters of its description: 862 tokens for the big server. Up to 8k a tool result is capped at 1,500 characters, head and tail, so the names of about tools 9 to 26 are cut out of that answer and can never be asked for by name.
+
+## Problems, ranked by effect
+
+| # | Problem | Where | Effect |
+|---|---|---|---|
+| 1 | The head takes 39% to 47% of a 4k window, and no tool can ever be added there | 2,925 and 4,096 | The base block (453) is larger than the room for tools (365 or 512), so `planTools` has nothing left. Every ask of `more_tools` is refused, and the answer tells the model the tool is "too big for this model's window, in any chat", even for a 70-token tool such as `alarm_set`. `more_tools` costs 214 tokens for nothing. One capped tool result (about 420 tokens) then reaches the compaction point. |
+| 2 | Every added tool rewrites the head | up to 32k always; above with servers | Chat templates put the tools before the history, so a tool added to the block makes the server read the whole chat again. Model A, same request: 1,193 of 1,207 tokens from the cache when only the message changed, 617 of 1,202 when one tool was appended to the block. A chat of 12 everyday messages, tools picked by words: the block changed 4 times at 8k, 6 times at 16k, 8 times at 32k, never from 64k without a server. `more_tools` adds within a turn, so the second round of that turn reads everything again. |
+| 3 | The budget does not count what the template adds | all small windows | The room for tools and the compaction point use the estimate. The template's own tool instructions (about 250 tokens for model B) and `more_tools` are not counted against `toolTokens`. |
+| 4 | A big server is out of reach in small windows | up to 32k | It is listed by count only; asking for it returns a list that the result cap cuts in the middle. At 64k only 5 of 30 fit, because `toolTokens` is an eighth of the window. |
+| 5 | Short descriptions lose their meaning | minimal tier | First sentence and 80 characters, cut mid-word; see the table above. Parameter words inside arrays stay, so the largest schemas save least. |
+| 6 | The answer reserve can pass a raw 4k window | a server that reports its raw window | The hard limit is 85% of the window and `max_tokens` is 1,024: 3,481 + 1,024 is more than 4,096. With the gateway's 2,925 it fits. |
+| 7 | The base set flips when tool support is learned | above 32k, a server whose list does not say | The first turn has 7 tools; once a call proves support the next has 37, a full rewrite. When the learned value lapses after 7 days the base drops back to 7 with a cap of 12, so the block shrinks. Read from the code, not measured. |
+| 8 | On iPhone the tool room has a floor of 2,048 | iPhone, up to 16k | `Budget.of` takes `max(2_048, window / 8)`. At 2,925 the own tools may take 70% of the window. Read from the code, not measured. |
+| 9 | A file changes `more_tools` in a small window | up to 32k | `document_read` joins the offer when the first file arrives, which changes the list in `more_tools` once in that chat. Read from the code. |
+
+What holds already: the system prompt is frozen per chat; the tail carries the time, memories and the language; history is append-only; the server tools of a chat are kept even when the server goes away; and the text protocol for models without tool calling lists the starting tools in the head and adds later ones at the tail, so its head never changes.
+
+## How others do it
+
+| Practice | Who | What it says for Caboose |
+|---|---|---|
+| Deferred tools and a search tool | Anthropic's tool search: deferred tools are left out of the system-prompt prefix, and a found tool is appended inline in the conversation, so the cache holds. Keep the 3 to 5 most used tools loaded. Worth it from 10 tools or 10k tokens of definitions; selection gets worse past 30 to 50 tools ([tool search tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool)). Claude Code lists deferred tools by name and loads a schema on request the same way. | The pattern Caboose has, except where the found tool goes: Caboose puts it into the head. |
+| Retrieval over the tool pool | Small open-weight models struggle with large distracting pools; choosing the retriever by measured recall held up, tuning description variants did not ([Selective tool-context calibration](https://www.alphaxiv.org/abs/2612.17474)). | Supports the decision model as the picker, and measuring before rewriting descriptions. |
+| Native tool templates | llama.cpp calls tools only with `--jinja`, has a handler per template family, and falls back to a generic format that "may use more tokens" ([function calling](https://github.com/ggml-org/llama.cpp/blob/master/docs/function-calling.md)). | The template overhead in problem 3 depends on the model's template and has to be measured, not assumed. |
+| Prefix cache | llama.cpp caches the prompt by default (`cache_prompt`); models with sliding-window or hybrid memory can force a full re-read, and checkpoints limit where it can resume ([KV cache reuse](https://github.com/ggml-org/llama.cpp/discussions/13606)). vLLM hashes each full block together with the block before it, so one changed token invalidates every block after it ([prefix caching](https://docs.vllm.ai/en/stable/design/prefix_caching/)). | A change in the tool block costs the whole chat on all three server kinds. Model A resumed at 617 and not at the end of the block, which may be such a checkpoint. |
+| Small default windows | Ollama: 4k below 24 GiB of video memory, 32k up to 48 GiB, 256k above ([context length](https://docs.ollama.com/context-length)). | The 4k row is the common case for a home server, not an edge case. |
+
+## Options
+
+None of them adds a setting. Each is decided by the window the server states and by what is measured.
+
+### 1. Count what is really sent
+
+Fix the arithmetic of small windows.
+
+- Count `more_tools` and a learned template overhead against `toolTokens`. The overhead is learned once per model like the window: the first answer's `prompt_tokens` minus the estimate, kept 7 days.
+- Size the base set to fit: where the base and `more_tools` pass the room, drop base tools from the end of a short fixed list, keeping `web_search`, `memory_save` and `more_tools`.
+- Say "too big in any chat" only for a tool that would not fit next to that smaller base, and otherwise "a new chat has room".
+- Page the list of a big server in `ToolKit.answer` so it fits the result cap: the names first, descriptions as far as room allows.
+- Keep `max_tokens` at or below the window minus the hard limit.
+- Give the iPhone the same tool room as Android.
+
+| Gains | Risks | Invariant 1 |
+|---|---|---|
+| Problems 1, 3, 4 (part), 6 and 8. A 4k chat can add a tool; real room is known. | Low. A smaller base in small windows means more asks of `more_tools`. | No effect within a chat. Chats from before the update get the new base once. |
+
+### 2. A short description written for each tool
+
+Each built-in tool gets a short text written for small windows, kept like the long one, in place of the mechanical cut. `ui_show` and `calendar_add` get a lean schema for the minimal tier: fewer card types and no nested parameter words. A server's tool keeps the first sentence, cut at a word.
+
+| Gains | Risks | Invariant 1 |
+|---|---|---|
+| Problem 5. A target of about 250 tokens for the small base, against 453 now, and about 2,000 for all built-ins in minimal, against 2,997. | Two texts per tool on two apps, with shared cases to keep them equal. Words must be measured with the existing message sets, not judged. | None: the text is fixed per tier. |
+
+### 3. A frozen head with tools by reference
+
+The tool block is written at the first turn of a chat (the base and what the decision model picks for the first message) and never changes after. A tool that comes later is not added to the block. `more_tools` returns its name and minimal schema as its result, which stays in the history, and the model calls it through one fixed tool in the block, `use_tool` with `name` and `arguments`. The phone checks the arguments against the schema it has (`ToolArgs`) and answers a wrong call with the fault, as now. This is the Anthropic pattern in OpenAI-compatible form. The text protocol already works this way.
+
+| Gains | Risks | Invariant 1 |
+|---|---|---|
+| Problem 2 and 9 go: no rewrite of the head in a chat, also within a turn. The block can stay small, since adding is cheap. | Calls through `use_tool` are not constrained by a grammar or by strict mode, and some models may call the tool by its own name instead (the kit already answers such a call). Approval and the steps on screen must show the real tool, not `use_tool`. Needs the two message sets run at 8k and 32k before a decision. | Holds fully: the head of a chat is fixed from its first turn. |
+
+### 4. Everything at once where it fits
+
+Above 32k, a chat starts with every tool on offer, the servers included, whenever the whole block fits in the tool room. That is what the iPhone does for servers when they take no more than half of it. Otherwise it falls back to option 3 for what does not fit. The learned tool support (problem 7) stops changing the base once it is known for a model, and a lapse does not shrink an open chat.
+
+| Gains | Risks | Invariant 1 |
+|---|---|---|
+| Problem 7. No growth in large windows. Measured before: sending all tools was about as good as the core with `more_tools` ([context engine](../architecture/context-engine.md#measurements-1)). | Up to 16k tokens of tools in each first prompt; slower first answer on a slow server. Selection may suffer past 30 to 50 tools. | Holds: the block is fixed at the start of the chat. |
+
+### Recommendation
+
+Option 1 and option 2 first: they are fixes, they keep the head as it is, and the 4k chat is broken without them. Then option 3 for windows up to 32k, built only if the two message sets show that calls through `use_tool` are right about as often as native calls. Option 4 for large windows follows from option 3 at little cost.
+
+## Open questions for the owner
+
+1. Is a generic `use_tool` acceptable as the way to call a tool that joined later, if the message sets show no loss? It trades the per-tool grammar for a head that never changes.
+2. Below what window should a chat carry no tools at all, by invariant 2? At 2,925 even a fixed base of two tools leaves about 1,000 tokens for the chat.
+3. May the app learn a model's template overhead from its first answer, as it learns the window, and count it from then on?
+4. Should the iPhone's floor of 2,048 tokens for tools go, so both apps size the tool block alike?
