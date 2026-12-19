@@ -648,7 +648,9 @@ private struct Composer: View {
             }
             .buttonStyle(.plain).accessibilityLabel("Live").accessibilityHint("Talk with Caboose")
         } else {
-            RoundButton(label: "Send", icon: "arrow.up", side: side, on: chat.canSend) { typing.wrappedValue = false; chat.send() }
+            // The keyboard goes down after the update that puts the thread in place of the start. In the same update its animation took
+            // views that were then dropped, and in about one launch of four the app never came to rest for UI tests.
+            RoundButton(label: "Send", icon: "arrow.up", side: side, on: chat.canSend) { chat.send(); Task { typing.wrappedValue = false } }
         }
     }
 }
