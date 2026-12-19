@@ -182,6 +182,7 @@ nonisolated enum ActionRules {
                 menu.removeAll { $0 == "Track" }
                 if item.primaryButton.isEmpty { button = "Done" }
             }
+            if item.kind == .orderMissing { menu.removeAll { $0 == "Done" } }
             return ActionRow(
                 id: item.id,
                 kind: item.kind,
@@ -272,6 +273,14 @@ nonisolated enum ActionRules {
         case .deal: "Look"
         case .orderLate, .orderMissing: "Write the mail"
         case .carrierAsk: "Track"
+        }
+    }
+
+    /// The second button beside the main one, for a parcel that came without a mail.
+    static func secondButton(_ kind: ActionKind) -> String? {
+        switch kind {
+        case .orderLate, .orderMissing: "I have it"
+        default: nil
         }
     }
 

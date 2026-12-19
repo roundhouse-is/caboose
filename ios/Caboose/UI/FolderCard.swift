@@ -18,12 +18,50 @@ enum FolderWords {
     static func opens(_ e: FolderEntry) -> String { e.posted ? "Opens its letter" : "Opens its mail" }
     static func label(_ e: FolderEntry) -> String {
         func own(_ other: String) -> String { e.words.isBlank ? other : e.words }
-        return e.kind == .person ? own("Contact") : kinds.first { $0.0 == e.label }?.1 ?? own("Number")
+        if e.kind == .number || e.kind == .person {
+            return e.kind == .person ? own("Contact") : kinds.first { $0.0 == e.label }?.1 ?? own("Number")
+        }
+        if let name = entryLabel(e.kind) { return own(name) }
+        return own("Number")
     }
     /// What the model may call a number, as the person reads it.
     static let kinds = [("case", "Case number"), ("order", "Order number"), ("booking", "Booking number"), ("serial", "Serial number"), ("tracking", "Parcel number"), ("phone", "Phone"), ("account", "Account"), ("address", "Address")]
+    /// The plain label of an entry that is not a number or a person.
+    private static func entryLabel(_ kind: FolderEntry.Kind) -> String? {
+        switch kind {
+        case .stage: "Step"
+        case .expect: "Expected"
+        case .returns: "Return"
+        case .item: "Item"
+        case .money: "Paid"
+        case .act: "The carrier asks"
+        case .invoice: "Invoice"
+        default: nil
+        }
+    }
     /// The day, amount or last day of an entry.
-    static func value(_ e: FolderEntry) -> String { e.kind == .step ? FolderCheck.date(e.due).map { "By \($0.full)" } ?? "" : FolderState.shown(e) }
+    static func value(_ e: FolderEntry) -> String {
+        switch e.kind {
+        case .step:
+            return FolderCheck.date(e.due).map { "By \($0.full)" } ?? ""
+        case .expect:
+            guard let from = FolderCheck.date(e.value) else { return e.value }
+            if let to = FolderCheck.date(e.due), to != from {
+                return OrderWords.spanText(from, to).replacingOccurrences(of: " and ", with: " to ")
+            }
+            return from.full
+        case .returns:
+            if e.label == "none" { return "None" }
+            guard let days = Int(e.value), days > 0 else { return e.value }
+            return "\(days) days after \(e.label == "order" ? "the order" : "delivery")"
+        case .stage:
+            return OrderStep.stepName(e.value)
+        case .act:
+            return FolderCheck.date(e.due).map { "By \($0.full)" } ?? ""
+        default:
+            return FolderState.shown(e)
+        }
+    }
     /// The struck line under `e` for the entry `old` that it took the place of, or nil when that would only say again what `e` says.
     static func struck(_ old: FolderEntry?, _ e: FolderEntry) -> String? { old.flatMap { new($0, e) } }
     /// The "Now:" line under `e` for the entry `now` that took its place, or nil when that would only say again what `e` says.

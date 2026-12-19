@@ -94,6 +94,26 @@ enum ShopDebug {
             try? app.store.context.save()
             router.path = [.folder(order.id)]
 
+        case "asked":
+            let shopping = app.shop.openOrCreateShopping()
+            let order = seedVoltwerkOrder(app, shoppingId: shopping.id, now: now, expectedFrom: today.plus(days: -2).iso, expectedTo: today.plus(days: -1).iso)
+            if let p = app.store.shopPage(for: order.id) { p.lateAt = now }
+            try? app.store.context.save()
+            router.path = [.folder(order.id)]
+
+        case "noreply":
+            let shopping = app.shop.openOrCreateShopping()
+            let order = seedVoltwerkOrder(app, shoppingId: shopping.id, now: now, expectedFrom: today.plus(days: -2).iso, expectedTo: today.plus(days: -1).iso)
+            order.mails = order.mails.map { m in
+                guard !m.own, !m.isPaper, m.sender.hasSuffix("voltwerk.example") else { return m }
+                var c = m
+                c.sender = "no-reply@voltwerk.example"
+                c.replyTo = nil
+                return c
+            }
+            try? app.store.context.save()
+            router.path = [.timetable]
+
         case "delivered":
             let shopping = app.shop.openOrCreateShopping()
             let order = seedFjellbrookDelivered(app, shoppingId: shopping.id, now: now, returnInDays: 3)

@@ -295,6 +295,38 @@ import SwiftData
         guard let page = app.store.shopPage(for: folder.id) else { return }
         page.receivedAt = .now
         page.missingAt = nil
+        page.lateAt = nil
+        let old = folder.entries
+        folder.entries = old.filter { !Self.didNotCome($0) }
+        if folder.entries.count != old.count { folder.settle() }
+        try? app.store.context.save()
+        bump()
+    }
+
+    static func didNotCome(_ e: FolderEntry) -> Bool {
+        e.kind == .event && e.mail == 0 && e.words.hasPrefix("You said it did not come")
+    }
+
+    /// Marks that the person wrote to the shop, with an Undo that puts the order back in Your turn.
+    @discardableResult
+    func markAsked(_ folder: Folder) -> (() -> Void)? {
+        guard let page = app.store.shopPage(for: folder.id), page.lateAt == nil else { return nil }
+        page.lateAt = .now
+        try? app.store.context.save()
+        bump()
+        return { [weak self] in
+            guard let self else { return }
+            if let p = app.store.shopPage(for: folder.id) {
+                p.lateAt = nil
+                try? app.store.context.save()
+            }
+            bump()
+        }
+    }
+
+    func clearAsked(_ folder: Folder) {
+        guard let page = app.store.shopPage(for: folder.id), page.lateAt != nil else { return }
+        page.lateAt = nil
         try? app.store.context.save()
         bump()
     }

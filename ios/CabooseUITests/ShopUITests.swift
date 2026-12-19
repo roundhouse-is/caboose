@@ -2,7 +2,7 @@ import XCTest
 
 /// UI tests and acceptance screenshots for phase 1 of Your shopping.
 final class ShopUITests: ScreenTest {
-    private static let seeds = ["start", "empty", "find", "folder", "order", "order_more", "delivered", "chat", "draft", "deal", "turn", "late", "chat_card", "receipt"]
+    private static let seeds = ["start", "empty", "find", "folder", "order", "order_more", "asked", "delivered", "chat", "draft", "deal", "turn", "late", "chat_card", "receipt"]
 
     private var shotsFolder: URL {
         let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -42,6 +42,8 @@ final class ShopUITests: ScreenTest {
             case "order_more":
                 seen("Kept as its own folder too")
                 seen("Voltwerk has packed your graphics card")
+            case "asked":
+                seen("Marked as asked")
             case "delivered":
                 seen("Return until")
             case "chat":
@@ -97,6 +99,44 @@ final class ShopUITests: ScreenTest {
         app.terminate()
     }
 
+    func testSeededAddToCalendarSpansEveryExpectedDay() {
+        launchSeed("order_more", theme: "light", large: false)
+        let add = app.buttons["Add to calendar"].firstMatch
+        for _ in 0..<8 {
+            if add.exists, add.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssert(add.waitForExistence(timeout: patience), "Add to calendar is not visible")
+        add.tap()
+        seen("Add to your calendar")
+        let allDay = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "all day")).firstMatch
+        XCTAssert(allDay.waitForExistence(timeout: patience), "the event is not all day")
+        app.terminate()
+    }
+
+    func testSeededNoReplyShowsAddressBannerInCaboose() {
+        launchSeed("noreply", theme: "light", large: false)
+        seen("Ask Voltwerk about your order")
+        let write = app.buttons["Write the mail"].firstMatch
+        for _ in 0..<8 {
+            if write.exists, write.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssert(write.waitForExistence(timeout: patience), "Write the mail is not visible")
+        write.tap()
+        let banner = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Add the shop's address")).firstMatch
+        XCTAssert(banner.waitForExistence(timeout: patience), "the address banner is not shown")
+        app.terminate()
+    }
+
+    func testSeededLateOrderOffersWriteTheMailAndIHaveIt() {
+        launchSeed("late", theme: "light", large: false)
+        seen("Ask Voltwerk about your order")
+        seen("Tell Voltwerk it did not come")
+        XCTAssertGreaterThanOrEqual(app.buttons.matching(identifier: "I have it").count, 2)
+        app.terminate()
+    }
+
     func testSeededLateOrderAtLargestText() {
         launchSeed("late", theme: "light", large: true)
         seen("Ask Voltwerk about your order")
@@ -114,9 +154,42 @@ final class ShopUITests: ScreenTest {
     func testShotsLightLargest() { captureGroup(theme: "light", large: true) }
     func testShotsDarkLargest() { captureGroup(theme: "dark", large: true) }
 
-    private static let round1aSeeds = ["order_more", "late", "chat_card", "receipt"]
+    private static let round1aSeeds = ["order_more", "asked", "late", "chat_card", "receipt"]
     func testRound1aLightNormal() { captureGroup(theme: "light", large: false, seeds: Self.round1aSeeds) }
     func testRound1aDarkNormal() { captureGroup(theme: "dark", large: false, seeds: Self.round1aSeeds) }
     func testRound1aLightLargest() { captureGroup(theme: "light", large: true, seeds: Self.round1aSeeds) }
     func testRound1aDarkLargest() { captureGroup(theme: "dark", large: true, seeds: Self.round1aSeeds) }
+
+    private func captureExtras(theme: String, large: Bool) {
+        let size = large ? "largest" : "normal"
+        launchSeed("order_more", theme: theme, large: large)
+        let add = app.buttons["Add to calendar"].firstMatch
+        for _ in 0..<8 {
+            if add.exists, add.isHittable { break }
+            app.swipeUp()
+        }
+        _ = add.waitForExistence(timeout: patience)
+        add.tap()
+        _ = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "all day")).firstMatch.waitForExistence(timeout: patience)
+        Thread.sleep(forTimeInterval: 0.4)
+        shot("calendar-\(theme)-\(size)")
+        app.terminate()
+
+        launchSeed("noreply", theme: theme, large: large)
+        let write = app.buttons["Write the mail"].firstMatch
+        for _ in 0..<8 {
+            if write.exists, write.isHittable { break }
+            app.swipeUp()
+        }
+        _ = write.waitForExistence(timeout: patience)
+        write.tap()
+        _ = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Add the shop's address")).firstMatch.waitForExistence(timeout: patience)
+        Thread.sleep(forTimeInterval: 0.4)
+        shot("banner-\(theme)-\(size)")
+        app.terminate()
+    }
+    func testExtrasLightNormal() { captureExtras(theme: "light", large: false) }
+    func testExtrasDarkNormal() { captureExtras(theme: "dark", large: false) }
+    func testExtrasLightLargest() { captureExtras(theme: "light", large: true) }
+    func testExtrasDarkLargest() { captureExtras(theme: "dark", large: true) }
 }

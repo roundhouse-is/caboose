@@ -652,7 +652,8 @@ struct FolderPage: View {
         let more = sp?.isShopping == true || sp?.isOrder == true ? [] : state.numbers.filter { !shown.contains($0.id) && !(f.isHealth && $0.kind == .person && $0.label == "practice") }
         if !more.isEmpty { part("Numbers and people") { FirstFew(all: more, first: 8) { FolderNumberRow(state: state, entry: $0, acts: acts).plainRow() } } }
         // The bookings of a trip have their days above.
-        let rest = state.trip == nil ? state.timeline : state.timeline.filter { $0.kind != .plan || !$0.sure }
+        let drawn = state.trip == nil ? state.timeline : state.timeline.filter { $0.kind != .plan || !$0.sure }
+        let rest = sp?.isOrder == true ? OrderSummary.newLines(drawn) : drawn
         if !rest.isEmpty { part("Timeline") { FirstFew(all: rest, first: 5, whole: true) { FolderTimeRow(state: state, entry: $0, acts: acts).plainRow() } } }
         FolderPaperPart(
             folder: f,

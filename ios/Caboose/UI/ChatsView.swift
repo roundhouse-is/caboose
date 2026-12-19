@@ -52,6 +52,7 @@ struct ChatsView: View {
     @State private var more: Chat?
     @State private var asks = false
     @State private var turnUndo: YourTurnUndo?
+    @State private var mailBanner: String?
     @State private var back: Back?
     @State private var renaming: Folder?
     @State private var sharing: Folder?
@@ -89,7 +90,7 @@ struct ChatsView: View {
                         if let temp = router.temporary {
                             temporaryRow(temp)
                         }
-                        YourTurnSection(board: board, limit: 3) { msg, undo in turnUndo = YourTurnUndo(message: msg, undo: undo) }
+                        YourTurnSection(board: board, limit: 3, onUndo: { msg, undo in turnUndo = YourTurnUndo(message: msg, undo: undo) }, onBanner: { mailBanner = $0 })
                         NavigationLink { MemoryView() } label: { way("Memory", "bookmark", memories.count, "saved") }.plainRow()
                         NavigationLink(value: Router.Page.files) { way("Files", "folder", (documents.map(Filed.document) + attached.map(Filed.file) + pictures.map(Filed.picture)).filter(router.shows).count, "kept") }.plainRow()
                         let waits = runs.contains { $0.last?.end == .open } || router.timetable.live.values.contains { $0.approval != nil }
@@ -139,6 +140,7 @@ struct ChatsView: View {
             }
         }
         .background(Ink.ground.ignoresSafeArea(edges: .bottom))
+        .safeAreaInset(edge: .top, spacing: 0) { if let mailBanner { TurnBanner(text: mailBanner) { self.mailBanner = nil } } }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { Button("Settings", systemImage: "gearshape") { settings = true }.tint(Ink.text) }
         }

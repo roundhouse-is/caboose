@@ -197,17 +197,30 @@ import Testing
         let board = ActionRules.build(inputs, today: today)
         let lateRow = try #require(board.rows.first { $0.kind == .orderLate })
         #expect(lateRow.button == "Write the mail")
+        #expect(ActionRules.secondButton(lateRow.kind) == "I have it")
+        #expect(lateRow.menu.contains("Later"))
         let undoLater = try #require(actions.later(lateRow, store: app.store, folders: desk, today: today))
-        #expect(page.lateAt != nil)
-        #expect(!collected().contains { $0.kind == .orderLate })
-        undoLater()
         #expect(page.lateAt == nil)
+        #expect(!ActionRules.build(collected(), today: today).rows.contains { $0.kind == .orderLate })
+        undoLater()
+        #expect(ActionRules.build(collected(), today: today).rows.contains { $0.kind == .orderLate })
+
+        let undoAsked = try #require(app.shop.markAsked(folder))
+        #expect(page.lateAt != nil)
+        #expect(OrderSummary.build(folder: folder, page: page, state: FolderState(folder.mails, folder.entries)).asked)
+        #expect(!collected().contains { $0.kind == .orderLate })
+        #expect(!collected().contains { $0.kind == .orderMissing })
+        undoAsked()
+        #expect(page.lateAt == nil)
+        #expect(collected().contains { $0.kind == .orderLate })
 
         let missingRow = try #require(board.rows.first { $0.kind == .orderMissing })
-        let undoDone = try #require(actions.done(missingRow, store: app.store, folders: desk, today: today))
-        #expect(page.missingAt == nil)
-        undoDone()
-        #expect(page.missingAt == missingAt)
+        #expect(ActionRules.secondButton(missingRow.kind) == "I have it")
+        #expect(!missingRow.menu.contains("Done"))
+        let undoHave = try #require(actions.markOrderReceived(missingRow, store: app.store))
+        #expect(page.missingAt == nil && page.receivedAt != nil)
+        undoHave()
+        #expect(page.missingAt == missingAt && page.receivedAt == nil)
 
         let actId = try #require(folder.entries.first { $0.kind == .act }?.id)
         let carrierRow = try #require(board.rows.first { $0.kind == .carrierAsk })
@@ -285,6 +298,84 @@ import Testing
         #expect(summary.step.line == "Your receipt, Fri 18 Dec")
         #expect(summary.address.isEmpty && summary.parcels.isEmpty && summary.expected == nil)
         #expect(summary.sentences == "Received on Fri 18 Dec.")
+        #expect(summary.timeline.isEmpty, "the receipt page already shows the card, item and total")
+    }
+
+    @Test func orderAndReceiptTimelinesLeaveOutFactsThePageShows() throws {
+        let (app, _) = try makeApp()
+        let shopping = app.shop.openOrCreateShopping()
+        let at = try localDate("2026-12-18T10:00")
+        let mail = FolderMail(id: 1, box: 1, uid: 1, sender: "orders@voltwerk.example", name: "Voltwerk", subject: "Order VW-418833", at: at, text: "Order VW-418833")
+        let entries: [FolderEntry] = [
+            FolderEntry(id: 1, kind: .number, label: "order", value: "VW-418833", quote: "VW-418833", mail: 1, at: at),
+            FolderEntry(id: 2, kind: .item, label: "1", words: "Halden Arc 7700 16 GB", value: "549.00 EUR", quote: "Halden Arc 7700 16 GB", mail: 1, at: at),
+            FolderEntry(id: 3, kind: .money, label: "paid", words: "card ending 4417", value: "554.90 EUR", quote: "554.90 EUR", mail: 1, at: at),
+            FolderEntry(id: 4, kind: .stage, value: "ordered", quote: "Ordered", mail: 1, at: at),
+            FolderEntry(id: 5, kind: .stage, value: "packed", quote: "Packed and ready for dispatch", mail: 1, at: at),
+            FolderEntry(id: 6, kind: .expect, value: "2026-12-21", due: "2026-12-23", quote: "Expected", mail: 1, at: at),
+            FolderEntry(id: 7, kind: .returns, label: "delivery", value: "30", quote: "30 days", mail: 1, at: at),
+            FolderEntry(id: 8, kind: .invoice, label: "link", value: "https://voltwerk.example/invoice/VW-418833", quote: "https://voltwerk.example/invoice/VW-418833", mail: 1, at: at),
+            FolderEntry(id: 9, kind: .event, words: "You said it did not come, Thu 24 Dec", quote: "", mail: 0, at: at),
+            FolderEntry(id: 10, kind: .act, words: "Please pay customs by Thu 24 Dec.", value: "customs", due: "2026-12-24", quote: "Please pay customs by Thu 24 Dec.", mail: 1, at: at),
+        ]
+        let folder = app.shop.createOrderFolder(shoppingId: shopping.id, shopName: "Voltwerk", shopDomain: "voltwerk.example", orderNumber: "VW-418833", firstItem: "Halden Arc 7700 16 GB", mails: [mail], entries: entries, foundAt: nil)
+        let page = try #require(app.store.shopPage(for: folder.id))
+        let summary = OrderSummary.build(folder: folder, page: page, state: FolderState(folder.mails, folder.entries))
+        #expect(summary.timeline.count == 2)
+        #expect(Set(summary.timeline.map(\.kind)) == [.event, .act])
+        #expect(!summary.timeline.contains { [.stage, .item, .money, .expect, .returns, .invoice].contains($0.kind) })
+        let stage = try #require(entries.first { $0.id == 5 })
+        let expect = try #require(entries.first { $0.id == 6 })
+        let returns = try #require(entries.first { $0.id == 7 })
+        #expect(FolderWords.label(stage) == "Step")
+        #expect(FolderWords.label(expect) == "Expected")
+        #expect(FolderWords.label(returns) == "Return")
+        #expect(FolderWords.value(stage) == "Packed")
+        #expect(FolderWords.value(expect).contains("Mon 21") && !FolderWords.value(expect).contains("2026-12-21"))
+        #expect(FolderWords.value(returns) == "30 days after delivery")
+    }
+
+    @Test func markReceivedClearsDidNotComeFromTheOrderPage() throws {
+        let (app, _) = try makeApp()
+        let shopping = app.shop.openOrCreateShopping()
+        let at = try localDate("2026-12-18T10:00")
+        let mail = FolderMail(id: 1, box: 1, uid: 1, sender: "orders@voltwerk.example", name: "Voltwerk", subject: "Order VW-418833", at: at, text: "Order VW-418833")
+        let entries: [FolderEntry] = [
+            FolderEntry(id: 1, kind: .number, label: "order", value: "VW-418833", quote: "VW-418833", mail: 1, at: at),
+            FolderEntry(id: 2, kind: .stage, value: "packed", quote: "Packed", mail: 1, at: at),
+        ]
+        let folder = app.shop.createOrderFolder(shoppingId: shopping.id, shopName: "Voltwerk", shopDomain: "voltwerk.example", orderNumber: "VW-418833", firstItem: "Halden Arc 7700 16 GB", mails: [mail], entries: entries, foundAt: nil)
+        let page = try #require(app.store.shopPage(for: folder.id))
+        _ = try #require(app.shop.markMissing(folder))
+        #expect(page.missingAt != nil && folder.entries.contains { ShopDesk.didNotCome($0) })
+        app.shop.markReceived(folder)
+        #expect(page.receivedAt != nil && page.missingAt == nil)
+        #expect(!folder.entries.contains { ShopDesk.didNotCome($0) })
+    }
+
+    @Test func orderCalendarMakesOneAllDayEventAcrossEveryExpectedDay() throws {
+        let (app, _) = try makeApp()
+        let shopping = app.shop.openOrCreateShopping()
+        let at = try localDate("2026-12-18T10:00")
+        let mail = FolderMail(id: 1, box: 1, uid: 1, sender: "orders@voltwerk.example", name: "Voltwerk", subject: "Order VW-418833", at: at, text: "Order VW-418833")
+        let entries: [FolderEntry] = [
+            FolderEntry(id: 1, kind: .number, label: "order", value: "VW-418833", quote: "VW-418833", mail: 1, at: at),
+            FolderEntry(id: 2, kind: .stage, value: "packed", quote: "Packed", mail: 1, at: at),
+            FolderEntry(id: 3, kind: .expect, value: "2026-12-21", due: "2026-12-23", quote: "Expected", mail: 1, at: at),
+        ]
+        let folder = app.shop.createOrderFolder(shoppingId: shopping.id, shopName: "Voltwerk", shopDomain: "voltwerk.example", orderNumber: "VW-418833", firstItem: "Halden Arc 7700 16 GB", mails: [mail], entries: entries, foundAt: nil)
+        let page = try #require(app.store.shopPage(for: folder.id))
+        let summary = OrderSummary.build(folder: folder, page: page, state: FolderState(folder.mails, folder.entries))
+        let stops = OrderCalendar.stops(summary)
+        #expect(stops.count == 1)
+        let event = try #require(TripEvents.call(stops)["events"]?.items?.first)
+        #expect(event["title"]?.text == "Parcel from Voltwerk")
+        #expect(event["start"]?.text == "2026-12-21")
+        #expect(event["end"]?.text == "2026-12-23")
+        let args = try #require(TripEvents.arguments(stops))
+        let plan = try EventPlan(args)
+        let planned = try #require(plan.events.first)
+        #expect(planned.span.allDay && plan.when(planned).contains("all day"))
     }
 
     // MARK: Slice 2 vectors (orderReads, steps, words, track, carrier)

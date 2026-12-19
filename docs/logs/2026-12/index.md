@@ -51,3 +51,4 @@ Entries from December 2026.
 - [Many folders on Chats](19-many-folders-on-chats.md)
 - [A design for Plan the trip from a step](19-plan-the-trip-design.md)
 - [Your shopping round 1a on iPhone](19-shopping-round1a-iphone.md)
+- [Shopping round 1a on iPhone, design review](19-shopping-round1a-iphone-pass2.md)

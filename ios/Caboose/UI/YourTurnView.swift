@@ -12,6 +12,7 @@ struct YourTurnSection: View {
     let board: ActionBoard
     var limit: Int? = nil
     let onUndo: (String, @escaping () -> Void) -> Void
+    var onBanner: (String) -> Void = { _ in }
 
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
@@ -142,6 +143,7 @@ struct YourTurnSection: View {
                 grouped: grouped,
                 onOpen: { open(row) },
                 onPrimary: { primary(row) },
+                onHaveIt: { haveIt(row) },
                 onDone: { runDone(row) },
                 onLater: { runLater(row) },
                 onTrack: { runTrack(row) },
@@ -196,12 +198,19 @@ struct YourTurnSection: View {
             UIPasteboard.general.string = "\(draft.subject)\n\n\(draft.body)"
             AccessibilityNotification.Announcement("Copied").post()
         } else if let url = draft.url {
+            if !draft.note.isEmpty { onBanner(draft.note) }
+            if let undo = app.shop.markAsked(folder) {
+                onUndo("Marked as asked") { undo(); app.shop.bump() }
+            }
             openURL(url)
         }
-        if kind == "late", page.lateAt == nil {
-            page.lateAt = .now
-            try? app.store.context.save()
+        router.actions.sync(board: router.actionsBoard())
+    }
+
+    private func haveIt(_ row: ActionRow) {
+        if let undo = router.actions.markOrderReceived(row, store: app.store) {
             app.shop.bump()
+            onUndo("Marked received") { undo(); app.shop.bump() }
         }
         router.actions.sync(board: router.actionsBoard())
     }
@@ -278,11 +287,42 @@ struct YourTurnSection: View {
     }
 }
 
+/// A note in Caboose while the mail app opens, such as a shop that takes no replies.
+struct TurnBanner: View {
+    let text: String
+    var close: () -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Lamp(color: Ink.amber).firstLine(of: .body)
+            Text(text)
+                .voice(.small)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Dismiss", systemImage: "xmark", action: close)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .foregroundStyle(Ink.text)
+                .target()
+                .accessibilityLabel("Dismiss")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Ink.amberFill, in: .rect(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Ink.amber, lineWidth: 2) }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(Ink.ground)
+        .onAppear { AccessibilityNotification.Announcement(text).post() }
+    }
+}
+
 private struct YourTurnRowCard: View {
     let row: ActionRow
     let grouped: Bool
     let onOpen: () -> Void
     let onPrimary: () -> Void
+    let onHaveIt: () -> Void
     let onDone: () -> Void
     let onLater: () -> Void
     let onTrack: () -> Void
@@ -330,9 +370,18 @@ private struct YourTurnRowCard: View {
 
         let action = Button(row.button, action: onPrimary)
             .buttonStyle(OutlineButton())
+        let secondLabel = ActionRules.secondButton(row.kind)
 
         Group {
-            if typeSize.isAccessibilitySize {
+            if let secondLabel {
+                VStack(alignment: .leading, spacing: 10) {
+                    info
+                    Pair {
+                        action
+                        Button(secondLabel, action: onHaveIt).buttonStyle(OutlineButton())
+                    }
+                }
+            } else if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 10) {
                     info
                     action

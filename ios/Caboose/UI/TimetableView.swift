@@ -42,6 +42,7 @@ struct TimetableView: View {
     @State private var sheet = false
     @State private var refused = false
     @State private var turnUndo: YourTurnUndo?
+    @State private var mailBanner: String?
     var body: some View {
         let board = router.actionsBoard()
         List {
@@ -49,7 +50,7 @@ struct TimetableView: View {
                 Display("Timetable", 44); Rule(heavy: true)
             }
             .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
-            YourTurnSection(board: board) { msg, undo in turnUndo = YourTurnUndo(message: msg, undo: undo) }
+            YourTurnSection(board: board, onUndo: { msg, undo in turnUndo = YourTurnUndo(message: msg, undo: undo) }, onBanner: { mailBanner = $0 })
             Stencil("Runs").padding(.top, 20).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden)
             VStack(alignment: .leading, spacing: 10) {
                 if all.isEmpty {
@@ -71,6 +72,7 @@ struct TimetableView: View {
         .listStyle(.plain).scrollContentBackground(.hidden).grounded()
         .navigationTitle("Timetable").toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
         .sheet(isPresented: $sheet) { RunSheet() }
+        .safeAreaInset(edge: .top, spacing: 0) { if let mailBanner { TurnBanner(text: mailBanner) { self.mailBanner = nil } } }
         .safeAreaInset(edge: .bottom) {
             if let turnUndo { UndoBar(said: turnUndo.message) { turnUndo.undo(); self.turnUndo = nil } }
         }

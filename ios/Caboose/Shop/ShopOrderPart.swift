@@ -31,6 +31,15 @@ nonisolated struct OrderSummary: Sendable {
     var stages: [OrderStep.Stage]
     var actEntries: [FolderEntry]
     var isReceipt: Bool
+    /// What the timeline keeps: only lines that the facts above do not already show.
+    var timeline: [FolderEntry]
+    var asked: Bool
+
+    private static let onPage: Set<FolderEntry.Kind> = [.stage, .item, .money, .expect, .returns, .invoice, .number, .person]
+
+    static func newLines(_ entries: [FolderEntry]) -> [FolderEntry] {
+        entries.filter { !onPage.contains($0.kind) }
+    }
 
     static func build(folder: Folder, page: ShopPage, state: FolderState, now: Date = .now, zone: TimeZone = .current) -> OrderSummary {
         let mails = state.inside
@@ -189,7 +198,9 @@ nonisolated struct OrderSummary: Sendable {
             invoiceLink: invoiceLink,
             stages: stages,
             actEntries: actEntries,
-            isReceipt: isReceipt
+            isReceipt: isReceipt,
+            timeline: newLines(state.timeline),
+            asked: page.lateAt != nil
         )
     }
 }
@@ -199,6 +210,17 @@ nonisolated enum MailOrderLinks {
     private static let pattern = Finder(#"https?://[^\s<>"')\]}>]+"#)
     static func extract(from text: String) -> [String] {
         pattern.groups(text).compactMap { $0[0]?.trimmingCharacters(in: CharacterSet(charactersIn: ".,;:")) }
+    }
+}
+
+/// One all-day calendar event across every day the shop expected the parcel.
+nonisolated enum OrderCalendar {
+    static func stops(_ s: OrderSummary) -> [Stop] {
+        guard let exp = s.expected else { return [] }
+        let title = "Parcel from \(s.shopName)"
+        let entry = FolderEntry(kind: .appointment, words: title, value: exp.from.iso, quote: "", mail: 0, at: .now)
+        let leg = Leg(type: Leg.other, name: title, end: exp.to > exp.from ? exp.to.iso : "")
+        return [Stop(entry: entry, leg: leg, start: exp.from.iso)]
     }
 }
 
@@ -274,6 +296,21 @@ struct ShopOrderPart: View {
                 .voice(.lead)
                 .fixedSize(horizontal: false, vertical: true)
 
+            if open, page.lateAt != nil {
+                HStack(alignment: .center, spacing: 12) {
+                    Text("Marked as asked")
+                        .voice(.small, Ink.ground)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Undo") { app.shop.clearAsked(folder) }
+                        .buttonStyle(WordButton(color: Ink.ground))
+                        .frame(minHeight: 44)
+                }
+                .padding(.horizontal, 14)
+                .background(Ink.text, in: .rect(cornerRadius: 14))
+                .accessibilityElement(children: .contain)
+            }
+
             stepCard(summary)
             actionButtons(summary)
             if !summary.isReceipt { sixSteps(summary) }
@@ -285,15 +322,8 @@ struct ShopOrderPart: View {
             }
         }
         .sheet(isPresented: $showCalendar) {
-            TripCalendar(stops: calendarStops(summary))
+            TripCalendar(stops: OrderCalendar.stops(summary))
         }
-    }
-
-    private func calendarStops(_ s: OrderSummary) -> [Stop] {
-        guard let exp = s.expected else { return [] }
-        let title = "Parcel from \(s.shopName)"
-        let entry = FolderEntry(kind: .appointment, words: title, value: exp.from.iso, quote: "", mail: 0, at: .now)
-        return [Stop(entry: entry, leg: Leg(type: Leg.other, name: title), start: exp.from.iso)]
     }
 
     private func stepCard(_ s: OrderSummary) -> some View {

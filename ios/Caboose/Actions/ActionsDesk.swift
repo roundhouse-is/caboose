@@ -321,7 +321,6 @@ final class ActionsDesk {
         for (folder, page) in store.orderPages() where folder.state == .kept {
             let state = FolderState(folder.mails, folder.entries, zone: zone)
             let summary = OrderSummary.build(folder: folder, page: page, state: state, zone: zone)
-            let draft = OrderMailDraft.order(folder: folder, page: page, state: state, zone: zone)
             let copyButton = mailApp ? "" : "Copy the mail"
             if hasMailbox, page.receivedAt == nil, page.lateAt == nil, let exp = summary.expected {
                 let late = OrderLate.of(
@@ -334,25 +333,24 @@ final class ActionsDesk {
                     zone: zone
                 )
                 if late.isLate, let due = late.dueDay {
-                    let note = OrderMailDraft.of(draft, .late, zone: zone).note
+                    let rowId = "shop:late:\(folder.id.uuidString)"
                     out.append(ActionInput(
-                        id: "shop:late:\(folder.id.uuidString)",
+                        id: rowId,
                         kind: .orderLate,
                         title: "Ask \(summary.shopName) about your order",
                         fromKind: "Order",
                         fromName: folder.shown,
                         at: Int64((summary.step.stageAt ?? folder.created).timeIntervalSince1970 * 1000),
                         dueDay: due,
+                        snoozedUntil: laterStore.get(rowId, today: today),
                         primaryButton: copyButton,
-                        detail: note,
                         target: .shopOrderMail(folderId: folder.id, kind: "late")
                     ))
                 }
             }
-            if let missing = page.missingAt, page.receivedAt == nil, !OrderStep.terminal.contains(summary.step.step) {
+            if let missing = page.missingAt, page.receivedAt == nil, page.lateAt == nil, !OrderStep.terminal.contains(summary.step.step) {
                 let later = folder.mails.contains { $0.place == .inside && !$0.own && !$0.isPaper && $0.at > missing }
                 if !later {
-                    let note = OrderMailDraft.of(draft, .missing, zone: zone).note
                     out.append(ActionInput(
                         id: "shop:missing:\(folder.id.uuidString)",
                         kind: .orderMissing,
@@ -362,7 +360,6 @@ final class ActionsDesk {
                         at: Int64(missing.timeIntervalSince1970 * 1000),
                         dueDay: today,
                         primaryButton: copyButton,
-                        detail: note,
                         target: .shopOrderMail(folderId: folder.id, kind: "missing")
                     ))
                 }
@@ -610,19 +607,7 @@ final class ActionsDesk {
                 }
                 self?.bump()
             }
-        case .shopOrderMail(let fid, let kind):
-            guard kind == "late", let page = store.shopPage(for: fid) else { return nil }
-            let prev = page.lateAt
-            page.lateAt = .now
-            try? store.context.save()
-            undo = { [weak self] in
-                if let p = store.shopPage(for: fid) {
-                    p.lateAt = prev
-                    try? store.context.save()
-                }
-                self?.bump()
-            }
-        case .letterStep, .billPay:
+        case .shopOrderMail, .letterStep, .billPay:
             let prev = laterStore.get(row.id, today: today)
             laterStore.set(row.id, until: tomorrow)
             undo = { [weak self] in
@@ -644,15 +629,34 @@ final class ActionsDesk {
     }
 
     func markOrderReceived(_ row: ActionRow, store: Store) -> (() -> Void)? {
-        guard case .shopParcel(let fid, _) = row.input.target,
-              let page = store.shopPage(for: fid) else { return nil }
-        let prev = page.receivedAt
+        let fid: UUID
+        switch row.input.target {
+        case .shopParcel(let id, _), .shopOrderMail(let id, _): fid = id
+        default: return nil
+        }
+        guard let page = store.shopPage(for: fid) else { return nil }
+        let prevReceived = page.receivedAt
+        let prevMissing = page.missingAt
+        let prevLate = page.lateAt
+        let oldEntries = store.folder(fid)?.entries ?? []
         page.receivedAt = .now
+        page.missingAt = nil
+        page.lateAt = nil
+        if let folder = store.folder(fid) {
+            folder.entries = oldEntries.filter { !ShopDesk.didNotCome($0) }
+            if folder.entries.count != oldEntries.count { folder.settle() }
+        }
         try? store.context.save()
         bump()
         return { [weak self] in
             if let p = store.shopPage(for: fid) {
-                p.receivedAt = prev
+                p.receivedAt = prevReceived
+                p.missingAt = prevMissing
+                p.lateAt = prevLate
+                if let folder = store.folder(fid) {
+                    folder.entries = oldEntries
+                    folder.settle()
+                }
                 try? store.context.save()
             }
             self?.bump()
