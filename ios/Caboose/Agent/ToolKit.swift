@@ -149,7 +149,10 @@ final class ToolKit {
         extra.removeAll { want.contains($0) && !has.contains($0) }
         let ready = want.filter(has.contains), full = want.filter { !has.contains($0) }
         if !ready.isEmpty { tell.insert(direct ? "\(name) is added now. Call it again, with its parameters." : "Ready: \(ready.joined(separator: ", ")). Call what you need now.", at: 0) }
-        if !full.isEmpty { tell.append("No room in this chat for: \(full.joined(separator: ", ")). Tell the user that a new chat has room for it.") }
+        // A new chat has the base and this tool, nothing else the chat has gathered.
+        let later = full.filter { n in ToolKit(all, budget, extra: [n]).tools.contains { $0.name == n } }, big = full.filter { !later.contains($0) }
+        if !later.isEmpty { tell.append("No room in this chat for: \(later.joined(separator: ", ")). Tell the user that a new chat has room for it.") }
+        if !big.isEmpty { tell.append("\(big.joined(separator: ", ")) is too big for this model's window, in any chat. Tell the user that, and that a model with a larger window could carry it.") }
         if tell.isEmpty { tell.append("Name the tools you need, from the list in the description of \(MoreTools.name).") }
         else if ready.isEmpty, full.isEmpty { tell.append("Use names from the list in the description of \(MoreTools.name). If none fits, tell the user.") }
         return tell.joined(separator: "\n")

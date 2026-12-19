@@ -133,6 +133,22 @@ import Testing
         #expect(k.added.count == small.serverTools && r.contains("No room in this chat for: x__5, x__6"))
         #expect(ToolKit(own + more, small, extra: k.added).next() == k.next())
     }
+    @Test func aToolTooBigForTheWindowIsNotPromisedANewChat() {
+        let huge = Self.tool("x__huge", "X", String(repeating: "word ", count: full.toolTokens * 2))
+        let k = ToolKit(Tools.all + [huge] + (1...3).map { Self.tool("y__\($0)", "Y", "d") }, full)
+        let r = k.answer(MoreTools.name, ask("x__huge"))
+        #expect(r.contains("too big for this model's window") && !r.contains("new chat"))
+        let s = ToolKit(Array(Tools.all.prefix(8)) + (1...6).map { Self.tool("x__\($0)", "X", "d") }, small)
+        #expect(s.answer(MoreTools.name, ask("x")).contains("a new chat has room"))
+    }
+    @Test func aSmallServerFitsNextToEveryBuiltInTool() {
+        let one = (1...3).map { Self.tool("acme__tool_\($0)", "Acme", "Does job \($0).") }
+        for w in [131_072, 262_144] {
+            let b = Budget.of(window: w), k = ToolKit(Tools.all + one, b)
+            let r = k.answer(MoreTools.name, ask("acme"))
+            #expect(Set(one.map(\.name)).isSubset(of: Set(k.tools.map(\.name))) && !r.contains("No room"), "\(w)")
+        }
+    }
     @Test func aLongServerCannotFillASmallWindow() {
         let long = JSON.obj(("type", .string("object")), ("properties", .object((0..<60).map { .init("field_number_\($0)", .obj(("type", .string("string")))) })))
         let heavy = (1...10).map { Self.tool("x__\($0)", "X", "d", schema: long) }

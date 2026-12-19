@@ -89,9 +89,11 @@ fun planTools(all: List<ToolDef>, b: Budget, extra: Collection<String> = emptySe
     val base = baseTools(all, b)
     val keep = base.map { it.name }.toMutableSet()
     var room = b.toolTokens - base.sumOf { toolTokens(it, b.tier) }
+    // Where every built-in tool is in the base, the count is of what comes on top, so the built-ins cannot use it up. The tokens still bound the block.
+    val cap = if (b.allBuiltIn) base.size + b.maxTools else b.maxTools
     for (t in withPartners(extra).mapNotNull { n -> all.firstOrNull { it.name == n } }) {
         if (t.name in keep) continue
-        if (keep.size >= b.maxTools) break
+        if (keep.size >= cap) break
         val cost = toolTokens(t, b.tier)
         if (cost <= room) { keep += t.name; room -= cost }
     }

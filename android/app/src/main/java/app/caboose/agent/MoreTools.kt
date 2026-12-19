@@ -100,7 +100,12 @@ class ToolKit(private val all: List<ToolDef>, private val b: Budget, start: Coll
         extra.retainAll { it in has || it !in want }
         val ready = want.filter { it in has }; val full = want.filter { it !in has }
         if (ready.isNotEmpty()) tell.add(0, if (direct) "$name is added now. Call it again, with its parameters." else "Ready: ${ready.joinToString(", ")}. Call what you need now.")
-        if (full.isNotEmpty()) tell += "No room in this chat for: ${full.joinToString(", ")}. Tell the user that a new chat has room for it."
+        if (full.isNotEmpty()) {
+            // A new chat has the base and this tool, nothing else the chat has gathered.
+            val (later, big) = full.partition { n -> planTools(all, b, withPartners(setOf(n))).any { it.name == n } }
+            if (later.isNotEmpty()) tell += "No room in this chat for: ${later.joinToString(", ")}. Tell the user that a new chat has room for it."
+            if (big.isNotEmpty()) tell += "${big.joinToString(", ")} is too big for this model's window, in any chat. Tell the user that, and that a model with a larger window could carry it."
+        }
         if (tell.isEmpty()) tell += "Name the tools you need, from the list in the description of $name."
         else if (ready.isEmpty() && full.isEmpty()) tell += "Use names from the list in the description of ${MoreTools.NAME}. If none fits, tell the user."
         return tell.joinToString("\n")

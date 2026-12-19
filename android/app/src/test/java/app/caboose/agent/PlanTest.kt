@@ -55,7 +55,7 @@ class PlanTest {
         assertEquals(tiny.maxTools, names(all7, tiny).size)
         assertEquals(12, names(all7, Budget.forCtx(131_072, toolsUnknown = true)).size)
         val many = all + (1..90).map { tool("srv__$it", "Srv", "Srv/$it", "words") }
-        assertEquals(40, names(listOf("words"), full, many).size)
+        assertEquals("the count is of what comes on top of the base", baseTools(many, full).size + full.maxTools, names(listOf("words"), full, many).size)
     }
     @Test fun coreSurvivesTheCap() {
         val n = names(listOf("draw a logo set an alarm a timer a meeting text mom open the website battery"), tiny)
