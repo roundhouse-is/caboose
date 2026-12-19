@@ -183,7 +183,11 @@ object BillSay {
         }
     }
     fun allDetails(b: Bill): String = details(b).joinToString("\n") { it.copy }
-    fun due(b: Bill, today: LocalDate): String? = b.due?.let { d -> (if (b.late(today)) "This was due on " else "Due ") + date(d, today) + (if (b.late(today) || b.marks.due == Mark.counted) "." else "") + if (b.marks.due == Mark.counted) " Counted from the date of the bill." else "" }
+    /** [typed]: the person gave the day, so it is not "from the letter". */
+    fun due(b: Bill, today: LocalDate, typed: Boolean = false): String? = b.due?.let { d ->
+        (if (b.late(today)) "This was due on " else "Due ") + date(d, today) + (if (b.late(today) || b.marks.due == Mark.counted || b.marks.due == Mark.printed && !typed) "." else "") +
+            if (b.marks.due == Mark.counted) " Counted from the date of the bill." else if (b.marks.due == Mark.printed && !typed) " From the letter." else ""
+    }
 
     /** The lines above the button, at most one of each kind. */
     fun abroad(a: Abroad): String = "This account is in ${land(a.account)}, the sender is in ${land(a.sender)}. That can be right."

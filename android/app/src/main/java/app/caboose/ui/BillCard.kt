@@ -103,7 +103,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         b.amount?.let { amount ->
             WithBillCopy(amount.takeIf { copyOnly }, "amount") { Display(BillSay.amount(amount, b.currency), if (bigText()) 28 else 36) }
         }
-        BillSay.due(b, today)?.let { Text(it, style = T.body, color = C.text) }
+        BillSay.due(b, today, "due" in n.typed)?.let { Text(it, style = T.body, color = C.text) }
         n.again?.let { PaperLine("You marked this bill as paid on ${BillSay.date(it, today)}.", C.amber) }
 
         val dir = m.mediaPath?.substringBeforeLast('/')

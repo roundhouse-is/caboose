@@ -15,6 +15,11 @@ nonisolated enum BillAsk {
         if b.scheme != "au" { names.removeAll { $0 == "biller" } }
         return names
     }
+    /// What a model is asked for. A code holds the payee, amount and reference and no day to pay by, so beside a code the day is all.
+    /// That needs a date near today on the page to find.
+    static func open(_ b: Bill, _ lines: [String], today: String) -> [String] {
+        b.code == nil ? missing(b) : missing(b).filter { $0 == "due" && lines.contains { BillCheck.days($0).contains { BillCheck.near($0, today) } } }
+    }
     /// The card cannot be used without these.
     static func needs(_ b: Bill) -> Bool {
         b.kind == .pay && b.code == nil && (b.payee.value == nil || b.amount.value == nil || (b.scheme == "au" && (b.biller.value == nil || b.reference.value == nil)))

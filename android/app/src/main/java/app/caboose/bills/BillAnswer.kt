@@ -38,8 +38,10 @@ internal object BillAnswer {
 
     /** Puts what counts where the rules found nothing. All of it has to be compared by the person. */
     fun fill(b: Bill, page: String, said: Map<String, String>, today: LocalDate): Bill {
-        val k = kept(page, said)
-        val sum = if (b.amount == null) said["amount"]?.let { onPage(page, it) }?.let { Amounts.of(it).singleOrNull() } else null
+        // What a code holds is not up to a model. A code has no day to pay by, so that is all it may add.
+        val coded = b.raw != null || b.link != null
+        val k = kept(page, said).let { if (coded) it.filterKeys { k -> k == "due" } else it }
+        val sum = if (b.amount == null && !coded) said["amount"]?.let { onPage(page, it) }?.let { Amounts.of(it).singleOrNull() } else null
         val due = k["due"]?.let(LocalDate::parse)?.takeIf { b.due == null && it in today.minusYears(1)..today.plusYears(1) }?.toString()
         val nz = b.scheme == Bill.NZ
         val reference = (b.reference ?: k["reference"])?.let { if (nz) it.take(12) else it }
@@ -58,6 +60,10 @@ internal object BillAnswer {
             ),
         )
     }
+
+    /** Whether a model is asked: for what the words left open, and for the day to pay by also beside a code, which has none. That needs a date on the page to find. */
+    fun asks(b: Bill, page: String, today: LocalDate) = b.kind == Bill.PAY &&
+        (b.due == null && BillCheck.dates(page).any { it in today.minusYears(1)..today.plusYears(1) } || b.raw == null && b.link == null && useful(b))
 
     /** Something a model could still find. */
     fun useful(b: Bill) = b.kind == Bill.PAY && (b.payee == null || b.amount == null || b.reference == null ||

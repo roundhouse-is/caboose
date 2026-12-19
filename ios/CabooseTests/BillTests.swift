@@ -101,6 +101,30 @@ struct BillTests {
         #expect(BillAsk.answer("I cannot read it").isEmpty)
     }
 
+    /// The same as the test of `BillAnswer` of the Android app: beside a code only the day to pay by is asked.
+    @Test func aBillWithACodeAsksOnlyForTheDayItLacks() throws {
+        func read(_ id: String) throws -> Bill {
+            let c = try #require(try all("bills").first { $0["id"]?.text == id })
+            return BillRead.read((c["pages"]?.items ?? []).map(words), codes: (c["codes"]?.items ?? []).compactMap { $0["text"]?.text }, today: today)
+        }
+        let open = try read("reminder-cut-off-only"), cut = try #require(try all("bills").first { $0["id"]?.text == "reminder-cut-off-only" })["pages"]?.items?.map(words)
+        let lines = (cut ?? []).flatMap(\.self)
+        let full = try read("reminder-with-code")
+        #expect(BillAsk.open(open, lines, today: today) == ["due"] && BillAsk.open(full, lines, today: today).isEmpty)
+        #expect(BillAsk.open(open, ["Muster Praxis GmbH", "Betrag 85,50 EUR", "vom 01.01.2019"], today: today).isEmpty, "no date near on the page")
+        var b = open
+        let page = words(try #require(try all("answers").first { $0["id"]?.text == "due-beside-a-code" })["page"])
+        b.add(BillRead.kept(["due": "27.12.2026"], page, today: today))
+        #expect(b.due == .init("2026-12-27", .printed))
+    }
+    @Test func theDayToPayBySaysWhereItComesFrom() throws {
+        var b = Bill(); b.due = .init("2026-12-27", .printed)
+        let d = try #require(BillWords.day("2026-12-27"))
+        #expect(BillWords.due(b, today: today) == "Due \(d). From the letter.")
+        b.due = .init("2026-12-27", .typed)
+        #expect(BillWords.due(b, today: today) == "Due \(d)")
+    }
+
     @Test func datesAndAmountsAreRealOnes() {
         #expect(BillCheck.days("am 31.2.2026, 1. März 2027, December 28, 2026 und 2026-12-01") == ["2027-03-01", "2026-12-28", "2026-12-01"])
         #expect(BillCheck.amounts("1.234,56 € 1,234.56 10.12.2026 19,00 % 5,99") == [123_456, 123_456, 599])

@@ -89,4 +89,25 @@ class BillCasesTest {
         fun map(k: String) = o.getValue(k).jsonObject.mapValues { it.value.jsonPrimitive.content }
         assertEquals(o.str("id"), map("kept"), BillAnswer.kept(words(o.getValue("page")), map("said")))
     }
+    private fun made(id: String): Pair<List<String>, Bill> = all.list("bills").first { it.jsonObject.str("id") == id }.jsonObject.let { o ->
+        o.list("pages").map(::words) to BillRead.read(o.list("pages").map(::words), o.list("codes").map { Found(it.jsonObject.getValue("page").jsonPrimitive.int, it.jsonObject.str("text")!!) }, today)
+    }
+
+    @Test fun `a bill with a code asks the server only for a day it lacks, and takes nothing else from it`() {
+        val (pages, open) = made("reminder-cut-off-only"); val text = pages.joinToString("\n")
+        assertTrue(BillAnswer.asks(open, text, today))
+        assertFalse("no date near on the page", BillAnswer.asks(open, "Muster Praxis GmbH\nBetrag 85,50 EUR\nSeite 1 von 1 vom 01.01.2019", today))
+        assertFalse(BillAnswer.asks(made("reminder-with-code").second, text, today))
+        assertFalse(BillAnswer.asks(open.copy(due = "2026-12-27", reference = null), text, today))
+        val page = words(all.list("answers").first { it.jsonObject.str("id") == "due-beside-a-code" }.jsonObject.getValue("page"))
+        val b = BillAnswer.fill(open, page, mapOf("due" to "27.12.2026", "payee" to "Muster Praxis GmbH", "reference" to "Zahlungserinnerung", "amount" to "85,50 €"), today)
+        assertEquals(listOf("2026-12-27", Mark.printed), listOf(b.due, b.marks.due))
+        assertEquals(open.copy(due = b.due, marks = open.marks.copy(due = Mark.printed)), b)
+    }
+
+    @Test fun `the day to pay by says where it comes from unless the person typed it`() {
+        val b = made("reminder-with-code").second
+        assertEquals("Due 27 December. From the letter.", BillSay.due(b, today))
+        assertEquals("Due 27 December", BillSay.due(b, today, typed = true))
+    }
 }

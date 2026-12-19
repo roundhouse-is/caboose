@@ -296,12 +296,33 @@ nonisolated enum BillRead {
             // A label can stand over its value, and a sentence can go on in the next line.
             if let d = (BillCheck.days(rest).first ?? (i + 1 < lines.count && (rest.count < 4 || rest.hasSuffix("bis") || rest.hasSuffix("by")) ? BillCheck.days(lines[i + 1]).first : nil)), BillCheck.near(d, today) { return (d, false) }
         }
+        if let d = asked(lines, today) { return (d, false) }
         for (i, l) in lines.enumerated() where pays.hit(l) {
             let both = l + (i + 1 < lines.count ? " " + lines[i + 1] : "")
             guard let g = (within.groups(l).first ?? within.groups(both).first), let word = g[1]?.lowercased(), let n = Int(word) ?? counts[word], let unit = g[2]?.lowercased() else { continue }
             guard let from = lines.compactMap({ dated.groups($0).first?[2].flatMap { BillCheck.days($0).first } }).first, BillCheck.near(from, today) else { return nil }
             let by: (Int, Calendar.Component) = switch unit { case "tag", "day": (n, .day); case "woche", "week": (7 * n, .day); default: (n, .month) }
             return BillCheck.add(by.0, by.1, to: from).map { ($0, true) }
+        }
+        return nil
+    }
+
+    private static let askedUntil = Finder(#"(?i)\b(?:bis(?: spätestens)?(?: zum)?|until|by|before)\s+(?=\d)"#)
+    private static let payWords = Finder(#"(?i)betrag|ausgleich|begleich|überweis|\bzahl|\bpay|\bsettle|\bamount"#)
+    private static let cutOff = Finder(#"(?i)berücksichtigt|eingegangen|verbucht|gebucht|zahlungseingang|considered|received|processed|credited|booked"#)
+    private static let sentenceEnd = Finder(#"(?<=[a-zäöüß)])[.!?]\s"#)
+    /// The rule when no label stands at the day: "den Betrag bis zum 27.12.2026 auszugleichen". A sentence that says what is counted already names no day to pay by.
+    private static func asked(_ lines: [String], _ today: String) -> String? {
+        for (i, l) in lines.enumerated() {
+            let text = ((i > 0 && !".!?:".contains(lines[i - 1].last ?? ".")) ? lines[i - 1] + " " : "") + l, ns = text as NSString
+            var from = 0
+            for end in sentenceEnd.places(text).map({ $0.location + 1 }) + [ns.length] {
+                let s = ns.substring(with: NSRange(location: from, length: end - from)) as NSString; from = end
+                guard payWords.hit(s as String), !cutOff.hit(s as String) else { continue }
+                for r in askedUntil.places(s as String) {
+                    if let d = BillCheck.days(String(s.substring(from: r.location + r.length).prefix(24))).first, BillCheck.near(d, today) { return d }
+                }
+            }
         }
         return nil
     }
@@ -351,7 +372,8 @@ nonisolated extension Bill {
     /// Adds what a model found for the fields that the rules left empty.
     mutating func add(_ found: [String: String]) {
         func put(_ f: inout Field, _ key: String) { if f.value == nil, let v = found[key] { f = .init(v, .compare) } }
-        put(&payee, "payee"); put(&amount, "amount"); put(&reference, "reference"); put(&due, "due")
+        put(&payee, "payee"); put(&amount, "amount"); put(&reference, "reference")
+        if due.value == nil, let v = found["due"] { due = .init(v, .printed) }
         put(&particulars, "particulars"); put(&codeField, "code"); put(&biller, "biller")
         if scheme == "nz" { if let v = reference.value, v.count > 12 { reference = .init(String(v.prefix(12)), .compare) } }
     }

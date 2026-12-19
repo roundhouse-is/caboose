@@ -290,7 +290,8 @@ enum BillWords {
     }
     static func due(_ b: Bill, today: String = BillCheck.day(.now)) -> String? {
         guard let v = b.due.value, let d = day(v) else { return nil }
-        return v < today ? "This was due on \(d)." : "Due \(d)" + (b.due.mark == .counted ? ", counted from the date of the bill" : "")
+        let from = b.due.mark == .printed ? " From the letter." : ""
+        return v < today ? "This was due on \(d)." + from : b.due.mark == .printed ? "Due \(d)." + from : "Due \(d)" + (b.due.mark == .counted ? ", counted from the date of the bill" : "")
     }
     static func mark(_ m: Bill.Mark, scheme: String? = nil, field: String = "") -> String? {
         switch m {

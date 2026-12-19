@@ -107,7 +107,7 @@ class BillStoreTest {
     }
 
     @Test fun `the words`() {
-        assertEquals("Due 28 December", BillSay.due(bill, today)); assertEquals("This was due on 3 August.", BillSay.due(bill.copy(due = "2026-08-03"), today))
+        assertEquals("Due 28 December. From the letter.", BillSay.due(bill, today)); assertEquals("This was due on 3 August. From the letter.", BillSay.due(bill.copy(due = "2026-08-03"), today))
         assertEquals("Due 4 January. Counted from the date of the bill.", BillSay.due(bill.copy(due = "2027-01-04", marks = bill.marks.copy(due = Mark.counted)), today))
         assertEquals("€1,234.56", BillSay.amount("1234.56", "EUR")); assertEquals("CHF 1,949.75", BillSay.amount("1949.75", "CHF"))
         assertEquals("This account is in France, the sender is in Germany. That can be right.", BillSay.abroad(Abroad("FR", "DE")))

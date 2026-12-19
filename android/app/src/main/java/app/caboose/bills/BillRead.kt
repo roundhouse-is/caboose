@@ -259,7 +259,7 @@ object BillRead {
                 val m = DUE.find(lines[i]) ?: return@firstNotNullOfOrNull null
                 val rest = lines[i].drop(m.range.last + 1)
                 (BillCheck.dates(rest).firstOrNull() ?: lines.getOrNull(i + 1)?.takeIf { rest.count(Char::isLetterOrDigit) == 0 }?.let { BillCheck.dates(it).singleOrNull() })?.takeIf { it in near }
-            }?.let { it to Mark.printed } ?: issued?.let { from ->
+            }?.let { it to Mark.printed } ?: asked(near)?.let { it to Mark.printed } ?: issued?.let { from ->
                 lines.indices.firstNotNullOfOrNull { i ->
                     val said = lines.getOrNull(i - 1).orEmpty() + " " + lines[i]
                     if (!PAYING.containsMatchIn(said) || APPEAL.containsMatchIn(said)) return@firstNotNullOfOrNull null
@@ -269,6 +269,16 @@ object BillRead {
                         if (m.groupValues[2].startsWith("w", true)) n * 7L else n.toLong()
                     }.filter { it in 1..120 }.maxOrNull()
                 }?.let { from.plusDays(it) }?.takeIf { it in near }?.let { it to Mark.counted }
+            }
+        }
+
+        /** The rule when no label stands at the date: "den Betrag bis zum 27.12.2026 auszugleichen". A sentence that says what is counted already names no day to pay by. */
+        private fun asked(near: ClosedRange<LocalDate>): LocalDate? = lines.indices.firstNotNullOfOrNull { i ->
+            val before = lines.getOrNull(i - 1)?.takeIf { !it.last().let { c -> c in ".!?:" } }
+            val text = before?.let { "$it " }.orEmpty() + lines[i]
+            text.split(Regex("(?<=[a-zäöüß)])[.!?]\\s")).firstNotNullOfOrNull { sentence ->
+                if (!PAY_WORDS.containsMatchIn(sentence) || CUT_OFF.containsMatchIn(sentence)) return@firstNotNullOfOrNull null
+                UNTIL.findAll(sentence).firstNotNullOfOrNull { m -> BillCheck.dates(sentence.drop(m.range.last + 1).take(24)).firstOrNull()?.takeIf { it in near } }
             }
         }
 
@@ -303,6 +313,9 @@ object BillRead {
     private val LABEL = r("^(iban|bic|swift|bank|betrag|amount|konto(nummer)?|blz|verwendungszweck|referenz|reference|zahlungsempfänger|empfänger|kontoinhaber|kreditinstitut|währung|datum|name|rechnungs|kunden|fällig|zahlbar|unterschrift)")
     private val ISSUED = r("\\b(rechnungsdatum|belegdatum|ausstellungsdatum|datum|invoice date|date of issue|issue date|date)\\b")
     private val DUE = r("\\b(zahlbar|zu zahlen|zu begleichen|begleichen sie\\b.*|überweisen\\b.*|zahlung\\b.*|zahlen sie\\b.*) bis( spätestens)?( zum)?\\b|\\bfällig(keit)?(sdatum|stag)?( am| bis| zum| zum:)?\\b|\\bzahlungstermin\\b|\\bzahlungsziel\\b|\\bdue( date| by| on)?\\b|\\b(payable|pay|paid) (by|before|until)\\b")
+    private val UNTIL = r("\\b(bis( spätestens)?( zum)?|until|by|before)\\s+(?=\\d)")
+    private val PAY_WORDS = r("betrag|ausgleich|begleich|überweis|\\bzahl|\\bpay|\\bsettle|\\bamount")
+    private val CUT_OFF = r("berücksichtigt|eingegangen|verbucht|gebucht|zahlungseingang|considered|received|processed|credited|booked")
     private val PAYING = r("zahl|überweis|begleich|fällig|netto|\\bpay|\\bdue\\b|\\bsettle|\\bnet\\b")
     private val APPEAL = r("widerspruch|einspruch|widerruf|rückgabe|objection|appeal|withdraw|reklamation")
     private val WITHIN = r("\\b(\\d{1,3}|[a-zäöüß]+) (tagen?|wochen?|days?|weeks?)\\b|\\bnet (\\d{1,3})\\b")

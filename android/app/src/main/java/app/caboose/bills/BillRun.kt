@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
 
-/** Turns photos, a PDF or words into a card. The phone does it. Only words without a code go to the server, and only when a rule found no payee, amount or reference in them. */
+/** Turns photos, a PDF or words into a card. The phone does it. Words go to the server only when a rule left something open: with a code, only the day to pay by, which a code does not hold. */
 object BillRun {
     private const val SESSION = "bill"
     private const val MAX_WORDS = 12_000
@@ -50,7 +50,7 @@ object BillRun {
         // A total read from a photo can hold a misread digit, and then it says nothing against a code.
         if (b.raw != null && pages.any { it.second.fromPicture } && b.marks.amount == Mark.code) b = b.copy(differs = b.differs.filter { it.field != "amount" || pages.count { p -> p.second.lines.any { l -> Amounts.of(l.text).any { a -> a.text == it.print } } } > 0 && repeats(pages, it.print) })
         var say = ""
-        if (b.raw == null && b.link == null && BillAnswer.useful(b)) {
+        if (BillAnswer.asks(b, words.joinToString("\n"), today)) {
             val said = PaperRead.ask(s, BillAnswer.ASK, words.joinToString("\n").take(MAX_WORDS), SESSION, 1_500)?.let(BillAnswer::fields)
             if (said == null) { if (b.payee == null || b.amount == null) say = BillSay.NO_SERVER } else b = BillAnswer.fill(b, words.joinToString("\n"), said, today)
         }

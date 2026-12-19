@@ -127,12 +127,13 @@ extension ChatModel {
         for (n, at) in fields { if let d = cuts[n] { b[keyPath: at].cut = try? store.keep(d, as: "jpg") } }
     }
     private func ask(_ b: inout Bill, _ lines: [String]) async {
-        let open = BillAsk.missing(b)
-        guard b.kind == .pay, b.code == nil, !open.isEmpty else { return }
+        let open = BillAsk.open(b, lines, today: Self.today())
+        guard b.kind == .pay, !open.isEmpty else { return }
         scanning = "Asking your server about the bill"
         let model = app.list?.helper ?? app.model(.chat)
         let said = model.isEmpty ? nil : await app.server.ask(model, BillAsk.system(open), BillAsk.words(lines), session: "bill", seconds: 60)
-        b.add(BillRead.kept(BillAsk.answer(said ?? ""), lines, today: Self.today()))
+        let coded = b.code != nil
+        b.add(BillRead.kept(BillAsk.answer(said ?? ""), lines, today: Self.today()).filter { !coded || $0.key == "due" })
         b.unread = said?.isEmpty != false && BillAsk.needs(b)
     }
     /// What `bill_read` does: reads a file or photo of this chat and shows its card after the answer.

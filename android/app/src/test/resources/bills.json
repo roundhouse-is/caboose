@@ -537,6 +537,89 @@
       }
     },
     {
+      "id": "reminder-with-code",
+      "why": "A GiroCode holds no date. The day to pay by is in the words of the same page, and a cut-off for payments already counted is not it. The sentence may break across two lines.",
+      "pages": [
+        [
+          "Muster Praxis GmbH",
+          "Musterweg 3, 12345 Musterstadt",
+          "Zahlungserinnerung",
+          "Rechnungsnummer: 2026-0815",
+          "Rechnungsdatum: 20.11.2026",
+          "Datum: 14.12.2026",
+          "Sehr geehrte Damen und Herren,",
+          "für die Rechnung vom 20.11.2026 konnten wir keinen Zahlungseingang feststellen.",
+          "Zahlungen sind bis zum 10.12.2026 berücksichtigt.",
+          "Deshalb bitten wir Sie, den ausgewiesenen",
+          "Betrag bis zum 27.12.2026 auszugleichen.",
+          "Offener Betrag 85,50 €",
+          "Bezahlen Sie bequem mit dem GiroCode."
+        ]
+      ],
+      "codes": [
+        {
+          "page": 1,
+          "text": "BCD\n002\n1\nSCT\n\nMuster Praxis GmbH\nDE89370400440532013000\nEUR85.50\n\n\n2026-0815"
+        }
+      ],
+      "expect": {
+        "kind": "pay",
+        "payee": "Muster Praxis GmbH",
+        "account": "DE89370400440532013000",
+        "amount": "85.50",
+        "currency": "EUR",
+        "reference": "2026-0815",
+        "due": "2026-12-27",
+        "marks": {
+          "payee": "code",
+          "account": "code",
+          "amount": "code",
+          "reference": "code",
+          "due": "printed"
+        }
+      }
+    },
+    {
+      "id": "reminder-cut-off-only",
+      "why": "A cut-off for payments already counted is no day to pay by, so the date stays open.",
+      "pages": [
+        [
+          "Muster Praxis GmbH",
+          "Musterweg 3, 12345 Musterstadt",
+          "Zahlungserinnerung",
+          "Rechnungsnummer: 2026-0815",
+          "Rechnungsdatum: 20.11.2026",
+          "Datum: 14.12.2026",
+          "Sehr geehrte Damen und Herren,",
+          "für die Rechnung vom 20.11.2026 konnten wir keinen Zahlungseingang feststellen.",
+          "Zahlungen sind bis zum 10.12.2026 berücksichtigt.",
+          "Offener Betrag 85,50 €",
+          "Bezahlen Sie bequem mit dem GiroCode."
+        ]
+      ],
+      "codes": [
+        {
+          "page": 1,
+          "text": "BCD\n002\n1\nSCT\n\nMuster Praxis GmbH\nDE89370400440532013000\nEUR85.50\n\n\n2026-0815"
+        }
+      ],
+      "expect": {
+        "kind": "pay",
+        "payee": "Muster Praxis GmbH",
+        "account": "DE89370400440532013000",
+        "amount": "85.50",
+        "currency": "EUR",
+        "reference": "2026-0815",
+        "marks": {
+          "payee": "code",
+          "account": "code",
+          "amount": "code",
+          "reference": "code",
+          "due": "missing"
+        }
+      }
+    },
+    {
       "id": "amount-against-print",
       "why": "The code holds another amount than the words.",
       "pages": [
@@ -1300,6 +1383,30 @@
       },
       "kept": {
         "payee": "Beispiel Seminare"
+      }
+    },
+    {
+      "id": "due-beside-a-code",
+      "page": [
+        "Muster Praxis GmbH",
+        "Musterweg 3, 12345 Musterstadt",
+        "Zahlungserinnerung",
+        "Rechnungsnummer: 2026-0815",
+        "Rechnungsdatum: 20.11.2026",
+        "Datum: 14.12.2026",
+        "Sehr geehrte Damen und Herren,",
+        "für die Rechnung vom 20.11.2026 konnten wir keinen Zahlungseingang feststellen.",
+        "Zahlungen sind bis zum 10.12.2026 berücksichtigt.",
+        "Deshalb bitten wir Sie, den ausgewiesenen",
+        "Betrag bis zum 27.12.2026 auszugleichen.",
+        "Offener Betrag 85,50 €",
+        "Bezahlen Sie bequem mit dem GiroCode."
+      ],
+      "said": {
+        "due": "27.12.2026"
+      },
+      "kept": {
+        "due": "2026-12-27"
       }
     }
   ]
