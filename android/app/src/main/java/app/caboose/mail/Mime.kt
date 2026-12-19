@@ -132,7 +132,8 @@ object Mime {
         if (attachment) { atts += Attachment(name.ifBlank { "attachment" }, body.size); return }
         val str = String(body, charset(param(ct, "charset")))
         when (type) {
-            "text/plain" -> plain.append(if (param(ct, "format").equals("flowed", true)) MailBody.flowed(str, param(ct, "delsp").equals("yes", true)) else str).append('\n')
+            // Programs that make the text part from the HTML often leave its entities in, hundreds of them for the padding of the preview.
+            "text/plain" -> plain.append(MailText.decodeEntities(if (param(ct, "format").equals("flowed", true)) MailBody.flowed(str, param(ct, "delsp").equals("yes", true)) else str)).append('\n')
             "text/html" -> html.append(str).append('\n')
         }
     }

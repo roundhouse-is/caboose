@@ -1,0 +1,48 @@
+{
+ "about": "Shared cases for reading mail text (docs/architecture/email.md, Cleaning): entities, invisible padding, HTML to text, relay wrappers and bounds. Both apps read this file. Every name, address and number is invented; the two .eml files are an invented car rental booking that a relay forwarded.",
+ "entities": [
+  {
+   "in": "Caf&eacute; &amp; bar &ndash; &#x2713; &#10003; &euro;12 &copy; &uuml;ber",
+   "out": "Café & bar - ✓ ✓ €12 © über"
+  },
+  {
+   "in": "Your car is booked &zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;\nHello",
+   "out": "Your car is booked\nHello"
+  },
+  {
+   "in": "Pick​-up­͏ now⁠﻿",
+   "out": "Pick-up now"
+  },
+  {
+   "in": "&notanentity; &#xZZ; AT&T",
+   "out": "&notanentity; &#xZZ; AT&T"
+  },
+  {
+   "in": "&AElig;&Omega;&hearts;&trade;&lsaquo;&sup2;",
+   "out": "ÆΩ♥™‹²"
+  },
+  {
+   "in": "A͏ㅤᅟ᠎‍B",
+   "out": "AB"
+  },
+  {
+   "in": "&nbsp;&nbsp;Total:&nbsp;&nbsp;312.40&nbsp;EUR",
+   "out": "Total: 312.40 EUR"
+  },
+  {
+   "in": "Line&#13;&#10;two &#0; &#x110000; end",
+   "out": "Line\ntwo   end"
+  },
+  {
+   "in": "Col  A    Col B",
+   "out": "Col  A    Col B"
+  }
+ ],
+ "plain": [
+  {
+   "name": "a text part that kept the entities of its HTML",
+   "raw": "From: Rentacar Example <reply@rentacar.example>\nSubject: Your booking\nContent-Type: text/plain; charset=utf-8\n\nYour car is booked &zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;\nPick-up: Sunday, 27 December 2026, 10:00&nbsp;Uhr\nCaf&eacute; voucher &amp; parking\n",
+   "text": "Your car is booked\nPick-up: Sunday, 27 December 2026, 10:00 Uhr\nCafé voucher & parking"
+  }
+ ]
+}
