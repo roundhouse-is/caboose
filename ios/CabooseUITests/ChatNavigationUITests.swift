@@ -36,6 +36,22 @@ final class ChatNavigationUITests: ScreenTest {
         XCTAssertLessThan(Date().timeIntervalSince(begin), 20, "the app never came to rest after the answer")
     }
 
+    /// The same at the largest text with a heading, where Send took the keyboard down in the update that put the thread in place. It
+    /// stayed in about one launch of four, so it is tried in several.
+    func testAppIsAtRestAfterAHeadingAtLargestText() {
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        for launch in 1...6 {
+            if launch > 1 { app.terminate() }
+            server.add(.words("# Packing\n\nA tent for two nights."))
+            open()
+            say("What do I take?")
+            seen("A tent for two nights.")
+            let begin = Date()
+            app.buttons["More"].tap()
+            XCTAssertLessThan(Date().timeIntervalSince(begin), 20, "the app never came to rest after the answer in launch \(launch)")
+        }
+    }
+
     func testTemporaryDashedRowAndMarkedRow() {
         server.add(.words("Every Tuesday at nine."), .words("This stays until another chat."))
         open()
