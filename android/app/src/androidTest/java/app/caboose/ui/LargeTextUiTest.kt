@@ -29,6 +29,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -46,6 +47,7 @@ import app.caboose.agent.SearchLine
 import app.caboose.agent.SearchSource
 import app.caboose.agent.ToolStep
 import app.caboose.data.AppDb
+import kotlinx.coroutines.CompletableDeferred
 import app.caboose.data.Automation
 import app.caboose.data.Conversation
 import app.caboose.data.DocItem
@@ -243,6 +245,18 @@ class LargeTextUiTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithText("ferry leave", substring = true).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Message").assertExists()
         rule.onAllNodesWithText("Message Caboose").assertCountEquals(0)
+    }
+
+    @Test fun approvalButtonsStayInViewAtLargestText() {
+        val summary = "Start a timer for 20 minutes\nLength: 20 minutes\nLabel: Tea\nIt rings in the kitchen\nAnd then again after that\nThis body is longer than the card can show"
+        narrow(scale = 2f, width = 274.dp, height = 420.dp) {
+            GateCard(GateReq(ToolStep("1", "timer_set", "{}", "waiting", risk = "phone"), summary, CompletableDeferred(), "timer_set"), onAllow = {}, onDeny = {})
+        }
+        val bottom = 420f * ctx.resources.displayMetrics.density
+        for (label in listOf("Not now", "Allow once", "Always for this tool")) {
+            val b = rule.onAllNodesWithText(label, substring = true).onFirst().fetchSemanticsNode().boundsInRoot
+            assertTrue("$label is in view: bottom ${b.bottom} > $bottom", b.bottom <= bottom + 1f)
+        }
     }
 
     @Test fun searchSourceLineStacksItsActionWithoutBreakingWords() {

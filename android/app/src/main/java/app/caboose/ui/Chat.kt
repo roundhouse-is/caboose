@@ -194,7 +194,12 @@ fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -
                 Lamp(C.amber, pulse = true)
                 Stencil(if (g.step.risk == "phone") "Phone action · needs your OK" else "Needs your OK", color = C.text)
             }
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            val body = if (bigText()) {
+                // The card scrolls inside itself so its buttons rest in view above the composer.
+                val cap = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.18f).coerceIn(96f, 140f).dp
+                Modifier.heightIn(max = cap).verticalScroll(rememberScrollState())
+            } else Modifier
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp).then(body)) {
                 val head = (picked?.summary ?: g.summary).substringBefore('\n')
                 Text(head, style = T.bold, color = C.text)
                 if (g.step.name != CalendarAdd.LABEL) gateToolLine(head, g.step.name)?.let { Text(it, style = T.small, color = C.text2) }
