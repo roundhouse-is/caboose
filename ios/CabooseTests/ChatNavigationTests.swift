@@ -74,7 +74,8 @@ import Testing
         s.hold("/v1/chat/completions")
         r.open(c)
         c.submit("First question")
-        try await until { s.waiting("/v1/chat/completions") == 1 }
+        // The first request can take seconds to start on a busy CI Mac; the bound only limits a failing test.
+        try await until(within: .seconds(30)) { s.waiting("/v1/chat/completions") == 1 }
 
         let chat = try #require(c.chat)
         #expect(r.isWriting(chat))
