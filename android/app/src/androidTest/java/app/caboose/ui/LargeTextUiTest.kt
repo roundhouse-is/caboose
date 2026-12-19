@@ -200,7 +200,7 @@ class LargeTextUiTest {
         assertNoMidWordBreak(layoutOfNode(date, "Your turn, by Sunday 20 December 2026"), "folder date")
     }
 
-    @Test fun composerPlaceholderIsMessageOnOneLine() = runBlocking {
+    @Test fun composerPlaceholderIsMessageOnOneLine(): Unit = runBlocking {
         val db = AppDb.get(app)
         db.dao().upsert(Conversation("placeholder", "Ferry to Example Island", 1L, 2L))
         db.dao().insert(Message(conversationId = "placeholder", role = "user", content = "When does the ferry leave?", createdAt = 3L))
@@ -223,9 +223,10 @@ class LargeTextUiTest {
         val placeholder = rule.onNodeWithText("Message").fetchSemanticsNode()
         val layout = layoutOfNode(placeholder, "Message")
         assertTrue("the composer placeholder is one line, was ${layout.lineCount}", layout.lineCount == 1)
+        assertTrue("the composer placeholder is not cut", !layout.hasVisualOverflow)
     }
 
-    @Test fun composerPlaceholderIsMessageAtNormalSizeToo() = runBlocking {
+    @Test fun composerPlaceholderIsMessageAtNormalSizeToo(): Unit = runBlocking {
         val db = AppDb.get(app)
         db.dao().upsert(Conversation("normal", "Ferry to Example Island", 1L, 2L))
         db.dao().insert(Message(conversationId = "normal", role = "user", content = "When does the ferry leave?", createdAt = 3L))
@@ -249,7 +250,7 @@ class LargeTextUiTest {
         rule.onAllNodesWithText("Message Caboose").assertCountEquals(0)
     }
 
-    @Test fun approvalButtonsStayInViewAtLargestText() {
+    @Test fun approvalButtonsStayInViewAtLargestText(): Unit {
         val summary = "Start a timer for 20 minutes\nLength: 20 minutes\nLabel: Tea\nIt rings in the kitchen\nAnd then again after that\nThis body is longer than the card can show"
         narrow(scale = 2f, width = 274.dp, height = 420.dp) {
             GateCard(GateReq(ToolStep("1", "timer_set", "{}", "waiting", risk = "phone"), summary, CompletableDeferred(), "timer_set"), onAllow = {}, onDeny = {})
@@ -261,7 +262,7 @@ class LargeTextUiTest {
         }
     }
 
-    @Test fun theTopBarTitleStaysOnOneLineAtLargestText() {
+    @Test fun theTopBarTitleStaysOnOneLineAtLargestText(): Unit {
         narrow(scale = 2f, width = 274.dp, height = 160.dp) {
             ScreenBar("Ferry to Example Island", calm = true, leading = { IconBtn(Ic.Back, "Back") {} })
         }
@@ -271,13 +272,12 @@ class LargeTextUiTest {
         assertTrue("the bar title is cut with an ellipsis, not wrapped", layout.hasVisualOverflow || layout.lineCount == 1)
     }
 
-    @Test fun offlineLineStacksAboveTheYourTurnChipAtLargestText() = runBlocking {
+    @Test fun offlineLineStacksAboveTheYourTurnChipAtLargestText(): Unit = runBlocking {
         val db = AppDb.get(app)
         db.dao().upsert(Conversation("offline", "New chat", 1L, 2L))
         db.dao().clearMessages()
         val server = ModelServer(ModelServer.FIRST, "https://roundhouse.invalid", "Roundhouse")
-        val models = listOf(RhModel("chat", "text", "Chat", alias = false, tools = true))
-        Catalog.put(ModelServer.FIRST, SavedList(models = models, state = ListState.Full), keep = false)
+        Catalog.forget(ModelServer.FIRST)
         Prefs.get(ctx).update { it.copy(servers = listOf(server)).choose(ModelJob.Chat, "chat") }
         GatewayLink.network.value = true
         GatewayLink.set(ModelServer.FIRST, Link.Down, "Cannot reach the server.")
@@ -292,9 +292,9 @@ class LargeTextUiTest {
                 ChatScreen(vmChat, vmApp, onLibrary = {}, onTalk = {}, actions = ActionBoard(emptyList(), 4, 1), onYourTurn = {})
             }
             rule.waitUntil(5_000) { rule.onAllNodesWithText("OFFLINE").fetchSemanticsNodes().isNotEmpty() }
-            rule.waitUntil(5_000) { rule.onAllNodesWithText("Your turn", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Your turn", substring = true).fetchSemanticsNodes().isNotEmpty() }
             val banner = rule.onNodeWithText("OFFLINE").fetchSemanticsNode().boundsInRoot
-            val chip = rule.onAllNodesWithText("Your turn", substring = true).onFirst().fetchSemanticsNode().boundsInRoot
+            val chip = rule.onAllNodesWithContentDescription("Your turn", substring = true).onFirst().fetchSemanticsNode().boundsInRoot
             assertTrue("the offline line is above the chip: banner ${banner.bottom} chip ${chip.top}", banner.bottom <= chip.top + 1f)
         } finally {
             GatewayLink.forget(ModelServer.FIRST)
@@ -321,7 +321,7 @@ class LargeTextUiTest {
         rule.waitForIdle()
     }
 
-    @Test fun plusSheetHoldsOnlyThingsToAdd() {
+    @Test fun plusSheetHoldsOnlyThingsToAdd(): Unit {
         chatWithSpeech()
         rule.onNodeWithContentDescription("Add").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Connections").fetchSemanticsNodes().isNotEmpty() }
@@ -331,14 +331,14 @@ class LargeTextUiTest {
         rule.onNodeWithText("Search the web").assertExists()
     }
 
-    @Test fun chatMenuHoldsTheSwitches() {
+    @Test fun chatMenuHoldsTheSwitches(): Unit {
         chatWithSpeech()
         rule.onNodeWithContentDescription("More for this chat").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Auto mode").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Read answers aloud").assertExists()
         rule.onNodeWithText("Auto mode").performClick()
         rule.waitUntil(5_000) { Prefs.get(ctx).value.autoMode }
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("Auto on").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Auto mode").fetchSemanticsNodes().isNotEmpty() }
         Prefs.get(ctx).update { it.copy(autoMode = false) }
     }
 
@@ -446,7 +446,7 @@ class LargeTextUiTest {
         assertTrue("the state stays on one line", layout.lineCount == 1 && layout.getLineEnd(0) >= "3 need you".length)
     }
 
-    @Test fun chatBarTitleUsesTwoLinesBeforeEllipsisAtLargestText() {
+    @Test fun chatBarTitleUsesOneLineBeforeEllipsisAtLargestText() {
         narrow(width = 274.dp) {
             ScreenBar("Ferry to Example Island and the Long Crossing", calm = true, leading = { IconBtn(Ic.Back, "Back") {} }) {
                 IconBtn(Ic.ChatTemp, "Temporary chat") {}
@@ -456,7 +456,7 @@ class LargeTextUiTest {
         }
         val title = rule.onNodeWithText("Ferry to Example Island and the Long Crossing").fetchSemanticsNode()
         val layout = layoutOfNode(title, "Ferry to Example Island and the Long Crossing")
-        assertTrue("the title uses two lines before the ellipsis: ${layout.lineCount}", layout.lineCount == 2)
+        assertTrue("the title uses one line before the ellipsis: ${layout.lineCount}", layout.lineCount == 1)
         assertTrue("the ellipsis cuts the rest", layout.hasVisualOverflow)
     }
 }

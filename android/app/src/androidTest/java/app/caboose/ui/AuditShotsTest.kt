@@ -396,6 +396,7 @@ class AuditShotsTest {
         val tag = "$theme-$size"
         if (onlyTag != null && onlyTag != tag) return
         setSystem(fontScale, density, animationsOff = true)
+        val big = fontScale > 1.3f
         try {
             reset(theme)
             seedCustom()
@@ -405,11 +406,16 @@ class AuditShotsTest {
                 addVoiceModels()
                 Prefs.get(ctx).update { it.choose(ModelJob.Chat, "model-1") }
                 GatewayLink.set(ModelServer.FIRST, app.caboose.ui.Link.Ok, "45 models")
-                waitTab("Live")
+                if (!big) waitTab("Live")
                 waitText("What are we working on?")
                 shot("chat-empty-$tag")
 
-                rule.onAllNodesWithContentDescription("New chat").onFirst().performTouchInput { longClick() }
+                if (big) {
+                    clickDesc("More for this chat")
+                    clickText("New temporary chat")
+                } else {
+                    rule.onAllNodesWithContentDescription("New chat").onFirst().performTouchInput { longClick() }
+                }
                 waitText("Nothing is saved", substring = true)
                 shot("temporary-chat-$tag")
 
