@@ -26,6 +26,8 @@ data class MedicineInfo(
     val stage: String = "order",
     val ordered: String = "",
     val links: List<MedLink> = emptyList(),
+    /** The earliest Order by this round has had, so a stopped closure never moves a reminder later. */
+    val earliest: String = "",
 )
 
 /** The health fields of a diagnosis entry, kept in [FolderEntry.plan]. */
@@ -39,9 +41,33 @@ data class DiagnosisInfo(
     val date: String = "",
 )
 
-/** The practice's phone, kept in the plan of the person entry with label practice. */
+/** The practice's phone, page and how it takes orders, kept in the plan of the person entry with label practice. */
 @Serializable
-data class PracticeInfo(val phone: String = "")
+data class PracticeInfo(
+    val phone: String = "",
+    val page: String = "",
+    val site: String = "",
+    val title: String = "",
+    val ways: List<String> = emptyList(),
+    val way_quote: String = "",
+    val mail: String = "",
+    val checked: Long = 0,
+    val fault: String = "",
+    val faultSince: Long = 0,
+    val minute: Int = 0,
+    val etag: String = "",
+    val modified: String = "",
+)
+
+/** One notice read from the practice's page. [kind] is closed, away or offer. */
+@Serializable
+data class NoticeInfo(
+    val kind: String = "",
+    val from: String = "",
+    val to: String = "",
+    val doctor: String = "",
+    val seen: String = "",
+)
 
 /**
  * Counting the repeat order, the order words and collected state. Pure: the same medicine and day give the same result.
@@ -68,7 +94,7 @@ object HealthOrders {
         return MedicineInfo(
             per_day = s("per_day"), as_needed = b("as_needed"), pack = s("pack"), began = s("began"),
             left = s("left"), counted = s("counted"), needs = s("needs"),
-            stage = s("stage").ifBlank { "order" }, ordered = s("ordered"), links = links,
+            stage = s("stage").ifBlank { "order" }, ordered = s("ordered"), links = links, earliest = s("earliest"),
         )
     }
 
@@ -84,13 +110,51 @@ object HealthOrders {
 
     fun encodeDiagnosis(i: DiagnosisInfo): String = if (i == DiagnosisInfo()) "" else json.encodeToString(DiagnosisInfo.serializer(), i)
 
-    fun parsePractice(e: FolderEntry): PracticeInfo {
-        if (e.plan.isBlank() || !e.plan.trimStart().startsWith('{')) return PracticeInfo()
-        val o = runCatching { Json.parseToJsonElement(e.plan).jsonObject }.getOrNull() ?: return PracticeInfo()
-        return PracticeInfo(o.str("phone"))
+    fun parsePractice(e: FolderEntry): PracticeInfo = parsePractice(e.plan)
+
+    fun parsePractice(plan: String): PracticeInfo {
+        if (plan.isBlank() || !plan.trimStart().startsWith('{')) return PracticeInfo()
+        val o = runCatching { Json.parseToJsonElement(plan).jsonObject }.getOrNull() ?: return PracticeInfo()
+        val ways = (o["ways"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }
+        fun long(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull?.trim()?.toLongOrNull() ?: 0L
+        fun int(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull?.trim()?.toIntOrNull() ?: 0
+        return PracticeInfo(
+            phone = o.str("phone"), page = o.str("page"), site = o.str("site"), title = o.str("title"),
+            ways = ways, way_quote = o.str("way_quote"), mail = o.str("mail"), checked = long("checked"),
+            fault = o.str("fault"), faultSince = long("fault_since"), minute = int("minute"),
+            etag = o.str("etag"), modified = o.str("modified"),
+        )
     }
 
-    fun encodePractice(i: PracticeInfo): String = if (i.phone.isBlank()) "" else json.encodeToString(PracticeInfo.serializer(), i)
+    fun encodePractice(i: PracticeInfo): String {
+        if (i == PracticeInfo()) return ""
+        val o = buildJsonObject {
+            if (i.phone.isNotBlank()) put("phone", i.phone)
+            if (i.page.isNotBlank()) put("page", i.page)
+            if (i.site.isNotBlank()) put("site", i.site)
+            if (i.title.isNotBlank()) put("title", i.title)
+            if (i.ways.isNotEmpty()) put("ways", JsonArray(i.ways.map { JsonPrimitive(it) }))
+            if (i.way_quote.isNotBlank()) put("way_quote", i.way_quote)
+            if (i.mail.isNotBlank()) put("mail", i.mail)
+            if (i.checked != 0L) put("checked", i.checked)
+            if (i.fault.isNotBlank()) put("fault", i.fault)
+            if (i.faultSince != 0L) put("fault_since", i.faultSince)
+            if (i.minute != 0) put("minute", i.minute)
+            if (i.etag.isNotBlank()) put("etag", i.etag)
+            if (i.modified.isNotBlank()) put("modified", i.modified)
+        }
+        return o.toString()
+    }
+
+    fun parseNotice(e: FolderEntry): NoticeInfo = parseNotice(e.plan)
+
+    fun parseNotice(plan: String): NoticeInfo {
+        if (plan.isBlank() || !plan.trimStart().startsWith('{')) return NoticeInfo()
+        val o = runCatching { Json.parseToJsonElement(plan).jsonObject }.getOrNull() ?: return NoticeInfo()
+        return NoticeInfo(o.str("kind"), o.str("from"), o.str("to"), o.str("doctor"), o.str("seen"))
+    }
+
+    fun encodeNotice(i: NoticeInfo): String = if (i == NoticeInfo()) "" else json.encodeToString(NoticeInfo.serializer(), i)
 
     private fun JsonObject.str(k: String): String {
         val p = this[k] as? JsonPrimitive ?: return ""
@@ -105,30 +169,49 @@ object HealthOrders {
         return if (n.scale() <= 0) n.toBigInteger().toString() else n.toPlainString()
     }
 
-    /** The number of working days from [start] forward, counting days entered. */
-    fun workdaysAfter(start: LocalDate, days: Int): LocalDate {
-        var d = start; var n = 0
-        while (n < days) { d = d.plusDays(1); if (d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY) n++ }
+    /** A kept closure of the practice: its first and last closed day. */
+    data class Closed(val from: LocalDate, val to: LocalDate, val words: String = "")
+
+    /** The kept closed notices of a health folder as date ranges. */
+    fun closed(entries: List<FolderEntry>): List<Closed> = entries.filter { it.kind == "notice" && it.sure && !it.gone }
+        .mapNotNull { e -> val i = parseNotice(e); if (i.kind != "closed") return@mapNotNull null
+            val from = FolderCheck.date(i.from) ?: return@mapNotNull null
+            val to = FolderCheck.date(i.to) ?: return@mapNotNull null
+            if (to < from) null else Closed(from, to, e.value)
+        }
+
+    private fun closedDays(closed: List<Closed>): Set<LocalDate> = buildSet {
+        for (c in closed) { var d = c.from; while (!d.isAfter(c.to)) { add(d); d = d.plusDays(1) } }
+    }
+
+    private fun working(d: LocalDate, region: String, closed: Set<LocalDate>): Boolean =
+        d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY && !Holidays.isHoliday(region, d) && d !in closed
+
+    /** The number of working days from [start] forward, counting days entered. Holidays and closure days do not count. */
+    fun workdaysAfter(start: LocalDate, days: Int, region: String = "", closed: List<Closed> = emptyList()): LocalDate {
+        val c = closedDays(closed); var d = start; var n = 0
+        while (n < days) { d = d.plusDays(1); if (working(d, region, c)) n++ }
         return d
     }
 
-    /** The number of working days before [start], counting days stepped onto. */
-    fun workdaysBefore(start: LocalDate, days: Int): LocalDate {
-        var d = start; var n = 0
-        while (n < days) { d = d.minusDays(1); if (d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY) n++ }
+    /** The number of working days before [start], counting days stepped onto. Holidays and closure days do not count. */
+    fun workdaysBefore(start: LocalDate, days: Int, region: String = "", closed: List<Closed> = emptyList()): LocalDate {
+        val c = closedDays(closed); var d = start; var n = 0
+        while (n < days) { d = d.minusDays(1); if (working(d, region, c)) n++ }
         return d
     }
 
-    /** Order by: step back from the day it runs out, counting working days stepped onto, then back to Friday if a weekend. */
-    fun orderBy(runsOut: LocalDate, needs: Int): LocalDate {
-        var d = runsOut; var n = 0
-        while (n < needs) { d = d.minusDays(1); if (d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY) n++ }
-        while (d.dayOfWeek == DayOfWeek.SATURDAY || d.dayOfWeek == DayOfWeek.SUNDAY) d = d.minusDays(1)
+    /** Order by: step back from the day it runs out, counting working days stepped onto, then back to a working day. */
+    fun orderBy(runsOut: LocalDate, needs: Int, region: String = "", closed: List<Closed> = emptyList()): LocalDate {
+        val c = closedDays(closed); var d = runsOut; var n = 0
+        while (n < needs) { d = d.minusDays(1); if (working(d, region, c)) n++ }
+        while (!working(d, region, c)) d = d.minusDays(1)
         return d
     }
 
     /** Three working days before Order by. */
-    fun early(orderBy: LocalDate): LocalDate = workdaysBefore(orderBy, 3)
+    fun early(orderBy: LocalDate, region: String = "", closed: List<Closed> = emptyList()): LocalDate =
+        workdaysBefore(orderBy, 3, region, closed)
 
     /** The day it runs out from a pack start or pill count, or null when it cannot be counted. */
     fun runsOut(info: MedicineInfo): LocalDate? {
@@ -145,10 +228,10 @@ object HealthOrders {
     }
 
     /** When the practice has it ready after Ordered, or null when it cannot be counted. */
-    fun ready(info: MedicineInfo): LocalDate? {
+    fun ready(info: MedicineInfo, region: String = "", closed: List<Closed> = emptyList()): LocalDate? {
         val ordered = FolderCheck.date(info.ordered) ?: return null
         val needs = info.needs.trim().toIntOrNull() ?: 5
-        return workdaysAfter(ordered, needs)
+        return workdaysAfter(ordered, needs, region, closed)
     }
 
     data class Turn(val title: String, val due: LocalDate, val line: String? = null)
@@ -163,28 +246,30 @@ object HealthOrders {
         val line: String? = null,
     )
 
-    fun order(name: String, info: MedicineInfo, region: String = Locale.getDefault().country): Order {
+    fun order(name: String, info: MedicineInfo, region: String = Locale.getDefault().country, closed: List<Closed> = emptyList()): Order {
         val out = runsOut(info)
-        val collect = info.stage == "collect"
-        if (collect) {
-            val r = ready(info)
+        if (info.stage == "collect") {
+            val r = ready(info, region)
             val germany = region.equals("DE", true)
             val title = if (germany) "Redeem $name" else "Collect $name"
             val line = if (germany) "Take your card to the pharmacy, or use your E-Rezept app." else null
             return Order(out, null, null, r, r?.let { Turn(title, it, line) }, line)
         }
         val needs = info.needs.trim().toIntOrNull() ?: 5
-        val by = out?.let { orderBy(it, needs) }
-        val early = by?.let(::early)
-        return Order(out, by, early, ready(info), by?.let { Turn("Order $name", it, null) }, null)
+        val computed = out?.let { orderBy(it, needs, region, closed) }
+        val earliest = FolderCheck.date(info.earliest)
+        val by = listOfNotNull(computed, earliest).minOrNull()
+        val early = by?.let { early(it, region, closed) }
+        return Order(out, by, early, ready(info, region), by?.let { Turn("Order $name", it, null) }, null)
     }
 
     /** Collected on [on]: the next pack starts that day, pill count clears, and it is order again. */
     fun collected(info: MedicineInfo, on: LocalDate): MedicineInfo =
-        info.copy(began = on.toString(), left = "", counted = "", stage = "order", ordered = "")
+        info.copy(began = on.toString(), left = "", counted = "", stage = "order", ordered = "", earliest = "")
 
     /** I ordered on [on]: it becomes collect and is due when ready. */
-    fun ordered(info: MedicineInfo, on: LocalDate): MedicineInfo = info.copy(stage = "collect", ordered = on.toString())
+    fun ordered(info: MedicineInfo, on: LocalDate): MedicineInfo =
+        info.copy(stage = "collect", ordered = on.toString(), earliest = "")
 
     /** Whether an I ordered was tapped in [entries] in the calendar quarter of [today]. */
     fun orderedThisQuarter(entries: List<FolderEntry>, today: LocalDate): Boolean {
@@ -226,8 +311,8 @@ object HealthOrders {
     }
 
     /** Words for the spoken row: "Ramipril 5 milligrams, one a day. Order by Monday 14 December." */
-    fun spoken(e: FolderEntry, info: MedicineInfo, region: String, today: LocalDate): String {
-        val o = order(e.value, info, region)
+    fun spoken(e: FolderEntry, info: MedicineInfo, region: String, today: LocalDate, closed: List<Closed> = emptyList()): String {
+        val o = order(e.value, info, region, closed)
         val strength = unitWords(e.words)
         val name = listOf(e.value, strength).filter { it.isNotEmpty() }.joinToString(" ")
         val dose = when {
@@ -237,7 +322,7 @@ object HealthOrders {
         }
         val line = o.turn?.let { t ->
             when {
-                info.stage == "collect" -> "Collect by ${spokenDay(t.due)}."
+                info.stage == "collect" -> if (region.equals("DE", true)) "Pick up by ${spokenDay(t.due)}." else "Collect by ${spokenDay(t.due)}."
                 else -> "Order by ${spokenDay(t.due)}."
             }
         }
@@ -273,12 +358,14 @@ object HealthOrders {
     private fun BigDecimal.isOne() = compareTo(BigDecimal.ONE) == 0
 
     /** Display of an order day in a row: "1 a day. Order by Mon 14 Dec". */
-    fun rowLine(e: FolderEntry, info: MedicineInfo, region: String, today: LocalDate): String {
-        val o = order(e.value, info, region)
+    fun rowLine(e: FolderEntry, info: MedicineInfo, region: String, today: LocalDate, closed: List<Closed> = emptyList()): String {
+        val o = order(e.value, info, region, closed)
         val dose = dosePerDay(info).takeIf { it.isNotEmpty() }
         val day = o.turn?.let { t ->
-            val label = if (info.stage == "collect") (if (region.equals("DE", true)) "Redeem by" else "Collect by") else "Order by"
-            "$label ${t.due.format(shortDay)}"
+            val label = if (info.stage == "collect") (if (region.equals("DE", true)) "Pick up by" else "Collect by") else "Order by"
+            val moved = if (info.stage == "collect") null else closureThatMoved(e, info, region, closed)
+            val base = "$label ${t.due.format(shortDay)}"
+            if (moved != null) "$base, ${HealthWords.closureLine(moved.from, moved.to)}" else base
         }
         return listOfNotNull(dose, day).joinToString(". ").ifEmpty {
             when {
@@ -288,6 +375,17 @@ object HealthOrders {
                 else -> ""
             }
         }
+    }
+
+    private fun closureThatMoved(e: FolderEntry, info: MedicineInfo, region: String, closed: List<Closed>): Closed? {
+        if (closed.isEmpty()) return null
+        val out = runsOut(info) ?: return null
+        val needs = info.needs.trim().toIntOrNull() ?: 5
+        val without = orderBy(out, needs, region)
+        val withClosed = orderBy(out, needs, region, closed)
+        val by = order(e.value, info, region, closed).orderBy ?: return null
+        if (by >= without) return null
+        return closed.firstOrNull { !it.from.isAfter(without) && !it.to.isBefore(by) } ?: closed.firstOrNull()
     }
 
     /** The link line under a medicine row. */

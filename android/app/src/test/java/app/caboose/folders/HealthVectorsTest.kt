@@ -179,4 +179,96 @@ class HealthVectorsTest {
         assertEquals("Order Ramipril by Monday", r.words(day))
         assertEquals("Order Ramipril by Monday", r.words(early))
     }
+    @Test fun holidaysMatchEachRegionAndYearAndOrderDaysStepOverThem() {
+        val h = doc.o("holidays")
+        for ((region, years) in h.o("days")) for ((year, list) in years.jsonObject) {
+            val want = list.jsonArray.map { LocalDate.parse(it.jsonPrimitive.content) }
+            assertEquals("$region $year", want, Holidays.days(region, year.toInt()))
+        }
+        for (c in h.a("cases")) {
+            val med = c.o("medicine"); val name = med.s("name"); val region = c.s("region")
+            val info = HealthOrders.parseInfo(med.toString())
+            val got = HealthOrders.order(name, info, region)
+            val want = c.o("expect")
+            assertEquals(c.s("name") + " runs_out", date(want, "runs_out"), got.runsOut)
+            assertEquals(c.s("name") + " order_by", date(want, "order_by"), got.orderBy)
+            assertEquals(c.s("name") + " early", date(want, "early"), got.early)
+        }
+    }
+
+    @Test fun closuresMoveOrderDaysEarlierAndStayThere() {
+        val cl = doc.o("closures")
+        for (c in cl.a("cases")) {
+            val region = c.s("region"); val med = c.o("medicine"); val name = med.s("name")
+            val info = HealthOrders.parseInfo(med.toString())
+            val closed = c.getValue("closed").jsonArray.map { x -> val o = x.jsonObject
+                HealthOrders.Closed(LocalDate.parse(o.s("from")), LocalDate.parse(o.s("to")), o.s("words"))
+            }
+            val got = HealthOrders.order(name, info, region, closed)
+            val want = c.o("expect")
+            assertEquals(c.s("name") + " runs_out", date(want, "runs_out"), got.runsOut)
+            assertEquals(c.s("name") + " order_by", date(want, "order_by"), got.orderBy)
+            assertEquals(c.s("name") + " early", date(want, "early"), got.early)
+            val row = HealthOrders.rowLine(FolderEntry(kind = "medicine", value = name, words = med.s("strength"), quote = ""), info, region, LocalDate.parse("2027-01-05"), closed)
+            assertEquals(c.s("name") + " line", want.strOrNull("line"), row)
+        }
+        val cleared = cl.o("cleared")
+        val info = HealthOrders.parseInfo(cleared.o("medicine").toString())
+        val ordered = HealthOrders.ordered(info, LocalDate.parse(cleared.s("ordered_on")))
+        assertEquals("", ordered.earliest)
+        val collected = HealthOrders.collected(info, LocalDate.parse(cleared.s("collected_on")))
+        assertEquals("", collected.earliest)
+    }
+
+    @Test fun practiceInstructionsMatchTheSharedText() {
+        val pr = doc.o("practice")
+        assertEquals(pr.s("pick"), HealthWords.PRACTICE_PICK)
+        assertEquals(pr.s("page_pick"), HealthWords.PRACTICE_PAGE)
+        assertEquals(pr.s("page_read"), HealthWords.PAGE_READ)
+        assertEquals(pr.s("pick") + "\n" + app.caboose.data.PersonLanguage.line("German"), HealthRead.practicePick("German"))
+        assertEquals(pr.s("page_pick") + "\n" + app.caboose.data.PersonLanguage.line("German"), HealthRead.practicePage("German"))
+        assertEquals(pr.s("page_read").replace("{today}", "2026-12-14").replace("{language}", "German") + "\n" + app.caboose.data.PersonLanguage.line("German"),
+            HealthRead.pageRead("2026-12-14", "German"))
+    }
+
+    @Test fun practiceFinderKeepsOnlyQuotedRowsAndSitesFromTheResults() {
+        val pr = doc.o("practice")
+        for (c in pr.a("find")) {
+            val got = HealthCheck.practice(c.s("results"), c.o("said").toString())
+            val want = c.a("expect")
+            assertEquals(c.s("name"), want.size, got.size)
+            want.zip(got).forEach { (w, g) ->
+                assertEquals(w.s("name"), g.name)
+                assertEquals(w.s("address"), g.address)
+                assertEquals(w.s("site"), g.site)
+                assertEquals(w.s("quote"), g.quote)
+            }
+        }
+    }
+
+    @Test fun practicePageChoiceMustBeOneSentLinkOnTheSiteHost() {
+        for (c in doc.o("practice").a("page_choice")) {
+            val links = c.getValue("links").jsonArray.map { it.jsonPrimitive.content }
+            val got = HealthCheck.pageChoice(links, c.s("site"), c.o("said").toString())
+            assertEquals(c.s("name"), c.strOrNull("expect") ?: "", got)
+        }
+    }
+
+    @Test fun practicePageKeepsOnlyWhatStandsOnThePage() {
+        for (c in doc.o("practice").a("notices")) {
+            val got = HealthCheck.page(c.s("page"), c.o("said").toString(), LocalDate.parse(c.s("today")))
+            val want = c.o("expect")
+            val wN = want.a("notices"); assertEquals(c.s("name") + " notices", wN.size, got.notices.size)
+            wN.zip(got.notices).forEach { (w, g) ->
+                assertEquals(w.s("kind"), g.kind); assertEquals(w.s("from"), g.from); assertEquals(w.s("to"), g.to)
+                assertEquals(w.s("doctor"), g.doctor); assertEquals(w.s("text"), g.text); assertEquals(w.s("quote"), g.quote)
+            }
+            assertEquals(c.s("name") + " ways", want.strList("ways"), got.order.ways)
+            assertEquals(c.s("name") + " order_quote", want.s("order_quote"), got.order.quote)
+            assertEquals(c.s("name") + " order_mail", want.s("order_mail"), got.orderMail)
+            assertEquals(c.s("name") + " phone", want.s("phone"), got.phone)
+            assertEquals(c.s("name") + " phone_quote", want.s("phone_quote"), got.phoneQuote)
+        }
+    }
+
 }

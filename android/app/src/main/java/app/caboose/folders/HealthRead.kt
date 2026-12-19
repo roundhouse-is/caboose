@@ -219,10 +219,10 @@ object HealthRead {
     )
 
     fun certaintyWords(c: String): String = when (c) {
-        "G" -> "${HealthWords.CONFIRMED} (G)"
-        "V" -> "${HealthWords.SUSPECTED} (V)"
-        "A" -> "${HealthWords.RULED_OUT} (A)"
-        "Z" -> "${HealthWords.PAST_CONDITION} (Z)"
+        "G" -> HealthWords.CONFIRMED
+        "V" -> HealthWords.SUSPECTED
+        "A" -> HealthWords.RULED_OUT
+        "Z" -> HealthWords.PAST_CONDITION
         else -> ""
     }
 
@@ -290,6 +290,29 @@ object HealthRead {
         }
         return if (parts.isEmpty()) HealthWords.MED_NO_LINK else "For: " + parts.joinToString("; ") + "."
     }
+
+
+    // Practice search and page reading instructions and checks.
+
+    /** Rows of a practice search, parsed and checked against the web results. */
+    data class PracticeHit(val name: String, val address: String, val site: String, val quote: String)
+
+    data class PageNotice(val kind: String, val from: String, val to: String, val doctor: String, val text: String, val quote: String)
+
+    data class PageOrder(val ways: List<String>, val quote: String)
+
+    data class PageResult(val notices: List<PageNotice>, val order: PageOrder, val orderMail: String, val phone: String, val phoneQuote: String)
+
+    fun practicePick(language: String): String = HealthWords.PRACTICE_PICK + "\n" + PersonLanguage.line(language)
+    fun practicePage(language: String): String = HealthWords.PRACTICE_PAGE + "\n" + PersonLanguage.line(language)
+    fun pageRead(today: String, language: String): String =
+        HealthWords.PAGE_READ.replace("{today}", today).replace("{language}", language) + "\n" + PersonLanguage.line(language)
+
+    fun practiceInput(results: String): String = MailText.wrap(MailView("practice-search", "Web search results", "", "", results))
+    fun linksInput(links: String): String = MailText.wrap(MailView("practice-links", "The links of the practice's site", "", "", links))
+    fun pageInput(text: String): String = MailText.wrap(MailView("practice-page", "The practice's page", "", "", text))
+
+
 }
 
 /** Pure checks on what a health paper says, named as in the spec. */
@@ -300,4 +323,93 @@ object HealthCheck {
     fun doseWords(s: String): BigDecimal? = HealthRead.doseSum(s)
     fun certaintyWords(c: String): String = HealthRead.certaintyWords(c)
     fun diagnoses(all: List<FolderEntry>, zone: ZoneId = ZoneId.systemDefault()): List<HealthRead.DiagnosisRow> = HealthRead.diagnoses(all, zone)
+
+    private fun objectOf(answer: String): JsonObject? {
+        val a = answer.indexOf('{'); val b = answer.lastIndexOf('}')
+        if (a < 0 || b < a) return null
+        return runCatching { Json.parseToJsonElement(answer.substring(a, b + 1)).jsonObject }.getOrNull()
+    }
+    private fun str(o: JsonObject, k: String): String = (o[k] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+
+    fun practice(results: String, answer: String): List<HealthRead.PracticeHit> {
+        val o = objectOf(answer) ?: return emptyList()
+        val out = ArrayList<HealthRead.PracticeHit>()
+        for (el in (o["practices"] as? JsonArray).orEmpty()) {
+            val p = el as? JsonObject ?: continue
+            val quote = str(p, "quote")
+            val name = str(p, "name")
+            if (quote.isEmpty() || name.isEmpty() || FolderCheck.find(results, quote) == null) continue
+            if (!quote.contains(name, ignoreCase = true)) continue
+            val address = str(p, "address").let { if (it.isNotEmpty() && quote.contains(it, ignoreCase = true)) it else "" }
+            val rawSite = str(p, "site")
+            val site = if (rawSite.isNotEmpty() && results.contains(rawSite) && (rawSite.startsWith("http://") || rawSite.startsWith("https://"))) rawSite else ""
+            if (out.any { it.name.equals(name, true) && it.address.equals(address, true) }) continue
+            out += HealthRead.PracticeHit(name, address, site, quote)
+            if (out.size >= 3) break
+        }
+        return out
+    }
+
+    private fun host(url: String): String? = runCatching { java.net.URI(url).host?.lowercase() }.getOrNull()?.takeIf { it.isNotEmpty() }
+    private fun schemeOk(url: String): Boolean = url.startsWith("http://") || url.startsWith("https://")
+
+    fun pageChoice(links: List<String>, site: String, answer: String): String {
+        val o = objectOf(answer) ?: return ""
+        val page = str(o, "page")
+        if (page.isEmpty() || page !in links || !schemeOk(page)) return ""
+        val sh = host(site) ?: return ""
+        val ph = host(page) ?: return ""
+        return if (ph == sh || ph.endsWith(".$sh")) page else ""
+    }
+
+    private val emailShape = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
+    private fun looksMail(s: String) = emailShape.matches(s)
+    private fun stands(hay: String, needle: String): Boolean = needle.isNotBlank() && hay.contains(needle, ignoreCase = false)
+
+    fun page(page: String, answer: String, today: LocalDate): HealthRead.PageResult {
+        val o = objectOf(answer)
+            ?: return HealthRead.PageResult(emptyList(), HealthRead.PageOrder(emptyList(), ""), "", "", "")
+        val notices = ArrayList<HealthRead.PageNotice>()
+        val noticeQuotes = ArrayList<String>()
+        for (el in (o["notices"] as? JsonArray).orEmpty()) {
+            val n = el as? JsonObject ?: continue
+            val quote = str(n, "quote")
+            if (quote.isEmpty() || FolderCheck.find(page, quote) == null) continue
+            val kind = str(n, "kind").lowercase()
+            if (kind !in setOf("closed", "away", "offer")) continue
+            val text = str(n, "text")
+            val doctor = str(n, "doctor")
+            if (kind == "offer") {
+                notices += HealthRead.PageNotice("offer", "", "", "", text, quote)
+                noticeQuotes += quote
+            } else {
+                val from = FolderCheck.date(str(n, "from")) ?: continue
+                val to = FolderCheck.date(str(n, "to")) ?: continue
+                if (to < from || to > today.plusYears(1)) continue
+                notices += HealthRead.PageNotice(kind, from.toString(), to.toString(), doctor, text, quote)
+                noticeQuotes += quote
+            }
+        }
+        val ord = o["order"] as? JsonObject
+        val orderQuoteRaw = ord?.let { str(it, "quote") }.orEmpty()
+        val orderQuote = if (orderQuoteRaw.isNotEmpty() && FolderCheck.find(page, orderQuoteRaw) != null) orderQuoteRaw else ""
+        val allowed = listOf("app", "form", "phone", "mail", "in_person")
+        val ways = if (orderQuote.isEmpty()) emptyList() else (ord?.get("ways") as? JsonArray).orEmpty()
+            .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.lowercase() }
+            .filter { it in allowed }.distinct()
+        val mailRaw = str(o, "order_mail")
+        val quotes = noticeQuotes + listOfNotNull(orderQuote.takeIf { it.isNotEmpty() })
+        val mail = if (looksMail(mailRaw) && quotes.any { stands(it, mailRaw) }) mailRaw else ""
+        val phoneRaw = str(o, "phone")
+        val phoneQuoteRaw = str(o, "phone_quote")
+        val phoneOk = phoneRaw.isNotEmpty() && phoneQuoteRaw.isNotEmpty() &&
+            FolderCheck.find(page, phoneQuoteRaw) != null && phoneQuoteRaw.contains(phoneRaw, ignoreCase = true)
+        return HealthRead.PageResult(
+            notices,
+            HealthRead.PageOrder(ways, orderQuote),
+            mail,
+            if (phoneOk) phoneRaw else "",
+            if (phoneOk) phoneQuoteRaw else "",
+        )
+    }
 }
