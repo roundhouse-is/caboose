@@ -79,6 +79,7 @@ object FolderWatch {
         val speak = open.filter { !FolderTold.of(it).off }.map { it.id.toInt() }
         out(ctx).filter { it !in speak }.forEach { hide(ctx, it.toLong()) }
         arm(ctx, open)
+        retry(ctx)
     }
 
     /** One alarm for the next thing that any folder has to say. It needs no exact time. */
@@ -155,6 +156,29 @@ object FolderWatch {
             .apply { if (Build.VERSION.SDK_INT >= 31) setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST) }.build())
     }
 
+    /** One unique job per folder, needing a network, at the time of its next try. */
+    fun scheduleRetry(ctx: Context, folderId: Long, nextAt: Long, now: Long = System.currentTimeMillis()) {
+        val delay = maxOf(0L, nextAt - now)
+        val req = OneTimeWorkRequestBuilder<FolderWorker>()
+            .setInputData(workDataOf(EXTRA_ID to folderId))
+            .setInitialDelay(delay, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED))
+            .build()
+        WorkManager.getInstance(ctx).enqueueUniqueWork("$WORK-$folderId", ExistingWorkPolicy.REPLACE, req)
+    }
+
+    /** Enqueues a job for each kept folder whose mailbox kept a time for its next try. */
+    suspend fun retry(ctx: Context, now: Long = System.currentTimeMillis()) {
+        val open = FolderDesk.dao(ctx).keptOnce().map { it.id }.toSet()
+        val reads = app.caboose.data.AppDb.get(ctx.applicationContext).mailReads().every()
+        for (c in reads) {
+            if (c.folderId !in open) continue
+            val cause = c.causeOrNull()
+            val at = if (cause != null && ReadRetry.minutes(cause, c.failures.coerceAtLeast(1)) != null) c.nextAt else 0L
+            if (at > 0) scheduleRetry(ctx, c.folderId, at, now)
+        }
+    }
+
     /** A button of a notice, or its end. */
     suspend fun answer(ctx: Context, action: String, id: Long) {
         val c = care(ctx)
@@ -223,5 +247,9 @@ class FolderWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) 
         if (!Reach.until(TRIES, Reach.EVERY_MS) { FolderWatch.pass(applicationContext) }) FolderWatch.pass(applicationContext, last = true)
         return Result.success()
     }
-    private companion object { const val TRIES = 10 }
+    companion object {
+        const val TRIES = 10
+        /** A folder that waited for the network starts its pass when the network is back. */
+        fun startsOnNetworkBack(cause: ReadCause?, connected: Boolean): Boolean = connected && cause == ReadCause.NO_INTERNET
+    }
 }

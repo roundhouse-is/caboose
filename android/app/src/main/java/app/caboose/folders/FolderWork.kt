@@ -72,11 +72,21 @@ class FolderWork(
         val res = l.open().collect(criteria, most, cursor = saved?.planCursor(), since = saved?.since.orEmpty(), plan = plan) { step, cur ->
             if (step.isNotEmpty()) finished += step.map { row(l, BOX, it) }
             if (folderId > 0 && cursors != null) runBlocking {
-                cursors.put(MailCursor.of(folderId, l.id, cur, saved?.causeOrNull(), saved?.nextAt ?: 0, saved?.failures ?: 0))
+                // A finished step resets the gap to the first one.
+                cursors.put(MailCursor.of(folderId, l.id, cur, null, 0, 0))
             }
         }
-        if (folderId > 0 && cursors != null) runBlocking {
-            cursors.put(MailCursor.of(folderId, l.id, res.cursor, saved?.causeOrNull(), saved?.nextAt ?: 0, saved?.failures ?: 0))
+        if (folderId > 0 && cursors != null) {
+            val now = clock()
+            val failed = res.error != null
+            val cause = if (failed) {
+                if (res.timedOut) ReadCause.SLOW else ReadLine.causeOf(Faults.classify(res.error!!).fault)
+            } else null
+            val state = if (failed) ReadRetry.afterFailure(ReadRetry.TryState(saved?.causeOrNull(), saved?.failures ?: 0, 0), cause!!, now) else ReadRetry.afterGood()
+            val next = if (failed) ReadRetry.nextAt(state, now) ?: 0 else 0
+            runBlocking {
+                cursors.put(MailCursor.of(folderId, l.id, res.cursor, state.cause, next, state.failures))
+            }
         }
         if (res.error != null && res.mails.isEmpty() && finished.isEmpty()) throw res.error
         val mails = if (res.mails.isNotEmpty()) res.mails.map { row(l, BOX, it) } else finished
