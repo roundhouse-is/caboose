@@ -3510,6 +3510,308 @@
    }
   ]
  },
+"visits": {
+  "about": "Invitations to come somewhere. The four sentences of The turn in plan-the-trip.md: an invitation becomes the person's visit step with its place, a polite look forward is no step, an office address is the appointment's place, and their promise to book keeps its travel and stay labels. Also a visit without a place, a German invitation, and a place or day the mail does not bear out.",
+  "cases": [
+   {
+    "about": "Invitation to onboarding in another city: appointment and owner visit step, both with the place",
+    "date": "2026-12-18T09:00:00+01:00",
+    "text": "Hello Mara,\n\nPlease come to our office at Speicherweg 12 in Nordhafen on Tuesday 5 January at 09:30 for your onboarding.\n\nHaldor Systems",
+    "entries": [
+     {
+      "kind": "appointment",
+      "words": "Onboarding at Haldor Systems",
+      "value": "2027-01-05T09:30",
+      "at": "Haldor Systems",
+      "address": "Speicherweg 12",
+      "town": "Nordhafen",
+      "quote": "Please come to our office at Speicherweg 12 in Nordhafen on Tuesday 5 January at 09:30 for your onboarding."
+     },
+     {
+      "kind": "todo",
+      "who": "owner",
+      "label": "visit",
+      "words": "Come to onboarding at Haldor Systems",
+      "last_day": "2027-01-05",
+      "quote": "Please come to our office at Speicherweg 12 in Nordhafen on Tuesday 5 January at 09:30 for your onboarding."
+     }
+    ],
+    "expect": [
+     {
+      "kind": "appointment",
+      "words": "Onboarding at Haldor Systems",
+      "value": "2027-01-05T09:30",
+      "place": {
+       "at": "Haldor Systems",
+       "address": "Speicherweg 12",
+       "town": "Nordhafen"
+      },
+      "doubt": ""
+     },
+     {
+      "kind": "step",
+      "label": "visit",
+      "who": "person",
+      "words": "Come to onboarding at Haldor Systems",
+      "due": "2027-01-05",
+      "place": {
+       "at": "Haldor Systems",
+       "address": "Speicherweg 12",
+       "town": "Nordhafen"
+      },
+      "doubt": ""
+     }
+    ]
+   },
+   {
+    "about": "We look forward to welcoming you: no appointment, so a visit step is no step",
+    "date": "2026-12-18T09:00:00+01:00",
+    "text": "We look forward to welcoming you in Nordhafen.\n\nHaldor Systems",
+    "entries": [
+     {
+      "kind": "todo",
+      "who": "them",
+      "label": "visit",
+      "words": "Welcome you in Nordhafen",
+      "quote": "We look forward to welcoming you in Nordhafen."
+     }
+    ],
+    "expect": []
+   },
+   {
+    "about": "Our office is at: the appointment keeps the place that stands in the mail",
+    "date": "2026-12-18T09:00:00+01:00",
+    "text": "Our office is at Speicherweg 12, Nordhafen.\nYour onboarding is on Tuesday 5 January at 09:30.\n\nHaldor Systems",
+    "entries": [
+     {
+      "kind": "appointment",
+      "words": "Onboarding at Haldor Systems",
+      "value": "2027-01-05T09:30",
+      "at": "Haldor Systems",
+      "address": "Speicherweg 12",
+      "town": "Nordhafen",
+      "quote": "Your onboarding is on Tuesday 5 January at 09:30."
+     }
+    ],
+    "expect": [
+     {
+      "kind": "appointment",
+      "words": "Onboarding at Haldor Systems",
+      "value": "2027-01-05T09:30",
+      "place": {
+       "at": "Haldor Systems",
+       "address": "Speicherweg 12",
+       "town": "Nordhafen"
+      },
+      "doubt": ""
+     }
+    ]
+   },
+   {
+    "about": "We will book your train and hotel: a promise keeps its travel and stay labels",
+    "date": "2026-12-18T09:00:00+01:00",
+    "text": "We will book your train and hotel and send the tickets by 20 December.\n\nHaldor Systems",
+    "entries": [
+     {
+      "kind": "promise",
+      "words": "Tickets for the train",
+      "value": "2026-12-20",
+      "label": "travel",
+      "quote": "We will book your train and hotel and send the tickets by 20 December."
+     },
+     {
+      "kind": "promise",
+      "words": "Tickets for the hotel",
+      "value": "2026-12-20",
+      "label": "stay",
+      "quote": "We will book your train and hotel and send the tickets by 20 December."
+     }
+    ],
+    "expect": [
+     {
+      "kind": "deadline",
+      "label": "travel",
+      "words": "Tickets for the train",
+      "value": "2026-12-20",
+      "doubt": ""
+     },
+     {
+      "kind": "deadline",
+      "label": "stay",
+      "words": "Tickets for the hotel",
+      "value": "2026-12-20",
+      "doubt": ""
+     }
+    ]
+   },
+   {
+    "about": "A visit without a place keeps the appointment and the step, with no place",
+    "date": "2026-12-18T09:00:00+01:00",
+    "text": "Please come to our office on Tuesday 5 January at 09:30 for your onboarding.\n\nHaldor Systems",
+    "entries": [
+     {
+      "kind": "appointment",
+      "words": "Onboarding at Haldor Systems",
+      "value": "2027-01-05T09:30",
+      "quote": "Please come to our office on Tuesday 5 January at 09:30 for your onboarding."
+     },
+     {
+      "kind": "todo",
+      "who": "owner",
+      "label": "visit",
+      "words": "Come to onboarding at Haldor Systems",
+      "last_day": "2027-01-05",
+      "quote": "Please come to our office on Tuesday 5 January at 09:30 for your onboarding."
+     }
+    ],
+    "expect": [
+     {
+      "kind": "appointment",
+      "words": "Onboarding at Haldor Systems",
+      "value": "2027-01-05T09:30",
+      "doubt": ""
+     },
+     {
+      "kind": "step",
+      "label": "visit",
+      "who": "person",
+      "words": "Come to onboarding at Haldor Systems",
+      "due": "2027-01-05",
+      "doubt": ""
+     }
+    ]
+   },
+   {
+    "about": "A German invitation becomes an owner visit step on its day, with the place",
+    "date": "2026-12-18T09:00:00+01:00",
+    "text": "Guten Tag Mara,\n\nbitte kommen Sie am Dienstag, 5. Januar, um 9:30 Uhr zu unserem Büro in Nordhafen, Speicherweg 12, zum Onboarding.\n\nHaldor Systems",
+    "entries": [
+     {
+      "kind": "appointment",
+      "words": "Onboarding bei Haldor Systems",
+      "value": "2027-01-05T09:30",
+      "at": "Haldor Systems",
+      "address": "Speicherweg 12",
+      "town": "Nordhafen",
+      "quote": "bitte kommen Sie am Dienstag, 5. Januar, um 9:30 Uhr zu unserem Büro in Nordhafen, Speicherweg 12, zum Onboarding."
+     },
+     {
+      "kind": "todo",
+      "who": "owner",
+      "label": "visit",
+      "words": "Zum Onboarding ins Büro kommen",
+      "last_day": "2027-01-05",
+      "quote": "bitte kommen Sie am Dienstag, 5. Januar, um 9:30 Uhr zu unserem Büro in Nordhafen, Speicherweg 12, zum Onboarding."
+     }
+    ],
+    "expect": [
+     {
+      "kind": "appointment",
+      "words": "Onboarding bei Haldor Systems",
+      "value": "2027-01-05T09:30",
+      "place": {
+       "at": "Haldor Systems",
+       "address": "Speicherweg 12",
+       "town": "Nordhafen"
+      },
+      "doubt": ""
+     },
+     {
+      "kind": "step",
+      "label": "visit",
+      "who": "person",
+      "words": "Zum Onboarding ins Büro kommen",
+      "due": "2027-01-05",
+      "place": {
+       "at": "Haldor Systems",
+       "address": "Speicherweg 12",
+       "town": "Nordhafen"
+      },
+      "doubt": ""
+     }
+    ]
+   },
+   {
+    "about": "A place field that does not stand in the mail is left out",
+    "date": "2026-12-18T09:00:00+01:00",
+    "text": "Please come to our office in Nordhafen on Tuesday 5 January at 09:30 for your onboarding.\n\nHaldor Systems",
+    "entries": [
+     {
+      "kind": "appointment",
+      "words": "Onboarding at Haldor Systems",
+      "value": "2027-01-05T09:30",
+      "at": "Haldor Systems",
+      "address": "Falschweg 9",
+      "town": "Nordhafen",
+      "quote": "Please come to our office in Nordhafen on Tuesday 5 January at 09:30 for your onboarding."
+     },
+     {
+      "kind": "todo",
+      "who": "owner",
+      "label": "visit",
+      "words": "Come to onboarding at Haldor Systems",
+      "last_day": "2027-01-05",
+      "quote": "Please come to our office in Nordhafen on Tuesday 5 January at 09:30 for your onboarding."
+     }
+    ],
+    "expect": [
+     {
+      "kind": "appointment",
+      "words": "Onboarding at Haldor Systems",
+      "value": "2027-01-05T09:30",
+      "place": {
+       "at": "Haldor Systems",
+       "address": "",
+       "town": "Nordhafen"
+      },
+      "doubt": ""
+     },
+     {
+      "kind": "step",
+      "label": "visit",
+      "who": "person",
+      "words": "Come to onboarding at Haldor Systems",
+      "due": "2027-01-05",
+      "place": {
+       "at": "Haldor Systems",
+       "address": "",
+       "town": "Nordhafen"
+      },
+      "doubt": ""
+     }
+    ]
+   },
+   {
+    "about": "A visit step needs an appointment of the same mail on its day",
+    "date": "2026-12-18T09:00:00+01:00",
+    "text": "Please come to our office in Nordhafen on Tuesday 5 January at 09:30.\nWe may move it to Wednesday 6 January.",
+    "entries": [
+     {
+      "kind": "appointment",
+      "words": "Onboarding at Haldor Systems",
+      "value": "2027-01-06",
+      "quote": "We may move it to Wednesday 6 January."
+     },
+     {
+      "kind": "todo",
+      "who": "owner",
+      "label": "visit",
+      "words": "Come to onboarding at Haldor Systems",
+      "last_day": "2027-01-05",
+      "quote": "Please come to our office in Nordhafen on Tuesday 5 January at 09:30."
+     }
+    ],
+    "expect": [
+     {
+      "kind": "appointment",
+      "words": "Onboarding at Haldor Systems",
+      "value": "2027-01-06",
+      "doubt": ""
+     }
+    ]
+   }
+  ]
+ },
  "replyDrafts":  {
   "about": "Replies that the model may write, and whether they agree with the thread and the person's words.",
   "thread": "Hi Sam,\nCan you let us know by Saturday 19 December whether you are joining us in Hamburg for the onboarding session or whether we should send your hardware package to your address in Munich?\nOur office number is 030 555 0134 and our address is Onboarding Team <onboarding@northwind-jobs.example>.",

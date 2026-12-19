@@ -53,3 +53,4 @@ Entries from December 2026.
 - [Your shopping round 1a on iPhone](19-shopping-round1a-iphone.md)
 - [Shopping round 1a on iPhone, design review](19-shopping-round1a-iphone-pass2.md)
 - [Tidy up folders](19-tidy-folders.md)
+- [An invitation is the person's step](19-invitation-is-the-persons-step.md)

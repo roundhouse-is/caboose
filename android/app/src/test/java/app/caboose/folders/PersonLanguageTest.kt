@@ -77,7 +77,7 @@ class PersonLanguageTest {
             assertTrue("$name: the mail goes in with its own words", mail.s("text") in user)
             listOf("English", "German", "French", "Malayalam").filter { it != person }.forEach { assertFalse("$name: the request names $it", PersonLanguage.line(it) in system) }
             assertTrue("$name: the sentences on top are asked for in $person", asked.filter { it.first.startsWith("You tell") }.all { it.first.endsWith(PersonLanguage.line(person)) })
-            assertEquals(name, listOf(c.s("words")), dao.entriesOnce(id).filter { it.quote.isNotEmpty() }.map { it.words })
+            assertEquals(name, listOf(c.s("words")), dao.entriesOnce(id).filter { it.kind == "step" && it.quote.isNotEmpty() }.map { it.words })
         }
     }
 

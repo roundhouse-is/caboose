@@ -159,6 +159,41 @@ class FolderCasesTest {
         assertEquals("a blank summary uses the app's own words", sum.s("own"), both.summary(""))
     }
 
+    @Test fun invitationsAreVisitsWithTheirPlace() {
+        val v = doc["visits"]!!.jsonObject
+        for (c in v.l("cases")) {
+            val about = c.s("about"); val text = c.s("text")
+            val mail = FolderMail(id = 1, folderId = 1, account = "1", box = "all", uid = 1, messageId = "<visit@mail.example>",
+                sender = "people@haldor-systems.example", senderName = "Haldor Systems", subject = "Your onboarding", at = ms(c.s("date")),
+                text = text, place = FolderMail.IN, readAt = 1)
+            val raw = buildJsonObject { put("entries", JsonArray(c.l("entries").map { JsonObject(it + ("mail" to JsonPrimitive("1"))) })) }.toString()
+            val got = FolderRead.parsed(raw, listOf(FolderRead.Piece(mail, text)), zone)!!
+            val want = c.l("expect")
+            assertEquals(about, want.size, got.size)
+            want.zip(got).forEach { (w, g) ->
+                assertEquals(about, w.s("kind"), g.kind)
+                assertEquals(about, w.s("label"), g.label)
+                assertEquals(about, if (g.kind == "step") (if (g.who == "person") "person" else "them") else "", w.s("who"))
+                assertEquals(about, w.s("words"), g.words)
+                assertEquals(about, if (g.kind == "step") g.due else g.value, if (g.kind == "step") w.s("due") else w.s("value"))
+                assertEquals(about, w.s("doubt"), g.doubt)
+                val gotPlace = TripPlace.of(g.place)
+                val wantPlace = w["place"]?.takeIf { it !is JsonNull }?.jsonObject
+                if (wantPlace == null) assertNull(about, gotPlace)
+                else {
+                    assertNotNull(about, gotPlace)
+                    assertEquals(about, wantPlace.s("at"), gotPlace!!.at); assertEquals(about, wantPlace.s("address"), gotPlace.address)
+                    assertEquals(about, wantPlace.s("town"), gotPlace.town)
+                }
+            }
+        }
+        val prompt = FolderRead.entries("English")
+        assertTrue("the todo line names coming to a place or attending", "asks the owner to come, attend or be somewhere on a day" in prompt)
+        assertTrue("the appointment line names its place", "at, address and town: the place, copied, when the mail gives it" in prompt)
+        assertTrue("the promise line names travel and stay", "label: travel or stay when the others say that they book or send the travel or the room" in prompt)
+        assertTrue("the owner check names coming or attending", "coming to a place or attending" in FolderRead.OWNER)
+    }
+
     @Test fun replyStepsAndChoicesAreHeldAgainstTheMail() {
         val r = doc["replies"]!!.jsonObject
         for (c in r.l("cases")) {

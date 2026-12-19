@@ -64,6 +64,8 @@ The page is written in your language, whatever language the mails are in: the on
 
 Long parts show their first few rows and **Show all**, with how many there are.
 
+A mail that asks you to come to a place on a day is your step, with its place, and it stands in **Your turn** until the day after its date. It does not need **Done** or a reply: the day ends it by itself, also when you have answered the mail.
+
 ## Answer a question from a mail
 
 When a mail asks you to choose, confirm or answer something, its step has **Reply** instead of only **Done**. Tap **Reply**:

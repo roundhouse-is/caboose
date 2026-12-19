@@ -22,7 +22,7 @@
    "name": "German mail, English person",
    "person": "English",
    "mail": { "from": "service@lindenwerk.example", "name": "Lindenwerk Service", "subject": "Ihre Reparatur RA-48213", "text": "Sehr geehrte Frau Okafor, Ihre Reparatur mit der Auftragsnummer RA-48213 ist abgeschlossen. Bitte holen Sie das Gerät bis zum 12. März 2027 in der Lindenstraße 4, 10115 Berlin ab." },
-   "reply": { "entries": [ { "mail": "1", "kind": "todo", "who": "owner", "label": "visit", "words": "Pick up the repaired device", "last_day": "2027-03-12", "quote": "Bitte holen Sie das Gerät bis zum 12. März 2027 in der Lindenstraße 4, 10115 Berlin ab." } ] },
+   "reply": { "entries": [ { "mail": "1", "kind": "appointment", "words": "Pick up the repaired device", "value": "2027-03-12", "address": "Lindenstraße 4, 10115 Berlin", "quote": "Bitte holen Sie das Gerät bis zum 12. März 2027 in der Lindenstraße 4, 10115 Berlin ab." }, { "mail": "1", "kind": "todo", "who": "owner", "label": "visit", "words": "Pick up the repaired device", "last_day": "2027-03-12", "quote": "Bitte holen Sie das Gerät bis zum 12. März 2027 in der Lindenstraße 4, 10115 Berlin ab." } ] },
    "words": "Pick up the repaired device"
   },
   {

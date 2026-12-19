@@ -3,6 +3,8 @@ package app.caboose.folders
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 /** One page for one matter, such as a repair. The text of its mails is copied, so it can be read without a connection and after a mail is gone. */
 @Serializable @Entity(tableName = "folders")
@@ -137,6 +139,8 @@ data class FolderEntry(
     @ColumnInfo(defaultValue = "0") val reply: Boolean = false,
     /** The choices the mail offers for a reply, as JSON of [ReplyOption]. */
     @ColumnInfo(defaultValue = "''") val options: String = "",
+    /** The place of an appointment or visit, as JSON of [TripPlace]. */
+    @ColumnInfo(defaultValue = "''") val place: String = "",
 ) {
     val mine get() = fix == MINE
     val gone get() = fix == GONE
@@ -153,6 +157,18 @@ data class FolderEntry(
 /** One choice in a mail that asks the person to pick one, with the words of the mail it comes from. */
 @Serializable
 data class ReplyOption(val words: String, val quote: String)
+
+/** Where a visit or appointment is: the name, address and town copied from the mail, and its position once found. */
+@Serializable
+data class TripPlace(val at: String = "", val address: String = "", val town: String = "", val lat: Double = 0.0, val lon: Double = 0.0) {
+    val empty get() = at.isEmpty() && address.isEmpty() && town.isEmpty()
+
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        fun of(text: String): TripPlace? = text.takeIf { it.isNotBlank() }?.let { raw -> runCatching { json.decodeFromString<TripPlace>(raw) }.getOrNull() }
+        fun text(place: TripPlace?): String = place?.takeIf { !it.empty }?.let { json.encodeToString(it) }.orEmpty()
+    }
+}
 
 /** What a folder receipt in a chat holds, so Undo and Add to calendar work after a restart. */
 @Serializable
@@ -326,3 +342,6 @@ internal val MIGRATION_23_24 = listOf(
     "ALTER TABLE `folder_entries` ADD COLUMN `reply` INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE `folder_entries` ADD COLUMN `options` TEXT NOT NULL DEFAULT ''",
 )
+
+/** The place of an appointment or visit. */
+internal val MIGRATION_25_26 = listOf("ALTER TABLE `folder_entries` ADD COLUMN `place` TEXT NOT NULL DEFAULT ''")

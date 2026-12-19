@@ -96,8 +96,11 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     /** The number of this kind that was known before the doubtful [e]. */
     fun known(e: FolderEntry): FolderEntry? = numbers.firstOrNull { it.sure && it.label == "phone" && it.at < e.at && it.value != e.value }
 
-    /** True when the last day of the step [e] had passed when a newer mail came. */
-    private fun over(e: FolderEntry) = FolderCheck.date(e.due)?.let { d -> inside.any { !it.own && !it.failed && it.at > e.at && day(it.at) > d } } == true
+    /** True when the last day of the step [e] had passed when a newer mail came. A visit is over by the day, also without a reply. */
+    private fun over(e: FolderEntry) = FolderCheck.date(e.due)?.let { d ->
+        if (e.kind == "step" && e.label == "visit") inside.any { !it.failed && day(it.at) > d }
+        else inside.any { !it.own && !it.failed && it.at > e.at && day(it.at) > d }
+    } == true
 
     private val activeSteps = now.filter { it.kind == "step" && !over(it) }
     private val pendingSteps = newest.filter { it.kind == "step" && it.who == "person" && it.doubt == FolderEntry.NEW && !it.sure }
@@ -107,7 +110,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         if (e.id in endedSteps || e.doubt == FolderEntry.NEW) return@filter false
         if (e.who != "person") return@filter true
         val since = maxOf(e.at, if (e.mine) e.fixedAt else 0)
-        ownAfter(e, since) == null && did(e, since) == null
+        (e.label == "visit" || ownAfter(e, since) == null) && did(e, since) == null
     }.sortedWith(compareBy({ if (it.who == "person") 0 else 1 }, { it.due.ifEmpty { "9999" } }, { it.id }))
     /** Every open step of the person, soonest first. An answer by mail or a word that it is done leaves no row. */
     val openSteps: List<FolderEntry> = stepCards.filter { it.who == "person" }
@@ -118,7 +121,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         val people = l.filter { it.who == "person" }
         val mineOpen = people.filter { e ->
             val since = maxOf(e.at, if (e.mine) e.fixedAt else 0)
-            ownAfter(e, since) == null && did(e, since) == null
+            (e.label == "visit" || ownAfter(e, since) == null) && did(e, since) == null
         }
         val e = mineOpen.minWithOrNull(order) ?: people.minWithOrNull(order) ?: l.minWithOrNull(order)
         if (e == null) {
@@ -131,7 +134,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         val answered = ownAfter(e, since); val did = did(e, since)
         when {
             e.who != "person" -> NextStep(false, e.words, FolderCheck.date(e.due) ?: promise(day(e.at)), day(e.at), e)
-            answered != null -> NextStep(false, "You answered. Wait for $they", promise(day(answered)), day(answered), null)
+            e.label != "visit" && answered != null -> NextStep(false, "You answered. Wait for $they", promise(day(answered)), day(answered), null)
             did != null -> NextStep(false, "You did your part. Wait for $they", promise(day(did)), day(did), null)
             else -> NextStep(true, e.words, FolderCheck.date(e.due), day(e.at), e)
         }
