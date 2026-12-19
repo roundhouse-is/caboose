@@ -25,6 +25,17 @@ final class ChatNavigationUITests: ScreenTest {
         try? image.pngRepresentation.write(to: folder.appending(path: "\(name).png"))
     }
 
+    /// Nothing that repeats may be left running once an answer is in, or the app is never at rest and each tap waits out the system's 120 s.
+    func testAppIsAtRestWhenTheAnswerIsIn() {
+        server.add(.words("Every Tuesday at nine."))
+        open()
+        say("When is bin day?")
+        seen("Every Tuesday at nine.")
+        let begin = Date()
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertLessThan(Date().timeIntervalSince(begin), 20, "the app never came to rest after the answer")
+    }
+
     func testTemporaryDashedRowAndMarkedRow() {
         server.add(.words("Every Tuesday at nine."), .words("This stays until another chat."))
         open()
