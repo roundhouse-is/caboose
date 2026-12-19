@@ -393,13 +393,13 @@ class MainActivity : ComponentActivity() {
                             when (p) { is Place.Chat -> { chat.openSaved(p.id); noticeChat(); Links.wanted.value = null }; is Place.Mail -> goDest(Dest.Tools)
                                 is Place.Connections -> goDest(Dest.Tools)
                                 is Place.Skill -> { Links.wanted.value = null; goChat(); if (chat.startWith(p.id, p.name)) nav.navigate("skills") { launchSingleTop = true } }
-                                is Place.Folder -> { Links.wanted.value = null; nav.navigate("folder/${p.id}?at=${p.at}") { launchSingleTop = true } }
+                                is Place.Folder -> { Links.wanted.value = null; ChatNav.openFolder(nav, p.id, p.at) }
                                 is Place.Page -> { Links.wanted.value = null
                                     // Another chat would end an open temporary one, so there only the page comes up.
                                     if (p.chat.isNotBlank() && !chat.temporary.value) { chat.openSaved(p.chat); noticeChat() }
                                     Browser.find(p.task)?.let(Browser::show) }
                                 Place.Temporary -> { Links.wanted.value = null; chat.newTemporaryChat(); if (route != ChatNav.CHAT) goChat(); ComposerFocus.wanted.value = true }
-                                is Place.Shop -> { Links.wanted.value = null; val f = ShopDesk.shopping(this@MainActivity); if (f != null) { if (p.deal > 0) ShopDesk.dealOpen.value = p.deal; nav.navigate("folder/${f.id}") { launchSingleTop = true } } }
+                                is Place.Shop -> { Links.wanted.value = null; val f = ShopDesk.shopping(this@MainActivity); if (f != null) { if (p.deal > 0) ShopDesk.dealOpen.value = p.deal; ChatNav.openFolder(nav, f.id) } }
                                 // Beside the list of chats the palette finds them; on a phone the search box on Chats does.
                                 Place.Search -> if (listed) { Links.wanted.value = null; if (route != ChatNav.CHAT) goChat(); palette.value = true } else { Links.wanted.value = null; goChatsList(true) } }
                         }
@@ -457,12 +457,12 @@ class MainActivity : ComponentActivity() {
                     } }
                     tripSeed?.let { mode -> LaunchedEffect(mode, tripTheme) {
                         val id = TripBuild.apply(this@MainActivity, mode, tripTheme)
-                        nav.navigate("folder/$id") { launchSingleTop = true }
+                        ChatNav.openFolder(nav, id)
                     } }
                     shopSeed?.let { mode -> LaunchedEffect(mode, shopTheme) {
                         val dest = ShopBuild.apply(this@MainActivity, mode, shopTheme, chat)
                         when {
-                            dest.startsWith("folder:") -> { val id = dest.substringAfter(':').toLongOrNull() ?: 0L; if (id > 0) nav.navigate("folder/$id") { launchSingleTop = true } }
+                            dest.startsWith("folder:") -> { val id = dest.substringAfter(':').toLongOrNull() ?: 0L; if (id > 0) ChatNav.openFolder(nav, id) }
                             dest == "timetable" -> goDest(Dest.Timetable)
                             dest == "chat" || dest == "start" -> goChat()
                         }
@@ -509,7 +509,7 @@ class MainActivity : ComponentActivity() {
                             else -> goDest(Dest.Tools)
                         }
                     } }
-                    NavHost(nav, startDestination = if (sidebar) ChatNav.CHAT else ChatNav.CHATS, modifier = Modifier.weight(1f)) {
+                    CabooseNavHost(nav, startDestination = if (sidebar) ChatNav.CHAT else ChatNav.CHATS, modifier = Modifier.weight(1f)) {
                         composable(ChatNav.CHATS) {
                             Constrained(win) { ChatsScreen(chat, markedId = markedChat.value, focusSearch = chatSearchFocus.value,
                                 onOpenChat = { goChat() },
@@ -537,7 +537,7 @@ class MainActivity : ComponentActivity() {
                                 app, win, { goSettings("") },
                                 onOpenChat = { id -> chat.open(id); goChat() },
                                 onOpenAt = { id, msgId -> chat.openAt(Place(id, msgId)); goChat() },
-                                onOpenFolder = { fid, at -> nav.navigate("folder/$fid?at=$at") { launchSingleTop = true } },
+                                onOpenFolder = { fid, at -> ChatNav.openFolder(nav, fid, at) },
                                 onOpenMail = { _ -> goDest(Dest.Tools) },
                                 onGoOnRun = { _, conv -> if (conv != null) { chat.goOnRun(conv); goChat() } },
                             )

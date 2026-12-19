@@ -1,11 +1,23 @@
 package app.caboose.ui
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.navigation.NavController
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.compose.NavHost
 
 /** The navigation of the Chat tab: the list is the root, the open chat is above it, and other tabs keep it as it was left. */
 object ChatNav {
     const val CHATS = "chats"
     const val CHAT = "chat"
+
+    /** NavHost fades screens over 700 ms by default, which holds the old screen on show for most of a second on back. */
+    const val FADE_MS = 120
 
     fun current(nav: NavController): String = nav.currentDestination?.route ?: CHATS
 
@@ -26,6 +38,16 @@ object ChatNav {
         if (!has(nav, CHATS)) nav.navigate(CHATS) { popUpTo(0) { inclusive = true }; launchSingleTop = true }
         if (current(nav) == CHAT) nav.popBackStack(CHATS, inclusive = false, saveState = false)
         nav.navigate(CHAT) { popUpTo(CHATS) { inclusive = false }; launchSingleTop = true }
+    }
+
+    /**
+     * Opens a folder over what is there. Single top only for the folder already on top, since Navigation would otherwise swap the
+     * arguments of the top entry: an order opened from Your shopping would take its place and back would skip it.
+     */
+    fun openFolder(nav: NavController, id: Long, at: String = "") {
+        val top = nav.currentBackStackEntry
+        val same = top?.destination?.route?.startsWith("folder/") == true && top.arguments?.getString("id")?.toLongOrNull() == id
+        nav.navigate("folder/$id?at=$at") { launchSingleTop = same }
     }
 
     /** The list, removing anything above it. */
@@ -52,4 +74,11 @@ object ChatNav {
             restoreState = true
         }
     }
+}
+
+/** The app's NavHost: screens swap with a short fade, forward and back alike. */
+@Composable
+fun CabooseNavHost(nav: androidx.navigation.NavHostController, startDestination: String, modifier: Modifier = Modifier, builder: NavGraphBuilder.() -> Unit) {
+    val into: EnterTransition = fadeIn(tween(ChatNav.FADE_MS)); val out: ExitTransition = fadeOut(tween(ChatNav.FADE_MS))
+    NavHost(nav, startDestination, modifier, enterTransition = { into }, exitTransition = { out }, popEnterTransition = { into }, popExitTransition = { out }, builder = builder)
 }
