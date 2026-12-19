@@ -490,13 +490,13 @@
     {
       "count": 3,
       "overdue": 0,
-      "line": "Your turn: 3",
+      "line": "Your turn: 3 for today",
       "redLamp": false
     },
     {
       "count": 4,
       "overdue": 1,
-      "line": "Your turn: 4, 1 overdue",
+      "line": "Your turn: 4 for today, 1 overdue",
       "redLamp": true
     }
   ],

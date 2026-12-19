@@ -195,7 +195,7 @@ fun NavRail(current: String, live: Boolean, timetableCount: Int = 0, timetableOv
                 Dest.entries.filter { live || it != Dest.Live }.forEach { d ->
                     val on = d.route == current
                     val badge = if (d == Dest.Timetable) timetableCount else 0
-                    val spoken = if (badge > 0) "${d.label}, $badge to do" + (if (timetableOverdue > 0) ", $timetableOverdue overdue" else "") else d.label
+                    val spoken = if (badge > 0) "${d.label}, $badge for today" + (if (timetableOverdue > 0) ", $timetableOverdue overdue" else "") else d.label
                     Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).semantics { role = Role.Tab; selected = on; contentDescription = spoken }.clickable { onGo(d) }.padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         if (d == Dest.Live) {

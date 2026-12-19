@@ -108,11 +108,11 @@ class WidgetLogicTest {
         assertFalse(none.turnOverdue)
 
         val some = WidgetLogic.build(signedIn = true, live = true, locked = false, automations = emptyList(), now = now, turnCount = 3, turnOverdue = 0)
-        assertEquals("Your turn: 3", some.turnLine)
+        assertEquals("Your turn: 3 for today", some.turnLine)
         assertFalse(some.turnOverdue)
 
         val late = WidgetLogic.build(signedIn = true, live = true, locked = true, automations = emptyList(), now = now, turnCount = 4, turnOverdue = 1)
-        assertEquals("Your turn: 4, 1 overdue", late.turnLine)
+        assertEquals("Your turn: 4 for today, 1 overdue", late.turnLine)
         assertTrue(late.turnOverdue)
         assertFalse(late.toString().contains("dentist"))
     }

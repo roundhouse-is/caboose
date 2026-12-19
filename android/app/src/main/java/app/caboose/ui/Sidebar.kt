@@ -70,7 +70,7 @@ fun NavSidebar(current: String, live: Boolean, openId: String?, timetableCount: 
                 items(Dest.entries.filter { live || it != Dest.Live }, key = { it.route }) { d ->
                     val on = d.route == current
                     val badge = if (d == Dest.Timetable) timetableCount else 0
-                    val spoken = if (badge > 0) "${d.label}, $badge to do" + (if (timetableOverdue > 0) ", $timetableOverdue overdue" else "") else d.label
+                    val spoken = if (badge > 0) "${d.label}, $badge for today" + (if (timetableOverdue > 0) ", $timetableOverdue overdue" else "") else d.label
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { role = Role.Tab; selected = on; contentDescription = spoken }.focusRing().clickable { onGo(d) }.padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(Modifier.width(4.dp).height(24.dp).background(if (on) C.accent else Color.Transparent))

@@ -291,8 +291,8 @@ object ActionRules {
 
     fun widgetLine(count: Int, overdue: Int): String = when {
         count <= 0 -> ""
-        overdue > 0 -> "Your turn: $count, $overdue overdue"
-        else -> "Your turn: $count"
+        overdue > 0 -> "Your turn: $count for today, $overdue overdue"
+        else -> "Your turn: $count for today"
     }
 
     fun displayWhen(row: ActionRow, grouped: Boolean = true): String {
@@ -317,8 +317,8 @@ object ActionRules {
 
     fun nudgeSpoken(count: Int, overdue: Int): String = when {
         count <= 0 -> ""
-        overdue > 0 -> "Your turn: $count waiting, $overdue overdue"
-        else -> "Your turn: $count waiting"
+        overdue > 0 -> "Your turn: $count for today, $overdue overdue"
+        else -> "Your turn: $count for today"
     }
 
     fun rowSpoken(row: ActionRow): String = buildString {

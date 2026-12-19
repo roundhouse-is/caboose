@@ -234,7 +234,7 @@ class ActionRulesTest {
         assertFalse(ActionRules.showChatNudge(emptyChat = false, temporary = false, count = 3, typing = false, draft = ""))
 
         assertEquals("", ActionRules.nudgeSpoken(0, 0))
-        assertEquals("Your turn: 3 waiting", ActionRules.nudgeSpoken(3, 0))
-        assertEquals("Your turn: 3 waiting, 1 overdue", ActionRules.nudgeSpoken(3, 1))
+        assertEquals("Your turn: 3 for today", ActionRules.nudgeSpoken(3, 0))
+        assertEquals("Your turn: 3 for today, 1 overdue", ActionRules.nudgeSpoken(3, 1))
     }
 }
