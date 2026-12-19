@@ -196,7 +196,7 @@ class LargeTextUiTest {
         assertNoMidWordBreak(layoutOfNode(date, "Your turn, by Sunday 20 December 2026"), "folder date")
     }
 
-    @Test fun composerPlaceholderStaysOnOneLine() = runBlocking {
+    @Test fun composerPlaceholderIsMessageOnOneLine() = runBlocking {
         val db = AppDb.get(app)
         db.dao().upsert(Conversation("placeholder", "Ferry to Example Island", 1L, 2L))
         db.dao().insert(Message(conversationId = "placeholder", role = "user", content = "When does the ferry leave?", createdAt = 3L))
@@ -216,9 +216,33 @@ class LargeTextUiTest {
         }
         rule.runOnIdle { vmChat.draft.value = ""; vmChat.open("placeholder") }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("ferry leave", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        val placeholder = rule.onNodeWithText("Ask").fetchSemanticsNode()
-        val layout = layoutOfNode(placeholder, "Ask")
+        val placeholder = rule.onNodeWithText("Message").fetchSemanticsNode()
+        val layout = layoutOfNode(placeholder, "Message")
         assertTrue("the composer placeholder is one line, was ${layout.lineCount}", layout.lineCount == 1)
+    }
+
+    @Test fun composerPlaceholderIsMessageAtNormalSizeToo() = runBlocking {
+        val db = AppDb.get(app)
+        db.dao().upsert(Conversation("normal", "Ferry to Example Island", 1L, 2L))
+        db.dao().insert(Message(conversationId = "normal", role = "user", content = "When does the ferry leave?", createdAt = 3L))
+        db.dao().insert(Message(conversationId = "normal", role = "assistant", content = "At 9:15 and 16:40.", createdAt = 4L))
+        val server = ModelServer(ModelServer.FIRST, "https://roundhouse.invalid", "Roundhouse")
+        val models = listOf(RhModel("chat", "text", "Chat", alias = false, tools = true))
+        Catalog.put(ModelServer.FIRST, SavedList(models = models, state = ListState.Full), keep = false)
+        Prefs.get(ctx).update { it.copy(servers = listOf(server)).choose(ModelJob.Chat, "chat") }
+        lateinit var vmApp: AppVm
+        lateinit var vmChat: ChatVm
+        rule.runOnIdle {
+            vmApp = AppVm(app)
+            vmChat = ChatVm(app, SavedStateHandle())
+        }
+        narrow(scale = 1f, width = 411.dp, height = 900.dp) {
+            ChatScreen(vmChat, vmApp, onLibrary = {}, onTalk = {})
+        }
+        rule.runOnIdle { vmChat.draft.value = ""; vmChat.open("normal") }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("ferry leave", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Message").assertExists()
+        rule.onAllNodesWithText("Message Caboose").assertCountEquals(0)
     }
 
     @Test fun searchSourceLineStacksItsActionWithoutBreakingWords() {
