@@ -20,14 +20,43 @@ import java.time.Instant
 import java.time.ZoneId
 
 /**
- * Debug builds only: invented trip receipts and expenses for screenshots from launch extras `seed_trip` (`before` or `after`)
+ * Debug builds only: invented trip receipts and expenses for screenshots from launch extras `seed_trip` (`before`, `after`, or `frame` for
+ * a trip of three stops with its frame)
  * and `seed_trip_theme` (`light` or `dark`). All data is invented. Returns the folder id to open.
  */
 object TripBuild {
     private const val NAME = "Lisbon trip"
+    private const val FRAME = "Norland trip"
+
+    /** Three stays, a train between two of them and a flight out for two travellers; the line names the first town. */
+    private suspend fun frame(ctx: Context, now: Long): Long {
+        val fdao = AppDb.get(ctx).folders()
+        fun at(iso: String) = Instant.parse(iso).toEpochMilli()
+        val stated = app.caboose.folders.TripData(listOf("Selvhaven").map { app.caboose.folders.TripStated(it, source = app.caboose.folders.TripStated.LINE) }, seen = listOf("Selvhaven"))
+        val id = fdao.insert(Folder(name = FRAME, given = "Selvhaven trip December 2026", state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, trip = stated.text))
+        suspend fun mail(uid: Long, sender: String, name: String, subject: String, day: String, text: String) = fdao.insertMail(FolderMail(folderId = id, account = "1", box = "all", uid = uid,
+            messageId = "<seed-$uid@trip.example>", sender = sender, senderName = name, subject = subject, at = at("${day}T09:00:00Z"), text = text, fits = "yes", place = FolderMail.IN, readAt = at("${day}T09:05:00Z")))
+        suspend fun stay(uid: Long, name: String, town: String, a: String, b: String, day: String): FolderEntry {
+            val m = mail(uid, "booking@stays.example", name, "Your stay at $name", day, "$name, $town. Check-in $a, check-out $b.")
+            return FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = m, kind = Leg.KIND, words = name, value = a, quote = "$name, $town. Check-in $a, check-out $b.", at = at("${day}T09:00:00Z"),
+                plan = Leg(type = Leg.STAY, name = name, from = Spot(name, address = "Strandgata $uid, 88$uid $town, Norland", zone = "Europe/Oslo"), end = b).text)
+        }
+        val fly = mail(10, "tickets@nordvind.example", "Nordvind", "Your flight to Selvhaven", "2026-11-28", "Flight NV 210 Berlin to Selvhaven on 2026-12-23 at 08:15.")
+        val rail = mail(11, "tickets@rail.example", "Norland Rail", "Your train to Kornmark", "2026-12-03", "Train R 41 Selvhaven to Kornmark on 2026-12-26 at 11:04.")
+        fdao.insertEntries(listOf(
+            FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = fly, kind = Leg.KIND, words = "Flight to Selvhaven", value = "2026-12-23T08:15", quote = "Flight NV 210 Berlin to Selvhaven on 2026-12-23 at 08:15.", at = at("2026-11-28T09:00:00Z"),
+                plan = Leg(type = Leg.FLIGHT, number = "NV 210", from = Spot("Berlin", "BER", zone = "Europe/Berlin"), to = Spot("Selvhaven", "SLV", zone = "Europe/Oslo"), end = "2026-12-23T10:40", people = listOf(app.caboose.folders.Rider("Ola Berg"), app.caboose.folders.Rider("Mia Berg"))).text),
+            stay(1, "Hotel Brygga", "Selvhaven", "2026-12-23", "2026-12-26", "2026-12-01"),
+            FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = rail, kind = Leg.KIND, words = "Train to Kornmark", value = "2026-12-26T11:04", quote = "Train R 41 Selvhaven to Kornmark on 2026-12-26 at 11:04.", at = at("2026-12-03T09:00:00Z"),
+                plan = Leg(type = Leg.TRAIN, number = "R 41", from = Spot("Selvhaven", zone = "Europe/Oslo"), to = Spot("Kornmark", zone = "Europe/Oslo"), end = "2026-12-26T13:20").text),
+            stay(2, "Pension Lind", "Kornmark", "2026-12-26", "2026-12-28", "2026-12-04"),
+            stay(3, "Tindvik Fjordhotell", "Tindvik", "2026-12-28", "2026-12-30", "2026-12-05"),
+        ))
+        return id
+    }
 
     fun read(intent: Intent): Pair<String, String?>? =
-        intent.getStringExtra("seed_trip")?.trim()?.lowercase()?.takeIf { it in setOf("before", "after") }
+        intent.getStringExtra("seed_trip")?.trim()?.lowercase()?.takeIf { it in setOf("before", "after", "frame") }
             ?.let { it to intent.getStringExtra("seed_trip_theme")?.trim()?.lowercase() }
 
     fun apply(ctx: Context, mode: String, theme: String?): Long = runBlocking(Dispatchers.IO) {
@@ -42,7 +71,8 @@ object TripBuild {
         val db = AppDb.get(ctx); val fdao = db.folders(); val dao = db.dao()
         val now = System.currentTimeMillis(); val zone = ZoneId.systemDefault()
         fun at(iso: String) = Instant.parse(iso).toEpochMilli()
-        fdao.allOnce().filter { it.name == NAME }.forEach { fdao.drop(it.id) }
+        fdao.allOnce().filter { it.name == NAME || it.name == FRAME }.forEach { fdao.drop(it.id) }
+        if (mode == "frame") return@runBlocking frame(ctx, now)
         dao.deleteMessages("seed-trip"); dao.deleteConversation("seed-trip")
 
         val id = fdao.insert(Folder(name = NAME, state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE))

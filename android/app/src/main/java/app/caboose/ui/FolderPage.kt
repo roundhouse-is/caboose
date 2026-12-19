@@ -155,6 +155,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     var sharing by rememberSaveable { mutableStateOf(false) }
     if (sharing && f != null) FolderShare(f, state, files) { sharing = false }
     var renaming by rememberSaveable { mutableStateOf(false) }
+    var framing by rememberSaveable { mutableStateOf(false) }
     var medSheet by rememberSaveable { mutableStateOf<Long?>(null) }
     var linking by remember { mutableStateOf<FolderEntry?>(null) }
     var ordering by remember { mutableStateOf<FolderEntry?>(null) }
@@ -263,6 +264,24 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             }
             val acts = TripActs(!closed, show, { fixing = it.id }, { viewed.value = it.id }, addOnDay = { d -> addingAt = AddChoice.Event to d }, openChat = openChat) { scope.launch { dao.setState(id, Folder.CLOSED) } }
             val clock = if (trip != null) rememberNow() else null
+            val tripData = remember(f.trip) { TripData.of(f.trip) }
+            val frame = remember(state, f.trip, f.shown, today) { if (trip != null || f.trip.isNotBlank()) state.frame(tripData, f.shown, today) else null }
+            // A stop that a booking brought in gets a receipt once; the towns on the page are noted as seen.
+            val receipts = remember(id) { mutableStateListOf<Pair<String, String>>() }
+            LaunchedEffect(frame, closed) {
+                if (frame == null || closed) return@LaunchedEffect
+                frame.added(tripData).forEach { (t, words) -> if (receipts.none { it.first == t.key }) receipts += t.key to words }
+                val towns = frame.stops.filter { !it.cancelled }.map { it.place }
+                if (towns.any { p -> tripData.seen.none { TripFrame.same(it, p) } }) FolderDesk.setTrip(ctx, id, tripData.copy(seen = (tripData.seen + towns).distinct()))
+            }
+            if (frame != null) TripFrameLine(frame, today, !closed, receipts, onUndo = { key -> receipts.removeAll { it.first == key }; scope.launch { FolderDesk.setTrip(ctx, id, TripData.of(f.trip).let { it.copy(dropped = it.dropped + key) }) } }, onChange = { framing = true }) { ask, yes ->
+                val next = if (!yes) tripData.copy(hidden = tripData.hidden + ask.key) else if (ask.end) tripData.copy(to = ask.day.toString()) else tripData.copy(from = ask.day.toString())
+                scope.launch { val old = FolderDesk.setTrip(ctx, id, next); if (snack.offerUndo(ctx, if (yes) "The trip's days changed." else "Kept your days.")) FolderDesk.setTrip(ctx, id, old) }
+            }
+            if (framing && frame != null && !closed) TripFrameSheet(frame, tripData, today, onClose = { framing = false }) { next ->
+                framing = false
+                scope.launch { val old = FolderDesk.setTrip(ctx, id, next); if (snack.offerUndo(ctx, "Your trip is changed.")) FolderDesk.setTrip(ctx, id, old) }
+            }
             if (trip != null && clock != null) TripTop(trip, clock, files, acts)
             if (trip != null) {
                 if (closed) OutlineButton("Ask about this") { onAsk(f) }
