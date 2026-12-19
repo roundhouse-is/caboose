@@ -297,6 +297,7 @@ import Testing
         try app.store.context.save()
 
         let hidden: Set<UUID> = [chat.id]
+        #expect(ChatListRules.matchingChats([chat], textHits: [], query: "", folders: [f], links: app.links, hidden: hidden).count == 1, "the Chats list still shows a locked chat with its redacted title")
         #expect(ChatListRules.matchingChats([chat], textHits: [chat.id], query: "Ramipril", folders: [f], links: app.links, hidden: hidden).isEmpty)
         #expect(ChatListRules.matchingChats([chat], textHits: [chat.id], query: "Ramipril", folders: [f], links: app.links).count == 1)
         let stores = app.store.search("Ramipril").filter { !hidden.contains($0.id) }

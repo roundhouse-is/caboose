@@ -12,7 +12,7 @@ enum ChatListRules {
 
     static func matchingChats(_ chats: [Chat], textHits: Set<UUID>, query: String, folders: [Folder], links: FolderLinks, hidden: Set<UUID> = []) -> [Chat] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return chats.filter { !hidden.contains($0.id) } }
+        guard !q.isEmpty else { return chats }
         let matchingFolders = Set(folders.filter { ($0.state == .kept || $0.state == .closed) && ($0.shown.localizedStandardContains(q) || $0.name.localizedStandardContains(q)) }.map(\.id))
         return chats.filter { chat in
             if hidden.contains(chat.id) { return false }
