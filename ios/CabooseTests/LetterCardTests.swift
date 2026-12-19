@@ -39,12 +39,13 @@ import UserNotifications
     // MARK: Ways in
 
     @Test func aPhotoOfALetterGetsItsCard() async throws {
-        let s = try StandIn(.words(Self.said)), (_, c) = try saved(s)
+        // The server is asked to read the picture first and has nothing to say, so the phone reads it.
+        let s = try StandIn(.words(""), .words(Self.said)), (_, c) = try saved(s)
         c.scan([try BillEyeTests.photo(Self.office)])
         await settled(c)
         let (e, n) = try shown(c)
         #expect(n.letter.main(Self.today)?.value == Self.last.iso && n.letter.main(Self.today)?.sure == true && n.letter.country == "DE")
-        #expect(s.chats.count == 1 && s.chats[0].body.contains("35502-0012345") && !s.chats[0].body.contains("data:image"), "the server gets the words and not the picture")
+        #expect(s.chats.count == 2 && s.chats[1].body.contains("35502-0012345") && !s.chats[1].body.contains("data:image"), "the server gets the words and not the picture")
         #expect(c.title == "Letter, by \(LetterSay.date(Self.last, Self.today))" && e.turn == nil && c.place == e.id)
         #expect(try n.files.count == 1 && Set(media(c)) == Set(n.media) && c.words(of: n)?.parts.first?.contains("35502-0012345") == true)
         c.store.delete(try #require(c.chat))
