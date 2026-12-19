@@ -13,7 +13,10 @@ enum Filed: Hashable, Identifiable {
     var name: String { switch self { case .chat(let c): c.title; case .picture(let e): e.kind == .picture && !e.text.isBlank ? e.text : what; case .document(let d): d.name; case .file(let f): f.name } }
     /// What it is about. A photo has the question that it came with.
     var line: String { switch self { case .chat: ""; case .picture(let e): e.kind == .picture ? "" : e.text; case .document(let d): d.about; case .file(let f): f.status } }
-    var from: String { [chat?.title ?? "", When.dayYear(at)].filter { !$0.isEmpty }.joined(separator: ", ") }
+    var from: String {
+        let day = When.dayYear(at)
+        return [chat?.title ?? "", line.localizedStandardContains(day) ? "" : day].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
     /// Where it stands in its chat.
     var place: UUID? {
         switch self {

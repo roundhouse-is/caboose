@@ -164,8 +164,8 @@ struct ChatsView: View {
     /// The way to what is kept beside the chats.
     private func way(_ name: String, _ icon: String, _ count: Int, _ what: String, _ news: String? = nil, newsColor: Color = Ink.amber) -> some View {
         let meta = HStack(alignment: .firstTextBaseline, spacing: 8) {
-            if let news { Lamp(color: newsColor).firstLine(of: .small); Text(news).voice(.small) }
             Text("\(count)").voice(.small, Ink.faint).accessibilityLabel("\(count) \(what)")
+            if let news { Text("\u{00B7}").voice(.small, Ink.faint); Lamp(color: newsColor).firstLine(of: .small); Text(news).voice(.small) }
         }
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 12) {

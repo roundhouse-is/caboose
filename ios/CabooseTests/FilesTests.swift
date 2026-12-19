@@ -131,7 +131,8 @@ import UIKit
         doc.chat = c
         try a.store.context.save()
         let filed = Filed.document(doc)
-        #expect(filed.from == "The flat, 18 Dec 2026")
+        #expect(filed.from == "The flat")
         #expect(filed.line.contains("18 Dec 2026"))
+        #expect(!filed.from.contains("18 Dec 2026"), "the date is not repeated on the row")
     }
 }

@@ -47,7 +47,7 @@ struct ChatScreen: View {
         }
             .grounded()
             .safeAreaInset(edge: .top, spacing: 0) { if lockedHealthFolder == nil { notices } }
-            .safeAreaInset(edge: .bottom, spacing: 0) { if lockedHealthFolder == nil { Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty ? nil : { follow(); withAnimation { toEnd() } }, onConnections: { chat.watchSettings(); settingsFocus = .connections; settings = true }) { router.startLive(in: chat, origin: .chat) } } }
+            .safeAreaInset(edge: .bottom, spacing: 0) { if lockedHealthFolder == nil { Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty || approvalAnchor != nil ? nil : { follow(); withAnimation { toEnd() } }, onConnections: { chat.watchSettings(); settingsFocus = .connections; settings = true }) { router.startLive(in: chat, origin: .chat) } } }
             .navigationBarTitleDisplayMode(.inline).navigationTitle(chat.title)
             .toolbar {
                 ToolbarItem(placement: .principal) { Text(chat.empty ? "" : chat.title).voice(.smallStrong).lineLimit(1).accessibilityAddTraits(.isHeader).accessibilityHidden(chat.empty) }
@@ -258,8 +258,8 @@ struct ChatScreen: View {
     private var start: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                ArchMark(width: 54)
-                Display("What are we working on?", 44)
+                if !type.isAccessibilitySize { ArchMark(width: 54) }
+                if !(type.isAccessibilitySize && chat.temporary) { Display("What are we working on?", 44) }
                 if !typing, !chat.temporary, app.settings.mem.active { MemCardView() }
                 let board = router.actionsBoard()
                 if !typing, !chat.temporary, board.count > 0 {
@@ -275,7 +275,7 @@ struct ChatScreen: View {
                     .buttonStyle(OutlineButton())
                 }
                 // With the keyboard up there is room for one or the other.
-                if !typing { Wrap { ForEach(ideas, id: \.self) { idea in Chip(text: idea, on: false) { chat.submit(idea, mode: idea.hasPrefix("Draw") ? .image : .text) } } } }
+                if !typing { Wrap { ForEach(type.isAccessibilitySize ? Array(ideas.prefix(2)) : ideas, id: \.self) { idea in Chip(text: idea, on: false) { chat.submit(idea, mode: idea.hasPrefix("Draw") ? .image : .text) } } } }
             }
             .padding(.horizontal, 20).padding(.vertical, 24).frame(maxWidth: .infinity, alignment: .leading)
         }
