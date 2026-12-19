@@ -46,3 +46,4 @@ Entries from December 2026.
 - [Shopping, the remaining build spec](19-shopping-remaining-build.md)
 - [Shopping, the design review of the remaining build](19-shopping-design-review.md)
 - [Your health, the design review of the remaining build](19-health-design-review.md)
+- [Four UX hot spots, redesigned](19-ux-redesigns.md)

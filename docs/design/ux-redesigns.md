@@ -1,0 +1,386 @@
+---
+type: Design
+title: Four UX hot spots, redesigned
+description: The folder page at the largest text, a server that lists only model names, Settings with Tools folded in and a More row, and one search on one home, the same on Android and iPhone, with exact words, edge cases and a frozen build slice per phone.
+status: draft
+tags: [design, ux, folder, onboarding, settings, search, navigation, accessibility, android, ios]
+---
+
+# Four UX hot spots, redesigned
+
+**Verdict.** The UX review of 19 December 2026 found four places where a person sees text, levers or places they do not need. Each gets one design that both phones share:
+
+| # | Problem | The design in one line |
+|---|---|---|
+| 7 | A folder at the largest text opens on a wall of summary | What to do comes first: the step card, then **Ask about this** and **Add**, then the summary in two lines with **More** |
+| 12 | A server that lists only names: iPhone picks a model, Android asks for one per job | Both try each model with one word and keep the first that answers. The card says which model chats. No job to pick |
+| 17 | Android has Tools as a tab and a Settings row, a gear on every tab, 14 Settings rows; iPhone has 12 sections | One Settings on both: 7 rows and **More**. Tools leaves the tab bar and becomes **Connections** and **What Caboose may do** |
+| 18 | Android has two searches and two homes | One home, **Chats**, with Memory and Files on it and one search that finds chats, folders, files and memory. The Library tab goes |
+
+Screens: `design/mocks/ux-redesigns.html`, before and after for each, both phones, light and dark, the key screens at the largest text. All names, practices and numbers in them are invented.
+
+## What the four share
+
+| Rule | How it shows here |
+|---|---|
+| Few levers, the app chooses | The probe picks the model; Settings loses half its rows from sight; one search box, no scope switch |
+| Plain labels | **Connections**, **What Caboose may do**, **More**, "Chats use llama-3.1-8b." |
+| Only offer what the server has | Jobs the server cannot do stay hidden; Voice shows only when the server speaks or listens |
+| Legible at the largest text | #7 is about it; every new screen is drawn at the largest text in the mock |
+| Say server | Every new string says server |
+
+## 7. The folder page at the largest text
+
+### Problem
+
+On both phones the page opens with **Where it stands**. At the largest text its two sentences fill the first screen. **Ask about this**, **Add** and the **Your turn** card need a scroll. On iPhone the fault banner ("Cannot reach the server. Try again") comes even before it. The person sees prose, not what to do.
+
+| Phone | Order today | Where |
+|---|---|---|
+| Android | Closed or busy line, **Where it stands**, **Ask about this** and **Add**, step cards, health parts, notices, ... **Mail checked** | `ui/FolderPage.kt` from line 158; `Summary` in `ui/FolderMany.kt:84`; `StepCard` at `FolderPage.kt:406` |
+| iPhone | Closed, busy or fault banner, **Where it stands**, step cards, **Ask about this** and **Add**, notices, ... | `UI/FolderPage.swift` `parts(_:)` and `top(_:_:)` at line 640; `FolderSummary` in `UI/FolderMany.swift:54`; `fault(_:_:)` at line 738 |
+
+The two phones also differ in order: Android puts the buttons above the step card, iPhone below it.
+
+### Design
+
+One order on both phones, at every text size. Only the length of the summary changes with the size.
+
+| # | Part | Normal text | Largest text (Android `bigText()`, font scale over 1.3; iPhone `dynamicTypeSize.isAccessibilitySize`) |
+|---|---|---|---|
+| 1 | Closed line or busy line | As today | As today, one line |
+| 2 | Step cards, **Your turn** and **Their turn** | As today, moved up | The day in short form: "By Mon 21 Dec". **Done** full width, **Later** as a text button under it |
+| 3 | **Ask about this**, **Add** | Side by side | Stacked, full width |
+| 4 | Fault line | One amber line with **Try again**, under the buttons | The same |
+| 5 | **Where it stands** | The whole summary, the number chips, the facts line | The first two lines of the summary, then **More**. The number chips stay. The facts line and the rest of the summary show after **More** |
+| 6 | Everything else | Unchanged | Unchanged |
+
+Why this order: the step card holds the one thing the person must do and its button; **Ask about this** is the most used way into a folder; the summary explains, and the person reads it when they want to. With no open step the page starts at the buttons, then the summary, so the summary is still on the first screen.
+
+The fault moves below the buttons because the page is read from the phone: the folder still works while the server does not answer, only new mail and a new summary wait.
+
+### Exact words
+
+| Place | Words |
+|---|---|
+| Fold button, closed | **More** |
+| Fold button, open | **Less** |
+| Fold button, screen reader | "Show the whole summary" / "Show less of the summary" |
+| Day on the step card, largest text | "By Mon 21 Dec", "Was due Thu 17 Dec" (the date style of the Your turn rows) |
+| Fault line | "Cannot reach the server." **Try again** (unchanged words, smaller box) |
+
+### What moves where
+
+| What | From | To |
+|---|---|---|
+| Step cards | Under the buttons (Android), under the summary (iPhone) | First, under the closed or busy line |
+| **Ask about this**, **Add** | Under the summary (Android), under the step cards (iPhone) | Under the step cards, on both |
+| Fault banner | Above the summary (iPhone), in the task line (Android) | Under the buttons, one line |
+| Facts line | Always shown | Behind **More** at the largest text |
+
+This changes the order rule in [Folders with many mails](folder-many.md#the-page-from-the-top), which put **Ask about this** below the summary. Once built, that table follows this one.
+
+### Edge cases
+
+| Case | What shows |
+|---|---|
+| No open step, no summary yet | The buttons, then the facts line alone, as today |
+| Summary of two lines or fewer | No **More** |
+| Several open steps | All step cards first, newest due day on top, as `state.stepCards` and Android's list already order them |
+| Their turn only | The Their turn card first. It has no button, so it is short |
+| Closed folder | The closed line, then **Ask about this** alone, then the summary |
+| Health folder (Android) and trips | Health parts and trip days keep their places below the summary. iPhone shows no summary for health and trips today; that stays |
+| Locked health folder | The locked page; nothing of this applies until it is open |
+| Text size changes while **More** is open | It stays open until the page is left |
+
+### Screen reader
+
+The fold is visual only. TalkBack and VoiceOver read the whole summary in one element, then "More, button". The step card reads as one element: "Your turn. Order the repeat prescription for Ramipril. By Monday 21 December." The short day is only on screen.
+
+### Build slice 7, frozen
+
+**The rule** (pure, shared): `FolderTop.order(hasSteps, closed, fault, big)` returns the list of parts and whether the summary folds. Cases in `android/app/src/test/resources/folder-top.json`, read by both apps: no step, one step, two steps, their turn, closed, fault, big and normal, summary of 1, 2 and 5 lines.
+
+| Phone | Files | Tests, seen failing first |
+|---|---|---|
+| Android | `folders/FolderTop.kt` (new, pure); `ui/FolderPage.kt` (order of the column from line 158, fault line); `ui/FolderMany.kt` (`Summary` takes `fold: Boolean`, `maxLines = 2` plus **More**); `ui/FolderPage.kt` `StepCard` (short day when `bigText()`) | Unit: `folders/FolderTopTest.kt` reads `folder-top.json`. UI: `FolderManyUiTest.theFirstScreenAtTheLargestTextShowsTheStepAndAsk` (font scale 2, the **Done** and **Ask about this** nodes are inside the window bounds), `FolderManyUiTest.theSummaryFoldsAtTheLargestText` (**More** shown, tap, **Less**, the facts line shown). Existing `lightLargest`, `darkLargest` tours keep passing |
+| iPhone | `Folders/FolderTop.swift` (new, pure); `UI/FolderPage.swift` (`top(_:_:)` and `parts(_:)` order, `fault` as a line); `UI/FolderMany.swift` (`FolderSummary` with `.lineLimit(2)` and **More** at accessibility sizes) | Unit: `CabooseTests/FolderTests.swift` gains `folderTopFollowsTheSharedCases`. UI: `FolderUITests.testManyMailsInTheLargestText` changes its assertion: Your turn above **Ask about this** above **Where it stands**, and **Ask about this** inside the window. New `testTheSummaryFoldsInTheLargestText` |
+
+No data, no migration. Light and dark use the existing amber step colours; contrast is measured by `ContrastTest` and `InkTests` as today.
+
+## 12. A server that lists only model names
+
+### Problem
+
+Some servers list model names and nothing about what each model does. Both phones already have a probe that sends each model one word and keeps the first that answers as the chat model: `ui/ModelProbe.kt` on Android, `ModelProbe` in `App/FirstRun.swift` on iPhone. On iPhone the person sees "Trying each model" and then lands in a chat. On Android the probe runs, but the card from `ServerLogic.card` (`ui/ServerLogic.kt:35`) still says:
+
+> Connected, 1 model. This server gives names but not what each model does. Pick a model for each job you want it to do.
+
+There is no button on that card, and the chat model is already picked. The person is told to do a job the app did, and the other phone never asks.
+
+| Piece | Android | iPhone |
+|---|---|---|
+| Probe | `ModelProbe.first(server, models)`, text models first, `server.test(m)` | `ModelProbe.first(server:models:)`, list order, `Server.test(model)` sends "OK", up to 16 tokens |
+| Words while it runs | None, the button says "Checking" | "Trying each model" / "One short word to each, to see which one chats." |
+| Words after | The names-only card above | The chat opens; the line "Connected to Roundhouse." with **What works** |
+| No model answers | Card "No model answered" / "None of the models answered." | "None of the models answered." |
+| Time bound per model | The client's default | None of its own: the URLSession default of 600 seconds |
+| Also runs in | Settings, a service's key (`ServicesUi.kt:245`) | `HomeView`, `PowerView` |
+
+### Design
+
+The iPhone way on both phones, with the card the person needs and a time bound:
+
+1. **Connect** checks the list. A names-only list goes straight on to the probe; no card about names.
+2. While it runs, one amber card, updated per model: **Trying each model** / "One short word to each, to see which one chats." and a line "llama-3.1-8b, 2 of 5".
+3. The first model that answers is the chat model. The card turns green: **Connected, 5 models** / "Chats use llama-3.1-8b." **Continue** goes on as today.
+4. Other jobs (pictures, speech, second opinion, research) are not guessed. They stay hidden, as [Model servers](providers.md#8-offering-only-what-exists) already rules for names only. **What works** and Settings say how to add one: "Your server does not say which model makes pictures or speaks. Name one in Settings, Server, if it has one."
+5. When no model answers, a red card with **Try again**, and the person stays on the address screen.
+
+Each try is bounded by 60 seconds as a failure bound, not a wait: a model that answers sooner ends the try at once. A home server that loads a model on the first call is the reason it is not shorter. Text models are tried first when the list says which are text, then the rest in the server's order: the same rule on both phones. Nothing private is sent, only "OK".
+
+### Exact words
+
+| State | Title | Line |
+|---|---|---|
+| Running | **Trying each model** | "One short word to each, to see which one chats." then "{model}, {n} of {count}" |
+| Found | **Connected, {count} model(s)** | "Chats use {model}." |
+| None answered | **No model answered** | "None of the {count} models answered. Check that the server runs a chat model, then try again." **Try again** |
+| One model, it answered | **Connected, 1 model** | "Chats use {model}." |
+| One model, no answer | **No model answered** | "The model {model} did not answer. Check that the server runs it, then try again." **Try again** |
+| Settings, Server, under the chat model | "Your server does not say which model makes pictures or speaks. Name one if it has one." **Name a model** opens the existing sheet to type a model name |
+| **What works**, a job with no model | (row of the job) | "Your server does not say which model does this. Name one in Settings, Server, if it has one." |
+
+Gone: "This server gives names but not what each model does. Pick a model for each job you want it to do." in `ServerLogic.card` and in [Model servers](providers.md#add-a-server), whose table changes to the words above once built.
+
+### Edge cases
+
+| Case | What happens |
+|---|---|
+| A chat model is already set and still listed | No probe, as `needed` / `asksChat` rule today |
+| The set chat model left the list | The probe runs again on the next check, and the card says the new model |
+| A model answers with an error body, not text | Not an answer; the next model is tried (iPhone rule: a text or reasoning event counts) |
+| The key is refused during the probe | Stop at once with "The server refused this key", no more tries |
+| The person leaves the screen while it runs | The probe stops; nothing is saved |
+| Server lists `auto` | `auto` is tried first, as any listed name, and wins if it answers |
+| Adding a second server from Settings with a names-only list | The same probe and cards, in the add form. Its chat model is used only for jobs the person ticks, as today |
+| Offline | "Cannot reach this address", as today, before any probe |
+
+### Build slice 12, frozen
+
+**The rule** (pure, shared): order of candidates and the card for each outcome. Cases in `android/app/src/test/resources/model-probe.json`: names only with text hints, names only without, `auto` listed, first refuses then second answers, none answers, one model, key refused mid way, chat model already set. Each case gives the order tried, the model kept or none, and the card title and line.
+
+| Phone | Files | Tests, seen failing first |
+|---|---|---|
+| Android | `ui/ModelProbe.kt` (60 second bound per try, progress callback, stop on refused key); `ui/ServerLogic.kt` (`card` for `ListState.Names` returns the found card; new `probing(model, n, count)` and `noAnswer(count, model)`); `ui/Setup.kt` `Connect` and `ServerForm.probe()` (show the running card, then the found card); `ui/ServersUi.kt` and `ui/ServicesUi.kt` (same cards in the add form and a service's key) | `ui/ModelProbeTest.kt` reads `model-probe.json`. New `ui/ServerLogicTest` cases: no card contains "Pick a model for each job". UI: `SetupStepsTest` or a new `ModelProbeUiTest.namesOnlyServerSaysWhichModelChats` against `MockWebServer`: first model 400, second answers, the card reads "Chats use b." |
+| iPhone | `App/FirstRun.swift` `ModelProbe` (same order rule, 60 second bound with a request `timeoutInterval`, progress, stop on refused key); `UI/SetupView.swift` and `UI/HomeView.swift` (the found card before the chat opens, the running line); `UI/PowerView.swift` (the running card, which it lacks); `ReadySheet` words for a job with no model | `CabooseTests/OnboardingTests.swift`: `theModelProbeTriesEachNameWithOneWord` keeps passing; new `theModelProbeFollowsTheSharedCases` reads `model-probe.json`. UI: `FirstRunTests` gains `testNamesOnlyServerSaysWhichModelChats` |
+
+No data change: the chat job pick is stored where it is today (`JobPick` on Android, `.chat` job on iPhone).
+
+## 17. Settings, with Tools folded in
+
+### Problem
+
+| Android today | Count |
+|---|---|
+| Tabs | Chat, Library, Live, Timetable, Tools (`ui/NavBar.kt:39`, `enum class Dest`) |
+| Gears to Settings | Chat bar, Library, Timetable, Tools (`Chat.kt:839`, `Library.kt:169`, `Timetable.kt:235`, `Tools.kt:246`) |
+| Settings rows (`ui/SettingsPane.kt`, `SettingsIndex`) | Tools, Models, Voice, Your instructions, Skills; On this phone: Bank app, Reply help, Calls, Browser, Screen control, Python; App: Suggestions, Look, Backup, About. Up to 15 |
+| Tools tab (`ui/Tools.kt`) | Connections groups, then **What Caboose may do**. The Settings row **Tools** opens the same screen |
+
+iPhone has no tab bar and one gear, on Chats, but its Settings sheet (`UI/SettingsView.swift`) has 12 sections and about 30 rows: Server, Models, Connections, Listening, Voice, Tools, Browser, Instructions, Suggestions, Look, Backup, About.
+
+So a connection lives in two places on Android, and the two phones file the same thing in different places.
+
+### Design
+
+One Settings, the same rows in the same order on both phones. Each row opens a page; nothing is set on the list itself.
+
+| # | Row | Value on the right | Opens | Holds (Android today, iPhone today) |
+|---|---|---|---|---|
+| 1 | **Server** | "Roundhouse, connected" / "Not answering" / "2 servers" | The server page | Settings Models and the Server group of Tools; iPhone Server and Models sections |
+| 2 | **Connections** | "3 need you" in amber, or "All on" | Connections | The Tools tab without its last section; iPhone Connections section |
+| 3 | **What Caboose may do** | "Asks first" or "Auto mode on" in amber | The tools list with Auto mode and tools allowed for good | The last section of Tools; iPhone Tools section without Skills |
+| 4 | **Your instructions** | "None" or "Set" | The field, and Language on iPhone | Both as today |
+| 5 | **Voice** | "Heart", the voice | Who speaks, who listens, the voice | Android Voice; iPhone Listening and Voice. Shown only when the server speaks or listens |
+| 6 | **Look** | "System", "Light" or "Dark" | The three choices | Both as today |
+| 7 | **Backup** | "19 Dec" or "Not backed up" in amber | Backup | Both as today |
+| 8 | **More** | "Skills, Suggestions and 6 more" | The rare rows | See below |
+
+With a health folder, **Lock** (from [the health folder, round 1](health-folder.md#round-1-the-lock-phase-1b)) is shown between **What Caboose may do** and **Your instructions**, with "On", "Off" or "No screen lock". Without one it is in **More**. This replaces "between Bank app and Python" in that spec. (recommended, not yet confirmed)
+
+**More** holds, in this order, each only where it exists today:
+
+| Row | Android | iPhone |
+|---|---|---|
+| Skills | Yes | Yes (moved from Tools) |
+| Suggestions | Yes | Yes |
+| Browser | Yes | Yes |
+| Bank app | Yes | - |
+| Reply help | Where built | - |
+| Calls | Where built | - |
+| Screen control | Where `ScreenLane.available` | - |
+| Python | Yes | - |
+| Lock | Without a health folder | Without a health folder |
+| About | Yes | Yes (Version, Last answer, Read by the server, Credits, Privacy policy) |
+
+A row inside **More** that needs the person (a Calls permission taken back, say) makes **More**'s value amber: "1 needs you". So nothing that needs the person hides.
+
+**The tab bar on Android** becomes **Chats**, **Live**, **Timetable** (see #18 for Chats). Tools leaves; Library leaves for #18. The gear is only on Chats, at the top right, as on iPhone. A chat, Timetable and Live have no gear. The **Connections** row at the end of the plus sheet in a chat (from [Connections](connections.md#where-people-look-first)) opens Settings at Connections on both phones.
+
+On iPhone, Settings stays a sheet from the gear, now a short list of rows that push pages, as Android already works.
+
+### Exact words
+
+| Place | Words |
+|---|---|
+| Title | **Settings** |
+| Row 1 | **Server**; "{name}, connected", "{name}, not answering", "{n} servers", "Not set up" |
+| Row 2 | **Connections**; "{n} need(s) you", "All on" |
+| Row 3 | **What Caboose may do**; "Asks first", "Auto mode on" |
+| Row 8 | **More**; "{first}, {second} and {n} more", or "{n} need(s) you" |
+| Page **More**, its title | **More settings** |
+| Connections page, footer (both) | "Everything Caboose connects to. Keys and sign-ins stay on this phone." |
+
+### What moves where
+
+| What | From | To |
+|---|---|---|
+| Android Tools tab | Bottom bar | Gone. Its groups are the **Connections** page; **What Caboose may do** is its own page |
+| Android Settings row **Tools** | Settings | Gone; **Connections** and **What Caboose may do** replace it |
+| Android **Models** | Settings | Inside **Server** |
+| iPhone Server and Models sections | Settings sheet | **Server** page |
+| iPhone Listening and Voice | Two sections | **Voice** page |
+| iPhone Auto mode | Tools section | **What Caboose may do**, first row |
+| Skills | Android top level, iPhone Tools | **More** |
+| Bank app, Reply help, Calls, Screen control, Python, Browser, Suggestions, About | Top level | **More** |
+| Gears | Android: four screens | Chats only |
+| `goConnections(t)` | `Place.Connections` on the Tools tab | Settings, Connections |
+
+### Edge cases
+
+| Case | What shows |
+|---|---|
+| No server yet | **Server** says "Not set up" and opens first run's address screen. Connections and What Caboose may do show as usual |
+| Server cannot use tools | **What Caboose may do** is hidden; Connections shows only Server-independent groups, as `ConnRules` already decides |
+| Server cannot speak or listen | **Voice** hidden |
+| The list of models never loaded | Nothing hidden, as invariant 2 says |
+| A link or notice that opened Tools at a place | Opens the same place in Settings; old routes `tools` redirect to `settings/connections` for one release of state restore |
+| Wide screens (Android panes) | `SettingsPanes` shows the 8 rows on the left and the page on the right; **More** is one more pane |
+| Largest text | Rows grow to two lines with the value under the name, as `settingsListWrapsTheStateAsOneUnit` already checks |
+
+### Build slice 17, frozen
+
+**The rule** (pure, shared): which rows show at the top level and in **More**, from caps and state. Cases in `android/app/src/test/resources/settings-rows.json`: fresh install, full server, no tools, no voice, a health folder, a Calls permission taken back, iPhone with no Android-only rows. Each gives the top rows in order, the More rows in order and More's value.
+
+| Phone | Files | Tests, seen failing first |
+|---|---|---|
+| Android | `ui/SettingsPane.kt` (`SettingsIndex` becomes the 8 rows and a `More` group, reading `SettingsRows`); `ui/SettingsRows.kt` (new, pure); `ui/Settings.kt` (sections become pages; a **More settings** page); `ui/Tools.kt` (split: `ConnectionsPage` and `MayDoPage`, no tab, no gear); `ui/NavBar.kt` (`Dest`: Chats, Live, Timetable); `MainActivity.kt` (routes `settings/connections`, `settings/may-do`, `settings/more`; `tools` and `library` redirect; gear removed from `Chat.kt`, `Timetable.kt`, `Library.kt`); `ui/Sidebar.kt`, `Adaptive.kt` `NavRail` (same three) | Unit: `ui/SettingsRowsTest.kt` reads `settings-rows.json`; `AdaptiveTest` for three tabs. UI: `LargeTextUiTest.settingsHasEightRowsAndMore`, `settingsListWrapsTheStateAsOneUnit` keeps passing; new `SettingsUiTest.connectionsIsReachedFromThePlusSheet` and `noGearOutsideChats` |
+| iPhone | `App/SettingsRows.swift` (new, pure); `UI/SettingsView.swift` (a list of 8 rows and **More**, pages pushed in the sheet's stack); `UI/ConnectionsSection.swift` becomes a page; `UI/ToolsView.swift` gains Auto mode on top; a `MoreSettingsView` | Unit: `CabooseTests/SettingsRowsTests.swift` reads `settings-rows.json`. UI: `AuditShotsUITests` settings shots updated; new `SettingsUITests` is not needed, `ConnectionUITests` and `SkillUITests` change their path to the rows |
+
+No data change. Preferences keep their keys; only where they are shown changes.
+
+## 18. One search, one home
+
+### Problem
+
+| | Android | iPhone |
+|---|---|---|
+| Home | The Chat tab opens a chat; the list is **Chats** (`ui/Chats.kt`), with folders on it | **Chats** (`UI/ChatsView.swift`) is the root: Your turn, Memory, Files, Timetable, Folders, chats |
+| Memory and Files | The Library tab (`ui/Library.kt`), Memory and Files as a switch | Rows on Chats |
+| Search | "Search chats" on Chats (chats, documents, folders, similar) and "Search Library" on Library (documents, memory, files, similar) | One box at the bottom, "Search chats, files, memory": folders, chats, files, memory, similar |
+| Result groups | Chats: Documents, Folders, Chats, Similar. Library: Documents, Memory, Files, Similar | Folders, chats by day, Files, Memory, Similar |
+
+The person on Android has to know where a thing is kept before they can find it.
+
+### Design
+
+**One home, Chats, on both phones**, top to bottom:
+
+| # | Part | Android | iPhone |
+|---|---|---|---|
+| 1 | Search | The box at the top | The box at the bottom, at the thumb (unchanged, see [Caboose on iPhone](iphone.md)) |
+| 2 | Your turn | On the Timetable tab, as today | The Your turn section, as today |
+| 3 | **Memory**, "{n} saved" | New row, opens Memory | As today |
+| 4 | **Files**, "{n} kept" | New row, opens Files | As today |
+| 5 | **Timetable** | It is a tab | As today |
+| 6 | **Folders** | As today | As today |
+| 7 | Pinned, Today, This week, Earlier | As today | As today |
+
+Memory and Files are pages pushed over Chats on both phones. The Library tab goes, with its search and its Memory and Files switch. Its "Stored on this phone" card with **Backup** moves to the foot of the Memory page.
+
+**One search.** The box finds chats, folders, files and memory, as iPhone does. Results come in the same groups in the same order on both:
+
+| Group | Holds | Row |
+|---|---|---|
+| **Folders** | Folders by name | The folder's row, as on the shelf |
+| **Chats** | Chats by title, message text and the folder they belong to | Title, then the line that matched with the words in bold |
+| **Files** | Documents, attachments and pictures | Name, then the line that matched |
+| **Memory** | Memories | The memory, words in bold |
+| **Similar** | Close in meaning, where the server has a model for it ([finding by meaning](find-by-meaning.md)) | As today |
+
+Each group shows 3 rows, then **Show all {n}**. A group with nothing is left out. Chats are one group, newest first, not split by day: a search result is a list of hits, not a history.
+
+### Exact words
+
+| Place | Words |
+|---|---|
+| Box hint, normal text | "Search chats, files, memory" (the iPhone words today; folders are found too, and their rows show it) |
+| Box hint, largest text | "Search" |
+| Box, screen reader | "Search chats, folders, files and memory" |
+| Groups | **Folders · {n}**, **Chats · {n}**, **Files · {n}**, **Memory · {n}**, **Similar** |
+| More of a group | **Show all {n}** |
+| Nothing found, with Similar | "Nothing has these words. This comes closest." |
+| Nothing found, without | "Nothing found for "{words}"." / "Try other words." |
+| Memory row on Android Chats | **Memory**, "{n} saved" |
+| Files row on Android Chats | **Files**, "{n} kept" |
+| Tabs, Android | **Chats**, **Live**, **Timetable** |
+
+### What moves where
+
+| What | From | To |
+|---|---|---|
+| Android Memory list and **Add** | Library, Memory | Memory page from Chats |
+| Android Files | Library, Files | Files page from Chats |
+| "Stored on this phone" with **Backup** | Library | Foot of the Memory page |
+| Android "Search Library" | Library | Gone; the Chats box finds the same |
+| Android "Documents" result group | Chats search | Inside **Files** |
+| iPhone chats by day in results | Search | One **Chats** group |
+| Android Chat tab | Opens the last chat | **Chats** tab opens the list; a chat is pushed over it, and back returns to the list ([moving between chats](chat-navigation.md)) |
+
+### Edge cases
+
+| Case | What shows |
+|---|---|
+| One letter typed | Nothing yet; search starts at 2, as today on both |
+| Locked health folder | Its name matches; nothing inside it does (health round 1.2) |
+| A closed folder | Found, under its name, with "Closed" |
+| A temporary chat | Never found, as today |
+| Nothing kept yet | **Memory** "None yet", **Files** "None yet": the rows stay so the person learns where things go |
+| Server has no model for meaning | No **Similar** group, no lever |
+| Live not offered (server cannot hear or speak) | The bar has two tabs: **Chats** and **Timetable** |
+| A notice or link that opened Library | Opens Memory or Files over Chats |
+| Wide screens | The sidebar lists chats; Memory and Files are rows at its top, as on Chats |
+
+### Build slice 18, frozen
+
+**The rule** (pure, shared): `Found.groups(query, hits)` gives the groups in order, three rows each and the count. Cases in `android/app/src/test/resources/search-groups.json`: a word in a chat and a memory, a folder name that also names its chats, a file and a document with the same word, nothing found with and without similar, a locked health folder, two letters, one letter. Both apps read it.
+
+| Phone | Files | Tests, seen failing first |
+|---|---|---|
+| Android | `data/LibraryLogic.kt` (`search()` returns the five groups, memories and media joined); `ui/Chats.kt` (one `SearchField` with the new hint, results in groups, Memory and Files rows); `ui/Library.kt` split into `ui/MemoryPage.kt` and `ui/FilesPage.kt`, no search, no switch; `ui/NavBar.kt` `Dest` (Chats, Live, Timetable; shared with slice 17); `MainActivity.kt` (routes `memory`, `files`, `library` redirects); `ui/Chat.kt` `SearchField` hint "Search chats, files, memory", "Search" at the largest text | Unit: `ui/LibraryLogicTest.kt` reads `search-groups.json`; `ChatsLogicTest` for the rows. UI: `ChatNavShotsTest` and `AuditShotsTest` shots updated; new `SearchUiTest.oneBoxFindsAMemoryAndAChat` |
+| iPhone | `Data/Found.swift` (new, pure); `UI/ChatsView.swift` (groups from `Found`, chats in one group, **Show all**); `UI/Pieces.swift` `SearchBox`: "Search" at accessibility sizes, the screen reader label at every size | Unit: `CabooseTests/SearchTests.swift` gains `searchGroupsFollowTheSharedCases`. UI: `AuditShotsUITests` search shots; `EverydayTests` search step expects **Chats ·** |
+
+No data change. Search stays a `LIKE` with `likeEscape` on Android and `localizedStandardContains` on iPhone; [finding by meaning](find-by-meaning.md) is unchanged.
+
+## Order to build
+
+Slices 17 and 18 share the Android tab bar, so they land together on Android: **18 first** (Memory and Files move off Library), **then 17** (Tools leaves). Slices 7 and 12 stand alone and can go in any order. Each slice is whole on its own on each phone.
+
+## Open questions for the owner
+
+| Question | Recommended |
+|---|---|
+| Android tab bar of three (**Chats**, **Live**, **Timetable**), or four with **Folders** as a tab | Three: folders live on Chats on both phones, and a fourth tab is one more place to know. (recommended, not yet confirmed) |
+| **Lock** at the top level only when a health folder exists | Yes. (recommended, not yet confirmed) |
+| The step card above the summary at every size, not only the largest | Yes: one order is easier to learn and to test. (recommended, not yet confirmed) |
