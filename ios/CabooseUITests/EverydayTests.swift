@@ -185,6 +185,9 @@ final class EverydayTests: ScreenTest {
         XCTAssert(app.staticTexts["When does it open?"].waitForNonExistence(timeout: 5))
         XCTAssertLessThanOrEqual(field.frame.maxY, app.keyboards.firstMatch.frame.minY)
         app.buttons["Clear"].tap()
+        // The ways above the chats read "0 for today" on their own line at this size, and the keyboard is still up, so the list is swiped.
+        let back = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "When does it open?")).firstMatch
+        for _ in 0..<4 where !back.waitForExistence(timeout: 3) { app.collectionViews.firstMatch.swipeUp() }
         seen("When does it open?")
     }
 
