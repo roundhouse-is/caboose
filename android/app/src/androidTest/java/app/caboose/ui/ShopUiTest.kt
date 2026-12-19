@@ -87,6 +87,29 @@ class ShopUiTest {
         rule.onNodeWithContentDescription("Step 3 of 6, Packed", substring = true).assertExists()
     }
 
+    @Test fun theOrderPageAfterWritingShowsMarkedAsAskedWithUndo() {
+        var orderId = 0L
+        runBlocking {
+            val now = System.currentTimeMillis()
+            val shoppingId = ShopDesk.start(ctx)
+            val at = now - 3 * 86_400_000L
+            orderId = folders.insert(Folder(name = "Voltwerk: Halden Arc 7700 16 GB", state = Folder.KEPT, createdAt = at, checkedAt = now, said = Folder.NONE))
+            shop.putPage(ShopPage(folderId = orderId, role = ShopPage.ORDER, parentId = shoppingId, number = "VW-418833", shop = "voltwerk.example", lateAt = now))
+            val m = folders.insertMail(FolderMail(folderId = orderId, account = "1", box = "all", uid = 1, sender = "orders@voltwerk.example", senderName = "Voltwerk", subject = "Your order is packed", at = at,
+                text = "Order number: VW-418833\nStatus: Packed and ready for dispatch\n", hosts = "voltwerk.example", place = FolderMail.IN, readAt = at))
+            folders.insertEntries(listOf(
+                FolderEntry(folderId = orderId, kind = "number", label = "order", value = "VW-418833", quote = "Order number: VW-418833", sourceId = m, at = at),
+                FolderEntry(folderId = orderId, kind = "stage", value = "packed", words = "Packed and ready for dispatch", quote = "Packed and ready for dispatch", sourceId = m, at = at),
+            ))
+        }
+        rule.setContent { CabooseTheme("light") { FolderPage(orderId) {} } }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Marked as asked").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Marked as asked").assertExists()
+        rule.onNodeWithText("Undo").performClick()
+        rule.waitUntil(5_000) { runBlocking { shop.page(orderId)?.lateAt == 0L } }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Marked as asked").fetchSemanticsNodes().isEmpty() }
+    }
+
     @Test fun theSeededLateOrderShowsAskVoltwerkAndWriteTheMailAtTheLargestFontScale() {
         lateinit var vmApp: AppVm
         runBlocking {

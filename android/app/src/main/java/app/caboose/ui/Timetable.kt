@@ -218,16 +218,15 @@ fun TimetableScreen(
             val draft = ShopOrderActions.draft(folder.name, page, folder.createdAt, fdao.mailsOnce(orderId), fdao.entriesOnce(orderId), kind, isoDate)
             val opened = ShopOrderActions.openDraft(ctx, draft)
             if (opened) {
-                if (target is ActionTarget.OrderLate) { shopDao.setLateAt(orderId, System.currentTimeMillis()); ActionsStore.bump() }
-                snack.showSnackbar(when {
-                    draft.note.isNotBlank() -> draft.note
-                    draft.to.isBlank() -> "Opened in your mail app with no address"
-                    else -> "Opened in your mail app"
-                })
+                val undo = ShopDesk.markAsked(ctx, orderId)
+                if (undo != null) {
+                    ActionsStore.bump()
+                    view.announceForAccessibility("Marked as asked")
+                    if (snack.offerUndo(ctx, "Marked as asked")) { undo(); ActionsStore.bump() }
+                } else snack.showSnackbar("Opened in your mail app")
             } else {
                 ShopOrderActions.copyDraft(ctx, draft)
-                if (target is ActionTarget.OrderLate) { shopDao.setLateAt(orderId, System.currentTimeMillis()); ActionsStore.bump() }
-                snack.showSnackbar(if (draft.note.isNotBlank()) "Copied the mail. ${draft.note}" else "Copied the mail")
+                snack.showSnackbar("Copied the mail")
             }
         }
     }

@@ -2,11 +2,14 @@ package app.caboose.shop
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -16,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.actions.ActionsStore
 import app.caboose.calendar.CalendarRead
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
@@ -142,6 +146,18 @@ internal fun ShopOrderTop(
             }
         }
         if (where.isNotBlank()) Text(where, style = T.body, color = C.text)
+        if (!closed && p.lateAt > 0L) {
+            Row(
+                Modifier.fillMaxWidth().clip(CardShape).background(C.text).padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp).semantics(mergeDescendants = false) {},
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("Marked as asked", style = T.small, color = C.bg, modifier = Modifier.weight(1f))
+                TextAction("Undo", C.bg, "Undo, put this order back in Your turn") {
+                    scope.launch { ShopDesk.clearAsked(ctx, id); ActionsStore.bump() }
+                }
+            }
+        }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.semantics(mergeDescendants = true) {}) {
             if (step.label.isNotEmpty()) Text(step.label, style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp), color = C.text)
             if (step.line.isNotEmpty()) Text(step.line, style = T.body, color = C.text2)
