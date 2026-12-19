@@ -8,12 +8,14 @@ import app.caboose.mail.Mime
  * the facts that need no model. Shared cases are in `shopping.json`, `orderGate`.
  */
 object ShopGate {
-    /** The mail as the reader judges it: a forward is read by its original sender, never by the person who forwarded it. */
+    /** The mail as the reader judges it: a forward or a relayed mail is read by its original sender, never by who passed it on. */
     data class View(val sender: String, val senderName: String, val subject: String, val forwarded: Boolean, val seller: String)
 
     fun view(subject: String, sender: String, senderName: String, text: String): View {
+        // The original sender is the one Forwarded judges, so a mail it unwraps, a relayed one as well, is read the same way here.
+        val j = app.caboose.mail.Forwarded.judge(sender, senderName, subject, 0, text)
         val f = app.caboose.mail.Forwarded.read(subject, text)
-        if (!f.forwarded) return View(sender, senderName, subject, false, seller(senderName, sender, text))
+        if (!f.forwarded) return View(j.sender, j.name, subject, false, seller(j.name, j.sender, text))
         if (f.sender.isEmpty()) return View(sender, senderName, subject, true, "")
         return View(f.sender, f.name, f.subject, true, seller(f.name, f.sender, text))
     }

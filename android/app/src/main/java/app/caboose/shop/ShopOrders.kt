@@ -49,7 +49,7 @@ object ShopReader {
     suspend fun read(work: app.caboose.folders.FolderWork, mail: FolderMail, ask: suspend (String, String) -> String): ReadMail? {
         val sent = java.time.Instant.ofEpochMilli(mail.at).atZone(work.zone).toLocalDateTime().toString().take(16)
         val v = ShopGate.view(mail.subject, mail.sender, mail.senderName, mail.text)
-        val judged = if (v.forwarded && v.sender.isNotEmpty()) mail.copy(sender = v.sender, senderName = v.senderName, subject = v.subject) else mail
+        val judged = if (v.sender.isNotEmpty() && v.sender != mail.sender) mail.copy(sender = v.sender, senderName = v.senderName, subject = v.subject) else mail
         val input = OrderRead.input(judged.sender, sent, mail.text)
         val raw = ask(OrderRead.ASK, input) ?: ask(OrderRead.ASK, input) ?: return null
         val o = runCatching {

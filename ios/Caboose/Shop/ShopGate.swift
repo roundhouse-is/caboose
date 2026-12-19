@@ -4,7 +4,7 @@ import Foundation
 /// The decision whether a mail is an order stays with the model (`OrderRead.system`, field `booking`); this holds only the facts
 /// that need no model. Shared cases are in `shopping.json`, `orderGate`.
 nonisolated enum ShopGate {
-    /// The mail as the reader judges it: a forward is read by its original sender, never by the person who forwarded it.
+    /// The mail as the reader judges it: a forward or a relayed mail is read by its original sender, never by who passed it on.
     struct View: Equatable, Sendable {
         var sender: String, name: String, subject: String, forwarded: Bool, seller: String
     }
@@ -26,8 +26,10 @@ nonisolated enum ShopGate {
     }
 
     static func view(subject: String, sender: String, name: String, text: String) -> View {
+        // The original sender is the one Forwarded judges, so a mail it unwraps, a relayed one as well, is read the same way here.
+        let j = Forwarded.judge(sender: sender, name: name, subject: subject, at: .distantFuture, text: text)
         let f = Forwarded.read(subject: subject, text: text)
-        guard f.forwarded else { return View(sender: sender, name: name, subject: subject, forwarded: false, seller: seller(name: name, sender: sender, text: text)) }
+        guard f.forwarded else { return View(sender: j.sender, name: j.name, subject: subject, forwarded: false, seller: seller(name: j.name, sender: j.sender, text: text)) }
         guard !f.sender.isEmpty else { return View(sender: sender, name: name, subject: subject, forwarded: true, seller: "") }
         return View(sender: f.sender, name: f.name, subject: f.subject, forwarded: true, seller: seller(name: f.name, sender: f.sender, text: text))
     }
@@ -54,10 +56,10 @@ nonisolated enum ShopGate {
         return !a.isEmpty && !isPerson(a, in: text) ? a : view.seller
     }
 
-    /// The mail as the reader judges it, with the original sender when it is a forward.
+    /// The mail as the reader judges it, with the original sender when it is a forward or relayed.
     static func judged(_ m: FolderMail) -> FolderMail {
         let v = view(subject: m.subject, sender: m.sender, name: m.name, text: m.text)
-        guard v.forwarded, !v.sender.isEmpty else { return m }
+        guard !v.sender.isEmpty, v.forwarded || v.sender != m.sender else { return m }
         var j = m; j.sender = v.sender; j.name = v.name; j.subject = v.subject
         return j
     }
