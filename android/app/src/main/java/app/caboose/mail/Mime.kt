@@ -90,8 +90,10 @@ object Mime {
     fun parse(raw: ByteArray): Parsed {
         val root = split(raw)
         val plain = StringBuilder(); val html = StringBuilder(); val atts = ArrayList<Attachment>()
-        val fwd = StringBuilder(); val fwdHtml = StringBuilder()
-        walk(root, plain, html, atts, 0, fwd, fwdHtml)
+        val fwd = StringBuilder(); val fwdHtml = StringBuilder(); val htmlish = StringBuilder()
+        walk(root, plain, html, atts, 0, fwd, fwdHtml, htmlish)
+        // A text part that holds HTML is read as HTML, and only when there is no other.
+        if (html.isBlank()) html.append(htmlish)
         val links = href.findAll(html).map { MailText.decodeEntities(it.groupValues[1]) }.filter { it.startsWith("http") }.toList()
         val text = (if (plain.isNotBlank()) plain.toString() else MailText.htmlToText(html.toString())) + fwd
         val hs = root.headers.mapValues { decodeWords(it.value) }
@@ -99,7 +101,7 @@ object Mime {
     }
 
     /** A forwarded mail (message/rfc822) is read as the mail it was and put after the text, with its header lines as a forward block, see [Forwarded]. */
-    private fun walk(e: Entity, plain: StringBuilder, html: StringBuilder, atts: MutableList<Attachment>, depth: Int, fwd: StringBuilder, fwdHtml: StringBuilder) {
+    private fun walk(e: Entity, plain: StringBuilder, html: StringBuilder, atts: MutableList<Attachment>, depth: Int, fwd: StringBuilder, fwdHtml: StringBuilder, htmlish: StringBuilder) {
         if (depth > 8) return
         val ct = e.headers["content-type"].orEmpty().ifBlank { "text/plain" }
         val type = ct.substringBefore(';').trim().lowercase()
@@ -113,14 +115,15 @@ object Mime {
             for (p in parts) {
                 if (p.startsWith("--")) break
                 val trimmed = p.removePrefix("\r\n").removePrefix("\n")
-                walk(split(trimmed.toByteArray(latin1)), plain, html, atts, depth + 1, fwd, fwdHtml)
+                walk(split(trimmed.toByteArray(latin1)), plain, html, atts, depth + 1, fwd, fwdHtml, htmlish)
             }
             return
         }
         if (type == "message/rfc822") {
             val inner = split(decodeBody(e.body, e.headers["content-transfer-encoding"].orEmpty()))
-            val p = StringBuilder(); val h = StringBuilder()
-            walk(inner, p, h, atts, depth + 1, fwd, fwdHtml)
+            val p = StringBuilder(); val h = StringBuilder(); val x = StringBuilder()
+            walk(inner, p, h, atts, depth + 1, fwd, fwdHtml, x)
+            if (h.isBlank()) h.append(x)
             val head = listOf("from" to "From", "date" to "Date", "subject" to "Subject", "to" to "To").mapNotNull { (k, l) -> inner.headers[k]?.let { "$l: ${decodeWords(it)}" } }
             fwd.append("\n---------- Forwarded message ---------\n").append(head.joinToString("\n")).append("\n\n")
                 .append(if (p.isNotBlank()) p.toString() else MailText.htmlToText(h.toString())).append('\n')
@@ -133,7 +136,7 @@ object Mime {
         val str = String(body, charset(param(ct, "charset")))
         when (type) {
             // Programs that make the text part from the HTML often leave its entities in, hundreds of them for the padding of the preview.
-            "text/plain" -> plain.append(MailText.decodeEntities(if (param(ct, "format").equals("flowed", true)) MailBody.flowed(str, param(ct, "delsp").equals("yes", true)) else str)).append('\n')
+            "text/plain" -> if (MailText.isHtml(str)) htmlish.append(str).append('\n') else plain.append(MailText.decodeEntities(if (param(ct, "format").equals("flowed", true)) MailBody.flowed(str, param(ct, "delsp").equals("yes", true)) else str)).append('\n')
             "text/html" -> html.append(str).append('\n')
         }
     }

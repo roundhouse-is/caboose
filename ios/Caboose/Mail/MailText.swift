@@ -80,32 +80,85 @@ nonisolated enum MailText {
 
     // MARK: HTML
 
-    private static let tag = Finder("<(/?)([a-zA-Z][a-zA-Z0-9]*)([^>]*)>|([^<]+)|<"), comment = Finder("(?s)<!--.*?-->"), entity = Finder("&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);"), spaces = Finder(#"[ \t ]+"#)
-    private static let dropped: Set = ["script", "style", "head", "title", "noscript", "template", "svg", "object", "iframe"]
+    private static let tag = Finder("<(/?)([a-zA-Z][a-zA-Z0-9:_-]*)([^>]*)>|([^<]+)|<"), spaces = Finder(#"[ \t ]+"#)
+    /// What is never seen: comments, also one that never closes, Outlook's conditions, a doctype, the XML prologue and CDATA.
+    private static let unseen = Finder(#"(?s)<!--.*?(?:-->|$)|<!\[CDATA\[.*?(?:]]>|$)|<![^>]*>|<\?[^>]*>"#)
+    /// Elements whose content is code or settings, taken out whole first, since a `<` inside them would read as a tag.
+    private static let code = Finder(#"(?is)<(script|style|head|title|noscript|template|svg|xml)\b[^>]*>.*?</\1\s*>"#)
+    private static let dropped: Set = ["script", "style", "head", "title", "noscript", "template", "svg", "object", "iframe", "xml"]
     private static let empty: Set = ["br", "img", "hr", "input", "meta", "link", "area", "base", "col", "embed", "source", "wbr"]
-    private static let blocks: Set = ["p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "table", "ul", "ol", "blockquote", "section", "article", "header", "footer", "pre"]
+    private static let blocks: Set = ["p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "table", "ul", "ol", "dl", "dt", "dd", "blockquote", "section", "article", "header", "footer", "pre", "hr", "center", "address", "figure", "figcaption", "main", "nav", "aside"]
+    /// A cell ends with a space, so the cells of one row stay on one line and apart.
+    private static let cells: Set = ["td", "th"]
     private static let hiddenStyle = Finder(#"(?i)(display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?![.\d]*[1-9])|opacity\s*:\s*0(?![.\d]*[1-9])|max-height\s*:\s*0(?![.\d]*[1-9])|mso-hide\s*:\s*all)"#)
     private static let hiddenMark = Finder(#"(?i)(^|\s)(hidden|aria-hidden\s*=\s*["']?true)(\s|=|$|["'>/])"#)
-    private static let named = ["amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": " ", "zwnj": "", "zwj": "", "hellip": "...", "ndash": "-", "mdash": "-", "rsquo": "'", "lsquo": "'", "rdquo": "\"", "ldquo": "\""]
+    /// The most of one mail that is read: the signs of its HTML, the signs of its text, and the seconds it may take.
+    static let mostHtml = 2_000_000, most = 100_000, seconds = 2.0
+    /// So deep, a mail only nests by mistake. Elements past it are not followed, which keeps each tag cheap.
+    private static let deepest = 1_000
 
+    /// True when a part that says it is plain text holds a page of HTML, as some senders and relays put there.
+    static func isHtml(_ s: String) -> Bool { htmlStart.hit(String(s.prefix(2_000))) }
+    private static let htmlStart = Finder(#"(?i)^\s*(<\?xml|<!doctype\s+html|<html[\s>]|<head[\s>]|<body[\s>]|<table[\s>])"#)
+
+    /// Where mails mostly mean plain ASCII, it stays so. The rest are the named entities of HTML 4 and `apos`.
+    private static let ascii = ["nbsp": "\u{a0}", "zwnj": "", "zwj": "", "hellip": "...", "ndash": "-", "mdash": "-", "rsquo": "'", "lsquo": "'", "sbquo": "'", "rdquo": "\"", "ldquo": "\"", "bdquo": "\""]
+    private static let named: [String: String] = {
+        let all = """
+            AElig c6 Aacute c1 Acirc c2 Agrave c0 Alpha 391 Aring c5 Atilde c3 Auml c4 Beta 392 Ccedil c7 Chi 3a7
+            Dagger 2021 Delta 394 ETH d0 Eacute c9 Ecirc ca Egrave c8 Epsilon 395 Eta 397 Euml cb Gamma 393 Iacute cd
+            Icirc ce Igrave cc Iota 399 Iuml cf Kappa 39a Lambda 39b Mu 39c Ntilde d1 Nu 39d OElig 152 Oacute d3 Ocirc d4
+            Ograve d2 Omega 3a9 Omicron 39f Oslash d8 Otilde d5 Ouml d6 Phi 3a6 Pi 3a0 Prime 2033 Psi 3a8 Rho 3a1
+            Scaron 160 Sigma 3a3 THORN de Tau 3a4 Theta 398 Uacute da Ucirc db Ugrave d9 Upsilon 3a5 Uuml dc Xi 39e
+            Yacute dd Yuml 178 Zeta 396 aacute e1 acirc e2 acute b4 aelig e6 agrave e0 alefsym 2135 alpha 3b1 amp 26
+            and 2227 ang 2220 apos 27 aring e5 asymp 2248 atilde e3 auml e4 beta 3b2 brvbar a6 bull 2022 cap 2229
+            ccedil e7 cedil b8 cent a2 chi 3c7 circ 2c6 clubs 2663 cong 2245 copy a9 crarr 21b5 cup 222a curren a4
+            dArr 21d3 dagger 2020 darr 2193 deg b0 delta 3b4 diams 2666 divide f7 eacute e9 ecirc ea egrave e8 empty 2205
+            emsp 2003 ensp 2002 epsilon 3b5 equiv 2261 eta 3b7 eth f0 euml eb euro 20ac exist 2203 fnof 192 forall 2200
+            frac12 bd frac14 bc frac34 be frasl 2044 gamma 3b3 ge 2265 gt 3e hArr 21d4 harr 2194 hearts 2665 iacute ed
+            icirc ee iexcl a1 igrave ec image 2111 infin 221e int 222b iota 3b9 iquest bf isin 2208 iuml ef kappa 3ba
+            lArr 21d0 lambda 3bb lang 2329 laquo ab larr 2190 lceil 2308 le 2264 lfloor 230a lowast 2217 loz 25ca
+            lrm 200e lsaquo 2039 lt 3c macr af micro b5 middot b7 minus 2212 mu 3bc nabla 2207 ne 2260 ni 220b not ac
+            notin 2209 nsub 2284 ntilde f1 nu 3bd oacute f3 ocirc f4 oelig 153 ograve f2 oline 203e omega 3c9 omicron 3bf
+            oplus 2295 or 2228 ordf aa ordm ba oslash f8 otilde f5 otimes 2297 ouml f6 para b6 part 2202 permil 2030
+            perp 22a5 phi 3c6 pi 3c0 piv 3d6 plusmn b1 pound a3 prime 2032 prod 220f prop 221d psi 3c8 quot 22 rArr 21d2
+            radic 221a rang 232a raquo bb rarr 2192 rceil 2309 real 211c reg ae rfloor 230b rho 3c1 rlm 200f rsaquo 203a
+            scaron 161 sdot 22c5 sect a7 shy ad sigma 3c3 sigmaf 3c2 sim 223c spades 2660 sub 2282 sube 2286 sum 2211
+            sup 2283 sup1 b9 sup2 b2 sup3 b3 supe 2287 szlig df tau 3c4 there4 2234 theta 3b8 thetasym 3d1 thinsp 2009
+            thorn fe tilde 2dc times d7 trade 2122 uArr 21d1 uacute fa uarr 2191 ucirc fb ugrave f9 uml a8 upsih 3d2
+            upsilon 3c5 uuml fc weierp 2118 xi 3be yacute fd yen a5 yuml ff zeta 3b6
+            """.split(whereSeparator: \.isWhitespace)
+        var out: [String: String] = [:]
+        for i in stride(from: 0, to: all.count - 1, by: 2) { if let n = UInt32(all[i + 1], radix: 16), let c = Unicode.Scalar(n) { out[String(all[i])] = String(c) } }
+        return out.merging(ascii) { _, b in b }
+    }()
+    private static let entity = Finder("&(#[xX][0-9a-fA-F]{1,8}|#[0-9]{1,8}|[a-zA-Z][a-zA-Z0-9]{1,31});")
+
+    /// Named and numbered entities in `s`. A name that HTML does not know stays as it is.
     static func entities(_ s: String) -> String {
-        entity.replacing(s) { m in
+        guard s.contains("&") else { return s }
+        return entity.replacing(s) { m in
             let g = m[1]
-            guard g.hasPrefix("#") else { return named[g.lowercased()] ?? m[0] }
-            let hex = g.hasPrefix("#x")
-            return UInt32(g.dropFirst(hex ? 2 : 1), radix: hex ? 16 : 10).map { n in n == 0 ? "" : UnicodeScalar(n).map { String($0) } ?? "" } ?? m[0]
+            guard g.hasPrefix("#") else { return named[g] ?? named[g.lowercased()] ?? m[0] }
+            let hex = g.hasPrefix("#x") || g.hasPrefix("#X")
+            guard let n = UInt32(g.dropFirst(hex ? 2 : 1), radix: hex ? 16 : 10) else { return m[0] }
+            return n == 0 ? "" : Unicode.Scalar(n).map { String($0) } ?? ""
         }
     }
 
     /// What a person would see: no script, no style, nothing that is hidden, and nothing is fetched. A `blockquote` becomes lines that start with
-    /// `> `, as in plain text, so that the quoted history of a mail is found the same way.
-    static func seen(_ html: String) -> String {
-        var out = "", open: [(name: String, hides: Bool)] = []
-        for m in tag.groups(comment.replacing(html) { _ in "" }) {
-            let hidden = open.contains(where: \.hides)
+    /// `> `, as in plain text, so that the quoted history of a mail is found the same way. A mail is read within its bounds, however large or
+    /// deep it is: what lies beyond them is left out.
+    static func seen(_ html: String, most: Int = MailText.most, seconds: Double = MailText.seconds) -> String {
+        var out = "", open: [(name: String, hides: Bool)] = [], hiding = 0, quote = 0, n = 0
+        let until = Date().addingTimeInterval(seconds)
+        func pop(_ to: Int) { while open.count > to { let e = open.removeLast(); if e.hides { hiding -= 1 }; if e.name == "blockquote" { quote -= 1 } } }
+        for m in tag.groups(code.replacing(unseen.replacing(String(html.prefix(mostHtml))) { _ in "" }) { _ in "" }) {
+            n += 1
+            if out.utf8.count > most || n % 1024 == 0 && Date() > until { break }
             if let t = m[4] {
-                guard !hidden else { continue }
-                let quote = open.count { $0.name == "blockquote" }, t = entities(t)
+                guard hiding == 0 else { continue }
+                let t = entities(t)
                 guard quote > 0 else { out += t; continue }
                 for (i, l) in t.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
                     if i > 0 { out += "\n" }
@@ -117,15 +170,19 @@ nonisolated enum MailText {
             guard let name = m[2]?.lowercased() else { continue }
             let about = m[3] ?? ""
             if m[1] == "/" {
-                if let i = open.lastIndex(where: { $0.name == name }) { open.removeSubrange(i...) }
-                if blocks.contains(name), !open.contains(where: \.hides) { out += "\n" }
+                if let i = open.lastIndex(where: { $0.name == name }) { pop(i) }
+                if hiding == 0 { if blocks.contains(name) { out += "\n" } else if cells.contains(name) { out += " " } }
                 continue
             }
-            if blocks.contains(name), !hidden { out += "\n" }
-            if empty.contains(name) || about.trimmingCharacters(in: .whitespaces).hasSuffix("/") { continue }
-            open.append((name, dropped.contains(name) || hiddenStyle.hit(about) || hiddenMark.hit(about)))
+            // A row breaks the line where it ends, so rows of a table stand on lines one after another.
+            if blocks.contains(name), name != "tr", hiding == 0 { out += "\n" }
+            if empty.contains(name) || about.trimmingCharacters(in: .whitespaces).hasSuffix("/") || open.count >= deepest { continue }
+            let hides = dropped.contains(name) || hiddenStyle.hit(about) || hiddenMark.hit(about)
+            open.append((name, hides))
+            if hides { hiding += 1 }
+            if name == "blockquote" { quote += 1 }
         }
-        return clean(quoteGaps.replacing(clean(out).split(separator: "\n", omittingEmptySubsequences: false).map { spaces.replacing(String($0)) { _ in " " }.trimmingCharacters(in: .whitespaces) }.joined(separator: "\n")) { _ in "" })
+        return clean(quoteGaps.replacing(out.split(separator: "\n", omittingEmptySubsequences: false).map { spaces.replacing(String($0)) { _ in " " }.trimmingCharacters(in: .whitespaces) }.joined(separator: "\n")) { _ in "" })
     }
     /// A quote mark on a line of its own, left where the quoted words began after it.
     private static let quoteGaps = Finder(#"(?m)^(> ?)+$"#)

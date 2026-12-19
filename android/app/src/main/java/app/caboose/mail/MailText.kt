@@ -132,13 +132,24 @@ object MailText {
 
     // ---- HTML to visible text ----
 
-    private val tag = Regex("<(/?)([a-zA-Z][a-zA-Z0-9]*)([^>]*)>|([^<]+)|<")
-    private val comment = Regex("(?s)<!--.*?-->")
-    private val dropped = setOf("script", "style", "head", "title", "noscript", "template", "svg", "object", "iframe")
+    private val tag = Regex("<(/?)([a-zA-Z][a-zA-Z0-9:_-]*)([^>]*)>|([^<]+)|<")
+    /** What is never seen: comments, also one that never closes, Outlook's conditions, a doctype, the XML prologue and CDATA. */
+    private val unseen = Regex("(?s)<!--.*?(?:-->|$)|<!\\[CDATA\\[.*?(?:]]>|$)|<![^>]*>|<\\?[^>]*>")
+    /** Elements whose content is code or settings, taken out whole first, since a `<` inside them would read as a tag. */
+    private val code = Regex("(?is)<(script|style|head|title|noscript|template|svg|xml)\\b[^>]*>.*?</\\1\\s*>")
+    private val dropped = setOf("script", "style", "head", "title", "noscript", "template", "svg", "object", "iframe", "xml")
     private val void = setOf("br", "img", "hr", "input", "meta", "link", "area", "base", "col", "embed", "source", "wbr")
-    private val block = setOf("p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "table", "ul", "ol", "blockquote", "section", "article", "header", "footer", "pre")
+    private val block = setOf("p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "table", "ul", "ol", "dl", "dt", "dd", "blockquote", "section", "article", "header", "footer", "pre", "hr", "center", "address", "figure", "figcaption", "main", "nav", "aside")
+    /** A cell ends with a space, so the cells of one row stay on one line and apart. */
+    private val cell = setOf("td", "th")
     private val hiddenStyle = Regex("(?i)(display\\s*:\\s*none|visibility\\s*:\\s*hidden|font-size\\s*:\\s*0(?![.\\d]*[1-9])|opacity\\s*:\\s*0(?![.\\d]*[1-9])|max-height\\s*:\\s*0(?![.\\d]*[1-9])|mso-hide\\s*:\\s*all)")
     private val hiddenAttr = Regex("(?i)(^|\\s)(hidden|aria-hidden\\s*=\\s*[\"']?true)(\\s|=|$|[\"'>/])")
+    /** So deep, a mail only nests by mistake. Elements past it are not followed, which keeps each tag cheap. */
+    private const val DEEPEST = 1_000
+
+    /** True when a part that says it is plain text holds a page of HTML, as some senders and relays put there. */
+    fun isHtml(s: String): Boolean = htmlStart.containsMatchIn(s.take(2_000))
+    private val htmlStart = Regex("(?i)^\\s*(<\\?xml|<!doctype\\s+html|<html[\\s>]|<head[\\s>]|<body[\\s>]|<table[\\s>])")
 
     /** Where mails mostly mean plain ASCII, it stays so. The rest are the named entities of HTML 4 and `apos`. */
     private val ascii = mapOf("nbsp" to "\u00a0", "zwnj" to "", "zwj" to "", "hellip" to "...", "ndash" to "-", "mdash" to "-", "rsquo" to "'", "lsquo" to "'", "sbquo" to "'", "rdquo" to "\"", "ldquo" to "\"", "bdquo" to "\"")
@@ -184,12 +195,12 @@ object MailText {
     fun htmlToText(html: String): String {
         val out = StringBuilder()
         val stack = ArrayList<Pair<String, Boolean>>()   // element name, hides its content
-        fun hidden() = stack.any { it.second }
-        for (m in tag.findAll(comment.replace(html, ""))) {
+        var hiding = 0; var quote = 0
+        fun pop(to: Int) { while (stack.size > to) { val (n, h) = stack.removeAt(stack.lastIndex); if (h) hiding--; if (n == "blockquote") quote-- } }
+        for (m in tag.findAll(code.replace(unseen.replace(html, ""), ""))) {
             val text = m.groups[4]?.value
             if (text != null) {
-                if (hidden()) continue
-                val quote = stack.count { it.first == "blockquote" }
+                if (hiding > 0) continue
                 val t = decodeEntities(text)
                 if (quote == 0) out.append(t) else t.split('\n').forEachIndexed { i, l -> if (i > 0) out.append('\n'); if ((out.isEmpty() || out.last() == '\n') && l.isNotBlank()) out.append("> ".repeat(quote)); out.append(l) }
                 continue
@@ -199,13 +210,17 @@ object MailText {
             val attrs = m.groupValues[3]
             if (closing) {
                 val i = stack.indexOfLast { it.first == name }
-                if (i >= 0) while (stack.size > i) stack.removeAt(stack.lastIndex)
-                if (name in block && !hidden()) out.append('\n')
+                if (i >= 0) pop(i)
+                if (hiding == 0) { if (name in block) out.append('\n') else if (name in cell) out.append(' ') }
                 continue
             }
-            if (name in block && !hidden()) out.append('\n')
-            if (name in void || attrs.trimEnd().endsWith("/")) continue
-            stack += name to (name in dropped || hiddenStyle.containsMatchIn(attrs) || hiddenAttr.containsMatchIn(attrs))
+            // A row breaks the line where it ends, so rows of a table stand on lines one after another.
+            if (name in block && name != "tr" && hiding == 0) out.append('\n')
+            if (name in void || attrs.trimEnd().endsWith("/") || stack.size >= DEEPEST) continue
+            val hides = name in dropped || hiddenStyle.containsMatchIn(attrs) || hiddenAttr.containsMatchIn(attrs)
+            stack += name to hides
+            if (hides) hiding++
+            if (name == "blockquote") quote++
         }
         return clean(out.toString().lines().joinToString("\n") { it.replace(Regex("[ \\t\\u00a0]+"), " ").trim() }.let { quoteGaps.replace(it, "") })
     }

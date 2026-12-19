@@ -128,11 +128,11 @@ nonisolated enum Mime {
             let body = decoded(e.body, e.headers["content-transfer-encoding"] ?? "")
             if type == "message/rfc822" {
                 // A forwarded mail is read as the mail it was and put after the text, with its header lines as a forward block, see `Forwarded`.
-                let inner = split(body), (p0, h0) = (plain, html)
-                plain = ""; html = ""
+                let inner = split(body), (p0, h0, x0) = (plain, html, htmlish)
+                plain = ""; html = ""; htmlish = ""
                 walk(inner, depth + 1)
-                let (p, h) = (plain, html)
-                plain = p0; html = h0
+                let (p, h) = (plain, html.isBlank ? htmlish : html)
+                plain = p0; html = h0; htmlish = x0
                 let head = [("from", "From"), ("date", "Date"), ("subject", "Subject"), ("to", "To")].compactMap { k, l in inner.headers[k].map { "\(l): \(words($0))" } }
                 fwd += "\n---------- Forwarded message ---------\n" + head.joined(separator: "\n") + "\n\n" + (p.isBlank ? MailText.seen(h) : p) + "\n"
                 fwdHtml += h
@@ -141,7 +141,10 @@ nonisolated enum Mime {
             if attached(place, name, type) { out.attachments.append(.init(name: name.isBlank ? "attachment" : name, size: body.count, inline: !place.lowercased().hasPrefix("attachment") && !(e.headers["content-id"] ?? "").isBlank)); return }
             if type == "text/plain" {
                 let t = text(body, parameter(kind, "charset"))
-                plain += (parameter(kind, "format").lowercased() == "flowed" ? MailBody.flowed(t, delSp: parameter(kind, "delsp").lowercased() == "yes") : t) + "\n"
+                // Programs that make the text part from the HTML often leave its entities in, hundreds of them for the padding of the preview.
+                // A text part that holds a page of HTML is read as HTML, and only when there is no other.
+                if MailText.isHtml(t) { htmlish += t + "\n" }
+                else { plain += MailText.entities(parameter(kind, "format").lowercased() == "flowed" ? MailBody.flowed(t, delSp: parameter(kind, "delsp").lowercased() == "yes") : t) + "\n" }
             } else if type == "text/html" { html += text(body, parameter(kind, "charset")) + "\n" }
         }
         walk(root, 0)

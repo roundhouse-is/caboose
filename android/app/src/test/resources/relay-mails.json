@@ -44,5 +44,53 @@
    "raw": "From: Rentacar Example <reply@rentacar.example>\nSubject: Your booking\nContent-Type: text/plain; charset=utf-8\n\nYour car is booked &zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;\nPick-up: Sunday, 27 December 2026, 10:00&nbsp;Uhr\nCaf&eacute; voucher &amp; parking\n",
    "text": "Your car is booked\nPick-up: Sunday, 27 December 2026, 10:00 Uhr\nCafé voucher & parking"
   }
+ ],
+ "html": [
+  {
+   "name": "xml prologue, doctype, head and style",
+   "html": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\">\n<html><head><title>Your booking</title><style>.a { color: red; }</style></head><body><p>Hello Alex</p></body></html>",
+   "text": "Hello Alex"
+  },
+  {
+   "name": "a relay page around the whole original page",
+   "html": "<!DOCTYPE html><html><head><style>.r { margin: 0; }</style></head><body><div>Relay says hi</div><!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>p { margin: 0; }</style></head><body><p>Inner text</p></body></html></body></html>",
+   "text": "Relay says hi\n\nInner text"
+  },
+  {
+   "name": "comments, Outlook conditions and a comment that never closes",
+   "html": "<!--[if mso]><table><tr><td>Outlook only</td></tr></table><![endif]--><!--[if !mso]><!--><p>Everyone</p><!--<![endif]--><![if !vml]><p>Down</p><![endif]><!-- never closed <p>gone</p>",
+   "text": "Everyone\n\nDown"
+  },
+  {
+   "name": "table cells stay apart",
+   "html": "<table><tr><td>Pick-up:</td><td>27 December 2026, 10:00</td></tr><tr><th>Return:</th><td>3 January 2027, 09:00</td></tr></table>",
+   "text": "Pick-up: 27 December 2026, 10:00\nReturn: 3 January 2027, 09:00"
+  },
+  {
+   "name": "a script with a less-than sign, and Office tags",
+   "html": "<p><o:p>A</o:p></p><script>if (a<b) { go(); }</script><p>B</p><style>td>p { margin: 0 }</style><v:rect><v:textbox><p>C</p></v:textbox></v:rect>",
+   "text": "A\n\nB\n\nC"
+  },
+  {
+   "name": "a link keeps its words, and its address goes to the links",
+   "html": "<p>See <a href=\"https://www.rentacar.example/manage?id=1&amp;x=2\">your booking</a>.</p><img src=\"https://open.rentacar.example/o.gif\" width=\"1\" height=\"1\">",
+   "text": "See your booking."
+  }
+ ],
+ "parts": [
+  {
+   "name": "a text part that holds the HTML is read as HTML",
+   "raw": "From: Rentacar Example <reply@rentacar.example>\nSubject: Pick-up soon\nContent-Type: multipart/alternative; boundary=\"b\"\n\n--b\nContent-Type: text/plain; charset=utf-8\n\n<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"x\">\n<html><body><p>Pick-up soon</p></body></html>\n--b\nContent-Type: text/html; charset=utf-8\n\n<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"x\">\n<html><body><p>Pick-up soon</p></body></html>\n--b--\n",
+   "text": "Pick-up soon",
+   "links": []
+  },
+  {
+   "name": "a real text part wins over the HTML",
+   "raw": "From: Rentacar Example <reply@rentacar.example>\nSubject: Pick-up soon\nContent-Type: multipart/alternative; boundary=\"b\"\n\n--b\nContent-Type: text/plain; charset=utf-8\n\nPick-up soon, from the text part\n--b\nContent-Type: text/html; charset=utf-8\n\n<html><body><p>Pick-up soon</p><a href=\"https://www.rentacar.example/checkin\">Check in</a></body></html>\n--b--\n",
+   "text": "Pick-up soon, from the text part",
+   "links": [
+    "https://www.rentacar.example/checkin"
+   ]
+  }
  ]
 }
