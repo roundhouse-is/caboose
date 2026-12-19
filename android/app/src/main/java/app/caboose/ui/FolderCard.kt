@@ -30,6 +30,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.folders.*
 import app.caboose.data.AppLock
 import app.caboose.data.Prefs
+import app.caboose.shop.OrderStep
+import app.caboose.shop.ShopText
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
 import java.time.Instant
@@ -48,11 +50,42 @@ object FolderWords {
         FolderFit.TWO -> "You have two folders with this sender"
         else -> "It does not say clearly what it is about"
     }
-    fun label(e: FolderEntry): String = if (e.kind == "person") e.words.ifBlank { "Contact" } else kinds[e.label] ?: e.words.ifBlank { "Number" }
+    fun label(e: FolderEntry): String {
+        fun own(other: String) = e.words.ifBlank { other }
+        if (e.kind == "number" || e.kind == "person") return if (e.kind == "person") own("Contact") else kinds[e.label] ?: own("Number")
+        return entryLabel(e.kind)?.let(::own) ?: own("Number")
+    }
     /** What the model may call a number, as the person reads it. */
     val kinds = mapOf("case" to "Case number", "order" to "Order number", "booking" to "Booking number", "serial" to "Serial number", "tracking" to "Parcel number", "phone" to "Phone", "account" to "Account", "address" to "Address")
+    /** The plain label of an entry that is not a number or a person. */
+    private fun entryLabel(kind: String): String? = when (kind) {
+        "stage" -> "Step"
+        "expect" -> "Expected"
+        "returns" -> "Return"
+        "item" -> "Item"
+        "money" -> "Paid"
+        "act" -> "The carrier asks"
+        "invoice" -> "Invoice"
+        else -> null
+    }
     /** The day, amount or last day of an entry. */
-    fun value(e: FolderEntry) = if (e.kind == "step") FolderCheck.date(e.due)?.let { "By ${FolderState.on(it)}" }.orEmpty() else Leg.of(e)?.let { l -> FolderState.day(e.value) + if (l.cancelled) ", cancelled" else "" } ?: FolderState.shown(e)
+    fun value(e: FolderEntry): String = when (e.kind) {
+        "step" -> FolderCheck.date(e.due)?.let { "By ${FolderState.on(it)}" }.orEmpty()
+        "expect" -> {
+            val from = FolderCheck.date(e.value)
+            if (from == null) e.value else {
+                val to = FolderCheck.date(e.due)
+                if (to != null && to != from) ShopText.rangeTo(e.value, e.due) else FolderState.on(from)
+            }
+        }
+        "returns" -> if (e.label == "none") "None" else {
+            val days = e.value.toIntOrNull() ?: 0
+            if (days > 0) "$days days after ${if (e.label == "order") "the order" else "delivery"}" else e.value
+        }
+        "stage" -> OrderStep.name(e.value)
+        "act" -> FolderCheck.date(e.due)?.let { "By ${FolderState.on(it)}" }.orEmpty()
+        else -> Leg.of(e)?.let { l -> FolderState.day(e.value) + if (l.cancelled) ", cancelled" else "" } ?: FolderState.shown(e)
+    }
     /** The struck line under [e] for the entry [old] that it took the place of, or null when that would only say again what [e] says. */
     fun struck(old: FolderEntry?, e: FolderEntry): String? = old?.let { new(it, e) }
     /** The "Now:" line under [e] for the entry [now] that took its place, or null when that would only say again what [e] says. */

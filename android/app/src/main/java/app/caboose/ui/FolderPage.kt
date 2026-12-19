@@ -310,7 +310,8 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             val more = if (trip == null && shopRole == null) state.numbers - ManyWords.key(state.numbers).toSet() else if (trip != null) state.numbers else emptyList()
             if (more.isNotEmpty()) Part("Numbers and people") { more.forEachIndexed { i, e -> if (i > 0) Rule(); NumberRow(state, e, does) } }
             // The bookings of a trip have their days above.
-            val rest = if (trip == null) state.timeline else state.timeline.filter { it.kind != Leg.KIND || !it.sure }
+            val drawn = if (trip == null) state.timeline else state.timeline.filter { it.kind != Leg.KIND || !it.sure }
+            val rest = if (shopRole == app.caboose.shop.ShopPage.ORDER) app.caboose.shop.OrderLines.newLines(drawn) else drawn
             if (rest.isNotEmpty()) Part("Timeline") { Some(rest, spot.room(rest, 5), whole = true) { e -> Box(spot.mark(FolderSpot.entry(e.id))) { TimelineRow(state, e, does) } } }
             val paperActs = PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis, if (isHealth) ({ p: FolderMail -> onExplain(p, files) }) else null)
             if (shopRole == null || groups.isNotEmpty()) PapersPart(id, groups, if (now?.running == true || closed) 0 else FolderFiles.missing(mails).size, paperActs, showAddButton = shopRole == null) { snack.showSnackbar(it) }
@@ -479,7 +480,7 @@ private fun TimelineRow(state: FolderState, e: FolderEntry, does: RowActs, befor
     WithMenu(does.menu(e), "More for ${e.words}") { row ->
         Column(if (e.said || e.source == FolderEntry.LETTER && !does.open) row.line() else row.opens(opening(e, does.paper(e))) { does.show(e) }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(FolderWords.came(e, does.paper(e)), style = T.small, color = C.text2)
-            Text(e.words, style = T.bold, color = if (changed != null) C.text2 else C.text)
+            Text(e.words.ifBlank { FolderWords.label(e) }, style = T.bold, color = if (changed != null) C.text2 else C.text)
             val value = FolderWords.value(e)
             val now = FolderWords.now(changed, e); val over = now != null && e.kind != "step"; val ink = if (changed != null) C.text2 else C.text
             if (value.isNotEmpty()) Text(value, style = T.body, color = ink, textDecoration = if (over) TextDecoration.LineThrough else null, modifier = if (over) Modifier.semantics { contentDescription = "No longer: $value" } else Modifier)

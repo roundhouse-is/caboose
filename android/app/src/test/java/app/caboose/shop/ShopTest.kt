@@ -4,6 +4,7 @@ import app.caboose.actions.ActionKind
 import app.caboose.calendar.CalendarAdd
 import app.caboose.folders.FolderEntry
 import app.caboose.folders.TripEvents
+import app.caboose.ui.FolderWords
 import java.time.LocalDate
 import java.time.ZoneId
 import app.caboose.actions.ActionRules
@@ -148,6 +149,34 @@ class ShopTest {
             assertEquals("$name line", e.s("line"), got.line)
             assertEquals("$name row", e.b("row"), got.row)
         }
+    }
+
+    @Test fun orderTimelineKeepsOnlyNewLinesWithPlainLabels() {
+        val at = 10L
+        val stage = FolderEntry(kind = "stage", value = "packed", quote = "Packed and ready for dispatch", at = at)
+        val expect = FolderEntry(kind = "expect", value = "2026-12-21", due = "2026-12-23", quote = "Expected", at = at)
+        val returns = FolderEntry(kind = "returns", label = "delivery", value = "30", quote = "30 days", at = at)
+        val item = FolderEntry(kind = "item", label = "1", words = "Halden Arc 7700 16 GB", value = "549.00 EUR", quote = "", at = at)
+        val money = FolderEntry(kind = "money", label = "paid", words = "card ending 4417", value = "554.90 EUR", quote = "", at = at)
+        val invoice = FolderEntry(kind = "invoice", label = "link", value = "https://voltwerk.example/invoice/VW-418833", quote = "", at = at)
+        val act = FolderEntry(kind = "act", value = "customs", due = "2026-12-24", words = "Please pay customs by Thu 24 Dec.", quote = "", at = at)
+        val event = FolderEntry(kind = "event", words = "You said it did not come, Thu 24 Dec", quote = "", at = at)
+        val number = FolderEntry(kind = "number", label = "order", value = "VW-418833", quote = "", at = at)
+        val all = listOf(stage, expect, returns, item, money, invoice, act, event, number)
+        assertEquals(listOf(act, event), OrderLines.newLines(all))
+        assertEquals("Step", FolderWords.label(stage))
+        assertEquals("Expected", FolderWords.label(expect))
+        assertEquals("Return", FolderWords.label(returns))
+        assertEquals("Item", FolderWords.label(item.copy(words = "")))
+        assertEquals("Paid", FolderWords.label(money.copy(words = "")))
+        assertEquals("Invoice", FolderWords.label(invoice))
+        assertEquals("The carrier asks", FolderWords.label(act.copy(words = "")))
+        assertEquals("Packed", FolderWords.value(stage))
+        assertTrue(FolderWords.value(expect).contains("Mon 21"))
+        assertFalse(FolderWords.value(expect).contains("2026-12-21"))
+        assertEquals("30 days after delivery", FolderWords.value(returns))
+        assertEquals("None", FolderWords.value(returns.copy(label = "none", value = "0")))
+        assertEquals("By Monday 21 December 2026", FolderWords.value(act.copy(due = "2026-12-21")))
     }
 
     @Test fun orderCalendarMakesOneAllDayEventAcrossEveryExpectedDay() {

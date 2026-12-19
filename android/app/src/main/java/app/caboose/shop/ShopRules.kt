@@ -224,6 +224,15 @@ object OrderStep {
         }
     }
 
+    fun name(key: String): String = labels[key] ?: when (key) {
+        "received" -> "Received"
+        "cancelled" -> "Cancelled"
+        "return_sent" -> "Return sent"
+        "refunded" -> "Refunded"
+        "failed" -> "Delivery failed"
+        else -> key.replaceFirstChar { it.uppercase() }
+    }
+
     fun of(stages: List<Stage>, receivedAt: String?, shop: String, carrier: String): Result {
         val reached = stages.filter { it.step in six }.map { it.step }.distinct().sortedBy { six.indexOf(it) }
         val receipt = stages.filter { it.step == "received" }.maxByOrNull { it.at }
@@ -352,6 +361,12 @@ object OrderCalendar {
         val leg = Leg(type = Leg.OTHER, name = title, end = if (to > from) to.toString() else "")
         return listOf(Stop(entry, leg, from.toString()))
     }
+}
+
+/** What an order or receipt timeline keeps: only lines that the facts above do not already show. */
+object OrderLines {
+    private val onPage = setOf("stage", "item", "money", "expect", "returns", "invoice", "number", "person")
+    fun newLines(entries: List<FolderEntry>): List<FolderEntry> = entries.filter { it.kind !in onPage }
 }
 
 /** What saying I have it takes off the order page. */
