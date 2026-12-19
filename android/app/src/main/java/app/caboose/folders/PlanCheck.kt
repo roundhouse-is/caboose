@@ -27,10 +27,110 @@ object PlanCheck {
             (time == null || Zones.real(day.atTime(time), l.from.zone))
         if (!right) return doubtful()
         val end = end(l, day, time, text, at, sent) ?: return doubtful()
+        val endTime = endClock(l.end)
+        val rows = tableRows(l, text)
+        var startBad = time != null && wrongRole(text, time, Role.DEPART)
+        var endBad = endTime != null && wrongRole(text, endTime, Role.ARRIVE)
+        if (rows != null) {
+            val dep = rowTime(rows.fromLine, Role.DEPART)
+            val arr = rowTime(rows.toLine, Role.ARRIVE)
+            val fromDates = FolderDates.find(rows.fromLine)
+            val toDates = FolderDates.find(rows.toLine)
+            if (dep is RowTime.Ambiguous) startBad = true else if (time != null && (dep !is RowTime.One || dep.time != time)) startBad = true
+            if (time != null && fromDates.isNotEmpty() && !FolderCheck.day(e.value, rows.fromLine, sent, said)) startBad = true
+            if (arr is RowTime.Ambiguous) endBad = true else if (endTime != null && (arr !is RowTime.One || arr.time != endTime)) endBad = true
+            val endDay = FolderCheck.date(l.end) ?: FolderCheck.date(end)
+            if (endTime != null && endDay != null && toDates.isNotEmpty() && !FolderDates.find(rows.toLine).any { it.names(endDay) && !it.unsure }) endBad = true
+        }
+        if (startBad || endBad) return askWithTimesOut(e, l, day, startBad, endBad)
         val shut = runCatching { LocalTime.parse(l.closes) }.getOrNull()?.takeIf { c -> FolderCheck.clock(text, c) && time != null && Duration.between(c, time).let { if (it.isNegative) it.plusDays(1) else it } <= Duration.ofHours(3) }
         val checked = l.copy(from = spot(l.from), to = spot(l.to), booking = kept(l.booking), end = end, closes = shut?.toString().orEmpty(),
             people = l.people.filter { stands(it.name) }.map { it.copy(seat = kept(it.seat)) })
         return e.copy(doubt = "", words = e.words.takeIf { w -> w.none(Char::isDigit) } ?: "", plan = checked.text)
+    }
+
+    private enum class Role { DEPART, ARRIVE }
+    private sealed class RowTime {
+        object None : RowTime()
+        object Ambiguous : RowTime()
+        class One(val time: LocalTime) : RowTime()
+    }
+    private class Rows(val fromLine: String, val toLine: String)
+
+    private fun endClock(s: String): LocalTime? = FolderCheck.time(s) ?: runCatching { LocalTime.parse(s.removePrefix("T")) }.getOrNull()
+
+    private fun askWithTimesOut(e: FolderEntry, l: Leg, day: LocalDate, startBad: Boolean, endBad: Boolean): FolderEntry {
+        val end = if (endBad) FolderCheck.date(l.end)?.toString().orEmpty() else l.end
+        val leg = l.copy(end = end, boards = "", closes = "")
+        return e.copy(doubt = FolderEntry.COMPARE, value = if (startBad) day.toString() else e.value, plan = leg.text)
+    }
+
+    private val markerWord = Regex("\\p{L}+")
+    private val departWords = setOf("ab", "dep", "depart", "departs", "departure", "vertrek", "vertrekt", "partenza", "partida", "salida", "avgang", "afgang", "lahtee", "odjazd", "wyjazd", "vyjezd", "odjezd", "出发")
+    private val arriveWords = setOf("an", "arr", "arrive", "arrives", "arrival", "arriva", "arrivee", "aankomst", "landt", "arrivo", "llegada", "ankomst", "ankunft", "per", "przyjazd", "dojazd", "prijezd", "到达")
+
+    private fun plainWord(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
+
+    /** Which end of a stop a time stands by, from the word beside it (ab, an, departs, arrives and their kin), or null when it cannot say. */
+    private fun roleNear(line: String, at: IntRange): Role? {
+        val markers = markerWord.findAll(line).mapNotNull { m ->
+            val role = when (plainWord(m.value)) { in departWords -> Role.DEPART; in arriveWords -> Role.ARRIVE; else -> null }
+            role?.let { it to m.range }
+        }.toList()
+        if (markers.isEmpty()) return null
+        val before = markers.filter { it.second.last < at.first }.maxByOrNull { it.second.last }
+        if (before != null && at.first - before.second.last <= 30) return before.first
+        val after = markers.filter { it.second.first > at.last }.minByOrNull { it.second.first }
+        return after?.takeIf { it.second.first - at.last <= 16 }?.first
+    }
+
+    private val clockAt = Regex("(?<![\\d.,:])(\\d{1,2})(?:[:.h](\\d{2}))?\\s*(am|pm|a\\.m|p\\.m)?(?![\\d:])", RegexOption.IGNORE_CASE)
+
+    /** The times on one line, with dates masked out so 17.12. is no time. */
+    private fun timesIn(line: String): List<Pair<LocalTime, IntRange>> {
+        val mask = line.toCharArray()
+        for (d in FolderDates.find(line)) for (i in d.at.first..d.at.last) if (i in mask.indices) mask[i] = ' '
+        val clean = String(mask)
+        return clockAt.findAll(clean).mapNotNull { m ->
+            val mins = m.groupValues[2]
+            val half = m.groupValues[3].lowercase().take(1)
+            if (mins.isEmpty() && half.isEmpty()) return@mapNotNull null
+            val h = m.groupValues[1].toInt(); val min = mins.ifEmpty { "0" }.toInt()
+            val hour = when (half) { "p" -> if (h < 12) h + 12 else h; "a" -> if (h == 12) 0 else h; else -> h }
+            if (hour !in 0..23 || min !in 0..59) return@mapNotNull null
+            LocalTime.of(hour, min) to m.range
+        }.toList()
+    }
+
+    /** A line with two stop names kept apart, one stop per row. */
+    private fun tableRows(l: Leg, text: String): Rows? {
+        if (!l.moves) return null
+        val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        fun spaced(s: String) = Regex("\\s+").replace(s, " ")
+        fun has(line: String, s: Spot) = (s.code.isNotEmpty() && FolderCheck.has(line, s.code)) || (s.name.isNotEmpty() && spaced(line).contains(spaced(s.name), true))
+        fun rowsOf(stop: Spot, other: Spot) = lines.filter { has(it, stop) && !has(it, other) }
+        val from = rowsOf(l.from, l.to); val to = rowsOf(l.to, l.from)
+        if (from.isEmpty() || to.isEmpty()) return null
+        val fromTimed = from.filter { timesIn(it).isNotEmpty() }; val toTimed = to.filter { timesIn(it).isNotEmpty() }
+        val a = when { fromTimed.size == 1 -> fromTimed[0]; from.size == 1 -> from[0]; else -> return null }
+        val b = when { toTimed.size == 1 -> toTimed[0]; to.size == 1 -> to[0]; else -> return null }
+        return if (a != b) Rows(a, b) else null
+    }
+
+    private fun rowTime(line: String, wanted: Role): RowTime {
+        val times = timesIn(line)
+        if (times.isEmpty()) return RowTime.None
+        val opposite = if (wanted == Role.DEPART) Role.ARRIVE else Role.DEPART
+        if (times.size == 1) return if (roleNear(line, times[0].second) == opposite) RowTime.Ambiguous else RowTime.One(times[0].first)
+        val marked = times.filter { roleNear(line, it.second) == wanted }
+        return if (marked.size == 1) RowTime.One(marked[0].first) else RowTime.Ambiguous
+    }
+
+    /** True when the time stands only beside the opposite end at any place in the text. */
+    private fun wrongRole(text: String, time: LocalTime, wanted: Role): Boolean {
+        val opposite = if (wanted == Role.DEPART) Role.ARRIVE else Role.DEPART
+        val roles = text.lines().flatMap { line -> timesIn(line).filter { it.first == time }.map { roleNear(line, it.second) } }
+        return roles.any { it == opposite } && roles.none { it == wanted }
     }
 
     /** True when the sentence names [d], or when it names no day and [d] is the one that stands nearest above it, as in a table. */

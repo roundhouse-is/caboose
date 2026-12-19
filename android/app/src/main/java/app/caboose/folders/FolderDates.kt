@@ -31,6 +31,7 @@ object FolderDates {
     private val dayFirst = Regex("(?<![\\d.,])(\\d{1,2})(?:st|nd|rd|th|er|\\.|º)?\\s+(?:of |de |d')?(\\p{L}{3,12})\\b\\.?,?(?:\\s+(?:de )?(\\d{4})(?!\\d))?")
     private val monthFirst = Regex("(?<!\\p{L})(\\p{L}{3,12})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?![\\d:.,]?\\d)(?:,?\\s+(\\d{4})(?!\\d))?")
     private val numeric = Regex("(?<![\\d./-])(\\d{1,2})([./-])(\\d{1,2})\\2(\\d{4}|\\d{2})(?!\\d)")
+    private val dayMonth = Regex("(?<![\\d./-])(\\d{1,2})\\.(\\d{1,2})\\.(?![\\d])")
     private val before = Regex("(\\p{L}+)\\.?,?\\s+(?:the |den |dem |le |el |il |de )?$", RegexOption.IGNORE_CASE)
     private val after = Regex("^\\s*\\((\\p{L}+)\\.?\\)")
     private val word = Regex("\\p{L}+")
@@ -47,6 +48,10 @@ object FolderDates {
             val x = a.toInt(); val z = b.toInt(); val year = y.toInt().let { if (it < 100) 2000 + it else it }
             // With a dot the day comes first. With a slash it depends on the country of the writer.
             if (sep == "." || x > 12) add(m, x, z, year) else if (z > 12) add(m, z, x, year) else add(m, x, z, year, unsure = x != z)
+        }
+        for (m in dayMonth.findAll(text)) m.destructured.let { (a, b) ->
+            val x = a.toInt(); val z = b.toInt()
+            add(m, x, z, null, unsure = x != z && x <= 12 && z <= 12)
         }
         for (m in dayFirst.findAll(text)) m.destructured.let { (d, mo, y) -> add(m, d.toInt(), months[key(mo)], y.toIntOrNull()) }
         for (m in monthFirst.findAll(text)) m.destructured.let { (mo, d, y) -> add(m, d.toInt(), months[key(mo)], y.toIntOrNull()) }
