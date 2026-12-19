@@ -31,13 +31,8 @@ enum BillFile {
         } catch { throw ToolFault("Photos did not take the picture. Try again, or copy the details.") }
         return made.id
     }
-    /// Access that can only add cannot look, and what Photos took then is trusted.
-    nonisolated private static func there(_ ids: [String]) async -> Set<String>? {
-        guard [.authorized, .limited].contains(PHPhotoLibrary.authorizationStatus(for: .readWrite)) else { return Set(ids) }
-        var found = Set<String>()
-        PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil).enumerateObjects { a, _, _ in found.insert(a.localIdentifier) }
-        return found
-    }
+    /// Caboose only adds to Photos and never looks there, so what Photos took is trusted. Reading the library would need the person's photos, and the App Store asks why for any code that can.
+    nonisolated private static func there(_ ids: [String]) async -> Set<String>? { Set(ids) }
     private nonisolated final class Made: @unchecked Sendable { var id = "" }
 }
 
