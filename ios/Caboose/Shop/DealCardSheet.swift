@@ -48,7 +48,7 @@ struct DealCardSheet: View {
         return NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(best.title).voice(.title).accessibilityAddTraits(.isHeader).fixedSize(horizontal: false, vertical: true)
+                    if deal != nil { Text(best.title).voice(.title).accessibilityAddTraits(.isHeader).fixedSize(horizontal: false, vertical: true) }
 
                     if let latest {
                         VStack(alignment: .leading, spacing: 4) {
@@ -107,7 +107,7 @@ struct DealCardSheet: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(hostLabel(g)).voice(.strong)
                                     Text(g.latestPrice.map { line($0, g) } ?? "No price yet").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                                }.padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+                                }.padding(.vertical, 8).padding(.horizontal, 14).frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }.card(Ink.edge)
                         Button("Add a shop") { addShop = true }.buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 44)
@@ -128,7 +128,7 @@ struct DealCardSheet: View {
                 .padding(16).frame(maxWidth: .infinity, alignment: .leading)
             }
             .grounded()
-            .navigationTitle(deal != nil ? "A deal" : "Watch")
+            .navigationTitle(deal != nil ? "A deal" : best.title)
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) }
