@@ -286,7 +286,7 @@ struct ChatScreen: View {
                     } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Lamp(color: board.overdueCount > 0 ? Ink.red : Ink.amber).firstLine(of: .smallStrong)
-                            Text(ActionRules.widgetLine(count: board.count, overdue: board.overdueCount))
+                            Text(ActionRules.turnLine(count: board.count, overdue: board.overdueCount))
                                 .voice(.smallStrong, Ink.text)
                         }
                     }

@@ -103,7 +103,7 @@ struct ChatsView: View {
                         let waits = runs.contains { $0.last?.end == .open } || router.timetable.live.values.contains { $0.approval != nil }
                         let turnCounts = ActionRules.turnCounts(board, limit: 3)
                         let news = turnCounts.overdue > 0 ? "\(turnCounts.overdue) overdue" : (waits ? "Needs you" : nil)
-                        NavigationLink(value: Router.Page.timetable) { way("Timetable", "clock", turnCounts.timetableCount, "for your turn", news, newsColor: turnCounts.overdue > 0 ? Ink.red : Ink.amber) }.plainRow()
+                        NavigationLink(value: Router.Page.timetable) { way("Timetable", "clock", turnCounts.timetableCount, "for today", news, newsColor: turnCounts.overdue > 0 ? Ink.red : Ink.amber, countWord: "\(turnCounts.timetableCount) for today") }.plainRow()
                     }
                     FolderShelf(folders: matters, searching: !typed.isEmpty, rename: { renaming = $0 }, share: { sharing = $0 })
                     ForEach(groups(found), id: \.0) { name, rows in
@@ -173,9 +173,9 @@ struct ChatsView: View {
     }
 
     /// The way to what is kept beside the chats.
-    private func way(_ name: String, _ icon: String, _ count: Int, _ what: String, _ news: String? = nil, newsColor: Color = Ink.amber) -> some View {
+    private func way(_ name: String, _ icon: String, _ count: Int, _ what: String, _ news: String? = nil, newsColor: Color = Ink.amber, countWord: String? = nil) -> some View {
         let meta = HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("\(count)").voice(.small, Ink.faint).accessibilityLabel("\(count) \(what)")
+            Text(countWord ?? "\(count)").voice(.small, Ink.faint).accessibilityLabel("\(count) \(what)")
             if let news { Text("\u{00B7}").voice(.small, Ink.faint); Lamp(color: newsColor).firstLine(of: .small); Text(news).voice(.small) }
         }
         return ViewThatFits(in: .horizontal) {

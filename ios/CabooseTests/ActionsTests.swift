@@ -461,9 +461,18 @@ import UserNotifications
         #expect(mixed.rows.count == 6)
         #expect(mc.count == 3)
         #expect(mc.overdue == 1)
-        #expect(mc.headerText == "3 · 1 overdue")
+        #expect(mc.headerText == "3 for today · 1 overdue")
         #expect(mc.seeAllText == "See all")
         #expect(mc.timetableCount == 3)
+        #expect(ActionRules.turnLine(count: mc.count, overdue: mc.overdue) == "Your turn: 3 for today, 1 overdue")
+
+        let dueOnly = ActionRules.build([
+            ActionInput(id: "t1", kind: .folderStep, title: "C", fromKind: "Folder", fromName: "F", at: 1, dueDay: today),
+            ActionInput(id: "t2", kind: .bill, title: "D", fromKind: "Bill", fromName: "B", at: 2, dueDay: today),
+        ], today: today)
+        let dc = ActionRules.turnCounts(dueOnly, limit: 3)
+        #expect(dc.headerText == "2 for today")
+        #expect(ActionRules.turnLine(count: dc.count, overdue: dc.overdue) == "Your turn: 2 for today")
 
         let futureOnly = ActionRules.build([
             ActionInput(id: "f1", kind: .folderStep, title: "A", fromKind: "Folder", fromName: "F", at: 1, dueDay: today.plus(days: 1)),

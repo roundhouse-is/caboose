@@ -335,10 +335,14 @@ nonisolated enum ActionRules {
     static func widgetLine(count: Int, overdue: Int) -> String {
         TurnBadge.line(count: count, overdue: overdue)
     }
+    /// The line over an empty chat, saying what its count counts.
+    static func turnLine(count: Int, overdue: Int) -> String {
+        "Your turn: \(count) for today" + (overdue > 0 ? ", \(overdue) overdue" : "")
+    }
 
     static func turnCounts(_ board: ActionBoard, limit: Int) -> TurnCounts {
         let header: String? = board.count > 0
-            ? (board.overdueCount > 0 ? "\(board.count) · \(board.overdueCount) overdue" : "\(board.count)")
+            ? "\(board.count) for today" + (board.overdueCount > 0 ? " · \(board.overdueCount) overdue" : "")
             : nil
         let seeAll: String? = board.rows.count > limit ? "See all" : nil
         return TurnCounts(count: board.count, overdue: board.overdueCount, headerText: header, seeAllText: seeAll, timetableCount: board.count)
