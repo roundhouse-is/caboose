@@ -847,6 +847,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                 if (caps.tts) MsgAction("Read answers aloud", note = if (s.speakReplies) "On" else "Off") { app.prefs.update { it.copy(speakReplies = !it.speakReplies) } } else null,
                 if (big) MsgAction("New chat", Ic.Plus) { vm.newChat() } else null,
                 if (big) MsgAction("New temporary chat", Ic.Plus) { vm.newTemporaryChat() } else null,
+                if (big && input.isBlank() && attach.isEmpty() && !busy && onTalk != null && caps.live && (convId != null || temporary)) MsgAction("Talk in this chat", Ic.Wave) { focus.clearFocus(); onTalk() } else null,
                 if (big && gear) MsgAction("Settings", Ic.Gear, run = onSettings) else null,
             ), C.text, "More for this chat")
             if (!big) {
@@ -1059,7 +1060,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         if (!blank && spareAsk == null && !crowded) QueueBanner(link, linkNote, queue, convId, awayName, home = network && atHome, by = helped, onRetry = retry) { vm.open(it) }
         if (!crowded && s.of(ModelJob.Chat).let { it.login.isNotEmpty() && it.ready }) PlanLine()
         // Composer
-        Column(Modifier.fillMaxWidth().background(C.bg).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+        Column(Modifier.fillMaxWidth().background(C.bg).padding(start = if (big) 8.dp else 16.dp, end = if (big) 8.dp else 16.dp, bottom = 12.dp)) {
             Rule(color = C.line)
             // Only a fact counts: the model takes no tools, and twice it failed to write a call in words.
             val lists by Catalog.lists.collectAsStateWithLifecycle()
@@ -1096,11 +1097,11 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             } }
             OptionSlot(roomy && mode == "Image") { ImageCount(imageCount) { imageCount = it } }
             Spacer(Modifier.height(4.dp))
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(C.surface).border(2.dp, C.edge, RoundedCornerShape(28.dp)).padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(C.surface).border(2.dp, C.edge, RoundedCornerShape(28.dp)).padding(start = if (big) 2.dp else 4.dp, end = if (big) 2.dp else 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
                 IconBtn(Ic.Plus, "Add") { showAttach = true }
-                BoxWithConstraints(Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = if (big) 4.dp else 10.dp), contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = if (big) 4.dp else 10.dp), contentAlignment = Alignment.CenterStart) {
                     // One short label everywhere. The card or the line above says why a message waits.
-                    if (input.isEmpty()) Text(when { recording -> if (big) "Listening" else "Listening, tap the mic to finish"; transcribing -> "Transcribing"; else -> "Message" }, style = T.body, color = C.text3, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 3.dp))
+                    if (input.isEmpty()) FitLabel(when { recording -> if (big) "Listening" else "Listening, tap the mic to finish"; transcribing -> "Transcribing"; else -> "Message" }, T.body, C.text3, Modifier.padding(start = 3.dp))
                     // Text that was shared, dictated or picked is there to be gone on with, so the cursor stands after it.
                     var field by remember { mutableStateOf(TextFieldValue(input, TextRange(input.length))) }
                     BasicTextField(if (field.text == input) field else TextFieldValue(input, TextRange(input.length)), { field = it; vm.typed(it.text) }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), maxLines = 6,
@@ -1121,7 +1122,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                     if (dictates && transcribing) CircularProgressIndicator(Modifier.size(22.dp), color = C.accent, strokeWidth = 2.dp)
                     else Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(if (busy || dictates && recording) Ic.Stop else if (dictates) Ic.Mic else Ic.Send), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (dictates && !recording) C.text else C.onAccent), modifier = Modifier.size(if (dictates) 24.dp else 22.dp))
                 }
-                if (idle && onTalk != null && caps.live && !recording && !transcribing && (convId != null || temporary)) IconBtn(Ic.Wave, "Talk in this chat") { focus.clearFocus(); onTalk() }
+                if (idle && onTalk != null && caps.live && !recording && !transcribing && (convId != null || temporary) && !big) IconBtn(Ic.Wave, "Talk in this chat") { focus.clearFocus(); onTalk() }
             }
         }
         }
