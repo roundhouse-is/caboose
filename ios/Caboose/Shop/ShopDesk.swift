@@ -102,7 +102,7 @@ import SwiftData
 
             var byKey: [String: (shop: String, domain: String, number: String, mails: [FolderMail], entries: [FolderEntry], carrierDomains: Set<String>)] = [:]
             var keyOrder: [String] = []
-            var carrierMails: [(mail: FolderMail, accepted: OrderRead.Accepted, answer: OrderRead.Answer)] = []
+            var carrierPending: [(mail: FolderMail, answer: OrderRead.Answer)] = []
             var unsure: [FolderMail] = []
             var counted = 0
 
@@ -124,33 +124,32 @@ import SwiftData
                 guard !kind.isEmpty, kind != "none" else { continue }
 
                 let accepted = OrderRead.accept(text: fm.text, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id)
+                let domain = Providers.domain(fm.sender).lowercased()
+                let orderNo = accepted.kept.first { $0.kind == .number && $0.label == "order" }?.value ?? ""
+                if orderNo.isEmpty {
+                    carrierPending.append((fm, answer))
+                    continue
+                }
                 if !accepted.doubt.isEmpty {
                     unsure.append(fm)
                     continue
                 }
-
-                let domain = Providers.domain(fm.sender).lowercased()
-                let orderNo = accepted.kept.first { $0.kind == .number && $0.label == "order" }?.value ?? ""
-                if !orderNo.isEmpty {
-                    let key = "\(domain)|\(orderNo)"
-                    if byKey[key] == nil {
-                        keyOrder.append(key)
-                        let shopName = answer.shop.isBlank ? (fm.name.isBlank ? domain : fm.name) : answer.shop
-                        byKey[key] = (shopName, domain, orderNo, [], [], [])
+                let key = "\(domain)|\(orderNo)"
+                if byKey[key] == nil {
+                    keyOrder.append(key)
+                    let shopName = answer.shop.isBlank ? (fm.name.isBlank ? domain : fm.name) : answer.shop
+                    byKey[key] = (shopName, domain, orderNo, [], [], [])
+                }
+                fm.place = .inside
+                fm.number = orderNo
+                fm.read = true
+                fm.readAt = .now
+                byKey[key]?.mails.append(fm)
+                byKey[key]?.entries.append(contentsOf: accepted.kept)
+                for rawLink in MailOrderLinks.extract(from: fm.text) {
+                    if let h = URLComponents(string: rawLink)?.host?.lowercased(), h != domain {
+                        byKey[key]?.carrierDomains.insert(h)
                     }
-                    fm.place = .inside
-                    fm.number = orderNo
-                    fm.read = true
-                    fm.readAt = .now
-                    byKey[key]?.mails.append(fm)
-                    byKey[key]?.entries.append(contentsOf: accepted.kept)
-                    for rawLink in MailOrderLinks.extract(from: fm.text) {
-                        if let h = URLComponents(string: rawLink)?.host?.lowercased(), h != domain {
-                            byKey[key]?.carrierDomains.insert(h)
-                        }
-                    }
-                } else {
-                    carrierMails.append((fm, accepted, answer))
                 }
             }
 
@@ -159,7 +158,13 @@ import SwiftData
                 let parcel = g.entries.first { $0.kind == .number && $0.label == "tracking" }?.value ?? ""
                 return OrderFit.Order(id: key, parcel: parcel, carrierDomains: Array(g.carrierDomains))
             }
-            for item in carrierMails {
+            for item in carrierPending {
+                let checked = OrderFit.carrierChecked(sender: item.mail.sender, text: item.mail.text, failed: item.mail.failed, orders: fitOrders)
+                let accepted = OrderRead.accept(text: item.mail.text, sender: item.mail.sender, sentAt: item.mail.at, answer: item.answer, mailId: item.mail.id, carrierChecked: checked)
+                if !accepted.doubt.isEmpty {
+                    unsure.append(item.mail)
+                    continue
+                }
                 let hit = OrderFit.carrier(sender: item.mail.sender, text: item.mail.text, orders: fitOrders)
                 if !hit.isEmpty {
                     var cm = item.mail
@@ -168,7 +173,7 @@ import SwiftData
                     cm.read = true
                     cm.readAt = .now
                     byKey[hit]?.mails.append(cm)
-                    byKey[hit]?.entries.append(contentsOf: item.accepted.kept)
+                    byKey[hit]?.entries.append(contentsOf: accepted.kept)
                 } else {
                     unsure.append(item.mail)
                 }
@@ -288,8 +293,35 @@ import SwiftData
     func markReceived(_ folder: Folder) {
         guard let page = app.store.shopPage(for: folder.id) else { return }
         page.receivedAt = .now
+        page.missingAt = nil
         try? app.store.context.save()
         bump()
+    }
+
+    /// Marks the order as not arrived and notes it on the timeline.
+    @discardableResult
+    func markMissing(_ folder: Folder) -> (() -> Void)? {
+        guard let page = app.store.shopPage(for: folder.id), page.missingAt == nil else { return nil }
+        let prev = page.missingAt
+        let oldEntries = folder.entries
+        page.missingAt = .now
+        let stamp = Date.now
+        var e = FolderEntry(kind: .event, words: "You said it did not come, \(ActionRules.dayText(Day(stamp, .current)))", quote: "", mail: 0, at: stamp)
+        e.id = folder.numbered()
+        e.fix = .mine
+        e.fixed = .now
+        folder.entries = folder.entries + [e]
+        folder.settle()
+        try? app.store.context.save()
+        bump()
+        return { [weak self] in
+            guard let self else { return }
+            page.missingAt = prev
+            folder.entries = oldEntries
+            folder.settle()
+            try? app.store.context.save()
+            bump()
+        }
     }
 
     func markKeeping(_ folder: Folder) {

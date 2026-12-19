@@ -414,6 +414,17 @@ struct FolderPage: View {
             } else if app.shop.hasMailbox {
                 orderChoices.append(Choice(label: "Keep track of this", detail: "A folder of its own for what goes on", icon: "tray.full") { keepTrack(f) })
             }
+            if f.state == .kept, sp.missingAt == nil, sp.receivedAt == nil,
+               f.mails.contains(where: { !$0.isPaper }) {
+                let summary = OrderSummary.build(folder: f, page: sp, state: state)
+                if !OrderStep.terminal.contains(summary.step.step) {
+                    orderChoices.append(Choice(label: "It did not come", detail: "Tell the folder the parcel never arrived", icon: "exclamationmark.triangle") {
+                        if let undo = app.shop.markMissing(f) {
+                            back = Back(said: "Marked as not arrived", undo: undo)
+                        }
+                    })
+                }
+            }
         }
         return orderChoices + [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }, Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + lockChoices + all + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
     }

@@ -89,7 +89,7 @@ extension ChatModel: Hashable {
     @ObservationIgnored private(set) lazy var timetable = Timetable(self)
     @ObservationIgnored private(set) lazy var actions = ActionsDesk()
     func actionsBoard(today: Day = Day(.now, .current)) -> ActionBoard {
-        actions.board(store: app.store, folders: app.folders, timetable: timetable, chats: chats + timetable.live.values, today: today)
+        actions.board(store: app.store, folders: app.folders, timetable: timetable, chats: chats + timetable.live.values, today: today, hasMailbox: app.shop.hasMailbox)
     }
     /// What was deleted from a list and can still be brought back.
     let removal: Removal<Filed>
@@ -130,6 +130,11 @@ extension ChatModel: Hashable {
             if parts.count >= 2, let id = UUID(uuidString: String(parts[1])), r.open(folder: id, at: nil) {
                 r.granted += 1
             }
+            return
+        }
+        if chat.hasPrefix("shoprow:") {
+            r.path = [.timetable]
+            r.granted += 1
             return
         }
         if chat.hasPrefix(BillBell.front) {
@@ -208,7 +213,20 @@ extension ChatModel: Hashable {
             let planned = Planned(id: "shopreturn:\(f.id.uuidString):\(remindDay.iso)", at: at, content: content)
             return MorningBell.wrap(planned, label: label)
         }
-        return runs + MorningBell.gather(bills + letters + folders + returns, named: leave.named)
+        let shopRows: [MorningBell.SourceItem] = (current?.actionsBoard(today: today).rows ?? []).compactMap { row in
+            guard [.orderLate, .orderMissing, .carrierAsk].contains(row.kind) else { return nil }
+            let day = max(today, row.input.dueDay ?? today)
+            let at = Moment(day, 9 * 60).date(.current)
+            guard at > now else { return nil }
+            let content = UNMutableNotificationContent()
+            content.title = leave.named ? row.title : (ActionRules.lockedText(row.kind) ?? row.title)
+            content.body = NoticeText.plain(leave.named ? "Open Your turn to see what to do." : MorningNotice.lockedBody)
+            content.sound = .default
+            content.categoryIdentifier = MorningBell.kind
+            let planned = Planned(id: "shoprow:\(row.id):\(day.iso)", at: at, content: content)
+            return MorningBell.wrap(planned, label: row.title, overdue: row.overdue)
+        }
+        return runs + MorningBell.gather(bills + letters + folders + returns + shopRows, named: leave.named)
     }
     static func planned(_ ids: Set<String>) { current?.app.folders.planned(ids) }
     /// The folders that may say something by themselves.

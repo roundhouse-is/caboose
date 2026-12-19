@@ -2,7 +2,7 @@ import XCTest
 
 /// UI tests and acceptance screenshots for phase 1 of Your shopping.
 final class ShopUITests: ScreenTest {
-    private static let seeds = ["start", "empty", "find", "folder", "order", "order_more", "delivered", "chat", "draft", "deal", "turn"]
+    private static let seeds = ["start", "empty", "find", "folder", "order", "order_more", "delivered", "chat", "draft", "deal", "turn", "late"]
 
     private var shotsFolder: URL {
         let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -51,6 +51,8 @@ final class ShopUITests: ScreenTest {
                 seen("Open the shop")
             case "turn":
                 seen("Parcel from Voltwerk today")
+            case "late":
+                seen("Ask Voltwerk about your order")
             default:
                 break
             }
@@ -81,6 +83,18 @@ final class ShopUITests: ScreenTest {
             app.swipeUp()
         }
         XCTAssert(have.waitForExistence(timeout: patience), "I have it is not visible")
+        app.terminate()
+    }
+
+    func testSeededLateOrderAtLargestText() {
+        launchSeed("late", theme: "light", large: true)
+        seen("Ask Voltwerk about your order")
+        let write = app.buttons["Write the mail"].firstMatch
+        for _ in 0..<8 {
+            if write.exists, write.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssert(write.waitForExistence(timeout: patience), "Write the mail is not visible")
         app.terminate()
     }
 

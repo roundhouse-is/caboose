@@ -138,6 +138,87 @@ import Testing
         #expect(own.sentences.hasPrefix("Packed at Voltwerk"))
     }
 
+    @Test func carrierCheckedNeedsCarrierSenderParcelAndGoodSender() throws {
+        let order = OrderFit.Order(id: "o", parcel: "PW 0148 2271 9935", carrierDomains: ["parcelway.example"])
+        #expect(OrderFit.carrierChecked(sender: "news@parcelway.example", text: "Parcel number: PW 0148 2271 9935", failed: false, orders: [order]))
+        #expect(OrderFit.carrierChecked(sender: "news@news.parcelway.example", text: "Parcel number: PW 0148 2271 9935", failed: false, orders: [order]))
+        #expect(!OrderFit.carrierChecked(sender: "news@parcelway.example", text: "Parcel number: PW 0148 2271 9935", failed: true, orders: [order]))
+        #expect(!OrderFit.carrierChecked(sender: "news@parcelway.example", text: "Parcel number: PW 0000 0000 0000", failed: false, orders: [order]))
+        #expect(!OrderFit.carrierChecked(sender: "orders@voltwerk.example", text: "Parcel number: PW 0148 2271 9935", failed: false, orders: [order]))
+    }
+
+    @Test func orderTurnRowsComeFromLateMissingCarrierAndMailbox() throws {
+        let (app, _) = try makeApp()
+        let shopping = app.shop.openOrCreateShopping()
+        let desk = FolderDesk(app)
+        let utc = TimeZone(identifier: "UTC")!
+        let today = try #require(Day("2026-12-24"))
+        let packedAt = try localDate("2026-12-17T14:02")
+        let missingAt = try localDate("2026-12-24T09:00")
+        let mail = FolderMail(id: 1, box: 1, uid: 1, sender: "news@parcelway.example", name: "Parcelway", subject: "Customs", at: missingAt, text: "Your parcel PW 0148 2271 9935 is held. Please pay customs by Thu 24 Dec.\nParcel number: PW 0148 2271 9935\nTrack it here: https://parcelway.example/track?parcel=PW014822719935")
+        let entries: [FolderEntry] = [
+            FolderEntry(id: 1, kind: .number, label: "order", value: "VW-418833", quote: "VW-418833", mail: 1, at: packedAt),
+            FolderEntry(id: 2, kind: .item, label: "1", words: "Halden Arc 7700 16 GB", value: "549.00 EUR", quote: "Halden Arc 7700 16 GB", mail: 1, at: packedAt),
+            FolderEntry(id: 3, kind: .stage, value: "packed", quote: "Packed", mail: 1, at: packedAt),
+            FolderEntry(id: 4, kind: .expect, value: "2026-12-21", due: "2026-12-23", quote: "Expected", mail: 1, at: packedAt),
+            FolderEntry(id: 5, kind: .number, label: "tracking", value: "PW 0148 2271 9935", quote: "PW 0148 2271 9935", mail: 1, at: packedAt, who: "Parcelway"),
+            FolderEntry(id: 6, kind: .act, words: "Please pay customs by Thu 24 Dec.", value: "customs", due: "2026-12-24", quote: "Please pay customs by Thu 24 Dec.", mail: 1, at: missingAt),
+        ]
+        let folder = app.shop.createOrderFolder(shoppingId: shopping.id, shopName: "Voltwerk", shopDomain: "voltwerk.example", orderNumber: "VW-418833", firstItem: "Halden Arc 7700 16 GB", mails: [mail], entries: entries, foundAt: nil)
+        let page = try #require(app.store.shopPage(for: folder.id))
+        page.missingAt = missingAt
+        try app.store.context.save()
+        let laterStore = LaterStore(defaults: UserDefaults(suiteName: "shop-turn-\(UUID().uuidString)")!)
+
+        func collected(hasMailbox: Bool = true) -> [ActionInput] {
+            ActionsDesk.collect(
+                store: app.store,
+                remind: { desk.work.remind($0) },
+                looked: { _, _ in false },
+                busy: { _ in false },
+                timetable: nil,
+                chats: [],
+                laterStore: laterStore,
+                today: today,
+                zone: utc,
+                hasMailbox: hasMailbox
+            )
+        }
+        let inputs = collected()
+        let late = try #require(inputs.first { $0.kind == .orderLate })
+        let missing = try #require(inputs.first { $0.kind == .orderMissing })
+        let carrier = try #require(inputs.first { $0.kind == .carrierAsk })
+        #expect(late.title == "Ask Voltwerk about your order" && late.dueDay == today)
+        #expect(missing.title == "Tell Voltwerk it did not come" && missing.dueDay == today)
+        #expect(carrier.title == "Parcelway asks for customs" && carrier.dueDay == today)
+        #expect(!collected(hasMailbox: false).contains { $0.kind == .orderLate })
+
+        let actions = ActionsDesk(laterStore: laterStore)
+        let board = ActionRules.build(inputs, today: today)
+        let lateRow = try #require(board.rows.first { $0.kind == .orderLate })
+        #expect(lateRow.button == "Write the mail")
+        let undoLater = try #require(actions.later(lateRow, store: app.store, folders: desk, today: today))
+        #expect(page.lateAt != nil)
+        #expect(!collected().contains { $0.kind == .orderLate })
+        undoLater()
+        #expect(page.lateAt == nil)
+
+        let missingRow = try #require(board.rows.first { $0.kind == .orderMissing })
+        let undoDone = try #require(actions.done(missingRow, store: app.store, folders: desk, today: today))
+        #expect(page.missingAt == nil)
+        undoDone()
+        #expect(page.missingAt == missingAt)
+
+        let actId = try #require(folder.entries.first { $0.kind == .act }?.id)
+        let carrierRow = try #require(board.rows.first { $0.kind == .carrierAsk })
+        #expect(carrierRow.button == "Track")
+        let undoCarrier = try #require(actions.done(carrierRow, store: app.store, folders: desk, today: today))
+        #expect(folder.entries.first { $0.id == actId }?.gone == true)
+        #expect(!collected().contains { $0.kind == .carrierAsk })
+        undoCarrier()
+        #expect(folder.entries.first { $0.id == actId }?.gone == false)
+    }
+
     // MARK: Slice 2 vectors (orderReads, steps, words, track, carrier)
 
     private func localDate(_ iso: String) throws -> Date {
@@ -226,6 +307,63 @@ import Testing
                 }
                 #expect(matched, Comment(rawValue: "\(name): missing \(kind)/\(label)/\(value) in \(result.kept)"))
             }
+        }
+    }
+
+    @Test func mailDraftsMatchSharedVectors() throws {
+        let doc = try vectors("shopping")
+        let cases = try #require(doc["mailDrafts"]?["cases"]?.items)
+        let utc = TimeZone(identifier: "UTC")!
+        for c in cases {
+            let name = c["name"]?.text ?? ""
+            let kindText = c["kind"]?.text ?? "late"
+            let kind: OrderMailDraft.Kind = kindText == "missing" ? .missing : .late
+            let o = try #require(c["order"])
+            let expected: OrderWords.Expected? = o["expected"].flatMap { ej in
+                guard let from = ej["from"]?.text.flatMap(Day.init), let to = ej["to"]?.text.flatMap(Day.init) else { return nil }
+                return OrderWords.Expected(from: from, to: to, by: o["shop"]?.text ?? "")
+            }
+            let order = OrderMailDraft.Order(
+                shopName: o["shop"]?.text ?? "",
+                number: o["number"]?.text ?? "",
+                ordered: o["ordered"]?.text.flatMap(Day.init),
+                expected: expected,
+                carrier: o["carrier"]?.text ?? "",
+                parcel: o["parcel"]?.text ?? "",
+                delivered: o["delivered"]?.text.flatMap(Day.init),
+                replyTo: o["replyTo"]?.text ?? "",
+                sender: o["sender"]?.text ?? ""
+            )
+            let got = OrderMailDraft.of(order, kind, zone: utc)
+            let exp = try #require(c["expect"])
+            #expect(got.address == (exp["address"]?.text ?? ""), Comment(rawValue: "\(name): address '\(got.address)'"))
+            #expect(got.subject == (exp["subject"]?.text ?? ""), Comment(rawValue: "\(name): subject"))
+            #expect(got.body == (exp["body"]?.text ?? ""), Comment(rawValue: "\(name): body '\(got.body)'"))
+            #expect(got.note == (exp["note"]?.text ?? ""), Comment(rawValue: "\(name): note '\(got.note)'"))
+        }
+    }
+
+    @Test func latesMatchSharedVectors() throws {
+        let doc = try vectors("shopping")
+        let cases = try #require(doc["lates"]?["cases"]?.items)
+        let utc = TimeZone(identifier: "UTC")!
+        for c in cases {
+            let name = c["name"]?.text ?? ""
+            let shop = c["shop"]?.text ?? ""
+            let expected: OrderWords.Expected? = c["expected"].flatMap { ej in
+                guard let from = ej["from"]?.text.flatMap(Day.init), let to = ej["to"]?.text.flatMap(Day.init) else { return nil }
+                return OrderWords.Expected(from: from, to: to, by: shop)
+            }
+            let stages: [OrderStep.Stage] = try (c["stages"]?.items ?? []).map { st in
+                OrderStep.Stage(step: st["step"]?.text ?? "", at: try localDate(st["at"]?.text ?? ""), from: "carrier", words: "")
+            }
+            let receivedAt = try (c["receivedAt"]?.text).flatMap { $0.isEmpty ? nil : try localDate($0) }
+            let lateAt = try (c["lateAt"]?.text).flatMap { $0.isEmpty ? nil : try localDate($0) }
+            let today = try #require(c["today"]?.text.flatMap(Day.init))
+            let got = OrderLate.of(shop: shop, expected: expected, stages: stages, receivedAt: receivedAt, lateAt: lateAt, today: today, zone: utc)
+            let exp = try #require(c["expect"])
+            #expect(got.kind == (exp["kind"]?.text ?? "none"), Comment(rawValue: "\(name): kind '\(got.kind)'"))
+            #expect(got.line == (exp["line"]?.text ?? ""), Comment(rawValue: "\(name): line '\(got.line)'"))
         }
     }
 

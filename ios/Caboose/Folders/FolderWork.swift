@@ -838,7 +838,16 @@ struct FolderWork {
             try Task.checkCancellation()
             let cur = try one(id)
             if let answer {
-                let accepted = OrderRead.accept(text: mailRow.text, sender: mailRow.sender, sentAt: mailRow.at, answer: answer, mailId: mailRow.id)
+                let shopDomain = store.shopPage(for: id)?.shop.lowercased() ?? ""
+                let parcels = cur.entries.filter { $0.kind == .number && $0.label == "tracking" && !$0.gone }.map(\.value)
+                let carrierDomains = Array(Set(cur.mails.filter { !$0.own && !$0.failed }.flatMap { old -> [String] in
+                    MailOrderLinks.extract(from: old.text).compactMap { URLComponents(string: $0)?.host?.lowercased() }.filter { h in
+                        !shopDomain.isEmpty && !TrackLink.hostMatches(h, domain: shopDomain)
+                    }
+                }))
+                let orders = parcels.map { OrderFit.Order(id: id.uuidString, parcel: $0, carrierDomains: carrierDomains) }
+                let checked = OrderFit.carrierChecked(sender: mailRow.sender, text: mailRow.text, failed: mailRow.failed, orders: orders)
+                let accepted = OrderRead.accept(text: mailRow.text, sender: mailRow.sender, sentAt: mailRow.at, answer: answer, mailId: mailRow.id, carrierChecked: checked)
                 cur.entries += accepted.kept.map { e in var e = e; e.id = cur.numbered(); return e }
             }
             let at = now()

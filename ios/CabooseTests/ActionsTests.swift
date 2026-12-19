@@ -359,6 +359,55 @@ import UserNotifications
         }
     }
 
+    @Test func shopTurnCasesButtonsAndLockedMatchSharedVectors() throws {
+        let doc = try vectors("actions")
+        let today = try #require(day(doc["today"]?.text))
+        let cases = try #require(doc["shopTurnCases"]?.items)
+        for bc in cases {
+            let caseId = bc["id"]?.text ?? ""
+            let inputs: [ActionInput] = (bc["items"]?.items ?? []).compactMap { item in
+                guard let id = item["id"]?.text,
+                      let kindRaw = item["kind"]?.text,
+                      let kind = ActionKind(rawValue: kindRaw),
+                      let title = item["title"]?.text else { return nil }
+                return ActionInput(
+                    id: id, kind: kind, title: title,
+                    fromKind: item["fromKind"]?.text ?? "",
+                    fromName: item["fromName"]?.text ?? "",
+                    at: int64(item["at"]),
+                    dueDay: day(item["dueDay"]?.text),
+                    dueMinute: minute(item["dueTime"]?.text)
+                )
+            }
+            let board = ActionRules.build(inputs, today: today)
+            let expect = try #require(bc["expect"])
+            #expect(board.count == expect["count"]?.count, Comment(rawValue: "count mismatch in \(caseId)"))
+            #expect(board.overdueCount == expect["overdueCount"]?.count, Comment(rawValue: "overdueCount mismatch in \(caseId)"))
+            #expect(board.sections.map(\.group.rawValue) == (expect["groups"]?.items?.compactMap(\.text) ?? []), Comment(rawValue: "groups mismatch in \(caseId)"))
+            #expect(board.rows.map(\.id) == (expect["order"]?.items?.compactMap(\.text) ?? []), Comment(rawValue: "order mismatch in \(caseId)"))
+            let byId = Dictionary(uniqueKeysWithValues: board.rows.map { ($0.id, $0) })
+            if let whenFields = expect["when"]?.fields {
+                for f in whenFields {
+                    #expect(byId[f.key]?.whenText == f.value.text, Comment(rawValue: "whenText mismatch for \(f.key) in \(caseId)"))
+                }
+            }
+            #expect(Set(board.rows.filter(\.overdue).map(\.id)) == Set(expect["overdueIds"]?.items?.compactMap(\.text) ?? []))
+        }
+        if let buttons = doc["shopTurnButtons"]?.fields {
+            for f in buttons {
+                let kind = try #require(ActionKind(rawValue: f.key))
+                #expect(ActionRules.defaultButton(kind) == f.value["primary"]?.text, Comment(rawValue: "primary \(f.key)"))
+                #expect(ActionRules.menuFor(kind) == (f.value["menu"]?.items?.compactMap(\.text) ?? []), Comment(rawValue: "menu \(f.key)"))
+            }
+        }
+        if let locked = doc["shopTurnLocked"]?.fields {
+            for f in locked {
+                let kind = try #require(ActionKind(rawValue: f.key))
+                #expect(ActionRules.lockedText(kind) == f.value.text, Comment(rawValue: "locked \(f.key)"))
+            }
+        }
+    }
+
     @Test func turnCountsMatchesSingleCountDefinition() {
         let today = Day("2026-12-18")!
         let mixed = ActionRules.build([

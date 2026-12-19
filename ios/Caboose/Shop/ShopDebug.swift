@@ -159,6 +159,14 @@ enum ShopDebug {
             try? app.store.context.save()
             router.path = [.timetable]
 
+        case "late":
+            let shopping = app.shop.openOrCreateShopping()
+            let order = seedVoltwerkOrder(app, shoppingId: shopping.id, now: now, expectedFrom: today.plus(days: -2).iso, expectedTo: today.plus(days: -1).iso)
+            if let p = app.store.shopPage(for: order.id) { p.missingAt = now }
+            _ = seedCustomsOrder(app, shoppingId: shopping.id, now: now, today: today)
+            try? app.store.context.save()
+            router.path = [.timetable]
+
         default:
             break
         }
@@ -216,6 +224,44 @@ enum ShopDebug {
             orderNumber: "VW-418833",
             firstItem: "Halden Arc 7700 16 GB",
             mails: [m1, m2, m3],
+            entries: entries,
+            foundAt: nil
+        )
+    }
+
+    private static func seedCustomsOrder(_ app: AppModel, shoppingId: UUID, now: Date, today: Day) -> Folder {
+        let ordered = now.addingTimeInterval(-86_400 * 2)
+        var m1 = FolderMail(
+            id: 1, box: 1, uid: 11,
+            sender: "orders@voltwerk.example", name: "Voltwerk", subject: "Order VW-419901 confirmed", at: ordered,
+            text: "Order number: VW-419901\nUSB-C hub, 1 x 39.90 EUR\nStatus: Packed and ready for dispatch\nParcel number: PW 7777 1234 5678"
+        )
+        m1.place = .inside
+        m1.number = "VW-419901"
+        m1.read = true
+        var m2 = FolderMail(
+            id: 2, box: 1, uid: 12,
+            sender: "news@parcelway.example", name: "Parcelway", subject: "Customs for PW 7777 1234 5678", at: now,
+            text: "Your parcel PW 7777 1234 5678 is held at customs. Please pay customs by \(ActionRules.dayText(today.plus(days: 2))).\nParcel number: PW 7777 1234 5678\nTrack it here: https://parcelway.example/track?parcel=PW777712345678"
+        )
+        m2.place = .inside
+        m2.byPerson = true
+        m2.read = true
+        let entries: [FolderEntry] = [
+            FolderEntry(id: 1, kind: .number, label: "order", value: "VW-419901", quote: "VW-419901", mail: 1, at: ordered),
+            FolderEntry(id: 2, kind: .stage, value: "packed", quote: "Packed and ready for dispatch", mail: 1, at: ordered),
+            FolderEntry(id: 3, kind: .item, label: "1", words: "USB-C hub", value: "39.90 EUR", quote: "USB-C hub", mail: 1, at: ordered),
+            FolderEntry(id: 4, kind: .number, label: "tracking", value: "PW 7777 1234 5678", quote: "PW 7777 1234 5678", mail: 2, at: now, who: "Parcelway"),
+            FolderEntry(id: 5, kind: .expect, value: today.plus(days: 1).iso, due: today.plus(days: 2).iso, quote: "Expected delivery", mail: 1, at: ordered),
+            FolderEntry(id: 6, kind: .act, words: "Please pay customs by \(ActionRules.dayText(today.plus(days: 2))).", value: "customs", due: today.iso, quote: "Please pay customs by \(ActionRules.dayText(today.plus(days: 2))).", mail: 2, at: now),
+        ]
+        return app.shop.createOrderFolder(
+            shoppingId: shoppingId,
+            shopName: "Voltwerk",
+            shopDomain: "voltwerk.example",
+            orderNumber: "VW-419901",
+            firstItem: "USB-C hub",
+            mails: [m1, m2],
             entries: entries,
             foundAt: nil
         )

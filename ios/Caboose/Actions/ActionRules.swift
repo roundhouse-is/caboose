@@ -15,6 +15,9 @@ nonisolated enum ActionKind: String, CaseIterable, Sendable {
     case parcelToday = "parcel_today"
     case returnDay = "return_day"
     case deal
+    case orderLate = "order_late"
+    case orderMissing = "order_missing"
+    case carrierAsk = "carrier_asks"
 }
 
 nonisolated enum ActionGroup: String, CaseIterable, Sendable {
@@ -51,6 +54,8 @@ nonisolated enum ActionTarget: Equatable, Sendable {
     case shopParcel(folderId: UUID, trackUrl: String)
     case shopReturn(folderId: UUID, returnUrl: String)
     case shopDeal(watchId: UUID, dealId: UUID)
+    case shopOrderMail(folderId: UUID, kind: String)
+    case shopCarrierAsk(folderId: UUID, actId: Int, trackUrl: String)
     case plain(id: String)
     case none
 }
@@ -172,6 +177,11 @@ nonisolated enum ActionRules {
             if item.kind == .parcelToday, case .shopParcel(_, let url) = item.target, url.isEmpty {
                 menu.removeAll { $0 == "Track" }
             }
+            var button = item.primaryButton.isEmpty ? defaultButton(item.kind) : item.primaryButton
+            if item.kind == .carrierAsk, case .shopCarrierAsk(_, _, let url) = item.target, url.isEmpty {
+                menu.removeAll { $0 == "Track" }
+                if item.primaryButton.isEmpty { button = "Done" }
+            }
             return ActionRow(
                 id: item.id,
                 kind: item.kind,
@@ -180,7 +190,7 @@ nonisolated enum ActionRules {
                 whenText: whenLabel(item, group: g),
                 fromText: fromLabel(item),
                 overdue: g == .overdue,
-                button: item.primaryButton.isEmpty ? defaultButton(item.kind) : item.primaryButton,
+                button: button,
                 menu: menu,
                 input: item,
                 detail: item.detail
@@ -204,6 +214,7 @@ nonisolated enum ActionRules {
 
     private static func groupOf(_ item: ActionInput, today: Day) -> ActionGroup {
         if item.kind == .approval || item.kind == .run { return .ok }
+        if item.kind == .orderMissing { return .today }
         if item.kind == .replyDraft || item.kind == .parcelToday || item.kind == .deal { return .today }
         guard let d = item.dueDay else { return .noday }
         if d < today { return .overdue }
@@ -259,6 +270,8 @@ nonisolated enum ActionRules {
         case .parcelToday: "I have it"
         case .returnDay: "Keeping it"
         case .deal: "Look"
+        case .orderLate, .orderMissing: "Write the mail"
+        case .carrierAsk: "Track"
         }
     }
 
@@ -276,6 +289,9 @@ nonisolated enum ActionRules {
         case .parcelToday: ["Track"]
         case .returnDay: ["Return it"]
         case .deal: ["Later"]
+        case .orderLate: ["Later"]
+        case .orderMissing: ["Done"]
+        case .carrierAsk: ["Done"]
         }
     }
 
@@ -284,6 +300,8 @@ nonisolated enum ActionRules {
         case .parcelToday: "A parcel today"
         case .returnDay: "A day to return something"
         case .deal: "A deal from your watches"
+        case .orderLate, .orderMissing: "An order to ask about"
+        case .carrierAsk: "A parcel needs you"
         default: nil
         }
     }

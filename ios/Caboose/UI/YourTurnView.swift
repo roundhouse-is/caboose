@@ -173,11 +173,37 @@ struct YourTurnSection: View {
             router.actions.sync(board: router.actionsBoard())
         case .deal:
             open(row)
+        case .orderLate, .orderMissing:
+            writeOrderMail(row)
+        case .carrierAsk:
+            if row.button == "Track" { runTrack(row) } else { runDone(row) }
         case .bill, .folderDecide, .folderSilence:
             open(row)
         case .approval, .reminder, .mailReminder, .replyDraft:
             open(row)
         }
+    }
+
+    private func writeOrderMail(_ row: ActionRow) {
+        guard case .shopOrderMail(let fid, let kind) = row.input.target,
+              let folder = app.store.folder(fid), let page = app.store.shopPage(for: fid) else { return }
+        let state = FolderState(folder.mails, folder.entries)
+        let draft = OrderMailDraft.of(
+            OrderMailDraft.order(folder: folder, page: page, state: state),
+            kind == "missing" ? .missing : .late
+        )
+        if row.button == "Copy the mail" || !OrderMailDraft.hasMailApp {
+            UIPasteboard.general.string = "\(draft.subject)\n\n\(draft.body)"
+            AccessibilityNotification.Announcement("Copied").post()
+        } else if let url = draft.url {
+            openURL(url)
+        }
+        if kind == "late", page.lateAt == nil {
+            page.lateAt = .now
+            try? app.store.context.save()
+            app.shop.bump()
+        }
+        router.actions.sync(board: router.actionsBoard())
     }
 
     private func runDone(_ row: ActionRow) {
@@ -201,6 +227,8 @@ struct YourTurnSection: View {
 
     private func runTrack(_ row: ActionRow) {
         if case .shopParcel(_, let urlString) = row.input.target, let url = URL(string: urlString), !urlString.isEmpty {
+            openURL(url)
+        } else if case .shopCarrierAsk(_, _, let urlString) = row.input.target, let url = URL(string: urlString), !urlString.isEmpty {
             openURL(url)
         }
     }
@@ -235,7 +263,7 @@ struct YourTurnSection: View {
             if let c = try? app.store.context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.id == entryId })).first?.chat {
                 router.open(c, at: entryId)
             }
-        case .shopParcel(let fid, _), .shopReturn(let fid, _):
+        case .shopParcel(let fid, _), .shopReturn(let fid, _), .shopOrderMail(let fid, _), .shopCarrierAsk(let fid, _, _):
             _ = router.open(folder: fid, at: nil)
         case .shopDeal(_, let dealId):
             if let shopping = app.store.shoppingFolder()?.0 {

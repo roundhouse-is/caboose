@@ -28,6 +28,8 @@ nonisolated struct OrderSummary: Sendable {
     var isDeliveredOrReceived: Bool
     var invoicePaper: FolderMail?
     var invoiceLink: String?
+    var stages: [OrderStep.Stage]
+    var actEntries: [FolderEntry]
 
     static func build(folder: Folder, page: ShopPage, state: FolderState, now: Date = .now, zone: TimeZone = .current) -> OrderSummary {
         let mails = state.inside
@@ -154,6 +156,7 @@ nonisolated struct OrderSummary: Sendable {
             return invoiceWord(p.subject) || invoiceWord(String(p.text.prefix(600)))
         }
         let invoiceLink = sureEntries.filter { $0.kind == .invoice && $0.label == "link" }.max { ($0.at, $0.id) < ($1.at, $1.id) }?.value
+        let actEntries = sureEntries.filter { $0.kind == .act }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }
 
         return OrderSummary(
             shopName: shopName,
@@ -181,7 +184,9 @@ nonisolated struct OrderSummary: Sendable {
             returnUrl: returnUrl,
             isDeliveredOrReceived: isDeliveredOrReceived,
             invoicePaper: invoicePaper,
-            invoiceLink: invoiceLink
+            invoiceLink: invoiceLink,
+            stages: stages,
+            actEntries: actEntries
         )
     }
 }
@@ -310,6 +315,19 @@ struct ShopOrderPart: View {
                 }
                 .buttonStyle(WordButton(color: Ink.text))
                 .frame(minHeight: 44)
+            }
+            let late = OrderLate.of(
+                shop: s.shopName,
+                expected: s.expected,
+                stages: s.stages,
+                receivedAt: page.receivedAt,
+                lateAt: page.lateAt,
+                today: Day(.now, .current)
+            )
+            if !late.line.isEmpty {
+                Text(late.line)
+                    .voice(.small, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(14)

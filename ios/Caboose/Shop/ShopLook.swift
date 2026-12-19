@@ -9,6 +9,19 @@ nonisolated enum ShopLook {
         case ignore
     }
 
+    static func fitOrders(_ existing: [(Folder, ShopPage)]) -> [OrderFit.Order] {
+        existing.compactMap { folder, page -> OrderFit.Order? in
+            let parcel = folder.entries.first { $0.kind == .number && $0.label == "tracking" && !$0.gone }?.value ?? ""
+            guard !parcel.isEmpty else { return nil }
+            let shop = page.shop.lowercased()
+            let carrierDomains = folder.mails.filter { !$0.own && !$0.failed }.flatMap { m -> [String] in
+                let links = MailOrderLinks.extract(from: m.text)
+                return links.compactMap { URLComponents(string: $0)?.host?.lowercased() }.filter { h in !shop.isEmpty && !TrackLink.hostMatches(h, domain: shop) }
+            }
+            return OrderFit.Order(id: folder.id.uuidString, parcel: parcel, carrierDomains: carrierDomains)
+        }
+    }
+
     static func route(
         mail: FolderMail,
         accepted: OrderRead.Accepted,
@@ -33,16 +46,7 @@ nonisolated enum ShopLook {
             return .ignore
         }
 
-        let fitOrders = existing.compactMap { folder, page -> OrderFit.Order? in
-            let parcel = folder.entries.first { $0.kind == .number && $0.label == "tracking" && !$0.gone }?.value ?? ""
-            guard !parcel.isEmpty else { return nil }
-            let carrierDomains = folder.mails.filter { !$0.own && !$0.failed }.flatMap { m -> [String] in
-                let links = MailOrderLinks.extract(from: m.text)
-                return links.compactMap { URLComponents(string: $0)?.host?.lowercased() }.filter { $0 != page.shop }
-            }
-            return OrderFit.Order(id: folder.id.uuidString, parcel: parcel, carrierDomains: carrierDomains)
-        }
-        let matched = OrderFit.carrier(sender: mail.sender, text: mail.text, orders: fitOrders)
+        let matched = OrderFit.carrier(sender: mail.sender, text: mail.text, orders: fitOrders(existing))
         if let id = UUID(uuidString: matched) {
             return .carrier(id)
         }
@@ -77,8 +81,9 @@ extension ShopDesk {
             let input = MailText.wrap(id: "m", from: fm.name.isBlank ? fm.sender : fm.name, subject: fm.subject, date: Day(fm.at, .current).iso, body: String(fm.text.prefix(4_000)))
             guard let raw = try? await server.once(modelName, OrderRead.system, input, session: "shop-look", maxOut: maxOut, intent: "background").text,
                   let answer = OrderRead.decode(raw) else { continue }
-            let accepted = OrderRead.accept(text: fm.text, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id)
             let current = app.store.orderPages(parent: shopping.id)
+            let checked = OrderFit.carrierChecked(sender: fm.sender, text: fm.text, failed: fm.failed, orders: ShopLook.fitOrders(current))
+            let accepted = OrderRead.accept(text: fm.text, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id, carrierChecked: checked)
             switch ShopLook.route(mail: fm, accepted: accepted, answer: answer, existing: current) {
             case .existing(let folderId):
                 guard let target = app.store.folder(folderId) else { continue }
