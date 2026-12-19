@@ -11,8 +11,10 @@ struct ShopFolderPart: View {
     var onAllOrders: () -> Void = {}
     var onOpenWatch: (ShopWatch) -> Void = { _ in }
     var onOpenDeal: (ShopWatch, ShopDeal) -> Void = { _, _ in }
+    var onAddReceipt: () -> Void = {}
 
     @Environment(AppModel.self) private var app
+    @State private var adding = false
 
     private var hasMailbox: Bool { app.shop.hasMailbox }
     private var canFind: Bool { app.shop.canFindOrders }
@@ -37,6 +39,16 @@ struct ShopFolderPart: View {
                 Text("New order and shipping mails are read by your server until you close Your shopping.")
                     .voice(.small, Ink.soft)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if open {
+                Button("Add") { adding = true }
+                    .buttonStyle(OutlineButton())
+                    .background {
+                        Color.clear.choices($adding, "Add to Your shopping") {
+                            [Choice(label: "A receipt", detail: "A photo or a PDF of a receipt", icon: "doc.text") { onAddReceipt() }]
+                        }
+                    }
             }
 
             if app.shop.finding {
@@ -205,6 +217,9 @@ struct ShopFolderPart: View {
                     let summary = OrderSummary.build(folder: f, page: p, state: FolderState(f.mails, f.entries))
                     let sub = [summary.shopName, summary.step.label].filter { !$0.isEmpty }.joined(separator: " · ")
                     let dayLine: String = {
+                        if summary.isReceipt {
+                            return ""
+                        }
                         if summary.isDeliveredOrReceived {
                             let ret = ReturnDay.of(
                                 shop: summary.shopName,

@@ -827,6 +827,33 @@ struct FolderWork {
         let m = try await model()
         let f = try one(id)
         let pending = f.mails.filter { todo.contains($0.id) }.sorted { $0.at < $1.at }
+        if f.isReceiptOrder {
+            var done = 0
+            for mailRow in pending {
+                let input = ReceiptRead.input(mailRow.text)
+                var answer: ReceiptRead.Answer?
+                for _ in 0..<2 where answer == nil {
+                    let raw = try await m.ask(ReceiptRead.system, input)
+                    answer = await Self.beside { ReceiptRead.decode(raw) }
+                }
+                try Task.checkCancellation()
+                let cur = try one(id)
+                if let answer {
+                    let accepted = ReceiptRead.accept(text: mailRow.text, answer: answer, at: mailRow.at, zone: zone, mailId: mailRow.id)
+                    cur.entries += accepted.entries.map { e in var e = e; e.id = cur.numbered(); return e }
+                    if !accepted.shop.isEmpty {
+                        let first = cur.entries.first { $0.kind == .item }?.words ?? ""
+                        cur.name = first.isEmpty ? accepted.shop : "\(accepted.shop): \(first)"
+                    }
+                }
+                let at = now()
+                cur.mails = cur.mails.map { old in var o = old; if o.id == mailRow.id { o.read = true; o.readAt = at }; return o }
+                settle(cur)
+                done += 1
+                progress(done, pending.count)
+            }
+            return
+        }
         var doneCount = 0
         for mailRow in pending {
             let input = MailText.wrap(id: "m", from: mailRow.name.isBlank ? mailRow.sender : mailRow.name, subject: mailRow.subject, date: Day(mailRow.at, zone).iso, body: String(mailRow.text.prefix(m.room)))

@@ -18,6 +18,7 @@ enum ShopDebug {
         app.greeting = false
         app.states.set(url, list: ModelList(models: [ServerModel(id: "auto", tools: true)], url: url))
         app.states.set(url, link: .ok)
+        app.settings.saidIn = app.settings.spoken
         if let look = ProcessInfo.processInfo.environment["CABOOSE_SEED_THEME"]?.lowercased(),
            let l = Settings.Look(rawValue: look) {
             app.settings.look = l
@@ -71,7 +72,6 @@ enum ShopDebug {
         case "order_more":
             let shopping = app.shop.openOrCreateShopping()
             let order = seedVoltwerkOrder(app, shoppingId: shopping.id, now: now, expectedFrom: "2026-12-21", expectedTo: "2026-12-23")
-            order.said = "Voltwerk has packed your graphics card and handed it to its depot. Parcelway expects to bring it by Wed 23 Dec."
             var invoice = FolderMail()
             invoice.id = order.numbered()
             invoice.subject = "Invoice VW-418833.pdf"
@@ -89,6 +89,8 @@ enum ShopDebug {
             app.store.context.insert(tracked)
             app.store.number(tracked)
             if let p = app.store.shopPage(for: order.id) { p.trackId = tracked.id }
+            order.said = "Voltwerk has packed your graphics card and handed it to its depot. Parcelway expects to bring it by Wed 23 Dec."
+            order.checked = now
             try? app.store.context.save()
             router.path = [.folder(order.id)]
 
@@ -166,6 +168,79 @@ enum ShopDebug {
             _ = seedCustomsOrder(app, shoppingId: shopping.id, now: now, today: today)
             try? app.store.context.save()
             router.path = [.timetable]
+
+        case "chat_card":
+            let shopping = app.shop.openOrCreateShopping()
+            let order = seedVoltwerkOrder(app, shoppingId: shopping.id, now: now, expectedFrom: "2026-12-21", expectedTo: "2026-12-23")
+            let chat = Chat(title: "Voltwerk order", system: "")
+            app.store.context.insert(chat)
+            let user = Entry(order: 0, role: .user, text: "Where is my Voltwerk order VW-418833?")
+            user.chat = chat
+            user.created = now.addingTimeInterval(-60)
+            app.store.context.insert(user)
+            let reply = Entry(order: 1, role: .assistant, text: "Your Halden Arc 7700 16 GB order VW-418833 is packed at Voltwerk and ready for dispatch with Parcelway (PW 0148 2271 9935).")
+            reply.chat = chat
+            reply.created = now.addingTimeInterval(-30)
+            app.store.context.insert(reply)
+            try? app.store.context.save()
+            let mail = FolderMail(id: 1, box: 1, uid: 1, sender: "orders@voltwerk.example", name: "Voltwerk", subject: "Order VW-418833 packed", at: now, text: "Order VW-418833\nHalden Arc 7700 16 GB, 1 x 549.00 EUR\nStatus: Packed and ready for dispatch\nParcel number: PW 0148 2271 9935\nTrack it here: https://parcelway.example/track?parcel=PW014822719935")
+            let carrierMail = FolderMail(id: 2, box: 1, uid: 2, sender: "news@parcelway.example", name: "Parcelway", subject: "Parcel PW 0148 2271 9935", at: now, text: "Parcelway has your parcel PW 0148 2271 9935.\nTrack it here: https://parcelway.example/track?parcel=PW014822719935")
+            let entries: [FolderEntry] = [
+                FolderEntry(id: 1, kind: .number, label: "order", value: "VW-418833", quote: "VW-418833", mail: 1, at: now),
+                FolderEntry(id: 2, kind: .item, label: "1", words: "Halden Arc 7700 16 GB", value: "549.00 EUR", quote: "Halden Arc 7700 16 GB", mail: 1, at: now),
+                FolderEntry(id: 3, kind: .stage, value: "packed", quote: "Packed and ready for dispatch", mail: 1, at: now),
+                FolderEntry(id: 4, kind: .number, label: "tracking", value: "PW 0148 2271 9935", quote: "PW 0148 2271 9935", mail: 1, at: now, who: "Parcelway"),
+            ]
+            app.shop.chatOffers.put(
+                chatId: chat.id,
+                answerId: reply.id,
+                shopName: "Voltwerk",
+                shopDomain: "voltwerk.example",
+                orderNumber: "VW-418833",
+                firstItem: "Halden Arc 7700 16 GB",
+                mails: [mail, carrierMail],
+                entries: entries,
+                existingFolderId: order.id
+            )
+            router.open(router.model(chat))
+
+        case "receipt":
+            let shopping = app.shop.openOrCreateShopping()
+            let at = Moment(today.plus(days: -1), 12 * 60).date(.current)
+            var paper = FolderMail()
+            paper.id = 1
+            paper.subject = "Receipt"
+            paper.paper = .camera
+            paper.place = .inside
+            paper.byPerson = true
+            paper.at = at
+            paper.text = "Kornhaus GmbH\nReceipt\n18 December 2026\nDesk lamp, 1 x 24.90 EUR\nTotal 24.90 EUR\nPaid by card ending 4417\nThank you.\n"
+            paper.filed = at
+            paper.read = true
+            paper.readAt = at
+            if let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="),
+               let file = try? FolderFiles.put(app.store, png, "image/png") {
+                paper.file = file
+            }
+            let stageAt = Moment(today.plus(days: -1), 0).date(.current)
+            let entries: [FolderEntry] = [
+                FolderEntry(id: 1, kind: .stage, words: "Your receipt", value: "received", quote: "Your receipt", mail: 1, at: stageAt),
+                FolderEntry(id: 2, kind: .item, label: "1", words: "Desk lamp", value: "24.90 EUR", quote: "Desk lamp, 1 x 24.90 EUR", mail: 1, at: at),
+                FolderEntry(id: 3, kind: .money, label: "paid", words: "card ending 4417", value: "24.90 EUR", quote: "Total 24.90 EUR", mail: 1, at: at),
+            ]
+            let folder = app.shop.createOrderFolder(
+                shoppingId: shopping.id,
+                shopName: "Kornhaus",
+                shopDomain: "",
+                orderNumber: "",
+                firstItem: "Desk lamp",
+                mails: [paper],
+                entries: entries,
+                foundAt: nil
+            )
+            folder.said = Folder.none
+            try? app.store.context.save()
+            router.path = [.folder(folder.id)]
 
         default:
             break

@@ -221,6 +221,8 @@ struct FolderCard: View {
                     Text("Taken out of \(f.shown)").voice(.small, Ink.soft)
                     let label = r.mailTitle.isEmpty ? (r.oldEntries.first.map { [$0.words, FolderState.shown($0)].filter { !$0.isBlank }.joined(separator: ", ") } ?? "") : r.mailTitle
                     if !label.isEmpty { Text(label).voice(.body, Ink.soft).strikethrough() }
+                case "order":
+                    Text(r.mailTitle.isEmpty ? "Kept in Your shopping" : r.mailTitle).voice(.small, Ink.soft)
                 default:
                     Text(liveEntries.isEmpty ? "Taken out again" : "Noted").voice(.small, Ink.soft)
                     ForEach(liveEntries) { SaidLines(entry: $0).accessibilityElement(children: .combine) }

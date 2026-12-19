@@ -30,6 +30,7 @@ nonisolated struct OrderSummary: Sendable {
     var invoiceLink: String?
     var stages: [OrderStep.Stage]
     var actEntries: [FolderEntry]
+    var isReceipt: Bool
 
     static func build(folder: Folder, page: ShopPage, state: FolderState, now: Date = .now, zone: TimeZone = .current) -> OrderSummary {
         let mails = state.inside
@@ -121,9 +122,10 @@ nonisolated struct OrderSummary: Sendable {
         let oldExpected = expects.count >= 2 ? toExpected(expects[expects.count - 2]) : nil
 
         let returnsEntry = sureEntries.filter { $0.kind == .returns }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }.last
+        let isReceipt = folder.isReceiptOrder
         let arrivedDay: Day? = {
             if let r = page.receivedAt { return Day(r, zone) }
-            if let d = stages.first(where: { $0.step == "delivered" })?.at { return Day(d, zone) }
+            if let d = stages.first(where: { $0.step == "delivered" || $0.step == "received" })?.at { return Day(d, zone) }
             return nil
         }()
 
@@ -186,7 +188,8 @@ nonisolated struct OrderSummary: Sendable {
             invoicePaper: invoicePaper,
             invoiceLink: invoiceLink,
             stages: stages,
-            actEntries: actEntries
+            actEntries: actEntries,
+            isReceipt: isReceipt
         )
     }
 }
@@ -273,7 +276,7 @@ struct ShopOrderPart: View {
 
             stepCard(summary)
             actionButtons(summary)
-            sixSteps(summary)
+            if !summary.isReceipt { sixSteps(summary) }
             detailsList(summary)
         }
         .task(id: copied) {
@@ -339,7 +342,7 @@ struct ShopOrderPart: View {
         let trackable = s.parcels.enumerated().compactMap { idx, p -> (Int, String)? in
             p.track.url.isEmpty ? nil : (idx, p.track.url)
         }
-        let showHaveIt = open && page.receivedAt == nil && !OrderStep.terminal.contains(s.step.step)
+        let showHaveIt = open && page.receivedAt == nil && s.step.step != "received" && !OrderStep.terminal.contains(s.step.step)
         if !trackable.isEmpty || showHaveIt {
             if type.isAccessibilitySize || trackable.count > 1 {
                 VStack(alignment: .leading, spacing: 10) {
@@ -412,12 +415,12 @@ struct ShopOrderPart: View {
 
     private func detailsList(_ s: OrderSummary) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            detailRow("Shop", "\(s.shopName), \(WrapWords.host(s.shopDomain))")
+            detailRow("Shop", s.isReceipt ? s.shopName : "\(s.shopName), \(WrapWords.host(s.shopDomain))")
             if !s.orderNumber.isEmpty {
                 Rule()
                 copyRow("Order number", s.orderNumber, spoken: "Copy order number")
             }
-            if let d = s.orderedDay {
+            if let d = s.orderedDay, !s.isReceipt {
                 Rule()
                 detailRow("Ordered", ActionRules.dayText(d))
             }
@@ -430,23 +433,30 @@ struct ShopOrderPart: View {
             }
             if let paid = s.paidEntry {
                 Rule()
-                let day = ActionRules.dayText(Day(paid.at, .current))
-                let parts = ["\(ShopMoney.display(paid.value)) with delivery", paid.words, day].filter { !$0.isEmpty }
+                let paidDay = s.isReceipt ? (s.arrivedDay ?? Day(paid.at, .current)) : Day(paid.at, .current)
+                let day = ActionRules.dayText(paidDay)
+                let price = s.isReceipt ? ShopMoney.display(paid.value) : "\(ShopMoney.display(paid.value)) with delivery"
+                let parts = [price, paid.words, day].filter { !$0.isEmpty }
                 detailRow("Paid", parts.joined(separator: ", "))
             }
-            if !s.address.isEmpty {
+            if !s.address.isEmpty, !s.isReceipt {
                 Rule()
                 detailRow(s.isDeliveredOrReceived ? "Delivered to" : "Ships to", s.address)
             }
-            Rule()
-            if let first = s.parcels.first {
-                copyRow("Carrier", "\(first.carrier.isEmpty ? s.carrier : first.carrier), parcel number \(first.number)", copyValue: first.number, spoken: "Copy parcel number")
-            } else {
-                detailRow("Carrier", "\(s.shopName) has not named a carrier yet")
+            if !s.isReceipt {
+                Rule()
+                if let first = s.parcels.first {
+                    copyRow("Carrier", "\(first.carrier.isEmpty ? s.carrier : first.carrier), parcel number \(first.number)", copyValue: first.number, spoken: "Copy parcel number")
+                } else {
+                    detailRow("Carrier", "\(s.shopName) has not named a carrier yet")
+                }
+                Rule()
+                expectedRow(s)
             }
-            Rule()
-            expectedRow(s)
-            if let ret = returnInfo, !ret.line.isEmpty {
+            if s.isReceipt {
+                Rule()
+                detailRow("Return", "Bought in the shop: the shop's own return rules")
+            } else if let ret = returnInfo, !ret.line.isEmpty {
                 Rule()
                 returnRow(ret)
             }

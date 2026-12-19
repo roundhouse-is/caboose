@@ -30,6 +30,8 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
         w.same = { [app] before, now in await app.decide([FolderRead.same], FolderRead.same(before, now), seconds: FolderDesk.wait).chance(FolderRead.same.name).map { $0 >= FolderRead.sameEnough } }
         return w
     }
+    var shop: ShopDesk { app.shop }
+    func shortModel() async throws -> FolderModel { try await model() }
     /// The model for short jobs, as for the steps of research.
     private func model() async throws -> FolderModel {
         let name = app.list?.helper ?? app.model(.chat), server = app.server

@@ -222,6 +222,8 @@ nonisolated struct FolderReceipt: Codable, Equatable, Sendable {
     var reading = false
     var undone = false
     var call = ""
+    /// For an order kept through the folder tool: the order page was made, not joined.
+    var created: Bool? = nil
 }
 
 extension Store {

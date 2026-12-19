@@ -89,7 +89,11 @@ extension ChatModel {
         let domain = Providers.domain(newest.sender).lowercased()
         let shopName = answer.shop.isBlank ? (newest.name.isBlank ? domain : newest.name) : answer.shop
         let firstItem = accepted.kept.first { $0.kind == .item }?.words ?? ""
-        let matching = rows.filter { FolderFit.has($0, orderNo) && Providers.domain($0.sender).lowercased() == domain }
+        let parcel = accepted.kept.first { $0.kind == .number && $0.label == "tracking" }?.value ?? ""
+        let matching = rows.filter { m in
+            (FolderFit.has(m, orderNo) && Providers.domain(m.sender).lowercased() == domain)
+                || (!parcel.isEmpty && FolderFit.has(m, parcel))
+        }
         let existingId = app.store.orderPages().first { $0.1.number == orderNo && (domain.isEmpty || TrackLink.hostMatches(domain, domain: $0.1.shop)) }?.0.id
         app.shop.chatOffers.put(
             chatId: chat,

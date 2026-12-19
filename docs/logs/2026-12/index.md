@@ -50,3 +50,4 @@ Entries from December 2026.
 - [Android chat and consent fixes from the 19 December review](19-ux-fixes-android-chat-and-consent.md)
 - [Many folders on Chats](19-many-folders-on-chats.md)
 - [A design for Plan the trip from a step](19-plan-the-trip-design.md)
+- [Your shopping round 1a on iPhone](19-shopping-round1a-iphone.md)

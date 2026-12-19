@@ -417,7 +417,7 @@ final class ActionsDesk {
                 today: today,
                 keeping: page.keepingAt != nil
             )
-            if ret.row, let lastDay = ret.lastDay {
+            if !summary.isReceipt, ret.row, let lastDay = ret.lastDay {
                 let product = summary.firstItemName.isEmpty ? folder.shown : summary.firstItemName
                 out.append(ActionInput(
                     id: "shop:return:\(folder.id.uuidString)",

@@ -144,13 +144,151 @@ enum FolderTool {
 
     private static func add(_ name: String, _ mailArg: String, _ paperArg: String, _ c: Chat, _ desk: FolderDesk) async throws -> String {
         guard c.keeps else { throw ToolFault("This chat keeps nothing, so nothing can be added from it.") }
-        let (hit, ask) = choose(name, desk.work.all, c)
-        guard let f = hit?.folder else { return ask }
-        if isBlockedLocked(f, c) { return HealthWords.folderIsLockedTool }
-        if f.state == .closed { return closedReply(f, c, verb: "noted") }
-        if !mailArg.isEmpty { return try await addMails(f, mailArg, c, desk) }
-        if !paperArg.isEmpty { return try await addPaper(f, paperArg, c, desk) }
-        return "Give mail (ids from email_search) or paper (a file of this chat or a Library document) to add to \(MailText.header(f.shown))."
+        let all = desk.work.all
+        let shopping = desk.work.store.shoppingFolder()?.0
+        let key = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let namesShopping = !key.isEmpty && (key.caseInsensitiveCompare("Your shopping") == .orderedSame
+            || shopping.map { key.caseInsensitiveCompare($0.shown) == .orderedSame || key.caseInsensitiveCompare($0.name) == .orderedSame } == true
+            || FolderAsk.pick(key, all).contains { $0.folder.id == shopping?.id })
+        if !mailArg.isEmpty, paperArg.isEmpty, namesShopping || c.about == shopping?.id {
+            return try await addOrders(mailArg, c, desk) ?? "None of these mails reads as an order. Nothing was added to Your shopping."
+        }
+        let (hit, ask) = choose(name, all, c)
+        if let f = hit?.folder {
+            if f.id == shopping?.id, !mailArg.isEmpty, paperArg.isEmpty {
+                return try await addOrders(mailArg, c, desk) ?? "None of these mails reads as an order. Nothing was added to Your shopping."
+            }
+            if isBlockedLocked(f, c) { return HealthWords.folderIsLockedTool }
+            if f.state == .closed { return closedReply(f, c, verb: "noted") }
+            if !mailArg.isEmpty { return try await addMails(f, mailArg, c, desk) }
+            if !paperArg.isEmpty { return try await addPaper(f, paperArg, c, desk) }
+            return "Give mail (ids from email_search) or paper (a file of this chat or a Library document) to add to \(MailText.header(f.shown))."
+        }
+        if !mailArg.isEmpty, paperArg.isEmpty {
+            do {
+                if let kept = try await addOrders(mailArg, c, desk) { return kept }
+            } catch {
+                return desk.told(error)
+            }
+        }
+        return ask
+    }
+
+    /// Adds order mails to Your shopping as order pages, joined by shop sender and order number. Nil when none reads as an order.
+    private static func addOrders(_ mailArg: String, _ c: Chat, _ desk: FolderDesk) async throws -> String? {
+        let rawIds = Array(mailArg.split { ",; ".contains($0) }.map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.grouped { $0 }.map(\.key).prefix(maxAddMails))
+        guard !rawIds.isEmpty else { return nil }
+        var fetched: [(Mailbox, Mail)] = []
+        for raw in rawIds {
+            guard let got = try await desk.work.mail.mail(raw) else { throw ToolFault("That mail is not in the mailbox any more.") }
+            fetched.append(got)
+        }
+        let reader = try await desk.shortModel()
+        var rows: [(mail: FolderMail, entries: [FolderEntry])] = []
+        var nextId = 1
+        for (box, m) in fetched {
+            var fm = ShopDesk.folderMail(box, m)
+            fm.id = nextId
+            nextId += 1
+            let input = MailText.wrap(id: "m", from: fm.name.isBlank ? fm.sender : fm.name, subject: fm.subject, date: Day(fm.at, .current).iso, body: String(fm.text.prefix(4_000)))
+            var answer: OrderRead.Answer?
+            for _ in 0..<2 where answer == nil {
+                let raw = try await reader.ask(OrderRead.system, input)
+                answer = OrderRead.decode(raw)
+            }
+            guard let answer else { continue }
+            let kind = answer.kind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !kind.isEmpty, kind != "none" else { continue }
+            let accepted = OrderRead.accept(text: fm.text, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id)
+            guard accepted.doubt.isEmpty,
+                  let orderNo = accepted.kept.first(where: { $0.kind == .number && $0.label == "order" })?.value,
+                  !orderNo.isEmpty else { continue }
+            rows.append((fm, accepted.kept))
+        }
+        guard !rows.isEmpty else { return nil }
+        let shopping = desk.shop.openOrCreateShopping()
+        var order: [String] = []
+        var groups: [String: (shopName: String, domain: String, number: String, firstItem: String, rows: [(mail: FolderMail, entries: [FolderEntry])])] = [:]
+        for row in rows {
+            let domain = Providers.domain(row.mail.sender).lowercased()
+            let number = row.entries.first { $0.kind == .number && $0.label == "order" }?.value ?? ""
+            let key = "\(domain)|\(number)"
+            if groups[key] == nil {
+                order.append(key)
+                let shopName = row.mail.name.isBlank ? (domain.isEmpty ? "the shop" : domain) : row.mail.name
+                let firstItem = row.entries.first { $0.kind == .item }?.words ?? ""
+                groups[key] = (shopName, domain, number, firstItem, [])
+            }
+            groups[key]?.rows.append(row)
+            if let first = row.entries.first(where: { $0.kind == .item })?.words, groups[key]?.firstItem.isEmpty == true {
+                groups[key]?.firstItem = first
+            }
+        }
+        var names: [String] = []
+        for key in order {
+            guard let g = groups[key] else { continue }
+            let existing = desk.work.store.orderPages(parent: shopping.id).first {
+                !$0.1.number.isEmpty && $0.1.number == g.number && (g.domain.isEmpty || TrackLink.hostMatches(g.domain, domain: $0.1.shop))
+            }
+            if let (folder, _) = existing {
+                let oldMails = folder.mails
+                let oldEntries = folder.entries
+                var mails = oldMails
+                var entries = oldEntries
+                for row in g.rows {
+                    var copy = row.mail
+                    let oldId = copy.id
+                    let newId = folder.numbered()
+                    copy.id = newId
+                    copy.place = .inside
+                    copy.read = true
+                    copy.readAt = .now
+                    mails.append(copy)
+                    for e in row.entries where e.mail == oldId {
+                        var ne = e
+                        ne.id = folder.numbered()
+                        ne.mail = newId
+                        entries.append(ne)
+                    }
+                }
+                folder.mails = mails
+                folder.entries = entries
+                folder.settle()
+                try? desk.work.store.context.save()
+                let receipt = FolderReceipt(
+                    folder: folder.id, action: "order", entries: [], mails: [],
+                    oldMails: oldMails, oldEntries: oldEntries,
+                    mailTitle: "Kept in Your shopping: \(g.shopName) order", call: c.call, created: false
+                )
+                c.show(FolderSlip(folder.id, call: c.call, receipt: receipt))
+                names.append(folder.shown)
+            } else {
+                var mails: [FolderMail] = []
+                var entries: [FolderEntry] = []
+                for row in g.rows {
+                    mails.append(row.mail)
+                    entries.append(contentsOf: row.entries)
+                }
+                let folder = desk.shop.createOrderFolder(
+                    shoppingId: shopping.id,
+                    shopName: g.shopName,
+                    shopDomain: g.domain,
+                    orderNumber: g.number,
+                    firstItem: g.firstItem,
+                    mails: mails,
+                    entries: entries,
+                    foundAt: nil
+                )
+                let receipt = FolderReceipt(
+                    folder: folder.id, action: "order", entries: [], mails: [],
+                    mailTitle: "Kept in Your shopping: \(g.shopName) order", call: c.call, created: true
+                )
+                c.show(FolderSlip(folder.id, call: c.call, receipt: receipt))
+                names.append(folder.shown)
+            }
+        }
+        desk.shop.bump()
+        return "Kept in Your shopping: \(names.joined(separator: ", ")). A card with Undo is on the screen. It is in the folder, not in the calendar."
     }
 
     private static func addMails(_ f: Folder, _ mailArg: String, _ c: Chat, _ desk: FolderDesk) async throws -> String {
@@ -379,6 +517,13 @@ enum FolderTool {
             desk.word(f) { $0.undo(f, mails: r.oldMails, entries: r.oldEntries) }
             let label = r.oldEntries.first?.words ?? r.mailTitle
             return label.isEmpty ? "" : ": \(MailText.header(label))"
+        case "order":
+            if r.created == true {
+                _ = desk.shop.removeOrder(f)
+            } else {
+                desk.word(f) { $0.undo(f, mails: r.oldMails, entries: r.oldEntries) }
+            }
+            return r.mailTitle.isEmpty ? "" : ": \(MailText.header(r.mailTitle))"
         default:
             desk.word(f) { $0.untell(f, r.entries) }
             return ""

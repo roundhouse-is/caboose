@@ -98,18 +98,74 @@ struct ShopOrderOfferLine: View {
 
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
+    @Environment(\.openURL) private var openURL
     @State private var undoAction: (() -> Void)?
+    @State private var copied = false
+
+    private func cardData(_ offer: ShopOrderOffers.Offer) -> (step: OrderStep.Result, parcel: String, track: String) {
+        let stages: [OrderStep.Stage] = offer.entries.filter { $0.kind == .stage && !$0.gone }.map { e in
+            let m = offer.mails.first { $0.id == e.mail }
+            let dom = m.map { Providers.domain($0.sender).lowercased() } ?? ""
+            let isCarrier = !offer.shopDomain.isEmpty && !dom.isEmpty && !TrackLink.hostMatches(dom, domain: offer.shopDomain)
+            return OrderStep.Stage(step: e.value, at: e.at, from: isCarrier ? "carrier" : "shop", words: e.quote, mailId: e.mail)
+        }
+        let tracking = offer.entries.filter { $0.kind == .number && $0.label == "tracking" && !$0.gone }.max { ($0.at, $0.id) < ($1.at, $1.id) }
+        let parcel = tracking?.value ?? ""
+        let carrier = tracking?.who ?? ""
+        let step = OrderStep.of(stages: stages, receivedAt: nil, shop: offer.shopName, carrier: carrier)
+        let senders = Array(Set(([offer.shopDomain] + offer.mails.filter { !$0.own && !$0.failed }.map { Providers.domain($0.sender) }).filter { !$0.isEmpty }))
+        let links = offer.mails.filter { !$0.own && !$0.failed }.flatMap { MailOrderLinks.extract(from: $0.text) }
+        let track = TrackLink.of(links: links, senderDomains: senders, carrier: carrier, parcel: parcel, order: offer.orderNumber).url
+        return (step, parcel, track)
+    }
 
     var body: some View {
         let shoppingExists = app.store.shoppingFolder() != nil
+        let data = cardData(offer)
         VStack(alignment: .leading, spacing: 8) {
-            if let existingId = offer.existingFolderId {
-                HStack(spacing: 12) {
-                    Text("In Your shopping").voice(.small, Ink.soft)
-                    Spacer()
-                    Button("Open the order") { router.path.append(.folder(existingId)) }
-                        .buttonStyle(WordButton(color: Ink.redText))
+            Text(offer.shopName)
+                .voice(.small, Ink.soft)
+                .fixedSize(horizontal: false, vertical: true)
+            if !offer.firstItem.isEmpty {
+                Text(offer.firstItem)
+                    .voice(.strong)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(data.step.label).voice(.strong)
+                if !data.step.words.isEmpty {
+                    Text("\u{201C}\(data.step.words)\u{201D}")
+                        .voice(.body)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+            }
+            if !data.parcel.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Parcel number").voice(.small, Ink.soft)
+                    Text(data.parcel)
+                        .voice(.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(copied ? "Copied" : "Copy") {
+                        UIPasteboard.general.string = data.parcel
+                        copied = true
+                        AccessibilityNotification.Announcement("Copied").post()
+                    }
+                    .buttonStyle(WordButton(color: Ink.redText))
+                    .frame(minHeight: 44)
+                    .accessibilityLabel("Copy parcel number")
+                }
+            }
+            Wrap(gap: 12) {
+                if !data.track.isEmpty, let url = URL(string: data.track) {
+                    Button("Track the parcel") { openURL(url) }.buttonStyle(OutlineButton())
+                }
+                if let fid = offer.keptFolderId ?? offer.existingFolderId {
+                    Button("Open the order") { router.path.append(.folder(fid)) }.buttonStyle(OutlineButton())
+                }
+            }
+            Rule()
+            if offer.existingFolderId != nil {
+                Text("In Your shopping").voice(.small, Ink.soft)
             } else if offer.keptFolderId != nil, !offer.undone {
                 HStack(spacing: 12) {
                     Text("Kept in Your shopping").voice(.small, Ink.soft)
@@ -120,10 +176,6 @@ struct ShopOrderOfferLine: View {
                             self.undoAction = nil
                         }
                         .buttonStyle(WordButton(color: Ink.text))
-                    }
-                    if let fid = offer.keptFolderId {
-                        Button("Open the order") { router.path.append(.folder(fid)) }
-                            .buttonStyle(WordButton(color: Ink.redText))
                     }
                 }
             } else {

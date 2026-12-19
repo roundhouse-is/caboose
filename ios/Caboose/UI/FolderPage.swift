@@ -61,6 +61,7 @@ struct FolderPage: View {
     @State private var editingPractice = false
     @State private var selectedDiagnosis: HealthRead.DiagnosisRow?
     @State private var promptedLock = false
+    @State private var addReceipt = false
 
     init(id: UUID) { self.id = id; _found = Query(filter: #Predicate { $0.id == id }) }
     private var folder: Folder? { found.first }
@@ -138,6 +139,9 @@ struct FolderPage: View {
             }
         }
         .sheet(item: $writes) { n in if let folder { FolderMailSheet(folder: folder, about: n) { back = Back(said: $0, undo: nil) } } }
+        .sheet(isPresented: $addReceipt) {
+            ShopReceiptSheet { said, undo in back = Back(said: said, undo: undo) }
+        }
         .sheet(item: $replying) { e in if let folder { FolderReplySheet(folder: folder, entry: e) { back = Back(said: $0, undo: nil) } } }
         healthSheets(shopSheets(base))
             .safeAreaInset(edge: .bottom) { if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }) } }
@@ -411,7 +415,7 @@ struct FolderPage: View {
         if let sp = app.store.shopPage(for: f.id), sp.isOrder {
             if let tid = sp.trackId, let tracked = app.store.folder(tid), tracked.state != .removed {
                 orderChoices.append(Choice(label: "Open its folder", detail: tracked.shown, icon: "folder") { router.path.append(.folder(tid)) })
-            } else if app.shop.hasMailbox {
+            } else if app.shop.hasMailbox, f.mails.contains(where: { !$0.isPaper }) {
                 orderChoices.append(Choice(label: "Keep track of this", detail: "A folder of its own for what goes on", icon: "tray.full") { keepTrack(f) })
             }
             if f.state == .kept, sp.missingAt == nil, sp.receivedAt == nil,
@@ -552,7 +556,8 @@ struct FolderPage: View {
                 onOpenOrder: { router.path.append(.folder($0)) },
                 onAllOrders: { showAllOrders = true },
                 onOpenWatch: { openCard = OpenShopCard(watch: $0, deal: nil) },
-                onOpenDeal: { w, d in openCard = OpenShopCard(watch: w, deal: d) }
+                onOpenDeal: { w, d in openCard = OpenShopCard(watch: w, deal: d) },
+                onAddReceipt: { addReceipt = true }
             )
             .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
         } else if let sp, sp.isOrder {
@@ -567,7 +572,7 @@ struct FolderPage: View {
                 today: Day(.now, .current),
                 keeping: sp.keepingAt != nil
             )
-            let retInfo: (line: String, source: String, lastDay: Day?)? = ret.line.isEmpty ? nil : (ret.line, ret.source, ret.lastDay)
+            let retInfo: (line: String, source: String, lastDay: Day?)? = summary.isReceipt || ret.line.isEmpty ? nil : (ret.line, ret.source, ret.lastDay)
             ShopOrderPart(
                 folder: f,
                 page: sp,

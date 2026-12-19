@@ -80,19 +80,20 @@ import SwiftData
     var findResult: FindResult?
     var findFault = ""
 
-    /// Searches the last 60 days of mail (at most 200 mails), runs `OrderRead`, groups by shop and order number, and joins carrier mails.
-    func findOrders() async {
+    /// Searches the last `days` of mail (at most `maxMails` mails read), runs `OrderRead`, groups by shop and order number, and joins carrier mails.
+    func findOrders(days: Int = 60, maxMails: Int = 200) async {
         guard hasMailbox, !finding else { return }
         finding = true
         findFault = ""
         defer { finding = false }
 
         do {
-            let since = Day(.now, .current).plus(days: -60).iso
+            let since = Day(.now, .current).plus(days: -days).iso
             let terms = ["order", "bestellung", "dispatch", "shipped", "versand", "parcel", "paket", "delivery", "lieferung", "tracking", "sendung", "refund", "return", "retoure"]
             let criteria = try terms.map { try ImapSearch.build(text: $0, after: since) }
-            let (rawMails, _) = try await app.mail.desk.look(criteria, 30, only: nil)
-            let unique = Array(rawMails.grouped(by: { $0.1.id.isBlank ? "\($0.0.id):\($0.1.uid)" : $0.1.id }).map { $0.all[0] }.prefix(200))
+            let perTerm = max(30, (maxMails + terms.count - 1) / terms.count)
+            let (rawMails, _) = try await app.mail.desk.look(criteria, perTerm, only: nil)
+            let unique = Array(rawMails.grouped(by: { $0.1.id.isBlank ? "\($0.0.id):\($0.1.uid)" : $0.1.id }).map { $0.all[0] }.prefix(maxMails))
 
             let modelName = app.list?.helper ?? app.model(.chat)
             try await app.startModel(modelName) { _ in }
@@ -298,6 +299,52 @@ import SwiftData
         bump()
     }
 
+    /// Adds a receipt paper as an order page with no delivery parts. Gives the page and an Undo that removes it.
+    @discardableResult
+    func addReceipt(_ data: [Data], how: FolderPaper, name: String = "") async throws -> (folder: Folder, undo: () -> Void) {
+        let shopping = openOrCreateShopping()
+        let folder = createOrderFolder(
+            shoppingId: shopping.id,
+            shopName: "Receipt",
+            shopDomain: "",
+            orderNumber: "",
+            firstItem: "",
+            mails: [],
+            entries: [],
+            foundAt: nil
+        )
+        do {
+            let work = app.folders.work
+            try await work.addPaper(folder.id, how, data, name: name)
+            _ = try? await work.keepPapers(folder.id)
+            try await work.read(folder.id)
+        } catch {
+            if let f = app.store.folder(folder.id) {
+                f.state = .removed
+                app.store.context.delete(f)
+            }
+            if let p = app.store.shopPage(for: folder.id) { app.store.context.delete(p) }
+            try? app.store.context.save()
+            FolderFiles.tidy(app.store)
+            bump()
+            throw error
+        }
+        try? app.store.context.save()
+        bump()
+        let id = folder.id
+        return (folder, { [weak self] in
+            guard let self else { return }
+            if let f = app.store.folder(id) {
+                f.state = .removed
+                app.store.context.delete(f)
+            }
+            if let p = app.store.shopPage(for: id) { app.store.context.delete(p) }
+            try? app.store.context.save()
+            FolderFiles.tidy(app.store)
+            bump()
+        })
+    }
+
     /// Marks the order as not arrived and notes it on the timeline.
     @discardableResult
     func markMissing(_ folder: Folder) -> (() -> Void)? {
@@ -351,6 +398,11 @@ import SwiftData
             guard app.mail.desk.reads(fm.box), let got = try? await app.mail.desk.whole(fm.box, fm.uid),
                   let b = app.mail.all.first(where: { $0.id == fm.box }) else { continue }
             _ = try? await work.addMail(tracked, b, got)
+        }
+        for paper in orderFolder.mails where paper.isPaper && paper.added && paper.place == .inside {
+            var copy = paper
+            copy.id = tracked.numbered()
+            tracked.mails = tracked.mails + [copy]
         }
         try await work.read(tracked.id)
         _ = try? await work.keepPapers(tracked.id)

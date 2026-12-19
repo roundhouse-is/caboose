@@ -2,7 +2,7 @@ import XCTest
 
 /// UI tests and acceptance screenshots for phase 1 of Your shopping.
 final class ShopUITests: ScreenTest {
-    private static let seeds = ["start", "empty", "find", "folder", "order", "order_more", "delivered", "chat", "draft", "deal", "turn", "late"]
+    private static let seeds = ["start", "empty", "find", "folder", "order", "order_more", "delivered", "chat", "draft", "deal", "turn", "late", "chat_card", "receipt"]
 
     private var shotsFolder: URL {
         let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -24,9 +24,9 @@ final class ShopUITests: ScreenTest {
         app.launch()
     }
 
-    private func captureGroup(theme: String, large: Bool) {
+    private func captureGroup(theme: String, large: Bool, seeds: [String]? = nil) {
         let size = large ? "largest" : "normal"
-        for seed in Self.seeds {
+        for seed in seeds ?? Self.seeds {
             launchSeed(seed, theme: theme, large: large)
             switch seed {
             case "start":
@@ -41,6 +41,7 @@ final class ShopUITests: ScreenTest {
                 seen("Track the parcel")
             case "order_more":
                 seen("Kept as its own folder too")
+                seen("Voltwerk has packed your graphics card")
             case "delivered":
                 seen("Return until")
             case "chat":
@@ -53,11 +54,21 @@ final class ShopUITests: ScreenTest {
                 seen("Parcel from Voltwerk today")
             case "late":
                 seen("Ask Voltwerk about your order")
+            case "chat_card":
+                seen("Track the parcel")
+            case "receipt":
+                seen("Your receipt")
             default:
                 break
             }
             Thread.sleep(forTimeInterval: 0.4)
             shot("\(seed)-\(theme)-\(size)")
+            if seed == "order_more" || seed == "receipt" {
+                app.swipeUp()
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 0.4)
+                shot("\(seed)-details-\(theme)-\(size)")
+            }
             app.terminate()
         }
     }
@@ -102,4 +113,10 @@ final class ShopUITests: ScreenTest {
     func testShotsDarkNormal() { captureGroup(theme: "dark", large: false) }
     func testShotsLightLargest() { captureGroup(theme: "light", large: true) }
     func testShotsDarkLargest() { captureGroup(theme: "dark", large: true) }
+
+    private static let round1aSeeds = ["order_more", "late", "chat_card", "receipt"]
+    func testRound1aLightNormal() { captureGroup(theme: "light", large: false, seeds: Self.round1aSeeds) }
+    func testRound1aDarkNormal() { captureGroup(theme: "dark", large: false, seeds: Self.round1aSeeds) }
+    func testRound1aLightLargest() { captureGroup(theme: "light", large: true, seeds: Self.round1aSeeds) }
+    func testRound1aDarkLargest() { captureGroup(theme: "dark", large: true, seeds: Self.round1aSeeds) }
 }

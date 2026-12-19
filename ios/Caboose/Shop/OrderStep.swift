@@ -134,6 +134,21 @@ nonisolated enum OrderStep {
             )
         }
 
+        if let rec = sorted.last(where: { $0.step == "received" }) {
+            let d = Day(rec.at, zone)
+            return Result(
+                step: "received",
+                label: "Received",
+                words: "",
+                line: "Your receipt, \(ActionRules.dayText(d))",
+                furthest: furthestKey,
+                reached: reached,
+                stageAt: rec.at,
+                from: "person",
+                mailId: 0
+            )
+        }
+
         if let f = furthestStage {
             return Result(
                 step: f.step,

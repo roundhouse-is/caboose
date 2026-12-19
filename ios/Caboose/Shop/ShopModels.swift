@@ -188,6 +188,13 @@ nonisolated struct ShopPrice: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+extension Folder {
+    /// An order page made from a receipt paper the person added, with no mail of its own.
+    var isReceiptOrder: Bool {
+        !mails.isEmpty && mails.allSatisfy(\.isPaper) && mails.contains(where: \.added)
+    }
+}
+
 extension Store {
     var shopPages: [ShopPage] {
         (try? context.fetch(FetchDescriptor<ShopPage>())) ?? []

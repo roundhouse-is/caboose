@@ -219,6 +219,74 @@ import Testing
         #expect(folder.entries.first { $0.id == actId }?.gone == false)
     }
 
+    @Test func orderSeedSaidSurvivesSaveAndRefetch() throws {
+        let (app, _) = try makeApp()
+        let shopping = app.shop.openOrCreateShopping()
+        let now = try localDate("2026-12-16T10:00")
+        let mail = FolderMail(id: 1, box: 1, uid: 1, sender: "orders@voltwerk.example", name: "Voltwerk", subject: "Order", at: now, text: "Order VW-418833")
+        let entries: [FolderEntry] = [
+            FolderEntry(id: 1, kind: .number, label: "order", value: "VW-418833", quote: "VW-418833", mail: 1, at: now),
+            FolderEntry(id: 2, kind: .stage, value: "packed", quote: "Packed", mail: 1, at: now),
+            FolderEntry(id: 3, kind: .expect, value: "2026-12-21", due: "2026-12-23", quote: "Expected", mail: 1, at: now),
+        ]
+        let folder = app.shop.createOrderFolder(shoppingId: shopping.id, shopName: "Voltwerk", shopDomain: "voltwerk.example", orderNumber: "VW-418833", firstItem: "Halden Arc 7700 16 GB", mails: [mail], entries: entries, foundAt: nil)
+        var invoice = FolderMail()
+        invoice.id = folder.numbered()
+        invoice.subject = "Invoice VW-418833.pdf"
+        invoice.paper = .mail
+        invoice.part = 1
+        invoice.text = "Invoice"
+        invoice.place = .inside
+        invoice.at = now
+        invoice.read = true
+        invoice.filed = now
+        folder.mails = folder.mails + [invoice]
+        let tracked = Folder(name: folder.shown, at: now)
+        tracked.state = .kept
+        app.store.context.insert(tracked)
+        app.store.number(tracked)
+        if let p = app.store.shopPage(for: folder.id) { p.trackId = tracked.id }
+        folder.said = "Voltwerk has packed your graphics card. Parcelway expects to bring it by Wed 23 Dec."
+        try app.store.context.save()
+        let again = try #require(app.store.folder(folder.id))
+        #expect(again.said == folder.said)
+        #expect(app.store.shopPage(for: folder.id)?.trackId == tracked.id)
+        let summary = OrderSummary.build(folder: again, page: try #require(app.store.shopPage(for: folder.id)), state: FolderState(again.mails, again.entries))
+        #expect(summary.sentences == folder.said)
+    }
+
+    @Test func receiptOrderPageShowsReceivedOnItsDayWithoutDeliveryParts() throws {
+        let (app, _) = try makeApp()
+        let shopping = app.shop.openOrCreateShopping()
+        let utc = TimeZone(identifier: "UTC")!
+        let stageAt = try localDate("2026-12-18T00:00")
+        let at = try localDate("2026-12-18T12:00")
+        var paper = FolderMail()
+        paper.id = 1
+        paper.subject = "Receipt"
+        paper.paper = .camera
+        paper.place = .inside
+        paper.byPerson = true
+        paper.at = at
+        paper.text = "Kornhaus GmbH\nReceipt\n18 December 2026\nDesk lamp, 1 x 24.90 EUR\nTotal 24.90 EUR\nPaid by card ending 4417"
+        paper.filed = at
+        paper.read = true
+        paper.readAt = at
+        let entries: [FolderEntry] = [
+            FolderEntry(id: 1, kind: .stage, words: "Your receipt", value: "received", quote: "Your receipt", mail: 1, at: stageAt),
+            FolderEntry(id: 2, kind: .item, label: "1", words: "Desk lamp", value: "24.90 EUR", quote: "Desk lamp, 1 x 24.90 EUR", mail: 1, at: stageAt),
+            FolderEntry(id: 3, kind: .money, label: "paid", words: "card ending 4417", value: "24.90 EUR", quote: "Total 24.90 EUR", mail: 1, at: stageAt),
+        ]
+        let folder = app.shop.createOrderFolder(shoppingId: shopping.id, shopName: "Kornhaus", shopDomain: "", orderNumber: "", firstItem: "Desk lamp", mails: [paper], entries: entries, foundAt: nil)
+        let page = try #require(app.store.shopPage(for: folder.id))
+        let summary = OrderSummary.build(folder: folder, page: page, state: FolderState(folder.mails, folder.entries, zone: utc), zone: utc)
+        #expect(summary.isReceipt)
+        #expect(summary.step.step == "received" && summary.step.label == "Received")
+        #expect(summary.step.line == "Your receipt, Fri 18 Dec")
+        #expect(summary.address.isEmpty && summary.parcels.isEmpty && summary.expected == nil)
+        #expect(summary.sentences == "Received on Fri 18 Dec.")
+    }
+
     // MARK: Slice 2 vectors (orderReads, steps, words, track, carrier)
 
     private func localDate(_ iso: String) throws -> Date {
@@ -375,6 +443,37 @@ import Testing
             #expect(got.isLate == wantRow, Comment(rawValue: "\(name): row '\(got.kind)'"))
             #expect((got.dueDay?.iso ?? "") == (exp["dueDay"]?.text ?? ""), Comment(rawValue: "\(name): dueDay '\(got.dueDay?.iso ?? "")'"))
             #expect(got.line == (exp["line"]?.text ?? ""), Comment(rawValue: "\(name): line '\(got.line)'"))
+        }
+    }
+
+    @Test func receiptsMatchSharedVectors() throws {
+        let doc = try vectors("shopping")
+        let cases = try #require(doc["receipts"]?["cases"]?.items)
+        let utc = TimeZone(identifier: "UTC")!
+        for c in cases {
+            let name = c["name"]?.text ?? ""
+            let text = c["text"]?.text ?? ""
+            let answerJson = try #require(c["answer"])
+            let answer = try #require(ReceiptRead.decode(answerJson.encoded))
+            let got = ReceiptRead.accept(text: text, answer: answer, at: Date(timeIntervalSince1970: 0), zone: utc)
+            let exp = try #require(c["expect"])
+            #expect(got.shop == (exp["shop"]?.text ?? ""), Comment(rawValue: "\(name): shop '\(got.shop)'"))
+            #expect(Set(got.dropped) == Set(exp["dropped"]?.items?.compactMap(\.text) ?? []), Comment(rawValue: "\(name): dropped \(got.dropped)"))
+            let expected = exp["kept"]?.items ?? []
+            #expect(got.entries.count == expected.count, Comment(rawValue: "\(name): count \(got.entries.count) vs \(expected.count)"))
+            for expEntry in expected {
+                let kind = expEntry["kind"]?.text ?? ""
+                let label = expEntry["label"]?.text ?? ""
+                let value = expEntry["value"]?.text ?? ""
+                let words = expEntry["words"]?.text
+                let quote = expEntry["quote"]?.text
+                let matched = got.entries.contains { e in
+                    e.kind.rawValue == kind && e.label == label && e.value == value
+                        && (words == nil || e.words == words)
+                        && (quote == nil || e.quote == quote)
+                }
+                #expect(matched, Comment(rawValue: "\(name): missing \(kind)/\(label)/\(value) in \(got.entries)"))
+            }
         }
     }
 
