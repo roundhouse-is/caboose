@@ -63,6 +63,33 @@ struct RelayMailsTests {
         #expect(p.text.count <= (b["most"]?.count ?? 0) + MailText.cut.count + 1, Comment(rawValue: "\(p.text.count)"))
         #expect(p.text.contains("Your pick-up for booking 4400112233"))
     }
+
+    // MARK: The trip
+
+    private func mail(_ file: String) throws -> FolderMail {
+        let p = Mime.parse(try eml(String(file.dropLast(4))))
+        var m = FolderMail(id: 1, box: 1, uid: 1, messageId: "<1@rentacar.example>", refs: [], sender: "reply@rentacar.example", name: "", subject: p.header("subject"),
+                           at: Mime.date(p.header("date")) ?? .now, text: p.text)
+        m.data = p.data.isEmpty ? nil : p.data
+        return m
+    }
+    private func leg(_ start: String, _ l: Leg) -> [String] { [l.type, l.booking, l.name, start, l.end, l.from.name, l.to.name] }
+    private func want(_ o: JSON) -> [String] { ["type", "booking", "name", "start", "end", "from", "to"].map { o[$0]?.text ?? "" } }
+
+    @Test func theBookingDataGivesTheLeg() throws {
+        for c in list("mails") {
+            let m = try mail(c["file"]?.text ?? "")
+            #expect(Bookings.of(m.data ?? "", m.text).map { leg($0.start, $0.leg) } == (c["bookings"]?.items ?? []).map(want), Comment(rawValue: c["file"]?.text ?? ""))
+        }
+    }
+    @Test func theWordsGiveTheLegThroughTheModel() throws {
+        for c in list("mails") where c["model"] != nil {
+            let m = try mail(c["file"]?.text ?? ""), o = JSON.object((c["model"]?.fields ?? []) + [.init("mail", .string("1"))])
+            let e = try #require(FolderRead.parsed(JSON.obj(("entries", .array([o]))).encoded, [.init(mail: m, text: m.text)], zone: TimeZone(identifier: "Europe/Berlin")!)?.first)
+            let l = try #require(Leg.of(e)), w = try #require(c["leg"])
+            #expect(e.doubt == nil && leg(e.value, l) == want(w), Comment(rawValue: c["file"]?.text ?? ""))
+        }
+    }
 }
 
 /// A mail that was being read when the app ended is not read again, so one mail can never hold the reading in a loop. Android has the same.
