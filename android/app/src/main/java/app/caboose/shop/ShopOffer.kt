@@ -67,7 +67,7 @@ object ShopOffer {
         val stepResult = OrderStep.of(stages, null, shopName, carrier)
         val links = same.flatMap { m -> Regex("https?://[^\\s<>\"']+").findAll(m.text).map { it.value.trimEnd('.', ',', ';', ')', ']') }.toList() }
         val senderDomains = (same.filter { !it.failed }.map { Mime.domain(it.sender).lowercase() } + domain).filter { it.isNotBlank() }.distinct()
-        val trackUrl = TrackLink.of(links, senderDomains, carrier, parcel, r.number).url
+        val trackUrl = if (OrderTrack.offered(stepResult.step, false)) TrackLink.of(links, senderDomains, carrier, parcel, r.number).url else ""
         fun line(state: State, orderId: Long = 0, fresh: Boolean = false, mails: List<FolderMail> = emptyList()) = Line(
             answer = answer.id, mail = mailKey, state = state, orderId = orderId, shop = shopName, domain = domain,
             number = r.number, item = r.item, mails = mails, fresh = fresh,

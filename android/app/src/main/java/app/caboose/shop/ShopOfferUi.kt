@@ -38,7 +38,7 @@ internal fun ShopOfferLine(chat: String, line: ShopOffer.Line) {
                 }
                 val stack = bigText()
                 val cardButtons = buildList {
-                    if (line.trackUrl.isNotBlank()) add("Track the parcel" to {
+                    if (line.trackUrl.isNotBlank() && OrderTrack.offered(line.step, false)) add("Track the parcel" to {
                         val opened = runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(line.trackUrl))) }.isSuccess
                         if (!opened) Unit
                     })

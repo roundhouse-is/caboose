@@ -87,6 +87,29 @@ class ShopUiTest {
         rule.onNodeWithContentDescription("Step 3 of 6, Packed", substring = true).assertExists()
     }
 
+    @Test fun aDeliveredOrderPageOffersIHaveItAndNoTrack() {
+        var orderId = 0L
+        runBlocking {
+            val now = System.currentTimeMillis()
+            val shoppingId = ShopDesk.start(ctx)
+            val d = LocalDate.now()
+            val at = d.minusDays(1).atTime(11, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            orderId = folders.insert(Folder(name = "Fjellbrook: Merino socks", state = Folder.KEPT, createdAt = at - 86_400_000L, checkedAt = now, said = Folder.NONE))
+            shop.putPage(ShopPage(folderId = orderId, role = ShopPage.ORDER, parentId = shoppingId, number = "FB-20931", shop = "fjellbrook.example"))
+            val m = folders.insertMail(FolderMail(folderId = orderId, account = "1", box = "all", uid = 1, sender = "orders@fjellbrook.example", senderName = "Fjellbrook", subject = "Your order was delivered", at = at,
+                text = "Order number: FB-20931\nStatus: Delivered\nDPD tracking number: 01234567890123\n", hosts = "fjellbrook.example", place = FolderMail.IN, readAt = at))
+            folders.insertEntries(listOf(
+                FolderEntry(folderId = orderId, kind = "number", label = "order", value = "FB-20931", quote = "Order number: FB-20931", sourceId = m, at = at - 86_400_000L),
+                FolderEntry(folderId = orderId, kind = "stage", value = "delivered", words = "Your order was delivered.", quote = "Status: Delivered", sourceId = m, at = at),
+                FolderEntry(folderId = orderId, kind = "number", label = "tracking", value = "01234567890123", who = "DPD", quote = "DPD tracking number: 01234567890123", sourceId = m, at = at),
+            ))
+        }
+        rule.setContent { CabooseTheme("light") { FolderPage(orderId) {} } }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Delivered").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("I have it").assertExists()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Track the parcel").fetchSemanticsNodes().isEmpty() }
+    }
+
     @Test fun theOrderPageAfterWritingShowsMarkedAsAskedWithUndo() {
         var orderId = 0L
         runBlocking {

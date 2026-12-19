@@ -164,7 +164,7 @@ internal fun ShopOrderTop(
         if (p.missingAt > 0L && p.receivedAt == 0L) Text("You said it did not come.", style = T.small, color = C.text2)
         if (!closed) {
             val buttons = buildList {
-                tracking.forEachIndexed { i, t ->
+                if (OrderTrack.offered(step.step, p.receivedAt > 0L)) tracking.forEachIndexed { i, t ->
                     val link = TrackLink.of(links, senderDomains, t.who, t.value, orderNumber)
                     if (link.url.isNotEmpty()) add(Triple(t, link.url, i))
                 }

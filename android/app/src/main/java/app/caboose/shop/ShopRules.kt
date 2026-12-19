@@ -363,6 +363,12 @@ object OrderCalendar {
     }
 }
 
+/** When an order still offers Track. A delivered or received parcel never does. */
+object OrderTrack {
+    private val stopped = setOf("delivered", "received", "failed", "cancelled", "return_sent", "refunded")
+    fun offered(step: String, received: Boolean): Boolean = !received && step !in stopped
+}
+
 /** What an order or receipt timeline keeps: only lines that the facts above do not already show. */
 object OrderLines {
     private val onPage = setOf("stage", "item", "money", "expect", "returns", "invoice", "number", "person")

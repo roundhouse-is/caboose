@@ -47,7 +47,7 @@ An order page has the answer first, then the facts, each line from a mail or fro
 | Where it stands | Two sentences written from the entries by your server, or by the app when there is no server or nothing it wrote holds |
 | The step | The app's step in plain words, the shop's own words in quotes, the mail it came from and **Open the mail** |
 | The steps | Ordered, Paid, Packed, With the carrier, Out for delivery, Delivered. Reached steps name their mail with its day and time; skipped steps before the latest reached one say "no mail about it" and later steps say "not yet" |
-| Buttons | **Track the parcel** when there is a safe link, and **I have it** until received |
+| Buttons | **Track the parcel** when there is a safe link, and **I have it** until received. A delivered, received or ended order never offers **Track** |
 | Shop and order number | The shop, its domain, and the order number, which a tap copies |
 | Ordered and items | The order day and each item with its quantity and amount |
 | Paid | The amount with delivery, the method as the mail prints it, and the day |
@@ -67,7 +67,7 @@ A customs request is let through only from a carrier whose sender check passed a
 
 ### Tracking
 
-**Track the parcel** opens the carrier's or shop's own page in your browser or its app. It uses a link from one of the order's mails on the shop's or carrier's own domain that holds the parcel or order number, or else the carrier's public tracking page from the app's short list. A shortened link or a link to any other site is never offered. The model never writes a tracking link. Without a safe link there is no button, only the parcel number to copy.
+**Track the parcel** opens the carrier's or shop's own page in your browser or its app. It uses a link from one of the order's mails on the shop's or carrier's own domain that holds the parcel or order number, or else the carrier's public tracking page from the app's short list. A shortened link or a link to any other site is never offered. The model never writes a tracking link. Without a safe link there is no button, only the parcel number to copy. Once a delivered mail or **I have it** has arrived, Track is no longer offered.
 
 ### The last day to return
 

@@ -358,9 +358,9 @@ object ActionsStore {
             val step = app.caboose.shop.OrderStep.of(stages, receivedAt, shop, carrier)
             val orderNumber = entries.firstOrNull { it.kind == "number" && it.label == "order" }?.value.orEmpty().ifBlank { page.number }
             val senderDomains = (mails.filter { !it.failed }.map { app.caboose.mail.Mime.domain(it.sender).lowercase() } + page.shop.lowercase()).filter { it.isNotBlank() }.distinct()
-            val trackingUrl = tracking?.let { t -> app.caboose.shop.TrackLink.of(linksOf(mails), senderDomains, t.who, t.value, orderNumber).url }.orEmpty()
+            val trackingUrl = if (app.caboose.shop.OrderTrack.offered(step.step, page.receivedAt > 0L)) tracking?.let { t -> app.caboose.shop.TrackLink.of(linksOf(mails), senderDomains, t.who, t.value, orderNumber).url }.orEmpty() else ""
             val expected = entries.filter { it.kind == "expect" }.maxByOrNull { it.at }
-            if (expected != null && page.receivedAt == 0L) {
+            if (expected != null && page.receivedAt == 0L && app.caboose.shop.OrderTrack.offered(step.step, false)) {
                 val from = app.caboose.shop.ShopText.date(expected.value); val to = app.caboose.shop.ShopText.date(expected.due.ifBlank { expected.value }) ?: from
                 if (from != null && !today.isBefore(from) && !today.isAfter(to)) {
                     out += ActionInput(

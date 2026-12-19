@@ -151,6 +151,15 @@ class ShopTest {
         }
     }
 
+    @Test fun deliveredOrderNeverOffersTrack() {
+        assertTrue(OrderTrack.offered("packed", false))
+        assertTrue(OrderTrack.offered("out", false))
+        assertFalse(OrderTrack.offered("delivered", false))
+        assertFalse(OrderTrack.offered("received", false))
+        assertFalse(OrderTrack.offered("packed", true))
+        for (end in listOf("failed", "cancelled", "return_sent", "refunded")) assertFalse(end, OrderTrack.offered(end, false))
+    }
+
     @Test fun orderTimelineKeepsOnlyNewLinesWithPlainLabels() {
         val at = 10L
         val stage = FolderEntry(kind = "stage", value = "packed", quote = "Packed and ready for dispatch", at = at)
