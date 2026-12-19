@@ -18,6 +18,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.data.AppDb
 import app.caboose.data.Conversation
+import app.caboose.data.Message
 import app.caboose.data.Prefs
 import app.caboose.folders.FolderDesk
 import kotlinx.coroutines.runBlocking
@@ -71,6 +72,25 @@ class ChatsUiTest {
         rule.onNode(hasText("Tax letter from the city") and hasClickAction()).assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
         rule.onNodeWithText("Tax letter from the city").performClick()
         assertEquals(1, opened)
+    }
+
+    @Test fun aRowShowsTheFirstLineOfTheLastAnswerAndSearchShowsTheMatchingLine() {
+        seed(Conversation("c1", "What is a turntable?", 1, 1_700_000_000_000L))
+        runBlocking {
+            AppDb.get(ctx).dao().insert(Message(conversationId = "c1", role = "user", content = "How do engines work?", createdAt = 1_700_000_000_000L))
+            AppDb.get(ctx).dao().insert(Message(conversationId = "c1", role = "assistant", content = "**Steam engines** turn heat into motion.\n\nThey were used in trains.",
+                createdAt = 1_700_000_001_000L, toolJson = """[{"id":"1","name":"alarm_set"}]"""))
+            prefs.update { it.copy(chatSeen = mapOf("c1" to Long.MAX_VALUE)) }
+        }
+        lateinit var chat: ChatVm
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { chat = ChatVm(ctx.applicationContext as Application, SavedStateHandle()) }
+        rule.setContent { CabooseTheme("light") { ChatsScreen(chat, markedId = null, onOpenChat = {}, onOpenTemporary = {}, onNewChat = {}, onDocument = {}) } }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("What is a turntable?").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Steam engines turn heat into motion.", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodesWithText("Set an alarm", substring = true).assertCountEquals(0)
+        rule.onNodeWithContentDescription("Search chats").performTextInput("engines")
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Steam engines turn heat into motion.", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Steam engines turn heat into motion.", substring = true).assertExists()
     }
 
     @Test fun theRowJustLeftIsMarkedAndTakesFocus() {

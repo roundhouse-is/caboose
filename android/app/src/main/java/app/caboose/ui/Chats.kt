@@ -44,7 +44,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.Meaning
@@ -56,11 +60,8 @@ import app.caboose.folders.FolderChats
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderTool
 import app.caboose.turns.Turns
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 private const val SEARCH_PAUSE_MS = 600L
@@ -86,6 +87,9 @@ internal fun ChatRow(
     writing: Boolean = false,
     unseen: Boolean = false,
     marked: Boolean = false,
+    /** The matching line of a search result, with the words in [query] in bold. */
+    match: String = "",
+    query: String = "",
     modifier: Modifier = Modifier,
     focus: FocusRequester? = null,
     onOpen: () -> Unit,
@@ -116,12 +120,29 @@ internal fun ChatRow(
                         // Nothing cut: the bar of the chat may show only the start of it.
                         Text(shownTitle, style = T.bold, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    val line = when {
+                    val textLine = when {
                         writing -> "Writing an answer"
                         unseen -> "An answer is ready"
+                        match.isNotBlank() -> match
                         else -> listOf(whenLabel(c.updatedAt), subtitle).filter { it.isNotBlank() }.joinToString(" · ")
                     }
-                    Text(line, style = T.small, maxLines = upTo(2), overflow = TextOverflow.Ellipsis, color = C.text3)
+                    val strong = C.text
+                    val shown = remember(textLine, query, strong) {
+                        if (match.isBlank() || query.isBlank()) null
+                        else {
+                            val ranges = matchRanges(textLine, query)
+                            if (ranges.isEmpty()) null else buildAnnotatedString {
+                                var at = 0
+                                ranges.forEach { r ->
+                                    if (r.first > at) append(textLine.substring(at, r.first))
+                                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = strong)) { append(textLine.substring(r.first, r.last + 1)) }
+                                    at = r.last + 1
+                                }
+                                if (at < textLine.length) append(textLine.substring(at))
+                            }
+                        }
+                    }
+                    Text(shown ?: androidx.compose.ui.text.AnnotatedString(textLine), style = T.small, maxLines = upTo(2), overflow = TextOverflow.Ellipsis, color = C.text3)
                     if (folderName.isNotBlank()) Box(Modifier.padding(top = 5.dp).clip(PillShape).border(1.5.dp, C.edge, PillShape).padding(horizontal = 8.dp, vertical = 3.dp)) {
                         Text(folderName, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = C.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -180,13 +201,13 @@ fun ChatsScreen(
     val folders by remember { FolderDesk.dao(ctx).shelf() }.collectAsStateWithLifecycle(emptyList())
     var going by remember { mutableStateOf<Set<String>>(emptySet()) }
     val convs = remember(saved, going) { saved.filter { it.id !in going } }
-    val subs by remember { dao.facts().map { subtitles(it) }.flowOn(Dispatchers.Default) }.collectAsStateWithLifecycle(emptyMap())
     val answers by remember { dao.lastAnswers() }.collectAsStateWithLifecycle(emptyList())
     val s by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val lockRevision = AppLock.revision
     val running by Turns.running.collectAsStateWithLifecycle()
     val writingIds = remember(running) { running.mapNotNull { it.chat }.toSet() }
     val answerById = remember(answers) { answers.associate { it.conversationId to it.answerId } }
+    val answerText = remember(answers) { answers.associate { it.conversationId to answerLine(it.content) } }
     val folderNames = remember(convs, folders) { convs.associate { it.id to folderLabel(ctx, it.id, folders) } }
     val temporary by chat.temporary.collectAsStateWithLifecycle()
     val tempConvId by chat.convId.collectAsStateWithLifecycle()
@@ -198,11 +219,20 @@ fun ChatsScreen(
     var q by rememberSaveable { mutableStateOf("") }
     val find = remember { FocusRequester() }
     var hits by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var matchLines by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val allPapers by remember { documents.items() }.collectAsStateWithLifecycle(null)
     var paperHits by remember { mutableStateOf<List<DocHit>>(emptyList()) }
     val searching = q.trim().length >= 2
     LaunchedEffect(q, focusSearch) { if (focusSearch > 0 && q.isEmpty()) runCatching { find.requestFocus() } }
-    LaunchedEffect(q) { hits = if (searching) dao.searchConversationIds(likeEscape(q.trim())).toSet() else emptySet() }
+    LaunchedEffect(q) {
+        if (searching) {
+            val rows = dao.searchMessageHits(likeEscape(q.trim()))
+            hits = rows.map { it.conversationId }.toSet()
+            matchLines = rows.groupBy { it.conversationId }.mapValues { (_, ms) -> ms.firstNotNullOfOrNull { matchingLine(it.content, q.trim()) }.orEmpty() }
+        } else {
+            hits = emptySet(); matchLines = emptyMap()
+        }
+    }
     LaunchedEffect(q, allPapers) { paperHits = if (searching) documents.find(q.trim(), allPapers.orEmpty()) else emptyList() }
     var near by remember { mutableStateOf<Meaning.Near?>(null) }
     LaunchedEffect(q) { near = null; if (searching) { delay(SEARCH_PAUSE_MS); near = Meaning.near(AppDb.get(ctx).meanings(), Prefs.get(ctx).value, q.trim()) } }
@@ -221,11 +251,13 @@ fun ChatsScreen(
 
     @Composable fun row(c: Conversation) = ChatRow(
         c = c,
-        subtitle = subs[c.id].orEmpty(),
+        subtitle = answerText[c.id].orEmpty(),
         folderName = folderNames[c.id].orEmpty(),
         writing = c.id in writingIds,
         unseen = isUnseenAnswer(answerById[c.id], s.chatSeen[c.id]),
         marked = c.id == markedId,
+        match = matchLines[c.id].orEmpty(),
+        query = q.trim(),
         onOpen = { chat.open(c.id); onOpenChat(c.id) },
         onPin = { scope.launch { dao.setPinned(c.id, !c.pinned) } },
         onTrack = if (tracks) ({ chat.open(c.id); onOpenChat(c.id); chat.keepTrack() }) else null,
@@ -314,7 +346,7 @@ fun ChatsScreen(
                     item(c.id) {
                         ChatRow(
                             c = c,
-                            subtitle = subs[c.id].orEmpty(),
+                            subtitle = answerText[c.id].orEmpty(),
                             folderName = folderNames[c.id].orEmpty(),
                             writing = c.id in writingIds,
                             unseen = isUnseenAnswer(answerById[c.id], s.chatSeen[c.id]),
@@ -354,7 +386,6 @@ fun RecentChatsSheet(
     val dao = remember { AppDb.get(ctx).dao() }
     val saved by dao.conversations().collectAsStateWithLifecycle(emptyList())
     val folders by remember { FolderDesk.dao(ctx).shelf() }.collectAsStateWithLifecycle(emptyList())
-    val subs by remember { dao.facts().map { subtitles(it) }.flowOn(Dispatchers.Default) }.collectAsStateWithLifecycle(emptyMap())
     val answers by remember { dao.lastAnswers() }.collectAsStateWithLifecycle(emptyList())
     val s by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val lockRevision = AppLock.revision

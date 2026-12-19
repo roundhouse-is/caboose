@@ -41,6 +41,37 @@ fun subtitles(facts: List<MsgFacts>): Map<String, String> =
 /** An answer is unseen when it is newer than the last answer seen in that chat. */
 fun isUnseenAnswer(answerId: Long?, seenId: Long?): Boolean = answerId != null && answerId > (seenId ?: 0L)
 
+/** The first non-blank line of an answer as a chat row shows it, without Markdown marks. */
+fun answerLine(text: String): String {
+    val line = text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+    return line.replace(Regex("[*`#>_]|(?m)^\\s*[-+]\\s+"), "").replace(Regex("\\s+"), " ").trim()
+}
+
+/** The line of [content] that has [query], for a search result. Null when no single line holds it. */
+fun matchingLine(content: String, query: String): String? {
+    val q = query.trim()
+    if (q.isEmpty()) return null
+    val lines = content.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }
+    lines.firstOrNull { it.contains(q, ignoreCase = true) }?.let { return answerLine(it) }
+    val words = q.split(Regex("\\s+")).filter { it.isNotBlank() }
+    return words.takeIf { it.size > 1 }?.let { terms ->
+        lines.maxByOrNull { l -> terms.count { l.contains(it, ignoreCase = true) } }?.takeIf { l -> terms.any { l.contains(it, ignoreCase = true) } }?.let(::answerLine)
+    }
+}
+
+/** Where [query] or its words stand in [text], in order, for bolding in a search result. */
+fun matchRanges(text: String, query: String): List<IntRange> {
+    val q = query.trim()
+    if (q.isEmpty()) return emptyList()
+    fun all(needle: String) = Regex(Regex.escape(needle), RegexOption.IGNORE_CASE).findAll(text).map { it.range }.toList()
+    val whole = all(q)
+    if (whole.isNotEmpty()) return whole
+    val found = q.split(Regex("\\s+")).filter { it.isNotBlank() }.flatMap(::all).sortedBy { it.first }
+    val out = mutableListOf<IntRange>()
+    for (r in found) if (out.isEmpty() || r.first > out.last().last) out += r
+    return out
+}
+
 /** The chats used last, newest first. [used] records opens; [updatedAt] covers new answers in chats nobody opened. */
 fun recentChats(convs: List<Conversation>, used: Map<String, Long>, limit: Int = 6): List<Conversation> =
     convs.sortedWith(compareByDescending<Conversation> { maxOf(it.updatedAt, used[it.id] ?: 0L) }.thenByDescending { it.id }).take(limit)

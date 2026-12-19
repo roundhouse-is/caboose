@@ -65,6 +65,17 @@ class LibraryLogicTest {
         assertNull(m["b"])
     }
 
+    @Test fun answerLineTakesTheFirstLineAndMatchingLineFindsTheWord() {
+        assertEquals("Steam engines turn heat into motion.", answerLine("\n\n**Steam engines** turn heat into motion.\n\nMore detail."))
+        assertEquals("", answerLine("  \n "))
+        assertEquals("Steam engines turn heat into motion.", matchingLine("Intro.\nSteam engines turn heat into motion.\nEnd.", "engines"))
+        assertEquals("Second line has turbine", matchingLine("First line.\nSecond line has turbine", "turbine"))
+        assertNull(matchingLine("No match here", "engines"))
+        assertEquals(listOf(6..12), matchRanges("Steam engines turn heat", "engines"))
+        assertEquals(listOf(0..12), matchRanges("Steam engines", "steam engines"))
+        assertEquals(listOf(0..4, 6..12), matchRanges("Steam engines", "steam engines turn"))
+    }
+
     @Test fun filesTabHoldsImagesAndOtherFilesNewestFirst() {
         val imgs = listOf(Message(1, "c", "assistant", "a cat", 5, "image", "/m/img_1.png"), Message(2, "c", "user", "no media", 6, "image", null))
         val files = listOf(StoredFile(1, "/m/report.pdf", "report.pdf", "application/pdf", 2048, "saved", 9))
