@@ -1,0 +1,80 @@
+package app.caboose.scan
+
+import app.caboose.MockWebServer
+import app.caboose.agent.SavedList
+import app.caboose.data.one
+import app.caboose.folders.FolderEntry
+import app.caboose.net.parseModels
+import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.MockResponse
+import org.junit.Assert.*
+import org.junit.Test
+
+class PaperServerTest {
+    private fun list(vararg rows: String) = mapOf("first" to SavedList(parseModels("""{"data":[${rows.joinToString(",")}]}""")))
+    private fun row(id: String, input: String, name: String = id) = """{"id":"$id","name":"$name","architecture":{"input_modalities":$input,"output_modalities":["text"]}}"""
+    private val s = one("http://home.example", "k", "chat-a")
+
+    @Test fun anOcrModelThatTakesImagesComesFirst() {
+        val l = list(row("chat-a", """["text","image"]"""), row("ocr", """["text","image"]"""))
+        assertEquals("ocr", PaperServer.model(s, l))
+    }
+    @Test fun theWordOcrAloneIsNotEnough() {
+        // The list says it takes no image, so it cannot read one.
+        assertNull(PaperServer.model(s, list(row("chat-a", """["text"]"""), row("ocr", """["text"]"""))))
+        // A name that only contains the letters is no job.
+        assertEquals("chat-a", PaperServer.model(s, list(row("chat-a", """["text","image"]"""), row("rocroy", """["text","image"]"""))))
+    }
+    @Test fun aLabelNamesTheJob() {
+        val l = list(row("chat-a", """["text","image"]"""), row("m2", """["text","image"]""", "Page OCR"))
+        assertEquals("m2", PaperServer.model(s, l))
+    }
+    @Test fun theChatModelReadsWhenItSeesAndNoOcrModelIsListed() = assertEquals("chat-a", PaperServer.model(s, list(row("chat-a", """["text","image"]"""))))
+    @Test fun noModelThatSeesMeansThePhoneReads() = assertNull(PaperServer.model(s, list(row("chat-a", """["text"]"""))))
+    @Test fun nobodyIsAskedWithoutAServer() = assertNull(PaperServer.model(one("", "", "chat-a"), list(row("chat-a", """["text","image"]"""))))
+    @Test fun nothingIsSentWhenNobodyIsSetUp() = MockWebServer().use { srv ->
+        assertNull(runBlocking { PaperServer.read(one("", "", "chat-a"), byteArrayOf(1), list(row("chat-a", """["text","image"]"""))) })
+        assertEquals(0, srv.requestCount)
+    }
+
+    private fun answer(text: String) = MockResponse().setHeader("Content-Type", "text/event-stream")
+        .setBody("data: {\"choices\":[{\"delta\":{\"content\":\"$text\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+
+    @Test(timeout = 30_000) fun theServerReadsAndThePictureGoesToTheOcrModelOnce() = MockWebServer().use { srv ->
+        srv.enqueue(answer("Summe 5,90 EUR\\nDanke"))
+        val st = one(srv.url("/").toString(), "k", "chat-a")
+        val said = runBlocking { PaperServer.read(st, byteArrayOf(1, 2, 3), list(row("chat-a", """["text","image"]"""), row("ocr", """["text","image"]"""))) }
+        assertEquals("Summe 5,90 EUR\nDanke", said)
+        assertEquals(1, srv.requestCount)
+        val r = srv.takeRequest(); assertEquals("POST /v1/chat/completions HTTP/1.1", r.requestLine)
+        val body = r.body.readUtf8()
+        assertTrue(body, "\"model\":\"ocr\"" in body); assertTrue(PaperServer.ASK in body)
+    }
+
+    @Test(timeout = 30_000) fun aFailedReadGivesNullSoThePhoneReads() = MockWebServer().use { srv ->
+        srv.enqueue(MockResponse().setResponseCode(500).setBody("{}"))
+        val st = one(srv.url("/").toString(), "k", "chat-a")
+        assertNull(runBlocking { PaperServer.read(st, byteArrayOf(1), list(row("chat-a", """["text","image"]"""))) })
+    }
+
+    private fun page(text: String, by: String, poor: Boolean = false) =
+        PaperPage(text.lines().map { Piece(it, PaperPages.NOWHERE) }, emptyList(), by.isNotEmpty(), if (poor) ReadQuality(10, 0f) else ReadQuality.NONE, by) { null }
+
+    @Test fun aPoorPhoneReadGivesNoWordsAndSaysSo() {
+        val w = PaperRead.words(listOf(page("yr er des EL TEIE", Reader.PHONE, poor = true))) { it }
+        assertEquals("", w.text); assertEquals(Reader.POOR, w.by)
+    }
+    @Test fun theServerAnswerIsKeptAsTheServers() {
+        val w = PaperRead.words(listOf(page("Summe 5,90", Reader.SERVER), page("junk", Reader.PHONE, poor = true))) { it }
+        assertEquals("Summe 5,90", w.text); assertEquals(Reader.SERVER, w.by)
+    }
+    @Test fun aGoodPhoneReadIsThePhones() = assertEquals(Reader.PHONE, PaperRead.words(listOf(page("Summe", Reader.PHONE))) { it }.by)
+    @Test fun aPaperWithItsWordsHasNoReader() = assertEquals("", PaperRead.words(listOf(page("Summe", ""))) { it }.by)
+
+    @Test fun readingAgainMarksTheEntriesWhoseSentenceIsGoneAndDropsNone() {
+        fun e(id: Long, quote: String, source: Long = 7, fix: String = "") = FolderEntry(id = id, kind = "deadline", quote = quote, sourceId = source, fix = fix)
+        val text = "Zahlung bis 12.01.2027 faellig"
+        val out = PaperRead.recheck(listOf(e(1, "Zahlung bis 12.01.2027 faellig"), e(2, "Zahlung bis 21.01.2027"), e(3, "Zahlung bis 21.01.2027", source = 8), e(4, "Zahlung bis 21.01.2027", fix = FolderEntry.MINE)), 7, text)
+        assertEquals(listOf(2L), out.map { it.id }); assertEquals(FolderEntry.COMPARE, out.single().doubt)
+    }
+}

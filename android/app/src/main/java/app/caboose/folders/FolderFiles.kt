@@ -4,7 +4,13 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import app.caboose.data.Prefs
 import app.caboose.scan.PaperPages
+import app.caboose.scan.PaperRead
+import app.caboose.scan.PaperServer
+import app.caboose.scan.Reader
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.runBlocking
 import app.caboose.mail.*
 import app.caboose.net.Told
 import app.caboose.share.PicturePdf
@@ -153,17 +159,38 @@ object FolderFiles {
         return id
     }
 
-    /** Reads the words of the papers on the phone, with the reader for bills. A pass holds only codes and names that its mail has too. */
+    /** Reads the words of the papers, with the best reader there is: the server's models, else this phone. A pass holds only codes and names that its mail has too. */
     private suspend fun words(ctx: Context, dao: FolderDao, id: Long, begins: (String) -> Unit): Boolean {
         val files = dao.allFiles().associateBy { it.id }; var any = false
         for (p in dao.mailsOnce(id).filter { it.isPaper && it.place == FolderMail.IN && it.filesAt == 0L }) {
             val f = files[p.file] ?: continue; begins("Reading the papers on this phone")
-            val text = if (f.mime == FolderFile.PASS) "" else withContext(Dispatchers.IO) { try { read(ctx, file(ctx, f), f.mime == FolderFile.PDF) } catch (e: CancellationException) { throw e } catch (_: Exception) { "" } }
-            dao.setWords(p.id, text, System.currentTimeMillis()); any = any || text.isNotEmpty()
+            val said = if (f.mime == FolderFile.PASS) PaperRead.Words("", "") else withContext(Dispatchers.IO) { try { read(ctx, file(ctx, f), f.mime == FolderFile.PDF) } catch (e: CancellationException) { throw e } catch (_: Exception) { PaperRead.Words("", "") } }
+            dao.setWords(p.id, said.text, System.currentTimeMillis(), said.by); any = any || said.text.isNotEmpty()
         }
         return any
     }
-    private suspend fun read(ctx: Context, f: File, pdf: Boolean): String { val job = coroutineContext; return MailText.clean(PaperPages.read(ctx, f, pdf) { _, _ -> job.ensureActive() }.joinToString("\n\n") { it.text }).trim() }
+
+    /** What a paper says, read by the server's models when it has one that can, else on this phone. A poor read on the phone says nothing. */
+    internal suspend fun read(ctx: Context, f: File, pdf: Boolean, s: app.caboose.data.Settings = Prefs.get(ctx).value): PaperRead.Words {
+        val job = coroutineContext
+        val eye: ((ByteArray) -> String?)? = if (PaperServer.model(s) == null) null else { jpeg -> runBlocking(job[Job]!!) { PaperServer.read(s, jpeg) } }
+        return PaperRead.words(PaperPages.read(ctx, f, pdf, eye = eye) { _, _ -> job.ensureActive() }) { MailText.clean(it).trim() }
+    }
+
+    /**
+     * Reads the file of [paper] again with the best reader of now, and keeps the new words when the read worked. The entries made from the paper
+     * are held against the new words, and one whose sentence is no longer in them is marked for the person to look at. Gives what the person
+     * is told, or null when all is well.
+     */
+    suspend fun again(ctx: Context, paper: FolderMail): String? {
+        val dao = FolderDesk.dao(ctx); val f = dao.allFiles().firstOrNull { it.id == paper.file }?.takeIf { file(ctx, it).isFile } ?: return "The file is not on this phone, so it cannot be read again."
+        val said = withContext(Dispatchers.IO) { try { read(ctx, file(ctx, f), f.mime == FolderFile.PDF) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } }
+        if (said == null || said.by == Reader.POOR || said.text.isBlank()) return "It could not be read again, so the words stay as they were."
+        dao.setWords(paper.id, said.text, System.currentTimeMillis(), said.by)
+        val changed = PaperRead.recheck(dao.entriesOnce(paper.folderId), paper.id, said.text)
+        if (changed.isNotEmpty()) dao.updateEntries(changed)
+        return if (changed.isEmpty()) null else "${changed.size} of its entries are not in the new words. Look at them in the folder."
+    }
 
     // ---- what the person puts in ----
 
@@ -226,7 +253,7 @@ object FolderFiles {
                 val held = papers.filter { it.place == FolderMail.IN && it.id !in ids }.map { it.file }.toSet()
                 dao.dropFiles(out.map { it.file }.filter { it !in held }); dao.dropMails(out.filter { it.added }.map { it.id })
                 // One of a mail stays known, so that it is not fetched again.
-                out.filter { !it.added }.forEach { dao.setPaper(it.id, 0); dao.setWords(it.id, "", System.currentTimeMillis()) }
+                out.filter { !it.added }.forEach { dao.setPaper(it.id, 0); dao.setWords(it.id, "", System.currentTimeMillis(), "") }
             }
         }
         val now = dao.allMails().filter { it.isPaper && it.place == FolderMail.IN }.map { it.file }.toSet()

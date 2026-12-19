@@ -87,6 +87,8 @@ data class FolderMail(
     @ColumnInfo(defaultValue = "0") val file: Long = 0,
     /** A program sent it by itself, as an answer that someone is away (RFC 3834). */
     @ColumnInfo(defaultValue = "0") val auto: Boolean = false,
+    /** For a paper read from a picture, who read it: see [app.caboose.scan.Reader]. Blank when it had its words already. */
+    @ColumnInfo(defaultValue = "''") val reader: String = "",
 ) {
     /** When the page last got something new from it. */
     val news get() = when (place) { IN -> readAt; WAITS -> foundAt; else -> 0 }
@@ -267,7 +269,7 @@ interface FolderDao {
     @Query("UPDATE folder_mails SET filesAt = :at WHERE id = :mail") suspend fun setFiles(mail: Long, at: Long)
     @Query("UPDATE folder_mails SET file = :file WHERE id = :paper") suspend fun setPaper(paper: Long, file: Long)
     /** The words of a paper. One without any has nothing to read, so it is done. */
-    @Query("UPDATE folder_mails SET text = :text, filesAt = :at, readAt = CASE WHEN :text = '' THEN :at ELSE readAt END WHERE id = :paper") suspend fun setWords(paper: Long, text: String, at: Long)
+    @Query("UPDATE folder_mails SET text = :text, filesAt = :at, reader = :reader, readAt = CASE WHEN :text = '' THEN :at ELSE readAt END WHERE id = :paper") suspend fun setWords(paper: Long, text: String, at: Long, reader: String)
     /** The numbers stay, since a card in a chat names its folder by one. */
     @Transaction suspend fun replace(c: FolderCopy) {
         clear(); clearFiled(); c.folders.forEach { insert(it) }; val ids = c.folders.map { it.id }.toSet()
@@ -345,3 +347,6 @@ internal val MIGRATION_23_24 = listOf(
 
 /** The place of an appointment or visit. */
 internal val MIGRATION_25_26 = listOf("ALTER TABLE `folder_entries` ADD COLUMN `place` TEXT NOT NULL DEFAULT ''")
+
+/** Papers: who read the words of a picture. */
+internal val MIGRATION_PAPER_READER = listOf("ALTER TABLE `folder_mails` ADD COLUMN `reader` TEXT NOT NULL DEFAULT ''")

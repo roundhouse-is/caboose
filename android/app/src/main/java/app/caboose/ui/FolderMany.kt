@@ -143,6 +143,7 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
             val menu = buildList {
                 g.words?.let { w -> add(MsgAction("What it says", note = "The words that were read in it") { acts.words(w) }) }
                 if (ex != null) add(MsgAction(HealthWords.EXPLAIN_REPORT) { ex(g.words ?: g.latest) })
+                if (acts.open && f != null && g.words != null && acts.again != null) add(MsgAction("Read it again", note = "With the best reader there is now") { acts.again.invoke(g.words!!) })
                 if (acts.open) add(MsgAction("Not this", note = if (g.mails <= 1) "Takes out the paper and what it says" else "Takes out this paper from ${g.mails} mails") { g.rows.forEach(acts.out) })
             }
             // Known once the first page is drawn, and kept with its picture.
@@ -155,6 +156,7 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
                     ManyWords.detail(g, pages).takeIf { it.isNotEmpty() }?.let { Text(it, style = T.small, color = C.text2) }
                     Text(ManyWords.from(g), style = T.small, color = C.text2)
                     gone?.let { Text(it, style = T.small, color = C.amberText) }
+                    if (acts.rereading != null && g.rows.any { it.id == acts.rereading }) TaskLine("Reading again")
                 } }
                 val m = (if (able) row.opens("open this paper") { viewing = g.latest.id } else row.line()).semantics(mergeDescendants = true) {}
                 // At the largest text sizes the picture goes above the words, which need the whole line.

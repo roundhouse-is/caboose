@@ -53,7 +53,7 @@ internal object PaperWords {
 }
 
 /** What can be done on the part with the papers. */
-internal class PaperActs(val open: Boolean, val view: (FolderFile) -> Unit, val words: (FolderMail) -> Unit, val out: (FolderMail) -> Unit, val explain: ((FolderMail) -> Unit)? = null)
+internal class PaperActs(val open: Boolean, val view: (FolderFile) -> Unit, val words: (FolderMail) -> Unit, val out: (FolderMail) -> Unit, val explain: ((FolderMail) -> Unit)? = null, /** Reads the paper again with the best reader of now. */ val again: ((FolderMail) -> Unit)? = null, /** The paper that is being read again. */ val rereading: Long? = null)
 
 /** Every paper that the folder keeps once, with where it is from. [missing] is how many mails were not asked for theirs yet. */
 @Composable
@@ -81,6 +81,8 @@ private fun AddPaper(id: Long, say: suspend (String) -> Unit) {
     val file = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> u?.let { add(FolderMail.SHARED, listOf(it), fileName(ctx, it)) } }
     // The guided start asked for photos and files.
     LaunchedEffect(id) { if (FolderDesk.addPaper.value == id) { FolderDesk.addPaper.value = null; choosing = true } }
+    // A picture that could not be read well is taken again.
+    LaunchedEffect(id) { if (FolderDesk.shoot.value == id) { FolderDesk.shoot.value = null; shoot() } }
     if (busy) TaskLine("Putting the paper in") else OutlineButton("Add a paper") { choosing = true }
     if (choosing) PickSheet("Add a paper", { choosing = false }) {
         Text("It stays with this folder on your phone. The phone reads the words in it, and your server reads those words like the ones of a mail.", style = T.small, color = C.text2)

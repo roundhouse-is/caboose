@@ -671,6 +671,6 @@ class FakeFolders : FolderDao {
     override suspend fun insertFile(f: FolderFile) = id(f.id).also { files[it] = f.copy(id = it) }
     override suspend fun dropFiles(ids: List<Long>) = ids.forEach { files.remove(it) }
     override suspend fun setPaper(paper: Long, file: Long) { mails[paper] = mails[paper]!!.copy(file = file) }
-    override suspend fun setWords(paper: Long, text: String, at: Long) { mails[paper] = mails[paper]!!.let { it.copy(text = text, filesAt = at, readAt = if (text.isEmpty()) at else it.readAt) } }
+    override suspend fun setWords(paper: Long, text: String, at: Long, reader: String) { mails[paper] = mails[paper]!!.let { it.copy(text = text, filesAt = at, reader = reader, readAt = if (text.isEmpty()) at else it.readAt) } }
     override suspend fun setFiles(mail: Long, at: Long) { mails[mail] = mails[mail]!!.copy(filesAt = at) }
 }

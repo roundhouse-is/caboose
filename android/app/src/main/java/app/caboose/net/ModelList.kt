@@ -37,6 +37,8 @@ data class RhModel(
     val probed: Boolean = false,
     /** The list states audio among its input or output modalities. */
     val audio: Boolean = false,
+    /** Its stated job is reading text from pictures: the id or a label names "ocr", and the list says it takes images. */
+    val ocr: Boolean = false,
     /** The formats it is served in, see [Wire]. Null when the list does not say. */
     val wires: List<String>? = null,
     /** What it costs, when the list says. Caboose never ranks models by it. */
@@ -72,7 +74,7 @@ fun parseModels(body: String): List<RhModel> = parseList(body)?.models ?: throw 
 
 /** A stable fingerprint of the rows a list states, without anything a probe added, so an unchanged list is never probed twice. */
 fun listFingerprint(models: List<RhModel>): String {
-    val text = models.joinToString("\u001e") { listOf(it.id, it.name, it.modality, it.audio.toString(), it.vision?.toString().orEmpty(), it.tools?.toString().orEmpty(), it.wires?.joinToString(",").orEmpty()).joinToString("\u001f") }
+    val text = models.joinToString("\u001e") { listOf(it.id, it.name, it.modality, it.audio.toString(), it.ocr.toString(), it.vision?.toString().orEmpty(), it.tools?.toString().orEmpty(), it.wires?.joinToString(",").orEmpty()).joinToString("\u001f") }
     val bytes = java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
     return bytes.joinToString("") { "%02x".format(it) }
 }
@@ -200,6 +202,9 @@ private class ModelRow(private val o: JsonObject) {
         else -> null
     }
 
+    /** The job is named by the row: the id, the name or a label has the word "ocr", and the model takes images. No other name counts. */
+    private val ocr: Boolean get() = vision == true && (listOfNotNull(IDS.firstNotNullOfOrNull { o.text(it) }, o.text("name"), o.text("display_name")) + words.orEmpty()).any { OCR.containsMatchIn(it.lowercase()) }
+
     private val instances = (o["loaded_instances"] as? JsonArray)?.mapNotNull { it as? JsonObject }
     private val loaded: Boolean? get() = (o.obj("status")?.text("value") ?: o.text("state"))?.let { LOADED[it] } ?: instances?.isNotEmpty() ?: o.bool("loaded")
 
@@ -240,7 +245,7 @@ private class ModelRow(private val o: JsonObject) {
             reasoning = o["reasoning"] != null,
             seed = params?.contains("seed") == true,
             voices = o.texts("supported_voices").orEmpty(),
-            audio = audio,
+            audio = audio, ocr = ocr,
             wires = w, price = price,
             searches = rhx?.obj("caps")?.bool("research") == true || rhx?.obj("caps")?.bool("web_search") == true || flags?.bool("web_search") == true || (o.text("owned_by") == "roundhouse-alias" && id == "research"),
         )
@@ -250,6 +255,7 @@ private class ModelRow(private val o: JsonObject) {
         val CHAT = ModelJob.Chat.kind
         val DECIDE = ModelJob.Decisions.kind
         const val OTHER = "other"
+        val OCR = Regex("(^|[^a-z])ocr([^a-z]|$)")
         /**
          * The last resort for a list that says nothing about kinds: words that stand only in names of models that cannot chat, checked with
          * the names at OpenRouter, whose list does say it. "image" alone is not one, because some models draw and also answer.

@@ -15,7 +15,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 
 /** What was read from one page. [look] draws it for the card: upright, even, and small enough to keep. */
-class PaperPage(val lines: List<Piece>, val codes: List<String>, /** The words were read from a picture and can hold a misread letter. */ val fromPicture: Boolean, val quality: ReadQuality = ReadQuality.NONE, val look: () -> ByteArray?) {
+class PaperPage(val lines: List<Piece>, val codes: List<String>, /** The words were read from a picture and can hold a misread letter. */ val fromPicture: Boolean, val quality: ReadQuality = ReadQuality.NONE, /** Who read the words: [Reader.SERVER] or [Reader.PHONE], blank for a page that had its words already. */ val by: String = "", val look: () -> ByteArray?) {
     /** The phone could not read this picture well, so its words are not trusted. */
     val poor get() = quality.poor
     val text get() = lines.joinToString("\n") { it.text }
@@ -32,9 +32,23 @@ object PaperPages {
     /** Reading words from a picture takes some seconds for each page. */
     private const val MAX_READ = 6
 
-    /** [step] hears the page and how many there are. */
-    fun read(ctx: Context, f: File, pdf: Boolean, words: Boolean = true, step: (Int, Int) -> Unit = { _, _ -> }): List<PaperPage> =
-        if (pdf) pdf(ctx, f, words, step) else listOf(photo(ctx, f, words).also { step(1, 1) })
+    /**
+     * [step] hears the page and how many there are. [eye] reads the words of an upright picture with the server's models, and gives null when
+     * it cannot. The phone then reads it. It runs on this thread.
+     */
+    fun read(ctx: Context, f: File, pdf: Boolean, words: Boolean = true, eye: ((ByteArray) -> String?)? = null, step: (Int, Int) -> Unit = { _, _ -> }): List<PaperPage> =
+        if (pdf) pdf(ctx, f, words, eye, step) else listOf(photo(ctx, f, words, eye).also { step(1, 1) })
+
+    /** The page as the server read it, or as the phone reads it, and only that far while [phone] is true. */
+    private fun seen(ctx: Context, g: Grey, codes: List<String>, eye: ((ByteArray) -> String?)?, phone: Boolean): PaperPage {
+        if (eye != null) {
+            val up = g.quarter(PageWords.turnOf(ctx, g))
+            eye(jpeg(up))?.let { said -> return PaperPage(said.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { Piece(it, NOWHERE) }, codes, true, ReadQuality.NONE, Reader.SERVER) { jpeg(up) } }
+        }
+        if (!phone) return PaperPage(emptyList(), codes, true) { null }
+        val r = PageWords.read(ctx, g)
+        return PaperPage(r.pieces, codes, true, r.quality, Reader.PHONE) { jpeg(g.quarter(r.turn)) }
+    }
 
     /** [b] turned so that its words stand upright, or [b] itself when they do or when no turn reads better. */
     fun upright(ctx: Context, b: Bitmap): Bitmap {
@@ -44,14 +58,13 @@ object PaperPages {
 
     fun isPdf(f: File): Boolean = f.inputStream().use { i -> ByteArray(5).also { i.read(it) }.decodeToString() == "%PDF-" }
 
-    private fun photo(ctx: Context, f: File, words: Boolean): PaperPage {
+    private fun photo(ctx: Context, f: File, words: Boolean, eye: ((ByteArray) -> String?)?): PaperPage {
         val b = Photo.decode(ctx, Uri.fromFile(f), LONG_EDGE)
         val g = grey(b); b.recycle()
         val codes = CodeEye.find(g)
         if (!words) return PaperPage(emptyList(), codes, true) { null }
         val clean = PageLight.clean(sized(g))
-        val r = PageWords.read(ctx, clean)
-        return PaperPage(r.pieces, codes, true, r.quality) { jpeg(clean.quarter(r.turn)) }
+        return seen(ctx, clean, codes, eye, true)
     }
 
     /** Words are read best when they are as large as on a scan. */
@@ -61,7 +74,7 @@ object PaperPages {
         return grey(big).also { b.recycle(); big.recycle() }
     }
 
-    private fun pdf(ctx: Context, f: File, words: Boolean, step: (Int, Int) -> Unit): List<PaperPage> {
+    private fun pdf(ctx: Context, f: File, words: Boolean, eye: ((ByteArray) -> String?)?, step: (Int, Int) -> Unit): List<PaperPage> {
         val texts = if (words && PdfWords.able) runCatching { android.os.ParcelFileDescriptor.open(f, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { PdfWords.read(it) { _, _ -> } }.pages }.getOrDefault(emptyList()) else emptyList()
         var read = 0
         return DocScan.opened(f) { r ->
@@ -74,8 +87,7 @@ object PaperPages {
                     when {
                         !words -> PaperPage(emptyList(), codes, false) { null }
                         said.isNotBlank() -> PaperPage(said.lines().filter { it.isNotBlank() }.map { l -> Piece(l.trim(), spot(p, l.trim())) }, codes, false) { DocScan.opened(f) { again -> again.openPage(i).use { q -> jpeg(draw(q, LOOK_EDGE.toFloat())) } } }
-                        read < MAX_READ -> { read++; val r = PageWords.read(ctx, g); PaperPage(r.pieces, codes, true, r.quality) { jpeg(g.quarter(r.turn)) } }
-                        else -> PaperPage(emptyList(), codes, true) { null }
+                        else -> seen(ctx, g, codes, eye, read < MAX_READ).also { if (it.by == Reader.PHONE) read++ }
                     }
                 }
             }

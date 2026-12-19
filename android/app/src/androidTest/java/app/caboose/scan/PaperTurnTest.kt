@@ -98,4 +98,18 @@ class PaperTurnTest {
             assertSame("an upright picture is not turned again", b, again)
         }
     }
+
+    @Test fun theServerGetsTheUprightPictureOnceAndItsWordsAreKept() {
+        val sent = mutableListOf<ByteArray>()
+        val p = PaperPages.read(ctx, stored(turned(page(), 90f)), false, eye = { sent += it; "Summe 5,90 EUR\nDanke" }).single()
+        assertEquals(1, sent.size); assertEquals(Reader.SERVER, p.by); assertEquals("Summe 5,90 EUR\nDanke", p.text)
+        val b = android.graphics.BitmapFactory.decodeByteArray(sent[0], 0, sent[0].size)
+        assertTrue("upright: ${b.width}x${b.height}", b.height > b.width)
+    }
+
+    @Test fun whenTheServerFailsThePhoneReadsAtOnce() {
+        var asked = 0
+        val p = PaperPages.read(ctx, stored(turned(page(), 270f)), false, eye = { asked++; null }).single()
+        assertEquals(1, asked); assertEquals(Reader.PHONE, p.by); assertTrue(p.text, upright(p)); assertFalse(p.poor)
+    }
 }

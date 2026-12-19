@@ -106,6 +106,8 @@ object FolderDesk {
     val start = MutableStateFlow<FolderStart?>(null)
     /** Where the person wanted to add a paper after gathering, by folder. */
     val addPaper = MutableStateFlow<Long?>(null)
+    /** The folder whose camera opens at once, for a picture that is taken again. */
+    val shoot = MutableStateFlow<Long?>(null)
 
     /** Starts Your health with no mail search and no How far back, and opens its page. */
     fun startHealth(ctx: Context, bring: FolderThing? = null) {

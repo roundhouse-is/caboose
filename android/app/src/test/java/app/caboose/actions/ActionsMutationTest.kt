@@ -75,7 +75,7 @@ class ActionsMutationTest {
         override suspend fun dropFiles(ids: List<Long>) {}
         override suspend fun setFiles(mail: Long, at: Long) {}
         override suspend fun setPaper(paper: Long, file: Long) {}
-        override suspend fun setWords(paper: Long, text: String, at: Long) {}
+        override suspend fun setWords(paper: Long, text: String, at: Long, reader: String) {}
         override fun filed(id: Long): Flow<List<Filed>> = flowOf(emptyList())
         override suspend fun allFiled(): List<Filed> = emptyList()
         override suspend fun putFiled(f: Filed) {}

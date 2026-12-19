@@ -16,6 +16,8 @@ import app.caboose.data.ModelJob
 import app.caboose.data.Settings
 import app.caboose.docs.DocMessage
 import app.caboose.docs.DocText
+import app.caboose.folders.FolderCheck
+import app.caboose.folders.FolderEntry
 import app.caboose.net.Rh
 import app.caboose.ui.GatewayLink
 import app.caboose.vision.Photo
@@ -32,6 +34,26 @@ class Sheet(val file: File?, val page: PaperPage)
 
 /** What every kind of paper needs: its pages, a file to keep, and a question to the server about its words. */
 object PaperRead {
+    /** The words of a paper, and who read them: a [Reader] or blank for a paper that had its words. The words of a poor read are not kept, so nothing is made from them. */
+    class Words(val text: String, val by: String)
+
+    /** One paper out of its [pages]. A page that the phone read poorly gives no words, and a paper of only such pages is [Reader.POOR]. */
+    fun words(pages: List<PaperPage>, clean: (String) -> String): Words {
+        val seen = pages.filter { it.by.isNotEmpty() }
+        val text = clean(pages.filterNot { it.by == Reader.PHONE && it.poor }.joinToString("\n\n") { it.text })
+        val by = when {
+            seen.isEmpty() -> ""
+            seen.all { it.by == Reader.PHONE && it.poor } -> Reader.POOR
+            seen.any { it.by == Reader.SERVER } -> Reader.SERVER
+            else -> Reader.PHONE
+        }
+        return Words(text, by)
+    }
+
+    /** The entries of [paper] that are not in its new [text]: the same ones marked [FolderEntry.COMPARE], as the check of a mail marks them. Nothing is dropped, and what the person set stays. */
+    fun recheck(entries: List<FolderEntry>, paper: Long, text: String): List<FolderEntry> =
+        entries.filter { it.sourceId == paper && it.source == FolderEntry.MAIL && it.fix.isEmpty() && it.doubt.isEmpty() && FolderCheck.find(text, it.quote) == null }.map { it.copy(doubt = FolderEntry.COMPARE) }
+
     private const val KEEP_EDGE = 2400
 
     /** Reads every page on the phone. [step] hears the page and how many there are. */
