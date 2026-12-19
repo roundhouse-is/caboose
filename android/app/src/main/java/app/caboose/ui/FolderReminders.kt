@@ -116,7 +116,9 @@ fun ReminderParts(f: Folder, mails: List<FolderMail>, r: FolderRemind?, at: Stri
 /** Asked when there is the first thing to remind of, and once. */
 @Composable
 private fun AskForNotices(r: FolderRemind) {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope(); var asked by remember { mutableStateOf(FolderWatch.asked(ctx)) }
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope(); // Counts as asked until read on IO, so that the question does not flash up and the main thread reads no disk.
+    var asked by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) { asked = withContext(Dispatchers.IO) { FolderWatch.asked(ctx) } }
     fun over() {
         FolderWatch.nowAsked(ctx)
         // Android asks once: a folder or a run later only says that notices are hidden.

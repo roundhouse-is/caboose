@@ -41,6 +41,7 @@ import app.caboose.mail.MailHub
 import app.caboose.share.ShareFiles
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
+import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -74,9 +75,13 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     val shopPage by remember(id) { shopDao.pageFlow(id) }.collectAsStateWithLifecycle(null)
     val shopRole = shopPage?.role
     val shopTrackId = shopPage?.trackId ?: 0L
-    val hasMailbox = remember(ctx) { runCatching { MailHub.linkedAll(ctx).any { it.trouble == null } }.getOrDefault(false) }
-    val accounts by remember { MailHub.accounts(ctx).flow }.collectAsStateWithLifecycle(emptyList())
-    val hasMail = accounts.isNotEmpty()
+    // The mail accounts are unsealed from disk and the keystore, so they are read on IO and the page draws first. Null until read.
+    val mailRead by produceState<Pair<Boolean, Boolean>?>(null, ctx) {
+        val accounts = withContext(Dispatchers.IO) { MailHub.accounts(ctx) }
+        accounts.flow.collect { list -> value = withContext(Dispatchers.IO) { list.isNotEmpty() to runCatching { MailHub.linkedAll(ctx).any { it.trouble == null } }.getOrDefault(false) } }
+    }
+    val hasMail = mailRead?.first == true
+    val hasMailbox = mailRead?.second == true
     val busy by FolderDesk.busy.collectAsStateWithLifecycle()
     val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val lockRevision = AppLock.revision
@@ -318,7 +323,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             if (trip != null && clock != null) TripDays(trip, clock, files, acts)
             ExpensesPart(f, state, files, closed = closed, busy = now?.running == true, onAddExpense = { addingAt = AddChoice.Expense to null }, onFix = { fixing = it.id }, onSnack = { scope.launch { snack.showSnackbar(it) } })
             val old = !closed && System.currentTimeMillis() - f.checkedAt > 86_400_000L
-            if (!hasMail) OutlineButton("Connect mail") { Links.wanted.value = Place.Mail() }
+            if (mailRead?.first == false) OutlineButton("Connect mail") { Links.wanted.value = Place.Mail() }
             else if (shopRole != app.caboose.shop.ShopPage.SHOPPING) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Text(FolderWords.checked(f.checkedAt), style = T.small, color = if (old) C.amberText else C.text2, modifier = Modifier.padding(vertical = 4.dp))
                 if (!closed && now?.running != true) TextAction("Look now", C.text, "Look for new mails now") { FolderDesk.look(ctx, id, now = true); scope.launch { scroll.scrollTo(0) } }
