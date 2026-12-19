@@ -34,11 +34,15 @@ nonisolated enum BillEye {
         return found
     }
     static func codes(in picture: CGImage) async -> [String] {
+        // On a simulator Vision has no model for codes, and asking it can stall on its preflight, so the older reader is the only one there.
+        #if targetEnvironment(simulator)
+        let seen: [String] = []
+        #else
         var ask = DetectBarcodesRequest()
         ask.symbologies = [.qr]
         let seen = ((try? await ask.perform(on: picture)) ?? []).compactMap(\.payloadString).filter { BillCode.read($0) != nil }
+        #endif
         guard seen.isEmpty else { return seen }
-        // The older reader is a second look. On a simulator it is the only one, because Vision has no model for codes there.
         let older = CIDetector(ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])
         return (older?.features(in: CIImage(cgImage: picture)) ?? []).compactMap { ($0 as? CIQRCodeFeature)?.messageString }.filter { BillCode.read($0) != nil }
     }
