@@ -1,7 +1,7 @@
 ---
 type: Design
 title: A trip folder
-description: Whether a trip is a folder kind of its own, like Your health and Your shopping, and how it sets itself up. The kind found from the line, the bookings or a tap; where and when worked out from the title, the booking mails and the calendar, and asked only when none of them says; the mail window and search words, the day plan, reminders, what shows first before, during and after, how it closes; how it fits generated folders and Plan the trip; moved dates, a second place, a cancelled booking and forwarded bookings. Three concepts, a recommendation and the questions that block.
+description: Whether a trip is a folder kind of its own, like Your health and Your shopping, and how it sets itself up. The kind found from the line, the bookings or a tap; where and when worked out from the title, the booking mails and the calendar, and asked only when none of them says; the mail window and search words, the day plan, reminders, what shows first before, during and after, how it closes; how it fits generated folders and Plan the trip; stops of a trip with several towns, legs and gaps between them; moved dates, a cancelled booking and forwarded bookings. Three concepts, the decisions of 20 Dec 2026 and slices to build.
 status: draft
 tags: [design, folder, trips, mail, calendar, setup]
 ---
@@ -11,6 +11,17 @@ tags: [design, folder, trips, mail, calendar, setup]
 The owner, 19 December 2026, after a test on a real phone: should a trip folder be a kind of its own, the way the health and shopping folders are, so that Caboose asks or works out the destination and the dates and sets the folder up properly?
 
 **Verdict.** Yes. A trip becomes a folder kind, `trip`, in the same `kind` column that Your health uses. Unlike health and shopping it is not one folder per person: each trip is its own folder. It is chosen mostly by itself, from the line the person typed or from the first bookings, and by a tap only when nothing says so. The kind gives the folder a **trip frame**: the places, the first and last day, and who travels. The frame is worked out from the title, the booking mails and the calendar, and Caboose asks only for what none of them says, after it has looked. The frame sets the mail window and the search words, the day plan, the reminders and what the page shows first. Nothing of it is built.
+
+## Decided
+
+The owner, 20 Dec 2026, on the review page:
+
+| Point | Decision |
+|---|---|
+| Concept | B, a trip folder that sets itself up |
+| Closing | A trip folder closes by itself 14 days after the last day, when nothing is open. **Open again** brings it back |
+| Order of building | Build the trip kind now on today's trip page. Generated folders are a design only and far off; the trip's needs are written into that design so the kind can move into a recipe later |
+| Several stops | A trip is an ordered list of stops, each with its own days, see [Stops](#stops) |
 
 Every person, town, firm, number and date on this page and in the mock is invented. The mock is a single page with the three concepts, light and dark and the largest text. It is kept with the review, not in the tree, until the owner has read it.
 
@@ -97,15 +108,48 @@ There is no **How far back** step for a trip. The trip sets the window, and a pe
 
 | Part | Where it comes from, first that holds | Asked when | Shown as |
 |---|---|---|---|
-| Places | The person's word; bookings: a stay's town, a rental's pick-up place, the arrival of a flight or train that leaves from home; the line; a calendar event | No source at all, as step 2a | "Selvhaven" and, with a second, "Selvhaven, then Kornmark" |
+| Stops | See [Stops](#stops): the person's word, the line, the bookings, a calendar event | No source at all, as step 2a | "Selvhaven" and, with more, "Selvhaven, Kornmark, Tindvik" |
 | First and last day | The person's word; the bookings' span: the first way out or pick up or check in, the last way back or return or check out; a calendar event of several days at the place; the month in the line | After the look, when only a month or nothing is known | "Wed 23 to Wed 30 Dec" or, from the line alone, "December 2026" |
 | Who | The bookings' travellers, joined by name | Never | "You and Mia", from the flight. A booking with no name says nothing |
 | From | Home town, see [Plan the trip](plan-the-trip.md#when-plan-the-trip-shows) | Never at setup. Plan the trip asks it once when it needs it | Not on the page. It decides the way there and the free nights |
 | Mailboxes | The switches of step 2 | Step 2 | The status line of [Reading mail for a folder](mail-reading.md) |
 
-Each part shows where it came from in one small line: "From the rental's mail of 2 Dec", "From your calendar", "From the folder name", "You set this". A tap on the frame opens **What is right?** with the three fields, as an entry's edit sheet does. What the person sets stays; later mail can only add to it, as for [any entry](../architecture/folders.md#what-the-person-says).
+Each part shows where it came from in one small line: "From the rental's mail of 2 Dec", "From your calendar", "From the folder name", "You set this". A tap on the frame opens **What is right?** with the stops, the days and who, as an entry's edit sheet does. What the person sets stays; later mail can only add to it, as for [any entry](../architecture/folders.md#what-the-person-says).
 
 **Not sure yet** keeps the folder working: it searches with the place only, from 12 months back to today, and the card comes back once when a booking or a calendar event gives the days, with the days filled in: "Your rental gives Wed 23 to Wed 30 Dec." **Keep these** or **Change**.
+
+### Stops
+
+A trip is an ordered list of stops. A trip to one town has one stop. The owner asked how a trip with several works; this is the rule for all of them.
+
+**What a stop is.** A town where the person spends at least one night, or one that the person or the line names. It has a place (the name as written, and where the geocoder put it), a first day, a last day, its source and its bookings. A change of train or plane in a town is no stop: it has no night there. A town visited twice with another between, Selvhaven, Kornmark, Selvhaven, is two stops.
+
+| Where a stop comes from | Rule | Line on the page |
+|---|---|---|
+| The line | "Selvhaven, Kornmark and Tindvik in December": each place that the line names and the geocoder finds, in the order written, without days until something gives them | "From the folder name" |
+| A stay | Its town, its nights from check-in to check-out | "Kornmark added, from Pension Lind's mail", with **Undo** |
+| A rental car | The pick-up town, when no stay there gives a stop already | "From the rental's mail" |
+| A way that ends a day | The arrival town of a flight, train, bus or boat that arrives after 18:00 or after which nothing leaves that day, when no stay says otherwise | "From the train's mail" |
+| A calendar event | An event of a whole day or more at a town inside the frame, only with the calendar turned on | "From your calendar" |
+| The person | **Add a stop** in **What is right?**: a town and its nights | "You set this" |
+
+**Order and days.** Stops are put in order by their first day, and the days of the stop come from its bookings: the first night to the morning it is left. A stop from the line without days takes its place in the order written until a booking gives it days. Two stops never share a night; when bookings say so, both stay and the day shows **Compare**: "Two stays on Sat 26 Dec: Hotel Brygga and Pension Lind."
+
+**Legs between stops.** A way (flight, train, bus, boat) that leaves near one stop and arrives near the next is the leg of that hop, shown on its day between the two stops. A rental car whose days cover the hop day counts as the way for that hop: the person drives. "Near" is 30 km in a straight line, computed in the app, or the same town name.
+
+**Gaps.** The app names what is missing, never what to book.
+
+| Gap | Shown when | Words | Button |
+|---|---|---|---|
+| A night without a stay | A night inside a stop with no stay booking, the stop being 50 km or more from home (or home not known) | "No stay booked for Sun 27 Dec in Kornmark" | **I have a place**, which hides it for that night |
+| A hop without a way | Two stops 50 km or more apart with no leg and no rental on the hop day | "No way from Kornmark to Tindvik yet, Mon 28 Dec" | **Plan the way there**, the [Plan the trip](plan-the-trip.md#the-sheet) sheet with From set to Kornmark, Where to Tindvik, When to that day |
+| The way out or back | As for the first and last hop, from and to home | "No way there in the folder yet" | **Plan the way there** |
+
+Each gap is said once in **Not booked yet** before the trip, and on its day during the trip. A gap the person hid stays hidden.
+
+**Cancelled and booked again.** A cancelled booking stays under its stop, struck through. A new booking in the same town whose nights touch or overlap those of the cancelled one belongs to the same stop: the stop keeps its place in the list and its line, and the new booking stands above the struck one. A stop whose bookings are all cancelled, and which the line or the person did not name, shows "All bookings here are cancelled" and names no gaps; it goes from the list 7 days later unless a new booking comes. A stop the person or the line named stays.
+
+**The frame line.** One stop: "Selvhaven, Wed 23 to Wed 30 Dec". Several: "Selvhaven, Kornmark, Tindvik" and the days under it. At the largest text each stop goes on its own line.
 
 ## How the frame shapes the folder
 
@@ -115,7 +159,7 @@ Each part shows where it came from in one small line: "From the rental's mail of
 |---|---|
 | From | 12 months before the first day: a booking is seldom made earlier. With only a month known, 12 months before its first day |
 | Until | 30 days after the last day: invoices of the rental, refunds and receipts. Open while the folder is open |
-| Words | The places as written and as the bookings name them (the airport code, the station, the hotel's town), each booking number found, and the senders of the bookings, as `FolderWork.look` does for any folder. No list of travel words |
+| Words | Every stop as written and as the bookings name it (the airport code, the station, the hotel's town), each booking number found, and the senders of the bookings, as `FolderWork.look` does for any folder. No list of travel words |
 | Outside | A mail about the place with a booking whose days lie wholly outside the frame and 3 days around it goes to **Not sure about**: "Another trip to Selvhaven, 4 to 8 May?" with **Start a folder for it** |
 | Receipts | `receiptWindow` is the frame's days and the day after, not only the days of bookings |
 | Calendar | Read once at the look, and when the page opens. Only events inside the frame, at a place of the frame or with one in the title. Nothing of the calendar becomes an entry by itself: an event shows on its day as "In your calendar", like a plan of the person |
@@ -129,18 +173,17 @@ The day view is `FolderTrip` as built. The frame adds:
 | Addition | Rule |
 |---|---|
 | Every day of the frame | Days with nothing booked show as "Nothing planned" with **Add**. Before the first booking and after the last, still inside the frame |
-| Days by place | A heading for each place the nights are spent: "Selvhaven, 23 to 27 Dec", "Kornmark, 27 to 30 Dec" |
+| Days by stop | A heading for each stop with its days: "Selvhaven, Wed 23 to Sat 26 Dec". The days of the stop under it. A hop day shows its leg as the first row under the next stop, "Train Selvhaven to Kornmark 11:04" |
 | One booking is enough | A trip folder draws its days from one booking (`FolderTrip.of` with `least = 1`). A rental is two rows already |
-| Nights without a stay | Only when home town is known and the place is 50 km or more away: "No stay in the folder for the nights of 27 and 28 Dec", once, with **I have a place** to hide it. A person who stays with friends taps it once |
-| The way there | Same condition, and no booking leaves from near home on the first day: "No way there in the folder yet" with **Plan the way there**, which opens the [Plan the trip](plan-the-trip.md#the-sheet) sheet with When and Where filled from the frame |
+| Gaps | Nights without a stay and hops without a way, as in [Stops](#stops). The way there counts only when home town is known and 50 km or more from the first stop |
 
 ### Reminders
 
-The rules of `FolderRemind` stay. The frame adds one, and takes one away.
+The rules of `FolderRemind` stay: one notice a day, quiet hours, the public version. The frame adds these.
 
 | When | Notice | Instead of |
 |---|---|---|
-| 18:00 the day before the first day | "Selvhaven trip tomorrow. First: pick up the rental car at 10:00, Selvhaven Airport." | The booking notice of that evening, which would say the same |
+| 18:00 the day before each travel day: the first day, each hop day, the last day | First day: "Selvhaven trip tomorrow. First: pick up the rental car at 10:00, Selvhaven Airport." A hop: "Tomorrow Kornmark to Tindvik. Train 11:04 from Kornmark." A hop without a way: "Tomorrow you go from Kornmark to Tindvik. No way in the folder yet." The last day: "Home tomorrow. Flight 17:20 from Tindvik." | The booking notices of that evening, which would say the same |
 | 09:00, 7 days before the first day, only when something is open | "Selvhaven trip in a week. Still open: pay the rest of the flat, by Mon 21 Dec." An open step, a promise of the others, a missing way there | Nothing; no notice when nothing is open |
 | 09:00 the day after the last day, only when receipts wait | "3 receipts from your Selvhaven trip to look at" | Nothing |
 
@@ -151,14 +194,14 @@ The public version on a locked phone names no place: "A trip from a folder is to
 | Phase | When | On top, in order |
 |---|---|---|
 | Before | Until the day before the first day | The frame line with "in 4 days"; **Your turn** when a step is open; **Next** (the first booking); **Not booked yet** (way there, nights); the days, folded after the first two |
-| During | From the first day to the last, at the place's date | "Day 5 of 8, Sun 27 Dec"; **Next** with its address and **Map**; today's rows with their tickets; **Add an expense**; tomorrow folded; the days before folded |
+| During | From the first day to the last, at the place's date | "Day 5 of 8, Sun 27 Dec" and the stop of today, or "Kornmark to Tindvik today" on a hop day; a gap of today first; **Next** with its address and **Map**; today's rows with their tickets; **Add an expense**; tomorrow folded; the days before folded |
 | After | From the day after the last day | **Expenses** with the receipts to look at and the total; a refund still promised; then the days, all folded |
 
 ### How it ends
 
 | Case | What happens |
 |---|---|
-| The trip is over and nothing is open | 14 days after the last day the folder closes by itself, with one line in Library: "Closed after the trip". **Open again** is in its menu. A closed folder stays readable, is not searched and has no reminders (recommended, not yet confirmed; today a folder never closes by itself) |
+| The trip is over and nothing is open | 14 days after the last day the folder closes by itself, with one line in Library: "Closed after the trip". **Open again** is in its menu. A closed folder stays readable, is not searched and has no reminders (decided 20 Dec 2026; other folders keep today's rule and never close by themselves) |
 | A refund or a promise is still open | It stays open until it is answered, or until 30 days after its day, then closes as above |
 | Receipts wait | It stays open until they are added or set aside |
 | The person taps **Close folder** | As today, from the day after the last day |
@@ -180,7 +223,7 @@ flowchart LR
 
 | With | How it fits |
 |---|---|
-| Generated folders, a design not yet landed (`generated-folders.md` beside Your bills) | The trip kind is its built-in `trip` recipe: `summary` becomes the frame line, `section` by day of `row` booking, `totals` of expenses, `papers`. The frame is data of the kind, as medicines are of health; a recipe never holds it. `kind` on `folder` `start` already lists `trip` there, so a chat that says "keep track of my Selvhaven trip" starts the same kind |
+| Generated folders, a design not yet landed (`generated-folders.md` beside Your bills) | Built now as a kind with its page in code. Its section **Trip recipe requirements** lists what a later `trip` recipe must draw: the frame line, stops, legs, gaps, the reminders per travel day and the close after 14 days, with the new blocks `frame` and `stops`. The frame is data of the kind, as medicines are of health; a recipe never holds it. `kind` on `folder` `start` already lists `trip` there, so a chat that says "keep track of my Selvhaven trip" starts the same kind |
 | [Plan the trip](plan-the-trip.md) | **Keep this plan** makes a folder of kind `trip` with its frame filled from the sheet: When and Where, and From as home. Its plan of links, "Not booked", is a part of this folder. The other way round, **Plan the way there** on a trip folder opens the same sheet. One sheet, one frame, one folder |
 | The found trip of today | A general folder with two bookings still shows the day view, as today; rule 3 above makes it a trip folder, so there is no second kind of trip page |
 | Your health, Your shopping | The same column and step 1 rows. A trip is many folders, so its row never reads **Open ...** |
@@ -192,8 +235,8 @@ flowchart LR
 | A booking moves inside the frame | As today: the old time struck through, the notice of a moved booking |
 | A booking moves outside the frame | The frame follows when its days came from bookings: "The trip now ends Fri 1 Jan, from the rental's mail of 20 Dec", with **Undo**. When the person set the days, the frame stays and the card asks once: "The rental now ends Fri 1 Jan, after your trip. Make the trip end then?" **Yes** or **No** |
 | The whole trip moves | All bookings move together: the frame follows, the next look searches the new span. The name the person gave is never changed, also when it names the old month |
-| A second place | A stay or rental in another town adds it to the places by itself, with the line "Kornmark added, from the hotel's mail". The search words take it at the next look. Days are grouped by place |
-| A booking is cancelled | It stays, struck and marked cancelled, as today. When it gave the frame its first or last day, the frame shrinks to the rest. When all are cancelled: "All bookings of this trip are cancelled" with **Close folder**, and a refund the mail names keeps it open |
+| A new stop | A stay or rental in another town adds a stop by itself, as in [Stops](#stops), with **Undo**. The search words take it at the next look |
+| A booking is cancelled | It stays, struck and marked cancelled, as today. A rebooking in the same town stays the same stop, see [Stops](#stops). When it gave the frame its first or last day, the frame shrinks to the rest. When all are cancelled: "All bookings of this trip are cancelled" with **Close folder**, and a refund the mail names keeps it open |
 | A forwarded booking | `Fwd:` from the person's own address counts as the person's mail: in, when it holds a booking number of the trip or a place and a day inside the frame. A forward from someone else is a new sender, so **Not sure about**, as for any folder. The booking is read from the forwarded part; schema.org data is often lost in a forward, so `PlanCheck` on the words decides |
 | A relayed booking | A travel agency, an employer's travel desk or a trip planning service: its own sender, its own booking number. It is a new sender, so the first one waits in **Not sure about** with "Booked through Travelhaus?" and **It belongs**; later mails of that sender are in |
 | A booking for someone else | Travellers who do not include the person show "For Mia" on the row. Nothing is hidden |
@@ -205,7 +248,7 @@ flowchart LR
 |---|---|
 | Reading a mailbox for the folder | Each mailbox is off until turned on on step 2, as for every folder ([Reading mail for a folder](mail-reading.md)) |
 | Reading the calendar for the frame | **Your calendar** on step 2, off until turned on. On the phone the system permission comes on that tap, the first time |
-| The kind, the frame, a second place, the frame following a booking | No: changes to Caboose's own page, each with a receipt and **Undo** |
+| The kind, the frame, a new stop, the frame following a booking | No: changes to Caboose's own page, each with a receipt and **Undo** |
 | Calendar holds, **Add the trip to your calendar** | The calendar's own ask, as today |
 | Plan the way there | As in [Plan the trip](plan-the-trip.md#the-answer-to-the-owner): searching asks nothing, holds and sending ask |
 
@@ -220,16 +263,79 @@ The decision model gets the line only. The geocoder gets the place word only. Th
 
 ## Slices
 
-| Slice | What the person gets |
+Each slice is whole on its own: its shared cases first, seen failing, then the code on both phones, its screens in light, dark and the largest text, and its docs. One worker per phone, from `origin/main`, in this order. The database takes the next free version number at the time of the build.
+
+### Slice 1: the frame and stops
+
+**What the person gets.** A folder with bookings knows its stops and days by itself, shows the frame line with its sources, and **What is right?** changes them.
+
+| Part | Rule |
 |---|---|
-| 1. The frame | A folder with bookings knows its places and days by itself, shows the frame line with its source, and **What is right?** changes it. `TripFrame.of(stated, bookings, line)` in code on both phones, shared cases `frames` in `trips.json` |
-| 2. The kind | `kind = "trip"`, rules 1 to 3, **A trip** on step 1, **Not a trip**, one booking enough for the day view, folders with a trip today moved at the update |
-| 3. Setup | Step 2 with **Your calendar**, step 2a, no **How far back**, the card after the first look; the place from the line checked by code and the geocoder |
-| 4. The search | The window and words from the frame, other trips to **Not sure about**, receipts by the frame's days |
-| 5. The page | Free days, places as headings, before, during and after, the reminders, closing after the trip |
-| 6. Plan the trip | **Keep this plan** makes a trip folder; **Plan the way there** opens the sheet |
+| Code | `TripFrame.of(stated, bookings, line, calendar)`, pure, on both phones: stops, their days, who, the first and last day, each with its source. Android `folders/TripFrame.kt`, iPhone `Folders/TripFrame.swift` |
+| Data | What the person set, and the stops from the line, are stored; the rest is worked out each time, as `FolderTrip` is. Android `folders.trip` TEXT NOT NULL DEFAULT '' (JSON: `stops` with `place`, `from`, `to`, `source`, `hidden` gaps), with a migration. iPhone `Folder.tripData: Data?`, lightweight. In the locked backup on both |
+| Page | The frame line on top of any folder with a trip; **What is right?** with **Add a stop**, days and who; receipts with **Undo** |
+| Shared cases | `trips.json`, new `frames`: one rental; a stay and a flight; three stops from stays; a line with three towns and no days; a town twice; a change of train with no night; two stays on one night; a rebooked stop; all of a stop cancelled; the person's days against a later booking |
+| Seen failing | `frames` before `TripFrame` exists |
+
+### Slice 2: the kind
+
+**What the person gets.** A trip folder: found from the line or two bookings, or tapped, with its days from one booking.
+
+| Part | Rule |
+|---|---|
+| Kind | `kind = "trip"` in the existing column; rules 1 to 3 of [How a folder becomes a trip](#how-a-folder-becomes-a-trip); **Not a trip** and **This is a trip** in the menu |
+| Line | `FolderWork.begin` returns `place`; code checks it stands in the line; the geocoder checks it is a place. The decision model question for travel, 0.6 |
+| Day view | `FolderTrip.of` with `least = 1` for a trip folder |
+| Update | Folders that show a trip today get the kind at the first start after the update |
+| Shared cases | `trips.json`, `kinds`: the owner's line, "Trip", a line with a town and no date, a repair with two bookings in it, **Not a trip** against a later reading |
+| UI test | Both phones: step 1 shows **A trip to Selvhaven** for the owner's line |
+
+### Slice 3: setup
+
+**What the person gets.** Two steps and at most one question.
+
+| Part | Rule |
+|---|---|
+| Steps | Step 1 with **A trip**; step 2 with **Your calendar** off until turned on (the system permission on that tap); step 2a only without a place; no **How far back** |
+| The card | After the first look, only for open parts, with **Not sure yet** and the card's one return |
+| Calendar | Read only inside the frame and only with the switch on |
+| UI test | Both phones: the owner's line, step 2, gather against a stand-in mail server, no card; "Trip", step 2a, the card asks When |
+
+### Slice 4: the search
+
+**What the person gets.** Mail found around the trip, for every stop.
+
+| Part | Rule |
+|---|---|
+| Window | 12 months before the first day to 30 days after the last; a changed frame searches the new span once |
+| Words | Every stop and the names the bookings give it, booking numbers, senders |
+| Outside | Another trip to the same town goes to **Not sure about** with **Start a folder for it** |
+| Receipts | `receiptWindow` from the frame |
+| Shared cases | `trips.json`, `search`: the words and window for the three-stop trip, a booking of May to **Not sure about** |
+
+### Slice 5: the page and its reminders
+
+**What the person gets.** Days by stop, legs, gaps, what is first before, during and after, a notice before each travel day, and the close after the trip.
+
+| Part | Rule |
+|---|---|
+| Page | Days by stop, free days, legs on hop days, gaps with **I have a place** and **Plan the way there** (the button shows from slice 6; before it, the gap has no button) |
+| Phases | Before, during, after as in [What shows first](#what-shows-first) |
+| Reminders | In `FolderRemind` on both phones: the notice before each travel day, the week before when something is open, the receipts after; iPhone plans them ahead with `FolderRemind.ahead` |
+| Close | 14 days after the last day with nothing open; "Closed after the trip" in Library; **Open again** |
+| Shared cases | `trips.json`, `gaps`, `phases`, `closes`; `folders.json`, `reminders` and `ahead` for the three-stop trip |
+| UI test | Both phones: the seeded three-stop trip before and on a hop day, at the largest text |
+
+### Slice 6: Plan the trip
+
+**What the person gets.** A gap's **Plan the way there** opens the sheet for that hop; **Keep this plan** makes a trip folder.
+
+| Part | Rule |
+|---|---|
+| Needs | Slices 2 and 3 of [Plan the trip](plan-the-trip.md#build) (home town, `TripRules`, the sheet) |
+| From a gap | The sheet with From, Where and When of the hop |
+| From a step | **Keep this plan** makes a folder of kind `trip` with one stop and its days |
 
 ## Open for the owner
 
-1. **Closing by itself.** A trip folder closes 14 days after the last day when nothing is open (recommended). Today's rule says a folder never closes by itself.
-2. **Before or after recipes.** Build the trip kind now on today's trip page, and move it into a recipe when generated folders land (recommended), or wait for the recipe catalogue.
+None that blocks the build.
