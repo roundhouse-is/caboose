@@ -20,12 +20,9 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.Image
-import android.Manifest
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicTextField
@@ -65,9 +62,7 @@ import app.caboose.folders.FolderSpot
 import app.caboose.shop.OrderMailDraft
 import app.caboose.net.*
 import app.caboose.remind.Reminders
-import app.caboose.work.Notif
 import app.caboose.work.Scheduler
-import app.caboose.turns.NoticeAsk
 import app.caboose.surfaces.Plan
 import app.caboose.surfaces.Repeat
 import app.caboose.surfaces.RunTools
@@ -431,9 +426,6 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
     var drafted by rememberSaveable { mutableStateOf(initial != null) }
     // Android gives a run no position, so the draft has to name the place.
     var placeless by rememberSaveable { mutableStateOf(false) }
-    var askNotices by remember { mutableStateOf(false) }
-    var pendingSave by remember { mutableStateOf(false) }
-
     val kind = if (repeat == "Weekly") Repeat.weekly(day) else repeat.lowercase()
     val onceAt = if (kind == Repeat.ONCE) date.atTime(hour, minute).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() else 0L
     val next = Plan.nextRun(kind, hour, minute, onceAt, true, ZonedDateTime.now())
@@ -485,12 +477,7 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
         onSave((initial ?: Automation(name = "", prompt = "", kind = kind, hour = hour, minute = minute)).copy(name = name.trim(), prompt = prompt.trim(), kind = kind, hour = hour, minute = minute, onceAt = onceAt,
             enabled = if (initial == null || (kind == Repeat.ONCE && initial.lastRun > 0 && !initial.enabled)) true else initial.enabled), tools)
     }
-    val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (pendingSave) { pendingSave = false; commit() } }
-    fun save() {
-        val asked = Manifest.permission.POST_NOTIFICATIONS in app.prefs.value.askedPerms
-        if (initial == null && NoticeAsk.systemQuestion(android.os.Build.VERSION.SDK_INT, Notif.canPost(ctx), asked)) askNotices = true
-        else commit()
-    }
+    fun save() = commit()
 
     val view = LocalView.current
     LaunchedEffect(dry) { if (dry.isNotEmpty()) { scroll.animateScrollTo(scroll.maxValue); delay(SETTLED_MS); view.announceForAccessibility(dry) } }
@@ -533,24 +520,9 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
                     }
                 }
             }
-            if (askNotices) Spacer(Modifier.height(4.dp))
         }
-            if (askNotices) SuggestionCard(
-                line = NoticeAsk.RUN,
-                button = "Allow",
-                onAccept = {
-                    askNotices = false; pendingSave = true
-                    app.prefs.update { it.copy(askedPerms = it.askedPerms + Manifest.permission.POST_NOTIFICATIONS) }
-                    notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
-                },
-                onDecline = {
-                    askNotices = false
-                    app.prefs.update { it.copy(askedPerms = it.askedPerms + Manifest.permission.POST_NOTIFICATIONS) }
-                    commit()
-                },
-            )
             // Always in view, whatever the length of the draft.
-            if (drafted && !askNotices) ButtonPair(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), even = false) {
+            if (drafted) ButtonPair(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), even = false) {
                 OutlineButton(if (dryBusy) "Asking" else "Preview", enabled = prompt.isNotBlank() && !dryBusy) { dryRun() }
                 PrimaryButton(if (initial == null) "Add to timetable" else "Save", enabled = name.isNotBlank() && prompt.isNotBlank() && next != null) { save() }
             }

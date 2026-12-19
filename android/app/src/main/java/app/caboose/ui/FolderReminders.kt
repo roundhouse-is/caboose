@@ -2,8 +2,6 @@ package app.caboose.ui
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ScrollState
@@ -118,7 +116,13 @@ fun ReminderParts(f: Folder, mails: List<FolderMail>, r: FolderRemind?, at: Stri
 @Composable
 private fun AskForNotices(r: FolderRemind) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); var asked by remember { mutableStateOf(FolderWatch.asked(ctx)) }
-    fun over() { FolderWatch.nowAsked(ctx); asked = true; scope.launch { FolderWatch.refresh(ctx) } }
+    fun over() {
+        FolderWatch.nowAsked(ctx)
+        // Android asks once: a folder or a run later only says that notices are hidden.
+        Prefs.get(ctx).update { it.copy(askedPerms = it.askedPerms + Manifest.permission.POST_NOTIFICATIONS) }
+        asked = true
+        scope.launch { FolderWatch.refresh(ctx) }
+    }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { over() }
     if (asked || Notif.canPost(ctx) || r.next == null && r.due.isEmpty()) return
     Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -138,10 +142,7 @@ fun ReminderSwitch(f: Folder, r: FolderRemind?) {
     Panel { Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
         val next = r?.next?.takeIf { shows }?.let { "The next one can come on ${it.format(on)}. " }.orEmpty()
         SwitchRow("Reminders", !off, if (off) "Caboose says nothing about this folder by itself." else next + (if (r?.booked == true) "At most one a day, and one more when a booking changes on its last day. None at night." else "At most one a day, and none at night."), strong = true) { v -> scope.launch { FolderCare(FolderDesk.work(ctx)).tell(f.id) { it.copy(off = !v) } } }
-        if (!off && !shows) {
-            Text("Android hides the notices of Caboose, so reminders only show here.", style = T.small, color = C.text2)
-            Box(Modifier.offset(x = (-8).dp)) { TextAction("Allow notices", C.text) { runCatching { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } } }
-        }
+        if (!off && !shows) Text("Android hides the notices of Caboose, so reminders only show here.", style = T.small, color = C.text2)
     } }
 }
 

@@ -1,7 +1,5 @@
 package app.caboose.ui
 
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -47,10 +45,7 @@ fun ReminderList(all: List<PlainReminder>, anyReminders: Boolean = all.isNotEmpt
         }
         if (!shows) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
             Lamp(C.amber)
-            Column {
-                Text("Android hides the notices of Caboose, so a reminder only shows here.", style = T.small, color = C.text2)
-                TextAction("Allow notices", C.amberText) { runCatching { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } }
-            }
+            Text("Android hides the notices of Caboose, so a reminder only shows here.", style = T.small, color = C.text2)
         }
     }
 }
