@@ -203,7 +203,21 @@ internal fun ShopOrderTop(
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Items", style = T.small, color = C.text2)
                         items.forEach { e ->
-                            Text(listOf(e.words, e.label, ShopText.money(e.value)).filter { it.isNotBlank() }.joinToString(", "), style = T.bold, color = C.text)
+                            val unit = Regex("(?i)\\b(pairs?|pieces?|packs?)\\b").find(e.words + " " + e.quote)?.value?.lowercase()?.trimEnd('s')?.ifBlank { null }.orEmpty()
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(listOf(e.words, e.label, ShopText.money(e.value)).filter { it.isNotBlank() }.joinToString(", "), style = T.bold, color = C.text, modifier = Modifier.weight(1f))
+                                val menu = remember { mutableStateOf(false) }
+                                MoreMenu(listOf(MsgAction("Watch its price") { menu.value = false
+                                    val domain = p.shop.ifBlank { Mime.domain(mails.firstOrNull { it.senderName.isNotBlank() }?.sender.orEmpty()).lowercase() }
+                                    val link = links.firstOrNull { l ->
+                                        val h = runCatching { java.net.URI(l).host }.getOrNull()?.lowercase().orEmpty()
+                                        domain.isNotBlank() && (h == domain || h.endsWith(".$domain"))
+                                    }.orEmpty()
+                                    val host = runCatching { java.net.URI(link).host }.getOrNull()?.lowercase().orEmpty()
+                                    ShopDesk.watchSheet.value = ShopDesk.WatchSheet(folderId = p.parentId, link = link,
+                                        order = ShopDesk.OrderStart(orderId = id, name = e.words, qty = e.label.toIntOrNull() ?: 1, totalCents = ShopText.cents(e.value) ?: -1, unit = unit))
+                                }), C.text2, "More for ${e.words}", menu)
+                            }
                         }
                     }
                 }

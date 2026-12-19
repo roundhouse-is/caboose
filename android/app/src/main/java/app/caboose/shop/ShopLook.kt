@@ -39,7 +39,7 @@ object ShopLook {
         val work = FolderDesk.work(app)
         val model = try { work.model() } catch (_: Exception) { return }
         val since = Instant.ofEpochMilli(prev).atZone(ZoneId.systemDefault()).toLocalDate().minusDays(1).toString()
-        val terms = listOf("order", "Bestellung", "shipping", "Versand", "dispatch", "delivery", "Lieferung", "parcel", "Sendung", "invoice", "receipt")
+        val terms = listOf("order", "Bestellung", "shipping", "Versand", "dispatch", "delivery", "Lieferung", "parcel", "Sendung", "invoice", "receipt", "alert", "alarm", "Preisalarm", "Preiswecker", "price")
         val found = withContext(Dispatchers.IO) { runCatching { work.candidates(terms, since, 200) }.getOrNull() } ?: return
         val mails = found.filter { it.at > prev && !it.own && !it.newsletter }.sortedBy { it.at }
         if (mails.isEmpty()) { markLook(app, now); return }
@@ -47,9 +47,11 @@ object ShopLook {
         val fresh = mails.filter { key(it) !in knownKeys }
         if (fresh.isEmpty()) { markLook(app, now); return }
         val reads = ArrayList<ReadMail>()
+        val alertMails = ArrayList<FolderMail>()
         try {
             for (m in fresh) {
                 val r = ShopReader.read(work, m) { system, user -> model.ask(system, user) } ?: continue
+                if (r.kind == "alert") { alertMails += m; continue }
                 if (r.kind.isNotEmpty() && r.kind != "none") reads += r
             }
         } catch (_: Exception) {
@@ -109,6 +111,7 @@ object ShopLook {
             }
         }
         for (id in added) FolderDesk.rest(app, id).join()
+        for (m in alertMails) runCatching { ShopAlerts.look(app, m, now) }
         markLook(app, now)
     }
 
