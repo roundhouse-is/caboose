@@ -126,7 +126,7 @@ The text of each file is in `files/media/doc-<id>.txt`, named by the message. It
 
 | Part | On iPhone |
 |---|---|
-| Pages that are pictures | Read when the file is attached, by the document recognition of the system (`PageEye.swift`), tables row by row. Nothing leaves the phone for it, and it needs no model that sees. So all pages can be searched from the first question on. Android has such pages read by a model, [when they are asked for](#pages-that-are-pictures) |
+| Pages that are pictures | Read when the file is attached, by the document recognition of the system (`PageEye.swift`), tables row by row. A page that lies on its side is turned upright first (`PageTurn.swift`), found from the direction of the lines that Vision reports, and a poor read, by its confidence for each line, gives no words. Nothing leaves the phone for it, and it needs no model that sees. So all pages can be searched from the first question on. Android has such pages read by a model, [when they are asked for](#pages-that-are-pictures) |
 | Pages where no words are found | Three at most go with the message as pictures when the chat model sees, as on Android. `shown` in the stored text has their numbers, and the message says which pages have no words. Empty pages are not sent. There is no look at the others later |
 | Unpacked size | At most 100 MB, because the parts are held in memory |
 | Storage | `Attached` in the database, with the words in a file beside it. `sent` is what went out with the message. It is written once, when the window of the model is known |

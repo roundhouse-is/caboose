@@ -59,3 +59,4 @@ Entries from December 2026.
 - [Live stops saving the sound of its answers](19-live-keeps-no-sound.md)
 - [Ticket tables keep their rows and their own times](19-ticket-times.md)
 - [The follow-up row names the ask](19-name-the-follow-up-row-by-what.md)
+- [Reading a photographed paper](19-reading-a-photographed-paper.md)

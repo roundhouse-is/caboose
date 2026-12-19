@@ -28,7 +28,7 @@ flowchart LR
 |---|---|
 | Codes | ZXing core, in plain Java. Pages are drawn or decoded with a long edge of up to 4800 pixels, because a dense code is lost at half of that |
 | Words of a PDF | As for [documents](documents.md) |
-| Words in a picture | Tesseract with its small German file, which reads English too. It is in the app, has no network access and needs no Google service. The page is made level and its light even before. A page without any amount is read a second time in single pieces, because a wide gap can hide the column of amounts |
+| Words in a picture | Tesseract with its small German file, which reads English too. It is in the app, has no network access and needs no Google service. The page is made level and its light even before. A page that lies on its side is read in the other three turns of a small copy when the first read is poor, and the best is kept, see [Who reads a picture](folders.md#who-reads-a-picture). A page without any amount is read a second time in single pieces, because a wide gap can hide the column of amounts |
 | Account | Length for its country and modulo 97 for IBAN, the Inland Revenue sum for New Zealand. A wrong sum is kept as wrong and not handed over |
 | Reference | Modulo 97 for RF, modulo 10 for Swiss ones. A BPAY reference is never checked and is marked Compare with the bill |
 | Payee fields | New Zealand Particulars, Code and Reference, each at most 12 characters. Australian BPAY biller code and reference. They count only when found on the page |

@@ -271,10 +271,28 @@ A paper is a row of `folder_mails` with `paper` set to how it came in: with a ma
 | Get | After the mails were read, the attachments of every mail are fetched: PDF files, pictures and `pkpass` files. A picture with a `Content-ID` that is not sent as an attachment is part of the mail's looks unless it has 100 KB or more, and one under 100 points on its longer side is a logo. The first bytes say what a file is. What fails is tried at the next visit |
 | Same file | A file whose bytes the folder holds already gets a row that points to that file (`FolderPapers.twin`). It is not stored, read or sent again. A file stays while any paper row inside points to it. The page groups rows by file, and files of the same name, kind and size that an older version kept twice (`FolderPapers.groups`) |
 | Put in | Pages from the camera become one PDF. A photo is written anew, without its place and device. The same file twice is refused, and so are the same words twice (`FolderPapers.hasWords`). From Library, `FolderThing` is the copy: a document as its plain words (`DocExport.text`, a table as written), a picture or kept PDF as its file |
-| Read | On the phone, by `PaperPages` in `scan/`, which [bills and letters](letters.md) use too. A pass is not read, since its mail has the same |
+| Read | The words come from the file when it has them. A picture is read by the best reader there is, see [Who reads a picture](#who-reads-a-picture). A pass is not read, since its mail has the same |
 | Ask | The words go to the model like those of a mail. A paper that the person put in shares a request with nothing else |
 | Join | What the mail of a paper says already is not noted twice. Another time for a booking that the mail has is marked **Compare** |
 | Old papers | In a paper that the person put in, a step or promise whose day has passed is an event and asks for nothing |
+
+### Who reads a picture
+
+A paper that is a picture, a camera page or a scan, is read in this order, decided only from what the model list states. The app never ranks models by name, size or price.
+
+| Order | Reader | When |
+|---|---|---|
+| 1 | The server's model whose stated job is reading text from pictures | The list names the job `ocr` in its id, name or label, and says the model takes images (`RhModel.ocr`, `ServerModel.ocr`) |
+| 2 | The chat model | The list says it reads images |
+| 3 | The phone: Tesseract on Android, Vision on iPhone | No such model, no server set up, or the server did not answer in 90 seconds. A failed server read falls back at once and asks nobody |
+
+The picture goes to the server only for the first two and never when no server is set up. It is the upright picture, after the turn below, and the instruction is one fixed text (`PaperServer.ASK`: the text in reading order, one line per printed line, table rows on one line, nothing added), so nothing of the turn or the person stands in it. The paper keeps who read it (`reader`: `server`, `phone` or `poor`; Room column `reader` from version 26), and its page says it in one line, "Read by your server" or "Read on this phone".
+
+**The turn.** A photo may lie on its side. The direction in its file (EXIF) is applied when it is loaded, on both phones. On Android, when the first read of a page is poor, the phone reads small grey copies (1500 points on the long side) in the other three turns and keeps the best, judged by the reader's own confidence and not by a word list: Tesseract's mean confidence and the share of words it is sure of. Only the chosen turn is read in full. On iPhone, Vision reads a page on its side as well as an upright one (confidence 1.0 in all four turns of the test page), so confidence cannot tell the turns apart. The turn is found from the direction of the lines that Vision reports, the longest ones deciding, on a small copy. A picture that is put into a folder is stored upright, so it opens upright, and the picture that goes to a server is upright too.
+
+**A poor read.** A read counts as poor when the mean confidence is under 70 per cent or fewer than 60 per cent of the words (lines on iPhone) are sure. On the drawn test pages an upright page reads at mean 94 to 95 with 97 to 100 per cent sure; the same page on its side reads at 0 to 28 with at most 8 per cent sure; noise and a photo without words give no words. On iPhone Vision reads the test page at 1.0 with every line sure in all four turns, and noise and a photo without words give no lines. A poor read of the phone gives no words and makes no entries: the paper page says that the phone could not read the picture well and offers **Take it again**. Nothing of it is shown as words. A server read is not judged this way, since it gives no confidence.
+
+**Read it again.** The menu of a paper with a file on the phone has **Read it again**. It reads with the best reader of now, replaces the words and the "Read by" line, and holds the entries made from the paper against the new words. An entry whose sentence is no longer in them becomes a check for the person (`Compare`, as for a mail); none is deleted, and what the person set stays. While it reads, the paper says "Reading again". When the new read fails or is poor, the old words stay and one line says so.
 
 | Limit | Value |
 |---|---|
