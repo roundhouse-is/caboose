@@ -101,7 +101,9 @@ object Bookings {
             left -= twin
             // A field that the data leaves open comes from the words of the mail, when those were found to agree with it.
             val l = Leg.of(twin)!!; val full = if (twin.doubt.isEmpty()) l.with(b.leg, sameStart(twin.value, b.start)) else b.leg
-            out += e.copy(words = full.title(twin.words), value = if (b.start.length == 10 && twin.doubt.isEmpty() && twin.value.startsWith(b.start)) twin.value else b.start, quote = twin.quote, plan = full.text)
+            // A quote that failed its check is not copied onto an entry that the data made sure.
+            val quote = if (twin.doubt.isEmpty()) twin.quote else ""
+            out += e.copy(words = full.title(twin.words), value = if (b.start.length == 10 && twin.doubt.isEmpty() && twin.value.startsWith(b.start)) twin.value else b.start, quote = quote, plan = full.text)
         }
         // The same time once more, as a plain appointment, says nothing new.
         return out + left.filterNot { e -> e.kind == "appointment" && out.any { sameStart(it.value, e.value) } }

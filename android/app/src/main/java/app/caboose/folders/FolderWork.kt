@@ -629,6 +629,7 @@ class FolderWork(
                             } else e
                         }
                         Bookings.join(m, checked).let { if (m.isPaper) FolderPapers.fit(m, it, papers, known, zone) else it }
+                            .map { e -> if (e.source == FolderEntry.MAIL && e.sourceId == m.id && e.quote.isNotBlank() && FolderCheck.find(m.text, e.quote) == null) e.copy(doubt = FolderEntry.COMPARE) else e }
                     } }, dao.mailsOnce(id).filter { it.id in ready }.map { it.copy(readAt = clock()) })
                     settled(id)
                 }
