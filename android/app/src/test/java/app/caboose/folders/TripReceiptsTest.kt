@@ -69,6 +69,37 @@ class TripReceiptsTest {
         return id
     }
 
+    @Test fun tripExpensesOnlyCountTripDatesAndRefundsAreMoneyBackOutsideTotals() = runBlocking {
+        val dao = FakeFolders()
+        val id = tripFolder(dao)
+        fun exp(entryId: Long, label: String, amount: String, day: String, merchant: String) = FolderEntry(
+            id = entryId, folderId = id, source = FolderEntry.ADDED, kind = "money", label = label,
+            words = merchant, value = amount, quote = "", at = ms("${day}T12:00:00+00:00"),
+            plan = FolderExpenses.encodeInfo(ExpenseInfo(day = day, merchant = merchant)),
+        )
+        val state = FolderState(emptyList(), dao.entriesOnce(id) + listOf(
+            exp(10, "paid", "450.30 EUR", "2027-03-18", "Hotel Miradouro"),
+            exp(11, "paid", "18.50 GBP", "2027-03-19", "Gatwick Express"),
+            exp(12, "paid", "49.00 EUR", "2026-11-18", "Software subscription"),
+            exp(13, "refund", "72.00 EUR", "2026-11-18", "Rail refund"),
+            exp(14, "refund", "15.00 EUR", "2027-03-20", "Rail refund"),
+            exp(15, "paid", "12.00 EUR", "2027-03-22", "Late dinner"),
+            exp(16, "paid", "5.00 EUR", "2027-03-23", "After the trip"),
+        ), zone)
+        val items = FolderExpenses.items(state, zone)
+        assertEquals(listOf("Hotel Miradouro", "Gatwick Express", "Rail refund", "Late dinner"), items.map { it.merchant })
+        val refund = items.single { it.merchant == "Rail refund" }
+        assertTrue(refund.refund)
+        assertFalse("a refund is never counted", refund.counted)
+        val totals = FolderExpenses.totals(items).associate { it.currency to it.total }
+        assertEquals(BigDecimal("462.30"), totals["EUR"])
+        assertEquals(BigDecimal("18.50"), totals["GBP"])
+        val refundDay = FolderExpenses.byDay(items).single { it.day.toString() == "2027-03-20" }
+        assertEquals(listOf("Rail refund"), refundDay.items.map { it.merchant })
+        assertTrue("a refund is outside the day total", refundDay.totals.isEmpty())
+        assertTrue(FolderExpenses.csv(items).contains("Money back (not counted)"))
+    }
+
     @Test fun receiptOffersNeedTheDecisionModelAndWordMatchOnlyPicksCandidates() = runBlocking {
         val taxi = full(1L, "receipts@taxis.example", "Taxis Lisboa", "Your ride receipt", "2027-03-18T21:15:00+00:00", "<taxi@rides.example>", "Thank you for riding with Taxis Lisboa on 18 March 2027.\nTotal paid: 14.20 EUR.")
         val software = full(2L, "billing@software.example", "Softly", "Your software subscription receipt", "2027-03-19T09:00:00+00:00", "<soft@software.example>", "Your monthly software plan.\nTotal paid: 49.00 EUR.")
@@ -98,8 +129,6 @@ class TripReceiptsTest {
         assertEquals("Your ride receipt", offers.single().subject)
         assertEquals("14.20 EUR", offers.single().amount)
     }
-
-
 
     @Test fun dismissedReceiptsNeverComeBackIncludingBlankMessageIdAndDuringALook() = runBlocking {
         val noId = full(1L, "receipts@rides.example", "Rides", "Taxi receipt without id", "2027-03-18T21:15:00+00:00", "", "Taxi ride receipt.\nTotal paid: 14.20 EUR.")

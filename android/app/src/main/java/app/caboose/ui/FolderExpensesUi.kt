@@ -178,14 +178,15 @@ private fun ReceiptOffersCard(
 @Composable
 private fun ExpenseRow(item: FolderExpenses.ExpenseItem, closed: Boolean, onFix: (FolderEntry) -> Unit) {
     val bodyMod = if (closed) Modifier.line() else Modifier.opens("edit expense") { onFix(item.entry) }
+    val amountText = if (item.refund) "Money back: ${item.shown}" else item.shown
     Column(bodyMod, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         if (bigText()) {
             Text(item.merchant.ifBlank { "Expense" }, style = T.bold, color = C.text)
-            Text(item.shown, style = T.bold, color = if (item.needsCompare) C.amberText else C.text)
+            Text(amountText, style = T.bold, color = if (item.needsCompare) C.amberText else C.text)
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(item.merchant.ifBlank { "Expense" }, style = T.bold, color = C.text, modifier = Modifier.weight(1f))
-                Text(item.shown, style = T.bold, color = if (item.needsCompare) C.amberText else C.text)
+                Text(amountText, style = T.bold, color = if (item.needsCompare) C.amberText else C.text)
             }
         }
         val meta = listOf(item.paidWith, item.sourceLabel, item.duplicateNote).filter { it.isNotBlank() }.joinToString(" · ")

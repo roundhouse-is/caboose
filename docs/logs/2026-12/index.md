@@ -60,3 +60,4 @@ Entries from December 2026.
 - [Ticket tables keep their rows and their own times](19-ticket-times.md)
 - [The follow-up row names the ask](19-name-the-follow-up-row-by-what.md)
 - [Reading a photographed paper](19-reading-a-photographed-paper.md)
+- [Trip receipts judged by the decision model, dismissals stick, refunds stay out of totals](19-trip-receipts-and-expenses.md)

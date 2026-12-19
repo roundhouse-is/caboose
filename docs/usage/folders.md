@@ -142,7 +142,8 @@ Events, places, expenses and notes work without a connection and need no model. 
 
 Trips group their expenses by day and show a **Total** box with one line per currency.
 
-- **Receipt mails from your trip days**: new mails on the days of the trip that look like receipts are offered under **Expenses**, never added silently. Tap **Add**, **Add both** or **Add all**, **Pick** to choose some, or **Not these** to dismiss them.
+- **Receipt mails from your trip days**: new mails on the days of the trip that look like receipts are offered under **Expenses**, never added silently. A word match only picks candidates; the decision model decides whether it is a travel cost of this trip from a trip day or the day after: taxi, ride, hotel, rail, flight, restaurant, parking, fuel or public transport. Online shops, subscriptions, software and home bills never count, and without the decision model nothing is offered. Tap **Add**, **Add both** or **Add all**, **Pick** to choose some, or **Not these** to dismiss them; **Not these** hides the card at once and those mails are not offered again.
+- **Trip dates and refunds**: expenses on a trip count only what is dated from the first trip day to the day after the last. A refund is never counted as an expense: it is shown under its day as money back, outside the total.
 - **Amounts from photos and files**: counted in the totals only when two readings agree (what your server read and what your phone read on the image). When they disagree, the expense is marked **Compare**, left out of the totals, and its edit sheet shows both amounts so you can pick one.
 - **Duplicate suppression**: the same receipt as a mail and as an added paper is shown once.
 - **Share for an expense claim**: creates a PDF (totals by currency, day-by-day list, and numbered receipt images or documents) and a CSV file you can preview and share.

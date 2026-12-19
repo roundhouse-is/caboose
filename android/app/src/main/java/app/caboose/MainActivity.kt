@@ -63,6 +63,7 @@ import app.caboose.agent.PartsBuild
 import app.caboose.connections.ConnSeed
 import app.caboose.agent.SelfHelpBuild
 import app.caboose.agent.HealthBuild
+import app.caboose.agent.TripBuild
 import app.caboose.agent.ProbeBuild
 import app.caboose.agent.SelfHelp
 import app.caboose.agent.SelfHelpTail
@@ -196,6 +197,8 @@ class MainActivity : ComponentActivity() {
         var calendarScreen: String? = null
         var shopSeed: String? = null
         var shopTheme: String? = null
+        var tripSeed: String? = null
+        var tripTheme: String? = null
         if (BuildConfig.DEBUG) intent?.let { i ->
             app.caboose.drive.DriveBuild.read(this, i)
             ServiceBuild.read(this, i)
@@ -234,6 +237,10 @@ class MainActivity : ComponentActivity() {
             orderTheme = i.getStringExtra("order_theme")?.takeIf { it.isNotBlank() }
             shopSeed = i.getStringExtra("seed_shop")?.takeIf { it.isNotBlank() }
             shopTheme = i.getStringExtra("seed_shop_theme")?.takeIf { it.isNotBlank() }
+            TripBuild.read(i)?.let { (mode, theme) ->
+                tripSeed = mode; tripTheme = theme
+                Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true, theme = theme ?: it.theme) else it.copy(onboarded = true, theme = theme ?: it.theme) }
+            }
             if (shopSeed != null) Prefs.get(this).update { it.copy(onboarded = true, theme = shopTheme ?: it.theme) }
             if (orderSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             screenRouteSeed = i.getStringExtra("seed_screen_route")?.takeIf { it.isNotBlank() }
@@ -436,6 +443,10 @@ class MainActivity : ComponentActivity() {
                             mode == "lock-settings" -> goSettings(HealthWords.LOCK_SECTION)
                             mode == "locked" -> { androidx.compose.runtime.withFrameNanos { }; nav.navigate(ChatNav.CHATS) { popUpTo(0) { inclusive = true }; launchSingleTop = true } }
                         }
+                    } }
+                    tripSeed?.let { mode -> LaunchedEffect(mode, tripTheme) {
+                        val id = TripBuild.apply(this@MainActivity, mode, tripTheme)
+                        nav.navigate("folder/$id") { launchSingleTop = true }
                     } }
                     shopSeed?.let { mode -> LaunchedEffect(mode, shopTheme) {
                         val dest = ShopBuild.apply(this@MainActivity, mode, shopTheme, chat)

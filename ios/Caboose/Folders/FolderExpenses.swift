@@ -25,8 +25,9 @@ nonisolated enum FolderExpenses {
         let mailId: Int
         let file: PaperFile?
         var duplicateNote = ""
+        var refund = false
 
-        var counted: Bool { !needsCompare }
+        var counted: Bool { !needsCompare && !refund }
         var shown: String { shownAmount(amount, currency) }
     }
 
@@ -102,12 +103,22 @@ nonisolated enum FolderExpenses {
     private static func normMerchant(_ s: String) -> String { String(s.lowercased().filter { $0.isLetter || $0.isNumber }) }
 
     static func items(state: FolderState, zone: TimeZone = .current) -> [ExpenseItem] {
+        // A trip counts only what is dated from its first day to the day after its last.
+        let tripWindow: ClosedRange<Day>? = state.trip.flatMap { trip in
+            let days = trip.days.map(\.day) + trip.stops.flatMap { [$0.day, $0.endDay].compactMap { $0 } }
+            guard let first = days.min(), let last = days.max() else { return nil }
+            return first...last.plus(days: 1)
+        }
         let raw = state.timeline.compactMap { e -> ExpenseItem? in
-            guard e.kind == .money, e.label.isEmpty && (e.said || e.added) || e.label == "paid" else { return nil }
+            guard e.kind == .money else { return nil }
+            let refund = e.label == "refund"
+            let paid = e.label == "paid" || (e.label.isEmpty && (e.said || e.added))
+            guard refund || paid else { return nil }
             guard let amt = FolderCheck.amount(e.value) else { return nil }
             let cur = currency(e.value)
             let info = parseInfo(e)
             let day = FolderCheck.date(info.day) ?? Day(e.at, zone)
+            if let w = tripWindow, !w.contains(day) { return nil }
             let m = state.mail(e)
             let fallbackMerchant = m.flatMap { !$0.isPaper && !$0.own ? ($0.name.isBlank ? $0.sender : $0.name) : nil } ?? e.words
             let merchant = (info.merchant.isBlank ? fallbackMerchant : info.merchant).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -122,7 +133,7 @@ nonisolated enum FolderExpenses {
                 id: e.id, entry: e, amount: amt, currency: cur, day: day, merchant: merchant,
                 paidWith: info.paidWith, otherAmount: info.otherAmount,
                 needsCompare: e.doubt == .compare && !e.sure, sourceLabel: srcLabel,
-                isPaper: isPaper, isMail: isMail, mailId: m?.id ?? 0, file: m?.file
+                isPaper: isPaper, isMail: isMail, mailId: m?.id ?? 0, file: m?.file, refund: refund
             )
         }.sorted { ($0.day.iso, $0.id) < ($1.day.iso, $1.id) }
 
@@ -146,7 +157,7 @@ nonisolated enum FolderExpenses {
                     needsCompare: kept.needsCompare, sourceLabel: kept.sourceLabel,
                     isPaper: kept.isPaper || extra.isPaper, isMail: kept.isMail || extra.isMail,
                     mailId: kept.mailId != 0 ? kept.mailId : extra.mailId,
-                    file: kept.file ?? extra.file, duplicateNote: note
+                    file: kept.file ?? extra.file, duplicateNote: note, refund: kept.refund || extra.refund
                 )
                 out[dupIndex] = kept
             } else {
@@ -222,7 +233,7 @@ nonisolated enum FolderExpenses {
             let amtStr = String(format: "%.2f", NSDecimalNumber(decimal: rounded).doubleValue)
             return [
                 item.day.iso, item.merchant, amtStr, item.currency, item.paidWith, item.sourceLabel,
-                item.needsCompare ? "Compare (\(item.otherAmount.isEmpty ? "check amount" : item.otherAmount))" : "Counted",
+                item.refund ? "Money back (not counted)" : item.needsCompare ? "Compare (\(item.otherAmount.isEmpty ? "check amount" : item.otherAmount))" : "Counted",
             ]
         }
         return Csv.format([header] + rows)

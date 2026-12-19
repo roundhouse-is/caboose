@@ -108,13 +108,14 @@ struct FolderExpensesView: View {
     private func expenseRow(_ item: FolderExpenses.ExpenseItem) -> some View {
         Button { if open { onFix(item.entry) } } label: {
             VStack(alignment: .leading, spacing: 3) {
+                let amountText = item.refund ? "Money back: \(item.shown)" : item.shown
                 if type.isAccessibilitySize {
                     Text(item.merchant.isBlank ? "Expense" : item.merchant).voice(.strong)
-                    Text(item.shown).voice(.strong, item.needsCompare ? Ink.amberText : Ink.text)
+                    Text(amountText).voice(.strong, item.needsCompare ? Ink.amberText : Ink.text)
                 } else {
                     HStack(alignment: .firstTextBaseline) {
                         Text(item.merchant.isBlank ? "Expense" : item.merchant).voice(.strong).frame(maxWidth: .infinity, alignment: .leading)
-                        Text(item.shown).voice(.strong, item.needsCompare ? Ink.amberText : Ink.text)
+                        Text(amountText).voice(.strong, item.needsCompare ? Ink.amberText : Ink.text)
                     }
                 }
                 let meta = [item.paidWith, item.sourceLabel, item.duplicateNote].filter { !$0.isBlank }.joined(separator: " · ")

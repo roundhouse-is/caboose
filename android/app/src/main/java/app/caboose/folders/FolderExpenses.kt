@@ -40,8 +40,9 @@ object FolderExpenses {
         val mailId: Long,
         val fileId: Long,
         val duplicateNote: String = "",
+        val refund: Boolean = false,
     ) {
-        val counted: Boolean get() = !needsCompare
+        val counted: Boolean get() = !needsCompare && !refund
         val shown: String get() = shownAmount(amount, currency)
     }
 
@@ -112,14 +113,19 @@ object FolderExpenses {
      * day + merchant + amount. Items marked Compare are excluded from totals until resolved.
      */
     fun items(state: FolderState, zone: ZoneId): List<ExpenseItem> {
-        val raw = state.timeline.filter { it.kind == "money" && (it.label == "paid" || it.said || it.added) }
-            .mapNotNull { e ->
-                if (e.label.isNotEmpty() && e.label != "paid") return@mapNotNull null
-                val amt = FolderCheck.amount(e.value) ?: return@mapNotNull null
-                val cur = currency(e.value)
-                val info = parseInfo(e)
-                val day = FolderCheck.date(info.day) ?: Instant.ofEpochMilli(e.at).atZone(zone).toLocalDate()
-                val m = state.mail(e)
+        // A trip counts only what is dated from its first day to the day after its last.
+        val tripWindow = state.trip?.let(::tripWindow)
+        val raw = state.timeline.mapNotNull { e ->
+            if (e.kind != "money") return@mapNotNull null
+            val refund = e.label == "refund"
+            val paid = e.label == "paid" || (e.label.isEmpty() && (e.said || e.added))
+            if (!refund && !paid) return@mapNotNull null
+            val amt = FolderCheck.amount(e.value) ?: return@mapNotNull null
+            val cur = currency(e.value)
+            val info = parseInfo(e)
+            val day = FolderCheck.date(info.day) ?: Instant.ofEpochMilli(e.at).atZone(zone).toLocalDate()
+            if (tripWindow != null && day !in tripWindow) return@mapNotNull null
+            val m = state.mail(e)
                 val merchant = info.merchant.ifBlank {
                     m?.takeIf { !it.isPaper && !it.own }?.let { it.senderName.ifBlank { it.sender } }
                         ?: e.words
@@ -148,6 +154,7 @@ object FolderExpenses {
                     isMail = isMail,
                     mailId = m?.id ?: 0L,
                     fileId = m?.file ?: 0L,
+                    refund = refund,
                 )
             }.sortedWith(compareBy({ it.day }, { it.id }))
 
@@ -175,6 +182,7 @@ object FolderExpenses {
                     isMail = kept.isMail || extra.isMail,
                     duplicateNote = note,
                     fileId = if (kept.fileId != 0L) kept.fileId else extra.fileId,
+                    refund = kept.refund || extra.refund,
                 )
             }
         }
@@ -259,7 +267,11 @@ object FolderExpenses {
                 it.currency,
                 it.paidWith,
                 it.sourceLabel,
-                if (it.needsCompare) "Compare (${it.otherAmount.ifEmpty { "check amount" }})" else "Counted",
+                when {
+                    it.refund -> "Money back (not counted)"
+                    it.needsCompare -> "Compare (${it.otherAmount.ifEmpty { "check amount" }})"
+                    else -> "Counted"
+                },
             )
         }
         return Csv.format(listOf(header) + rows)
@@ -311,7 +323,7 @@ object FolderExpenses {
                         listOf(
                             d.day.toString(),
                             MailText.header(it.merchant.ifBlank { "Expense" }),
-                            it.shown,
+                            if (it.refund) "Money back: ${it.shown}" else it.shown,
                             it.paidWith,
                             rowNumbers[it.id] ?: MailText.header(it.sourceLabel),
                         )

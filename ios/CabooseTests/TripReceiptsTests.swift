@@ -68,6 +68,34 @@ import Testing
         return FolderWork(store: store, mail: desk, model: { FolderModel(room: 8_000) { _, _ in "{}" } }, now: now, zone: zone, language: "English")
     }
 
+    @Test func tripExpensesOnlyCountTripDatesAndRefundsAreMoneyBackOutsideTotals() throws {
+        let store = try Store.temporary(), f = try tripFolder(store)
+        func exp(_ id: Int, _ label: String, _ amount: String, _ day: String, _ merchant: String) -> FolderEntry {
+            var e = FolderEntry(id: id, kind: .money, label: label, words: merchant, value: amount, quote: "", mail: 0, at: date("\(day)T12:00:00+00:00"))
+            e.plan = FolderExpenses.encodeInfo(ExpenseInfo(day: day, merchant: merchant))
+            return e
+        }
+        f.entries += [
+            exp(10, "paid", "450.30 EUR", "2027-03-18", "Hotel Miradouro"),
+            exp(11, "paid", "18.50 GBP", "2027-03-19", "Gatwick Express"),
+            exp(12, "paid", "49.00 EUR", "2026-11-18", "Software subscription"),
+            exp(13, "refund", "72.00 EUR", "2026-11-18", "Rail refund"),
+            exp(14, "refund", "15.00 EUR", "2027-03-20", "Rail refund"),
+            exp(15, "paid", "12.00 EUR", "2027-03-22", "Late dinner"),
+            exp(16, "paid", "5.00 EUR", "2027-03-23", "After the trip"),
+        ]
+        let state = FolderState(f.mails, f.entries, zone: zone), items = FolderExpenses.items(state: state, zone: zone)
+        #expect(items.map(\.merchant) == ["Hotel Miradouro", "Gatwick Express", "Rail refund", "Late dinner"])
+        let refund = try #require(items.first { $0.merchant == "Rail refund" })
+        #expect(refund.refund && !refund.counted)
+        let totals = FolderExpenses.totals(items)
+        #expect(totals.first { $0.currency == "EUR" }?.total == Decimal(string: "462.30"))
+        #expect(totals.first { $0.currency == "GBP" }?.total == Decimal(string: "18.50"))
+        let refundDay = try #require(FolderExpenses.byDay(items).first { $0.day.iso == "2027-03-20" })
+        #expect(refundDay.items.map(\.merchant) == ["Rail refund"] && refundDay.totals.isEmpty)
+        #expect(FolderExpenses.csv(items).contains("Money back (not counted)"))
+    }
+
     @Test func receiptOffersNeedTheDecisionModelAndWordMatchOnlyPicksCandidates() async throws {
         let taxi = mail(1, from: "receipts@taxis.example", name: "Taxis Lisboa", subject: "Your ride receipt", at: "2027-03-18T21:15:00+00:00", id: "<taxi@rides.example>", text: "Thank you for riding with Taxis Lisboa on 18 March 2027.\nTotal paid: 14.20 EUR.")
         let software = mail(2, from: "billing@software.example", name: "Softly", subject: "Your software subscription receipt", at: "2027-03-19T09:00:00+00:00", id: "<soft@software.example>", text: "Your monthly software plan.\nTotal paid: 49.00 EUR.")
@@ -93,8 +121,6 @@ import Testing
         let offers = f.told.receipts
         #expect(offers.count == 1 && offers.first?.subject == "Your ride receipt" && offers.first?.amount == "14.20 EUR")
     }
-
-
 
     @Test func dismissedReceiptsNeverComeBackIncludingBlankMessageIdAndDuringALook() async throws {
         let noId = mail(1, from: "receipts@rides.example", name: "Rides", subject: "Taxi receipt without id", at: "2027-03-18T21:15:00+00:00", id: "", text: "Taxi ride receipt.\nTotal paid: 14.20 EUR.")
