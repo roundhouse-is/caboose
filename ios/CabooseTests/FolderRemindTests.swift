@@ -173,6 +173,13 @@ extension FolderTests {
             #expect(f.work.remind(folder).open(.silence).map(f.work.remind(folder).ready) == true)
         }
     }
+    @Test func theFollowUpNamesTheOtherSideOfTheFolder() async throws {
+        let (f, folder) = try await silent(good); defer { withExtendedLifetime(f) {} }
+        let s = FolderState(folder.mails, folder.entries, zone: zone)
+        #expect(s.other == "Kestrel Laptops" && FolderState([], [], zone: zone).other == nil && FolderState([], [], zone: zone).they == "an answer")
+        #expect(FolderRemind.askTitle(s.other) == "Ask Kestrel Laptops for news" && FolderRemind.askTitle(nil) == "Ask for news")
+    }
+
     @Test func aMailThatWaitsOrWasForgedIsNeverAnswered() async throws {
         let (f, folder) = try await silent(good); defer { withExtendedLifetime(f) {} }
         let l = folder.mails, to = s(try #require(doc["followup"]), "to")

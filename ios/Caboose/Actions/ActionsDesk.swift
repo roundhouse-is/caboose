@@ -196,26 +196,30 @@ final class ActionsDesk {
                     )
                 )
             }
-            if !busy(f.id), let quiet = remind(f).open(.silence), looked(f, quiet) {
-                let rowId = "folder:\(f.id.uuidString):silence:\(quiet.about)"
-                let moved = told.moved[quiet.about].flatMap { Day($0) }
-                let snoozed = moved ?? laterStore.get(rowId, today: today)
-                let day = Day(quiet.at.date(zone), zone)
-                out.append(
-                    ActionInput(
-                        id: rowId,
-                        kind: .folderSilence,
-                        title: "No reply yet",
-                        fromKind: "Folder",
-                        fromName: f.name,
-                        at: Int64(quiet.at.date(zone).timeIntervalSince1970 * 1000),
-                        dueDay: day,
-                        folderId: f.id.uuidString,
-                        folderName: f.name,
-                        snoozedUntil: snoozed,
-                        target: .folderSilence(folderId: f.id, about: quiet.about)
+            if !busy(f.id) {
+                let r = remind(f)
+                if let quiet = r.open(.silence), looked(f, quiet) {
+                    let rowId = "folder:\(f.id.uuidString):silence:\(quiet.about)"
+                    let moved = told.moved[quiet.about].flatMap { Day($0) }
+                    let snoozed = moved ?? laterStore.get(rowId, today: today)
+                    let day = Day(quiet.at.date(zone), zone)
+                    out.append(
+                        ActionInput(
+                            id: rowId,
+                            kind: .folderSilence,
+                            title: r.quiet,
+                            fromKind: "Folder",
+                            fromName: s.other ?? "",
+                            at: Int64(quiet.at.date(zone).timeIntervalSince1970 * 1000),
+                            dueDay: day,
+                            folderId: f.id.uuidString,
+                            folderName: f.shown,
+                            snoozedUntil: snoozed,
+                            primaryButton: FolderRemind.mailButton(ready: r.ready(quiet)),
+                            target: .folderSilence(folderId: f.id, about: quiet.about)
+                        )
                     )
-                )
+                }
             }
             if f.isHealth {
                 for e in s.medicines where e.sure && !e.gone {

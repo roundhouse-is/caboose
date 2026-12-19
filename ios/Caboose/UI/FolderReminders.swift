@@ -17,15 +17,16 @@ struct FolderOpen: View {
         if let quiet {
             let ready = remind.ready(quiet), to = FolderFollow.answered(folder.mails).flatMap { app.mail[$0.box] }.map(app.mail.works) == true
             VStack(alignment: .leading, spacing: 10) {
-                Text(remind.quiet).voice(.lead).fixedSize(horizontal: false, vertical: true)
-                if to { Text(ready ? "A mail that asks for news is ready." : "Your server can write a mail that asks for news.").voice(.body).fixedSize(horizontal: false, vertical: true) }
+                Text(remind.ask).voice(.lead).fixedSize(horizontal: false, vertical: true)
+                Text(remind.newsLine(folder.shown)).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                if to { Text(ready ? "A mail that asks for news is ready." : "Your server can write a mail that asks for news.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                 Pair {
                     Button("Later") { later(quiet) }.buttonStyle(OutlineButton()).accessibilityLabel("Later, remind me tomorrow")
-                    if to { Button(ready ? "Read it" : "Write a mail", action: write).buttonStyle(MainButton()) }
+                    if to { Button(FolderRemind.mailButton(ready: ready), action: write).buttonStyle(MainButton()) }
                 }
             }
             .folderPanel()
-            .onAppear { AccessibilityNotification.Announcement(remind.quiet).post() }
+            .onAppear { AccessibilityNotification.Announcement("\(remind.ask). \(remind.newsLine(folder.shown))").post() }
         }
     }
 }
@@ -99,12 +100,13 @@ struct FolderMailSheet: View {
     private var work: FolderWork { app.folders.work }
     private var answers: FolderMail? { FolderFollow.answered(folder.mails) }
     private var box: Mailbox? { answers.flatMap { app.mail[$0.box] } }
+    private var askTitle: String { FolderRemind.askTitle(FolderState(folder.mails, folder.entries, zone: .current).other) }
     private func may(_ tool: String) -> Bool { Tools.named(tool).map { app.settings.level($0) != .off } ?? false }
     private var canSend: Bool { box?.send == true && may(MailTools.send) }
     private var canSave: Bool { box?.read == true && may(MailTools.draft) }
 
     var body: some View {
-        SheetPage(title: "Ask for news") {
+        SheetPage(title: askTitle) {
             if !line.isEmpty { HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text(line).voice(.small, Ink.soft) }.accessibilityElement(children: .combine) }
             if !fault.isEmpty { Text(fault).voice(.body, Ink.redText) }
             if let question { asks(question) } else if draft != nil { fields } else if !fault.isEmpty { Button("Try again") { tries += 1 }.buttonStyle(MainButton()) }
@@ -115,16 +117,30 @@ struct FolderMailSheet: View {
     private static let sending = "Sending"
 
     @ViewBuilder private var fields: some View {
+        value("From", box?.address ?? "")
         field("To", text(\.to), 1...5).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
         field("Subject", text(\.subject), 1...5)
         field("Mail", text(\.body), 4...30)
         if let answers { Text("Your server wrote this from what the folder holds. It answers the mail of \(FolderWords.day(answers.at))." + (canSend || !canSave ? "" : " Sending is switched off for this mailbox, so Caboose saves it as a draft and you send it from your mail app.")).voice(.small, Ink.soft) }
         if !over {
-            Pair {
-                if canSave { if canSend { Button("Save as draft") { ask(sends: false) }.buttonStyle(OutlineButton()) } else { Button("Save as draft") { ask(sends: false) }.buttonStyle(MainButton()) } }
-                if canSend { Button("Send") { ask(sends: true) }.buttonStyle(MainButton()) }
+            if canSend {
+                Button("Send it") { sendNow() }.buttonStyle(MainButton()).disabled(!whole)
+                Button("Always for this tool") { app.settings.levels[MailTools.send] = .auto; sendNow() }
+                    .buttonStyle(WordButton(color: Ink.text)).disabled(!whole)
+                if canSave { Button("Save as draft") { ask(sends: false) }.buttonStyle(OutlineButton()).disabled(!whole) }
+            } else if canSave {
+                Button("Save as draft") { ask(sends: false) }.buttonStyle(MainButton()).disabled(!whole)
             }
-            .disabled(!line.isEmpty || draft.map { $0.to.isBlank || $0.body.isBlank } ?? true)
+        }
+    }
+    private var whole: Bool {
+        line.isEmpty && (draft.map { !$0.to.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !$0.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? false)
+    }
+    private func value(_ name: String, _ words: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(name).voice(.smallStrong)
+            Text(words).voice(.body).padding(.horizontal, 12).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).card(Ink.edge)
+                .accessibilityLabel("\(name): \(words)")
         }
     }
     private func text(_ k: WritableKeyPath<FolderDraft, String>) -> Binding<String> { Binding { draft?[keyPath: k] ?? "" } set: { draft?[keyPath: k] = k == \.body ? $0 : $0.replacing("\n", with: " ") } }
@@ -166,6 +182,18 @@ struct FolderMailSheet: View {
             if !sends { call = call.with("mode", "drafts") }
             let s = try app.mail.desk.settled(call, sends: sends)
             question = Question(sends: sends, call: s.arguments, words: s.question + (sends ? "" : "\n\n" + MailText.clean(d.body)))
+        }
+    }
+    /// The sheet itself is the ask for the mail the person read. Other uses of the mail tool keep their own gate.
+    private func sendNow() {
+        guard let d = tidied() else { return }
+        doing(Self.sending) {
+            _ = try MailBuilder.recipients(d.to)
+            let call = try await work.call(folder, d)
+            let s = try app.mail.desk.settled(call, sends: true)
+            let id = JSON.parse(try await app.mail.desk.send(s.arguments))?["message_id"]?.text ?? ""
+            app.folders.word(folder) { $0.sent(folder, d, id) }
+            dismiss(); done("Sent")
         }
     }
     private func go(_ q: Question) {

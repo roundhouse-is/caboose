@@ -330,6 +330,10 @@ nonisolated struct FolderRemind: Sendable {
     }
     /// The mail that ends the silence `n` is written.
     func ready(_ n: Nudge) -> Bool { told.draft?.about == n.about }
+    /// The title of the follow-up ask, with the other side of the folder when it is known.
+    var ask: String { Self.askTitle(s.other) }
+    /// The wait under the ask, with the folder that is waiting.
+    func newsLine(_ folder: String) -> String { Self.newsLine(quiet: quiet, folder: folder) }
 
     /// A step, a day and its change are one thing. A connection that got short is one of its own.
     private func things(_ l: [Nudge]) -> [Nudge] { l.grouped { n in n.about.hasPrefix("tight:") ? n.about : n.entry.map { "\($0.id)" } ?? n.about }.map { $0.all[0] } }
@@ -382,6 +386,30 @@ nonisolated struct FolderRemind: Sendable {
     /// How long nothing has come, or only that when no mail of theirs is in the folder.
     var quiet: String { theirs.map { "No news since \($0.year == now.day.year || $0 > now.day.plus(months: -6) ? $0.short : $0.long)." } ?? "No answer yet." }
 
+    static func askTitle(_ who: String?) -> String {
+        guard let who = who?.trimmingCharacters(in: .whitespacesAndNewlines), !who.isEmpty else { return "Ask for news" }
+        return "Ask \(who) for news"
+    }
+    static func newsLine(quiet: String, folder: String) -> String {
+        let q = quiet.trimmingCharacters(in: .whitespacesAndNewlines)
+        let bare = q.hasSuffix(".") ? String(q.dropLast()).trimmingCharacters(in: .whitespacesAndNewlines) : q
+        return folder.isBlank ? bare : "\(bare) · \(folder)"
+    }
+    static func mailButton(ready: Bool) -> String { ready ? "Check the mail" : "Write the mail" }
+    /// A mail reminder's title today, as the ask that follows it.
+    static func mailAskTitle(_ title: String, titleToday: Bool = true) -> String {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard titleToday, !t.isEmpty else { return askTitle(nil) }
+        var who = t
+        if t.lowercased().hasPrefix("no reply from ") {
+            who = String(t.dropFirst("no reply from ".count))
+            if who.hasSuffix(" yet") { who = String(who.dropLast(4)) }
+        } else if t.lowercased().hasPrefix("could not check for a reply from ") {
+            who = String(t.dropFirst("could not check for a reply from ".count))
+        }
+        let trimmed = who.trimmingCharacters(in: .whitespacesAndNewlines)
+        return askTitle(trimmed.isEmpty ? nil : trimmed)
+    }
     static func day(_ kind: FolderEntry.Kind, _ value: String) -> String { "\(kind.rawValue):\(value)" }
     private static let morning = 9 * 60, evening = 18 * 60
     /// Minutes before an appointment after which a reminder of it is too late.

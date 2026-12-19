@@ -130,6 +130,45 @@ import UserNotifications
         #expect(!ActionRules.menuFor(.approval).contains("Allow all"))
     }
 
+    @Test func followupRowsNameTheAskWaitAndButton() throws {
+        let doc = try vectors("actions")
+        let today = try #require(day(doc["today"]?.text))
+        let follow = try #require(doc["followup"])
+        for c in follow["titles"]?.items ?? [] {
+            #expect(FolderRemind.askTitle(c["who"]?.text) == c["title"]?.text)
+        }
+        for c in follow["lines"]?.items ?? [] {
+            #expect(FolderRemind.newsLine(quiet: c["quiet"]?.text ?? "", folder: c["folder"]?.text ?? "") == c["line"]?.text)
+        }
+        #expect(FolderRemind.mailButton(ready: true) == follow["ready"]?.text)
+        #expect(FolderRemind.mailButton(ready: false) == follow["notReady"]?.text)
+        for c in follow["mailTitles"]?.items ?? [] {
+            #expect(FolderRemind.mailAskTitle(c["title"]?.text ?? "", titleToday: c["titleToday"]?.flag ?? false) == c["want"]?.text)
+        }
+        for bc in doc["followupCases"]?.items ?? [] {
+            let caseId = bc["id"]?.text ?? ""
+            let inputs: [ActionInput] = (bc["items"]?.items ?? []).compactMap { item in
+                guard let id = item["id"]?.text, let kind = ActionKind(rawValue: item["kind"]?.text ?? ""), let title = item["title"]?.text else { return nil }
+                return ActionInput(
+                    id: id, kind: kind, title: title,
+                    fromKind: item["fromKind"]?.text ?? "", fromName: item["fromName"]?.text ?? "",
+                    at: int64(item["at"]), dueDay: day(item["dueDay"]?.text), dueMinute: minute(item["dueTime"]?.text),
+                    folderId: item["folderId"]?.text ?? "", folderName: item["folderName"]?.text ?? "",
+                    snoozedUntil: day(item["snoozedUntil"]?.text), excluded: item["excluded"]?.flag ?? false,
+                    primaryButton: item["primaryButton"]?.text ?? ""
+                )
+            }
+            let board = ActionRules.build(inputs, today: today), expect = try #require(bc["expect"])
+            let byId = Dictionary(uniqueKeysWithValues: board.rows.map { ($0.id, $0) })
+            #expect(board.rows.map(\.id) == (expect["order"]?.items?.compactMap(\.text) ?? []), Comment(rawValue: "order mismatch in \(caseId)"))
+            for f in expect["titles"]?.fields ?? [] { #expect(byId[f.key]?.title == f.value.text, Comment(rawValue: "title mismatch for \(f.key) in \(caseId)")) }
+            for f in expect["details"]?.fields ?? [] { #expect(byId[f.key]?.detail == f.value.text, Comment(rawValue: "detail mismatch for \(f.key) in \(caseId)")) }
+            for f in expect["from"]?.fields ?? [] { #expect(byId[f.key]?.fromText == f.value.text, Comment(rawValue: "from mismatch for \(f.key) in \(caseId)")) }
+            for f in expect["buttons"]?.fields ?? [] { #expect(byId[f.key]?.button == f.value.text, Comment(rawValue: "button mismatch for \(f.key) in \(caseId)")) }
+            for f in expect["spoken"]?.fields ?? [] { #expect(byId[f.key].map(ActionRules.rowSpoken) == f.value.text, Comment(rawValue: "spoken mismatch for \(f.key) in \(caseId)")) }
+        }
+    }
+
     @Test func pointerMutationsChangeOriginalSourcesAndSyncBadgeAndWidget() async throws {
         let store = try Store.temporary()
         let defaults = UserDefaults(suiteName: "actions-\(UUID().uuidString)")!

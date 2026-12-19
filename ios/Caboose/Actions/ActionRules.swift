@@ -183,18 +183,25 @@ nonisolated enum ActionRules {
                 if item.primaryButton.isEmpty { button = "Done" }
             }
             if item.kind == .orderMissing { menu.removeAll { $0 == "Done" } }
+            let title: String
+            switch item.kind {
+            case .folderSilence: title = FolderRemind.askTitle(item.fromName)
+            case .mailReminder: title = FolderRemind.mailAskTitle(item.title)
+            default: title = item.title
+            }
+            let detail = item.kind == .folderSilence ? FolderRemind.newsLine(quiet: item.title, folder: item.folderName) : item.detail
             return ActionRow(
                 id: item.id,
                 kind: item.kind,
                 group: g,
-                title: item.title,
+                title: title,
                 whenText: whenLabel(item, group: g),
                 fromText: fromLabel(item),
                 overdue: g == .overdue,
                 button: button,
                 menu: menu,
                 input: item,
-                detail: item.detail
+                detail: detail
             )
         }
 
@@ -250,6 +257,7 @@ nonisolated enum ActionRules {
     }
 
     static func fromLabel(_ item: ActionInput) -> String {
+        if item.kind == .folderSilence { return "" }
         if item.kind == .letterStep, !item.folderName.isEmpty { return "Letter from \(item.fromName) (\(item.folderName))" }
         if item.kind == .reminder { return "Reminder" }
         if item.kind == .run { return "Timetable" }
@@ -266,7 +274,7 @@ nonisolated enum ActionRules {
         case .folderStep, .letterStep, .reminder: "Done"
         case .folderReply: "Reply"
         case .bill, .folderDecide: "Open"
-        case .mailReminder, .folderSilence: "Read it"
+        case .mailReminder, .folderSilence: FolderRemind.mailButton(ready: false)
         case .replyDraft: "Open"
         case .parcelToday: "I have it"
         case .returnDay: "Keeping it"
@@ -345,14 +353,17 @@ nonisolated enum ActionRules {
 
     static func rowSpoken(_ row: ActionRow) -> String {
         var parts: [String] = []
+        let whenShown = displayWhen(row, grouped: true)
         if row.overdue {
-            parts.append("Overdue since \(row.whenText.replacingOccurrences(of: "Was due ", with: "")).")
-        } else if !row.whenText.isEmpty {
-            parts.append("\(row.whenText).")
+            parts.append("Overdue since \(whenShown.replacingOccurrences(of: "Was due ", with: "")).")
+        } else if !whenShown.isEmpty {
+            parts.append("\(whenShown).")
         }
         let end = row.title.hasSuffix(".") || row.title.hasSuffix("?") ? "" : "."
         parts.append("\(row.title)\(end)")
-        if !row.fromText.isEmpty { parts.append("\(row.fromText).") }
+        let second = row.detail.isEmpty ? row.fromText : row.detail
+        if !second.isEmpty { parts.append(second.hasSuffix(".") || second.hasSuffix("?") ? second : "\(second).") }
+        if !row.button.isEmpty { parts.append("\(row.button).") }
         return parts.joined(separator: " ")
     }
 }

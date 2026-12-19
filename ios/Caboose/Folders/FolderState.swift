@@ -181,11 +181,13 @@ nonisolated struct FolderState: Sendable {
         return NextStep(yours: true, words: e.words, by: due, since: day(e.at), entry: e)
     }
 
-    /// The other side, by the name most of the mails have.
-    var they: String {
+    /// The other side, by the name most of the mails have, or nil when none of theirs is in the folder.
+    var other: String? {
         let names = inside.filter { !$0.own }.grouped { $0.name.isBlank ? Providers.domain($0.sender) : $0.name }
-        return names.max { $0.all.count < $1.all.count }.flatMap { $0.key.isBlank ? nil : $0.key } ?? "an answer"
+        return names.max { $0.all.count < $1.all.count }.flatMap { $0.key.isBlank ? nil : $0.key }
     }
+    /// The other side, by the name most of the mails have.
+    var they: String { other ?? "an answer" }
 
     /// Where it stands in the app's own words. They say less than a model would, and nothing that is not in an entry.
     func own(_ at: Date = .now) -> String {
