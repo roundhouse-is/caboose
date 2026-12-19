@@ -4,6 +4,7 @@ import android.content.Context
 import app.caboose.agent.AgentEvent
 import app.caboose.agent.KeepRules
 import app.caboose.agent.ToolRegistry
+import app.caboose.data.AppLock
 import app.caboose.data.ChatDao
 import app.caboose.mail.MailTaint
 import app.caboose.ui.FolderWords
@@ -50,9 +51,8 @@ class FolderTail internal constructor(private val cards: List<Card>, internal va
             // Who turned the tool off wants no folder in a chat.
             if (!tools.enabled(FolderTool.def) || tools.perm(FolderTool.def) == "off" || !dao.any()) return None
             val work = FolderDesk.work(ctx); val allWork = work.all()
-            val now = System.currentTimeMillis()
-            // A locked health folder gives nothing to a chat until it is unlocked.
-            val all = allWork.filter { w -> w.folder.kind != Folder.HEALTH || !FolderLock.locked(ctx, w.folder.id) || FolderLock.unlocked(ctx, w.folder.id, now) }
+            // A health folder under a shut lock gives nothing to a chat.
+            val all = allWork.filter { w -> w.folder.kind != Folder.HEALTH || !AppLock.applies(ctx) || !AppLock.shut(ctx) }
             val own = FolderChats.of(ctx, chat)
             val meant = FolderAsk.meant(text, all)
             val why = all.associateWith { w -> if (FolderTool.of(own, w.folder)) Why.Chat else meant[w.folder.id]?.let { if (it) Why.Named else Why.Sender } ?: Why.Shown }

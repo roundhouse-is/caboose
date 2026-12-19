@@ -3,6 +3,8 @@ package app.caboose.ui
 import app.caboose.net.Voices
 import app.caboose.net.told
 import app.caboose.agent.PyRuntime
+import app.caboose.data.AppLock
+import app.caboose.folders.HealthWords
 import app.caboose.browser.BrowserStore
 import app.caboose.mem.MemHub
 import app.caboose.skills.SkillPrefs
@@ -163,6 +165,22 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
             Section("Skills", SettingsQuiet.state(if (caps.skills && skills) "On" else "Off")) { SkillsSettings(caps) }
 
             Section("Bank app", SettingsQuiet.state(s.bank.name.ifEmpty { "Not picked" })) { BankSettings(app.prefs, s.bank) }
+
+            val hasScreenLock = onReturn { AppLock.hasScreenLock(ctx).toString() } == "true"
+            val lockState = when { !hasScreenLock -> HealthWords.LOCK_STATE_NO_SCREEN; s.lockOn -> HealthWords.LOCK_STATE_ON; else -> HealthWords.LOCK_STATE_OFF }
+            Section(HealthWords.LOCK_SECTION, SettingsQuiet.state(lockState)) {
+                if (!hasScreenLock) {
+                    SwitchRow(HealthWords.LOCK_SWITCH, true, HealthWords.SET_LOCK_FIRST, enabled = false) {}
+                    OutlineButton(HealthWords.OPEN_SETTINGS, Modifier.fillMaxWidth()) { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)) } }
+                } else {
+                    SwitchRow(HealthWords.LOCK_SWITCH, s.lockOn, HealthWords.LOCK_NOTE) { on ->
+                        if (on) app.prefs.update { it.copy(lockOn = true) }
+                        else AppLockUi.ask(ctx, HealthWords.LOCK_OFF_REASON) { ok ->
+                            if (ok) { AppLock.forgetOpen(); app.prefs.update { it.copy(lockOn = false) } }
+                        }
+                    }
+                }
+            }
 
             if (caps.drafting && canListen(ctx)) Section("Reply help", onReturn { messagesState(ctx) }, open = { openMessages(ctx) }) { MessagesEntry() }
             if (CallLane.available) Section("Calls", onReturn { CallLane.state(ctx) }, open = { CallLane.open(ctx) }) { CallLane.SettingsRow() }

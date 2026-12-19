@@ -12,7 +12,7 @@ import android.os.Looper
 import app.caboose.folders.HealthWords
 
 /** Asks the phone's own screen lock: a fingerprint or the device code / pattern. Never a code of Caboose's own. */
-object FolderLockUi {
+object AppLockUi {
     private fun Context.activity(): Activity? {
         var c: Context? = this
         while (c is ContextWrapper) {
@@ -22,12 +22,12 @@ object FolderLockUi {
         return null
     }
 
-    fun ask(ctx: Context, onDone: (Boolean) -> Unit) {
+    fun ask(ctx: Context, reason: String = HealthWords.LOCK_REASON, onDone: (Boolean) -> Unit) {
         val act = ctx.activity() ?: run { onDone(false); return }
         val main = Handler(Looper.getMainLooper())
         try {
             val builder = BiometricPrompt.Builder(act)
-                .setTitle(HealthWords.LOCK_REASON)
+                .setTitle(reason)
                 .setSubtitle(HealthWords.UNLOCK)
             if (Build.VERSION.SDK_INT >= 30) {
                 builder.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
@@ -43,7 +43,7 @@ object FolderLockUi {
         } catch (e: Exception) {
             // A phone whose biometric prompt cannot open falls back to the keyguard confirmation screen.
             val km = act.getSystemService(android.app.KeyguardManager::class.java)
-            val i = runCatching { km?.createConfirmDeviceCredentialIntent(HealthWords.LOCK_REASON, HealthWords.UNLOCK) }.getOrNull()
+            val i = runCatching { km?.createConfirmDeviceCredentialIntent(reason, HealthWords.UNLOCK) }.getOrNull()
             if (i != null) {
                 runCatching { act.startActivity(i) }.onSuccess { onDone(true) }.onFailure { onDone(false) }
             } else onDone(false)

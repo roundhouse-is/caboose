@@ -1,0 +1,111 @@
+package app.caboose.data
+
+import android.app.KeyguardManager
+import android.content.Context
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
+import app.caboose.folders.HealthWords
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/**
+ * One lock for every health folder and every chat on it. The state is for this run of the app: the screen lock opens it
+ * once for all of them, and it shuts again after five minutes away or when the app goes to the background and the time
+ * is up. Free of Android except the screen lock check and the background observer.
+ */
+object AppLock {
+    const val AWAY_MS = 5 * 60_000L
+    private const val OLD_FILE = "folder_lock"
+
+    private val covered = setOf("health_folder", "health_folder_page", "health_folder_sheet", "explain_chat", "folder_chat")
+
+    /** True when the lock has to ask for the screen lock. */
+    fun shut(on: Boolean, canLock: Boolean, openedAt: Long, leftAt: Long, now: Long): Boolean =
+        on && canLock && (openedAt <= 0L || (leftAt > 0L && now - leftAt >= AWAY_MS))
+
+    /** What the one lock covers. */
+    fun covers(kind: String): Boolean = kind in covered
+
+    /** The line at the end of the start card of Your health, or null when the switch is off and the phone can lock. */
+    fun startLine(hasScreenLock: Boolean, on: Boolean): String? = when {
+        !hasScreenLock -> HealthWords.START_NO_LOCK
+        on -> HealthWords.START_LOCK_ON
+        else -> null
+    }
+
+    internal var clock: () -> Long = System::currentTimeMillis
+    private var openedAt = 0L
+    private var leftAt = 0L
+    private var activeScreens = 0
+    private var lastCanLock: Boolean? = null
+
+    /** Bumped on every change, so screens reading the lock look again. */
+    val revision = MutableStateFlow(0)
+    private fun bump() { revision.value = revision.value + 1 }
+
+    fun hasScreenLock(ctx: Context): Boolean {
+        val can = ctx.applicationContext.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
+        if (lastCanLock == true && !can) {
+            openedAt = 0L; leftAt = 0L; activeScreens = 0
+        }
+        lastCanLock = can
+        return can
+    }
+
+    /** True when the Settings switch is on and this phone has a screen lock to ask for. */
+    fun applies(ctx: Context): Boolean = Prefs.get(ctx).value.lockOn && hasScreenLock(ctx)
+
+    fun shut(ctx: Context): Boolean {
+        val s = Prefs.get(ctx).value
+        val can = hasScreenLock(ctx)
+        if (!s.lockOn || !can) {
+            // Off or unable to lock behaves as open; adding a screen lock or turning it on locks at once.
+            openedAt = 0L; leftAt = 0L; activeScreens = 0
+            return false
+        }
+        return shut(true, true, openedAt, leftAt, clock())
+    }
+
+    fun unlock(ctx: Context) {
+        openedAt = clock(); leftAt = 0L; bump()
+    }
+
+    /** A locked screen is on view. Showing it again within five minutes clears the leave. */
+    fun enterScreen(ctx: Context) {
+        activeScreens++
+        if (leftAt > 0L && clock() - leftAt < AWAY_MS) { leftAt = 0L; bump() }
+    }
+
+    /** The last locked screen closed: start counting the five minutes. */
+    fun leaveScreen(ctx: Context) {
+        activeScreens = (activeScreens - 1).coerceAtLeast(0)
+        if (activeScreens == 0) markLeft()
+    }
+
+    /** The whole app went to the background. */
+    fun background(ctx: Context) {
+        markLeft()
+    }
+
+    private fun markLeft() {
+        if (openedAt > 0L && leftAt == 0L) { leftAt = clock(); bump() }
+    }
+
+    /** Turning the switch off or removing the screen lock forgets the open state. */
+    fun forgetOpen() { openedAt = 0L; leftAt = 0L; activeScreens = 0 }
+
+    /** At app start: shut, and the old per-folder lock file is gone. */
+    fun install(ctx: Context) {
+        forgetOpen(); lastCanLock = null
+        ctx.applicationContext.deleteSharedPreferences(OLD_FILE)
+        bump()
+    }
+
+    /** At app start: old per-folder state goes, and going to the background starts the five minutes. */
+    fun attach(ctx: Context) {
+        install(ctx)
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStop(owner: LifecycleOwner) { background(ctx) }
+        })
+    }
+}

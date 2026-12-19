@@ -3,7 +3,9 @@ package app.caboose.ui
 import app.caboose.bills.BillNote
 import app.caboose.documents.DocCard
 import app.caboose.folders.FolderTool
-import app.caboose.folders.FolderLock
+import app.caboose.folders.Folder
+import app.caboose.folders.FolderDesk
+import app.caboose.folders.HealthChats
 import app.caboose.folders.HealthOrders
 import app.caboose.folders.HealthWords
 import app.caboose.agent.ExplainChats
@@ -55,6 +57,8 @@ import app.caboose.agent.Jobs
 import app.caboose.agent.ResearchDepth
 import app.caboose.agent.Modes
 import app.caboose.data.AppDb
+import app.caboose.data.AppLock
+import app.caboose.data.Prefs
 import app.caboose.agent.AnswerTag
 import app.caboose.agent.Fault
 import app.caboose.agent.SearchCheck
@@ -145,6 +149,7 @@ import app.caboose.turns.NoticeAsk
 import app.caboose.turns.NoticeOffer
 import app.caboose.turns.Turns
 import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.caboose.data.ChatFiles
 import app.caboose.data.Message
 import app.caboose.vision.Photo
@@ -603,6 +608,14 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val transcribing by vm.transcribing.collectAsStateWithLifecycle()
     val convId by vm.convId.collectAsStateWithLifecycle()
     val temporary by vm.temporary.collectAsStateWithLifecycle()
+    val lockRevision by AppLock.revision.collectAsStateWithLifecycle()
+    val chatFolderId = remember(convId) { HealthChats.folderId(ctx, convId) }
+    var chatFolderLoaded by remember(chatFolderId) { mutableStateOf(chatFolderId <= 0L) }
+    val chatFolder by produceState<Folder?>(null, chatFolderId) {
+        value = if (chatFolderId > 0L) FolderDesk.dao(ctx).one(chatFolderId) else null
+        chatFolderLoaded = true
+    }
+    val chatHealth = chatFolderLoaded && chatFolder?.kind == Folder.HEALTH
     var input by vm.draft
     var mode by vm.mode
     val caps by app.caps.collectAsStateWithLifecycle()
@@ -812,20 +825,31 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val lastAssistant = messages.lastOrNull { it.role == "assistant" }?.id
     LaunchedEffect(convId, lastAssistant, temporary) { if (!temporary && lastAssistant != null) vm.see(convId, lastAssistant) }
     val explainInfo = remember(convId) { ExplainChats.of(ctx, convId) }
+    val lockEnabled = chatHealth && s.lockOn && AppLock.hasScreenLock(ctx)
     var lockTick by remember(convId) { mutableIntStateOf(0) }
-    val nowLock = remember(lockTick, convId) { System.currentTimeMillis() }
-    val chatLocked = explainInfo != null && FolderLock.locked(ctx, explainInfo.folderId) && !FolderLock.unlocked(ctx, explainInfo.folderId, nowLock)
-    if (chatLocked && explainInfo != null) {
+    LifecycleResumeEffect(convId, lockEnabled) {
+        val counted = lockEnabled
+        if (counted) { AppLock.enterScreen(ctx); lockTick++ }
+        onPauseOrDispose { if (counted) AppLock.leaveScreen(ctx) }
+    }
+    val chatLocked = chatHealth && AppLock.applies(ctx) && AppLock.shut(ctx)
+    if (!chatFolderLoaded && chatFolderId > 0L) {
+        Box(Modifier.fillMaxSize().background(C.bg))
+        return
+    }
+    if (chatLocked) {
+        val lockedName = chatFolder?.shown ?: HealthWords.TITLE
         Box(Modifier.fillMaxSize().background(C.bg)) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                ScreenBar(HealthWords.LOCKED_TITLE, calm = true, leading = onLibrary?.let { go -> { IconBtn(Ic.Back, "Back to chats", onClick = go) } })
+                ScreenBar(HealthWords.lockedTitle(lockedName), calm = true, leading = onLibrary?.let { go -> { IconBtn(Ic.Back, "Back to chats", onClick = go) } })
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
                     LockedFolder(
-                        onUnlock = { FolderLockUi.ask(ctx) { ok -> if (ok) { FolderLock.unlock(ctx, explainInfo.folderId, System.currentTimeMillis()); lockTick++ } } },
-                        hasScreenLock = FolderLock.hasScreenLock(ctx),
+                        title = HealthWords.lockedTitle(lockedName),
+                        onUnlock = { AppLockUi.ask(ctx, HealthWords.LOCK_REASON) { ok -> if (ok) { AppLock.unlock(ctx); lockTick++ } } },
+                        hasScreenLock = AppLock.hasScreenLock(ctx),
                         onSettings = { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)) } },
                     )
-                    Text(HealthWords.LOCKED_CHAT, style = T.small, color = C.text2, modifier = Modifier.padding(top = 10.dp))
+                    Text(HealthWords.lockedChat(lockedName), style = T.small, color = C.text2, modifier = Modifier.padding(top = 10.dp))
                 }
             }
         }

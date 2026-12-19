@@ -272,8 +272,8 @@ private fun Modifier.heardAs(text: String, spoken: String) = if (spoken == text)
         .toggleable(checked, role = Role.Switch, onValueChange = onChange), contentAlignment = Alignment.Center) { SwitchMark(checked) }
 
 /** A setting on one line: its name, what it does, and the switch. The whole line is the target. */
-@Composable fun SwitchRow(title: String, checked: Boolean, detail: String = "", strong: Boolean = false, onChange: (Boolean) -> Unit) =
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRing(CardShape).toggleable(checked, role = Role.Switch, onValueChange = onChange).semantics { stateDescription = if (checked) "On" else "Off" }.padding(vertical = 8.dp),
+@Composable fun SwitchRow(title: String, checked: Boolean, detail: String = "", strong: Boolean = false, enabled: Boolean = true, onChange: (Boolean) -> Unit) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRing(CardShape).toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange).semantics { stateDescription = if (checked) "On" else "Off"; if (!enabled) disabled() }.padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         TitleAndDetail(title, detail, Modifier.weight(1f), strong)
         SwitchMark(checked)

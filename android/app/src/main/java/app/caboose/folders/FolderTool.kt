@@ -7,6 +7,7 @@ import app.caboose.agent.Budget
 import app.caboose.agent.ToolDef
 import app.caboose.agent.ToolEnv
 import app.caboose.data.AppDb
+import app.caboose.data.AppLock
 import app.caboose.data.Message
 import app.caboose.docs.DocMessage
 import app.caboose.mail.*
@@ -122,14 +123,14 @@ object FolderTool {
         if (all.isEmpty()) return null to "The user has no folder yet. To keep track of a matter, call this with action start."
         val key = name.trim()
         val active = activeInChat(all, env)
-        fun locked(w: FolderWhole?) = w != null && w.folder.kind == Folder.HEALTH && FolderLock.locked(env.ctx, w.folder.id) && !FolderLock.unlocked(env.ctx, w.folder.id, System.currentTimeMillis())
+        fun locked(w: FolderWhole?) = w != null && w.folder.kind == Folder.HEALTH && AppLock.applies(env.ctx) && AppLock.shut(env.ctx)
         if ((key.isEmpty() || key.lowercase() in deictic) && active != null) {
-            if (locked(active)) return null to "The folder is locked."
+            if (locked(active)) return null to HealthWords.LOCKED_TOOL
             return active to ""
         }
-        val hit = FolderAsk.pick(name, all); hit.singleOrNull()?.let { if (locked(it)) return null to "The folder is locked."; return it to "" }
+        val hit = FolderAsk.pick(name, all); hit.singleOrNull()?.let { if (locked(it)) return null to HealthWords.LOCKED_TOOL; return it to "" }
         if (hit.isEmpty() && active != null && key.lowercase() in setOf("trip", "folder")) {
-            if (locked(active)) return null to "The folder is locked."
+            if (locked(active)) return null to HealthWords.LOCKED_TOOL
             return active to ""
         }
         return null to if (hit.isNotEmpty()) "${hit.size} folders fit. Ask the user which one is meant, and then call this again with its id.\n" + FolderAsk.names(hit)

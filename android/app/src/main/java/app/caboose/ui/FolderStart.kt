@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -17,7 +18,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.data.AppLock
 import app.caboose.data.ModelJob
 import app.caboose.data.Prefs
 import app.caboose.folders.Folder
@@ -55,7 +58,10 @@ private fun NewFolder(s: FolderStart) {
     val dao = remember { FolderDesk.dao(ctx) }
     val shelf by remember { dao.shelf() }.collectAsStateWithLifecycle(emptyList())
     val health = shelf.firstOrNull { it.state == Folder.KEPT && it.kind == Folder.HEALTH }
-    val server = remember { Prefs.get(ctx).value.let { st -> st.of(ModelJob.Chat).name.ifBlank { "your server" } } }
+    val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
+    val server = remember(settings) { settings.of(ModelJob.Chat).name.ifBlank { "your server" } }
+    var hasScreenLock by remember { mutableStateOf(AppLock.hasScreenLock(ctx)) }
+    LifecycleResumeEffect(Unit) { hasScreenLock = AppLock.hasScreenLock(ctx); onPauseOrDispose { } }
     val today = remember { LocalDate.now() }
     val months = s.months ?: FolderSpan.closest(FolderSpan.of(s.about, today), today)
     val busy = s.line.isNotEmpty()
@@ -72,10 +78,9 @@ private fun NewFolder(s: FolderStart) {
                         Text(HealthWords.TITLE, style = T.bold.copy(fontSize = 20.sp), color = C.text)
                         Text(HealthWords.START_TEXT, style = T.body, color = C.text)
                         Text(HealthWords.startLine(server), style = T.body, color = C.text)
-                        Text(HealthWords.LOCK_FOLDER, style = T.bold, color = C.text)
-                        ButtonPair {
-                            PrimaryButton(HealthWords.LOCK_IT) { set { it.copy(healthLock = true) } }
-                            OutlineButton(HealthWords.NOT_NOW) { set { it.copy(healthLock = false) } }
+                        AppLock.startLine(hasScreenLock, settings.lockOn)?.let { line ->
+                            Text(line, style = T.body, color = C.text)
+                            if (!hasScreenLock) OutlineButton(HealthWords.OPEN_SETTINGS, Modifier.fillMaxWidth()) { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)) } }
                         }
                     } }
                 }
@@ -139,7 +144,7 @@ private fun NewFolder(s: FolderStart) {
                 when {
                     s.step == 1 && s.healthCard -> {
                         OutlineButton(HealthWords.START_BACK, enabled = !busy) { set { it.copy(healthCard = false) } }
-                        PrimaryButton(HealthWords.START_BUTTON, enabled = !busy) { FolderDesk.startHealth(ctx, s.healthLock) }
+                        PrimaryButton(HealthWords.START_BUTTON, enabled = !busy) { FolderDesk.startHealth(ctx) }
                     }
                     s.step == 1 -> { OutlineButton("Start empty", enabled = !busy) { gather(empty = true) }; PrimaryButton("Next", enabled = s.about.isNotBlank()) { set { it.copy(step = 2) } } }
                     s.step == 2 -> { OutlineButton("Back") { set { it.copy(step = 1) } }; if (any) PrimaryButton("Next") { set { it.copy(step = 3) } } else PrimaryButton("Start empty", enabled = !busy) { gather() } }

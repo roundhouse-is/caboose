@@ -1,0 +1,25 @@
+package app.caboose.folders
+
+import android.content.Context
+import app.caboose.agent.ExplainChats
+
+/** A chat that belongs under the one lock: an Explain chat on a health folder's paper, or a chat begun on a health folder. */
+object HealthChats {
+    /** The folder id named by the chat, or 0 when the chat is not about a folder. */
+    fun folderId(ctx: Context, chat: String?): Long {
+        if (chat.isNullOrBlank()) return 0L
+        ExplainChats.of(ctx, chat)?.folderId?.takeIf { it > 0L }?.let { return it }
+        val card = FolderChats.of(ctx, chat)
+        return if (card.isNotEmpty()) FolderTool.folder(card) else 0L
+    }
+
+    /** True when the chat was begun on the folder [folderId] with Ask about this. */
+    fun begunOn(ctx: Context, chat: String?, folderId: Long): Boolean =
+        folderId > 0L && !chat.isNullOrBlank() && FolderChats.of(ctx, chat).takeIf { it.isNotEmpty() }?.let { FolderTool.folder(it) == folderId } == true
+
+    suspend fun healthFolder(ctx: Context, chat: String?): Folder? {
+        val id = folderId(ctx, chat)
+        if (id <= 0L) return null
+        return FolderDesk.dao(ctx).one(id)?.takeIf { it.kind == Folder.HEALTH }
+    }
+}

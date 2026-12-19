@@ -6,8 +6,8 @@ import app.caboose.calendar.CalendarAdd
 import app.caboose.data.*
 import app.caboose.docs.DocTool
 import app.caboose.documents.*
-import app.caboose.folders.FolderLock
 import app.caboose.folders.FolderTail
+import app.caboose.folders.HealthChats
 import app.caboose.folders.FolderTool
 import app.caboose.folders.HealthWords
 import app.caboose.net.*
@@ -122,12 +122,12 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         conversationId: String, stored: List<Message>, lastUser: JsonElement?, useTools: Boolean, model: String?, interactive: Boolean, action: Action, only: Set<String>?, server: String?, inChat: Boolean, spoken: Boolean, docs: DocTurn, begun: (KeptLog) -> Unit, emit: suspend (AgentEvent) -> Unit, warm: Boolean = false,
     ) {
         val usual = prefs.value
-        // A chat on a locked folder's paper is locked with it: nothing of it reaches the server before it is unlocked.
+        // A chat under the lock gives nothing to the server while the lock is shut.
         if (!temporary) {
-            val info = ExplainChats.of(ctx, conversationId)
-            if (info != null && FolderLock.locked(ctx, info.folderId) && !FolderLock.unlocked(ctx, info.folderId, System.currentTimeMillis())) {
+            val folder = HealthChats.healthFolder(ctx, conversationId)
+            if (folder != null && AppLock.applies(ctx) && AppLock.shut(ctx)) {
                 if (warm) return
-                throw RhException(HealthWords.LOCKED_CHAT)
+                throw RhException(HealthWords.lockedChat(folder.shown))
             }
         }
         // For this one turn only, chats run on the server that was asked for. Its list, its key and what was learned about it are used.

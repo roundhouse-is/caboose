@@ -19,6 +19,7 @@ import app.caboose.actions.ActionBoard
 import app.caboose.agent.ExplainChats
 import app.caboose.agent.ExplainInfo
 import app.caboose.data.AppDb
+import app.caboose.data.AppLock
 import app.caboose.data.Conversation
 import app.caboose.data.Message
 import app.caboose.data.JobPick
@@ -76,9 +77,7 @@ class HealthUiTest {
         page.runOnIdle { FolderDesk.start.value = FolderStart() }
         page.waitUntil(5_000) { page.onAllNodesWithText("Your health").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("Your health").performScrollTo().performClick()
-        page.waitUntil(5_000) { page.onAllNodesWithText("Lock this folder?", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithText("Lock this folder?").assertExists()
-        page.onNodeWithText("Not now").performClick()
+        page.waitUntil(5_000) { page.onAllNodesWithText(HealthWords.START_TEXT).fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("Start").performClick()
         page.waitUntil(10_000) { FolderDesk.start.value == null && runBlocking { dao.allOnce().any { it.kind == Folder.HEALTH } } }
         assertTrue(runBlocking { dao.allOnce().single { it.kind == Folder.HEALTH }.name == HealthWords.TITLE })
@@ -87,14 +86,23 @@ class HealthUiTest {
         page.onNodeWithText("Open Your health").assertExists()
     }
 
-    @Test fun theLockQuestionLocksByDefaultAndPutsLockItFirst() {
-        assertTrue("the health start card locks by default", FolderStart(healthCard = true).healthLock)
+    @Test fun theStartCardEndsWithTheLockLineForThePhoneState() {
+        assertNull("a phone with a screen lock and the switch off says nothing", AppLock.startLine(hasScreenLock = true, on = false))
+        assertEquals(HealthWords.START_LOCK_ON, AppLock.startLine(hasScreenLock = true, on = true))
+        assertEquals(HealthWords.START_NO_LOCK, AppLock.startLine(hasScreenLock = false, on = true))
         show("light", 1f) { NewFolderHost() }
         page.runOnIdle { FolderDesk.start.value = FolderStart(healthCard = true) }
-        page.waitUntil(5_000) { page.onAllNodesWithText(HealthWords.LOCK_FOLDER).fetchSemanticsNodes().isNotEmpty() }
-        val lock = page.onNodeWithText(HealthWords.LOCK_IT).fetchSemanticsNode().boundsInRoot
-        val notNow = page.onNodeWithText(HealthWords.NOT_NOW).fetchSemanticsNode().boundsInRoot
-        assertTrue("Lock it stands before Not now", lock.left < notNow.left)
+        page.waitUntil(5_000) { page.onAllNodesWithText(HealthWords.START_TEXT).fetchSemanticsNodes().isNotEmpty() }
+        if (AppLock.hasScreenLock(ctx)) page.onNodeWithText(HealthWords.START_LOCK_ON).assertExists()
+        else page.onNodeWithText(HealthWords.START_NO_LOCK).assertExists()
+        page.onAllNodesWithText("Lock this folder?").assertCountEquals(0)
+    }
+
+    @Test fun oldPerFolderLockFileIsGoneAtTheStart() {
+        ctx.getSharedPreferences("folder_lock", android.content.Context.MODE_PRIVATE).edit().putBoolean("locked:1", true).commit()
+        assertTrue(ctx.getSharedPreferences("folder_lock", android.content.Context.MODE_PRIVATE).getBoolean("locked:1", false))
+        AppLock.install(ctx)
+        assertTrue(ctx.getSharedPreferences("folder_lock", android.content.Context.MODE_PRIVATE).all.isEmpty())
     }
 
     @Test fun theWhomToCallCardStacksEveryCallBelowItsLabelAtLargeText() {
@@ -220,11 +228,10 @@ class HealthUiTest {
 
     @Test fun aLockedHealthFolderSaysLockedInTheLibrary() {
         seedHealth()
-        FolderLock.lock(ctx, id)
+        AppLock.unlock(ctx)
         show("light", 1f) { FolderShelf() }
         page.waitUntil(5_000) { page.onAllNodesWithContentDescription(HealthWords.LOCKED_LIBRARY).fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithContentDescription(HealthWords.LOCKED_LIBRARY).assertExists()
-        FolderLock.forget(ctx, id)
     }
 
     @Test fun aLockedHealthFolderShowsNoContent() {
@@ -234,11 +241,10 @@ class HealthUiTest {
             dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "medicine", value = "Ramipril", words = "5 mg", quote = "", source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE,
                 plan = HealthOrders.encodeInfo(MedicineInfo(per_day = "1", pack = "28", began = LocalDate.now().toString())))))
         }
-        FolderLock.lock(ctx, id)
+        AppLock.forgetOpen()
         show("light", 2f) { FolderPage(id) {} }
         page.waitUntil(5_000) { page.onAllNodesWithText(HealthWords.LOCKED_TITLE).fetchSemanticsNodes().isNotEmpty() }
         page.onAllNodesWithText("Ramipril").assertCountEquals(0)
         page.onAllNodesWithText("MEDICINES").assertCountEquals(0)
-        FolderLock.forget(ctx, id)
     }
 }

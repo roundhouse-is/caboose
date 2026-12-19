@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.folders.*
+import app.caboose.data.AppLock
+import app.caboose.data.Prefs
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
 import java.time.Instant
@@ -373,9 +375,11 @@ fun FolderShelf(modifier: Modifier = Modifier, snack: SnackbarHostState? = null)
 @Composable
 private fun FolderShelfRow(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, actions: List<MsgAction>, onRename: () -> Unit, menu: MutableState<Boolean>) {
     val ctx = LocalContext.current
-    val locked = f.kind == Folder.HEALTH && FolderLock.locked(ctx, f.id)
+    val lockRevision by AppLock.revision.collectAsStateWithLifecycle()
+    val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
+    val locked = f.kind == Folder.HEALTH && AppLock.applies(ctx) && AppLock.shut(ctx)
     val line = if (locked) "" else remember(f.state, mails, entries) { FolderWords.stands(f, FolderState(mails, entries)) }
-    val title = if (locked) HealthWords.LOCKED_LIBRARY else f.shown
+    val title = if (locked) HealthWords.lockedLibrary(f.shown) else f.shown
     val news = if (locked) "" else FolderState.fresh(mails, f.seenAt).size.let { if (it == 0) "" else if (it == 1) "1 new mail" else "$it new mails" }
     val spoken = if (locked) HealthWords.LOCKED_LIBRARY else listOf(f.shown, line, news).filter { it.isNotEmpty() }.joinToString(". ")
     Row(Modifier.fillMaxWidth().clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {

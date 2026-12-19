@@ -397,7 +397,7 @@ class FolderWork(
     }
 
     /** The person's health folder was started; its notes are health ones. */
-    suspend fun healthStart(id: Long, locked: Boolean = false) {
+    suspend fun healthStart(id: Long) {
         val f = dao.one(id) ?: return
         if (f.state != Folder.KEPT || f.kind != Folder.HEALTH) return
     }

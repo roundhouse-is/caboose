@@ -100,6 +100,8 @@ data class Settings(
     val speakReplies: Boolean = false,
     /** Auto mode: every approval is granted in chat. One switch for the whole app, kept until it is turned off. */
     val autoMode: Boolean = false,
+    /** Ask for the screen lock before Your health opens. A phone setting, not in a backup. */
+    val lockOn: Boolean = true,
     val toolOn: Map<String, Boolean> = emptyMap(),
     val toolPerm: Map<String, String> = emptyMap(),   // auto | ask | off
     /** Calendars Caboose does not read, by their id on this phone. Not in a backup: on another phone the ids mean other calendars. */
@@ -293,6 +295,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         language = sp.getString("language", "") ?: "", saidIn = sp.getString("saidIn", "") ?: "",
         speakReplies = sp.getBoolean("speakReplies", false),
         autoMode = sp.getBoolean("autoMode", false),
+        lockOn = sp.getBoolean("lockOn", true),
         toolOn = parseMap(sp.getString("toolOn", "")).mapValues { it.value == "1" },
         // Without this key they were saved before Caboose wrote events itself.
         toolPerm = parseMap(sp.getString("toolPerm", "")).let { if (sp.contains("calendarTo")) it else app.caboose.calendar.CalendarAdd.askAgain(it) },

@@ -456,10 +456,10 @@ internal fun ExplainCard(info: ExplainInfo?, region: String, onCall: (String) ->
 }
 
 @Composable
-internal fun LockedFolder(onUnlock: () -> Unit, hasScreenLock: Boolean, onSettings: () -> Unit) {
+internal fun LockedFolder(title: String = HealthWords.LOCKED_TITLE, onUnlock: () -> Unit, hasScreenLock: Boolean, onSettings: () -> Unit) {
     Panel {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(HealthWords.LOCKED_TITLE, style = T.bold.copy(fontSize = 20.sp), color = C.text)
+            Text(title, style = T.bold.copy(fontSize = 20.sp), color = C.text)
             Text(HealthWords.LOCKED_BODY, style = T.body, color = C.text2)
             if (hasScreenLock) PrimaryButton(HealthWords.UNLOCK, Modifier.fillMaxWidth()) { onUnlock() }
             else {
