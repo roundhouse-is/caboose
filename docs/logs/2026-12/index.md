@@ -45,3 +45,4 @@ Entries from December 2026.
 - [Finding realtime voice on any server by probing](19-realtime-voice-probe.md)
 - [Shopping, the remaining build spec](19-shopping-remaining-build.md)
 - [Shopping, the design review of the remaining build](19-shopping-design-review.md)
+- [Your health, the design review of the remaining build](19-health-design-review.md)

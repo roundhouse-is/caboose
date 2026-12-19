@@ -1735,6 +1735,20 @@ Added to [debug flags](../reference/debug-flags.md), the same values on both pho
 
 Each seed above in light and dark, at the normal and the largest text size, on both phones (3c on its own phone). At the largest text, tables become label and value, buttons stack at 48 dp or 44 pt, and nothing is cut.
 
+### Design review of the remaining build
+
+The screens are in `design/mocks/health-remaining.html`, drawn on 19 December 2026. Its review changed the spec as below. Where a row here and a slice above differ, this row wins.
+
+| Round | Change |
+|---|---|
+| 1 | On a phone with no screen lock, the **Ask for the screen lock** switch is hidden, not shown greyed, and the line "Set a screen lock on this phone first" with **Open settings** stands in its place |
+| 1 | A locked Explain chat in Chats reads "Explain: locked report" |
+| 2a | The practice page and the order sentence read from it show on one card, so one tap confirms both |
+| 2c | The mail step has no "How far back": it always reads 2 years |
+| 2d | **Find a doctor** has no "How many" choice: it looks at 6 and keeps **Search further** |
+| 2f | A check-up row offers **I booked**, not **Done** |
+| 3c | Older Health Connect records are asked for as part of **Turn on**, with no separate switch |
+
 ## Risks
 
 | Risk | How it is handled |
