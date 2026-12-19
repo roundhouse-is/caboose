@@ -33,6 +33,8 @@ object PhoneEar {
     val state: StateFlow<EarState> = now
     val ready get() = now.value.at == EarState.At.Ready
     val can get() = now.value.can
+    /** Whether Parakeet fits this phone at all. Where it does not, the system recognizer may listen instead. */
+    val fits get() = now.value.at != EarState.At.Unfit
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val turn = Mutex()
@@ -56,14 +58,7 @@ object PhoneEar {
         ctx = c.applicationContext
         files = EarFiles(dir(ctx), EarModel.BASE, EarModel.files, Http.client) { ctx.noBackupFilesDir.usableSpace }
         disk = ctx.getSharedPreferences("phone_ear", Context.MODE_PRIVATE)
-        val am = ctx.getSystemService(ActivityManager::class.java)
-        val unfit = EarFit.why(Build.SUPPORTED_ABIS.toList(), ActivityManager.MemoryInfo().also(am::getMemoryInfo).totalMem, am.isLowRamDevice)
-        now.value = when {
-            unfit != null -> EarState(EarState.At.Unfit, note = unfit)
-            disk!!.contains(WANTED) -> EarState(EarState.At.Waiting, files.have())
-            files.here() -> EarState(EarState.At.Ready, files.bytes)
-            else -> EarState(EarState.At.None, files.have())
-        }
+        refresh()
         ctx.registerComponentCallbacks(object : ComponentCallbacks2 {
             override fun onConfigurationChanged(c: Configuration) {}
             @Deprecated("Deprecated in Java") override fun onLowMemory() = spare()
@@ -73,6 +68,19 @@ object PhoneEar {
                 if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND || level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW || level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) spare()
             }
         })
+    }
+
+    /** Reads whether Parakeet fits again, also after a debug launch flag changed what this build pretends to have. */
+    fun refresh() {
+        if (disk == null) return
+        val am = ctx.getSystemService(ActivityManager::class.java)
+        val why = if (EarBuild.unfit()) EarFit.MEMORY else EarFit.why(Build.SUPPORTED_ABIS.toList(), ActivityManager.MemoryInfo().also(am::getMemoryInfo).totalMem, am.isLowRamDevice)
+        now.value = when {
+            why != null -> EarState(EarState.At.Unfit, note = why)
+            disk!!.contains(WANTED) -> EarState(EarState.At.Waiting, files.have())
+            files.here() -> EarState(EarState.At.Ready, files.bytes)
+            else -> EarState(EarState.At.None, files.have())
+        }
     }
 
     // ---- download ----

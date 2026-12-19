@@ -256,6 +256,9 @@ enum Debug {
         }
         try? ctx.save()
     }
+    /// Pretends this iPhone is below the memory that Parakeet needs, and fakes its own speech recognizer for screenshots and tests.
+    static var forceEarUnfit: Bool { env["CABOOSE_FORCE_EAR_UNFIT"] == "1" }
+    static var systemEarWords: String? { env["CABOOSE_SYSTEM_EAR_WORDS"].flatMap { $0.isEmpty ? nil : $0 } }
 
     /// Seeds invented Your turn items for screenshots and manual checks (`CABOOSE_SEED_ACTIONS=demo|empty`).
     @MainActor

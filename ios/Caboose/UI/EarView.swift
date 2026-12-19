@@ -99,7 +99,7 @@ struct EarChoice: View {
 struct ListenSection: View {
     @Environment(AppModel.self) private var app
     var body: some View {
-        let who = switch app.hearers.first { case .server: app.named(.hear); case .phone: "This iPhone"; case nil: "Nobody yet" }
+        let who = switch app.hearers.first { case .server: app.named(.hear); case .phone: "This iPhone"; case .system: SystemEar.name; case nil: "Nobody yet" }
         Section { NavigationLink { ListenView() } label: { valueRow("Who listens", who) } } header: { head("Listening") }
     }
 }
@@ -107,23 +107,31 @@ struct ListenSection: View {
 private struct ListenView: View {
     @Environment(AppModel.self) private var app
     var body: some View {
-        let server = app.caps.hear, ready = app.ear.ready, name = app.serverName, start = name.prefix(1).uppercased() + name.dropFirst()
-        let phone = !server || ready && app.settings.phoneHears
+        let server = app.caps.hear, ready = app.ear.ready, fit = app.ear.fits, system = SystemEar.available
+        let name = app.serverName, start = name.prefix(1).uppercased() + name.dropFirst()
+        let own = fit ? ready : system
+        let phone = !server || own && app.settings.phoneHears
+        let label = fit ? "This iPhone" : SystemEar.name
         List {
             Group {
-                if server || ready {
+                if server || own {
                     Section {
                         if server { ModelChoice(name: "Your server", detail: "Your voice goes to \(name).", plain: true, on: !phone) { app.settings.phoneHears = false } }
-                        if ready { ModelChoice(name: "This iPhone", detail: "Your voice stays here.\(server ? "" : " \(start) does not listen.")", plain: true, on: phone) { if server { app.settings.phoneHears = true } } }
+                        if own {
+                            let detail = fit ? "Your voice stays here.\(server ? "" : " \(start) does not listen.")" : "\(SystemEar.goes)\(server ? "" : " \(start) does not listen.")"
+                            ModelChoice(name: label, detail: detail, plain: true, on: phone) { if server { app.settings.phoneHears = true } }
+                        }
                     }
                 }
                 Section {
-                    if ready {
+                    if fit && ready {
                         ViewThatFits(in: .horizontal) {
                             HStack { size; Spacer(); delete }
                             VStack(alignment: .leading, spacing: 4) { size; delete }
                         }
-                    } else { EarOffer(why: server ? "" : "\(start) does not listen.").padding(.vertical, 6) }
+                    } else if fit || !system {
+                        EarOffer(why: server ? "" : "\(start) does not listen.").padding(.vertical, 6)
+                    }
                 }
             }
             .listRowBackground(Ink.surface)

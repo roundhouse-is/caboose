@@ -183,7 +183,7 @@ struct LiveView: View {
                 content(dial: dial * 0.45)
                 if !inMiddle { content(dial: nil) }
                 // The newest words are at the end, so it starts there and follows the answer as it grows, and never runs under the buttons.
-                ScrollView { content(dial: inMiddle ? 128 : nil).frame(maxWidth: .infinity) }.defaultScrollAnchor(.bottom).defaultScrollAnchor(.bottom, for: .sizeChanges)
+                ScrollView { content(dial: inMiddle ? 128 : nil).frame(maxWidth: .infinity) }.defaultScrollAnchor(live.note != nil && live.said.isEmpty && live.caption.isEmpty ? .top : .bottom).defaultScrollAnchor(.bottom, for: .sizeChanges)
                     .scrollIndicatorsFlash(onAppear: true).scrollIndicatorsFlash(trigger: live.caption)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -274,7 +274,7 @@ struct LiveView: View {
             } }
             if live.look.state.sent > 0 { HStack(spacing: 8) { Lamp(color: Ink.green); Text("Looked at \(LiveLook.pictures(live.look.state.sent))").voice(.small, Ink.soft) }.accessibilityElement(children: .combine) }
             if type.isAccessibilitySize, sees { LookWords(look: live.look) }
-            if type.isAccessibilitySize, live.said.isEmpty || live.muted { note }
+            if type.isAccessibilitySize, live.note == nil, live.said.isEmpty || live.muted { note }
         }
     }
     /// The largest text has room for it only when nobody is talking.

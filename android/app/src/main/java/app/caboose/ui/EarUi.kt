@@ -117,22 +117,37 @@ internal fun EarSheet(s: Settings, onClose: () -> Unit, onService: () -> Unit, o
 internal fun WhoListens(app: AppVm, s: Settings) {
     val lists by Catalog.lists.collectAsStateWithLifecycle()
     val ear by PhoneEar.state.collectAsStateWithLifecycle()
+    val system by SystemEar.availableFlow.collectAsStateWithLifecycle()
+    val fits = ear.at != EarState.At.Unfit
     val ready = ear.at == EarState.At.Ready
+    val own = if (fits) ready else system
     val server = Jobs.use(s, ModelJob.Stt, lists) != null
-    val by = WhoHears.now(s, lists, ready, down = false).firstOrNull()
+    val by = WhoHears.now(s, lists, phone = ready, fits = fits, system = system, down = false).firstOrNull()
     Section("Who listens", Modifier.padding(top = 12.dp, bottom = 2.dp))
     val name = s.of(ModelJob.Stt).name
-    if (server && ready) Column(Modifier.selectableGroup()) {
+    val label = if (fits) "This phone" else SystemEar.NAME
+    val phoneWho = if (fits) Who.Phone else Who.System
+    if (server && own) Column(Modifier.selectableGroup()) {
         PickRow(by == Who.Server, "Your server", "Your voice goes to $name.") { app.prefs.update { it.copy(phoneHears = false) } }
         Rule()
-        PickRow(by == Who.Phone, "This phone", "Your voice stays here.") { app.prefs.update { it.copy(phoneHears = true) } }
-    } else if (server || ready) Column(Modifier.semantics(mergeDescendants = true) {}) {
-        Text(if (ready) "This phone" else "Your server", style = T.body, color = C.text)
-        Text(if (ready) "Your voice stays here. $name does not listen." else "Your voice goes to $name.", style = T.small, color = C.text2)
+        PickRow(by == phoneWho, label, if (fits) "Your voice stays here." else SystemEar.GOES) { app.prefs.update { it.copy(phoneHears = true) } }
+    } else if (server || own) Column(Modifier.semantics(mergeDescendants = true) {}) {
+        Text(if (own) label else "Your server", style = T.body, color = C.text)
+        Text(
+            when {
+                own && fits -> "Your voice stays here. $name does not listen."
+                own -> "${SystemEar.GOES} $name does not listen."
+                else -> "Your voice goes to $name."
+            },
+            style = T.small, color = C.text2,
+        )
     }
-    if (ready) Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    if (fits && ready) Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("${megabytes(EarModel.bytes)} on this phone.", style = T.small, color = C.text2, modifier = Modifier.weight(1f))
         OutlineButton("Delete", spoken = "Delete the download for listening") { app.prefs.update { it.copy(phoneHears = false) }; PhoneEar.delete() }
-    } else if (server && ear.at == EarState.At.Unfit) Text(ear.note, style = T.small, color = C.text2)
-    else { if (server) Spacer(Modifier.height(8.dp)); EarOffer(if (server) "" else "$name does not listen.", "", null) }
+    } else if (fits) { if (server) Spacer(Modifier.height(8.dp)); EarOffer(if (server) "" else "$name does not listen.", "", null) }
+    else if (!system) {
+        if (server) Text(ear.note, style = T.small, color = C.text2)
+        else EarOffer("$name does not listen.", "", null)
+    }
 }

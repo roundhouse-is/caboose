@@ -75,7 +75,8 @@ extension AppModel {
     }
     /// Live hears, answers and speaks, each on the server with that job, or on the iPhone.
     var liveNeeds: String? {
-        let jobs: [Job] = (ear.ready ? [] : [.hear]) + [.chat] + (phone.ready ? [] : [.speak])
+        let hears = ear.ready || ear.attached && SystemEar.available && ear.can == .no
+        let jobs: [Job] = (hears ? [] : [.hear]) + [.chat] + (phone.ready ? [] : [.speak])
         return settings.servers.count < 2 ? nil : jobs.first { link(of: $0) == .down }.map { "Live needs \(settings.of($0).name). It is not answering." }
     }
 

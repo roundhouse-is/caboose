@@ -21,6 +21,22 @@ class WhoHearsTest {
         assertEquals(listOf(Who.Phone), WhoHears.now(s, deaf, phone = true, down = false)); assertEquals(emptyList<Who>(), WhoHears.now(s, deaf, phone = false, down = false))
         assertEquals("not loaded yet", listOf(Who.Server), WhoHears.now(s, emptyMap(), phone = false, down = false))
     }
+    @Test fun theSystemRecognizerHearsWhereParakeetDoesNotFit() {
+        val hears = list("text", "audio"); val deaf = list("text")
+        // Parakeet fits: it is used, and the system recognizer is never added.
+        assertEquals(listOf(Who.Server, Who.Phone), WhoHears.now(s, hears, phone = true, fits = true, system = true, down = false))
+        assertEquals(listOf(Who.Phone), WhoHears.now(s, deaf, phone = true, fits = true, system = true, down = false))
+        assertEquals("Parakeet fits but is not loaded", emptyList<Who>(), WhoHears.now(s, deaf, phone = false, fits = true, system = true, down = false))
+        // Parakeet does not fit: the system recognizer steps in, also before any server model.
+        assertEquals(listOf(Who.Server, Who.System), WhoHears.now(s, hears, phone = false, fits = false, system = true, down = false))
+        assertEquals(listOf(Who.System), WhoHears.now(s, deaf, phone = false, fits = false, system = true, down = false))
+        assertEquals("no system recognizer", listOf(Who.Server), WhoHears.now(s, hears, phone = false, fits = false, system = false, down = false))
+        assertEquals("no system recognizer", emptyList<Who>(), WhoHears.now(s, deaf, phone = false, fits = false, system = false, down = false))
+        assertEquals("the server does not answer", listOf(Who.System), WhoHears.now(s, hears, phone = false, fits = false, system = true, down = true))
+        assertEquals("chosen phone", listOf(Who.System), WhoHears.now(s.copy(phoneHears = true), hears, phone = false, fits = false, system = true, down = false))
+        // A phone that fits Parakeet still uses Parakeet when the person chose the phone.
+        assertEquals("Parakeet chosen", listOf(Who.Phone), WhoHears.now(s.copy(phoneHears = true), hears, phone = true, fits = true, system = true, down = false))
+    }
     @Test fun whoeverChoseThePhoneKeepsTheVoiceThere() {
         val hears = list("text", "audio"); val mine = s.copy(phoneHears = true)
         assertEquals(listOf(Who.Phone), WhoHears.now(mine, hears, phone = true, down = false)); assertEquals("nothing is loaded", listOf(Who.Server), WhoHears.now(mine, hears, phone = false, down = false))
@@ -42,6 +58,10 @@ class WhoHearsTest {
         caps(EarCan.Load, "text").let { assertTrue(it.stt); assertTrue(it.live); assertTrue(it.earToLoad) }
         caps(EarCan.Hear, "text").let { assertTrue(it.live); assertFalse(it.earToLoad); assertFalse(it.serverHears) }
         caps(EarCan.No, "text").let { assertFalse(it.stt); assertFalse(it.live); assertFalse(it.earToLoad) }
+        Caps.of(s, list("text"), phone = true, ear = EarCan.No, system = true).let {
+            assertTrue("the system recognizer makes stt true", it.stt); assertTrue("Live shows", it.live); assertFalse("no download", it.earToLoad); assertFalse("the server does not hear", it.serverHears)
+        }
+        assertFalse("without a system recognizer stt stays false", Caps.of(s, list("text"), phone = true, ear = EarCan.No, system = false).stt)
         caps(EarCan.Load, "text", "audio").let { assertTrue(it.stt); assertFalse("the server hears", it.earToLoad) }
         assertEquals("This phone listens and speaks.", ServerLogic.speech(caps(EarCan.Hear, "text"), null))
         assertEquals("This phone listens. Your server speaks.", ServerLogic.speech(caps(EarCan.Hear, "text", "speech"), null))
@@ -50,6 +70,8 @@ class WhoHearsTest {
     @Test fun liveSaysWhoDoesWhat() {
         assertEquals("", WhoHears.live(Who.Server, Who.Server)); assertEquals("This phone listens and speaks. Your server answers.", WhoHears.live(Who.Phone, Who.Phone))
         assertEquals("This phone listens. Your server answers and speaks.", WhoHears.live(Who.Phone, Who.Server)); assertEquals("Your server listens and answers. This phone speaks.", WhoHears.live(Who.Server, Who.Phone))
+        assertEquals("Your phone's speech recognition (Google) listens. Your server answers and speaks.", WhoHears.live(Who.System, Who.Server))
+        assertEquals("Your phone's speech recognition (Google) listens. This phone speaks. Your server answers.", WhoHears.live(Who.System, Who.Phone))
     }
     @Test fun aPhoneThatIsTooSmallIsToldWhy() {
         val gb = 1_000_000_000L

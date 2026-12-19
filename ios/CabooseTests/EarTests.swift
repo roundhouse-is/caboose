@@ -5,6 +5,16 @@ import Testing
 import UIKit
 @testable import Caboose
 
+/// A recognizer that never answers, to check the bound that leaves it behind.
+nonisolated final class HangRun: SystemRun, @unchecked Sendable {
+    private let lock = NSLock()
+    private var was = (cancelled: false, destroyed: false)
+    var cancelled: Bool { lock.withLock { was.cancelled } }
+    var destroyed: Bool { lock.withLock { was.destroyed } }
+    func cancel() { lock.withLock { was.cancelled = true } }
+    func destroy() { lock.withLock { was.destroyed = true } }
+}
+
 /// The cases of WhoHearsTest and EarFilesTest on Android, and what differs on an iPhone.
 @Suite struct EarTests {
     // MARK: Who listens
@@ -14,6 +24,19 @@ import UIKit
         #expect(who(true, true) == [.server, .phone] && who(true, false) == [.server] && who(false, true) == [.phone] && who(false, false).isEmpty)
         #expect(who(true, true, chosen: true) == [.phone] && who(true, false, chosen: true) == [.server], "whoever chose the iPhone keeps the voice there")
         #expect(who(true, true, down: true) == [.phone] && who(true, false, down: true) == [.server])
+    }
+    @Test func theSystemRecognizerHearsWhereParakeetDoesNotFit() {
+        func who(_ server: Bool, phone: Bool = false, fits: Bool, system: Bool, chosen: Bool = false, down: Bool = false) -> [Who] {
+            Who.hears(server: server, phone: phone, fits: fits, system: system, chosen: chosen, down: down)
+        }
+        // Parakeet fits: it is used, and the system recognizer is never added.
+        #expect(who(true, phone: true, fits: true, system: true) == [.server, .phone] && who(false, phone: true, fits: true, system: true) == [.phone])
+        #expect(who(false, fits: true, system: true).isEmpty, "Parakeet fits but is not loaded")
+        // Parakeet does not fit: the system recognizer steps in, also before any server model.
+        #expect(who(true, fits: false, system: true) == [.server, .system] && who(false, fits: false, system: true) == [.system])
+        #expect(who(true, fits: false, system: false) == [.server] && who(false, fits: false, system: false).isEmpty)
+        #expect(who(true, fits: false, system: true, down: true) == [.system] && who(true, fits: false, system: true, chosen: true) == [.system])
+        #expect(who(false, phone: true, fits: true, system: true, chosen: true) == [.phone], "a phone that fits Parakeet still uses it")
     }
     @MainActor @Test func thePhoneHearsTheSameRecordingWhenTheServerFails() async throws {
         let busy = ServerError.refused(503, "busy")
@@ -25,12 +48,27 @@ import UIKit
         await #expect(throws: CancellationError.self) { try await Who.first([.server, .phone], fell: { _ in }) { if $0 == .server { throw CancellationError() }; return "phone" } }
     }
     @Test func liveIsThereWhenThePhoneCanLearnToHear() {
-        func caps(_ ear: EarCan, hear: Bool = false) -> Caps { var c = Caps(hear: hear, speak: false); c.phone = true; c.ear = ear; return c }
+        func caps(_ ear: EarCan, hear: Bool = false, system: Bool = false) -> Caps { var c = Caps(hear: hear, speak: false); c.phone = true; c.ear = ear; c.system = system; return c }
         #expect(caps(.load).live && caps(.load).earToLoad && caps(.hear).live && !caps(.hear).earToLoad && !caps(.no).live && !caps(.load, hear: true).earToLoad)
+        #expect(caps(.no, system: true).live && !caps(.no, system: true).earToLoad && !caps(.no, system: false).live, "the system recognizer makes Live show without a download")
     }
     @Test func liveSaysWhoDoesWhat() {
         #expect(Who.live(hears: .server, speaks: .server) == nil && Who.live(hears: .phone, speaks: .phone) == "This iPhone listens and speaks. Your server answers.")
         #expect(Who.live(hears: .phone, speaks: .server) == "This iPhone listens. Your server answers and speaks." && Who.live(hears: .server, speaks: .phone) == "Your server listens and answers. This iPhone speaks.")
+        #expect(Who.live(hears: .system, speaks: .server) == "Your phone's speech recognition (Apple) listens. Your server answers and speaks.")
+        #expect(Who.live(hears: .system, speaks: .phone) == "Your phone's speech recognition (Apple) listens. This iPhone speaks. Your server answers.")
+    }
+    @Test func aRecognizerThatHangsIsCancelledDestroyedAndTold() async throws {
+        let run = HangRun(), start = ContinuousClock.now
+        await #expect(throws: EarFault(text: SystemEar.didNotHear)) {
+            try await SystemEar.bounded(limit: 0.05) { _ in run }
+        }
+        #expect(run.cancelled && run.destroyed && ContinuousClock.now - start < .seconds(2))
+    }
+    @Test func anAnswerIsReturnedAndTheRecognizerIsDestroyed() async throws {
+        let run = HangRun()
+        let text = try await SystemEar.bounded(limit: 1) { done in done(.success("The words")); return run }
+        #expect(text == "The words" && run.destroyed && !run.cancelled)
     }
     @Test func anIPhoneThatIsTooSmallIsToldWhy() { #expect(EarFit.why(memory: 5_900_000_000) == nil && EarFit.why(memory: 3_900_000_000) == EarFit.memory) }
 

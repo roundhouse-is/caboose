@@ -96,7 +96,7 @@ extension AppModel {
     /// Said once in Settings when chats run on a plan that can do nothing else, and nobody else does it. Nil when nothing is missing.
     var lacking: String? {
         guard ChatGpt.owns(settings.url) else { return nil }
-        let c = caps, pictures = !c.images, voice = !c.speak && !c.phone || !c.hear && c.ear == .no
+        let c = caps, pictures = !c.images, voice = !c.speak && !c.phone || !c.hear && c.ear == .no && !c.system
         return pictures && voice ? "Pictures and voice need another service." : pictures ? "Pictures need another service." : voice ? "Voice needs another service." : nil
     }
     /// The sign-in of a server ended at OpenAI. It stays in the list and asks for it.

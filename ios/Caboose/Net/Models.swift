@@ -30,13 +30,15 @@ nonisolated struct Caps: Equatable {
     var phone = false
     /// Whether the iPhone can listen by itself. `hear` is the server.
     var ear = EarCan.no
+    /// The iPhone has its own speech recognizer where Parakeet cannot fit.
+    var system = false
     /// Somebody can read aloud.
     var aloud: Bool { speak || phone }
     /// The chat server has a model that hears and speaks itself, see `Realtime`.
     var realtime = false
     var live: Bool { loop || realtime }
     /// Live can run as a loop of hearing, answering and speaking.
-    var loop: Bool { (hear || ear != .no) && aloud }
+    var loop: Bool { (hear || ear != .no || ear == .no && system) && aloud }
     /// Nobody listens yet, and the iPhone can after a download.
     var earToLoad: Bool { !hear && ear == .load }
     /// The server has a model that can call tools: web_fetch, delegate and research need one.

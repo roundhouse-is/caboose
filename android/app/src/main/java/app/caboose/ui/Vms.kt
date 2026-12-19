@@ -40,6 +40,7 @@ import app.caboose.skills.SkillsBridge
 import app.caboose.speech.LanguageSoFar
 import app.caboose.speech.PhoneEar
 import app.caboose.speech.PhoneVoice
+import app.caboose.speech.SystemEar
 import app.caboose.speech.Who
 import app.caboose.speech.WhoHears
 import app.caboose.speech.WhoSpeaks
@@ -97,7 +98,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     val models: StateFlow<List<RhModel>> = combine(Catalog.lists, Catalog.chat) { l, id -> l[id]?.models.orEmpty() }.stateIn(viewModelScope, SharingStarted.Eagerly, Catalog.models)
     val link: StateFlow<Link> = GatewayLink.chat().map { it.link }.stateIn(viewModelScope, SharingStarted.Eagerly, Link.Unknown)
     val linkNote: StateFlow<String> = GatewayLink.chat().map { it.note }.stateIn(viewModelScope, SharingStarted.Eagerly, "")
-    val caps: StateFlow<Caps> = combine(Catalog.lists, prefs.flow, PhoneVoice.voices, PhoneEar.state) { lists, st, voices, ear -> Caps.of(st, lists, voices.isNotEmpty(), ear.can) }
+    val caps: StateFlow<Caps> = combine(Catalog.lists, prefs.flow, PhoneVoice.voices, PhoneEar.state, SystemEar.availableFlow) { lists, st, voices, ear, system -> Caps.of(st, lists, voices.isNotEmpty(), ear.can, system) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, Caps.of(prefs.value))
     val watch = ServerWatch(viewModelScope, prefs)
     val forms = ServerForms()
@@ -1460,15 +1461,23 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         val stop = CompletableDeferred<Unit>(); stopRec = stop
         warm()
         if (WhoHears.now(prefs.value).firstOrNull() == Who.Phone) PhoneEar.warm()
+        val liveSystem = WhoHears.usesLiveSystem(prefs.value)
         viewModelScope.launch {
             recording.value = true
             try {
-                val wav = recorder.record(vad = false, stop = stop, maxSeconds = 90)
-                recording.value = false
-                if (wav == null) { notice.tryEmit("Nothing heard."); return@launch }
-                transcribing.value = true
-                val text = WhoHears.hear(prefs, wav) { notice.tryEmit(WhoHears.STEPPED_IN) }
-                if (text.isBlank()) notice.tryEmit("Nothing heard.") else transcript.emit(text)
+                if (liveSystem) {
+                    val text = SystemEar.listen(90_000) { stop.isCompleted }
+                    recording.value = false
+                    transcribing.value = true
+                    if (text.isBlank()) notice.tryEmit("Nothing heard.") else transcript.emit(text)
+                } else {
+                    val wav = recorder.record(vad = false, stop = stop, maxSeconds = 90)
+                    recording.value = false
+                    if (wav == null) { notice.tryEmit("Nothing heard."); return@launch }
+                    transcribing.value = true
+                    val text = WhoHears.hear(prefs, wav) { notice.tryEmit(WhoHears.STEPPED_IN) }
+                    if (text.isBlank()) notice.tryEmit("Nothing heard.") else transcript.emit(text)
+                }
             } catch (e: Exception) { if (e is Unreachable) GatewayLink.down(e); notice.tryEmit(e.told("Could not use the microphone.")) }
             finally { recording.value = false; transcribing.value = false }
         }
@@ -1675,12 +1684,24 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
             while (currentCoroutineContext().isActive) {
                 if (muted.value) { phase.value = LivePhase.Idle; muted.first { !it } }
                 phase.value = LivePhase.Listening
-                val wav = try { recorder.record(vad = true, muted = { muted.value }) } catch (e: CancellationException) { throw e } catch (e: Exception) { error.value = e.told("The microphone is not available."); phase.value = LivePhase.Error; clock?.cancel(); return }
-                if (wav == null) continue
-                phase.value = LivePhase.Thinking
+                val liveSystem = WhoHears.usesLiveSystem(prefs.value)
                 // Taken at the end of speech, before transcription, so the frame matches what was said.
-                val frame = look.takeForTurn()
-                val text = try { WhoHears.hear(prefs, wav) { if (!earStepped) { earStepped = true; wait.value = WhoHears.STEPPED_IN } } } catch (e: CancellationException) { throw e } catch (e: Exception) { look.finishSend(false); error.value = e.told("Caboose could not make out the words. Say it again."); delay(SAY_AGAIN_MS); error.value = ""; continue }
+                var frame: ByteArray? = null
+                val text = try {
+                    if (liveSystem) {
+                        val heard = SystemEar.listen(60_000) { muted.value }
+                        frame = look.takeForTurn()
+                        heard
+                    } else {
+                        val wav = recorder.record(vad = true, muted = { muted.value })
+                        if (wav == null) continue
+                        phase.value = LivePhase.Thinking
+                        frame = look.takeForTurn()
+                        WhoHears.hear(prefs, wav) { if (!earStepped) { earStepped = true; wait.value = WhoHears.STEPPED_IN } }
+                    }
+                } catch (e: CancellationException) { throw e } catch (e: Exception) { look.finishSend(false); error.value = e.told("Caboose could not make out the words. Say it again."); delay(SAY_AGAIN_MS); error.value = ""; continue }
+                if (muted.value) { look.finishSend(false); continue }
+                if (liveSystem) phase.value = LivePhase.Thinking
                 if (text.isBlank()) { look.finishSend(false); continue }
                 heard.value = text; said.value = ""; saying.value = ""; error.value = ""; steps.value = emptyList(); folder.value = null
                 ready?.join()

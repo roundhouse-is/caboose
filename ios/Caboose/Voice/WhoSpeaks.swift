@@ -2,7 +2,7 @@ import Foundation
 
 /// Who reads an answer aloud, or listens. The server does it when it can, and the iPhone does what the server cannot.
 nonisolated enum Who {
-    case server, phone
+    case server, phone, system
 
     /// Who begins, and then who reads the rest when that one fails. Empty when nobody can speak.
     static func order(server: Bool, phone: Bool, phoneFirst: Bool) -> [Who] {
@@ -23,6 +23,7 @@ extension AppModel {
             switch w {
             case .server: { try await self.speak($0, voice: name) }
             case .phone: { try await self.phone.speak($0, language: language($0), chosen: self.settings.phoneVoices) }
+            case .system: { _ in throw ToolFault("The system recognizer does not speak.") }
             }
         }
         guard let first = order.first else { return SpeechMaker(voice: "") { _ in throw ToolFault("Neither your server nor this iPhone has a voice.") } }

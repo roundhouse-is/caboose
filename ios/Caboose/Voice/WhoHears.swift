@@ -5,13 +5,18 @@ nonisolated enum EarCan { case no, load, hear }
 
 nonisolated extension Who {
     /// Who begins to listen, and then who hears the same recording when that one fails. Whoever picked the iPhone did it for a voice that
-    /// stays there, so the server is not asked then.
-    static func hears(server: Bool, phone: Bool, chosen: Bool, down: Bool) -> [Who] {
-        phone && (chosen || down) ? [.phone] : order(server: server, phone: phone, phoneFirst: false)
+    /// stays there, so the server is not asked then. Parakeet is used where it fits; where it does not, the system recognizer steps in
+    /// when the iPhone has one.
+    static func hears(server: Bool, phone: Bool, fits: Bool = true, system: Bool = false, chosen: Bool, down: Bool) -> [Who] {
+        let hearer: Who? = fits ? (phone ? .phone : nil) : (system ? .system : nil)
+        if let hearer, chosen || down { return [hearer] }
+        return (server ? [.server] : []) + (hearer.map { [$0] } ?? [])
     }
     /// Said in Live until the first words of the first talk in which the iPhone has a part.
     static func live(hears: Who?, speaks: Who?) -> String? {
         switch (hears, speaks) {
+        case (.system, .phone): "\(SystemEar.name) listens. This iPhone speaks. Your server answers."
+        case (.system, _): "\(SystemEar.name) listens. Your server answers and speaks."
         case (.phone, .phone): "This iPhone listens and speaks. Your server answers."
         case (.phone, _): "This iPhone listens. Your server answers and speaks."
         case (_, .phone): "Your server listens and answers. This iPhone speaks."
@@ -38,15 +43,17 @@ nonisolated extension Who {
 }
 
 extension AppModel {
-    var hearers: [Who] { Who.hears(server: caps.hear, phone: ear.ready, chosen: settings.phoneHears, down: link(of: .hear) == .down) }
+    var hearers: [Who] { Who.hears(server: caps.hear, phone: ear.ready, fits: ear.can != .no, system: ear.attached && SystemEar.available, chosen: settings.phoneHears, down: link(of: .hear) == .down) }
 
     /// Lets the iPhone listen by itself, once at the start of the app.
     func hearing() {
         var model = EarModel.parakeet
+        var unfit = false
         #if DEBUG
         model = Debug.ear ?? model
+        unfit = Debug.forceEarUnfit
         #endif
-        ear.attach(store.home.appending(path: "ear"), model: model) {
+        ear.attach(store.home.appending(path: "ear"), model: model, forceUnfit: unfit) {
             let c = URLSessionConfiguration.background(withIdentifier: "is.roundhouse.caboose.ear")
             c.sessionSendsLaunchEvents = false
             return c
@@ -62,6 +69,7 @@ extension AppModel {
             switch w {
             case .server: try await client(.hear).transcribe(wav: wav, model: model(.hear))
             case .phone: try await ear.hear(wav)
+            case .system: try await SystemEar.hear(wav)
             }
         }
     }

@@ -278,7 +278,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
             c.tools = c.native || (inWords[sight(chat, s)].map { $0.until < .now || $0.fails < ToolProtocol.giveUp } ?? true)
         }
         c.images = does(.images); c.hear = does(.hear); c.speak = does(.speak)
-        c.phone = phone.ready; c.ear = ear.can
+        c.phone = phone.ready; c.ear = ear.can; c.system = ear.attached && SystemEar.available
         c.realtime = talker() != nil
         return c
     }

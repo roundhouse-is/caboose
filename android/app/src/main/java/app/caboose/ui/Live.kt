@@ -54,6 +54,7 @@ import app.caboose.agent.RtRoutes
 import app.caboose.agent.SendQueue
 import app.caboose.speech.EarCan
 import app.caboose.speech.PhoneEar
+import app.caboose.speech.SystemEar
 import app.caboose.speech.WhoHears
 import app.caboose.speech.Who
 import app.caboose.speech.WhoSpeaks
@@ -150,8 +151,8 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
     // Nobody hears yet, and this phone can after a download.
     var earless by remember { mutableStateOf(WhoHears.now(vm.prefs.value).isEmpty() && PhoneEar.can == EarCan.Load && app.caboose.agent.RtRoutes.pick(vm.prefs.value) == null) }
     val firstTime = remember(earless) { val s = vm.prefs.value; val hears = WhoHears.now(s).firstOrNull(); val speaks = WhoSpeaks.now(s).firstOrNull()
-        if (hears == Who.Phone && !s.phoneHearsTold || speaks == Who.Phone && !s.phoneSpeaksTold) WhoHears.live(hears, speaks) else "" }
-    LaunchedEffect(heard) { if (firstTime.isNotEmpty() && heard.isNotBlank()) vm.prefs.update { it.copy(phoneSpeaksTold = true, phoneHearsTold = it.phoneHearsTold || WhoHears.now(it).firstOrNull() == Who.Phone) } }
+        if ((hears == Who.Phone || hears == Who.System) && !s.phoneHearsTold || speaks == Who.Phone && !s.phoneSpeaksTold) WhoHears.live(hears, speaks) else "" }
+    LaunchedEffect(heard) { if (firstTime.isNotEmpty() && heard.isNotBlank()) vm.prefs.update { it.copy(phoneSpeaksTold = true, phoneHearsTold = it.phoneHearsTold || WhoHears.now(it).firstOrNull() in listOf(Who.Phone, Who.System)) } }
     var denied by remember { mutableStateOf(false) }
     val view = androidx.compose.ui.platform.LocalView.current
     val still = reducedMotion()
@@ -253,13 +254,14 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
         // The camera takes height, and the words are what people are here for, so the turntable gives way to them.
         val dial = Adaptive.dialDp(maxHeight.value - if (still) 20f else 0f, big).dp
         val scroll = rememberScrollState()
-        // The newest words are at the end: as an answer grows past the room above the controls, the view follows it.
-        LaunchedEffect(scroll) { snapshotFlow { scroll.maxValue }.collect { if (it > 0) scroll.animateScrollTo(it) } }
+        // The newest words are at the end: as an answer grows past the room above the controls, the view follows it. The first line stays at the top.
+        val follow = said.isNotBlank() || heard.isNotBlank() || steps.isNotEmpty() || folder != null || err.isNotBlank() || wait.isNotBlank()
+        LaunchedEffect(scroll, follow) { snapshotFlow { scroll.maxValue }.collect { if (it > 0 && follow) scroll.animateScrollTo(it) } }
         Column(Modifier.fillMaxSize().verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(16.dp))
             // In large text it would push the way out of a missing microphone below the screen.
             // In large text the words of an answer need the room more than the turntable does.
-            if (!short && dial > 0.dp && folder == null && !(denied && bigText()) && !(bigText() && said.isNotBlank()) && !earless) {
+            if (!short && dial > 0.dp && folder == null && !(denied && bigText()) && !(bigText() && (said.isNotBlank() || firstTime.isNotEmpty())) && !earless) {
                 Box(if (tapOver != null) Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Speak over the answer") { tapOver() } else Modifier) { Turntable(level, phase, muted, still, dial) }
                 Spacer(Modifier.height(20.dp))
             }
@@ -284,7 +286,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
                     Text(words.uppercase(), style = T.display(Adaptive.headingSp(if (words.length > 110) 21 else 26, big)), color = DarkC.text, textAlign = TextAlign.Center)
                 }
                 heard.isNotBlank() -> Text("“$heard”", style = T.body, color = DarkC.text2, textAlign = TextAlign.Center)
-                else -> Text("Say something", style = T.display(Adaptive.headingSp(40, big)), color = DarkC.text, textAlign = TextAlign.Center)
+                else -> if (firstTime.isEmpty() || !bigText()) Text("Say something", style = T.display(Adaptive.headingSp(40, big)), color = DarkC.text, textAlign = TextAlign.Center)
             }
             if (firstTime.isNotEmpty() && !denied && !earless && needs.isEmpty() && heard.isBlank() && said.isBlank()) Text(firstTime, style = T.body, color = DarkC.text2, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
             // Beside the words, which are then the only answer there is.
@@ -311,7 +313,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
             } } }
             CompositionLocalProvider(LocalC provides DarkC) { PageButtons(steps, "", Modifier.padding(top = 14.dp)) }
             if (look) lookUi.Receipt()
-            if ((short || bigText()) && !denied && !earless) Text(BACKGROUND_NOTE, style = T.small, color = DarkC.text3, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
+            if ((short || bigText()) && !denied && !earless && !(bigText() && firstTime.isNotEmpty())) Text(BACKGROUND_NOTE, style = T.small, color = DarkC.text3, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
             Spacer(Modifier.height(12.dp))
         }
         }

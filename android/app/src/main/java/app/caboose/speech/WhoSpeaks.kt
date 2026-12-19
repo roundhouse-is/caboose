@@ -12,7 +12,7 @@ import app.caboose.net.Voices
 import app.caboose.ui.GatewayLink
 import java.util.Locale
 
-enum class Who { Server, Phone }
+enum class Who { Server, Phone, System }
 
 /** Who reads an answer aloud. The server does it when it can, and the phone does what the server cannot. */
 object WhoSpeaks {
@@ -32,6 +32,7 @@ object WhoSpeaks {
         fun ask(w: Who): suspend (String) -> Pair<ByteArray, Int> = when (w) {
             Who.Server -> { t -> Voices.speech(prefs, t, Jobs.use(s, ModelJob.Tts)?.model.orEmpty()) }
             Who.Phone -> { t -> PhoneVoice.speech(t, language(t), s.phoneVoices) }
+            Who.System -> error("The system recognizer does not speak")
         }
         val first = order.firstOrNull() ?: return SpeechMaker("") { throw RhException("Neither your server nor this phone has a voice.") }
         return SpeechMaker(if (first == Who.Server) s.ttsVoice else "", order.getOrNull(1)?.let(::ask), { if (first == Who.Server) fell(it) }, ask(first))

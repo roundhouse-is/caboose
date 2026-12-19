@@ -6,6 +6,7 @@ import app.caboose.net.RhModel
 import app.caboose.speech.EarCan
 import app.caboose.speech.PhoneEar
 import app.caboose.speech.PhoneVoice
+import app.caboose.speech.SystemEar
 
 /**
  * What the app can do right now, worked out per job from the list of the server that does it. The UI hides whatever it cannot.
@@ -58,11 +59,11 @@ data class Caps(
             return of(s, if (models.isEmpty()) emptyMap() else mapOf(id to SavedList(models, checks = checks)))
         }
 
-        /** [phone] is true when the phone has a voice of its own. [ear] says whether it can write down what is said. */
-        fun of(s: Settings, lists: Map<String, SavedList> = Catalog.lists.value, phone: Boolean = PhoneVoice.ready, ear: EarCan = PhoneEar.can): Caps {
+        /** [phone] is true when the phone has a voice of its own. [ear] says whether Parakeet can write down what is said. [system] is the phone's own recognizer where Parakeet cannot fit. */
+        fun of(s: Settings, lists: Map<String, SavedList> = Catalog.lists.value, phone: Boolean = PhoneVoice.ready, ear: EarCan = PhoneEar.can, system: Boolean = SystemEar.available): Caps {
             val voice = Jobs.use(s, ModelJob.Tts, lists) != null
             val hears = Jobs.use(s, ModelJob.Stt, lists) != null
-            val jobs = Caps(image = Jobs.use(s, ModelJob.Images, lists) != null, stt = hears || ear != EarCan.No, serverHears = hears, earToLoad = !hears && ear == EarCan.Load,
+            val jobs = Caps(image = Jobs.use(s, ModelJob.Images, lists) != null, stt = hears || ear != EarCan.No || ear == EarCan.No && system, serverHears = hears, earToLoad = !hears && ear == EarCan.Load,
                 tts = voice || phone, clips = voice, decision = Jobs.use(s, ModelJob.Decisions, lists) != null, realtime = RtRoutes.pick(s, lists) != null)
             val list = lists[s.pick(ModelJob.Chat).server]
             val models = list?.models.orEmpty()

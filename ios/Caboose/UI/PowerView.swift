@@ -450,7 +450,7 @@ struct ReadySheet: View {
     /// Empty when the server does both.
     private func speech(_ c: Caps, _ no: String) -> String {
         if c.earToLoad { return "This iPhone can listen after a download of \(megabytes(app.ear.bytes))." }
-        if !c.hear, c.ear == .hear { return c.speak ? "This iPhone listens. Your server speaks." : c.phone ? "This iPhone listens and speaks." : "This iPhone listens, but nothing speaks." }
+        if !c.hear, c.ear == .hear || c.ear == .no && c.system { return c.speak ? "This iPhone listens. Your server speaks." : c.phone ? "This iPhone listens and speaks." : "This iPhone listens, but nothing speaks." }
         if c.hear { return c.speak ? "" : c.phone ? "Your server listens. This iPhone speaks." : "It listens, but cannot speak." }
         return c.speak ? "It speaks, but cannot listen." : c.phone ? "This iPhone reads answers aloud. Your server cannot listen." : no
     }

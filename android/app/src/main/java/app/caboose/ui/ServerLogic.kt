@@ -18,6 +18,7 @@ import app.caboose.net.Service
 import app.caboose.speech.EarModel
 import app.caboose.speech.PhoneEar
 import app.caboose.speech.PhoneVoice
+import app.caboose.speech.SystemEar
 import app.caboose.speech.megabytes
 
 /** The words and rules of the server screens, apart from how they are drawn. */
@@ -219,7 +220,7 @@ object ServerLogic {
     }
 
     /** Live hears, answers and speaks, each on the server of that job. Blank when all of them can be reached. With a voice of the [phone] no server has to speak, and with its [ear] none has to listen. */
-    fun liveNeeds(s: Settings, links: Map<String, LinkNote>, phone: Boolean = PhoneVoice.ready, ear: Boolean = PhoneEar.ready): String =
+    fun liveNeeds(s: Settings, links: Map<String, LinkNote>, phone: Boolean = PhoneVoice.ready, ear: Boolean = PhoneEar.ready || SystemEar.available && !PhoneEar.fits): String =
         listOfNotNull(ModelJob.Stt.takeIf { !ear }, ModelJob.Chat, ModelJob.Tts.takeIf { !phone }).map { s.of(it) }.firstOrNull { links[it.id]?.link == Link.Down }?.let { sv -> s.label(sv).let { if (it.isBlank()) SendQueue.NEEDS else "Live needs $it. It is not answering." } }.orEmpty()
 
     /** Who does [job] now, for the rows that offer it to another server. */

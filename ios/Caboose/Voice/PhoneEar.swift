@@ -58,9 +58,12 @@ nonisolated final class EarRun: @unchecked Sendable {
     /// Why it stopped or cannot be.
     private(set) var note = ""
     private(set) var metered = false
+    /// Whether `attach` has looked at this iPhone's memory yet. Until then `fits` says nothing.
+    private(set) var attached = false
     private var online = true
 
     var ready: Bool { at == .ready }
+    var fits: Bool { at != .unfit }
     var can: EarCan { switch at { case .unfit: .no; case .ready: .hear; default: .load } }
     var bytes: Int64 { model.bytes }
 
@@ -99,9 +102,11 @@ nonisolated final class EarRun: @unchecked Sendable {
     private var mobile: Bool? { defaults.object(forKey: Self.wanted) as? Bool }
 
     /// Once, before anything else. Until then the iPhone cannot listen.
-    func attach(_ dir: URL, model: EarModel = .parakeet, defaults: UserDefaults = .standard, memory: UInt64 = ProcessInfo.processInfo.physicalMemory, part: Int64 = 8_000_000, _ config: @escaping () -> URLSessionConfiguration) {
+    func attach(_ dir: URL, model: EarModel = .parakeet, defaults: UserDefaults = .standard, memory: UInt64 = ProcessInfo.processInfo.physicalMemory, part: Int64 = 8_000_000, forceUnfit: Bool = false, _ config: @escaping () -> URLSessionConfiguration) {
         self.model = model; self.defaults = defaults; self.config = config
+        attached = true
         files = EarFiles(dir: dir, files: model.files, most: part)
+        if forceUnfit { note = EarFit.memory; return }
         if let no = EarFit.why(memory: memory) { note = no; return }
         paths.pathUpdateHandler = { p in Task { @MainActor [weak self] in self?.path(online: p.status == .satisfied, metered: p.isExpensive) } }
         paths.start(queue: .main)

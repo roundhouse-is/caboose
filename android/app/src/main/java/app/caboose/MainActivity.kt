@@ -100,6 +100,7 @@ class CabooseApp : Application() {
         app.caboose.browser.PageBrowser.attach(this)
         app.caboose.speech.PhoneVoice.attach(this)
         app.caboose.speech.PhoneEar.attach(this)
+        app.caboose.speech.SystemEar.attach(this)
         app.caboose.agent.ToolNames.attach(getSharedPreferences("tool_titles", MODE_PRIVATE))
         Scheduler.scheduleBackup(this)
         WidgetSync.watch(this)
@@ -196,6 +197,9 @@ class MainActivity : ComponentActivity() {
             app.caboose.drive.DriveBuild.read(this, i)
             ServiceBuild.read(this, i)
             app.caboose.audio.MicBuild.read(this, i)
+            app.caboose.speech.EarBuild.read(i)
+            app.caboose.speech.PhoneEar.refresh()
+            app.caboose.speech.SystemEar.refresh()
             val u = i.getStringExtra("rh_url"); val k = i.getStringExtra("rh_key")
             i.getStringExtra("rh_drop")?.let { app.caboose.ui.DebugDrop.modalities = it.split(',').toSet() }
             if (!u.isNullOrBlank() && !k.isNullOrBlank()) Prefs.get(this).update { it.at(u, k).copy(onboarded = true) }

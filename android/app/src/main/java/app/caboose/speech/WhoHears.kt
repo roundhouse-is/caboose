@@ -17,12 +17,33 @@ enum class EarCan { No, Load, Hear }
 
 /** Who writes down what is said. The server does it when it can, and the phone does what the server cannot. */
 object WhoHears {
-    /** Who begins, and then who hears the same recording when that one fails. Whoever picked the phone did it for a voice that stays there, so the server is not asked then. */
-    fun now(s: Settings, lists: Map<String, SavedList> = Catalog.lists.value, phone: Boolean = PhoneEar.ready, down: Boolean = GatewayLink.down(s, ModelJob.Stt)): List<Who> =
-        if (phone && (s.phoneHears || down)) listOf(Who.Phone) else WhoSpeaks.order(Jobs.use(s, ModelJob.Stt, lists) != null, phone, phoneFirst = false)
+    /**
+     * Who begins, and then who hears the same recording when that one fails. Whoever picked the phone did it for a voice that stays
+     * there, so the server is not asked then. Parakeet is used where it fits; where it does not, the system recognizer steps in when
+     * the phone has one.
+     */
+    fun now(
+        s: Settings, lists: Map<String, SavedList> = Catalog.lists.value, phone: Boolean = PhoneEar.ready,
+        fits: Boolean = phone || PhoneEar.fits, system: Boolean = SystemEar.available,
+        down: Boolean = GatewayLink.down(s, ModelJob.Stt),
+    ): List<Who> {
+        val phoneHearer = when { fits -> Who.Phone.takeIf { phone }; system -> Who.System; else -> null }
+        if (phoneHearer != null && (s.phoneHears || down)) return listOf(phoneHearer)
+        return listOfNotNull(Who.Server.takeIf { Jobs.use(s, ModelJob.Stt, lists) != null }, phoneHearer)
+    }
+
+    /** Whether the phone can hear now, through Parakeet or through its own recognizer where Parakeet does not fit. */
+    fun phoneHears(fits: Boolean = PhoneEar.fits, phone: Boolean = PhoneEar.ready, system: Boolean = SystemEar.available): Boolean =
+        if (fits) phone else system
+
+    /** The system recognizer listens live for the turn on Android before 13; on later Android it takes the recording like Parakeet. */
+    fun usesLiveSystem(s: Settings, fits: Boolean = PhoneEar.fits, phone: Boolean = PhoneEar.ready, system: Boolean = SystemEar.available): Boolean =
+        SystemEar.liveOnly && now(s, phone = phone, fits = fits, system = system).firstOrNull() == Who.System
 
     /** Said in Live until the first words of the first talk in which the phone has a part. */
-    fun live(hears: Who?, speaks: Who?): String = when {
+    fun live(hears: Who?, speaks: Who?, systemName: String = SystemEar.NAME): String = when {
+        hears == Who.System && speaks == Who.Phone -> "$systemName listens. This phone speaks. Your server answers."
+        hears == Who.System -> "$systemName listens. Your server answers and speaks."
         hears == Who.Phone && speaks == Who.Phone -> "This phone listens and speaks. Your server answers."
         hears == Who.Phone -> "This phone listens. Your server answers and speaks."
         speaks == Who.Phone -> "Your server listens and answers. This phone speaks."
@@ -34,7 +55,11 @@ object WhoHears {
     suspend fun hear(prefs: Prefs, wav: ByteArray, fell: () -> Unit): String {
         val s = prefs.value
         return first(now(s), { e -> if (e is Unreachable) GatewayLink.down(e); fell() }) { w ->
-            if (w == Who.Phone) PhoneEar.hear(wav) else Rh(s, ModelJob.Stt).transcribe(wav, Jobs.use(s, ModelJob.Stt)?.model.orEmpty())
+            when (w) {
+                Who.Phone -> PhoneEar.hear(wav)
+                Who.System -> SystemEar.hear(wav)
+                Who.Server -> Rh(s, ModelJob.Stt).transcribe(wav, Jobs.use(s, ModelJob.Stt)?.model.orEmpty())
+            }
         }
     }
 
