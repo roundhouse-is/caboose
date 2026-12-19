@@ -66,21 +66,23 @@ object PhoneVoices {
         val labels = HashMap<String, String>()
         l.indices.groupBy { base[it] }.forEach { (_, idx) ->
             if (idx.size == 1) { labels[l[idx.first()].id] = base[idx.first()]; return@forEach }
-            val ranked = idx.sortedWith(compareBy({ l[it].pitch.takeIf { p -> p > 0f } ?: Float.MAX_VALUE }, { l[it].id }))
-            if (idx.all { l[it].pitch > 0f }) {
-                ranked.forEachIndexed { rank, i ->
-                    val name = when (idx.size) {
+            val heard = idx.filter { l[it].pitch > 0f }.sortedBy { l[it].pitch }
+            if (heard.size >= 2) {
+                heard.forEachIndexed { rank, i ->
+                    val name = when (heard.size) {
                         2 -> listOf("lower", "higher")[rank]
                         3 -> listOf("lower", "middle", "higher")[rank]
                         else -> {
-                            val half = (idx.size + 1) / 2
-                            if (rank < half) "lower" + (if (half > 2) " ${rank + 1}" else "") else "higher" + (if (idx.size - half > 2) " ${rank - half + 1}" else "")
+                            val half = (heard.size + 1) / 2
+                            if (rank < half) "lower" + (if (half > 2) " ${rank + 1}" else "") else "higher" + (if (heard.size - half > 2) " ${rank - half + 1}" else "")
                         }
                     }
                     labels[l[i].id] = "${base[i]}, $name"
                 }
-            } else idx.forEach { i ->
-                labels[l[i].id] = "${base[i]} (${l[i].id.split('-').getOrNull(3).orEmpty().ifBlank { l[i].id.takeLast(4) }})"
+            }
+            idx.filter { it !in heard }.forEach { i ->
+                val code = l[i].id.split('-').getOrNull(3).orEmpty().ifBlank { l[i].id.takeLast(4) }
+                labels[l[i].id] = "${base[i]} ($code)"
             }
         }
         l.map { v -> NamedVoice(v.id, labels.getValue(v.id), "", language) }
@@ -202,10 +204,11 @@ object PhoneVoice {
     /** A rough fundamental frequency from the middle of a spoken vowel, by autocorrelation. */
     private fun hz(pcm: ByteArray, rate: Int): Float? {
         val n = pcm.size / 2
-        if (n < 2_048 || rate <= 0) return null
+        if (n < 1_024 || rate <= 0) return null
         val x = FloatArray(n) { i -> ((pcm[i * 2].toInt() and 0xFF) or (pcm[i * 2 + 1].toInt() shl 8)).toShort().toFloat() }
         val from = n / 4
         val len = minOf(2_048, n - from)
+        if (len < 512) return null
         val minLag = (rate / 450).coerceAtLeast(2)
         val maxLag = minOf(rate / 70, len / 2)
         if (maxLag <= minLag) return null
@@ -223,7 +226,7 @@ object PhoneVoice {
             val score = if (a <= 0.0 || b <= 0.0) 0.0 else sum / sqrt(a * b)
             if (score > bestScore) { bestScore = score; best = lag }
         }
-        return if (bestScore < 0.25) null else rate.toFloat() / best
+        return if (bestScore < 0.15) null else rate.toFloat() / best
     }
 
     private fun dir(c: Context) = File(c.cacheDir, "phone_voice").apply { mkdirs() }
