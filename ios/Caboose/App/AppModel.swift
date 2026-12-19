@@ -61,6 +61,8 @@ nonisolated struct Settings: Codable, Equatable {
     var suggestionsOn = true
     /// Single ledger of every suggestion kind offered on this iPhone.
     var suggestionLedger = SuggestionLedger()
+    /// Asks for the screen lock on health folders. On by default, and kept on this iPhone, not in a backup.
+    var lockOn = true
 
     mutating func recordResearchMinutes(_ depth: ResearchDepth, _ sv: ModelServer, _ model: String, _ mins: Int) {
         let k = ResearchDepth.historyKey(depth, server: sv, model: model)
@@ -90,6 +92,7 @@ nonisolated struct Settings: Codable, Equatable {
         researchMinutes = read(.researchMinutes, usual.researchMinutes)
         suggestionsOn = read(.suggestionsOn, usual.suggestionsOn)
         suggestionLedger = read(.suggestionLedger, usual.suggestionLedger)
+        lockOn = read(.lockOn, usual.lockOn)
         if servers.isEmpty { try adopt(decoder) }
     }
     private enum Old: CodingKey { case url, models, lastURL }
@@ -155,7 +158,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     @ObservationIgnored private(set) lazy var research = ResearchDesk(self)
     @ObservationIgnored private(set) lazy var folders = FolderDesk(self)
     @ObservationIgnored private(set) lazy var shop = ShopDesk(self)
-    let healthLock = HealthLock()
+    let lock: AppLock
 
     @ObservationIgnored var away = Away()
     @ObservationIgnored let warm = Warm()
@@ -170,9 +173,10 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     let chatGpt: ChatGptAccounts
     @ObservationIgnored private(set) lazy var kagi: KagiSignIn = KagiSignIn(app: self)
 
-    init(store: Store, defaults: UserDefaults = .standard, secrets: Secrets = Secrets()) {
+    init(store: Store, defaults: UserDefaults = .standard, secrets: Secrets = Secrets(), lock customLock: AppLock? = nil) {
         SelfHelpFaults.use(store.home.appending(path: "selfhelp.json"))
         self.store = store; self.defaults = defaults; links = FolderLinks(store.home, moving: defaults); self.secrets = secrets; connections = Connections(folder: store.home, secrets: secrets)
+        lock = customLock ?? AppLock()
         let mail = Mailboxes(folder: store.home, secrets: secrets), proton = ProtonCalendars(folder: store.home)
         self.mail = mail; self.proton = proton
         calendars = CalendarDesk(mail: mail, proton: proton)
@@ -205,6 +209,21 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         let pageHost = AppPageHost(self)
         PageReading.host = pageHost
         page = { try await PageReading.read($0, pageHost) }
+        lock.isOn = { [weak self] in self?.settings.lockOn ?? true }
+    }
+
+    /// The Settings switch. Turning it off asks for the screen lock first; a refused or cancelled prompt leaves it on.
+    func setLockOn(_ on: Bool) async {
+        if on {
+            guard !settings.lockOn else { return }
+            settings.lockOn = true
+            lock.reset()
+            return
+        }
+        guard settings.lockOn, lock.canUseDeviceLock else { return }
+        guard await lock.authenticate(reason: HealthWords.turnOffReason) else { return }
+        settings.lockOn = false
+        lock.reset()
     }
 
     private func runSearch(_ q: String) async -> SearchOutcome {

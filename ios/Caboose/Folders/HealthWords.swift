@@ -110,17 +110,22 @@ nonisolated enum HealthWords {
     static let notEmergencyGBRow = "Not an emergency"
 
     // Slice 5: The lock
-    static let lockQuestion = "Lock this folder?"
-    static let lockIt = "Lock it"
-    static let notNow = "Not now"
+    static let lockSettingsTitle = "Lock"
+    static let lockSwitch = "Ask for the screen lock"
+    static let lockUnder = "For Your health. It stays open for 5 minutes after you leave it."
+    static let lockStateOn = "On"
+    static let lockStateOff = "Off"
+    static let lockStateNone = "No screen lock"
+    static let startLockLine = "Your health asks for your screen lock. Change it in Settings, Lock."
+    static let startNoLockLine = "Set a screen lock on this phone to lock Your health."
+    static let turnOffReason = "Turn off the lock"
     static let noScreenLock = "Set a screen lock on this phone first"
     static let openSettings = "Open settings"
     static let yourHealthLocked = "Your health, locked"
     static func lockedRow(_ name: String) -> String { "\(name), locked" }
+    static func lockedPageTitle(_ name: String) -> String { "\(name) is locked" }
+    static let lockedFolderBody = "Unlock it to see its medicines, letters and reports."
     static let unlock = "Unlock"
-    static let lockFolder = "Lock folder"
-    static let removeLock = "Remove lock"
-    static let lockedFolderHint = "Unlock to view Your health."
     static let lockedChatHint = "This chat is locked with Your health."
     static let lockReason = "Unlock Your health"
     static let folderIsLockedTool = "the folder is locked"
@@ -263,17 +268,22 @@ nonisolated enum HealthWords {
             emergencyRow,
             outOfHoursDERow,
             notEmergencyGBRow,
-            lockQuestion,
-            lockIt,
-            notNow,
+            lockSettingsTitle,
+            lockSwitch,
+            lockUnder,
+            lockStateOn,
+            lockStateOff,
+            lockStateNone,
+            startLockLine,
+            startNoLockLine,
+            turnOffReason,
             noScreenLock,
             openSettings,
             yourHealthLocked,
             lockedRow("Your health"),
+            lockedPageTitle("Your health"),
+            lockedFolderBody,
             unlock,
-            lockFolder,
-            removeLock,
-            lockedFolderHint,
             lockedChatHint,
             lockReason,
         ]

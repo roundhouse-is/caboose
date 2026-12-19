@@ -29,6 +29,9 @@ enum Debug {
     static var healthSeed: String? { env["CABOOSE_SEED_HEALTH"] }
     static var healthOpenSheet: String?
     static var healthScrollToDiagnoses = false
+    /// `on`, `off` or `none` pretends the phone has or has no screen lock for screenshots and UI tests.
+    static var lockMode: String? { env["CABOOSE_LOCK"] }
+    static var lockPromptResult: Bool { !["no", "deny"].contains(env["CABOOSE_LOCK_PROMPT"]?.lowercased() ?? "") }
 
     /// Seeds invented Your health states for screenshots and UI tests (`CABOOSE_SEED_HEALTH`).
     @MainActor
@@ -37,6 +40,7 @@ enum Debug {
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) {
             app.settings.look = l
         }
+        if lockMode == "off" { app.settings.lockOn = false }
         if !app.ready {
             app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]
             app.settings.out = false
@@ -49,10 +53,9 @@ enum Debug {
 
         for old in app.store.everyFolder where old.isHealth { ctx.delete(old) }
 
-        func makeHealthFolder(locked: Bool = false) -> Folder {
+        func makeHealthFolder() -> Folder {
             let f = Folder(name: HealthWords.yourHealth, at: .now)
             f.kindName = Folder.healthKind
-            f.locked = locked
             f.state = .kept
             f.said = Folder.none
             ctx.insert(f)
@@ -162,6 +165,9 @@ enum Debug {
             f.settle(zone)
         }
 
+        let openSeeds = ["page", "page-diagnoses", "order", "medicine", "check", "turn", "explain"]
+        if openSeeds.contains(mode) { app.lock.seedOpen() }
+
         switch mode {
         case "start":
             app.folders.start = FolderStart()
@@ -238,14 +244,16 @@ enum Debug {
             let cm = router.model(chat)
             router.path = [.chat(cm)]
         case "locked":
-            let f = makeHealthFolder(locked: true)
+            app.lock.reset()
+            let f = makeHealthFolder()
             var ramInfo = MedicineInfo()
             ramInfo.perDay = 1; ramInfo.pack = 28; ramInfo.began = ramiprilBeganForOrderToday(); ramInfo.needs = 5; ramInfo.stage = "order"
             f.entries = [medicineEntry(f, name: "Ramipril", strength: "5 mg", info: ramInfo, confirmed: true)]
             f.settle(zone)
             router.path = []
         case "locked-page":
-            let f = makeHealthFolder(locked: true)
+            app.lock.reset()
+            let f = makeHealthFolder()
             var ramInfo = MedicineInfo()
             ramInfo.perDay = 1; ramInfo.pack = 28; ramInfo.began = ramiprilBeganForOrderToday(); ramInfo.needs = 5; ramInfo.stage = "order"
             f.entries = [medicineEntry(f, name: "Ramipril", strength: "5 mg", info: ramInfo, confirmed: true)]

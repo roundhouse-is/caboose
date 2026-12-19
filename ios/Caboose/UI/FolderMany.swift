@@ -357,7 +357,6 @@ struct NewFolderPage: View {
     @Environment(\.dynamicTypeSize) private var type
     @State private var connecting = false
     @State private var again: Mailbox?
-    @State private var lockHealth = false
     private static let examples = ["My laptop repair", "Lisbon trip in May", "Flat deposit"]
 
     private var desk: FolderDesk { app.folders }
@@ -467,32 +466,16 @@ struct NewFolderPage: View {
     }
 
     private var healthStartCard: some View {
-        let hasLock = app.healthLock.canUseDeviceLock
+        let hasLock = app.lock.canUseDeviceLock
+        let line = AppLock.startLine(canLock: hasLock, on: app.settings.lockOn)
         return VStack(alignment: .leading, spacing: 12) {
             Display(HealthWords.yourHealth, 30).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             Text(HealthWords.startBody).voice(.body).fixedSize(horizontal: false, vertical: true)
             Text(HealthWords.startServerLine(healthServerName)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-            Rule()
-            Text(HealthWords.lockQuestion).voice(.strong).fixedSize(horizontal: false, vertical: true)
-            if hasLock {
-                Pair {
-                    if lockHealth {
-                        Button(HealthWords.lockIt) { lockHealth = true }
-                            .buttonStyle(MainButton())
-                            .accessibilityAddTraits(.isSelected)
-                        Button(HealthWords.notNow) { lockHealth = false }
-                            .buttonStyle(OutlineButton())
-                    } else {
-                        Button(HealthWords.lockIt) { lockHealth = true }
-                            .buttonStyle(OutlineButton())
-                        Button(HealthWords.notNow) { lockHealth = false }
-                            .buttonStyle(MainButton())
-                            .accessibilityAddTraits(.isSelected)
-                    }
-                }
-            } else {
-                Text(HealthWords.noScreenLock).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                OpenSettings()
+            if let line {
+                Rule()
+                Text(line).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                if !hasLock { OpenSettings(title: HealthWords.openSettings).buttonStyle(OutlineButton()) }
             }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).card(Ink.edge)
@@ -570,7 +553,7 @@ struct NewFolderPage: View {
         Pair {
             if s.healthCard {
                 Button(HealthWords.back) { set { $0.healthCard = false } }.buttonStyle(OutlineButton())
-                Button(HealthWords.start) { openFolder(desk.startHealth(locked: lockHealth && app.healthLock.canUseDeviceLock)) }.buttonStyle(MainButton())
+                Button(HealthWords.start) { openFolder(desk.startHealth()) }.buttonStyle(MainButton())
             } else {
                 switch s.step {
                 case 1:

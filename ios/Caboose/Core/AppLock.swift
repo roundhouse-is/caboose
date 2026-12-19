@@ -1,0 +1,210 @@
+import Foundation
+import LocalAuthentication
+
+/// What one lock covers on both phones: health folders, their pages and sheets, Explain chats on their papers and chats begun on them.
+/// Your turn rows and reminders are never under the lock.
+nonisolated enum AppLockCover {
+    static func covers(kind: String, target: String) -> Bool {
+        guard kind == Folder.healthKind else { return false }
+        return ["folder", "page_sheets", "explain_chat", "asked_chat"].contains(target)
+    }
+}
+
+/// The pure rule of the lock: one open state for the whole app, open for five minutes away.
+nonisolated struct AppLockState: Equatable, Sendable {
+    static let away: TimeInterval = 300
+
+    private(set) var opened = false
+    private(set) var leftAt: TimeInterval?
+
+    mutating func clear() {
+        opened = false
+        leftAt = nil
+    }
+
+    mutating func unlock(at now: TimeInterval) {
+        opened = true
+        leftAt = nil
+    }
+
+    /// A locked screen shows again. Within five minutes it clears the wait; after that it stays shut until an unlock.
+    mutating func show(at now: TimeInterval) {
+        guard opened else { return }
+        if let leftAt, now - leftAt < Self.away { self.leftAt = nil }
+    }
+
+    mutating func leave(at now: TimeInterval) {
+        guard opened, leftAt == nil else { return }
+        leftAt = now
+    }
+
+    mutating func background(at now: TimeInterval) {
+        leave(at: now)
+    }
+
+    func shut(on: Bool, canLock: Bool, now: TimeInterval) -> Bool {
+        guard on, canLock else { return false }
+        guard opened else { return true }
+        guard let leftAt else { return false }
+        return now - leftAt >= Self.away
+    }
+}
+
+/// The one lock of the app: on by default, open for five minutes after leaving, and shut for a phone with no screen lock or the switch off.
+@Observable @MainActor final class AppLock {
+    static let timeout: TimeInterval = AppLockState.away
+    @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let evaluate: (String) async -> Bool
+    @ObservationIgnored private let canEvaluate: () -> Bool
+    @ObservationIgnored var isOn: () -> Bool = { true }
+
+    private var state = AppLockState()
+    private var screens: Set<UUID> = []
+    /// Bumped on lock transitions so SwiftUI views re-evaluate immediately.
+    private(set) var revision = 0
+
+    init(
+        now: (() -> Date)? = nil,
+        evaluate: ((String) async -> Bool)? = nil,
+        canEvaluate: (() -> Bool)? = nil
+    ) {
+        let clock = now ?? { .now }
+        let systemCan: () -> Bool = {
+            #if DEBUG
+            if let mode = Debug.lockMode { return mode != "none" }
+            #endif
+            let ctx = LAContext()
+            var error: NSError?
+            return ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error)
+        }
+        let systemEvaluate: (String) async -> Bool = { reason in
+            #if DEBUG
+            if Debug.lockMode != nil { return Debug.lockPromptResult }
+            #endif
+            return await Self.systemEvaluate(reason: reason)
+        }
+        self.now = clock
+        self.canEvaluate = canEvaluate ?? systemCan
+        self.evaluate = evaluate ?? systemEvaluate
+    }
+
+    var canUseDeviceLock: Bool { canEvaluate() }
+    var isEnabled: Bool { isOn() && canEvaluate() }
+
+    /// On, the phone can lock, and either never opened since the app started, or left every locked screen, or backgrounded 5 minutes ago or more.
+    var isShut: Bool {
+        settle()
+        return state.shut(on: isOn(), canLock: canEvaluate(), now: timestamp)
+    }
+
+    private var timestamp: TimeInterval { now().timeIntervalSince1970 }
+
+    private func settle() {
+        if (!isOn() || !canEvaluate()), state.opened || state.leftAt != nil {
+            state.clear()
+            revision += 1
+        }
+    }
+
+    func isLocked(_ folder: Folder) -> Bool { folder.isHealth && isShut }
+
+    /// The health folder a chat belongs to, by an Explain link, a chat begun on it, or the folder it names, nil for none.
+    func healthFolder(for chatId: UUID?, about: UUID? = nil, store: Store, links: FolderLinks) -> Folder? {
+        var ids: [UUID] = []
+        if let chatId {
+            if let ref = ExplainChats.of(chatId, links) { ids.append(ref.folder) }
+            if let fid = FolderChats.of(chatId, links) { ids.append(fid) }
+        }
+        if let about { ids.append(about) }
+        for id in ids {
+            if let f = store.folder(id), f.isHealth { return f }
+        }
+        return nil
+    }
+
+    /// The health folder whose chat is locked now, or nil when the chat can be read.
+    func lockedFolder(for chatId: UUID?, about: UUID? = nil, store: Store, links: FolderLinks) -> Folder? {
+        guard let f = healthFolder(for: chatId, about: about, store: store, links: links), isShut else { return nil }
+        return f
+    }
+
+    func isLocked(chatId: UUID?, about: UUID? = nil, store: Store, links: FolderLinks) -> Bool {
+        lockedFolder(for: chatId, about: about, store: store, links: links) != nil
+    }
+
+    func covers(chatId: UUID?, about: UUID? = nil, store: Store, links: FolderLinks) -> Bool {
+        healthFolder(for: chatId, about: about, store: store, links: links) != nil
+    }
+
+    /// Asks for the screen lock, and on success opens every locked screen for five minutes.
+    @discardableResult func unlock(reason: String = HealthWords.lockReason) async -> Bool {
+        guard isEnabled else { return true }
+        let ok = await evaluate(reason)
+        if ok {
+            state.unlock(at: timestamp)
+            revision += 1
+        }
+        return ok
+    }
+
+    /// Asks for the screen lock without opening anything, for turning the switch off.
+    func authenticate(reason: String) async -> Bool {
+        guard canEvaluate() else { return false }
+        return await evaluate(reason)
+    }
+
+    func screenShowed(_ token: UUID) {
+        screens.insert(token)
+        settle()
+        state.show(at: timestamp)
+        revision += 1
+    }
+
+    func screenLeft(_ token: UUID) {
+        screens.remove(token)
+        settle()
+        if screens.isEmpty { state.leave(at: timestamp) }
+        revision += 1
+    }
+
+    func noteBackground() {
+        settle()
+        state.background(at: timestamp)
+        revision += 1
+    }
+
+    /// For tests and for turning the switch on: the lock starts shut again.
+    func reset() {
+        state.clear()
+        screens.removeAll()
+        revision += 1
+    }
+
+    #if DEBUG
+    /// Leaves a seeded screen open for screenshots and UI tests, as after a passed prompt.
+    func seedOpen() {
+        state.unlock(at: timestamp)
+        revision += 1
+    }
+    #endif
+
+    static func startLine(canLock: Bool, on: Bool) -> String? {
+        if !canLock { return HealthWords.startNoLockLine }
+        return on ? HealthWords.startLockLine : nil
+    }
+
+    static func settingsState(canLock: Bool, on: Bool) -> String {
+        !canLock ? HealthWords.lockStateNone : on ? HealthWords.lockStateOn : HealthWords.lockStateOff
+    }
+
+    private static func systemEvaluate(reason: String) async -> Bool {
+        let ctx = LAContext()
+        var error: NSError?
+        guard ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else { return false }
+        return await withCheckedContinuation { cont in
+            ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { ok, _ in
+                cont.resume(returning: ok)
+            }
+        }
+    }
+}

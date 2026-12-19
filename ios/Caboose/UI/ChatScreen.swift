@@ -29,10 +29,17 @@ struct ChatScreen: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.dynamicTypeSize) private var type
     @Query(sort: \Waiting.typed) private var waiting: [Waiting]
+    @State private var screenToken = UUID()
+
+    private var healthFolder: Folder? {
+        _ = app.lock.revision
+        return app.lock.healthFolder(for: chat.chat?.id, about: chat.about, store: app.store, links: app.links)
+    }
 
     private var lockedHealthFolder: Folder? {
-        _ = app.healthLock.revision
-        return app.healthLock.lockedFolder(for: chat.chat?.id, store: app.store, links: app.links)
+        _ = app.lock.revision
+        guard app.lock.isShut else { return nil }
+        return healthFolder
     }
 
     var body: some View {
@@ -69,8 +76,13 @@ struct ChatScreen: View {
             .sheet(isPresented: $choosing) {
                 NavigationStack { ModelPicker(job: .chat).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { choosing = false }.tint(Ink.text) } } }
             }
-            .onAppear(perform: begin)
-            .onChange(of: phase) { _, now in if now == .active, app.noticeOffer {
+            .onAppear {
+                begin()
+                if healthFolder != nil { app.lock.screenShowed(screenToken) }
+            }
+            .onChange(of: phase) { _, now in
+                if now == .active, healthFolder != nil { app.lock.screenShowed(screenToken) }
+                if now == .active, app.noticeOffer {
                 app.noticeOffer = false
                 Task {
                     guard await Bell.needsAsk() else { return }
@@ -87,7 +99,7 @@ struct ChatScreen: View {
                     if d.shown { if d.countsAsNewOffer { chat.recordSuggestionShown(.notices, entryId: answerId) }; showNoticeOffer = true }
                 }
             } }
-            .onDisappear { aloud.stop() }
+            .onDisappear { aloud.stop(); if healthFolder != nil { app.lock.screenLeft(screenToken) } }
             .onChange(of: settings) { if settings { chat.watchSettings() } }
             .onChange(of: choosing) { if choosing { chat.watchSettings(["models"]) } }
             .onChange(of: chat.busy) { if chat.busy { aloud.stop() } }
@@ -118,10 +130,10 @@ struct ChatScreen: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Button(HealthWords.unlock) {
-                Task { _ = await app.healthLock.unlock(f.id) }
+                Task { _ = await app.lock.unlock() }
             }
             .buttonStyle(MainButton())
-            .frame(maxWidth: 260)
+            .frame(maxWidth: .infinity)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

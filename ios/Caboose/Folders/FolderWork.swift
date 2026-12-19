@@ -125,11 +125,10 @@ struct FolderWork {
         return f
     }
     /// A kept health folder with no mail search and no sentences on top.
-    @discardableResult func startHealth(locked: Bool = false) -> Folder {
+    @discardableResult func startHealth() -> Folder {
         if let existing = store.folders.first(where: \.isHealth) { return existing }
         let f = Folder(name: HealthWords.yourHealth, at: now())
         f.kindName = Folder.healthKind
-        f.locked = locked
         f.state = .kept
         f.said = Folder.none
         store.context.insert(f)

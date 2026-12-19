@@ -18,7 +18,7 @@ import SwiftData
     var given = ""
     /// Empty for regular folders, "health" for Your health.
     var kindName = ""
-    /// True when opening this folder (and chats on its papers) requires device biometrics or passcode.
+    /// Unused since round 1: kept in the schema only. One lock now covers every health folder, see `AppLock`.
     var locked = false
     var stateName = State.offer.rawValue
     var created = Date.now

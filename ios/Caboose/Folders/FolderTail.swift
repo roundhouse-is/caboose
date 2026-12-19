@@ -35,7 +35,7 @@ extension FolderAsk {
             let numbers: [String] = w.state.numbers.filter { $0.kind == .number && $0.sure }.map(\.value) + w.state.inside.map(\.number)
             return numbers.contains { n in n.count(where: \.isNumber) >= 4 && says(n) }
         }
-        let sure: [UUID] = all.filter { !$0.folder.locked && (says($0.folder.shown) || says($0.folder.name) || (!$0.folder.isHealth && numbered($0))) }.map(\.folder.id)
+        let sure: [UUID] = all.filter { says($0.folder.shown) || says($0.folder.name) || (!$0.folder.isHealth && numbered($0)) }.map(\.folder.id)
         func senders(_ w: FolderWhole) -> [String] {
             w.state.inside.filter { !$0.own }.flatMap { m -> [String] in
                 let d = FolderFit.sender(m.sender)
@@ -44,7 +44,7 @@ extension FolderAsk {
                 return [m.name] + (d.contains("@") ? [] : longest.map { [$0] } ?? [])
             }
         }
-        let by = all.filter { $0.folder.state == .kept && !$0.folder.locked && !$0.folder.isHealth && senders($0).contains(where: says) }.map(\.folder.id)
+        let by = all.filter { $0.folder.state == .kept && !$0.folder.isHealth && senders($0).contains(where: says) }.map(\.folder.id)
         var out = Dictionary(uniqueKeysWithValues: sure.map { ($0, true) })
         if by.count == 1, !sure.contains(by[0]) { out[by[0]] = false }
         return out

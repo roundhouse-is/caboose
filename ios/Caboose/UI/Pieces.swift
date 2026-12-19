@@ -70,8 +70,9 @@ struct WordButton: ButtonStyle {
 }
 /// The page of Caboose in the Settings app, for what iOS refused.
 struct OpenSettings: View {
+    var title = "Open Settings"
     @Environment(\.openURL) private var open
-    var body: some View { Button { if let u = URL(string: UIApplication.openSettingsURLString) { open(u) } } label: { Text("Open Settings").frame(minHeight: 48) } }
+    var body: some View { Button { if let u = URL(string: UIApplication.openSettingsURLString) { open(u) } } label: { Text(title).frame(minHeight: 48) } }
 }
 
 /// Search at the thumb. The field of the system has light grey words that stay small in large text.

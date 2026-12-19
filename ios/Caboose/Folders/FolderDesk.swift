@@ -100,9 +100,8 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
         }
     }
     /// Starts the person's health folder (or returns the existing kept one) and clears the guided start.
-    func startHealth(locked: Bool = false) -> Folder {
-        let f = work.startHealth(locked: locked)
-        if locked { app.healthLock.markUnlocked(f.id) }
+    func startHealth() -> Folder {
+        let f = work.startHealth()
         carried = nil
         start = nil
         return f

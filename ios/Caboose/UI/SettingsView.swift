@@ -55,6 +55,8 @@ struct SettingsView: View {
                         TextField("How should Caboose answer?", text: $app.settings.instructions, prompt: Text("How should Caboose answer?").foregroundStyle(Ink.faint), axis: .vertical).voice(.body).lineLimit(3...8)
                     } header: { head("Instructions") } footer: { foot("Used in chats you start from now on.") }
 
+                    LockSettingsSection()
+
                     Section {
                         if type.isAccessibilitySize {
                             VStack(alignment: .leading, spacing: 8) {
@@ -260,6 +262,34 @@ extension View {
     /// A page of Settings under the first one.
     func settingsPage(_ title: String) -> some View {
         tint(Ink.soft).scrollContentBackground(.hidden).grounded().navigationTitle(title).toolbarTitleDisplayMode(.inline)
+    }
+}
+
+/// The one switch for the health folder lock, between Instructions and Suggestions.
+private struct LockSettingsSection: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        let canLock = app.lock.canUseDeviceLock
+        let state = AppLock.settingsState(canLock: canLock, on: app.settings.lockOn)
+        Section {
+            Text(state).voice(.small, Ink.soft).accessibilityLabel("\(HealthWords.lockSettingsTitle): \(state)")
+            Toggle(isOn: Binding(get: { !canLock || app.settings.lockOn }, set: { new in Task { await app.setLockOn(new) } })) {
+                Text(HealthWords.lockSwitch).voice(.body).fixedSize(horizontal: false, vertical: true)
+            }
+            .tint(Ink.green)
+            .disabled(!canLock)
+            .accessibilityValue(state)
+            if !canLock {
+                Text(HealthWords.noScreenLock).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                OpenSettings(title: HealthWords.openSettings).buttonStyle(OutlineButton())
+            }
+        } header: { head(HealthWords.lockSettingsTitle) } footer: {
+            if canLock { foot(HealthWords.lockUnder) }
+        }
+        .id("lock")
+        .listRowBackground(Ink.surface)
     }
 }
 

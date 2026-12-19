@@ -366,13 +366,15 @@ struct FolderCard: View {
 /// The way to the page of a folder, under an answer.
 struct FolderRow: View {
     let folder: Folder, open: () -> Void
+    @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
+        let locked = app.lock.isLocked(folder)
         Button(action: open) {
             HStack(spacing: 14) {
                 // In large text the words need the line.
-                if !type.isAccessibilitySize { Image(systemName: "tray.full").font(.title3).foregroundStyle(Ink.text).accessibilityHidden(true) }
-                FolderLines(folder: folder, line: FolderWords.stands(folder, FolderState(folder.mails, folder.entries)))
+                if !type.isAccessibilitySize { Image(systemName: locked ? "lock.fill" : "tray.full").font(.title3).foregroundStyle(Ink.text).accessibilityHidden(true) }
+                FolderLines(folder: folder, line: FolderWords.stands(folder, FolderState(folder.mails, folder.entries)), locked: locked)
                 Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true)
             }
             .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 64).card().contentShape(.rect)
@@ -381,11 +383,11 @@ struct FolderRow: View {
     }
 }
 private struct FolderLines: View {
-    let folder: Folder, line: String
+    let folder: Folder, line: String, locked: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(folder.locked ? HealthWords.lockedRow(folder.shown) : folder.shown).voice(.strong).fixedSize(horizontal: false, vertical: true)
-            if !folder.locked {
+            Text(locked ? HealthWords.lockedRow(folder.shown) : folder.shown).voice(.strong).fixedSize(horizontal: false, vertical: true)
+            if !locked {
                 Text(line).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 if folder.state == .kept, folder.fresh > 0 { HStack(spacing: 8) { Lamp(color: Ink.amber); Text(FolderWords.news(folder.fresh)).voice(.smallStrong).fixedSize(horizontal: false, vertical: true) } }
             }
@@ -435,15 +437,17 @@ struct FolderShelf: View {
         }
     }
     private func row(_ f: Folder) -> some View {
-        HStack(spacing: 4) {
+        let locked = app.lock.isLocked(f)
+        return HStack(spacing: 4) {
             Button { router.path.append(.folder(f.id)) } label: {
                 HStack(spacing: 12) {
-                    if !type.isAccessibilitySize { Image(systemName: f.locked ? "lock.fill" : "tray.full").foregroundStyle(Ink.soft).frame(minWidth: 24).accessibilityHidden(true) }
-                    FolderLines(folder: f, line: line(f))
+                    if !type.isAccessibilitySize { Image(systemName: locked ? "lock.fill" : "tray.full").foregroundStyle(Ink.soft).frame(minWidth: 24).accessibilityHidden(true) }
+                    FolderLines(folder: f, line: line(f), locked: locked)
                 }
                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
             }
             .buttonStyle(.plain).accessibilityElement(children: .combine)
+            .accessibilityLabel(locked ? HealthWords.lockedRow(f.shown) : f.shown)
             .accessibilityActions { Button("Rename") { rename(f) } }
             .contextMenu { menuItems(f) }
             Menu { menuItems(f) } label: {
@@ -457,7 +461,7 @@ struct FolderShelf: View {
         Button("Rename", systemImage: "pencil") { rename(f) }
         if f.state == .closed { Button("Open again", systemImage: "tray.full") { app.folders.open(f) } }
         else { Button("Close folder", systemImage: "archivebox") { app.folders.close(f) } }
-        if !f.locked {
+        if !app.lock.isLocked(f) {
             Button("Share as PDF", systemImage: "square.and.arrow.up") { share(f) }
         }
         Button("Delete folder", systemImage: "trash", role: .destructive) { app.folders.remove(f) }

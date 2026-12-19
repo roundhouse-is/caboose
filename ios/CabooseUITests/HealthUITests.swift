@@ -7,20 +7,21 @@ final class HealthUITests: ScreenTest {
         app.launchEnvironment["CABOOSE_SEED_HEALTH"] = seed
         app.launchEnvironment["CABOOSE_SEED_REGION"] = region
         app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
+        if seed.hasPrefix("locked"), app.launchEnvironment["CABOOSE_LOCK"] == nil {
+            app.launchEnvironment["CABOOSE_LOCK"] = "on"
+        }
         app.launch()
     }
 
     func testStartCreatesHealthFolderAndShowsOpenRow() {
+        app.launchEnvironment["CABOOSE_LOCK"] = "none"
         launchSeed("start")
         seen("Your health")
         tap("Start Your health")
-        seen("Lock this folder?")
-        let hasLock = app.buttons["Lock it"].exists
-        if hasLock {
-            seen("Not now")
-        } else {
-            seen("Set a screen lock on this phone first")
-        }
+        seen("Set a screen lock on this phone to lock Your health.")
+        seen("Open settings")
+        XCTAssertFalse(app.staticTexts["Lock this folder?"].exists)
+        XCTAssertFalse(app.buttons["Lock it"].exists)
         tap("Start")
         seen("Medicines")
         seen("Diagnoses")
@@ -30,7 +31,28 @@ final class HealthUITests: ScreenTest {
         seen("Open Your health")
     }
 
+    func testOneLockUnlocksTheHealthFolderAndShowsTheSettingsSwitch() {
+        app.launchEnvironment["CABOOSE_LOCK"] = "on"
+        launchSeed("locked-page")
+        seen("Your health is locked")
+        seen("Unlock it to see its medicines, letters and reports.")
+        tap("Unlock")
+        seen("Ramipril")
+        XCTAssertFalse(app.staticTexts["Your health is locked"].exists)
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        seen("Your health")
+        app.buttons["Settings"].tap()
+        for _ in 0..<10 where !app.switches["Ask for the screen lock"].exists { app.swipeUp() }
+        seen("Lock")
+        seen("Ask for the screen lock")
+        for _ in 0..<3 where !app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "For Your health.")).firstMatch.exists { app.swipeUp() }
+        seen("For Your health. It stays open for 5 minutes after you leave it.")
+        seen("On")
+    }
+
     func testAddMedicineOrderAndMarkOrdered() {
+        app.launchEnvironment["CABOOSE_LOCK"] = "none"
         launchSeed("start")
         tap("Start Your health")
         tap("Start")
@@ -79,7 +101,8 @@ final class HealthUITests: ScreenTest {
 
         app.terminate()
         launchSeed("locked-page")
-        seen("Your health, locked")
+        seen("Your health is locked")
+        seen("Unlock it to see its medicines, letters and reports.")
         seen("Unlock")
         XCTAssertFalse(app.staticTexts["Ramipril"].exists)
     }
@@ -90,7 +113,7 @@ final class HealthUITests: ScreenTest {
         seen("Your turn")
 
         let title = app.staticTexts["Order Ramipril"].firstMatch
-        let date = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "By ")).firstMatch
+        let date = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'By ' OR label BEGINSWITH 'It was due by '")).firstMatch
         XCTAssert(title.waitForExistence(timeout: patience), "Order Ramipril is not on the screen")
         XCTAssert(date.waitForExistence(timeout: patience), "Your turn date is not on the screen")
 

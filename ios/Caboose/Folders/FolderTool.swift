@@ -97,7 +97,7 @@ enum FolderTool {
     }
 
     private static func isBlockedLocked(_ f: Folder, _ c: Chat) -> Bool {
-        f.locked && (c.about != f.id || c.isLocked(f))
+        f.isHealth && c.isLocked(f)
     }
 
     private static func read(_ name: String, _ search: String, _ c: Chat, _ desk: FolderDesk) async throws -> String {
