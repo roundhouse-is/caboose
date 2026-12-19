@@ -94,7 +94,7 @@ private fun NewFolder(s: FolderStart) {
                     }
                 }
             }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (s.step == 1 && s.healthCard) {
                     Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(HealthWords.TITLE, style = T.bold.copy(fontSize = 20.sp), color = C.text)
@@ -106,7 +106,7 @@ private fun NewFolder(s: FolderStart) {
                         }
                     } }
                 }
-                if (s.step != 1 || !s.healthCard) Stencil("Step ${s.step} of 3", color = C.text2, modifier = Modifier.padding(top = 12.dp))
+                if (s.step != 1 || !s.healthCard) Stencil("Step ${s.step} of 3", color = C.text2)
                 if (s.step != 1 || !s.healthCard) when (s.step) {
                     1 -> {
                         Display("What is it about?", 28)
