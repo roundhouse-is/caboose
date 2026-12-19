@@ -279,12 +279,17 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
             }
             val args0 = settled?.getOrNull()
-            if (settled == null) {
-                step = step.copy(status = "failed", result = "Bad arguments.")
-                result = "Error: the arguments were not valid JSON."
+            val bad = when {
+                settled == null -> "the arguments were not valid JSON."
+                args0 != null -> ToolArgs.error(def, given!!)
+                else -> null
+            }
+            if (bad != null) {
+                step = step.copy(status = "failed", result = bad)
+                result = "Error: $bad"
             } else if (args0 == null) {
                 // A mail with no sender settled, an event with no date. Nobody is asked about a call that cannot run.
-                result = "Error: ${settled.exceptionOrNull()?.message}"
+                result = "Error: ${settled?.exceptionOrNull()?.message}"
                 step = step.copy(status = "failed", result = result)
             } else {
                 var args: JsonObject = args0
@@ -595,6 +600,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
     suspend fun once(def: ToolDef, step: ToolStep, chat: String, all: List<ToolDef>, auto: Boolean, voice: Boolean, emit: suspend (AgentEvent) -> Unit): Pair<ToolStep, String> {
         fun no(s: ToolStep) = s to (if (s.status == "denied") Answer.No.told else "Error: ${s.result}")
         val given = runCatching { Json.parseToJsonElement(step.args.ifBlank { "{}" }).jsonObject }.getOrNull() ?: return no(step.copy(status = "failed", result = "Bad arguments."))
+        ToolArgs.error(def, given)?.let { return no(step.copy(status = "failed", result = it)) }
         var args = runCatching { CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, given), attended = true) }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; return no(step.copy(status = "failed", result = "${it.message}")) }
         var decision = ""
         val doubt = CalendarAdd.mustAsk(def.name, args)

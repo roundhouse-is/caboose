@@ -250,6 +250,27 @@ class TurnLoopTest {
         assertEquals("tool block bytes stay fixed", chats[0].tools(), chats[2].tools())
     }
 
+    @Test fun aCallWithBadArgumentsAsksNothingAndReturnsTheError() = runBlocking {
+        serve("deepseek", DEEPSEEK)
+        chat = { _, n ->
+            when (n) {
+                0 -> calls(call("call_1", "timer_set", """{"seconds":"0","label":"Tea"}"""))
+                1 -> words("I need a length in seconds.")
+                else -> none(n)
+            }
+        }
+        val asked = mutableListOf<String>()
+        val t = say("bad-args", "Set a timer for tea.") { e -> if (e is AgentEvent.Gate) { asked += e.tool; e.decide.complete(true) } }
+        assertTrue("a call that cannot run asks nobody: $asked", asked.isEmpty())
+        val step = t.steps.single()
+        assertEquals("failed", step.status)
+        assertEquals("Missing length.", step.result)
+        val sent = chats[1].messages().last()
+        assertEquals("tool", sent.str("role"))
+        assertTrue(sent.str("content"), sent.str("content").contains("Missing length."))
+        assertEquals("I need a length in seconds.", t.text)
+    }
+
     @Test fun aStrictRefusalTurnsStrictOffAndSendsOnceMore() = runBlocking {
         serve("schema", SCHEMA)
         chat = { body, n ->
