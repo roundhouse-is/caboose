@@ -210,6 +210,9 @@ struct SearchView: View {
                 if !k.keyPage.isEmpty, let u = URL(string: k.keyPage) {
                     Button("Open \(k.label)'s key page") { open(u) }.buttonStyle(OutlineButton()).padding(.top, 6)
                 }
+                if k == .searxng {
+                    Button("Add your address") { addKeyFor = k; key = ""; said = nil }.buttonStyle(MainButton()).padding(.top, 6)
+                }
                 if k.keyed {
                     if !app.searchLogin(k).key.isEmpty {
                         Button("Use \(k.label) first") { app.settings.searchBy = k.id; app.resetSearchStatus() }.buttonStyle(OutlineButton())
@@ -238,7 +241,7 @@ struct SearchView: View {
             TextField("Address", text: $url, prompt: prompt("https://search.example.org", "Address", type)).voice(.mono).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityLabel("Address")
         }
         Button(busy ? "Checking" : "Save and check", action: { check(k) }).buttonStyle(MainButton())
-            .disabled(busy || (key.trimmingCharacters(in: .whitespaces).isEmpty && saved.key.isEmpty) || (k == .searxng && url.trimmingCharacters(in: .whitespaces).isEmpty))
+            .disabled(busy || (k != .searxng && key.trimmingCharacters(in: .whitespaces).isEmpty && saved.key.isEmpty) || (k == .searxng && url.trimmingCharacters(in: .whitespaces).isEmpty))
         if let said { HStack(spacing: 8) { Lamp(color: said.ok ? Ink.green : Ink.red, size: 10); Text(said.words).voice(.small, Ink.soft) } }
         Button("Cancel") { addKeyFor = nil; said = nil }.buttonStyle(WordButton(color: Ink.soft))
     }

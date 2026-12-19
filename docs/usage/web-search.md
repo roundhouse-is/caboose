@@ -41,6 +41,8 @@ A free service that refuses or fails rests, and the next one answers. The rest i
 
 One service with your own key, such as Brave, Kagi, Mojeek, Staan or your own SearXNG, can go first. A key added on a free row (Parallel, Tavily, Firecrawl or Exa) makes that service your own too.
 
+On the iPhone, **SearXNG** takes the address of your instance under **Add your address**, with a key only if your instance asks for one.
+
 - It is used first for every web search in chats, Live, runs and research.
 - When it fails, the free services answer that search unless you turn **When your service fails, use the free ones** off. Off, the search stops and says why.
 - It never fails over to another paid service.
