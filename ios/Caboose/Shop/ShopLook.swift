@@ -60,7 +60,7 @@ extension ShopDesk {
         guard let (shopping, page) = app.store.shoppingFolder(), shopping.state == .kept, hasMailbox, app.ready else { return }
         let start = Date.now
         let since = Day(shopping.checked, .current).plus(days: -2).iso
-        let terms = ["order", "bestellung", "dispatch", "shipped", "versand", "parcel", "paket", "delivery", "lieferung", "tracking", "sendung", "refund", "return", "retoure"]
+        let terms = ["order", "bestellung", "dispatch", "shipped", "versand", "parcel", "paket", "delivery", "lieferung", "tracking", "sendung", "refund", "return", "retoure", "alert", "alarm", "Preisalarm", "Preiswecker", "price"]
         guard let criteria = try? terms.map({ try ImapSearch.build(text: $0, after: since) }),
               let (rawMails, missed) = try? await app.mail.desk.look(criteria, 20, only: nil) else { return }
 
@@ -83,6 +83,10 @@ extension ShopDesk {
                   let answer = OrderRead.decode(raw) else { continue }
             let current = app.store.orderPages(parent: shopping.id)
             let checked = OrderFit.carrierChecked(sender: fm.sender, text: fm.text, failed: fm.failed, orders: ShopLook.fitOrders(current))
+            if answer.kind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "alert" {
+                await lookAlert(fm, now: Date.now)
+                continue
+            }
             let accepted = OrderRead.accept(text: fm.text, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id, carrierChecked: checked)
             switch ShopLook.route(mail: fm, accepted: accepted, answer: answer, existing: current) {
             case .existing(let folderId):

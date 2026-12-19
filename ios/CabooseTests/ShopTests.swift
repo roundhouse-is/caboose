@@ -1103,6 +1103,29 @@ import Testing
         }
     }
 
+    @Test func alertsMatchSharedVectors() throws {
+        let doc = try vectors("shopping")
+        let cases = try #require(doc["alerts"]?["cases"]?.items)
+        for c in cases {
+            let name = c["name"]?.text ?? ""
+            let read = AlertRead.accept(text: c["text"]?.text ?? "", answer: try #require(c["answer"]))
+            let e = try #require(c["expect"])
+            #expect(read.product == (e["product"]?.text ?? ""), Comment(rawValue: "\(name): product"))
+            #expect(read.cents == (e["cents"]?.count ?? -1), Comment(rawValue: "\(name): cents"))
+            #expect(read.currency == (e["currency"]?.text ?? ""), Comment(rawValue: "\(name): currency"))
+            #expect(read.shop == (e["shop"]?.text ?? ""), Comment(rawValue: "\(name): shop"))
+            #expect(read.link == (e["link"]?.text ?? ""), Comment(rawValue: "\(name): link"))
+            #expect(Set(read.dropped) == Set(e["dropped"]?.items?.compactMap(\.text) ?? []), Comment(rawValue: "\(name): dropped"))
+            let watches = (c["watches"]?.items ?? []).map { AlertMatch.Watch(id: $0["id"]?.text ?? "", title: $0["title"]?.text ?? "", url: $0["url"]?.text ?? "") }
+            let remembered = (c["remembered"]?.items ?? []).map { AlertMatch.Remembered(sender: $0["sender"]?.text ?? "", title: $0["title"]?.text ?? "", state: $0["state"]?.text ?? "", watchId: $0["watchId"]?.text ?? "") }
+            let got = AlertMatch.of(read: read, sender: c["sender"]?.text ?? "", subject: c["subject"]?.text ?? "", watches: watches, remembered: remembered,
+                modelWatchId: c["modelWatchId"]?.text ?? "", modelScore: c["modelScore"]?.double ?? 0)
+            #expect(got.state == (e["state"]?.text ?? ""), Comment(rawValue: "\(name): state"))
+            #expect(got.watchId == (e["watchId"]?.text ?? ""), Comment(rawValue: "\(name): watchId"))
+            #expect(got.reason == (e["reason"]?.text ?? ""), Comment(rawValue: "\(name): reason"))
+        }
+    }
+
     @Test func closedListMatchesSharedVectors() throws {
         let doc = try vectors("shopping")
         for c in try #require(doc["closed"]?["cases"]?.items) {

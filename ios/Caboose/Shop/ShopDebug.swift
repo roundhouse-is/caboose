@@ -300,6 +300,96 @@ enum ShopDebug {
             try? app.store.context.save()
             router.path = [.folder(folder.id), .mail(FolderPlace(folder: folder.id, mail: 1))]
 
+        case "share":
+            let c = ChatModel(app)
+            c.draft = "https://bytehaus.example/p/tern-nv2-2tb"
+            c.sharedLink = "https://bytehaus.example/p/tern-nv2-2tb"
+            router.open(c)
+
+        case "shops":
+            let shopping = app.shop.openOrCreateShopping()
+            let picks = [
+                AddWatchSheet.Draft.Pick(host: "pixelmarkt.example", url: "https://pixelmarkt.example/tern-nv2", title: "Tern NV2 2 TB", offer: PriceRead.Offer(cents: 9900, currency: "EUR", deliveryCents: -1, listCents: -1, title: "Tern NV2 2 TB")),
+                AddWatchSheet.Draft.Pick(host: "bytehaus.example", url: "https://bytehaus.example/p/tern-nv2-2tb", title: "Tern NV2 2 TB", offer: PriceRead.Offer(cents: 10490, currency: "EUR", deliveryCents: 0, listCents: -1, title: "Tern NV2 2 TB")),
+                AddWatchSheet.Draft.Pick(host: "datamax.example", url: "https://datamax.example/tern-nv2-2tb", title: "Tern NV2 2 TB", offer: PriceRead.Offer(cents: 10900, currency: "EUR", deliveryCents: 490, listCents: -1, title: "Tern NV2 2 TB")),
+            ]
+            app.shop.seedWatchDraft = AddWatchSheet.Draft(title: "Tern NV2 2 TB", host: picks[0].host, url: picks[0].url, offer: picks[0].offer, markCents: 9000, picks: picks, name: "Tern NV2 2 TB")
+            router.path = [.folder(shopping.id)]
+
+        case "group":
+            let shopping = app.shop.openOrCreateShopping()
+            let w1 = seedTernWatch(app, shoppingId: shopping.id, now: now)
+            w1.groupId = w1.id
+            let lastIndex = w1.prices.count - 1
+            w1.prices = w1.prices.enumerated().map { idx, p in
+                var p = p
+                if idx == lastIndex { p.stated30Cents = 9990 }
+                return p
+            }
+            let w2 = ShopWatch(folderId: shopping.id, url: "https://bytehaus.example/p/tern-nv2-2tb", host: "bytehaus.example", title: "Tern NV2 2 TB", currency: "EUR", markCents: 9000, state: "on", createdAt: now.addingTimeInterval(-86_400 * 12), checkedAt: now, groupId: w1.id)
+            w2.prices = [ShopPrice(id: 1, at: now, cents: 10490, deliveryCents: 0, listCents: -1, currency: "EUR", source: "page")]
+            let w3 = ShopWatch(folderId: shopping.id, url: "https://datamax.example/tern-nv2-2tb", host: "datamax.example", title: "Tern NV2 2 TB", currency: "EUR", markCents: 9000, state: "on", createdAt: now.addingTimeInterval(-86_400 * 11), checkedAt: now, groupId: w1.id)
+            w3.prices = [ShopPrice(id: 1, at: now, cents: 10900, deliveryCents: 0, listCents: -1, currency: "EUR", source: "page")]
+            app.store.context.insert(w2); app.store.context.insert(w3)
+            let alert = ShopAlert(watchId: w1.id, mailKey: "seed-group-alert", sender: "alerts@idealo.example", title: "Your price alarm: Tern NV2 SSD 2TB now 84.90 EUR", currency: "EUR", state: "yes", cents: 8490, at: now.addingTimeInterval(-120))
+            app.store.context.insert(alert)
+            var list = w1.prices
+            list.append(ShopPrice(id: (list.map(\.id).max() ?? 0) + 1, at: alert.at, cents: 8490, deliveryCents: 0, listCents: -1, currency: "EUR", source: "mail", stated30Cents: -1, ref: "seed-group-alert"))
+            w1.prices = list
+            try? app.store.context.save()
+            router.spotWatch = w1.id
+            router.path = [.folder(shopping.id)]
+
+        case "piece":
+            let shopping = app.shop.openOrCreateShopping()
+            let ordered = Moment(Day("2026-03-03")!, 10 * 60).date(.current)
+            var mail = FolderMail(id: 1, box: 1, uid: 1, sender: "orders@fjellbrook.example", name: "Fjellbrook", subject: "Order FB-55102", at: ordered, text: "Order number: FB-55102\nMerino socks, 6 pairs, 6 x 5.83 EUR\nTotal 34.98 EUR")
+            mail.place = .inside; mail.number = "FB-55102"; mail.read = true
+            let entries: [FolderEntry] = [
+                FolderEntry(id: 1, kind: .number, label: "order", value: "FB-55102", quote: "FB-55102", mail: 1, at: ordered),
+                FolderEntry(id: 2, kind: .item, label: "6", words: "Merino socks, 6 pairs", value: "34.98 EUR", quote: "Merino socks, 6 pairs, 6 x 5.83 EUR", mail: 1, at: ordered),
+                FolderEntry(id: 3, kind: .stage, value: "ordered", quote: "Order number: FB-55102", mail: 1, at: ordered),
+            ]
+            let order = app.shop.createOrderFolder(shoppingId: shopping.id, shopName: "Fjellbrook", shopDomain: "fjellbrook.example", orderNumber: "FB-55102", firstItem: "Merino socks, 6 pairs", mails: [mail], entries: entries, foundAt: nil)
+            order.said = Folder.none
+            let w = ShopWatch(folderId: shopping.id, url: "https://fjellbrook.example/trail-merino-6", host: "fjellbrook.example", title: "Merino socks", currency: "EUR", markCents: -1, state: "on", createdAt: now.addingTimeInterval(-86_400 * 4), checkedAt: now, orderId: order.id, pieces: 6, unit: "pair")
+            w.prices = [ShopPrice(id: 1, at: now, cents: 2490, deliveryCents: 490, listCents: -1, currency: "EUR", source: "page")]
+            app.store.context.insert(w)
+            try? app.store.context.save()
+            router.spotWatch = w.id
+            router.path = [.folder(shopping.id)]
+
+        case "alert":
+            let shopping = app.shop.openOrCreateShopping()
+            let w = ShopWatch(folderId: shopping.id, url: "https://pixelmarkt.example/tern-nv2", host: "pixelmarkt.example", title: "Tern NV2 2 TB", currency: "EUR", markCents: 9000, state: "on", createdAt: now.addingTimeInterval(-86_400 * 14), checkedAt: now)
+            w.prices = [ShopPrice(id: 1, at: now.addingTimeInterval(-300), cents: 8490, deliveryCents: 0, listCents: -1, currency: "EUR", source: "page")]
+            app.store.context.insert(w)
+            let alert = ShopAlert(watchId: w.id, mailKey: "seed-alert", sender: "alerts@idealo.example", title: "Your price alarm: Tern NV2 SSD 2TB now 86.49 €", currency: "EUR", state: "asked", cents: 8649, at: now.addingTimeInterval(-3600))
+            app.store.context.insert(alert)
+            try? app.store.context.save()
+            router.path = [.folder(shopping.id)]
+
+        case "listing":
+            let chat = Chat(title: "Listing check", system: "")
+            app.store.context.insert(chat)
+            let user = Entry(order: 0, role: .user, text: "Check this listing: marktplatz.example/a/2231907")
+            user.chat = chat; user.created = now.addingTimeInterval(-60)
+            app.store.context.insert(user)
+            let reply = Entry(order: 1, role: .assistant, text: "I checked the listing for warning signs.")
+            reply.chat = chat; reply.created = now.addingTimeInterval(-30)
+            app.store.context.insert(reply)
+            let note = ShopListingNote(title: "\"Tern NV2 2 TB NEU OVP\"", price: ShopMoney.euro(3900), place: "Leipzig", host: "marktplatz.example", url: "https://marktplatz.example/a/2231907", lines: [
+                .init(level: "Stop", text: "It asks for PayPal Friends: \"nur PayPal Freunde\"."),
+                .init(level: "Ask", text: "The seller joined 12 days ago, with no ratings."),
+                .init(level: "Seen", text: "A private seller: no 14-day return and no legal guarantee"),
+                .init(level: "Seen", text: "Paying outside the marketplace loses its buyer protection"),
+            ], at: Int64(now.milliseconds))
+            let card = Entry(order: 2, role: .system, kind: .shopListing, text: note.encode())
+            card.chat = chat; card.created = now
+            app.store.context.insert(card)
+            try? app.store.context.save()
+            router.open(router.model(chat))
+
         default:
             break
         }
