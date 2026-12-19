@@ -127,7 +127,7 @@ struct SheetPage<Content: View>: View {
     var body: some View {
         NavigationStack {
             ScrollView { VStack(alignment: .leading, spacing: 16) { content }.padding(20).frame(maxWidth: .infinity, alignment: .leading) }
-                .scrollDismissesKeyboard(.interactively).grounded().navigationTitle(title).toolbarTitleDisplayMode(.inline)
+                .scrollDismissesKeyboard(.interactively).scrollIndicators(.visible).grounded().navigationTitle(title).toolbarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) } }
         }
     }

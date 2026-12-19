@@ -62,6 +62,8 @@ final class Health2aShotsUITests: ScreenTest {
         launch("medicine", theme: theme, size: size)
         XCTAssertTrue(app.buttons["Save changes"].waitForExistence(timeout: patience))
         shot("medicine-editor-\(tag)")
+        for _ in 0..<6 { app.swipeUp() }
+        shot("medicine-editor-end-\(tag)")
 
         launch("page", theme: theme, size: size, region: "DE")
         reach("Pick up by")
