@@ -167,26 +167,34 @@ class FolderManyUiTest {
     @Test fun startingWithoutMailOffersToConnectIt() { runBlocking { dao.clear() }; steps("light", 1f, "light", mailbox = false) }
     @Test fun atTheLargestTextTheStepOneFooterScrollsWithThePage() {
         runBlocking { dao.clear() }
-        page.setContent {
-            val d = LocalDensity.current
-            val conf = androidx.compose.ui.platform.LocalConfiguration.current
-            val scaled = remember(conf) { android.content.res.Configuration(conf).apply { fontScale = 2f } }
-            CompositionLocalProvider(
-                LocalDensity provides Density(d.density * 1.5f, 2f),
-                androidx.compose.ui.platform.LocalConfiguration provides scaled,
-            ) { CabooseTheme("light") { NewFolderHost() } }
+        val inst = InstrumentationRegistry.getInstrumentation()
+        fun shell(cmd: String) {
+            val p = inst.uiAutomation.executeShellCommand(cmd)
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(p).use { it.readBytes() }
         }
-        page.runOnIdle { FolderDesk.start.value = FolderStart() }
-        page.waitUntil(5_000) { page.onAllNodesWithText("STEP 1 OF 3").fetchSemanticsNodes().isNotEmpty() }
-        val footer = page.onNodeWithText("Start empty").fetchSemanticsNode()
-        var p = footer.parent
-        var scrolls = false
-        while (p != null) {
-            if (p.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) != null) { scrolls = true; break }
-            p = p.parent
+        fun waitScale(scale: Float) {
+            val end = System.currentTimeMillis() + 10_000
+            while (kotlin.math.abs(ctx.resources.configuration.fontScale - scale) > 0.05f && System.currentTimeMillis() < end) Thread.sleep(40)
         }
-        assertTrue("the footer stands in the scrolling page", scrolls)
-        page.onNodeWithText("Start empty").performScrollTo().assertIsDisplayed()
+        shell("settings put system font_scale 2.0")
+        waitScale(2f)
+        try {
+            show("light", 1f) { NewFolderHost() }
+            page.runOnIdle { FolderDesk.start.value = FolderStart() }
+            page.waitUntil(5_000) { page.onAllNodesWithText("STEP 1 OF 3").fetchSemanticsNodes().isNotEmpty() }
+            val footer = page.onNodeWithText("Start empty").fetchSemanticsNode()
+            var p = footer.parent
+            var scrolls = false
+            while (p != null) {
+                if (p.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) != null) { scrolls = true; break }
+                p = p.parent
+            }
+            assertTrue("the footer stands in the scrolling page", scrolls)
+            page.onNodeWithText("Start empty").performScrollTo().assertIsDisplayed()
+        } finally {
+            shell("settings put system font_scale 1.0")
+            waitScale(1f)
+        }
     }
     @Test fun stepOneShowsYourShoppingAsARowNotAChip() {
         runBlocking { dao.clear() }
