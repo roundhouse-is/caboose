@@ -36,9 +36,6 @@ import app.caboose.ui.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
-/** The one line about mail at the top of Your shopping. */
-const val SHOP_MAIL_LINE = "New order and shipping mails are read by your server until you close Your shopping."
-
 @Composable
 internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) -> Unit, onOpenDeal: (Long) -> Unit, onSnack: (String) -> Unit, snack: SnackbarHostState) {
     val ctx = LocalContext.current
@@ -58,7 +55,6 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
     val list = lists[serverId]
     val canAskModel = serverReady && (list == null || list.models.any { it.modality == ModelJob.Chat.kind })
     val p = page ?: return
-    if (hasMailbox) Text(SHOP_MAIL_LINE, style = T.small, color = C.text2)
     if (!closed) {
         if (bigText()) OutlineButton("Add", Modifier.fillMaxWidth()) { adding = true } else OutlineButton("Add") { adding = true }
     }
@@ -80,11 +76,10 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
     }
     if (finding != null) {
         val card = finding.card
-        if (card != null) ShopFindCard(card, SHOP_MAIL_LINE.takeIf { hasMailbox }, onKeep = { chosen ->
+        if (card != null) ShopFindCard(card, onKeep = { chosen ->
             shopFindKeep(ctx, id, card, chosen, onSnack)
         }, onNotNow = { ShopFind.state.value = ShopFind.state.value - id })
-        else if (finding.fault.isNotEmpty()) Text(finding.fault, style = T.body, color = C.amberText)
-        else TaskLine(finding.line.ifBlank { "Searching your mail" })
+        else if (finding.fault.isEmpty()) TaskLine(finding.line.ifBlank { "Searching your mail" })
     }
     LaunchedEffect(id) { ShopCheckRunner.dueOnOpen(ctx) }
     val todayDeals = deals.filter { ShopText.dateMs(it.at) == java.time.LocalDate.now().toString() }
@@ -125,7 +120,7 @@ private fun shopFindKeep(ctx: android.content.Context, id: Long, card: ShopFind.
 }
 
 @Composable
-private fun ShopFindCard(card: ShopFind.Card, mailLine: String?, onKeep: (Set<String>) -> Unit, onNotNow: () -> Unit) {
+private fun ShopFindCard(card: ShopFind.Card, onKeep: (Set<String>) -> Unit, onNotNow: () -> Unit) {
     val sure = card.orders.filter { !it.doubt }
     val doubt = card.orders.filter { it.doubt }
     val picked = rememberSaveable(card) { mutableStateOf(sure.map { it.id }.toSet()) }
@@ -155,7 +150,6 @@ private fun ShopFindCard(card: ShopFind.Card, mailLine: String?, onKeep: (Set<St
                     }
                 }
             }
-            if (mailLine != null) Text(mailLine, style = T.small, color = C.text2)
             if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlineButton("Not now", Modifier.fillMaxWidth(), onClick = onNotNow)
                 PrimaryButton("Keep these", Modifier.fillMaxWidth(), enabled = picked.value.isNotEmpty(), onClick = { onKeep(picked.value) })

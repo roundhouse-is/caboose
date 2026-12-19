@@ -56,7 +56,6 @@ internal fun ShopOfferLine(chat: String, line: ShopOffer.Line) {
             when (line.state) {
                 ShopOffer.State.OFFER -> {
                     Text("Keep this order in Your shopping?", style = T.bold, color = C.text)
-                    if (shopping == null) Text(SHOP_MAIL_LINE, style = T.small, color = C.text2)
                     if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlineButton("No", Modifier.fillMaxWidth()) { ShopOffer.no(ctx, chat) }
                         PrimaryButton("Keep it", Modifier.fillMaxWidth()) { ShopOffer.keep(ctx, chat, line) }

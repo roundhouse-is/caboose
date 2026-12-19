@@ -207,6 +207,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                 PrimaryButton("Undo") { scope.launch { dao.setGone(copies.map { it.id }, false); dao.setState(id, vm.was) } }
                 return@Column
             }
+            FolderReadLine(id)
             val now = busy[id]?.takeIf { !closed }
             if (closed) Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("This folder is closed. It looks for no new mails.", style = T.body, color = C.text, modifier = Told)

@@ -28,6 +28,8 @@ class ContrastTest {
         for (c in listOf(text, text2, text3, accentText, amberText)) assertTrue("$c", ratio(c, Coal950) >= 4.5)
         for (c in listOf(accent, amber, green, edge)) assertTrue("$c", ratio(c, Coal950) >= 3.0)
     }
+    /** The lamp beside a folder's status line is a mark, so it is seen beside the words on every ground. */
+    @Test fun theReadLampIsSeenOnEveryGround() = assertEquals(emptyList<String>(), tooWeak(3.0) { onAll("amber lamp" to amber, "green lamp" to green) })
     @Test fun theMeasureIsRight() {
         assertEquals(21.0, ratio(Color.Black, Color.White), 0.01)
         assertEquals(4.54, ratio(Color(0xFF767676), Color.White), 0.01)
