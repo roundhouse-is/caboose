@@ -77,7 +77,7 @@ object FolderBill {
     fun line(f: Folder, state: FolderState, today: LocalDate): String? {
         if (readsMail(f, state.mails)) return null
         val (e, i) = newest(state) ?: return null
-        val who = i.payee.ifEmpty { null }?.let { "Bill of $it." } ?: "A bill."
+        val who = i.payee.ifEmpty { null }?.let { "A bill from $it." } ?: "A bill."
         val how = money(i) ?: "The amount"
         val open = state.stepCards.any { it.id == e.id }
         val rest = when {

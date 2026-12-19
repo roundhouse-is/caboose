@@ -1502,7 +1502,7 @@
           }
         ],
         "name": "Abrechnungsstelle Nord GmbH",
-        "line": "Bill of Abrechnungsstelle Nord GmbH. 189.90 EUR to pay by Wednesday 30 December 2026.",
+        "line": "A bill from Abrechnungsstelle Nord GmbH. 189.90 EUR to pay by Wednesday 30 December 2026.",
         "mailLine": false,
         "key": [
           "2026-118804"
@@ -1724,7 +1724,7 @@
           }
         ],
         "name": null,
-        "line": "Bill of Abrechnungsstelle Nord GmbH. 189.90 EUR to pay by Wednesday 30 December 2026.",
+        "line": "A bill from Abrechnungsstelle Nord GmbH. 189.90 EUR to pay by Wednesday 30 December 2026.",
         "mailLine": false,
         "key": []
       }

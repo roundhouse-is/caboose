@@ -75,7 +75,7 @@ nonisolated enum FolderBill {
     /// hold, such as an answer to wait for. Nil when the folder is not such a folder.
     static func line(boxes: Set<Int>, _ state: FolderState, today: Day) -> String? {
         guard !readsMail(boxes: boxes, state.mails), let (e, i) = state.bills.last else { return nil }
-        let who = i.payee.isEmpty ? "A bill." : "Bill of \(i.payee).", how = money(i) ?? "The amount"
+        let who = i.payee.isEmpty ? "A bill." : "A bill from \(i.payee).", how = money(i) ?? "The amount"
         let rest: String
         if !state.stepCards.contains(where: { $0.id == e.id }) { rest = "\(how), paid, you said." }
         else if let d = Day(i.due) { rest = d < today ? "\(how) to pay. The pay-by day was \(d.full)." : "\(how) to pay by \(d.full)" + (i.counted ? ", counted from the date of the bill." : ".") }

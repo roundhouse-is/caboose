@@ -9,7 +9,15 @@ final class BillFolderShotsUITests: ScreenTest {
         return url
     }
 
+    /// iOS asks about notifications once for each install; a shot under that alert shows nothing of the page.
+    private func noAlert() {
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
+        XCTAssertFalse(allow.exists, "a system alert covers the page")
+    }
+
     private func shot(_ name: String) {
+        noAlert()
         let image = XCUIScreen.main.screenshot()
         let a = XCTAttachment(screenshot: image); a.name = name; a.lifetime = .keepAlways; add(a)
         try? image.pngRepresentation.write(to: folder.appending(path: "\(name).png"))
@@ -21,7 +29,7 @@ final class BillFolderShotsUITests: ScreenTest {
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
         app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_SEED_BILL": "folder", "CABOOSE_SEED_THEME": theme]
         app.launch()
-        let line = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Bill of Abrechnungsstelle Nord GmbH")).firstMatch
+        let line = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "A bill from Abrechnungsstelle Nord GmbH")).firstMatch
         XCTAssertTrue(line.waitForExistence(timeout: patience), "the sentence is drawn from the bill")
         XCTAssertFalse(app.buttons["Look for new mails now"].exists, "a folder of papers has no mail line")
         let tag = "\(theme)-\(size)"
