@@ -17,6 +17,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
@@ -85,9 +86,27 @@ object T {
     fun display(size: Float) = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Black, fontSize = size.sp, lineHeight = (size * 0.95f).sp)
 }
 
+/** The look the app shows: an explicit choice wins over the phone's own light or dark setting. */
+fun appDark(theme: String, systemDark: Boolean): Boolean = when (theme) { "dark" -> true; "light" -> false; else -> systemDark }
+
+private tailrec fun android.content.Context?.activity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.activity()
+    else -> null
+}
+
 @Composable
 fun CabooseTheme(mode: String, content: @Composable () -> Unit) {
-    val dark = when (mode) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
+    val dark = appDark(mode, isSystemInDarkTheme())
+    val view = LocalView.current
+    DisposableEffect(dark) {
+        val window = view.context.activity()?.window
+        if (window != null) androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+        onDispose { }
+    }
     val c = if (dark) DarkC else LightC
     val scheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(
         // The words of a plain button have the colour `primary`.
