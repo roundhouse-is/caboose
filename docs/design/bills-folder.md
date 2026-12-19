@@ -1,0 +1,299 @@
+---
+type: Design
+title: Your bills
+description: A folder for bills and subscriptions that the person starts with a tap, like Your health and Your shopping. Papers, scans and mails join it by themselves; an invoice and its reminders, fees and dunning letters become one payment case, matched by number, payee and the sum of the amounts, and medical bills by treatment day and doctor; sections chosen by the server's decision model; what a row shows and what only the case shows; subscriptions with the day to cancel; reminders before the pay-by day and a late state that follows the papers; paying through Pay a bill; totals; Your turn; consent; concepts, slices and open questions.
+status: draft
+tags: [design, folder, bills, payments, subscriptions, reminders]
+---
+
+# Your bills
+
+**Verdict.** Bills get a folder of their own, **Your bills**, started by one tap like [Your health](health-folder.md) and [Your shopping](shopping.md). Its unit is the **payment case**: the first invoice and every reminder, fee and dunning letter that follows it, as one row with one amount, one pay-by day and one state. Cases sit in sections that the server's decision model picks from plain facts on the paper. A row shows who, what for, how much, by when and the state. The account, the reference and the code stay inside the case, where the person pays. Paying is [Pay a bill](pay-a-bill.md) as it is. Nothing here is built.
+
+The owner asked for it on 19 December 2026, after scanning a payment reminder from a billing service. Every payee, number, amount and date on this page and in the mock is invented. The question of folders whose layout is made for what they hold is answered in [Generated folders](generated-folders.md): this folder is the first one built from its blocks.
+
+Mock for review: a single page with three concepts side by side, light and dark, and the recommended one at the largest text. It is kept with the review, not in the tree, until the owner has read it.
+
+## What the owner saw
+
+A scan of a payment reminder became a generic folder. The reminder: an invoice of a doctor, collected by a billing service, a reminder fee added to the old amount, a new total, a pay-by day, a GiroCode, the patient, the doctor and the invoice number.
+
+| Seen | Why it hurts | In this design |
+|---|---|---|
+| The folder is called "New folder" | Nothing in Library says what it is | A bill goes into Your bills, and its case is named after the payee: "Praxis Dr. Muster" |
+| "Where it stands": "A money mail from Saturday 19 December asks you to pay the outstanding invoice amount. Next, you will receive an answer in a new folder." | It was a scan, not a mail. The second sentence is not true of a bill: nobody answers | The case line is drawn by the app from entries: "Reminder 1 for the invoice of 3 November. 189.90 EUR by Wednesday 30 December." No model sentence on a case |
+| Two chips on top: the invoice number and the raw IBAN | The account is the least useful fact for deciding anything, long at the largest text, and the one criminals change | The row has no account. The case shows the account and reference in **Pay**, each with **Copy**. The account comes up in a row only when it changed, as a warning |
+| "Mail checked today at 17:17, Look now" | A folder made from one scan has no mailbox | The mail status line shows only when Your bills reads a mailbox, see [Reading mail for a folder](mail-reading.md) |
+| No pay-by day | The one date that matters is missing | Pay by is in every row, and a reminder is set |
+| No link to the invoice it reminds about | The person cannot see that 187.40 became 189.90, or whether the first one was ever received | The case holds both papers, in order, and the sum: 187.40 + 2.50 fee = 189.90 |
+| Nothing says it is a reminder with a fee | The person cannot tell a new bill from a late one | State **Reminder 1**, and the fee as its own line |
+| A timeline row repeats the step | Says the same thing twice | The case has its own steps: Invoice, Reminder 1, Paid |
+
+## What exists today
+
+| Piece | Where | Use here |
+|---|---|---|
+| Reading a bill: codes, words, checks of account, reference, amount and due date | [Bills](../architecture/bills.md), `bills/` on Android, `Bills/` on iPhone | Every paper of the folder is read this way first. Nothing new to read a bill |
+| Bill card and the bank app handoff | `ui/BillCard.kt`, `UI/BillCard.swift` | **Pay** in a case opens this card, unchanged |
+| Kept payees and accounts, after **Keep** | Table `bills` | The "account changed" check, and the payee of a case |
+| A paper that may want more than money | [Letters](../architecture/letters.md#bill-or-letter) | A dunning letter that also threatens a court step is read as a letter too |
+| Folders: entries with a sentence each, papers, mails, reminders, Your turn | [Folders](../architecture/folders.md) | The store. A case is a group of entries; no new store |
+| Kinds chosen by a tap | Your health, Your shopping | **Your bills** on step 1 of New folder |
+| Totals by currency, only checked amounts | `FolderExpenses` for trips | Totals of the month, the same rule |
+| Decision model, `noul` and `choice` questions | `net/Decide.kt`, `Net/Decide.swift` | The section of a case, and whether a paper belongs to a case when no number says so |
+| Plain reminders, Your turn rows | [Your turn](actions.md), `remind/` | Pay by, late, cancel by |
+
+Nothing bill-specific is kept beyond one bill: no case, no state over time, no subscription.
+
+## Concepts
+
+| | A. One list by pay-by day | B. Sections of cases (recommended) | C. A folder per case |
+|---|---|---|---|
+| What it is | Your bills is one list, soonest first, every paper a row. Reminders are rows of their own | Your bills opens on **To pay next**, then sections: medical, subscriptions and contracts, one-off bills, fines and fees, taxes. One row per payment case | Each bill and its reminders is a folder in Library, as today, but named and shaped for a bill |
+| The owner's example | Two rows, the invoice and the reminder, with different amounts | One row, "Praxis Dr. Muster, Reminder 1, 189.90 EUR, pay by Wed 30 Dec" | One folder, "Praxis Dr. Muster", with both papers |
+| Subscriptions | Rows among bills, each month again | Their own section, one row each with per month and per year | One folder each, never closed |
+| Totals | Easy, but double counts a reminder | Per month, each case once | None across folders |
+| Levers | A filter by kind would be needed | None. Sections are made for the person | None |
+| Library | One folder | One folder | Dozens after a year |
+| Cost | Least | Cases and sections are new; the rest is built | Small, but it does not answer the owner |
+
+**Why B.** It is what the owner asked for: grouping by case and by kind, reminders tied to their invoice, and late payments seen apart. A shows the raw papers and counts a reminder twice. C fills Library, and has nothing that sees all bills at once. B keeps A's strength on top: **To pay next** is the list by day, at most three rows. A case that becomes a dispute gets **Keep track of this** and a folder of its own, as an order does in Your shopping.
+
+## How papers, mails and scans join
+
+| Way in | What happens |
+|---|---|
+| **Scan a bill or letter** in the plus menu, a PDF or picture shared with Caboose | The bill card as today. Once Your bills exists, the bill is kept in it by itself, with **Undo** and **Not a bill**. Before that, the card offers **Start Your bills** once |
+| A bill in a chat | **Keep in Your bills** on the card. A chat can say "put this in my bills" with the `folder` tool |
+| An invoice mail, an invoice attached to a mail | Read only from mailboxes turned on for Your bills, each off until turned on, as for every folder. Its PDF is a paper of the case |
+| A paper already in another folder | **Move to another folder**, see [Tidy up folders](tidy-folders.md). A bill stays in a trip folder for its expenses and also counts in Your bills, linked, not copied |
+| A paper or picture in Library | **Add to a folder**, then Your bills |
+| A subscription seen in a chat, a contract PDF, an order confirmation for a plan | Becomes a subscription row, see [Subscriptions](#subscriptions) |
+| A bank statement the person shares | Only to mark cases paid and find subscriptions, see [Paid, and how it was checked](#paid-and-how-it-was-checked). Caboose never signs in to a bank |
+
+**Starting it.** Step 1 of New folder has **Your bills** beside Your health, Your shopping and A trip. Step 2 lists mailboxes, all off, and **Photos and files**. Step 3 is how far back, with the last 12 months chosen, so a yearly contract is found. Starting it from a bill card skips the steps: the folder holds that bill and opens. Asking a chat "collect all my bills and group them" starts it the same way, see [Generated folders](generated-folders.md#from-a-sentence-to-a-folder).
+
+## The payment case
+
+A case is one debt: what was billed first, and everything that asks for it again. It has one payee, one amount owed now, one pay-by day and one state.
+
+### Which papers are one case
+
+The first row that fits decides. Codes and rules decide first; the model only proposes.
+
+| Order | Fits when | Result |
+|---|---|---|
+| 1 | The same invoice or reference number, sign by sign after spaces are taken out, from the same payee or the same account | Same case |
+| 2 | The same payee, a number that the new paper names as the earlier one ("your invoice of 3 November"), and the new total equals the earlier amount plus the fees and interest the new paper lists, to the cent | Same case |
+| 3 | Medical: the same treatment days and the same doctor's name, as printed, also when the billing service differs | Same case when the amounts also add up. Else **Compare**: "Is this about the same treatment?" |
+| 4 | The same payee, an amount that adds up, no number | **Compare**, with both papers side by side |
+| 5 | The decision model says the paper follows an open case, at 0.6 or more | **Compare**, never joined by the model alone |
+| 6 | None | A new case |
+
+A billing service (a medical billing office, a collection agency) collects for someone else. The case keeps both: the **creditor**, whom the debt is owed to, as the row's name, and **paid to**, whose account is on the paper, inside the case. The payee rule of [Pay a bill](pay-a-bill.md#bills-without-a-code) stays: the name beside the account is handed to the bank.
+
+**The sum is checked in code.** The new paper's lines (old amount, fee, interest, costs) must add up to its total, and the old amount must equal the open amount of the case. A part payment that the person marked is taken off first. When the sum does not hold, the case shows both amounts and "These do not add up: 187.40 + 2.50 is 189.90, the reminder asks for 192.40." The person decides; nothing is joined by a guess.
+
+### What a case holds
+
+| Line | Example | From |
+|---|---|---|
+| Name | Praxis Dr. Muster | The creditor on the paper |
+| What for | Treatment on 14 October | The paper's own words, shortened by rule: "Treatment", "Electricity, December advance", "Parking fine of 2 December" |
+| For whom | Shown only when it is not the person: "For Mia" | The patient or customer name on the paper, against the person's own name |
+| Amount now | 189.90 EUR | The newest paper of the case |
+| How it adds up | Invoice 187.40, reminder fee 2.50 | Each paper's lines |
+| Pay by | Wednesday 30 December | The newest paper. "Within 14 days" is counted from its date, and the case says so |
+| State | Reminder 1 | See [States](#states) |
+| Steps | Invoice 3 Nov, Reminder 1 15 Dec, each opening its paper | The papers in order |
+| Pay | Account, reference, amount, **Open in my bank app**, **Show the code**, **Copy details** | The bill card |
+| Paid to | Abrechnungsstelle Nord, DE89 3704 0044 0532 0130 00 | The paper, checked as in Pay a bill |
+
+### Medical bills
+
+Medical bills are grouped twice: each case by its numbers as above, and cases of one treatment together under a visit line, "Dr. Muster, treatment 14 October", by the treatment days and the doctor's name as printed. A lab bill that names the same doctor as sender of the sample and the same day sits under the same line. Nothing is grouped by what the treatment was.
+
+The invoice lines of a medical bill (fee codes, a diagnosis) are shown only on the paper, never in a row or a notice. Whether the medical section follows the lock of Your health is an [open question](#open-questions).
+
+## Sections
+
+| Section | What belongs |
+|---|---|
+| Medical | Treatment, medicine, therapy, care, a lab, a hospital, also through a billing service |
+| Subscriptions and contracts | Charged again and again by an agreement: streaming, phone, power, gym, insurance, rent |
+| One-off bills | Bought or done once: a repair, a craftsman, a delivery |
+| Fines and fees | A penalty or an official fee: parking, speeding, a late fee of an authority |
+| Taxes | Tax, tax prepayments, a municipal levy |
+
+**Who decides.** The server's decision model, with one `choice` question per new case. It gets plain facts the app has read, not the picture: the creditor, the words of the "what for" line, whether the paper names a contract number or a period, whether it names a law or an authority, and the line items. Each section comes with its sentence from the table above. No list of payee names or words decides. At 0.6 or more the section stands; below, the case goes to **One-off bills** with "Section not sure" in its menu. The person can move a case with **Move to another section**, and later papers of that payee follow it.
+
+**Without a decision model.** A case with a contract number or a period (a month, "advance payment") is a subscription, by the reading rules that already find them. Everything else is a one-off bill. Sections are never hidden because they are empty; they are simply absent.
+
+## What a row shows
+
+| Shown in the row | Example |
+|---|---|
+| Name | Praxis Dr. Muster |
+| What for, one line | Treatment on 14 Oct |
+| Amount now | 189.90 EUR |
+| Pay by, or the next charge | Pay by Wed 30 Dec |
+| State, in words with a lamp | Reminder 1 |
+
+| Only in the case | Why not in the row |
+|---|---|
+| Account (IBAN) | It is the same for every bill of a payee and decides nothing. It is long and wraps to three lines at the largest text. Shown in a list, it invites copying from the wrong place |
+| Reference, invoice number | Needed only to pay or to quote on the phone. Both are in **Pay** with **Copy**, and the invoice number is also under the name of the case |
+| The payment code | Only to pay |
+| Patient, address, customer number | Private, and the same on every paper |
+| Invoice lines, fee codes | Private, long, and only for checking |
+
+One exception: when the account of a kept payee changed, the row says "New account. Check before paying." in amber, as [Pay a bill](pay-a-bill.md#checks-against-fraud) does on its card.
+
+A screen reader reads a row as one: "Praxis Dr. Muster, treatment on 14 October. Reminder 1. 189 euros 90. Pay by Wednesday 30 December."
+
+## States
+
+The state follows the papers and the person. Caboose never says "late" for a bill whose pay-by day it computed with doubt.
+
+| State | When | Lamp and words |
+|---|---|---|
+| To pay | Open, pay-by day more than 3 days away | none, "To pay" |
+| Due soon | 3 days or fewer | amber, "Due Wed 30 Dec" |
+| Late | The pay-by day has passed, no newer paper | red, "Late, 4 days" |
+| Reminder 1, Reminder 2 | A paper of the creditor says it is a reminder, or a later paper with the same number asks again | amber, "Reminder 1" |
+| Final notice | The paper says it is the last before other steps, such as collection or court | red, "Final notice" |
+| With a collector | A collection agency writes for the creditor | red, "With Inkasso Beispiel" |
+| Disputed | The person marked it | none, "You disputed it" |
+| Direct debit | The paper says the money is collected | none, "Collected on 2 Jan" |
+| Paid | See below | green, "Paid 21 Dec" |
+| Credit | A credit note or a refund | green, "Credit 12.40 EUR" |
+
+Reminder, final notice and collector come from the paper's own words, read by the server's model with the sentence they stand in and checked like every entry. A reminder is never assumed from a higher amount alone. A paper that names a court, an enforcement or a deadline to object is also read as a [letter](../architecture/letters.md), so its steps reach Your turn.
+
+### Paid, and how it was checked
+
+"Paid" always says how it is known.
+
+| How | Words in the case |
+|---|---|
+| The person tapped **Paid** after the bank app | "Paid 21 Dec, you said" |
+| A receipt or "payment received" mail from the creditor | "Paid, Stromwerk's mail of 22 Dec" |
+| A line in a bank statement the person shared, with the same amount and reference | "Paid 21 Dec, in your statement" |
+| A newer paper that shows the amount as settled | "Paid, Stromwerk's yearly statement" |
+| Direct debit day passed, nothing returned | "Collected 2 Jan, not checked" |
+
+A reminder that arrives after **Paid** opens the case again with one line: "Abrechnungsstelle Nord asks again after you said you paid on 21 Dec." with **I paid, write to them** and **Not paid after all**. Payments can cross in the post, so it does not say who is right.
+
+## Subscriptions
+
+| Row shows | Example |
+|---|---|
+| Name and what for | StreamBox, streaming |
+| Amount per month, then per year | 12.99 EUR a month, 155.88 a year |
+| Next charge | 3 Jan |
+| How to end it | "Cancel any time, ends at month end", or "Cancel by 28 Feb 2027" |
+
+| In the case | From |
+|---|---|
+| Term, notice period, renewal | The contract or the confirmation, each with its sentence. Days are counted in code, never by the model, as in [Life admin](life-admin.md#the-shared-piece) |
+| Charges seen | Each invoice, mail or statement line, as steps |
+| Price changes | "12.99 since 1 October, before 10.99", from the paper that announced it |
+| **Cancel** | Opens the provider's own cancel page when a paper links one on its domain, else a cancellation mail drafted from the contract, sent only through `email.send` and its ask |
+
+Without a printed term or notice period, the row says "End date not known" and offers **Add the contract**. No end date is guessed. A yearly contract gets a Your turn row 14 days before its cancel-by day. Monthly ones do not: they could be ended any month, and a row each month would be noise.
+
+## Reminders and late bills
+
+At most two notices before the pay-by day and one after, per case, as the [life admin](life-admin.md#the-shared-piece) rule for papers says.
+
+| When | Notice and Your turn row |
+|---|---|
+| 3 days before pay by, 09:00 | Row in its day. Notice "A bill is due on 30 December" |
+| On the pay-by day, 09:00 | Notice, the row moves to **Today** |
+| The day after, 09:00 | The row moves to **Overdue**, the state to Late. One notice "A bill is late". Nothing more until a paper or the person changes it |
+| A new reminder or final notice is read | One notice at once: "A reminder came with a fee of 2.50 EUR". The pay-by day of the new paper sets new reminders |
+| Direct debit, credit, disputed, paid | No reminders |
+
+On a locked phone and in the widget, the words name no payee and no amount. **Paid**, **Later** and **Pay** are on each row.
+
+## Paying
+
+**Pay** in a case opens the bill card of [Pay a bill](pay-a-bill.md) with the newest paper of the case, so the amount includes the fee. Its order of ways stays: a link the bank app takes, the payment picture with the code, the original paper, copying. Many bank apps take no link and some take no shared picture, so the payment picture and **Show the code** are always there. A reminder without its own code gets a code made from the case's checked fields, and the card says "Code made by Caboose from the reminder".
+
+After the bank app: "Did you pay it?" **Paid** and **Not yet**, as today. **Paid** ends the case's reminders.
+
+## Totals
+
+One line under **To pay next**, for the current month, per currency, counting only checked amounts and each case once:
+
+"December: 234.89 EUR due, 211.85 EUR paid. Fees 7.50 EUR."
+
+Tapping it opens the month: what was paid, what is open, subscriptions per month, fees. Subscriptions also show "168.88 EUR a month, 2,026.56 a year" at the top of their section. A case marked **Compare** is not counted, and the line says "1 bill to check is not counted". No budget, no chart of spending, no advice.
+
+## Your turn and the Timetable
+
+| Row | Group | Buttons |
+|---|---|---|
+| Pay Praxis Dr. Muster, 189.90 EUR, by Wed 30 Dec | By its day | **Pay**, **Paid**, **Later** |
+| Late: Funkwelle Mobil, 44.99 EUR | **Overdue** | **Pay**, **Paid**, **Dispute** |
+| Cancel Kraftraum Studio by 28 Feb, if you want to | 14 days before | **Cancel**, **Keep it** |
+| A bill to check: amounts do not add up | **Today** | **Open** |
+
+Each counts in Your turn and in the morning notice. **Keep it** ends a cancel row for that term.
+
+## What asks first
+
+| Act | Asks | Why |
+|---|---|---|
+| Keep a bill, join or split a case, move a section, mark paid or disputed | No. A receipt with **Undo** | Caboose's own page on the phone |
+| Read mailboxes for bills | Once, a switch per mailbox | A source is off until turned on |
+| Open the bank app with the transfer | No | The person's tap; the bank app asks for the final OK. Caboose never pays |
+| Write to a creditor: "I paid on 21 December", a dispute, a cancellation | The mail sheet asks before it sends, by [ADR 0003](../adr/0003-approvals-are-the-users-to-set.md). **Always for this tool** and auto mode apply as for every mail | It sends a message |
+| Cancel on a provider's site in Caboose's browser | The browser lane's gate before a submit | It changes something at a service |
+| Add a pay-by day to the calendar | The calendar's own ask | It changes the phone's calendar |
+
+## What is hidden when something is missing
+
+| Missing | What shows |
+|---|---|
+| No server | Bills with a code are read and kept. Bills without one wait with "Read once your server is there". No sections: one list by day |
+| No decision model | Sections by the rule above. Joining of cases by numbers and sums only |
+| No mailbox | No mail switch and no mail status line |
+| No bank app on the phone | **Show the code** and **Copy details**, no **Open in my bank app** |
+| No subscriptions | No section |
+
+## Screen reader, largest text, light and dark
+
+| Rule | How |
+|---|---|
+| A row | Read as one sentence, state before the amount when it is late |
+| Amounts | Never cut. At the largest text the amount goes under the name, and the state under the amount |
+| Lamps | Always with words. Red only for Late, Final notice and With a collector |
+| Account and reference | In the case only, each on its own line, wrapping at any sign, with **Copy** under the value |
+| Totals | One sentence, not a table |
+
+## Privacy
+
+Bills, cases and subscriptions stay on the phone, in the folder's entries, and in a locked backup only. A paper's words go to the person's server to be read, as for every paper; the picture goes only to a model whose job is reading pictures. A shared bank statement is read for matches and not kept unless the person keeps it as a paper. Nothing goes to a bank, a creditor or a server of ours.
+
+## Slices
+
+| Slice | What | Needs |
+|---|---|---|
+| 1. A bill folder that is not generic | A folder made from a bill: named after the payee, the pay-by day as an entry with its reminder, no mail line without a mailbox, no model sentence that a bill cannot hold, account out of the summary chips. Fixes what the owner saw, before anything below | Folder page, bill reading |
+| 2. Your bills and the case | Start by a tap, bills from scans and shares kept by themselves, one case per bill, row and case page, **Pay** through the bill card, **Paid** | Slice 1, Pay a bill |
+| 3. Reminders join their invoice | The matching table, the sum check, Compare, states Reminder, Final notice, Collector, Late, the notices | Slice 2 |
+| 4. Sections and totals | Decision model question, the fallback rule, Move to another section, the month line | Slice 2 |
+| 5. Medical | Creditor and paid to, the visit line, treatment day and doctor matching | Slices 3 and 4 |
+| 6. Subscriptions | Term, notice period and cancel-by from contracts, per month and per year, **Cancel**, the 14-day row | Slice 4 |
+| 7. Mail and statements | Invoice mails from mailboxes turned on, paid from a creditor's mail or a shared statement | Slice 3, [Reading mail for a folder](mail-reading.md) |
+
+Each slice is built on both phones, with shared cases in `bills.json` for the matching and the sum: a reminder that adds up, one that does not, two invoices of one payee with different numbers, a medical bill and a lab bill of one treatment day, and a payment that crossed a reminder.
+
+## Open questions
+
+| Question | Recommended answer |
+|---|---|
+| Does the medical section of Your bills sit under the lock of Your health? | The rows stay outside the lock, showing name, amount and pay-by day only; the papers of a medical case open only after the lock, as health papers do |
+| May Caboose read a bank statement the person shares, to mark bills paid and find subscriptions? | Yes, only when shared, read once and not kept. Never a bank sign-in |
+| Should a private health insurer's refund be part of a medical case ("sent to insurer", "refunded 80%")? | Later, as a state the person sets. Not in the first slices |
