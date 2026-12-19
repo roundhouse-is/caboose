@@ -763,6 +763,21 @@ private func dayMonth(_ iso: String) -> String {
     let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "d MMM"
     return f.string(from: Moment(d, 0).date(.current))
 }
+/// A page by the practice's name and its title. The address is only behind Open, where the whole of it is asked about first.
+private struct PageIdentity: View {
+    let site: String, title: String, page: String
+    @State private var asks = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if !site.isBlank { Text(site).voice(.strong).fixedSize(horizontal: false, vertical: true) }
+            if !title.isBlank { Text(title).voice(site.isBlank ? .strong : .body).fixedSize(horizontal: false, vertical: true) }
+            Button(HealthWords.openThePage) { asks = true }
+                .buttonStyle(WordButton(color: Ink.text))
+        }
+        .opens($asks, URL(string: page))
+    }
+}
+
 /// The sheet to add, find or edit the person's practice, its page and its phone number.
 struct PracticeEditSheet: View {
     let existingName: String
@@ -872,12 +887,11 @@ struct PracticeEditSheet: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(hits.enumerated()), id: \.offset) { i, h in
                         if i > 0 { Rule() }
-                        HStack(alignment: .center, spacing: 8) {
+                        Pair {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(h.name).voice(.strong).fixedSize(horizontal: false, vertical: true)
                                 if !h.address.isEmpty { Text(h.address).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-                            }
-                            Spacer(minLength: 0)
+                            }.frame(maxWidth: .infinity, alignment: .leading)
                             Button(HealthWords.thisOne) { pick(h) }
                                 .buttonStyle(WordButton(color: Ink.text))
                                 .accessibilityLabel("\(HealthWords.thisOne) \(h.name)")
@@ -891,8 +905,7 @@ struct PracticeEditSheet: View {
             if let pv = preview {
                 VStack(alignment: .leading, spacing: 8) {
                     Stencil(HealthWords.wouldReadPage)
-                    Text(pv.title).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                    Text(pv.page).voice(.monoSmall, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                    PageIdentity(site: pv.hit.name, title: pv.title, page: pv.page)
                     if !pv.wayQuote.isEmpty || !pv.ways.isEmpty {
                         Stencil(HealthWords.practicePageHow)
                         if !pv.wayQuote.isEmpty { Text(pv.wayQuote).voice(.body).fixedSize(horizontal: false, vertical: true) }
@@ -921,8 +934,7 @@ struct PracticeEditSheet: View {
             } else if !info.page.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Stencil(HealthWords.wouldReadPage)
-                    Text(info.title.isEmpty ? info.page : info.title).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                    Text(info.page).voice(.monoSmall, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                    PageIdentity(site: name, title: info.title, page: info.page)
                     if !info.wayQuote.isEmpty || !info.ways.isEmpty {
                         Stencil(HealthWords.practicePageHow)
                         if !info.wayQuote.isEmpty { Text(info.wayQuote).voice(.body).fixedSize(horizontal: false, vertical: true) }
@@ -974,7 +986,7 @@ struct PracticeEditSheet: View {
     }
 
     private func field(_ title: String, _ hint: String, _ text: Binding<String>, label: String, phone: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(title).voice(.smallStrong).fixedSize(horizontal: false, vertical: true)
             TextField(title, text: text, prompt: Text(hint).foregroundStyle(Ink.faint))
                 .voice(.body)
