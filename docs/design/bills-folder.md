@@ -290,7 +290,17 @@ Bills, cases and subscriptions stay on the phone, in the folder's entries, and i
 
 Each slice is built on both phones, with shared cases in `bills.json` for the matching and the sum: a reminder that adds up, one that does not, two invoices of one payee with different numbers, a medical bill and a lab bill of one treatment day, and a payment that crossed a reminder.
 
-## Open questions
+## Decided
+
+The owner, 20 December 2026: build Your bills and the generated folders, all slices, with the recommended answers below.
+
+| Question | Decision |
+|---|---|
+| Does the medical section of Your bills sit under the lock of Your health? | The rows stay outside the lock, showing name, amount and pay-by day only; the papers of a medical case open only after the lock, as health papers do |
+| May Caboose read a bank statement the person shares, to mark bills paid and find subscriptions? | Yes, only when shared, read once and not kept. Never a bank sign-in |
+| Should a private health insurer's refund be part of a medical case? | Later, as a state the person sets. Not in the first slices |
+
+## Open questions (answered above)
 
 | Question | Recommended answer |
 |---|---|
