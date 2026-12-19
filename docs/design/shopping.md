@@ -1274,6 +1274,27 @@ New sections of `shopping.json`: `usedQueries` (name, kind and postcode to the s
 
 `used` (results with both groups and the Kleinanzeigen card), `feed` (Connections with a deal feed), `ebay` (Connections with a working invented key, shown masked).
 
+### Design review of the remaining build
+
+The screens are in `design/mocks/shopping-remaining.html`, drawn on 19 December 2026. Its review changed the spec as below. Where a row here and a slice above differ, this row wins.
+
+| Round | Change |
+|---|---|
+| 1a | A late order row offers **Write the mail** and **I have it**, with **Later** in the row's menu |
+| 1a | A missing order row offers **I have it**, not **Done**. It also clears "did not come" on the order page |
+| 1a | **Write the mail** marks the order as asked when the mail app opens, and the order page then shows the receipt "Marked as asked" with **Undo** |
+| 1a | "Add the shop's address" is a banner in Caboose shown as the mail app opens, never a line in the mail body |
+| 1a | **Add to calendar** makes one all-day event across every expected day the shop gave |
+| 1b | Several shops: every shop the decision model counts as the same product is ticked. Only a doubtful match is left unticked, under "Not sure about" |
+| 1b | On the Watching list, the alert question names the product: "Is this price alert from idealo.example about Tern NV2 2 TB?" |
+| 1b | "Pieces in one pack" shows only when the page gave no number, and then empty, never 1 |
+| 2 | The gift row offers **Gift ideas** and **Done**, with **No gift this year** in the row's menu |
+| 2 | Gift ideas from a chat with no birthday or Christmas are kept in a list the person names ("Dad"), with no day |
+| 3 | The Buy again question reads "Tell me when they are cheaper per pair than last time?" |
+| 3 | On a kept Buy again item, only the name and the size can be changed |
+| 4 | Used results use one pair of groups, "Collect near you" and "Sent", for every source, with the source on each row |
+| 4 | A deal feed is added by its words: Caboose builds a known deal community's word feed from them. A feed link moves under **Another feed** |
+
 ## Open questions
 
 | Question | Recommended answer |
