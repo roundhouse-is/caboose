@@ -13,6 +13,7 @@ import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderMail
+import app.caboose.folders.FolderPapers
 import app.caboose.folders.FolderStart
 import app.caboose.mail.AccountKind
 import app.caboose.mail.MailAccount
@@ -83,6 +84,17 @@ object ShopBuild {
                 seedLumenOrder(ctx, id)
                 val deal = seedDealWatch(ctx, id, true, System.currentTimeMillis())
                 seedSecondWatch(ctx, id)
+                "folder:$id"
+            }
+            // A camera paper of a carrier's customer receipt, as the phone read it: upright after a turn, or too poorly to show.
+            "paper_turned", "paper_poor" -> {
+                seedBox()
+                val id = ShopDesk.start(ctx)
+                ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_NO)
+                val now = System.currentTimeMillis(); val poor = mode == "paper_poor"
+                val words = if (poor) "" else "Paketdienst Beispiel GmbH\nKundenbeleg Nummer 4711\nAbsender Muster Handel\nEmpfaenger Erika Beispiel\nGewicht 2,4 kg\nZustellung Donnerstag 14 Uhr\nEntgelt Paket 5,90 EUR\nSumme 5,90 EUR"
+                val row = FolderPapers.added(id, FolderMail.CAMERA, "Customer receipt", now, words).copy(filesAt = now, readAt = now, reader = if (poor) app.caboose.scan.Reader.POOR else if (mode == "paper_turned") app.caboose.scan.Reader.PHONE else app.caboose.scan.Reader.SERVER)
+                FolderDesk.openPaper.value = FolderDesk.dao(ctx).insertMail(row)
                 "folder:$id"
             }
             "order" -> {

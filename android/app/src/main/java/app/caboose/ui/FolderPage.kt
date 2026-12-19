@@ -111,6 +111,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     var addingAt by remember { mutableStateOf<Pair<AddChoice, LocalDate?>?>(null) }
     LaunchedEffect(id) { if (FolderDesk.addPaper.value == id) { FolderDesk.addPaper.value = null; addingAt = AddChoice.Photo to null } }
     BackHandler(open != null) { open = null }
+    LaunchedEffect(mails.size) { FolderDesk.openPaper.value?.takeIf { p -> mails.any { it.id == p } }?.let { FolderDesk.openPaper.value = null; open = it to "" } }
     val state = remember(mails, entries) { FolderState(mails, entries) }
     val scroll = rememberScrollState(); val snack = remember { SnackbarHostState() }
     val spot = rememberSpot(id, at, scroll, mailsRead != null && entriesRead != null && filesRead != null); val remind = folderReminders(read, state)

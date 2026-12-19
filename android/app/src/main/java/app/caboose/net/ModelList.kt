@@ -74,7 +74,7 @@ fun parseModels(body: String): List<RhModel> = parseList(body)?.models ?: throw 
 
 /** A stable fingerprint of the rows a list states, without anything a probe added, so an unchanged list is never probed twice. */
 fun listFingerprint(models: List<RhModel>): String {
-    val text = models.joinToString("\u001e") { listOf(it.id, it.name, it.modality, it.audio.toString(), it.ocr.toString(), it.vision?.toString().orEmpty(), it.tools?.toString().orEmpty(), it.wires?.joinToString(",").orEmpty()).joinToString("\u001f") }
+    val text = models.joinToString("\u001e") { listOf(it.id, it.name, it.modality, it.audio.toString(), it.vision?.toString().orEmpty(), it.tools?.toString().orEmpty(), it.wires?.joinToString(",").orEmpty()).joinToString("\u001f") }
     val bytes = java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
     return bytes.joinToString("") { "%02x".format(it) }
 }
