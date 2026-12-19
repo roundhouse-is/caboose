@@ -12,7 +12,7 @@ struct SharedShopRow: View {
         VStack(alignment: .leading, spacing: 8) {
             Stencil("Shared", Ink.soft)
             Text("A link from \(ShopName.of(Closed.host(of: link)))").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-            if type.isAccessibilitySize {
+            if type.isAccessibilitySize || canCheck {
                 VStack(alignment: .leading, spacing: 8) {
                     Button("Watch its price", action: onWatch).buttonStyle(MainButton())
                     if canCheck { Button("Check this listing", action: onCheck).buttonStyle(OutlineButton()) }
