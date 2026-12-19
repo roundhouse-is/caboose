@@ -259,6 +259,19 @@ enum Debug {
             f.entries = [medicineEntry(f, name: "Ramipril", strength: "5 mg", info: ramInfo, confirmed: true)]
             f.settle(zone)
             router.path = [.folder(f.id)]
+        case "locked-chat", "locked-explain-list":
+            app.lock.reset()
+            let f = makeHealthFolder()
+            let (_, p2) = addSamplePapers(f)
+            let title = HealthWords.explainTitle(FolderWords.subject(p2))
+            let chat = Chat(title: title, system: "")
+            ctx.insert(chat)
+            let q = Entry(order: 0, role: .user, text: HealthWords.explainAsk)
+            let a = Entry(order: 1, role: .assistant, text: "The report describes a bulging disc at L4/5 on the left.")
+            q.chat = chat; a.chat = chat
+            ctx.insert(q); ctx.insert(a)
+            ExplainChats.mark(chat.id, folder: f.id, mail: p2.id, app.links)
+            router.path = mode == "locked-chat" ? [.chat(router.model(chat))] : []
         default:
             break
         }
