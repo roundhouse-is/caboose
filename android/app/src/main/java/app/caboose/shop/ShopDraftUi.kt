@@ -131,7 +131,10 @@ fun ShopListingCardRow(m: Message) {
     val note = remember(m.content) { ShopListingNote.of(m.content) } ?: return
     val ctx = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(start = gutter()).clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Stencil("Listing", C.text2)
+            Text(note.host, style = T.small, color = C.text2)
+        } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Stencil("Listing", C.text2)
             Spacer(Modifier.weight(1f))
             Text(note.host, style = T.small, color = C.text2)
