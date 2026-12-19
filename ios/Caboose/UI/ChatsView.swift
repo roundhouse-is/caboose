@@ -10,15 +10,21 @@ enum ChatListRules {
         return folder.shown
     }
 
-    static func matchingChats(_ chats: [Chat], textHits: Set<UUID>, query: String, folders: [Folder], links: FolderLinks) -> [Chat] {
+    static func matchingChats(_ chats: [Chat], textHits: Set<UUID>, query: String, folders: [Folder], links: FolderLinks, hidden: Set<UUID> = []) -> [Chat] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return chats }
+        guard !q.isEmpty else { return chats.filter { !hidden.contains($0.id) } }
         let matchingFolders = Set(folders.filter { ($0.state == .kept || $0.state == .closed) && ($0.shown.localizedStandardContains(q) || $0.name.localizedStandardContains(q)) }.map(\.id))
         return chats.filter { chat in
+            if hidden.contains(chat.id) { return false }
             if textHits.contains(chat.id) { return true }
             if let folderId = FolderChats.of(chat.id, links), matchingFolders.contains(folderId) { return true }
             return false
         }
+    }
+
+    /// The title in the list. An Explain chat under the lock hides the paper's name.
+    static func displayTitle(_ title: String, explain: Bool, locked: Bool) -> String {
+        explain && locked ? HealthWords.lockedExplainTitle : title
     }
 
     /// Status dot diameter, spacing and upward lift from the first text baseline for a chat row title.
@@ -68,13 +74,14 @@ struct ChatsView: View {
     }
 
     var body: some View {
-        let typed = words.trimmingCharacters(in: .whitespaces), files = app.store.files(words).filter(router.shows), there = chats.filter { $0 != router.deleted }
-        let textHits = typed.isEmpty ? Set<UUID>() : Set(app.store.search(words).map(\.id))
-        let found = ChatListRules.matchingChats(there, textHits: textHits, query: typed, folders: folders, links: app.links), known = typed.isEmpty ? [] : memories.filter { $0.text.localizedStandardContains(typed) }
+        let hiddenChats = Set(chats.filter { app.lock.lockedFolder(for: $0.id, store: app.store, links: app.links) != nil }.map(\.id))
+        let typed = words.trimmingCharacters(in: .whitespaces), files = app.store.files(words).filter(router.shows).filter { f in f.chat.map { !hiddenChats.contains($0.id) } ?? true }, there = chats.filter { $0 != router.deleted }
+        let textHits = typed.isEmpty ? Set<UUID>() : Set(app.store.search(words).map(\.id)).subtracting(hiddenChats)
+        let found = ChatListRules.matchingChats(there, textHits: textHits, query: typed, folders: folders, links: app.links, hidden: hiddenChats), known = typed.isEmpty ? [] : memories.filter { $0.text.localizedStandardContains(typed) }
         let orderIds = app.store.orderFolderIds()
         let matters = (folders.filter { $0.state == .kept } + folders.filter { $0.state == .closed }).filter { !orderIds.contains($0.id) && (typed.isEmpty || $0.shown.localizedStandardContains(typed) || $0.name.localizedStandardContains(typed)) }, none = found.isEmpty && files.isEmpty && known.isEmpty && matters.isEmpty
         let closeFiles = near.map { Meanings.similar($0.files, (documents.map(Filed.document) + attached.map(Filed.file)).filter(router.shows), found: files) } ?? []
-        let closeChats = near.map { Meanings.similar($0.chats, there, found: found) } ?? [], closeMemories = near.map { Meanings.similar($0.memories, memories, found: known) } ?? []
+        let closeChats = (near.map { Meanings.similar($0.chats, there, found: found) } ?? []).filter { !hiddenChats.contains($0.id) }, closeMemories = near.map { Meanings.similar($0.memories, memories, found: known) } ?? []
         let close = !closeFiles.isEmpty || !closeChats.isEmpty || !closeMemories.isEmpty
         let board = router.actionsBoard()
         VStack(spacing: 0) {
@@ -237,10 +244,12 @@ struct ChatsView: View {
         let unseen = !writing && c.unseen
         let marked = router.lastLeft == .chat(c.id)
         let folderName = ChatListRules.folderName(for: c.id, folders: folders, links: app.links)
+        let locked = app.lock.lockedFolder(for: c.id, store: app.store, links: app.links) != nil
+        let title = ChatListRules.displayTitle(c.title, explain: ExplainChats.of(c.id, app.links) != nil, locked: locked)
         return HStack(spacing: 4) {
             Button { router.open(c) } label: {
                 VStack(alignment: .leading, spacing: 4) {
-                    ChatRowTitle(title: c.title, dot: writing ? Ink.amber : unseen ? Ink.red : nil, pulse: writing)
+                    ChatRowTitle(title: title, dot: writing ? Ink.amber : unseen ? Ink.red : nil, pulse: writing)
                     Text(writing ? "Writing an answer" : unseen ? "An answer is ready" : detail(c)).voice(.small, writing || unseen ? Ink.soft : Ink.faint).lineLimit(3).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
                     if let folderName {
                         Text(folderName).voice(.label, Ink.soft).lineLimit(2).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
@@ -255,7 +264,7 @@ struct ChatsView: View {
             .buttonStyle(.plain)
             .accessibilityAddTraits(marked ? .isSelected : [])
             .accessibilityFocused($focusedRow, equals: .chat(c.id))
-            Button("More for \(c.title)", systemImage: "ellipsis") { more = c; asks = true }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Ink.soft).target()
+            Button("More for \(title)", systemImage: "ellipsis") { more = c; asks = true }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Ink.soft).target()
         }
         .padding(.leading, marked ? 12 : 0)
         .padding(.vertical, marked ? 4 : 0)

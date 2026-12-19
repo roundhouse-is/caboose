@@ -27,7 +27,7 @@ extension FolderAsk {
 
     /// The folders that `text` is about, by the whole name, by a number in them or by who writes to them. True for a name or a number. A
     /// sender counts when only one open folder has it. No part of a name is guessed from.
-    static func meant(_ text: String, _ all: [FolderWhole]) -> [UUID: Bool] {
+    static func meant(_ text: String, _ all: [FolderWhole], allows: (Folder) -> Bool = { _ in true }) -> [UUID: Bool] {
         func words(_ s: String) -> String { " " + word.groups(s.lowercased()).compactMap { $0[0] }.joined(separator: " ") + " " }
         let t = words(text)
         func says(_ s: String) -> Bool { s.count { $0.isLetter || $0.isNumber } >= 4 && t.contains(words(s)) }
@@ -35,7 +35,7 @@ extension FolderAsk {
             let numbers: [String] = w.state.numbers.filter { $0.kind == .number && $0.sure }.map(\.value) + w.state.inside.map(\.number)
             return numbers.contains { n in n.count(where: \.isNumber) >= 4 && says(n) }
         }
-        let sure: [UUID] = all.filter { says($0.folder.shown) || says($0.folder.name) || (!$0.folder.isHealth && numbered($0)) }.map(\.folder.id)
+        let sure: [UUID] = all.filter { allows($0.folder) && (says($0.folder.shown) || says($0.folder.name) || (!$0.folder.isHealth && numbered($0))) }.map(\.folder.id)
         func senders(_ w: FolderWhole) -> [String] {
             w.state.inside.filter { !$0.own }.flatMap { m -> [String] in
                 let d = FolderFit.sender(m.sender)
@@ -44,7 +44,7 @@ extension FolderAsk {
                 return [m.name] + (d.contains("@") ? [] : longest.map { [$0] } ?? [])
             }
         }
-        let by = all.filter { $0.folder.state == .kept && !$0.folder.isHealth && senders($0).contains(where: says) }.map(\.folder.id)
+        let by = all.filter { allows($0.folder) && $0.folder.state == .kept && !$0.folder.isHealth && senders($0).contains(where: says) }.map(\.folder.id)
         var out = Dictionary(uniqueKeysWithValues: sure.map { ($0, true) })
         if by.count == 1, !sure.contains(by[0]) { out[by[0]] = false }
         return out
@@ -93,9 +93,10 @@ struct FolderTail {
 
     /// The folder that the chat is about, `own`, and those that `text` names, at most two of them, and after them the others, which go out only
     /// when an earlier message had their card.
-    static func meant(_ text: String, _ all: [FolderWhole], own: UUID?) -> [(w: FolderWhole, why: Why)] {
-        let named = FolderAsk.meant(text, all)
-        let why = all.map { w in (w: w, why: w.folder.id == own ? Why.chat : named[w.folder.id].map { $0 ? .named : .sender } ?? .shown) }
+    static func meant(_ text: String, _ all: [FolderWhole], own: UUID?, allows: (Folder) -> Bool = { _ in true }) -> [(w: FolderWhole, why: Why)] {
+        let allowed = all.filter { allows($0.folder) }
+        let named = FolderAsk.meant(text, allowed, allows: allows)
+        let why = allowed.map { w in (w: w, why: w.folder.id == own ? Why.chat : named[w.folder.id].map { $0 ? .named : .sender } ?? .shown) }
         return Array(why.filter { $0.why != .shown }.sorted { $0.why.rawValue < $1.why.rawValue }.prefix(most)) + why.filter { $0.why == .shown }
     }
 }

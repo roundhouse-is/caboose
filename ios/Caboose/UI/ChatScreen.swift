@@ -42,6 +42,12 @@ struct ChatScreen: View {
         return healthFolder
     }
 
+    private var shownTitle: String {
+        let locked = lockedHealthFolder != nil
+        let explain = ExplainChats.of(chat.chat?.id, app.links) != nil
+        return ChatListRules.displayTitle(chat.title, explain: explain, locked: locked)
+    }
+
     var body: some View {
         Group {
             if let locked = lockedHealthFolder {
@@ -55,9 +61,9 @@ struct ChatScreen: View {
             .grounded()
             .safeAreaInset(edge: .top, spacing: 0) { if lockedHealthFolder == nil { notices } }
             .safeAreaInset(edge: .bottom, spacing: 0) { if lockedHealthFolder == nil { Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty || approvalAnchor != nil ? nil : { follow(); withAnimation { toEnd() } }, onConnections: { chat.watchSettings(); settingsFocus = .connections; settings = true }) { router.startLive(in: chat, origin: .chat) } } }
-            .navigationBarTitleDisplayMode(.inline).navigationTitle(chat.title)
+            .navigationBarTitleDisplayMode(.inline).navigationTitle(shownTitle)
             .toolbar {
-                ToolbarItem(placement: .principal) { Text(chat.empty ? "" : chat.title).voice(.smallStrong).lineLimit(1).accessibilityAddTraits(.isHeader).accessibilityHidden(chat.empty) }
+                ToolbarItem(placement: .principal) { Text(chat.empty ? "" : shownTitle).voice(.smallStrong).lineLimit(1).accessibilityAddTraits(.isHeader).accessibilityHidden(chat.empty) }
                 if chat.empty {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { router.setTemporary(!chat.temporary) } label: {

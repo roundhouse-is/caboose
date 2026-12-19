@@ -5,6 +5,7 @@ import Testing
 
 /// The one lock of round 1 (`android/app/src/test/resources/lock.json`).
 @MainActor @Suite struct LockTests {
+    let zone = TimeZone(identifier: "Europe/Berlin")!
     let doc: JSON
 
     init() throws { doc = try vectors("lock") }
@@ -187,5 +188,118 @@ import Testing
         g.state = .kept
         app.store.context.insert(g)
         #expect(app.lock.healthFolder(for: g.id, about: g.id, store: app.store, links: app.links) == nil)
+    }
+
+    // MARK: Slice 1.2: what stays shut
+
+    @Test func reachesCasesMatchSharedVectors() async throws {
+        let cases = try #require(doc["reaches"]?["cases"]?.items)
+        #expect(!cases.isEmpty)
+        for c in cases {
+            let on = c["on"]?.flag == true, canLock = c["can_lock"]?.flag == true
+            let shut = c["shut"]?.flag == true, about = c["about"]?.flag == true
+            let flag = Flag(); flag.value = on
+            var now = Date(timeIntervalSince1970: 1_000)
+            let lock = AppLock(now: { now }, evaluate: { _ in true }, canEvaluate: { canLock })
+            lock.isOn = { flag.value }
+            if !shut, canLock, on {
+                now = now.addingTimeInterval(1)
+                #expect(await lock.unlock())
+            }
+            let f = Folder(name: HealthWords.yourHealth, at: .now)
+            f.kindName = Folder.healthKind
+            let expect = try #require(c["expect"])
+            #expect(lock.toolAllows(f, about: about) == (expect["tool"]?.flag == true), "\(s(c, "name")) tool")
+            #expect(lock.tailAllows(f, own: about) == (expect["tail"]?.flag == true), "\(s(c, "name")) tail")
+        }
+    }
+
+    @Test func folderToolFixedReplyIsExactAndLeaksNothing() async throws {
+        let lock = AppLock(now: { Date(timeIntervalSince1970: 1_000) }, evaluate: { _ in true }, canEvaluate: { true })
+        let app = try phone(lock: lock)
+        let work = FolderWork(store: app.store, mail: app.mail.desk, model: { FolderModel(room: 8_000) { _, _ in "{}" } }, language: "English")
+        let f = work.startHealth()
+        _ = work.addTyped(f, FolderEntry(kind: .medicine, words: "5 mg", value: "Ramipril", quote: "Added by you", mail: 0, at: .now))
+        _ = work.addTyped(f, FolderEntry(kind: .event, words: "Check Ramipril", quote: "Added by you", mail: 0, at: .now))
+        try app.store.context.save()
+        let fixed = "The folder is locked. Tell the user to open it in Library and use Ask about this there."
+        #expect(HealthWords.folderIsLockedTool == fixed)
+
+        var shown: [FolderSlip] = []
+        let line = ChatLine(id: UUID(), at: .now, text: "Ramipril 5 mg in Your health", mine: true)
+        func chat(about: UUID?) -> FolderTool.Chat {
+            FolderTool.Chat(lines: [line], keeps: true, room: 4_000, call: "c1", shown: { shown }, show: { shown.append($0) }, about: about, toolAllows: { [app] f, own in app.lock.toolAllows(f, about: own) })
+        }
+        for (about, action) in [(UUID?.none, "read"), (UUID?.none, "note"), (UUID?.none, "add"), (UUID?.none, "change"), (UUID?.none, "remove")] {
+            let args = try #require(Arguments(#"{"action":"\#(action)","name":"Your health","words":"Ramipril 5 mg"}"#))
+            let reply = try await FolderTool.run(args, chat(about: about), app.folders)
+            #expect(reply == fixed, "\(action)")
+            #expect(!reply.contains("Ramipril"))
+        }
+        #expect(shown.isEmpty)
+
+        #expect(await lock.unlock())
+        shown = []
+        let other = try #require(Arguments(#"{"action":"read","name":"Your health"}"#))
+        #expect(try await FolderTool.run(other, chat(about: UUID()), app.folders) == fixed)
+
+        let own = try #require(Arguments(#"{"action":"read"}"#))
+        let reply = try await FolderTool.run(own, chat(about: f.id), app.folders)
+        #expect(reply.contains("Ramipril") && reply != fixed, "in a chat begun on it, open, the folder answers")
+    }
+
+    @Test func tailJoinsOnlyInItsOwnChatWhenTheLockIsActiveAndOpen() async throws {
+        var now = Date(timeIntervalSince1970: 1_000)
+        let lock = AppLock(now: { now }, evaluate: { _ in true }, canEvaluate: { true })
+        let app = try phone(lock: lock)
+        let work = FolderWork(store: app.store, mail: app.mail.desk, model: { FolderModel(room: 8_000) { _, _ in "{}" } }, language: "English")
+        let f = work.startHealth()
+        try app.store.context.save()
+        let whole = FolderWhole(f, zone: zone)
+        let named = "When do I order from Your health?"
+
+        #expect(FolderTail.meant(named, [whole], own: nil, allows: { lock.tailAllows($0, own: false) }).isEmpty)
+        #expect(FolderTail.meant(named, [whole], own: f.id, allows: { lock.tailAllows($0, own: $0.id == f.id) }).isEmpty)
+
+        _ = await lock.unlock()
+        #expect(FolderTail.meant(named, [whole], own: nil, allows: { lock.tailAllows($0, own: false) }).isEmpty)
+        let own = FolderTail.meant("When do I order?", [whole], own: f.id, allows: { lock.tailAllows($0, own: $0.id == f.id) })
+        #expect(own.contains { $0.w.folder.id == f.id && $0.why == .chat })
+        #expect(FolderTail.meant(named, [whole], own: f.id, allows: { lock.tailAllows($0, own: $0.id == f.id) }).contains { $0.why == .chat })
+    }
+
+    @Test func noticeForAHealthChatHasNoWords() {
+        let health = Notice.ready(underLock: true)
+        #expect(health == .readyHealth)
+        #expect(health.title == "Your answer is ready")
+        #expect(health.body.isEmpty)
+        let c = Bell.content(health, .always)
+        #expect(c.title == "Your answer is ready" && c.body.isEmpty && c.userInfo.isEmpty)
+        #expect(Notice.ready(underLock: false).title == "Answer ready")
+    }
+
+    @Test func explainChatTitleIsRedactedWhileShut() {
+        #expect(ChatListRules.displayTitle("Explain: Befund.pdf", explain: true, locked: true) == "Explain: a paper")
+        #expect(ChatListRules.displayTitle("Explain: Befund.pdf", explain: true, locked: false) == "Explain: Befund.pdf")
+        #expect(ChatListRules.displayTitle("Order Ramipril", explain: false, locked: true) == "Order Ramipril")
+    }
+
+    @Test func librarySearchFindsNothingInsideALockedHealthFolder() throws {
+        let app = try phone()
+        let work = FolderWork(store: app.store, mail: app.mail.desk, model: { FolderModel(room: 8_000) { _, _ in "{}" } }, language: "English")
+        let f = work.startHealth()
+        _ = work.addTyped(f, FolderEntry(kind: .medicine, words: "5 mg", value: "Ramipril", quote: "Added by you", mail: 0, at: .now))
+        let chat = Chat(title: "Explain: Befund.pdf", system: "")
+        app.store.context.insert(chat)
+        ExplainChats.mark(chat.id, folder: f.id, mail: 1, app.links)
+        let entry = Entry(order: 0, role: .user, text: "Ramipril five mg")
+        app.store.context.insert(entry); entry.chat = chat
+        try app.store.context.save()
+
+        let hidden: Set<UUID> = [chat.id]
+        #expect(ChatListRules.matchingChats([chat], textHits: [chat.id], query: "Ramipril", folders: [f], links: app.links, hidden: hidden).isEmpty)
+        #expect(ChatListRules.matchingChats([chat], textHits: [chat.id], query: "Ramipril", folders: [f], links: app.links).count == 1)
+        let stores = app.store.search("Ramipril").filter { !hidden.contains($0.id) }
+        #expect(stores.isEmpty)
     }
 }

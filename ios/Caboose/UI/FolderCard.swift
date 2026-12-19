@@ -448,7 +448,14 @@ struct FolderShelf: View {
             }
             .buttonStyle(.plain).accessibilityElement(children: .combine)
             .accessibilityLabel(locked ? HealthWords.lockedRow(f.shown) : f.shown)
-            .accessibilityActions { Button("Rename") { rename(f) } }
+            .accessibilityActions {
+                if locked {
+                    Button(HealthWords.unlock) { Task { _ = await app.lock.unlock() } }
+                    Button("Delete") { deleteLocked(f) }
+                } else {
+                    Button("Rename") { rename(f) }
+                }
+            }
             .contextMenu { menuItems(f) }
             Menu { menuItems(f) } label: {
                 Image(systemName: "ellipsis").font(.body).foregroundStyle(Ink.soft).frame(width: 44, height: 44).contentShape(.rect)
@@ -458,13 +465,22 @@ struct FolderShelf: View {
         .plainRow()
     }
     @ViewBuilder private func menuItems(_ f: Folder) -> some View {
-        Button("Rename", systemImage: "pencil") { rename(f) }
-        if f.state == .closed { Button("Open again", systemImage: "tray.full") { app.folders.open(f) } }
-        else { Button("Close folder", systemImage: "archivebox") { app.folders.close(f) } }
-        if !app.lock.isLocked(f) {
+        if app.lock.isLocked(f) {
+            Button(HealthWords.unlock, systemImage: "lock.open") { Task { _ = await app.lock.unlock() } }
+            Button("Delete", systemImage: "trash", role: .destructive) { deleteLocked(f) }
+        } else {
+            Button("Rename", systemImage: "pencil") { rename(f) }
+            if f.state == .closed { Button("Open again", systemImage: "tray.full") { app.folders.open(f) } }
+            else { Button("Close folder", systemImage: "archivebox") { app.folders.close(f) } }
             Button("Share as PDF", systemImage: "square.and.arrow.up") { share(f) }
+            Button("Delete folder", systemImage: "trash", role: .destructive) { app.folders.remove(f) }
         }
-        Button("Delete folder", systemImage: "trash", role: .destructive) { app.folders.remove(f) }
+    }
+    private func deleteLocked(_ f: Folder) {
+        Task {
+            guard await app.lock.authenticate(reason: HealthWords.lockReason) else { return }
+            app.folders.remove(f)
+        }
     }
     private func line(_ f: Folder) -> String {
         guard f.state == .kept, let b = app.folders.busy[f.id] else { return FolderWords.stands(f, FolderState(f.mails, f.entries)) }

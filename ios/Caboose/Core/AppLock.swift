@@ -136,6 +136,22 @@ nonisolated struct AppLockState: Equatable, Sendable {
         healthFolder(for: chatId, about: about, store: store, links: links) != nil
     }
 
+    /// Whether the folder tool may answer with a health folder from this chat.
+    func toolAllows(_ f: Folder, about: Bool) -> Bool {
+        guard f.isHealth else { return true }
+        guard isOn(), canEvaluate() else { return true }
+        if isShut { return false }
+        return about
+    }
+
+    /// Whether the card of a health folder joins the tail of a message.
+    func tailAllows(_ f: Folder, own: Bool) -> Bool {
+        guard f.isHealth else { return true }
+        guard isOn(), canEvaluate() else { return true }
+        if isShut { return false }
+        return own
+    }
+
     /// Asks for the screen lock, and on success opens every locked screen for five minutes.
     @discardableResult func unlock(reason: String = HealthWords.lockReason) async -> Bool {
         guard isEnabled else { return true }

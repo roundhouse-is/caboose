@@ -474,7 +474,8 @@ import SwiftData
             let done = !Task.isCancelled && !held && entries.last?.kind != .fault
             // A scheduled run has notices of its own.
             if run == nil, talking == nil, !app.away.open(), let chat {
-                if done { _ = await app.away.tell(.ready, chat.id) } else if cut != nil || entries.last?.cut == true { _ = await app.away.tell(.cut, chat.id) }
+                let underLock = app.lock.covers(chatId: chat.id, about: about, store: store, links: app.links)
+                if done { _ = await app.away.tell(.ready(underLock: underLock), chat.id) } else if cut != nil || entries.last?.cut == true { _ = await app.away.tell(.cut, chat.id) }
             }
             stay.end(done: done)
             chat?.half = nil; chat?.halfBy = nil
@@ -632,7 +633,7 @@ import SwiftData
                                 return await self.app.folders.bring(f, .document(doc)) == nil
                             }
                             return false
-                        }, isLocked: { [app] in app.lock.isLocked($0) }), app.folders) }, mem: temporary ? nil : app.mem, research: { [unowned self] q in
+                        }, toolAllows: { [app] f, own in app.lock.toolAllows(f, about: own) }), app.folders) }, mem: temporary ? nil : app.mem, research: { [unowned self] q in
                             if planned == nil, !app.research.taken(chat) { planned = q }
                             return app.research.itself && planned != nil ? Research.starts : Research.planned
                         }, audio: { [unowned self] in try await audio($0) },

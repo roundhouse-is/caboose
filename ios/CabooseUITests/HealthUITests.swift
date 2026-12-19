@@ -105,6 +105,12 @@ final class HealthUITests: ScreenTest {
         seen("Unlock it to see its medicines, letters and reports.")
         seen("Unlock")
         XCTAssertFalse(app.staticTexts["Ramipril"].exists)
+
+        tap("Unlock")
+        seen("Ramipril")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        seen("Your health")
+        XCTAssertFalse(app.staticTexts["Your health, locked"].exists)
     }
 
     func testYourTurnDateWrapsWithoutTruncationAtLargestText() async throws {

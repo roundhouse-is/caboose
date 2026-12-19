@@ -42,7 +42,7 @@ enum FolderTool {
         var about: UUID? = nil
         var voice = false
         var addPaper: ((Folder, String) async throws -> Bool)? = nil
-        var isLocked: (Folder) -> Bool = { $0.locked }
+        var toolAllows: (Folder, Bool) -> Bool = { _, _ in true }
         /// Where a card is. Live shows what was noted, and a way to the rest.
         var at: String { voice ? "in the chat" : "on the screen" }
     }
@@ -97,7 +97,7 @@ enum FolderTool {
     }
 
     private static func isBlockedLocked(_ f: Folder, _ c: Chat) -> Bool {
-        f.isHealth && c.isLocked(f)
+        f.isHealth && !c.toolAllows(f, c.about == f.id)
     }
 
     private static func read(_ name: String, _ search: String, _ c: Chat, _ desk: FolderDesk) async throws -> String {
