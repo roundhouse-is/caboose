@@ -35,6 +35,8 @@ enum PaperWords {
 struct FolderPaperPart: View {
     let folder: Folder, state: FolderState, open: Bool, out: ([FolderMail]) -> Void, words: (FolderMail) -> Void
     var showAddButton = true
+    /// A new picture took the place of a poor paper. The page offers Undo.
+    var replaced: (PaperSwap) -> Void = { _ in }
     var explain: ((FolderMail) -> Void)? = nil
     var canExplain: ((FolderMail) -> Bool)? = nil
     @Environment(AppModel.self) private var app
@@ -48,6 +50,8 @@ struct FolderPaperPart: View {
     @State private var busy = false
     @State private var picked: [PhotosPickerItem] = []
     @State private var fault = ""
+    /// The poor paper that the picture of the camera takes the place of, 0 for none.
+    @State private var replacing = 0
     @State private var viewing: Viewing?
     private struct Viewing: Identifiable { let id: Int }
 
@@ -70,7 +74,7 @@ struct FolderPaperPart: View {
                 .onAppear {
                     if app.folders.addPaper == folder.id { app.folders.addPaper = nil; fault = ""; adding = true }
                     // A picture that could not be read well is taken again.
-                    if app.folders.shoot == folder.id { app.folders.shoot = nil; fault = ""; cameraOff = false; camera = PageCamera.there }
+                    if app.folders.shoot == folder.id { app.folders.shoot = nil; replacing = app.folders.replacing; app.folders.replacing = 0; fault = ""; cameraOff = false; camera = PageCamera.there }
                 }
         }
     }
@@ -115,7 +119,7 @@ struct FolderPaperPart: View {
         VStack(alignment: .leading, spacing: 10) {
             if busy {
                 HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text("Putting the paper in").voice(.small, Ink.soft) }.accessibilityElement(children: .combine)
-            } else { Button("Add a paper") { fault = ""; adding = true }.buttonStyle(OutlineButton()) }
+            } else { Button("Add a paper") { fault = ""; replacing = 0; adding = true }.buttonStyle(OutlineButton()) }
             if !fault.isEmpty { NoteCard(color: Ink.amber, title: fault) }
             if cameraOff { OpenSettings() }
         }
@@ -133,7 +137,7 @@ struct FolderPaperPart: View {
     }
     private func shot(_ pages: Int, _ page: @escaping (Int) -> UIImage) {
         let l = (0..<pages).compactMap { page($0).jpegData(compressionQuality: 0.9) }
-        put(.camera, l)
+        put(.camera, l, replace: replacing)
     }
     private func took() {
         let l = picked
@@ -154,11 +158,11 @@ struct FolderPaperPart: View {
         guard let d = try? Data(contentsOf: u) else { fault = "This file could not be opened."; return }
         put(.shared, [d], name: u.lastPathComponent)
     }
-    private func put(_ how: FolderPaper, _ l: [Data], name: String = "") {
+    private func put(_ how: FolderPaper, _ l: [Data], name: String = "", replace: Int = 0) {
         guard !l.isEmpty else { return }
         busy = true; fault = ""
         Task {
-            fault = await app.folders.paper(folder, how, l, name: name) ?? ""
+            fault = await app.folders.paper(folder, how, l, name: name, replace: replace, swapped: replaced) ?? ""
             busy = false
             if fault.isEmpty { AccessibilityNotification.Announcement("The paper is in the folder").post() }
         }

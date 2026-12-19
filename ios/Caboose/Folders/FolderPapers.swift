@@ -89,6 +89,12 @@ nonisolated enum FolderPapers {
         return stem.count(where: \.isLetter) >= 4 && !(stem.count >= 12 && stem.allSatisfy { $0.isHexDigit || $0 == "-" || $0 == "_" })
     }
 
+    /// `m` as it is when a new picture has taken its place, or nil when it is no paper that was read poorly. The person decided, so no rule brings it back.
+    static func leaving(_ m: FolderMail) -> FolderMail? {
+        guard m.isPaper, m.place == .inside, m.reader == .poor else { return nil }
+        var o = m; o.place = .out; o.byPerson = true; return o
+    }
+
     /// The row of a paper that the person puts in. It is their word that it belongs.
     static func added(_ how: FolderPaper, _ name: String, _ file: PaperFile?, now: Date, text: String = "") -> FolderMail {
         var p = FolderMail()

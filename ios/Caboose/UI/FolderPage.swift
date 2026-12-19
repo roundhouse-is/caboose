@@ -661,6 +661,9 @@ struct FolderPage: View {
             out: notThese,
             words: read,
             showAddButton: sp?.isShopping != true,
+            replaced: { swap in
+                back = Back(said: "The new picture is in, and the poor one is out") { desk.word(f) { $0.undo(f, mails: swap.undo) } }
+            },
             explain: f.isHealth ? { explainPaper(f, $0) } : nil,
             canExplain: f.isHealth ? { canExplain($0) } : nil
         )
@@ -885,7 +888,7 @@ struct FolderMailPage: View {
                 Text(PaperWords.from(m)).voice(.strong)
                 if m.reader == .poor {
                     Text("The iPhone could not read this picture well, so its words are not shown. Nothing was made from it.").voice(.body).padding(.top, 4)
-                    Button("Take it again") { app.folders.shoot = place.folder; dismiss() }.buttonStyle(MainButton()).padding(.top, 4)
+                    Button("Take it again") { app.folders.replacing = m.id; app.folders.shoot = place.folder; dismiss() }.buttonStyle(MainButton()).padding(.top, 4)
                 } else {
                     if let line = m.reader?.line { Text(line).voice(.small, Ink.soft) }
                     Text("The words that were read in it. Those of a photo can be wrong.").voice(.small, Ink.soft)

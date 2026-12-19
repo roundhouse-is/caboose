@@ -15,6 +15,8 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
     private(set) var rereading: Int?
     /// The folder whose camera opens at once, for a picture that is taken again.
     var shoot: UUID?
+    /// The paper that the picture taken by `shoot` takes the place of, 0 for none.
+    var replacing = 0
     /// The last job of each folder. It waits for the one before it, so there is one at a time.
     @ObservationIgnored private var jobs: [UUID: (mark: UUID, task: Task<Void, Never>)] = [:]
     /// What the folders say by themselves goes by this, and the watch over it.
@@ -225,8 +227,8 @@ struct FolderStart: Equatable { var step = 1, about = "", off: Set<Int> = [], ph
     }
     func undo(_ f: Folder) { f.state = was[f.id] ?? .kept; save(); look(f.id) }
     /// Puts a paper in and reads it. Gives why it could not be kept, or nil.
-    func paper(_ f: Folder, _ how: FolderPaper, _ came: [Data], name: String = "") async -> String? {
-        do { try await work.addPaper(f.id, how, came, name: name) } catch { return app.told(error, "The paper could not be kept.") }
+    func paper(_ f: Folder, _ how: FolderPaper, _ came: [Data], name: String = "", replace: Int = 0, swapped: (PaperSwap) -> Void = { _ in }) async -> String? {
+        do { try await work.addPaper(f.id, how, came, name: name, replace: replace).map(swapped) } catch { return app.told(error, "The paper could not be kept.") }
         read(f.id)
         return nil
     }

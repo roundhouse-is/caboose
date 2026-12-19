@@ -251,9 +251,9 @@ extension FolderWork {
     // MARK: What the person puts in
 
     /// A paper for the folder `id`: one file, or photos of its pages, which become one document. Throws why it could not be kept.
-    func addPaper(_ id: UUID, _ how: FolderPaper, _ came: [Data], name: String = "") async throws {
+    @discardableResult func addPaper(_ id: UUID, _ how: FolderPaper, _ came: [Data], name: String = "", replace: Int = 0) async throws -> PaperSwap? {
         if came.contains(where: { $0.count > FolderPapers.most }) { throw ToolFault("This file is larger than \(FolderPapers.mostMB) MB, so it cannot be kept here.") }
-        guard !came.isEmpty else { return }
+        guard !came.isEmpty else { return nil }
         let kinds = came.map(FolderFiles.kind)
         var d = came[0], kind = kinds[0] ?? ""
         if came.count > 1 || ![PaperFile.pdf, PaperFile.pass, "image/png"].contains(kind) {
@@ -277,7 +277,14 @@ extension FolderWork {
         let file: PaperFile
         do { file = try FolderFiles.put(store, d, kind, complete: f.isHealth) } catch { throw ToolFault("This iPhone has too little free space for the paper.") }
         add(f, FolderPapers.added(how, title.isBlank ? FolderPapers.name(Day(at, zone), Set(f.mails.map(\.subject))) : title, file, now: at))
+        // The poor paper has nothing made from it. It leaves when the new one is there, and comes back with Undo until the page is left.
+        var swap: PaperSwap?
+        if let old = f.mails.first(where: { $0.id == replace }), let gone = FolderPapers.leaving(old), let fresh = f.mails.last {
+            f.mails = f.mails.map { $0.id == old.id ? gone : $0 }
+            swap = PaperSwap(old: old, fresh: fresh)
+        }
         save()
+        return swap
     }
 
     /// A paper that has only words, such as a document of the app. Throws why it could not be kept.
@@ -307,4 +314,10 @@ extension FolderWork {
         save()
         FolderFiles.tidy(store)
     }
+}
+
+/// A paper that took the place of `old`. Undo puts `old` back and takes `fresh` out.
+nonisolated struct PaperSwap: Sendable {
+    let old: FolderMail, fresh: FolderMail
+    var undo: [FolderMail] { var f = fresh; f.place = .out; f.byPerson = true; return [old, f] }
 }
