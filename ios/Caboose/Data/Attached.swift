@@ -1,7 +1,8 @@
 import Foundation
 import SwiftData
 
-/// The words of a file that came with a message. The file itself is not kept. It goes with its message.
+/// The words of a file that came with a message. The file itself is not kept, except a PDF with pages that were read from a picture: that one stays
+/// in the app's own storage, so that it can be read again, and goes with the message.
 @Model final class Attached {
     var id = UUID()
     var order = 0
@@ -14,6 +15,8 @@ import SwiftData
     var sent = ""
     /// The files of the pages that go as pictures, in their order.
     var shots: [String] = []
+    /// The PDF whose pages were read from a picture, kept so that it can be read again. Empty for any other file.
+    var original = ""
     /// `sent` has all of it.
     var whole = false
     /// Its words were deleted, and the message says so.
@@ -45,7 +48,7 @@ extension Store {
         // The question says its name.
         f.meanings.forEach(context.delete)
         if let e = f.entry { forgetTalk(of: e) }
-        removeMedia(f.shots); f.shots = []
+        removeMedia(f.shots + [f.original].filter { !$0.isEmpty }); f.shots = []; f.original = ""
         if !f.sent.isEmpty { f.sent = FileMessage.gone(f.name) }
         try? context.save()
     }

@@ -702,12 +702,28 @@ struct PictureSheet: View {
     @State private var turns = false
     @State private var adding: Filed?
     @State private var at: Int?
+    @State private var reading = false
+    @State private var told = ""
+    /// What was read of the pictures, by file, once it was asked for.
+    @State private var read: [String: FileText] = [:]
+    @Environment(AppModel.self) private var app
     private var list: [Entry] { all.count > 1 && all.contains(entry) ? all : [entry] }
     private var shown: Entry { let l = list; return l[min(max(at ?? l.firstIndex(of: entry) ?? 0, 0), l.count - 1)] }
     private func turn(_ file: String) {
         guard !turns else { return }
         turns = true
         Task { if await Pictures.turn(store.media.appending(path: file)) { AccessibilityNotification.Announcement("Turned to the right").post() }; turns = false }
+    }
+    /// The words that were read of a photo, who read them, and the way to read it or to read it again. A picture is read only when it is asked for.
+    @ViewBuilder private func words(_ file: String) -> some View {
+        let t = read[file] ?? app.words(ofPicture: file)
+        if let t {
+            if let line = t.by?.line { Text(line).voice(.small, Ink.soft) }
+            ScrollView { Text(t.parts.joined(separator: "\n\n")).voice(.small).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }.frame(maxHeight: 110)
+        }
+        if reading { HStack(spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text("Reading").voice(.small, Ink.soft) }.accessibilityElement(children: .combine) }
+        else { Button(t == nil ? "Read it" : "Read it again") { reading = true; told = ""; Task { told = await app.read(picture: file) ?? ""; read[file] = app.words(ofPicture: file); reading = false } }.buttonStyle(WordButton()) }
+        if !told.isEmpty { Text(told).voice(.small).accessibilityAddTraits(.updatesFrequently) }
     }
     private func go(_ by: Int) {
         let l = list, n = (l.firstIndex(of: shown) ?? 0) + by
@@ -741,8 +757,9 @@ struct PictureSheet: View {
             .accessibilityZoomAction { zoom = $0.direction == .zoomIn ? min(5, zoom + 1) : max(1, zoom - 1) }
             .grounded()
             .safeAreaInset(edge: .bottom) {
-                if toChat != nil || !e.text.isEmpty && e.role == .assistant {
+                if toChat != nil || !e.text.isEmpty && e.role == .assistant || e.role == .user && e.file != nil {
                     VStack(alignment: .leading, spacing: 4) {
+                        if e.role == .user, let f = e.file { words(f) }
                         if !e.text.isEmpty { Text(e.text).voice(.small, Ink.soft).lineLimit(4) }
                         if let change { Button("Change this image") { change(); dismiss() }.buttonStyle(WordButton()) }
                         if let toChat { Text(Filed.picture(e).from).voice(.small, Ink.faint).lineLimit(2); Button("Open chat") { toChat(e); dismiss() }.buttonStyle(WordButton()) }

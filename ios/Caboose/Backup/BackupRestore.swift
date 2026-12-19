@@ -274,6 +274,7 @@ struct BackupRestore {
             let words = f.file.flatMap { media.contains($0) ? try? Data(contentsOf: folder.appending(path: $0)) : nil }, text = words.flatMap { FileText($0) }
             let a = Attached(order: i, name: f.name, text: text ?? FileText(unit: FileText.part, parts: [], total: 0))
             a.status = f.status; a.sent = f.sent; a.whole = f.whole; a.gone = text == nil; a.created = Date(milliseconds: m.createdAt)
+            if let o = f.file?.replacing(".txt", with: ".orig"), media.contains(o), let d = try? Data(contentsOf: folder.appending(path: o)) { a.original = (try? store.keep(d, as: "pdf")) ?? "" }
             a.shots = Array(shots.prefix(text?.shown.count ?? 0)); shots = shots.dropFirst(a.shots.count)
             store.context.insert(a)
             a.entry = e

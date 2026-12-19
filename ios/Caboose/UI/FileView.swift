@@ -87,13 +87,27 @@ struct FileSheet: View {
     @State private var lines: [Line] = []
     @State private var text: FileText?
     @State private var adding: Filed?
+    @State private var reading = false
+    @State private var told = ""
+    @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    private func load() {
+        guard let t = file.text else { return }
+        text = t
+        lines = t.parts.enumerated().flatMap { i, p in (t.parts.count > 1 ? [.head("\(t.unit) \(i + 1)")] : []) + (p.isBlank ? [.none] : LongText.lines(p, 2_000).map(Line.words)) }
+    }
     var body: some View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     Text(file.name).voice(.title).accessibilityAddTraits(.isHeader)
                     Text(file.status).voice(.small, Ink.soft)
+                    if let line = text?.by?.line { Text(line).voice(.small, Ink.soft) }
+                    if !file.original.isEmpty {
+                        if reading { HStack(spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text("Reading again").voice(.small, Ink.soft) }.accessibilityElement(children: .combine) }
+                        else { Button("Read it again") { reading = true; told = ""; Task { told = await app.readAgain(file) ?? ""; load(); reading = false } }.buttonStyle(OutlineButton()) }
+                        if !told.isEmpty { Text(told).voice(.small).accessibilityAddTraits(.updatesFrequently) }
+                    }
                     ForEach(lines.indices, id: \.self) { i in
                         switch lines[i] {
                         case .head(let t): Stencil(t).padding(.top, 8).accessibilityAddTraits(.isHeader)
@@ -116,10 +130,6 @@ struct FileSheet: View {
             }
         }
         .addsToFolder($adding) { dismiss() }
-        .onAppear {
-            guard let t = file.text else { return }
-            text = t
-            lines = t.parts.enumerated().flatMap { i, p in (t.parts.count > 1 ? [.head("\(t.unit) \(i + 1)")] : []) + (p.isBlank ? [.none] : LongText.lines(p, 2_000).map(Line.words)) }
-        }
+        .onAppear(perform: load)
     }
 }

@@ -190,9 +190,11 @@ import SwiftData
     func paste(_ text: String) -> Bool { files.paste(text, taken: chat?.files.map(\.name) ?? []) }
     /// Takes over what is written but not sent.
     func continues(_ c: ChatModel) { draft = c.draft; part = c.part; photos = c.photos; files = c.files; shared = c.shared; mode = c.mode }
+    /// The PDF of a file that has pages read from a picture, which is kept to read again. Nil for any other file.
+    static func original(_ d: FileDrafts.Draft) -> Data? { d.text.by != nil || !d.text.bare.isEmpty ? d.pdf : nil }
     private func kept(_ files: [FileDrafts.Draft]) -> [Attached] {
         let protected = app.lock.covers(chatId: chat?.id, about: about, store: store, links: app.links)
-        return files.map { $0.seen(app.caps.vision) }.enumerated().map { let a = Attached(order: $0.offset, name: $0.element.name, text: $0.element.text); a.codes = $0.element.codes; a.shots = $0.element.pictures.compactMap { try? store.keep($0, as: "jpg", complete: protected) }; store.context.insert(a); return a }
+        return files.map { $0.seen(app.caps.vision) }.enumerated().map { let a = Attached(order: $0.offset, name: $0.element.name, text: $0.element.text); a.codes = $0.element.codes; a.shots = $0.element.pictures.compactMap { try? store.keep($0, as: "jpg", complete: protected) }; a.original = Self.original($0.element).flatMap { try? store.keep($0, as: "pdf", complete: protected) } ?? ""; store.context.insert(a); return a }
     }
 
     /// `waits` is false for what somebody is waiting for aloud. `look` is a picture of the camera in Live. `spoken` is a loop Live turn, whose words came from speech recognition.

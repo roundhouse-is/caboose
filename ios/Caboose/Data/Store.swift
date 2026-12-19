@@ -240,7 +240,9 @@ final class Store {
         try data.write(to: media.appending(path: name), options: complete ? [.atomic, .completeFileProtection] : .atomic)
         return name
     }
-    func removeMedia(_ files: [String]) { for f in files { try? FileManager.default.removeItem(at: media.appending(path: f)) } }
+    /// The words of a picture that was read, kept beside it, go with it.
+    static func words(of file: String) -> String { file + ".read" }
+    func removeMedia(_ files: [String]) { for f in files { try? FileManager.default.removeItem(at: media.appending(path: f)); try? FileManager.default.removeItem(at: media.appending(path: Self.words(of: f))) } }
     func data(_ file: String) -> Data? { try? Data(contentsOf: media.appending(path: file)) }
 
     func delete(_ entries: [Entry]) {
@@ -249,7 +251,7 @@ final class Store {
             let note = e.letter
             if let note { LetterBell.drop(e.id, note.reminders.map(\.id)) }
             if let n = e.audio, let url = AudioDesk.url(n, self) { try? FileManager.default.removeItem(at: url) }
-            forgetTalk(of: e); removeMedia([e.file].compactMap(\.self) + e.files.flatMap(\.shots) + (e.bill?.files ?? []) + (note?.media ?? [])); context.delete(e)
+            forgetTalk(of: e); removeMedia([e.file].compactMap(\.self) + e.files.flatMap { $0.shots + [$0.original].filter { !$0.isEmpty } } + (e.bill?.files ?? []) + (note?.media ?? [])); context.delete(e)
         }
     }
     /// The message stays, so the chat can still be read.

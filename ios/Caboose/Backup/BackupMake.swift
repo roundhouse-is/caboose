@@ -36,6 +36,8 @@ struct BackupMake {
         let name = "doc-\(f.id.uuidString.lowercased().replacing("-", with: "")).txt"
         if !f.gone { media.append(.init(name: name, source: .data(f.words))) }
         f.shots.forEach { add($0) }
+        // The PDF that can be read again goes the way its words go, under the name of its words with another ending.
+        if !f.gone, !f.original.isEmpty { let o = store.media.appending(path: f.original); if FileManager.default.fileExists(atPath: o.path) { media.append(.init(name: name.replacing(".txt", with: ".orig"), source: .file(o))) } }
         // One that never went out has only its name.
         let sent = f.sent.isEmpty ? FileMessage.head(f.name, f.status) + (f.text.map { FileMessage.wrap(f.name, $0.unit, $0.total, "", pasted: $0.pasted) } ?? "") : f.sent
         return .init(name: f.name, status: f.gone ? "File deleted" : f.status, file: f.gone ? nil : name, whole: f.whole, sent: sent)
