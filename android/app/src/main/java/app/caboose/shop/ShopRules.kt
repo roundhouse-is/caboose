@@ -524,11 +524,11 @@ object ReturnDay {
 
 /** Judges a watch's newest price against the rest of its record. */
 object Verdict {
-    data class Row(val day: String, val cents: Long, val deliveryCents: Long)
+    data class Row(val day: String, val cents: Long, val deliveryCents: Long, val source: String = "page")
     data class Result(val verdict: String, val words: String, val deal: Boolean, val flag: String)
     fun total(r: Row): Long = r.cents + if (r.deliveryCents >= 0) r.deliveryCents else 0
 
-    fun of(record: List<Row>, markCents: Long, listCents: Long, toldCents: List<Long>): Result {
+    fun of(record: List<Row>, markCents: Long, listCents: Long, toldCents: List<Long>, stated30Cents: Long = -1, pieces: Int = 1, unit: String = "", orderTotalCents: Long = -1, orderPieces: Int = 1, orderDay: String = ""): Result {
         if (record.isEmpty()) return Result("", "", false, "")
         val newest = record.last(); val newestTotal = total(newest)
         val earlier = record.dropLast(1)

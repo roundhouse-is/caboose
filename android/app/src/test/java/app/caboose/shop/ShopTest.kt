@@ -337,4 +337,104 @@ class ShopTest {
             assertEquals(name, c.s("expect"), OrderFit.carrier(c.s("sender"), c.s("text"), orders))
         }
     }
+
+    @Test fun pageReadKeepsOnlyWhatStandsInTheText() {
+        for (c in doc.cases("pageReads")) {
+            val name = c.s("name")
+            val got = PageRead.accept(c.s("text"), c.getValue("answer").jsonObject)
+            val e = c.getValue("expect").jsonObject
+            assertEquals("$name title", e.s("title"), got.title)
+            assertEquals("$name price", e.getValue("priceCents").jsonPrimitive.long, got.cents)
+            assertEquals("$name currency", e.s("currency"), got.currency)
+            assertEquals("$name delivery", e.getValue("deliveryCents").jsonPrimitive.long, got.deliveryCents)
+            assertEquals("$name list", e.getValue("listCents").jsonPrimitive.long, got.listCents)
+            assertEquals("$name stated30", e.getValue("stated30Cents").jsonPrimitive.long, got.stated30Cents)
+            assertEquals("$name stated30Words", e.s("stated30Words"), got.stated30Words)
+            assertEquals("$name pieces", e.getValue("pieces").jsonPrimitive.int, got.pieces)
+            assertEquals("$name unit", e.s("unit"), got.unit)
+            assertEquals("$name dropped", e.strs("dropped").toSet(), got.dropped.toSet())
+        }
+    }
+
+    @Test fun verdicts2CoverStated30PieceAndModelPrices() {
+        for (c in doc.cases("verdicts2")) {
+            val name = c.s("name")
+            val record = c.arr("record").map { o ->
+                val j = o.jsonObject
+                Verdict.Row(j.s("day"), j.getValue("cents").jsonPrimitive.long, j.getValue("deliveryCents").jsonPrimitive.long, j.s("source").ifEmpty { "page" })
+            }
+            val got = Verdict.of(
+                record,
+                c.getValue("markCents").jsonPrimitive.long,
+                c.getValue("listCents").jsonPrimitive.long,
+                c.arr("toldCents").map { it.jsonPrimitive.long },
+                c.getValue("stated30Cents").jsonPrimitive.long,
+                c.getValue("pieces").jsonPrimitive.int,
+                c.s("unit"),
+                c.getValue("orderTotalCents").jsonPrimitive.long,
+                c.getValue("orderPieces").jsonPrimitive.int,
+                c.s("orderDay"),
+            )
+            val e = c.getValue("expect").jsonObject
+            assertEquals("$name verdict", e.s("verdict"), got.verdict)
+            assertEquals("$name words", e.s("words"), plain(got.words))
+            assertEquals("$name deal", e.b("deal"), got.deal)
+            assertEquals("$name flag", e.s("flag"), plain(got.flag))
+        }
+    }
+
+    @Test fun alertsAreCheckedAgainstTheMailAndMatchedByRules() {
+        for (c in doc.cases("alerts")) {
+            val name = c.s("name")
+            val read = AlertRead.accept(c.s("text"), c.getValue("answer").jsonObject)
+            val e = c.getValue("expect").jsonObject
+            assertEquals("$name product", e.s("product"), read.product)
+            assertEquals("$name cents", e.getValue("cents").jsonPrimitive.long, read.cents)
+            assertEquals("$name currency", e.s("currency"), read.currency)
+            assertEquals("$name shop", e.s("shop"), read.shop)
+            assertEquals("$name link", e.s("link"), read.link)
+            assertEquals("$name dropped", e.strs("dropped").toSet(), read.dropped.toSet())
+            val watches = c.arr("watches").map { it.jsonObject }.map { AlertMatch.Watch(it.s("id"), it.s("title"), it.s("url")) }
+            val remembered = c.arr("remembered").map { it.jsonObject }.map { AlertMatch.Remembered(it.s("sender"), it.s("title"), it.s("state"), it.s("watchId")) }
+            val got = AlertMatch.of(read, c.s("sender"), c.s("subject"), watches, remembered, c.s("modelWatchId"), c.getValue("modelScore").jsonPrimitive.double)
+            assertEquals("$name state", e.s("state"), got.state)
+            assertEquals("$name watchId", e.s("watchId"), got.watchId)
+            assertEquals("$name reason", e.s("reason"), got.reason)
+        }
+    }
+
+    @Test fun listingsAreReadFromThePageAndCheckedByRules() {
+        for (c in doc.cases("listings")) {
+            val name = c.s("name")
+            val fields = ListingRead.accept(c.s("text"), c.getValue("answer").jsonObject)
+            val e = c.getValue("expect").jsonObject
+            assertEquals("$name title", e.s("title"), fields.title)
+            assertEquals("$name price", e.getValue("priceCents").jsonPrimitive.long, fields.priceCents)
+            assertEquals("$name currency", e.s("currency"), fields.currency)
+            assertEquals("$name sellerKind", e.s("sellerKind"), fields.seller.kind)
+            assertEquals("$name place", e.s("place"), fields.place)
+            assertEquals("$name dropped", e.strs("dropped").toSet(), fields.dropped.toSet())
+            val got = ListingCheck.of(fields, c.s("today"), c.getValue("knownCents").jsonPrimitive.long, c.b("marketplace"))
+            val want = e.arr("lines").map { it.jsonObject }.map { ListingCheck.Line(it.s("level"), it.s("text")) }
+            assertEquals("$name lines", want, got.lines)
+        }
+    }
+
+    @Test fun closedListCoversTheFourSitesAndTheirSubdomains() {
+        for (c in doc.cases("closed")) assertEquals(c.s("name"), c.b("expect"), Closed.isClosed(c.s("host")))
+    }
+
+    @Test fun stillWantAsksOncePerGroupWhenOldOrQuiet() {
+        for (c in doc.cases("still")) {
+            val name = c.s("name")
+            val watches = c.arr("watches").map { it.jsonObject }.map { WatchStill.Watch(it.s("id"), it.s("groupId"), it.s("title"), it.s("createdAt"), it.s("stillAt"), it.s("state")) }
+            val deals = c.arr("deals").map { it.jsonObject }.map { WatchStill.Deal(it.s("watchId"), it.s("at")) }
+            val got = WatchStill.of(watches, deals, c.s("today"))
+            val e = c.getValue("expect").jsonObject
+            assertEquals("$name row", e.b("row"), got.row)
+            assertEquals("$name watchId", e.s("watchId"), got.watchId)
+            assertEquals("$name title", e.s("title"), got.title)
+            assertEquals("$name why", e.s("why"), got.why)
+        }
+    }
 }

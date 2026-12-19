@@ -82,7 +82,14 @@
       "expect": {
         "count": 4,
         "overdueCount": 1,
-        "groups": ["ok", "overdue", "today", "tomorrow", "later", "noday"],
+        "groups": [
+          "ok",
+          "overdue",
+          "today",
+          "tomorrow",
+          "later",
+          "noday"
+        ],
         "order": [
           "ok-gate",
           "ok-run",
@@ -99,7 +106,9 @@
           "tom-income": "Tomorrow",
           "later-contract": "By Thu 31 Dec"
         },
-        "overdueIds": ["over-water"]
+        "overdueIds": [
+          "over-water"
+        ]
       }
     },
     {
@@ -173,7 +182,11 @@
       "expect": {
         "count": 5,
         "overdueCount": 2,
-        "groups": ["overdue", "today", "noday"],
+        "groups": [
+          "overdue",
+          "today",
+          "noday"
+        ],
         "order": [
           "over-oldest",
           "over-recent",
@@ -189,7 +202,10 @@
           "today-0830": "Today 08:30",
           "today-notime": "Today"
         },
-        "overdueIds": ["over-oldest", "over-recent"]
+        "overdueIds": [
+          "over-oldest",
+          "over-recent"
+        ]
       }
     },
     {
@@ -277,7 +293,10 @@
       "expect": {
         "count": 3,
         "overdueCount": 0,
-        "groups": ["ok", "today"],
+        "groups": [
+          "ok",
+          "today"
+        ],
         "order": [
           "temp-chat-ok",
           "keep-letter",
@@ -315,8 +334,14 @@
       "expect": {
         "count": 0,
         "overdueCount": 0,
-        "groups": ["tomorrow", "noday"],
-        "order": ["tom-1", "noday-1"],
+        "groups": [
+          "tomorrow",
+          "noday"
+        ],
+        "order": [
+          "tom-1",
+          "noday-1"
+        ],
         "when": {
           "tom-1": "Tomorrow"
         },
@@ -341,9 +366,15 @@
       "expect": {
         "count": 1,
         "overdueCount": 0,
-        "groups": ["today"],
-        "order": ["draft:abc123"],
-        "when": { "draft:abc123": "Today 11:00" },
+        "groups": [
+          "today"
+        ],
+        "order": [
+          "draft:abc123"
+        ],
+        "when": {
+          "draft:abc123": "Today 11:00"
+        },
         "overdueIds": []
       }
     },
@@ -456,9 +487,14 @@
             "Proof of income for Harbour Insurance",
             "Hand the laptop to Swiftbox"
           ],
-          "excludes": ["Already paid bill", "Call the dentist"]
+          "excludes": [
+            "Already paid bill",
+            "Call the dentist"
+          ]
         },
-        "separateIds": ["n-dentist"]
+        "separateIds": [
+          "n-dentist"
+        ]
       }
     },
     {
@@ -476,7 +512,9 @@
       ],
       "expect": {
         "gathered": null,
-        "separateIds": ["n-only"]
+        "separateIds": [
+          "n-only"
+        ]
       }
     }
   ],
@@ -501,17 +539,77 @@
     }
   ],
   "buttons": {
-    "approval": { "primary": "gate", "choices": ["Allow once", "Not now", "Always for this tool"], "forbidden": ["Allow all"], "menu": ["Open the chat"] },
-    "run": { "primary": "Go on", "menu": ["Open the run"] },
-    "folder_step": { "primary": "Done", "menu": ["Later", "Open the folder"] },
-    "letter_step": { "primary": "Done", "menu": ["Later", "Open the letter"] },
-    "bill": { "primary": "Open", "menu": ["Done", "Later"] },
-    "reminder": { "primary": "Done", "menu": ["Later"] },
-    "mail_reminder": { "primary": "Write the mail", "menu": ["Done", "Later"] },
-    "folder_silence": { "primary": "Write the mail", "menu": ["Done", "Later"] },
-    "folder_decide": { "primary": "Open", "menu": [] },
-    "reply_draft": { "primary": "Open", "menu": ["Dismiss"] }
-  ,
+    "approval": {
+      "primary": "gate",
+      "choices": [
+        "Allow once",
+        "Not now",
+        "Always for this tool"
+      ],
+      "forbidden": [
+        "Allow all"
+      ],
+      "menu": [
+        "Open the chat"
+      ]
+    },
+    "run": {
+      "primary": "Go on",
+      "menu": [
+        "Open the run"
+      ]
+    },
+    "folder_step": {
+      "primary": "Done",
+      "menu": [
+        "Later",
+        "Open the folder"
+      ]
+    },
+    "letter_step": {
+      "primary": "Done",
+      "menu": [
+        "Later",
+        "Open the letter"
+      ]
+    },
+    "bill": {
+      "primary": "Open",
+      "menu": [
+        "Done",
+        "Later"
+      ]
+    },
+    "reminder": {
+      "primary": "Done",
+      "menu": [
+        "Later"
+      ]
+    },
+    "mail_reminder": {
+      "primary": "Write the mail",
+      "menu": [
+        "Done",
+        "Later"
+      ]
+    },
+    "folder_silence": {
+      "primary": "Write the mail",
+      "menu": [
+        "Done",
+        "Later"
+      ]
+    },
+    "folder_decide": {
+      "primary": "Open",
+      "menu": []
+    },
+    "reply_draft": {
+      "primary": "Open",
+      "menu": [
+        "Dismiss"
+      ]
+    },
     "folder_reply": {
       "primary": "Reply",
       "menu": [
@@ -519,22 +617,49 @@
         "Later",
         "Open the folder"
       ]
-    }},
+    }
+  },
   "followup": {
     "ready": "Check the mail",
     "notReady": "Write the mail",
     "titles": [
-      { "who": "Kestrel Laptops", "title": "Ask Kestrel Laptops for news" },
-      { "who": "", "title": "Ask for news" }
+      {
+        "who": "Kestrel Laptops",
+        "title": "Ask Kestrel Laptops for news"
+      },
+      {
+        "who": "",
+        "title": "Ask for news"
+      }
     ],
     "lines": [
-      { "quiet": "No news since 16 December.", "folder": "Laptop repair", "line": "No news since 16 December · Laptop repair" },
-      { "quiet": "No answer yet.", "folder": "Car claim", "line": "No answer yet · Car claim" }
+      {
+        "quiet": "No news since 16 December.",
+        "folder": "Laptop repair",
+        "line": "No news since 16 December · Laptop repair"
+      },
+      {
+        "quiet": "No answer yet.",
+        "folder": "Car claim",
+        "line": "No answer yet · Car claim"
+      }
     ],
     "mailTitles": [
-      { "title": "No reply from Elm Garage", "titleToday": true, "want": "Ask Elm Garage for news" },
-      { "title": "No reply from dana yet", "titleToday": true, "want": "Ask dana for news" },
-      { "title": "", "titleToday": false, "want": "Ask for news" }
+      {
+        "title": "No reply from Elm Garage",
+        "titleToday": true,
+        "want": "Ask Elm Garage for news"
+      },
+      {
+        "title": "No reply from dana yet",
+        "titleToday": true,
+        "want": "Ask dana for news"
+      },
+      {
+        "title": "",
+        "titleToday": false,
+        "want": "Ask for news"
+      }
     ]
   },
   "followupCases": [
@@ -558,13 +683,27 @@
       "expect": {
         "count": 1,
         "overdueCount": 0,
-        "groups": ["today"],
-        "order": ["silence-ready"],
-        "titles": { "silence-ready": "Ask Kestrel Laptops for news" },
-        "details": { "silence-ready": "No news since 16 December · Laptop repair" },
-        "from": { "silence-ready": "" },
-        "buttons": { "silence-ready": "Check the mail" },
-        "spoken": { "silence-ready": "Ask Kestrel Laptops for news. No news since 16 December · Laptop repair. Check the mail." }
+        "groups": [
+          "today"
+        ],
+        "order": [
+          "silence-ready"
+        ],
+        "titles": {
+          "silence-ready": "Ask Kestrel Laptops for news"
+        },
+        "details": {
+          "silence-ready": "No news since 16 December · Laptop repair"
+        },
+        "from": {
+          "silence-ready": ""
+        },
+        "buttons": {
+          "silence-ready": "Check the mail"
+        },
+        "spoken": {
+          "silence-ready": "Ask Kestrel Laptops for news. No news since 16 December · Laptop repair. Check the mail."
+        }
       }
     },
     {
@@ -586,13 +725,27 @@
       "expect": {
         "count": 1,
         "overdueCount": 0,
-        "groups": ["today"],
-        "order": ["silence-write"],
-        "titles": { "silence-write": "Ask for news" },
-        "details": { "silence-write": "No answer yet · Car claim" },
-        "from": { "silence-write": "" },
-        "buttons": { "silence-write": "Write the mail" },
-        "spoken": { "silence-write": "Ask for news. No answer yet · Car claim. Write the mail." }
+        "groups": [
+          "today"
+        ],
+        "order": [
+          "silence-write"
+        ],
+        "titles": {
+          "silence-write": "Ask for news"
+        },
+        "details": {
+          "silence-write": "No answer yet · Car claim"
+        },
+        "from": {
+          "silence-write": ""
+        },
+        "buttons": {
+          "silence-write": "Write the mail"
+        },
+        "spoken": {
+          "silence-write": "Ask for news. No answer yet · Car claim. Write the mail."
+        }
       }
     },
     {
@@ -612,13 +765,27 @@
       "expect": {
         "count": 1,
         "overdueCount": 0,
-        "groups": ["today"],
-        "order": ["mail-reminder"],
-        "titles": { "mail-reminder": "Ask Elm Garage for news" },
-        "details": { "mail-reminder": "" },
-        "from": { "mail-reminder": "Mail from Elm Garage" },
-        "buttons": { "mail-reminder": "Write the mail" },
-        "spoken": { "mail-reminder": "Ask Elm Garage for news. Mail from Elm Garage. Write the mail." }
+        "groups": [
+          "today"
+        ],
+        "order": [
+          "mail-reminder"
+        ],
+        "titles": {
+          "mail-reminder": "Ask Elm Garage for news"
+        },
+        "details": {
+          "mail-reminder": ""
+        },
+        "from": {
+          "mail-reminder": "Mail from Elm Garage"
+        },
+        "buttons": {
+          "mail-reminder": "Write the mail"
+        },
+        "spoken": {
+          "mail-reminder": "Ask Elm Garage for news. Mail from Elm Garage. Write the mail."
+        }
       }
     }
   ],
@@ -837,6 +1004,32 @@
           "late"
         ]
       }
+    },
+    {
+      "id": "shop-turn-still",
+      "why": "A Still want this? row is in To look at, not counted and with no notice.",
+      "items": [
+        {
+          "id": "still",
+          "kind": "watch_still",
+          "title": "Still want Tern NV2 2 TB?",
+          "fromKind": "Watch",
+          "fromName": "Tern NV2 2 TB",
+          "at": 1767600000000
+        }
+      ],
+      "expect": {
+        "count": 0,
+        "overdueCount": 0,
+        "groups": [
+          "look"
+        ],
+        "order": [
+          "still"
+        ],
+        "when": {},
+        "overdueIds": []
+      }
     }
   ],
   "shopTurnButtons": {
@@ -858,11 +1051,18 @@
         "Done"
       ],
       "note": "Track only when the order has a tracking link"
+    },
+    "watch_still": {
+      "primary": "Keep watching",
+      "menu": [
+        "Stop watching"
+      ]
     }
   },
   "shopTurnLocked": {
     "order_late": "An order to ask about",
     "order_missing": "An order to ask about",
-    "carrier_asks": "A parcel needs you"
+    "carrier_asks": "A parcel needs you",
+    "watch_still": "A watch to look at"
   }
 }

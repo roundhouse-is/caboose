@@ -1,5 +1,5 @@
 {
- "about": "Shared rules for phase 1 of Your shopping (docs/design/shopping.md, Phase 1 build). Both apps read this file. Frozen with the spec: change it only in a commit of its own that says why. Every shop, carrier, person, product and price is invented; .example domains are never opened. Days are YYYY-MM-DD, times local YYYY-MM-DDTHH:MM, money in cents. Day words are as ActionRules.dayText: 'Fri 18 Dec'. Euro amounts are shown as '84.90 €', whole euros as '90 €'.",
+ "about": "Shared rules for phase 1 and round 1b of Your shopping (docs/design/shopping.md, Phase 1 build and Round 1b: Watches, the rest). Both apps read this file. Frozen with the spec: change it only in a commit of its own that says why. Every shop, carrier, person, product and price is invented; .example domains are never opened. Days are YYYY-MM-DD, times local YYYY-MM-DDTHH:MM, money in cents. Day words are as ActionRules.dayText: 'Fri 18 Dec'. Euro amounts are shown as '84.90 €', whole euros as '90 €'.",
  "orderReads": {
   "about": "OrderRead.accept(text, sender, sentAt, answer): the entries kept from a model answer. Compare 'kept' as a set of kind, label, value, plus 'due', 'who' and 'quote' where given. 'dropped' names the answer fields refused: order, parcel, amounts (items, paid) not standing in the mail sign by sign (FolderCheck.has), a step whose words are not a quote of the mail ('step'). A status line read by OrderMail.of gives the stage's quote. kind none keeps nothing. 'asks' set: every kept entry gets doubt new and no stage is kept.",
   "cases": [
@@ -2283,6 +2283,1219 @@
     "now": "2026-12-18T15:00",
     "expect": {
      "send": "none"
+    }
+   }
+  ]
+ },
+ "pageReads": {
+  "about": "PageRead.accept(text, answer): a page's visible text and a model answer to the fields round 1b reads when a page has no structured price or states a 30-day lowest in words. title is kept when its words are found in the text (FolderCheck.find); price, delivery and list are kept only when the amount stands in the text sign by sign (FolderCheck.has), in cents, -1 when absent; stated30 is kept only when stated30words is a quote found in the text and stated30 stands in the text sign by sign; pieces is kept above 0 and unit as written. dropped names the answer fields refused: title, price, delivery, list, stated30. currency is the answer's currency in capitals, EUR when blank.",
+  "cases": [
+   {
+    "name": "a page with every field in its words",
+    "text": "Tern NV2 2 TB NVMe SSD\nPrice: 104.90 EUR\nDelivery: 4.90 EUR\nWas 129.00 EUR\nLowest price of the last 30 days: 99.90 EUR\nPack of 6 pairs",
+    "answer": {
+     "title": "Tern NV2 2 TB",
+     "price": "104.90",
+     "currency": "eur",
+     "delivery": "4.90",
+     "list": "129.00",
+     "stated30": "99.90",
+     "stated30words": "Lowest price of the last 30 days: 99.90 EUR",
+     "pieces": 6,
+     "unit": "pair"
+    },
+    "expect": {
+     "title": "Tern NV2 2 TB",
+     "priceCents": 10490,
+     "currency": "EUR",
+     "deliveryCents": 490,
+     "listCents": 12900,
+     "stated30Cents": 9990,
+     "stated30Words": "Lowest price of the last 30 days: 99.90 EUR",
+     "pieces": 6,
+     "unit": "pair",
+     "dropped": []
+    }
+   },
+   {
+    "name": "a price not in the text is dropped",
+    "text": "Tern NV2 2 TB NVMe SSD\nPrice: 104.90 EUR",
+    "answer": {
+     "title": "Tern NV2 2 TB",
+     "price": "84.90",
+     "currency": "EUR",
+     "delivery": "",
+     "list": "",
+     "stated30": "",
+     "stated30words": "",
+     "pieces": 0,
+     "unit": ""
+    },
+    "expect": {
+     "title": "Tern NV2 2 TB",
+     "priceCents": -1,
+     "currency": "EUR",
+     "deliveryCents": -1,
+     "listCents": -1,
+     "stated30Cents": -1,
+     "stated30Words": "",
+     "pieces": 0,
+     "unit": "",
+     "dropped": [
+      "price"
+     ]
+    }
+   },
+   {
+    "name": "stated30 without its quote in the text is dropped",
+    "text": "Sonnet H2 headphones\nPrice: 79.90 EUR\nLowest price of the last 30 days: 89.90 EUR",
+    "answer": {
+     "title": "Sonnet H2 headphones",
+     "price": "79.90",
+     "currency": "EUR",
+     "delivery": "",
+     "list": "",
+     "stated30": "99.90",
+     "stated30words": "Lowest price of the last 30 days: 99.90 EUR",
+     "pieces": 0,
+     "unit": ""
+    },
+    "expect": {
+     "title": "Sonnet H2 headphones",
+     "priceCents": 7990,
+     "currency": "EUR",
+     "deliveryCents": -1,
+     "listCents": -1,
+     "stated30Cents": -1,
+     "stated30Words": "",
+     "pieces": 0,
+     "unit": "",
+     "dropped": [
+      "stated30"
+     ]
+    }
+   },
+   {
+    "name": "stated30 quote found with its amount",
+    "text": "Sonnet H2 headphones\nPrice: 79.90 EUR\nThe shop's own words: Lowest price of the last 30 days: 79.90 EUR",
+    "answer": {
+     "title": "Sonnet H2 headphones",
+     "price": "79.90",
+     "currency": "EUR",
+     "delivery": "",
+     "list": "",
+     "stated30": "79.90",
+     "stated30words": "Lowest price of the last 30 days: 79.90 EUR",
+     "pieces": 0,
+     "unit": ""
+    },
+    "expect": {
+     "title": "Sonnet H2 headphones",
+     "priceCents": 7990,
+     "currency": "EUR",
+     "deliveryCents": -1,
+     "listCents": -1,
+     "stated30Cents": 7990,
+     "stated30Words": "Lowest price of the last 30 days: 79.90 EUR",
+     "pieces": 0,
+     "unit": "",
+     "dropped": []
+    }
+   },
+   {
+    "name": "delivery and list not in the text are dropped",
+    "text": "Tern NV2 2 TB\nPrice: 104.90 EUR",
+    "answer": {
+     "title": "Tern NV2 2 TB",
+     "price": "104.90",
+     "currency": "EUR",
+     "delivery": "4.90",
+     "list": "129.00",
+     "stated30": "",
+     "stated30words": "",
+     "pieces": 0,
+     "unit": ""
+    },
+    "expect": {
+     "title": "Tern NV2 2 TB",
+     "priceCents": 10490,
+     "currency": "EUR",
+     "deliveryCents": -1,
+     "listCents": -1,
+     "stated30Cents": -1,
+     "stated30Words": "",
+     "pieces": 0,
+     "unit": "",
+     "dropped": [
+      "delivery",
+      "list"
+     ]
+    }
+   },
+   {
+    "name": "a title not in the text is dropped",
+    "text": "Price: 52.00 EUR\nLumen P5 1 TB SSD",
+    "answer": {
+     "title": "Lumen P9 2 TB",
+     "price": "52.00",
+     "currency": "EUR",
+     "delivery": "",
+     "list": "",
+     "stated30": "",
+     "stated30words": "",
+     "pieces": 1,
+     "unit": "piece"
+    },
+    "expect": {
+     "title": "",
+     "priceCents": 5200,
+     "currency": "EUR",
+     "deliveryCents": -1,
+     "listCents": -1,
+     "stated30Cents": -1,
+     "stated30Words": "",
+     "pieces": 1,
+     "unit": "piece",
+     "dropped": [
+      "title"
+     ]
+    }
+   },
+   {
+    "name": "pieces above zero with the unit as written",
+    "text": "Merino socks, 6 pairs for 34.98 EUR",
+    "answer": {
+     "title": "Merino socks",
+     "price": "34.98",
+     "currency": "EUR",
+     "delivery": "",
+     "list": "",
+     "stated30": "",
+     "stated30words": "",
+     "pieces": 6,
+     "unit": "pair"
+    },
+    "expect": {
+     "title": "Merino socks",
+     "priceCents": 3498,
+     "currency": "EUR",
+     "deliveryCents": -1,
+     "listCents": -1,
+     "stated30Cents": -1,
+     "stated30Words": "",
+     "pieces": 6,
+     "unit": "pair",
+     "dropped": []
+    }
+   }
+  ]
+ },
+ "verdicts2": {
+  "about": "Verdict.of(record, markCents, listCents, toldCents, stated30Cents, pieces, unit, orderTotalCents, orderPieces, orderDay): the verdict of verdicts extended by round 1b. A row's source is page, same, mail or model and changes no rule. A deal with stated30Cents above today's total adds '15 € under the shop's own lowest price of the last 30 days.' A list or strike price with stated30Cents at or under today's total is never a deal: the flag says 'Not lower than before. The shop's own lowest price of the last 30 days was 79.90 €.' and there is no verdict. Else the list flag stands as in verdicts. piece: with no mark hit and no lowest, an order record and today's total with delivery divided by pieces (rounded half up) under the order's amount divided by orderPieces gives 'Cheaper per pair than last time: 4.97 € a pair. You paid 5.83 € on Tue 3 Mar.' with unit as written, 'piece' when blank.",
+  "cases": [
+   {
+    "name": "under the mark and under the stated 30-day lowest",
+    "record": [
+     {
+      "day": "2027-01-05",
+      "cents": 8490,
+      "deliveryCents": 0
+     }
+    ],
+    "markCents": 9000,
+    "listCents": -1,
+    "toldCents": [],
+    "stated30Cents": 9990,
+    "pieces": 1,
+    "unit": "",
+    "orderTotalCents": -1,
+    "orderPieces": 1,
+    "orderDay": "",
+    "expect": {
+     "verdict": "mark",
+     "words": "Under your 90 €. 15 € under the shop's own lowest price of the last 30 days.",
+     "deal": true,
+     "flag": ""
+    }
+   },
+   {
+    "name": "the lowest with a stated 30-day lowest above it",
+    "record": [
+     {
+      "day": "2026-12-20",
+      "cents": 10490,
+      "deliveryCents": 0
+     },
+     {
+      "day": "2027-01-05",
+      "cents": 7990,
+      "deliveryCents": 0
+     }
+    ],
+    "markCents": -1,
+    "listCents": -1,
+    "toldCents": [],
+    "stated30Cents": 8990,
+    "pieces": 1,
+    "unit": "",
+    "orderTotalCents": -1,
+    "orderPieces": 1,
+    "orderDay": "",
+    "expect": {
+     "verdict": "lowest",
+     "words": "The lowest Caboose has seen since it began watching on Sun 20 Dec. 10 € under the shop's own lowest price of the last 30 days.",
+     "deal": true,
+     "flag": ""
+    }
+   },
+   {
+    "name": "a list price and a stated low at today's price is a red flag",
+    "record": [
+     {
+      "day": "2026-12-20",
+      "cents": 7990,
+      "deliveryCents": 0
+     },
+     {
+      "day": "2027-01-05",
+      "cents": 7990,
+      "deliveryCents": 0
+     }
+    ],
+    "markCents": 9000,
+    "listCents": 12900,
+    "toldCents": [],
+    "stated30Cents": 7990,
+    "pieces": 1,
+    "unit": "",
+    "orderTotalCents": -1,
+    "orderPieces": 1,
+    "orderDay": "",
+    "expect": {
+     "verdict": "",
+     "words": "",
+     "deal": false,
+     "flag": "Not lower than before. The shop's own lowest price of the last 30 days was 79.90 €."
+    }
+   },
+   {
+    "name": "a list price and a stated low under today's price is a red flag",
+    "record": [
+     {
+      "day": "2026-12-20",
+      "cents": 7990,
+      "deliveryCents": 0
+     },
+     {
+      "day": "2027-01-05",
+      "cents": 7990,
+      "deliveryCents": 0
+     }
+    ],
+    "markCents": 9000,
+    "listCents": 12900,
+    "toldCents": [],
+    "stated30Cents": 6990,
+    "pieces": 1,
+    "unit": "",
+    "orderTotalCents": -1,
+    "orderPieces": 1,
+    "orderDay": "",
+    "expect": {
+     "verdict": "",
+     "words": "",
+     "deal": false,
+     "flag": "Not lower than before. The shop's own lowest price of the last 30 days was 69.90 €."
+    }
+   },
+   {
+    "name": "a model-read price is judged by the same facts",
+    "record": [
+     {
+      "day": "2027-01-05",
+      "cents": 8490,
+      "deliveryCents": 0,
+      "source": "model"
+     }
+    ],
+    "markCents": 9000,
+    "listCents": -1,
+    "toldCents": [],
+    "stated30Cents": -1,
+    "pieces": 1,
+    "unit": "",
+    "orderTotalCents": -1,
+    "orderPieces": 1,
+    "orderDay": "",
+    "expect": {
+     "verdict": "mark",
+     "words": "Under your 90 €.",
+     "deal": true,
+     "flag": ""
+    }
+   },
+   {
+    "name": "cheaper per pair than last time",
+    "record": [
+     {
+      "day": "2027-01-05",
+      "cents": 2490,
+      "deliveryCents": 490
+     }
+    ],
+    "markCents": -1,
+    "listCents": -1,
+    "toldCents": [],
+    "stated30Cents": -1,
+    "pieces": 6,
+    "unit": "pair",
+    "orderTotalCents": 3498,
+    "orderPieces": 6,
+    "orderDay": "2026-03-03",
+    "expect": {
+     "verdict": "piece",
+     "words": "Cheaper per pair than last time: 4.97 € a pair. You paid 5.83 € on Tue 3 Mar.",
+     "deal": true,
+     "flag": ""
+    }
+   },
+   {
+    "name": "blank unit reads piece",
+    "record": [
+     {
+      "day": "2027-01-05",
+      "cents": 2490,
+      "deliveryCents": 490
+     }
+    ],
+    "markCents": -1,
+    "listCents": -1,
+    "toldCents": [],
+    "stated30Cents": -1,
+    "pieces": 6,
+    "unit": "",
+    "orderTotalCents": 3498,
+    "orderPieces": 6,
+    "orderDay": "2026-03-03",
+    "expect": {
+     "verdict": "piece",
+     "words": "Cheaper per piece than last time: 4.97 € a piece. You paid 5.83 € on Tue 3 Mar.",
+     "deal": true,
+     "flag": ""
+    }
+   },
+   {
+    "name": "not cheaper per piece than last time",
+    "record": [
+     {
+      "day": "2027-01-05",
+      "cents": 3600,
+      "deliveryCents": 0
+     }
+    ],
+    "markCents": -1,
+    "listCents": -1,
+    "toldCents": [],
+    "stated30Cents": -1,
+    "pieces": 6,
+    "unit": "pair",
+    "orderTotalCents": 3498,
+    "orderPieces": 6,
+    "orderDay": "2026-03-03",
+    "expect": {
+     "verdict": "",
+     "words": "",
+     "deal": false,
+     "flag": ""
+    }
+   },
+   {
+    "name": "the same piece price is never told twice",
+    "record": [
+     {
+      "day": "2027-01-05",
+      "cents": 2490,
+      "deliveryCents": 490
+     }
+    ],
+    "markCents": -1,
+    "listCents": -1,
+    "toldCents": [
+     2980
+    ],
+    "stated30Cents": -1,
+    "pieces": 6,
+    "unit": "pair",
+    "orderTotalCents": 3498,
+    "orderPieces": 6,
+    "orderDay": "2026-03-03",
+    "expect": {
+     "verdict": "piece",
+     "words": "Cheaper per pair than last time: 4.97 € a pair. You paid 5.83 € on Tue 3 Mar.",
+     "deal": false,
+     "flag": ""
+    }
+   }
+  ]
+ },
+ "alerts": {
+  "about": "AlertRead.accept(text, answer) and AlertMatch.of(read, sender, subject, watches, remembered, modelWatchId, modelScore): a price alert mail, the model answer to product, price, currency, shop and link, and the watches. accept keeps a field only when its words or amount stand in the mail (FolderCheck.find, FolderCheck.has) and names refused fields in dropped. match joins by link, comparing host and path without query or fragment; else a remembered sender and title of state yes joins that watch, state no never asks for that pair again, state asked stays asked; else the decision model's watch above 0.6 asks once (state asked); else none. state is joined, asked or none with reason link, remembered, no, model, unsure or price. cents is -1 when price was dropped.",
+  "cases": [
+   {
+    "name": "a link joins its watch",
+    "text": "Your price alarm: Tern NV2 2 TB is now 86.49 EUR at Pixelmarkt.\nhttps://pixelmarkt.example/tern-nv2?utm=idealo",
+    "sender": "alerts@idealo.example",
+    "subject": "Your price alarm: Tern NV2 2 TB now 86.49 EUR",
+    "answer": {
+     "product": "Tern NV2 2 TB",
+     "price": "86.49",
+     "currency": "eur",
+     "shop": "Pixelmarkt",
+     "link": "https://pixelmarkt.example/tern-nv2?utm=idealo"
+    },
+    "watches": [
+     {
+      "id": "w1",
+      "title": "Tern NV2 2 TB",
+      "url": "https://pixelmarkt.example/tern-nv2"
+     },
+     {
+      "id": "w2",
+      "title": "Other",
+      "url": "https://bytehaus.example/other"
+     }
+    ],
+    "remembered": [],
+    "modelWatchId": "",
+    "modelScore": 0,
+    "expect": {
+     "product": "Tern NV2 2 TB",
+     "cents": 8649,
+     "currency": "EUR",
+     "shop": "Pixelmarkt",
+     "link": "https://pixelmarkt.example/tern-nv2?utm=idealo",
+     "dropped": [],
+     "state": "joined",
+     "watchId": "w1",
+     "reason": "link"
+    }
+   },
+   {
+    "name": "a remembered sender and title joins by code",
+    "text": "Your price alarm: Tern NV2 2 TB is now 84.90 EUR.\nhttps://idealo.example/go/xyz",
+    "sender": "alerts@idealo.example",
+    "subject": "Your price alarm: Tern NV2 2 TB now 84.90 EUR",
+    "answer": {
+     "product": "Tern NV2 2 TB",
+     "price": "84.90",
+     "currency": "EUR",
+     "shop": "Pixelmarkt",
+     "link": "https://idealo.example/go/xyz"
+    },
+    "watches": [
+     {
+      "id": "w1",
+      "title": "Tern NV2 2 TB",
+      "url": "https://pixelmarkt.example/tern-nv2"
+     }
+    ],
+    "remembered": [
+     {
+      "sender": "alerts@idealo.example",
+      "title": "Your price alarm: Tern NV2 2 TB now 84.90 EUR",
+      "state": "yes",
+      "watchId": "w1"
+     }
+    ],
+    "modelWatchId": "",
+    "modelScore": 0,
+    "expect": {
+     "product": "Tern NV2 2 TB",
+     "cents": 8490,
+     "currency": "EUR",
+     "shop": "Pixelmarkt",
+     "link": "https://idealo.example/go/xyz",
+     "dropped": [],
+     "state": "joined",
+     "watchId": "w1",
+     "reason": "remembered"
+    }
+   },
+   {
+    "name": "a remembered no never asks again",
+    "text": "Your price alarm: Tern NV2 2 TB is now 84.90 EUR.\nhttps://idealo.example/go/xyz",
+    "sender": "alerts@idealo.example",
+    "subject": "Your price alarm: Tern NV2 2 TB now 84.90 EUR",
+    "answer": {
+     "product": "Tern NV2 2 TB",
+     "price": "84.90",
+     "currency": "EUR",
+     "shop": "Pixelmarkt",
+     "link": "https://idealo.example/go/xyz"
+    },
+    "watches": [
+     {
+      "id": "w1",
+      "title": "Tern NV2 2 TB",
+      "url": "https://pixelmarkt.example/tern-nv2"
+     }
+    ],
+    "remembered": [
+     {
+      "sender": "alerts@idealo.example",
+      "title": "Your price alarm: Tern NV2 2 TB now 84.90 EUR",
+      "state": "no",
+      "watchId": ""
+     }
+    ],
+    "modelWatchId": "w1",
+    "modelScore": 0.99,
+    "expect": {
+     "product": "Tern NV2 2 TB",
+     "cents": 8490,
+     "currency": "EUR",
+     "shop": "Pixelmarkt",
+     "link": "https://idealo.example/go/xyz",
+     "dropped": [],
+     "state": "none",
+     "watchId": "",
+     "reason": "no"
+    }
+   },
+   {
+    "name": "the decision model asks about one watch",
+    "text": "Your price alarm: Tern NV2 SSD 2TB now 86.49 EUR\nhttps://idealo.example/go/xyz",
+    "sender": "alerts@idealo.example",
+    "subject": "Your price alarm: Tern NV2 SSD 2TB now 86.49 EUR",
+    "answer": {
+     "product": "Tern NV2 2 TB",
+     "price": "86.49",
+     "currency": "EUR",
+     "shop": "",
+     "link": "https://idealo.example/go/xyz"
+    },
+    "watches": [
+     {
+      "id": "w1",
+      "title": "Tern NV2 2 TB",
+      "url": "https://pixelmarkt.example/tern-nv2"
+     }
+    ],
+    "remembered": [],
+    "modelWatchId": "w1",
+    "modelScore": 0.82,
+    "expect": {
+     "product": "Tern NV2 2 TB",
+     "cents": 8649,
+     "currency": "EUR",
+     "shop": "",
+     "link": "https://idealo.example/go/xyz",
+     "dropped": [
+      "shop"
+     ],
+     "state": "asked",
+     "watchId": "w1",
+     "reason": "model"
+    }
+   },
+   {
+    "name": "a low model score matches nothing",
+    "text": "Your price alarm: Tern NV2 SSD 2TB now 86.49 EUR\nhttps://idealo.example/go/xyz",
+    "sender": "alerts@idealo.example",
+    "subject": "Your price alarm: Tern NV2 SSD 2TB now 86.49 EUR",
+    "answer": {
+     "product": "Tern NV2 2 TB",
+     "price": "86.49",
+     "currency": "EUR",
+     "shop": "Pixelmarkt",
+     "link": "https://idealo.example/go/xyz"
+    },
+    "watches": [
+     {
+      "id": "w1",
+      "title": "Tern NV2 2 TB",
+      "url": "https://pixelmarkt.example/tern-nv2"
+     }
+    ],
+    "remembered": [],
+    "modelWatchId": "w1",
+    "modelScore": 0.4,
+    "expect": {
+     "product": "Tern NV2 2 TB",
+     "cents": 8649,
+     "currency": "EUR",
+     "shop": "",
+     "link": "https://idealo.example/go/xyz",
+     "dropped": [
+      "shop"
+     ],
+     "state": "none",
+     "watchId": "",
+     "reason": "unsure"
+    }
+   },
+   {
+    "name": "a price not in the mail is dropped and matches nothing",
+    "text": "Your price alarm: Tern NV2 2 TB is cheaper today.\nhttps://idealo.example/go/xyz",
+    "sender": "alerts@idealo.example",
+    "subject": "Your price alarm: Tern NV2 2 TB cheaper",
+    "answer": {
+     "product": "Tern NV2 2 TB",
+     "price": "59.99",
+     "currency": "EUR",
+     "shop": "",
+     "link": "https://idealo.example/go/xyz"
+    },
+    "watches": [
+     {
+      "id": "w1",
+      "title": "Tern NV2 2 TB",
+      "url": "https://pixelmarkt.example/tern-nv2"
+     }
+    ],
+    "remembered": [],
+    "modelWatchId": "",
+    "modelScore": 0,
+    "expect": {
+     "product": "Tern NV2 2 TB",
+     "cents": -1,
+     "currency": "EUR",
+     "shop": "",
+     "link": "https://idealo.example/go/xyz",
+     "dropped": [
+      "price",
+      "shop"
+     ],
+     "state": "none",
+     "watchId": "",
+     "reason": "price"
+    }
+   }
+  ]
+ },
+ "listings": {
+  "about": "ListingRead.accept(text, answer) and ListingCheck.of(fields, today, knownCents, marketplace): a shared listing's page text and a model answer, then the facts as lines with a level first. accept keeps title, place and returns only when found in the text (FolderCheck.find), price only when it stands sign by sign (FolderCheck.has), seller kind private or trader, a parsed since date, ratings and sold, ship collect, send or both, and each pay way only when its words are found in the text (dropped names title, price, place, returns, pay, seller, ship). check gives lines in order with level Stop, Ask or Seen: Stop for a payment link, PayPal Friends, gift card, crypto or money transfer ('It asks for PayPal Friends: \"words\".', 'It asks to pay from a link: \"words\".', 'It asks for payment by gift card: \"words\".', 'It asks for payment by crypto: \"words\".', 'It asks for a money transfer: \"words\".') and a price under half knownCents ('It costs 39 €, under half the usual 99 €.'); Ask for a seller joined under 30 days ('The seller joined 12 days ago.') and/or no ratings ('The seller joined 12 days ago, with no ratings.' or 'The seller has no ratings.'); Seen for private or trader ('A private seller: no 14-day return and no legal guarantee', 'A trader: a 14-day return and a legal guarantee.'), collect/send ('Collect only, as the page says.', 'Sent only, as the page says.', 'Collect or send, as the page says.') and on a marketplace ('Paying outside the marketplace loses its buyer protection').",
+  "cases": [
+   {
+    "name": "paypal friends and a new seller with no ratings",
+    "text": "Tern NV2 2 TB NEU OVP\n39 €\nLeipzig\nNur PayPal Freunde gewünscht\nPrivate seller\nSeller joined 12 days ago, no ratings\nVersand möglich\nA private seller: no 14-day return and no legal guarantee",
+    "answer": {
+     "title": "Tern NV2 2 TB NEU OVP",
+     "price": "39",
+     "currency": "EUR",
+     "seller": {
+      "kind": "private",
+      "since": "2026-12-24",
+      "ratings": "0",
+      "sold": ""
+     },
+     "place": "Leipzig",
+     "ship": "send",
+     "pay": [
+      {
+       "way": "paypal_friends",
+       "words": "nur PayPal Freunde"
+      }
+     ],
+     "returns": ""
+    },
+    "today": "2027-01-05",
+    "knownCents": -1,
+    "marketplace": true,
+    "expect": {
+     "title": "Tern NV2 2 TB NEU OVP",
+     "priceCents": 3900,
+     "currency": "EUR",
+     "sellerKind": "private",
+     "place": "Leipzig",
+     "dropped": [],
+     "lines": [
+      {
+       "level": "Stop",
+       "text": "It asks for PayPal Friends: \"nur PayPal Freunde\"."
+      },
+      {
+       "level": "Ask",
+       "text": "The seller joined 12 days ago, with no ratings."
+      },
+      {
+       "level": "Seen",
+       "text": "A private seller: no 14-day return and no legal guarantee"
+      },
+      {
+       "level": "Seen",
+       "text": "Sent only, as the page says."
+      },
+      {
+       "level": "Seen",
+       "text": "Paying outside the marketplace loses its buyer protection"
+      }
+     ]
+    }
+   },
+   {
+    "name": "a payment link and a price under half the usual",
+    "text": "Tern NV2 2 TB used\n39 €\nLeipzig\nPay here: pay.example/checkout\nPay in Bitcoin\nSeller since 2025-01-01 with 12 ratings\nAbholung\n",
+    "answer": {
+     "title": "Tern NV2 2 TB used",
+     "price": "39",
+     "currency": "EUR",
+     "seller": {
+      "kind": "trader",
+      "since": "2025-01-01",
+      "ratings": "12",
+      "sold": "20"
+     },
+     "place": "Leipzig",
+     "ship": "collect",
+     "pay": [
+      {
+       "way": "link",
+       "words": "pay.example/checkout"
+      },
+      {
+       "way": "crypto",
+       "words": "Pay in Bitcoin"
+      }
+     ],
+     "returns": ""
+    },
+    "today": "2027-01-05",
+    "knownCents": 9900,
+    "marketplace": false,
+    "expect": {
+     "title": "Tern NV2 2 TB used",
+     "priceCents": 3900,
+     "currency": "EUR",
+     "sellerKind": "trader",
+     "place": "Leipzig",
+     "dropped": [],
+     "lines": [
+      {
+       "level": "Stop",
+       "text": "It asks to pay from a link: \"pay.example/checkout\"."
+      },
+      {
+       "level": "Stop",
+       "text": "It asks for payment by crypto: \"Pay in Bitcoin\"."
+      },
+      {
+       "level": "Stop",
+       "text": "It costs 39 €, under half the usual 99 €."
+      },
+      {
+       "level": "Seen",
+       "text": "A trader: a 14-day return and a legal guarantee."
+      },
+      {
+       "level": "Seen",
+       "text": "Collect only, as the page says."
+      }
+     ]
+    }
+   },
+   {
+    "name": "gift card and money transfer are stops",
+    "text": "Headphones 60 €\nGift card only\nWestern Union accepted\nPayPal with buyer protection\nCash in person\n",
+    "answer": {
+     "title": "Headphones",
+     "price": "60",
+     "currency": "EUR",
+     "seller": {
+      "kind": "private",
+      "since": "2026-01-01",
+      "ratings": "5",
+      "sold": ""
+     },
+     "place": "",
+     "ship": "",
+     "pay": [
+      {
+       "way": "gift_card",
+       "words": "Gift card only"
+      },
+      {
+       "way": "money_transfer",
+       "words": "Western Union accepted"
+      },
+      {
+       "way": "paypal_protected",
+       "words": "PayPal with buyer protection"
+      },
+      {
+       "way": "cash",
+       "words": "Cash in person"
+      },
+      {
+       "way": "marketplace",
+       "words": "Buyer protection"
+      }
+     ],
+     "returns": ""
+    },
+    "today": "2027-01-05",
+    "knownCents": -1,
+    "marketplace": false,
+    "expect": {
+     "title": "Headphones",
+     "priceCents": 6000,
+     "currency": "EUR",
+     "sellerKind": "private",
+     "place": "",
+     "dropped": [
+      "marketplace"
+     ],
+     "lines": []
+    }
+   },
+   {
+    "name": "pay words not on the page are dropped",
+    "text": "Tern NV2 2 TB\n39 €\nLeipzig\n",
+    "answer": {
+     "title": "Tern NV2 2 TB",
+     "price": "39",
+     "currency": "EUR",
+     "seller": {
+      "kind": "private",
+      "since": "",
+      "ratings": "0",
+      "sold": ""
+     },
+     "place": "Leipzig",
+     "ship": "send",
+     "pay": [
+      {
+       "way": "crypto",
+       "words": "pay in bitcoin"
+      },
+      {
+       "way": "paypal_friends",
+       "words": "friends and family"
+      }
+     ],
+     "returns": ""
+    },
+    "today": "2027-01-05",
+    "knownCents": -1,
+    "marketplace": false,
+    "expect": {
+     "title": "Tern NV2 2 TB",
+     "priceCents": 3900,
+     "currency": "EUR",
+     "sellerKind": "private",
+     "place": "Leipzig",
+     "dropped": [
+      "pay"
+     ],
+     "lines": [
+      {
+       "level": "Ask",
+       "text": "The seller has no ratings."
+      },
+      {
+       "level": "Seen",
+       "text": "A private seller: no 14-day return and no legal guarantee"
+      },
+      {
+       "level": "Seen",
+       "text": "Sent only, as the page says."
+      }
+     ]
+    }
+   },
+   {
+    "name": "a value not on the page is dropped",
+    "text": "Lumen P5 1 TB\n52 €\n",
+    "answer": {
+     "title": "Lumen P9 2 TB",
+     "price": "49",
+     "currency": "EUR",
+     "seller": {
+      "kind": "trader",
+      "since": "2024-01-01",
+      "ratings": "8",
+      "sold": ""
+     },
+     "place": "Berlin",
+     "ship": "both",
+     "pay": [],
+     "returns": "14 days"
+    },
+    "today": "2027-01-05",
+    "knownCents": -1,
+    "marketplace": false,
+    "expect": {
+     "title": "",
+     "priceCents": -1,
+     "currency": "EUR",
+     "sellerKind": "trader",
+     "place": "",
+     "dropped": [
+      "title",
+      "price",
+      "place",
+      "returns"
+     ],
+     "lines": [
+      {
+       "level": "Seen",
+       "text": "A trader: a 14-day return and a legal guarantee."
+      },
+      {
+       "level": "Seen",
+       "text": "Collect or send, as the page says."
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "closed": {
+  "about": "Closed.isClosed(host): whether a host belongs to a site whose terms forbid apps reading it in the background: Kleinanzeigen, Amazon, Vinted or Facebook, equal to or under their domains. A link to one is never read by a watch or a name search; a listing the person shares is still read as their own reading.",
+  "cases": [
+   {
+    "name": "kleinanzeigen",
+    "host": "www.kleinanzeigen.de",
+    "expect": true
+   },
+   {
+    "name": "kleinanzeigen bare",
+    "host": "kleinanzeigen.de",
+    "expect": true
+   },
+   {
+    "name": "amazon germany",
+    "host": "www.amazon.de",
+    "expect": true
+   },
+   {
+    "name": "amazon smile",
+    "host": "smile.amazon.de",
+    "expect": true
+   },
+   {
+    "name": "amazon com",
+    "host": "amazon.com",
+    "expect": true
+   },
+   {
+    "name": "vinted",
+    "host": "www.vinted.de",
+    "expect": true
+   },
+   {
+    "name": "vinted fr",
+    "host": "vinted.fr",
+    "expect": true
+   },
+   {
+    "name": "facebook",
+    "host": "www.facebook.com",
+    "expect": true
+   },
+   {
+    "name": "facebook mobile",
+    "host": "m.facebook.com",
+    "expect": true
+   },
+   {
+    "name": "a shop",
+    "host": "bytehaus.example",
+    "expect": false
+   },
+   {
+    "name": "pixelmarkt",
+    "host": "pixelmarkt.example",
+    "expect": false
+   },
+   {
+    "name": "ebay",
+    "host": "www.ebay.de",
+    "expect": false
+   },
+   {
+    "name": "idealo",
+    "host": "www.idealo.de",
+    "expect": false
+   },
+   {
+    "name": "kleinanzeigen in another host",
+    "host": "kleinanzeigen.de.evil.example",
+    "expect": false
+   },
+   {
+    "name": "not kleinanzeigen",
+    "host": "notkleinanzeigen.de",
+    "expect": false
+   }
+  ]
+ },
+ "still": {
+  "about": "WatchStill.of(watches, deals, today): watches in a group (the same non-zero groupId, else one watch with 0) ask one Still want this? row when the group is 6 months old, or 3 months passed since it began or its last deal with no newer deal, and stillAt is empty or older than that span. The row is titled 'Still want <title>?' and names the first watch's id. watches give id, groupId, title, createdAt, stillAt and state (on or stopped); deals give watchId and at. Days are YYYY-MM-DD.",
+  "cases": [
+   {
+    "name": "a watch 6 months old asks",
+    "watches": [
+     {
+      "id": "w1",
+      "groupId": 0,
+      "title": "Tern NV2 2 TB",
+      "createdAt": "2026-06-01",
+      "stillAt": "",
+      "state": "on"
+     }
+    ],
+    "deals": [
+     {
+      "watchId": "w1",
+      "at": "2026-11-01"
+     }
+    ],
+    "today": "2027-01-05",
+    "expect": {
+     "row": true,
+     "watchId": "w1",
+     "title": "Still want Tern NV2 2 TB?",
+     "why": "months"
+    }
+   },
+   {
+    "name": "no deal in 3 months asks",
+    "watches": [
+     {
+      "id": "w1",
+      "groupId": 0,
+      "title": "Lumen P5 1 TB",
+      "createdAt": "2026-10-05",
+      "stillAt": "",
+      "state": "on"
+     }
+    ],
+    "deals": [],
+    "today": "2027-01-05",
+    "expect": {
+     "row": true,
+     "watchId": "w1",
+     "title": "Still want Lumen P5 1 TB?",
+     "why": "nodeal"
+    }
+   },
+   {
+    "name": "a recent deal and under 6 months does not ask",
+    "watches": [
+     {
+      "id": "w1",
+      "groupId": 0,
+      "title": "Tern NV2 2 TB",
+      "createdAt": "2026-10-05",
+      "stillAt": "",
+      "state": "on"
+     }
+    ],
+    "deals": [
+     {
+      "watchId": "w1",
+      "at": "2026-12-20"
+     }
+    ],
+    "today": "2027-01-05",
+    "expect": {
+     "row": false,
+     "watchId": "",
+     "title": "",
+     "why": ""
+    }
+   },
+   {
+    "name": "a group of shops asks once with the first watch",
+    "watches": [
+     {
+      "id": "w1",
+      "groupId": "g1",
+      "title": "Tern NV2 2 TB",
+      "createdAt": "2026-06-20",
+      "stillAt": "",
+      "state": "on"
+     },
+     {
+      "id": "w2",
+      "groupId": "g1",
+      "title": "Tern NV2 2 TB",
+      "createdAt": "2026-07-01",
+      "stillAt": "",
+      "state": "on"
+     }
+    ],
+    "deals": [],
+    "today": "2027-01-05",
+    "expect": {
+     "row": true,
+     "watchId": "w1",
+     "title": "Still want Tern NV2 2 TB?",
+     "why": "months"
+    }
+   },
+   {
+    "name": "a recent Keep watching silences it",
+    "watches": [
+     {
+      "id": "w1",
+      "groupId": 0,
+      "title": "Tern NV2 2 TB",
+      "createdAt": "2026-06-01",
+      "stillAt": "2026-12-01",
+      "state": "on"
+     }
+    ],
+    "deals": [],
+    "today": "2027-01-05",
+    "expect": {
+     "row": false,
+     "watchId": "",
+     "title": "",
+     "why": ""
+    }
+   },
+   {
+    "name": "Keep watching older than the span asks again",
+    "watches": [
+     {
+      "id": "w1",
+      "groupId": 0,
+      "title": "Tern NV2 2 TB",
+      "createdAt": "2026-01-01",
+      "stillAt": "2026-06-01",
+      "state": "on"
+     }
+    ],
+    "deals": [],
+    "today": "2027-01-05",
+    "expect": {
+     "row": true,
+     "watchId": "w1",
+     "title": "Still want Tern NV2 2 TB?",
+     "why": "months"
+    }
+   },
+   {
+    "name": "a stopped watch asks nothing",
+    "watches": [
+     {
+      "id": "w1",
+      "groupId": 0,
+      "title": "Tern NV2 2 TB",
+      "createdAt": "2026-06-01",
+      "stillAt": "",
+      "state": "stopped"
+     }
+    ],
+    "deals": [],
+    "today": "2027-01-05",
+    "expect": {
+     "row": false,
+     "watchId": "",
+     "title": "",
+     "why": ""
     }
    }
   ]
