@@ -987,7 +987,8 @@ class FolderWork(
     /** A practice's offer becomes a folder step due in seven days. */
     suspend fun remindOffer(id: Long, notice: FolderEntry, today: LocalDate = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()): FolderEntry {
         val n = HealthOrders.parseNotice(notice)
-        val topic = notice.value.substringBefore(':').trim().ifBlank { "the offer" }.lowercase()
+        val raw = notice.value.substringBefore(':').trim().ifBlank { "the offer" }.lowercase()
+        val topic = if (raw.length > 4 && raw.endsWith("s") && !raw.endsWith("ss")) raw.dropLast(1) else raw
         val title = HealthWords.offerStep(topic)
         return addTyped(id, FolderEntry(kind = "step", words = title, due = today.plusDays(7).toString(), quote = notice.quote, source = FolderEntry.ADDED, sourceId = 0, at = clock()))
     }
