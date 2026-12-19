@@ -1,0 +1,1120 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: the rest of the health folder (mock)</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+@font-face{font-family:"Archivo";src:url("../../site/assets/fonts/archivo-body.woff2") format("woff2");font-weight:400 900}
+@font-face{font-family:"Archivo Display";src:url("../../site/assets/fonts/archivo-display.woff2") format("woff2");font-weight:900}
+@font-face{font-family:"JetBrains Mono";src:url("../../site/assets/fonts/jetbrains-mono.woff2") format("woff2")}
+:root{--font-display:"Archivo Display","Archivo","Arial Narrow",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface-2);color:var(--text);font:16px/1.45 var(--font-body)}
+h1,h2,h3,p{margin:0}
+button{font:inherit;color:inherit}
+.wrap{max-width:1960px;margin:0 auto;padding:24px 16px 48px}
+.intro{max-width:84ch;margin-bottom:16px;color:var(--text-2)}
+.toggle{min-height:48px;padding:0 16px;border:2px solid var(--text);border-radius:var(--r-pill);background:none;font-weight:800;font-size:15px;margin:0 8px 24px 0;cursor:pointer}
+:focus-visible{outline:3px solid var(--lamp-amber);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(5,360px);gap:36px 24px;justify-content:center;align-items:start}
+section{width:360px}
+.round{grid-column:1/-1;width:auto;border-top:2px solid var(--text);padding-top:14px;display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
+.round h2{font-size:30px}
+.round p{color:var(--text-2);max-width:110ch}
+.cap{margin-bottom:10px;min-height:206px;font-size:14px;color:var(--text-2);display:flex;flex-direction:column;gap:3px}
+.cap b{display:block;font-size:16px;color:var(--text);margin-bottom:2px}
+.cap .ux b{display:inline;font-size:inherit;margin:0}
+.cap .ux i{font-style:normal;font-weight:800;color:var(--text);font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin-right:4px}
+.phone{width:100%;min-height:760px;border:2px solid var(--line);border-radius:34px;background:var(--bg);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.head{display:flex;align-items:center;gap:10px;padding:18px 18px 12px;border-bottom:2px solid var(--text);font-size:17px;font-weight:800}
+.head .back{font-weight:400;color:var(--text-2)}
+.head .lk{margin-left:auto;font-size:14px;font-weight:700;color:var(--text-2)}
+.body{flex:1;padding:16px;display:flex;flex-direction:column;gap:14px}
+.small{font-size:14px;color:var(--text-2);line-height:1.4}
+.st{font:800 12px/1.3 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2)}
+.lamp{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none;background:var(--lamp-green)}
+.lamp.a{background:var(--lamp-amber)}.lamp.g{background:var(--text-3)}
+.card{border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface);overflow:hidden}
+.ch{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:8px 14px;border-bottom:2px solid var(--line)}
+.cb{padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.q{font-weight:700;line-height:1.3}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btns.one{grid-template-columns:1fr}
+.btn{min-height:48px;padding:8px 12px;border:2px solid var(--text);border-radius:var(--r-pill);font-weight:800;font-size:15px;line-height:1.2;background:none;text-align:center}
+.btn.p{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+.btn.off{border-color:var(--edge);color:var(--text-3)}
+.step{font-size:14px;color:var(--text-2)}
+.field{border:2px solid var(--edge);border-radius:12px;min-height:52px;display:flex;align-items:center;padding:0 14px;color:var(--text-2)}
+.field.v{color:var(--text)}
+.pick{display:flex;flex-direction:column;gap:8px}
+.pick button{display:flex;gap:12px;align-items:flex-start;text-align:left;min-height:64px;padding:10px 14px;border:2px solid var(--edge);border-radius:var(--r-card);background:var(--surface)}
+.pick button[aria-pressed=true]{border-color:var(--text)}
+.pick b{display:block;line-height:1.3}
+.pick .d{display:block;font-size:14px;color:var(--text-2);line-height:1.35}
+.ic{width:26px;height:26px;flex:none;margin-top:2px}
+.ic svg{width:26px;height:26px;fill:none;stroke:var(--text);stroke-width:2.2}
+.row{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row .m{flex:1;min-width:0}
+.row b{display:block;line-height:1.3;overflow-wrap:anywhere}
+.row .d{display:block;font-size:14px;color:var(--text-2);line-height:1.35;overflow-wrap:anywhere}
+.row .act{font-weight:800;font-size:14px;min-height:48px;display:flex;align-items:center;flex:none}
+.sw{width:52px;height:32px;border-radius:16px;background:var(--text-3);flex:none;position:relative;margin-top:2px}
+.sw::after{content:"";position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:50%;background:var(--bg)}
+.sw.on{background:var(--accent-fill)}.sw.on::after{left:24px;background:var(--on-accent)}
+.sw.dis{opacity:.45}
+.stand{border-left:6px solid var(--text-3);background:var(--surface);padding:12px 14px;border-radius:0 var(--r-card) var(--r-card) 0;display:flex;flex-direction:column;gap:8px}
+.turn{border:2px solid var(--lamp-amber);background:var(--amber-bg);border-radius:var(--r-card);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.turn .st{color:var(--text)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{min-height:36px;padding:6px 12px;border:2px solid var(--edge);border-radius:10px;font:600 13px/1.3 var(--font-mono)}
+.chip.tap{min-height:48px;display:inline-flex;align-items:center;font:700 14px/1.3 var(--font-body)}
+.chip.on{border-color:var(--text);background:var(--text);color:var(--bg)}
+.mono{font-family:var(--font-mono);font-size:13px}
+.quote{border-left:3px solid var(--edge);padding:6px 10px;font-size:14px;color:var(--text-2);line-height:1.4}
+.boundary{border:2px solid var(--edge);border-radius:var(--r-card);padding:10px 12px;font-size:14px;line-height:1.4}
+.boundary b{display:block;font-size:15px;margin-bottom:2px}
+.sec{display:flex;justify-content:space-between;align-items:baseline;margin-top:4px;gap:8px}
+.more{font-weight:700;font-size:14px;min-height:48px;display:flex;align-items:center}
+.paper{width:100%;border-radius:10px;background:#fffbf2;color:#141412;padding:10px 12px;font:12px/1.7 var(--font-mono);border:2px solid var(--edge);position:relative}
+.paper .hl{outline:3px solid var(--lamp-amber);outline-offset:1px}
+.paper .dm{display:inline-block;width:46px;height:46px;background:#141412;vertical-align:middle;border-radius:2px}
+.chart svg{display:block;width:100%;height:auto}
+.chart text{font:600 11px var(--font-mono);fill:var(--text-2)}
+.chart .ln{stroke:var(--text);stroke-width:2.4;fill:none}
+.chart .pf{fill:var(--text);stroke:var(--text);stroke-width:2.4}
+.chart .cv{fill:var(--bg);stroke:var(--text);stroke-width:2.4}
+.chart .ax{stroke:var(--line);stroke-width:1}
+.box{border:2px solid var(--line);border-radius:var(--r-card);padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.danger{border-color:var(--accent-text);color:var(--accent-text)}
+.notice{border:2px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--surface-2);font-size:14px}
+.notice b{display:block;font-size:15px}
+.amber{border:2px solid var(--lamp-amber);background:var(--amber-bg);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.4;display:flex;flex-direction:column;gap:8px}
+.amber b{font-size:15px}
+.sp{flex:1}
+.fact{display:grid;grid-template-columns:96px 1fr;gap:2px 10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.35}
+.fact:first-child{border-top:0}
+.fact>span:first-child{font-weight:800;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-2);padding-top:2px}
+.fact .src{display:block;font-size:12px;color:var(--text-2)}
+.flag{border:2px solid var(--edge);border-left:6px solid var(--text);background:var(--surface-2);border-radius:12px;padding:8px 10px;font-size:14px;line-height:1.35}
+.flag b{display:block;color:var(--text)}
+.flag .src{display:block;font-size:12px;color:var(--text-2)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);border:2px solid var(--edge);border-radius:12px;overflow:hidden}
+.seg.four{grid-template-columns:repeat(4,1fr)}
+.seg span{min-height:48px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;border-left:2px solid var(--edge)}
+.seg span:first-child{border-left:0}
+.seg .on{background:var(--text);color:var(--bg)}
+.mail{border:2px solid var(--edge);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.45;background:var(--surface-2)}
+.me{align-self:flex-end;max-width:88%;background:var(--surface-2);border-radius:var(--r-card);padding:10px 14px}
+.tr{border-left:3px solid var(--edge);padding:2px 0 2px 10px;display:flex;flex-direction:column;gap:4px}
+.tr .more{min-height:44px}
+.orig{background:var(--surface-2);border-radius:10px;padding:8px 10px;font-size:14px;color:var(--text-2);line-height:1.4}
+.call{border:2px solid var(--edge);border-radius:var(--r-card);padding:10px 12px;font-size:14px;line-height:1.4;display:flex;flex-direction:column;gap:8px}
+.call b{display:block;font-size:15px}
+.call.up{border:3px solid var(--text);background:var(--surface)}
+.call.up .st{color:var(--text)}
+/* new pieces */
+.grab{width:44px;height:5px;border-radius:3px;background:var(--text-3);margin:10px auto 0}
+.sheet{border-top:0}
+.dim{background:var(--surface-2);padding:14px 16px 10px;color:var(--text-3);font-size:14px;border-bottom:2px solid var(--line)}
+.srow{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:52px;border-bottom:1px solid var(--line);font-weight:700}
+.srow span:last-child{font-weight:400;color:var(--text-2);font-size:14px}
+.srow.open{border-bottom:2px solid var(--text)}
+.menu{align-self:flex-end;width:200px;margin-top:-8px;background:var(--surface);border:2px solid var(--text);border-radius:12px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.menu div{min-height:52px;display:flex;align-items:center;padding:0 16px;font-weight:700;border-top:1px solid var(--line)}
+.menu div:first-child{border-top:0}
+.prompt{border:2px solid var(--edge);background:var(--surface);border-radius:22px 22px 0 0;padding:18px 16px 22px;display:flex;flex-direction:column;gap:10px;align-items:center;text-align:center;margin:0 -16px -16px}
+.fp{width:56px;height:56px;border-radius:50%;border:2px solid var(--text);display:flex;align-items:center;justify-content:center}
+.fp svg{width:30px;height:30px;fill:none;stroke:var(--text);stroke-width:2}
+.recents{flex:1;background:var(--coal-950);padding:28px 18px;display:flex;flex-direction:column;gap:18px;align-items:center}
+.rcard{width:250px;height:420px;border-radius:24px;background:var(--bg);border:2px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+.rcard .display{font-size:40px}
+.rlabel{color:var(--paper-100);font-weight:700;font-size:14px;align-self:center}
+.share{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.share div{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;font-size:13px;font-weight:700;line-height:1.2}
+.share i{width:56px;height:56px;border-radius:16px;background:var(--surface-2);border:2px solid var(--edge);display:block}
+.share .ca i{background:var(--accent-fill);border-color:var(--accent-fill)}
+.dot{width:22px;height:22px;border-radius:50%;border:2px solid var(--edge);flex:none;margin-top:2px}
+.dot.on{border:7px solid var(--text)}
+.tl{border-left:3px solid var(--line);margin-left:6px;padding-left:14px;display:flex;flex-direction:column;gap:8px;font-size:14px}
+.tl div{position:relative}
+.tl div::before{content:"";position:absolute;left:-22px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--text-3)}
+.pdf{background:#fffbf2;color:#141412;border:2px solid var(--edge);border-radius:8px;padding:12px;font-size:12px;line-height:1.45}
+.pdf b{font-size:13px}
+.pdf table{border-collapse:collapse;width:100%;margin-top:6px}
+.pdf td,.pdf th{border-bottom:1px solid #dedacb;padding:3px 2px;text-align:left;vertical-align:top;font-size:11px}
+.cut{background:#fffbf2;color:#141412;border:2px solid var(--edge);border-radius:10px;padding:14px 12px;font:15px/1.6 var(--font-mono);overflow:hidden;white-space:nowrap}
+.cut .hl{outline:3px solid var(--lamp-amber);outline-offset:2px}
+.big .phone{min-height:0}
+.big .cap{min-height:0;font-size:16px}
+.big .head{font-size:30px;line-height:1.15;flex-wrap:wrap}
+.big .head .lk{font-size:24px;margin-left:0;width:100%}
+.big .body{font-size:31px;line-height:1.3;padding:14px 12px}
+.big .small,.big .step,.big .row .d,.big .pick .d,.big .quote,.big .boundary,.big .notice,.big .more,.big .amber,.big .row .act,.big .tl,.big .srow span:last-child{font-size:27px}
+.big .boundary b,.big .notice b,.big .amber b{font-size:29px}
+.big .st{font-size:22px}
+.big .ch{flex-direction:column;align-items:flex-start;gap:6px;padding:10px 12px}
+.big .q,.big .row b,.big .pick b,.big .srow{font-size:31px}
+.big .srow{flex-direction:column;align-items:flex-start;padding:8px 0}
+.big .btns{grid-template-columns:1fr}
+.big .btn{font-size:30px;min-height:64px}
+.big .field{font-size:29px;min-height:72px}
+.big .pick button{min-height:80px}
+.big .ic,.big .ic svg{width:40px;height:40px}
+.big .row{flex-wrap:wrap}
+.big .row .m{flex:1 1 220px}
+.big .sw{width:72px;height:44px;border-radius:22px}.big .sw::after{width:34px;height:34px}.big .sw.on::after{left:34px}
+.big .chip{font-size:24px;min-height:56px}
+.big .chip.tap{min-height:64px;font-size:27px}
+.big .mono{font-size:24px}
+.big .paper{font-size:15px;white-space:nowrap;overflow:hidden}
+.big .chart text{font-size:15px}
+.big .lamp{width:16px;height:16px}
+.big .fact{grid-template-columns:1fr;font-size:27px}
+.big .fact>span:first-child{font-size:22px}
+.big .fact .src,.big .flag .src{font-size:22px}
+.big .flag,.big .mail{font-size:27px}
+.big .seg,.big .seg.four{grid-template-columns:1fr}
+.big .seg span{font-size:27px;min-height:64px;border-left:0;border-top:2px solid var(--edge)}
+.big .seg span:first-child{border-top:0}
+.big .sec{flex-direction:column}
+.big .me{font-size:31px;max-width:100%}
+.big .orig,.big .call{font-size:27px}
+.big .call b{font-size:29px}
+.big .menu{position:static;width:auto;margin:0 12px 12px}
+.big .menu div{font-size:31px;min-height:72px}
+.big .share{grid-template-columns:1fr 1fr}
+.big .share div{font-size:24px}
+.big .pdf{font-size:20px}.big .pdf td,.big .pdf th{font-size:18px}
+.big .cut{font-size:24px;white-space:normal}
+.big .dot{width:34px;height:34px}.big .dot.on{border-width:11px}
+.big .rcard .display{font-size:52px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="st" style="margin-bottom:8px">Caboose design mock, draft</p>
+  <h1 class="display" style="font-size:44px;margin-bottom:12px">Your health: the remaining build</h1>
+  <p class="intro">Static, no network. Spec: docs/design/health-folder.md, "Remaining build", rounds 1 to 3c. The earlier mock is health-folder.html. Every person, practice, medicine, value and date is invented. Nothing here is built. Add <span class="mono">?theme=light</span>, <span class="mono">&amp;text=large</span> and <span class="mono">&amp;r=2a,2b</span> to the address for the other looks and one round at a time. Each screen has three lines: what the person does, what Caboose chooses, and the step it removes.</p>
+
+  <div class="boundary" style="max-width:110ch;margin-bottom:24px;background:var(--surface)">
+    <b>Design notes for the spec</b>
+    <ol style="margin:6px 0 0;padding-left:1.3em;display:flex;flex-direction:column;gap:6px">
+      <li><b style="display:inline">Drop "How many" from Find a doctor (2d.2).</b> Quick, Normal, Deep is a lever about cost and time the person cannot judge. Caboose can run 6 and offer <b style="display:inline">Search further</b> on the result, which the spec already has. Screen 21 keeps it so the owner can see it, marked.</li>
+      <li><b style="display:inline">Drop "How far back" from the mail step (2c.1).</b> Fix it at 2 years, as the default already is. One switch per mailbox is enough.</li>
+      <li><b style="display:inline">No screen lock: hide the switch (round 1).</b> The spec shows the switch on and greyed while nothing is locked. That reads as "locked". Show only "Set a screen lock on this phone first" and <b style="display:inline">Open settings</b>; the state says "No screen lock".</li>
+      <li><b style="display:inline">One confirmation for the practice page and its way (2a.2, 2b.1).</b> <b style="display:inline">Use this page</b> is followed at once by <b style="display:inline">That is how I order</b>. Show the page and its order sentence on one card; <b style="display:inline">Use this page</b> keeps both, <b style="display:inline">Another way</b> stays one tap away. Screen 9 shows the merged card.</li>
+      <li><b style="display:inline">A check-up's button says "I booked", not "Done" (2f.1).</b> "Done" on "Book blood test" then asks for a day, which surprises. 2e already uses <b style="display:inline">I booked</b> with a day picker; use the same words and sheet.</li>
+      <li><b style="display:inline">Fold "Read older records" into Turn on (3c.1).</b> A second switch for history is a lever with no clear meaning. Ask for the history permission with the others on <b style="display:inline">Turn on</b>; the system screen lets the person refuse it.</li>
+      <li><b style="display:inline">"Explain: a paper" in the Chats list (1.2) is vague.</b> Say "Explain: locked report" so the person knows why the name is gone.</li>
+    </ol>
+  </div>
+
+  <button class="toggle" type="button" id="th">Switch light and dark</button><button class="toggle" type="button" id="tx">Switch largest text</button>
+  <div class="grid">
+
+  <!-- ============ ROUND 1 ============ -->
+  <section class="round" data-r="1"><h2 class="display">Round 1, the lock</h2><p>One lock for every health folder and its chats, on by default, open for 5 minutes. One switch in Settings. No lock per folder any more.</p></section>
+
+  <section data-r="1">
+    <div class="cap"><b>1. Settings, Lock</b>
+      <span class="ux"><i>Does</i>Nothing, usually. Turns it off here if they want, after their screen lock.</span>
+      <span class="ux"><i>Chooses</i>On by default, 5 minutes, one lock for all health folders.</span>
+      <span class="ux"><i>Removed</i>The "Lock this folder?" question on the start card and per folder menus.</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Settings</div><div class="body" style="gap:0">
+      <div class="srow"><span>Models</span><span>3 ready</span></div>
+      <div class="srow"><span>Your instructions</span><span>None</span></div>
+      <div class="srow"><span>Bank app</span><span>Not picked</span></div>
+      <div class="srow open"><span>Lock</span><span>On</span></div>
+      <div style="padding:16px 0 24px;display:flex;flex-direction:column;gap:10px">
+        <div class="row"><div class="m"><b>Ask for the screen lock</b><span class="d">For Your health. It stays open for 5 minutes after you leave it.</span></div><span class="sw on" role="switch" aria-checked="true" aria-label="Ask for the screen lock"></span></div>
+        <div class="notice"><b>Turning it off</b>Asks for your screen lock first: "Turn off the lock". Cancel leaves it on.</div>
+      </div>
+      <div class="srow"><span>Python</span><span>Not installed</span></div>
+      <div class="srow"><span>Look</span><span>System</span></div>
+      <div class="srow"><span>Backup</span><span>12 Dec</span></div>
+    </div></div>
+  </section>
+
+  <section data-r="1">
+    <div class="cap"><b>2. No screen lock on the phone</b>
+      <span class="ux"><i>Does</i>Taps <b style="display:inline">Open settings</b> to set one, or carries on.</span>
+      <span class="ux"><i>Chooses</i>Locks at once when a screen lock appears. The start card ends with one line, no question.</span>
+      <span class="ux"><i>Removed</i>A switch that looks on but locks nothing (design note 3).</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Settings</div><div class="body" style="gap:0">
+      <div class="srow"><span>Bank app</span><span>Not picked</span></div>
+      <div class="srow open"><span>Lock</span><span>No screen lock</span></div>
+      <div style="padding:16px 0 20px;display:flex;flex-direction:column;gap:10px">
+        <p>Set a screen lock on this phone first</p>
+        <p class="small">Then Your health asks for it each time you come back after 5 minutes.</p>
+        <button class="btn" type="button">Open settings</button>
+        <p class="small">Spec today: the switch shows on and greyed here. Proposed: no switch until there is a lock.</p>
+      </div>
+      <div class="srow"><span>Python</span><span>Not installed</span></div>
+      <p class="st" style="margin-top:22px">The start card ends with</p>
+      <div class="box" style="margin-top:8px">
+        <p class="small" style="color:var(--text)">Your health asks for your screen lock. Change it in Settings, Lock.</p>
+      </div>
+      <div class="box" style="margin-top:8px">
+        <p class="small" style="color:var(--text)">Set a screen lock on this phone to lock Your health.</p>
+        <button class="btn" type="button">Open settings</button>
+      </div>
+    </div></div>
+  </section>
+
+  <section data-r="1">
+    <div class="cap"><b>3. Library, locked rows</b>
+      <span class="ux"><i>Does</i>Taps a locked row to unlock it, or holds it for Unlock or Delete.</span>
+      <span class="ux"><i>Chooses</i>No line, no news, no count while shut. Search matches the name only. Delete asks for the screen lock.</span>
+      <span class="ux"><i>Removed</i>Share, Save all papers and Rename from the menu while shut, so nothing leaks.</span></div>
+    <div class="phone"><div class="head">Library</div><div class="body">
+      <div class="field">Search folders</div>
+      <div class="card"><div class="cb" style="gap:0">
+        <div class="row"><div class="m"><b>Trip to Lisbon</b><span class="d">Flight on 14 Jan. 2 new mails</span></div></div>
+        <div class="row" style="background:var(--surface-2);margin:0 -14px;padding:10px 14px"><span class="ic"><svg viewBox="0 0 26 26" aria-hidden="true"><rect x="6" y="11" width="14" height="10" rx="2"/><path d="M9 11V8a4 4 0 0 1 8 0v3"/></svg></span><div class="m"><b>Your health, locked</b></div></div>
+        <div class="row"><span class="ic"><svg viewBox="0 0 26 26" aria-hidden="true"><rect x="6" y="11" width="14" height="10" rx="2"/><path d="M9 11V8a4 4 0 0 1 8 0v3"/></svg></span><div class="m"><b>Mum's health, locked</b></div></div>
+        <div class="row"><div class="m"><b>Flat in Musterstadt</b><span class="d">Rent paid 1 Dec</span></div></div>
+      </div></div>
+      <p class="small">Held down on Your health, locked:</p>
+      <div class="menu" role="menu"><div>Unlock</div><div class="danger" style="border-color:var(--line)">Delete</div></div>
+      <p class="small">Read aloud: "Your health, locked. Button, open".</p>
+      <div class="sp"></div>
+      <div class="notice"><b>In Chats, while shut</b>"Explain: a paper", without the paper's name. Design note 7.</div>
+    </div></div>
+  </section>
+
+  <section data-r="1">
+    <div class="cap"><b>4. The locked page</b>
+      <span class="ux"><i>Does</i>Taps <b style="display:inline">Unlock</b>, uses face, finger or the phone's code.</span>
+      <span class="ux"><i>Chooses</i>One unlock opens every health folder and its chats for 5 minutes. A second folder says its own name.</span>
+      <span class="ux"><i>Removed</i>A second ask when moving from the page into a chat on it.</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Mum's health</div><div class="body">
+      <div class="card"><div class="cb" style="padding:18px">
+        <p class="q" style="font-size:20px">Mum's health is locked</p>
+        <p class="small">Unlock it to see its medicines, letters and reports.</p>
+        <button class="btn p" type="button">Unlock</button>
+      </div></div>
+      <div class="sp"></div>
+      <div class="prompt" aria-label="The phone's own prompt">
+        <p class="small">The phone's own prompt</p>
+        <p class="q">Unlock Your health</p>
+        <span class="fp"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M9 21c0-6 2-11 6-11s6 5 6 11M12 23c0-5 1-8 3-8s3 3 3 8M15 18v7M6 14a10 10 0 0 1 18 0"/></svg></span>
+        <p class="small">Touch the fingerprint sensor</p>
+        <span class="more">Use PIN</span>
+      </div>
+    </div></div>
+  </section>
+
+  <section data-r="1">
+    <div class="cap"><b>5. The app switcher</b>
+      <span class="ux"><i>Does</i>Nothing. Leaves the app on a health page.</span>
+      <span class="ux"><i>Chooses</i>iPhone: a plain cover with the name, in theme colours. Android 13 and later: the system shows no picture. Screenshots stay allowed.</span>
+      <span class="ux"><i>Removed</i>Medicines showing to whoever swipes through the phone.</span></div>
+    <div class="phone"><div class="recents">
+      <span class="rlabel">Open apps</span>
+      <div class="rcard"><span class="display">Caboose</span></div>
+      <span class="rlabel">Your health was on screen. Nothing of it shows here.</span>
+    </div></div>
+  </section>
+
+  <!-- ============ ROUND 2a ============ -->
+  <section class="round" data-r="2a"><h2 class="display">Round 2a, the practice</h2><p>Found by its name, its page read once a day, closures and bank holidays move order days earlier, never later.</p></section>
+
+  <section data-r="2a">
+    <div class="cap"><b>6. Find your practice</b>
+      <span class="ux"><i>Does</i>Types the name, taps <b style="display:inline">Find it</b>, picks one of three.</span>
+      <span class="ux"><i>Chooses</i>Adds the town when location is allowed. Shows only practices the results name, each with its address.</span>
+      <span class="ux"><i>Removed</i>Typing or finding the web address. Without web search the sheet keeps an optional address field.</span></div>
+    <div class="phone"><div class="grab"></div><div class="head sheet">Your practice</div><div class="body">
+      <p class="st">Name of your practice</p>
+      <div class="field v">Praxis Beispiel</div>
+      <button class="btn p" type="button">Find it</button>
+      <div class="card"><div class="cb" style="gap:0">
+        <div class="row"><div class="m"><b>Praxis Beispiel</b><span class="d">Lindenweg 12, Musterstadt</span></div><span class="act">This one</span></div>
+        <div class="row"><div class="m"><b>Praxis am Beispielplatz</b><span class="d">Marktstraße 3, Musterstadt</span></div><span class="act">This one</span></div>
+        <div class="row"><div class="m"><b>Hausarztpraxis Muster</b><span class="d">Bahnhofstraße 40, Neudorf</span></div><span class="act">This one</span></div>
+      </div></div>
+      <button class="btn" type="button">None of these</button>
+      <p class="small">None of these keeps the name and phone you typed.</p>
+      <p class="st">Phone number</p>
+      <div class="field">0221 5550100</div>
+    </div></div>
+  </section>
+
+  <section data-r="2a">
+    <div class="cap"><b>7. The page it would read</b>
+      <span class="ux"><i>Does</i>Looks at one page title and address, taps <b style="display:inline">Use this page</b>.</span>
+      <span class="ux"><i>Chooses</i>The news or hours page on the practice's own site. Fills the phone only when empty, and says so.</span>
+      <span class="ux"><i>Removed</i>Hunting for the right page on the site.</span></div>
+    <div class="phone"><div class="grab"></div><div class="head sheet">Your practice</div><div class="body">
+      <p class="q">Praxis Beispiel</p>
+      <p class="small">Lindenweg 12, Musterstadt</p>
+      <div class="card"><div class="ch"><span class="st">Caboose would read this page once a day</span></div><div class="cb">
+        <p class="q">Aktuelles und Sprechzeiten</p>
+        <p class="mono" style="overflow-wrap:anywhere">praxis-beispiel.example/aktuelles</p>
+        <div class="btns"><button class="btn" type="button">Not this page</button><button class="btn p" type="button">Use this page</button></div>
+      </div></div>
+      <p class="st">Phone number</p>
+      <div class="field v">0221 5550100</div>
+      <p class="small">From its web page</p>
+      <div class="sp"></div>
+      <p class="small">Read politely: the site's rules are kept, and only a changed page goes to your server.</p>
+    </div></div>
+  </section>
+
+  <section data-r="2a">
+    <div class="cap"><b>8. The practice part</b>
+      <span class="ux"><i>Does</i>Reads the notices. Taps <b style="display:inline">Remind me</b> on an offer, or <b style="display:inline">Not right</b>.</span>
+      <span class="ux"><i>Chooses</i>Only closures, a doctor away, offers. Each quotes the page and its day. Ended ones fold into Past.</span>
+      <span class="ux"><i>Removed</i>Checking the practice's site before every order.</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Your health</div><div class="body">
+      <p class="st">The practice</p>
+      <div class="row"><div class="m"><b>Praxis Beispiel</b><span class="d">Page read today at 08:14</span></div></div>
+      <div class="card"><div class="cb">
+        <p class="q">Closed 24 Dec to 2 Jan</p>
+        <p class="small">From its page, seen 14 Dec</p>
+        <div class="btns"><button class="btn" type="button">Not right</button><button class="btn" type="button">Open the page</button></div>
+      </div></div>
+      <div class="card"><div class="cb">
+        <p class="q">Dr Lena Beispiel away 4 to 15 Jan</p>
+        <p class="small">From its page, seen 14 Dec</p>
+        <div class="btns"><button class="btn" type="button">Not right</button><button class="btn" type="button">Open the page</button></div>
+      </div></div>
+      <div class="card"><div class="cb">
+        <p class="q">Flu jabs: ask at the desk</p>
+        <p class="small">From its page, seen 2 Dec</p>
+        <button class="btn" type="button">Remind me</button>
+        <div class="btns"><button class="btn" type="button">Not right</button><button class="btn" type="button">Open the page</button></div>
+      </div></div>
+      <span class="more">Past, 2</span>
+    </div></div>
+  </section>
+
+  <section data-r="2a">
+    <div class="cap"><b>9. A closure moves the order day</b>
+      <span class="ux"><i>Does</i>Orders by the new day. Nothing to set.</span>
+      <span class="ux"><i>Chooses</i>Earlier only, never later; bank holidays of the whole country count. The amber line when the page could not be read.</span>
+      <span class="ux"><i>Removed</i>The empty-handed week over Christmas.</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Your health</div><div class="body">
+      <div class="turn"><p class="st">Your turn</p><p class="q">Order Ramipril by Wed 23 Dec</p>
+        <div class="btns"><button class="btn" type="button">I ordered</button><button class="btn p" type="button">Order now</button></div></div>
+      <p class="st">Medicines</p>
+      <div class="row"><div class="m"><b>Ramipril 5 mg</b><span class="d">Order by Wed 23 Dec, the practice is closed 24 Dec to 2 Jan</span></div></div>
+      <div class="row"><div class="m"><b>Atorvastatin 20 mg</b><span class="d">Order by Mon 4 Jan. Moved over 1 Jan, a bank holiday</span></div></div>
+      <p class="st">The practice</p>
+      <div class="amber"><b>Praxis Beispiel</b>Could not read the practice page since Tue 15 Dec<button class="btn" type="button">Change the page</button></div>
+      <div class="notice"><b>When its site says no</b>"The practice's site asks apps not to read it." The part keeps only the name and phone.</div>
+    </div></div>
+  </section>
+
+  <!-- ============ ROUND 2b ============ -->
+  <section class="round" data-r="2b"><h2 class="display">Round 2b, ordering and redeeming</h2><p>Order now opens the practice's own way. In Germany the Redeem step opens the E-Rezept app. Codes on a printout are covered before a page leaves the phone.</p></section>
+
+  <section data-r="2b">
+    <div class="cap"><b>10. How the practice takes orders</b>
+      <span class="ux"><i>Does</i>Reads the practice's own sentence and agrees with one tap.</span>
+      <span class="ux"><i>Chooses</i>The way from the page; by phone when the page says nothing. Mail only when the page names an address.</span>
+      <span class="ux"><i>Removed</i>Shown on the page card itself, one tap instead of two (design note 4).</span></div>
+    <div class="phone"><div class="grab"></div><div class="head sheet">Your practice</div><div class="body">
+      <div class="card"><div class="ch"><span class="st">Caboose would read this page once a day</span></div><div class="cb">
+        <p class="q">Aktuelles und Sprechzeiten</p>
+        <p class="mono">praxis-beispiel.example/aktuelles</p>
+        <p class="st" style="margin-top:6px">How it takes repeat orders</p>
+        <p class="quote">"Repeat prescriptions: use our online form or call between 10 and 12."</p>
+        <button class="btn p" type="button">Use this page</button>
+        <div class="btns"><button class="btn" type="button">Not this page</button><button class="btn" type="button">Another way</button></div>
+      </div></div>
+      <p class="st">Another way</p>
+      <div class="pick">
+        <button type="button"><span class="dot"></span><span><b>By phone</b></span></button>
+        <button type="button" aria-pressed="true"><span class="dot on"></span><span><b>On its web form</b></span></button>
+        <button type="button"><span class="dot"></span><span><b>In an app</b></span></button>
+        <button type="button"><span class="dot"></span><span><b>In person</b></span></button>
+      </div>
+      <p class="small">By mail shows only when the page names an address for orders.</p>
+    </div></div>
+  </section>
+
+  <section data-r="2b">
+    <div class="cap"><b>11. Order now, web form</b>
+      <span class="ux"><i>Does</i>Copies the words, taps <b style="display:inline">Open the form</b>, sends it there, comes back to <b style="display:inline">I ordered</b>.</span>
+      <span class="ux"><i>Chooses</i>The main button by the way: Call the practice, Open the form, Open the app, Write to the practice.</span>
+      <span class="ux"><i>Removed</i>Finding the form. Caboose never fills, sends or calls.</span></div>
+    <div class="phone"><div class="grab"></div><div class="head sheet">Order Ramipril</div><div class="body">
+      <div class="card"><div class="ch"><span class="st">The words</span></div><div class="cb">
+        <p>I would like a repeat prescription for Ramipril 5 mg, pack of 28.</p>
+        <button class="btn" type="button">Copy</button>
+      </div></div>
+      <p class="small">Your name and date of birth are not in it. The form asks for them.</p>
+      <button class="btn p" type="button">Open the form</button>
+      <p class="small">praxis-beispiel.example/rezept, in your browser</p>
+      <div class="sp"></div>
+      <p class="st">The main button, by way</p>
+      <div class="box" style="gap:2px">
+        <div class="fact"><span>Phone</span><span>Call the practice</span></div>
+        <div class="fact"><span>App</span><span>Open Praxis Plus. On iPhone: "Open your practice's app"</span></div>
+        <div class="fact"><span>Mail</span><span>Write to the practice</span></div>
+        <div class="fact"><span>In person</span><span>Its opening hours, no button</span></div>
+      </div>
+      <div class="btns"><button class="btn" type="button">Cancel</button><button class="btn" type="button">I ordered</button></div>
+    </div></div>
+  </section>
+
+  <section data-r="2b">
+    <div class="cap"><b>12. Order now, by mail</b>
+      <span class="ux"><i>Does</i>Reads the draft, taps <b style="display:inline">Send</b> on the ask.</span>
+      <span class="ux"><i>Chooses</i>The address the page names, the subject, the words. Asks before sending, as every mail does.</span>
+      <span class="ux"><i>Removed</i>Writing the mail. With no mailbox, the address shows under the words to copy.</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Chat</div><div class="body">
+      <div class="card"><div class="ch"><span class="st">Mail draft</span><span class="small">Asks first</span></div><div class="cb">
+        <div class="fact"><span>To</span><span>Praxis Beispiel<span class="src">The address on its page for repeat orders</span></span></div>
+        <div class="fact"><span>Subject</span><span>Repeat prescription</span></div>
+        <div class="mail">I would like a repeat prescription for Ramipril 5 mg, pack of 28.</div>
+      </div></div>
+      <div class="turn"><p class="st">Send this mail?</p><p class="small" style="color:var(--text)">To Praxis Beispiel, from your home mail.</p>
+        <div class="btns"><button class="btn" type="button">Not now</button><button class="btn p" type="button">Send</button></div></div>
+      <div class="sp"></div>
+      <button class="btn" type="button">I ordered</button>
+    </div></div>
+  </section>
+
+  <section data-r="2b">
+    <div class="cap"><b>13. Redeem, Android</b>
+      <span class="ux"><i>Does</i>Taps <b style="display:inline">Open the E-Rezept app</b>, redeems there.</span>
+      <span class="ux"><i>Chooses</i>Shows the button only when the gematik app is on the phone. Another app once picked shows by its name.</span>
+      <span class="ux"><i>Removed</i>Finding the right app. Caboose never reads or passes on a prescription.</span></div>
+    <div class="phone"><div class="head">Timetable</div><div class="body">
+      <p class="st">Today</p>
+      <div class="turn"><p class="st">Your turn</p><p class="q">Redeem Ramipril</p>
+        <p class="small" style="color:var(--text)">Take your card to the pharmacy, or use your E-Rezept app.</p>
+        <button class="btn p" type="button">Open the E-Rezept app</button>
+        <div class="btns"><button class="btn" type="button">Later</button><button class="btn" type="button">Done</button></div>
+        <span class="more">Use another app</span>
+      </div>
+      <p class="st">After Use another app</p>
+      <div class="turn" style="background:var(--surface);border-color:var(--line)"><p class="q">Redeem Atorvastatin</p>
+        <button class="btn p" type="button">Open Gesund App</button></div>
+      <p class="small">No app: only "Take your card to the pharmacy."</p>
+    </div></div>
+  </section>
+
+  <section data-r="2b">
+    <div class="cap"><b>14. Redeem, iPhone</b>
+      <span class="ux"><i>Does</i>Answers once: with the card or in an app.</span>
+      <span class="ux"><i>Chooses</i>Tries the gematik link; keeps the answer that worked. The medicine sheet can change it.</span>
+      <span class="ux"><i>Removed</i>The same question every time. iOS cannot see apps, so it asks once.</span></div>
+    <div class="phone"><div class="head">Timetable</div><div class="body">
+      <div class="turn"><p class="st">Your turn</p><p class="q">Redeem Ramipril</p>
+        <p class="q" style="font-weight:400">How do you redeem a prescription?</p>
+        <div class="btns"><button class="btn" type="button">With my card</button><button class="btn p" type="button">In an app</button></div>
+      </div>
+      <p class="st">When no app answered</p>
+      <div class="box"><p class="small" style="color:var(--text)">No E-Rezept app answered on this iPhone.</p><p class="small">Take your card to the pharmacy.</p></div>
+      <p class="st">In the medicine's sheet</p>
+      <div class="row"><div class="m"><b>How you redeem</b><span class="d">With your card</span></div><span class="act">Change</span></div>
+      <div class="row"><div class="m"><b>How you order</b><span class="d">On its web form</span></div><span class="act">Change</span></div>
+    </div></div>
+  </section>
+
+  <section data-r="2b">
+    <div class="cap"><b>15. Codes covered</b>
+      <span class="ux"><i>Does</i>Photographs the printout as any paper.</span>
+      <span class="ux"><i>Chooses</i>Covers every code on the copy that goes to the server; the kept paper is unchanged.</span>
+      <span class="ux"><i>Removed</i>The worry that a prescription code left the phone.</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Prescription printout<span class="lk">18 Dec 2026</span></div><div class="body">
+      <p class="st">What went to your server</p>
+      <div class="paper" aria-label="The printout, codes covered">
+        E-Rezept Ausdruck<br>Praxis Beispiel, Musterstadt<br>
+        Ramipril 5 mg N1 28 St.<br>
+        <span class="dm" style="width:52px;height:52px"></span> &nbsp;Covered<br>
+        Atorvastatin 20 mg N2 50 St.<br>
+        <span class="dm" style="width:52px;height:52px"></span> &nbsp;Covered
+      </div>
+      <p class="small" style="color:var(--text)">Codes on this page were covered before it went to your server.</p>
+      <p class="small">The paper in your folder keeps its codes, for the pharmacy or your E-Rezept app.</p>
+      <button class="btn" type="button">Open the paper</button>
+    </div></div>
+  </section>
+
+  <!-- ============ ROUND 2c ============ -->
+  <section class="round" data-r="2c"><h2 class="display">Round 2c, more sources, more folders</h2><p>Mail for a health folder, a folder for someone else, and many papers brought in at once.</p></section>
+
+  <section data-r="2c">
+    <div class="cap"><b>16. Look in your mail too?</b>
+      <span class="ux"><i>Does</i>Leaves the switches on, taps <b style="display:inline">Start</b>.</span>
+      <span class="ux"><i>Chooses</i>Searches from the names it keeps: the practice, the pharmacy, the doctors. No word list.</span>
+      <span class="ux"><i>Removed</i>"How far back" as its own choice (design note 2).</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Your health</div><div class="body">
+      <p class="step">Step 2 of 2</p>
+      <p class="q">Look in your mail too?</p>
+      <div>
+        <div class="row"><div class="m"><b>Home mail</b><span class="d">Letters from your practice, hospital and pharmacy.</span></div><span class="sw on" role="switch" aria-checked="true" aria-label="Home mail"></span></div>
+        <div class="row"><div class="m"><b>Work mail</b></div><span class="sw on" role="switch" aria-checked="true" aria-label="Work mail"></span></div>
+      </div>
+      <div class="row"><div class="m"><b>How far back</b><span class="d">The last 2 years</span></div><span class="act">Change</span></div>
+      <p class="small">Proposed: no row here, always 2 years.</p>
+      <p class="small">Mails are read by your server, as for any folder. A sender never brings this folder into another chat.</p>
+      <div class="sp"></div>
+      <div class="btns"><button class="btn" type="button">Back</button><button class="btn p" type="button">Start</button></div>
+    </div></div>
+  </section>
+
+  <section data-r="2c">
+    <div class="cap"><b>17. A folder for someone else</b>
+      <span class="ux"><i>Does</i>Taps <b style="display:inline">Health of someone else</b>, types "Mum", taps <b style="display:inline">Start</b>.</span>
+      <span class="ux"><i>Chooses</i>The name "Mum's health"; the same lock; whose it is in every reminder.</span>
+      <span class="ux"><i>Removed</i>A second phone or app to look after a parent.</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>New folder</div><div class="body">
+      <p class="st">Or start one made for</p>
+      <div class="pick">
+        <button type="button"><span class="ic"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M13 22s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 21 11c0 6-8 11-8 11z"/></svg></span><span><b>Open Your health</b></span></button>
+        <button type="button" aria-pressed="true"><span class="ic"><svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="9" r="4"/><path d="M5 22c1-5 4-7 8-7s7 2 8 7"/></svg></span><span><b>Health of someone else</b></span></button>
+      </div>
+      <p class="q">Whose health is it?</p>
+      <div class="field v">Mum</div>
+      <p class="small">The folder is called Mum's health. Like Your health, it asks for your screen lock.</p>
+      <div class="sp"></div>
+      <div class="btns"><button class="btn" type="button">Back</button><button class="btn p" type="button">Start</button></div>
+    </div></div>
+  </section>
+
+  <section data-r="2c">
+    <div class="cap"><b>18. Ordering for Mum</b>
+      <span class="ux"><i>Does</i>Copies the words, calls, says whose it is.</span>
+      <span class="ux"><i>Chooses</i>"for Mum" in Your turn, reminders and the title. Never holds Mum's date of birth.</span>
+      <span class="ux"><i>Removed</i>Mixing up whose medicine is due.</span></div>
+    <div class="phone"><div class="grab"></div><div class="head sheet">Order Ramipril for Mum</div><div class="body">
+      <div class="notice"><b>Say whose prescription it is</b>Their name and date of birth.</div>
+      <div class="card"><div class="ch"><span class="st">The words</span></div><div class="cb">
+        <p>I would like a repeat prescription for Ramipril 2.5 mg, pack of 100.</p>
+        <button class="btn" type="button">Copy</button>
+      </div></div>
+      <button class="btn p" type="button">Call the practice</button>
+      <div class="sp"></div>
+      <p class="st">In Your turn and reminders</p>
+      <div class="row"><span class="lamp a" style="margin-top:6px"></span><div class="m"><b>Order Ramipril for Mum</b><span class="d">By Monday. Folder Mum's health</span></div></div>
+      <div class="btns"><button class="btn" type="button">Cancel</button><button class="btn" type="button">I ordered</button></div>
+    </div></div>
+  </section>
+
+  <section data-r="2c">
+    <div class="cap"><b>19. Bring in papers, first time</b>
+      <span class="ux"><i>Does</i>Reads one card, taps <b style="display:inline">Pick papers</b>, picks many in the phone's own picker.</span>
+      <span class="ux"><i>Chooses</i>Names the server. Asks again only when the server changes.</span>
+      <span class="ux"><i>Removed</i>Adding papers one at a time.</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Your health</div><div class="body">
+      <p class="st">Papers</p>
+      <div class="card"><div class="ch"><span class="st">Bring in papers</span></div><div class="cb">
+        <p>Each paper's words go to your server, Example AI, to be read. The files in your drive stay as they are; Caboose keeps a copy.</p>
+        <div class="btns"><button class="btn" type="button">Cancel</button><button class="btn p" type="button">Pick papers</button></div>
+      </div></div>
+      <p class="small">To pick from Google Drive, install its app.</p>
+      <p class="small">Shown on Android only, when no Drive app is on the phone.</p>
+    </div></div>
+  </section>
+
+  <section data-r="2c">
+    <div class="cap"><b>20. Reading, then done</b>
+      <span class="ux"><i>Does</i>Leaves. Comes back to <b style="display:inline">Check these</b>.</span>
+      <span class="ux"><i>Chooses</i>Reads one by one, skips copies it already has, starts again at the next open.</span>
+      <span class="ux"><i>Removed</i>Waiting on the screen; sorting out duplicates.</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Your health</div><div class="body">
+      <p class="st">Papers</p>
+      <div class="row"><span class="lamp a" style="margin-top:6px"></span><div class="m"><b>Reading 3 of 50</b><span class="d">You can leave. It goes on while the app runs.</span></div></div>
+      <div class="row"><div class="m"><b>MRI, lower back</b><span class="d">Radiologie am Musterplatz, 2 Dec 2026</span></div></div>
+      <div class="row"><div class="m"><b>Letter from Dr Lena Beispiel</b><span class="d">3 Nov 2026</span></div></div>
+      <button class="btn" type="button">Bring in papers</button>
+      <p class="st" style="margin-top:10px">Later</p>
+      <div class="box"><p class="q">50 papers brought in. 2 were already here.</p><p class="small">14 things wait under Check these. 1 paper is in Not sure about.</p><button class="btn p" type="button">Check these</button></div>
+    </div></div>
+  </section>
+
+  <!-- ============ ROUND 2d ============ -->
+  <section class="round" data-r="2d"><h2 class="display">Round 2d, people and finding a doctor</h2><p>Who is who, from letters or by hand. Find a doctor for a kind the person names: one card per candidate with facts, flags and what stayed unknown.</p></section>
+
+  <section data-r="2d">
+    <div class="cap"><b>21. People</b>
+      <span class="ux"><i>Does</i>Marks a row as Your GP, Preferred doctor or Pharmacy; adds a person.</span>
+      <span class="ux"><i>Chooses</i>Who and what from the letters, with the letter's day. An away notice shows on the preferred doctor.</span>
+      <span class="ux"><i>Removed</i>Looking up who sent which letter.</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Your health</div><div class="body">
+      <p class="st">People</p>
+      <div class="row"><div class="m"><b>Dr Lena Beispiel</b><span class="d">Your GP, preferred doctor. Praxis Beispiel</span><span class="d" style="color:var(--text)">Away 4 to 15 Jan, the practice's page says</span></div></div>
+      <div class="row"><div class="m"><b>Dr Paul Muster</b><span class="d">Radiologist, from the letter of 3 Nov 2026. Radiologie am Musterplatz</span></div><span class="act">Set</span></div>
+      <div class="menu"><div>Your GP</div><div>Preferred doctor</div><div>Pharmacy</div></div>
+      <div class="row"><div class="m"><b>Linden-Apotheke</b><span class="d">Pharmacy. Lindenweg 2</span></div></div>
+      <div class="btns"><button class="btn" type="button">Add a person</button><button class="btn" type="button">Find a doctor</button></div>
+      <div class="card"><div class="ch"><span class="st">From your GP's letter</span></div><div class="cb">
+        <p>"Überweisung: Dermatologie"</p>
+        <button class="btn p" type="button">Find a dermatologist</button>
+      </div></div>
+    </div></div>
+  </section>
+
+  <section data-r="2d">
+    <div class="cap"><b>22. Find a doctor</b>
+      <span class="ux"><i>Does</i>Checks the filled fields, taps <b style="display:inline">Find doctors</b>.</span>
+      <span class="ux"><i>Chooses</i>The kind from the referral, insurance kept from last time, the two languages. Only the town goes to the search.</span>
+      <span class="ux"><i>Removed</i>"How many" (design note 1, shown here marked). No field for symptoms.</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Find a doctor</div><div class="body">
+      <p class="st">What kind of doctor?</p>
+      <div class="field v">Dermatologist</div>
+      <p class="small">From the referral of 2 Dec</p>
+      <p class="st">Where?</p>
+      <div class="chips"><span class="chip tap on">Near here</span><span class="chip tap">Near home</span><span class="chip tap">A town</span></div>
+      <p class="st">Insurance</p>
+      <div class="seg" role="radiogroup" aria-label="Insurance"><span class="on">Public</span><span>Private</span><span>Self-pay</span></div>
+      <p class="st">Languages</p>
+      <div class="chips"><span class="chip tap on">English</span><span class="chip tap on">German</span></div>
+      <div style="opacity:.55;display:flex;flex-direction:column;gap:8px">
+        <p class="st">How many, proposed to drop</p>
+        <div class="seg" role="radiogroup" aria-label="How many"><span>Quick (3)</span><span class="on">Normal (6)</span><span>Deep (10)</span></div>
+      </div>
+      <button class="btn p" type="button">Find doctors</button>
+    </div></div>
+  </section>
+
+  <section data-r="2d">
+    <div class="cap"><b>23. One card per doctor</b>
+      <span class="ux"><i>Does</i>Reads the same rows on each card, taps <b style="display:inline">Keep</b> or <b style="display:inline">Book</b>.</span>
+      <span class="ux"><i>Chooses</i>Nearest first. Flags from kept facts with their source, never "avoid". Says what stayed unknown.</span>
+      <span class="ux"><i>Removed</i>Ten tabs of sites, registers and reviews.</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Dermatologists</div><div class="body">
+      <div class="sec"><p class="small">6 near here, nearest first</p><span class="more">Soonest first</span></div>
+      <div class="card"><div class="ch"><b>Dr Lena Beispiel</b><span class="small">2.1 km</span></div><div class="cb" style="gap:0">
+        <div class="fact"><span>Who</span><span>Dermatologist, Hautpraxis Beispiel, Ringstraße 4<span class="src">In the 116117 register</span></span></div>
+        <div class="fact"><span>New</span><span>About 3 months for new patients<span class="src">Booking site, read today</span></span></div>
+        <div class="fact"><span>Insurance</span><span>Public and private</span></div>
+        <div class="fact"><span>Languages</span><span>German, English</span></div>
+        <div class="fact"><span>Book</span><span>Online, phone (Mon to Fri 8 to 12), mail</span></div>
+        <div class="fact"><span>Open</span><span>Open now until 12:00</span></div>
+        <div class="fact"><span>Reviews</span><span>People report 4.4 of 5 from 87 reviews on example-reviews.de, 23 in the last 12 months. Waiting: 9 of the 23<span class="src">"Lange Wartezeit, aber sehr gründlich."</span></span></div>
+        <div class="fact"><span>Flags</span><span>Nothing found against it in 14 pages read</span></div>
+        <div class="btns" style="margin-top:8px"><button class="btn" type="button">Keep</button><button class="btn p" type="button">Book</button></div>
+      </div></div>
+      <div class="card"><div class="ch"><b>Dr Jonas Muster</b><span class="small">3.4 km</span></div><div class="cb">
+        <div class="flag"><b>Not for your insurance</b>"Privatpraxis, nur Privatpatienten"<span class="src">Its own page, read today</span></div>
+        <div class="flag"><b>Closed or moving</b>"Die Praxis zieht im Februar um."<span class="src">Its own page, read today</span></div>
+        <p class="small">Not known: languages, hours</p>
+        <div class="btns"><button class="btn" type="button">Keep</button><button class="btn p" type="button">Book</button></div>
+      </div></div>
+    </div></div>
+  </section>
+
+  <section data-r="2d">
+    <div class="cap"><b>24. None found, a site refused</b>
+      <span class="ux"><i>Does</i>Taps <b style="display:inline">Search further</b> or <b style="display:inline">Any insurance</b>.</span>
+      <span class="ux"><i>Chooses</i>Says exactly which conditions found nothing. Names a site it could not read on that card.</span>
+      <span class="ux"><i>Removed</i>Starting the form again to widen it.</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Dermatologists</div><div class="body">
+      <div class="box">
+        <p class="q">No dermatologists found within 10 km that take public insurance and new patients</p>
+        <button class="btn p" type="button">Search further</button>
+        <button class="btn" type="button">Any insurance</button>
+      </div>
+      <p class="st">On a card</p>
+      <div class="card"><div class="ch"><b>Dr Clara Beispiel-Neu</b><span class="small">Distance not known</span></div><div class="cb" style="gap:0">
+        <div class="fact"><span>New</span><span>Not stated on its page or booking site</span></div>
+        <div class="fact"><span>Insurance</span><span>Public<span class="src">In the 116117 register</span></span></div>
+        <div class="fact"><span>Reviews</span><span>Could not read example-reviews.de</span></div>
+        <div class="fact"><span>Not known</span><span>Languages, hours</span></div>
+      </div></div>
+      <p class="small">Offline: kept cards stay with their read date; Find doctors waits for the network.</p>
+    </div></div>
+  </section>
+
+  <!-- ============ ROUND 2e ============ -->
+  <section class="round" data-r="2e"><h2 class="display">Round 2e, booking</h2><p>Book opens the practice's own way with the words ready in its language. I booked adds the appointment. The same cards from a chat.</p></section>
+
+  <section data-r="2e">
+    <div class="cap"><b>25. Book</b>
+      <span class="ux"><i>Does</i>Picks a way, says or sends the words.</span>
+      <span class="ux"><i>Chooses</i>Only the ways the card holds. Fixed words in the practice's language with a translation; no health data unless added.</span>
+      <span class="ux"><i>Removed</i>Finding words on the phone in another language.</span></div>
+    <div class="phone"><div class="grab"></div><div class="head sheet">Book with Dr Lena Beispiel</div><div class="body">
+      <button class="btn" type="button">Open booking</button>
+      <button class="btn p" type="button">Call the practice</button>
+      <p class="small">Phone hours Mon to Fri 8 to 12. Open now.</p>
+      <div class="card"><div class="ch"><span class="st">To say</span></div><div class="cb">
+        <p lang="de" style="font-size:19px;line-height:1.35;font-weight:700">Guten Tag, mein Name ist Sam Example. Ich bin gesetzlich versichert und habe eine Überweisung zur Dermatologie. Haben Sie einen Termin für neue Patienten?</p>
+        <p class="small">Hello, my name is Sam Example. I have public insurance and a referral to dermatology. Do you have an appointment for new patients?</p>
+        <span class="more">Add the reason from the referral</span>
+      </div></div>
+      <button class="btn" type="button">Write to the practice</button>
+      <div class="box"><p class="small" style="color:var(--text)">The service finds a specialist within four weeks. You cannot choose the doctor.</p>
+        <p class="mono">Code 1234 5678 9012</p>
+        <button class="btn" type="button">Book through 116117</button></div>
+      <button class="btn" type="button">I booked</button>
+    </div></div>
+  </section>
+
+  <section data-r="2e">
+    <div class="cap"><b>26. I booked</b>
+      <span class="ux"><i>Does</i>Picks the day and time, taps <b style="display:inline">Save</b>.</span>
+      <span class="ux"><i>Chooses</i>Adds the appointment with an evening-before reminder, and the doctor to People. A later confirmation mail fills a missing time.</span>
+      <span class="ux"><i>Removed</i>Entering the doctor twice.</span></div>
+    <div class="phone"><div class="grab"></div><div class="head sheet">When is it?</div><div class="body">
+      <p class="q">Dr Lena Beispiel</p>
+      <p class="st">Day</p>
+      <div class="field v">Thu 18 Mar 2027</div>
+      <p class="st">Time</p>
+      <div class="field v">10:40</div>
+      <p class="small">Leave the time empty if you do not know it yet.</p>
+      <div class="btns"><button class="btn" type="button">Cancel</button><button class="btn p" type="button">Save</button></div>
+      <div class="sp"></div>
+      <p class="st">Then, in Your health</p>
+      <div class="row"><div class="m"><b>Dermatologist, Thu 18 Mar 10:40</b><span class="d">Dr Lena Beispiel, Hautpraxis Beispiel. Reminder the evening before</span></div></div>
+      <div class="row"><div class="m"><b>Dr Lena Beispiel</b><span class="d">Added to People</span></div></div>
+    </div></div>
+  </section>
+
+  <section data-r="2e">
+    <div class="cap"><b>27. From a chat</b>
+      <span class="ux"><i>Does</i>Asks in words, taps <b style="display:inline">Start</b>, keeps one.</span>
+      <span class="ux"><i>Chooses</i>Only a kind the person named; a complaint gets "Your GP can say". The cards' facts never go to the model.</span>
+      <span class="ux"><i>Removed</i>Leaving the chat for the folder.</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Chat</div><div class="body">
+      <div class="me">Find an English-speaking dermatologist near me</div>
+      <div class="card"><div class="ch"><span class="st">Find doctors</span></div><div class="cb">
+        <p>Dermatologist, near here, speaks English. Public insurance, from Your health.</p>
+        <button class="btn p" type="button">Start</button>
+      </div></div>
+      <p>Here are three dermatologists near you.</p>
+      <div class="card"><div class="ch"><b>Dr Lena Beispiel</b><span class="small">2.1 km</span></div><div class="cb" style="gap:0">
+        <div class="fact"><span>New</span><span>About 3 months</span></div>
+        <div class="fact"><span>Languages</span><span>German, English</span></div>
+        <div class="btns" style="margin-top:8px"><button class="btn" type="button">Keep</button><button class="btn p" type="button">Book</button></div>
+      </div></div>
+      <p class="small">2 more cards below.</p>
+      <div class="me">I have a rash on my arm, who should I see?</div>
+      <p>Caboose does not choose the kind of doctor. Your GP can say.</p>
+    </div></div>
+  </section>
+
+  <!-- ============ ROUND 2f ============ -->
+  <section class="round" data-r="2f"><h2 class="display">Round 2f, appointments and diagnoses</h2><p>The next appointment and check-ups due, catalogue titles for bare codes, two rows joined into one, and a PDF to take along.</p></section>
+
+  <section data-r="2f">
+    <div class="cap"><b>28. Appointments</b>
+      <span class="ux"><i>Does</i>Adds notes; adds a check-up with how often.</span>
+      <span class="ux"><i>Chooses</i>Next one first. A check-up comes into Your turn a month before. Never suggests how often.</span>
+      <span class="ux"><i>Removed</i>"Done" then a date; the button is <b style="display:inline">I booked</b> (design note 5).</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Your health</div><div class="body">
+      <div class="turn"><p class="st">Your turn</p><p class="q">Book blood test</p><p class="small" style="color:var(--text)">Due 12 Feb. Every 12 months, last one 12 Feb 2026.</p>
+        <div class="btns"><button class="btn" type="button">Later</button><button class="btn p" type="button">I booked</button></div></div>
+      <p class="st">Appointments</p>
+      <div class="card"><div class="cb">
+        <p class="q">Dr Lena Beispiel, Thu 7 Jan 08:40</p>
+        <p class="small">Praxis Beispiel</p>
+        <p class="st">Notes</p>
+        <p class="small" style="color:var(--text)">Ask about the leg pain. Bring the MRI report.</p>
+        <button class="btn" type="button">Take these to my appointment</button>
+      </div></div>
+      <p class="st">Check-ups</p>
+      <div class="row"><div class="m"><b>Blood test</b><span class="d">Every 12 months. Next due 12 Feb 2027</span></div></div>
+      <div class="row"><div class="m"><b>Skin check</b><span class="d">Every 24 months, the letter of 3 Nov says. Next due Nov 2028</span></div></div>
+      <button class="btn" type="button">Add a check-up</button>
+    </div></div>
+  </section>
+
+  <section data-r="2f">
+    <div class="cap"><b>29. Add a check-up</b>
+      <span class="ux"><i>Does</i>Names it, picks how often, the last one.</span>
+      <span class="ux"><i>Chooses</i>The due day and its Your turn day.</span>
+      <span class="ux"><i>Removed</i>A calendar entry the person has to move every year.</span></div>
+    <div class="phone"><div class="grab"></div><div class="head sheet">Add a check-up</div><div class="body">
+      <p class="st">What</p>
+      <div class="field v">Blood test</div>
+      <p class="st">Every</p>
+      <div class="seg four" role="radiogroup" aria-label="Every"><span>3 months</span><span>6 months</span><span class="on">12 months</span><span>24 months</span></div>
+      <p class="st">Last one</p>
+      <div class="field v">12 Feb 2026</div>
+      <p class="small">Caboose reminds you a month before 12 Feb 2027.</p>
+      <div class="sp"></div>
+      <div class="btns"><button class="btn" type="button">Cancel</button><button class="btn p" type="button">Save</button></div>
+    </div></div>
+  </section>
+
+  <section data-r="2f">
+    <div class="cap"><b>30. A code and its title; Same as another</b>
+      <span class="ux"><i>Does</i>Reads the catalogue title; taps <b style="display:inline">Same as another</b> and picks a row.</span>
+      <span class="ux"><i>Chooses</i>A title only when the letter gives just the code, said as the catalogue's, untranslated. Never joins by itself.</span>
+      <span class="ux"><i>Removed</i>Looking up a bare code.</span></div>
+    <div class="phone"><div class="grab"></div><div class="head sheet">Diagnosis</div><div class="body">
+      <p class="q">M51.2</p>
+      <p class="small" lang="de" style="color:var(--text)">M51.2: Sonstige näher bezeichnete Bandscheibenverlagerung, title in the ICD-10-GM catalogue</p>
+      <p class="small">Confirmed. Letter of 9 Dec 2026, Dr Lena Beispiel</p>
+      <div class="btns"><button class="btn" type="button">Mark as chronic</button><button class="btn" type="button">Open its paper</button></div>
+      <button class="btn" type="button">Same as another</button>
+      <p class="st">Which one is the same?</p>
+      <div class="pick">
+        <button type="button" aria-pressed="true"><span class="dot on"></span><span><b>Bulging disc L4/5, left</b><span class="d">MRI report of 2 Dec 2026</span></span></button>
+        <button type="button"><span class="dot"></span><span><b>Arterielle Hypertonie</b><span class="d">I10.90 G, letter of 3 Nov 2026</span></span></button>
+      </div>
+    </div></div>
+  </section>
+
+  <section data-r="2f">
+    <div class="cap"><b>31. Two rows as one</b>
+      <span class="ux"><i>Does</i>Reads one row with both letters in time order. <b style="display:inline">Not the same</b> undoes it.</span>
+      <span class="ux"><i>Chooses</i>The newest words on top.</span>
+      <span class="ux"><i>Removed</i>The same back problem listed twice in two wordings.</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Diagnoses</div><div class="body">
+      <div class="card"><div class="cb">
+        <b>M51.2, bulging disc</b>
+        <span class="small" lang="de">Sonstige näher bezeichnete Bandscheibenverlagerung, title in the ICD-10-GM catalogue</span>
+        <div class="tl">
+          <div><b>9 Dec 2026</b> Letter, Dr Lena Beispiel: "M51.2 G"</div>
+          <div><b>2 Dec 2026</b> MRI report, Radiologie am Musterplatz: "Protrusion L4/5 links"</div>
+        </div>
+        <button class="btn" type="button">Not the same</button>
+      </div></div>
+      <div class="row"><div class="m"><b>Arterielle Hypertonie</b><span class="d">I10.90 G. Chronic, the letter of 3 Nov 2026 says</span></div></div>
+      <div class="sp"></div>
+      <button class="btn" type="button">Take these to my appointment</button>
+    </div></div>
+  </section>
+
+  <section data-r="2f">
+    <div class="cap"><b>32. Take these to my appointment</b>
+      <span class="ux"><i>Does</i>Looks at what goes in, shares it.</span>
+      <span class="ux"><i>Chooses</i>The list first, then each letter it came from. Results join in 3b.</span>
+      <span class="ux"><i>Removed</i>Gathering letters by hand before a visit.</span></div>
+    <div class="phone"><div class="grab"></div><div class="head sheet">Take these to my appointment</div><div class="body">
+      <p class="st">What goes in</p>
+      <div class="pdf">
+        <b>Diagnoses, Sam Example</b>
+        <table><thead><tr><th>Words</th><th>Code</th><th>Source</th></tr></thead><tbody>
+          <tr><td>Arterielle Hypertonie, chronic</td><td>I10.90 G</td><td>Letter 3 Nov 2026. Ramipril 5 mg</td></tr>
+          <tr><td>Bulging disc L4/5, left</td><td>M51.2 G</td><td>Letter 9 Dec 2026, MRI 2 Dec 2026</td></tr>
+        </tbody></table>
+      </div>
+      <div class="row"><div class="m"><b>Then 3 papers</b><span class="d">Letter of 3 Nov, letter of 9 Dec, MRI report of 2 Dec</span></div></div>
+      <p class="small">A PDF made for this share, gone when the share ends.</p>
+      <div class="sp"></div>
+      <button class="btn p" type="button">Share</button>
+    </div></div>
+  </section>
+
+  <!-- ============ ROUND 2g ============ -->
+  <section class="round" data-r="2g"><h2 class="display">Round 2g, Explain this report, more</h2><p>From the share sheet and in any chat, the original one tap under each paragraph, the urgent card on top, and keeping what helps.</p></section>
+
+  <section data-r="2g">
+    <div class="cap"><b>33. From the share sheet</b>
+      <span class="ux"><i>Does</i>Shares a PDF from any app, taps <b style="display:inline">Explain this report</b>.</span>
+      <span class="ux"><i>Chooses</i>Shows it only with a chat model, beside Add to a folder. In a chat, the attached file's chip has the same button.</span>
+      <span class="ux"><i>Removed</i>Saving the file first, then finding it.</span></div>
+    <div class="phone"><div class="dim">Befund_MRT_LWS.pdf, in your files app</div><div class="grab"></div><div class="head sheet">Share to Caboose</div><div class="body">
+      <div class="share">
+        <div class="ca"><i></i>Explain this report</div>
+        <div class="ca"><i></i>Add to a folder</div>
+        <div><i></i>Ask about it</div>
+      </div>
+      <p class="st" style="margin-top:8px">Or in a chat</p>
+      <div class="card"><div class="cb">
+        <div class="chips"><span class="chip">Befund_MRT_LWS.pdf</span></div>
+        <button class="btn" type="button">Explain this report</button>
+        <div class="field">Message</div>
+      </div></div>
+      <p class="small">Your server reads the report and answers. The file stays on this phone until you keep it.</p>
+    </div></div>
+  </section>
+
+  <section data-r="2g">
+    <div class="cap"><b>34. The urgent card on top</b>
+      <span class="ux"><i>Does</i>Sees why and whom to call before any explanation.</span>
+      <span class="ux"><i>Chooses</i>Moves the fixed card up only when the answer begins "Urgent:". Outlined, no red. No word list.</span>
+      <span class="ux"><i>Removed</i>Scrolling past paragraphs to find the numbers.</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Explain: MRI, lower back</div><div class="body">
+      <div class="call up" role="alert"><span class="st">Urgent</span><b>The report asks for a check within days, and you said your foot is weak.</b>
+        <button class="btn p" type="button">Call 112</button>
+        <button class="btn" type="button">Call 116117</button>
+        <span class="small">112 for an emergency. 116117 when your practice is closed.</span></div>
+      <p class="st">In short</p>
+      <p>A disc between the 4th and 5th lumbar bones bulges to the left and presses on a nerve root.</p>
+      <p class="st">The report in your words</p>
+      <div class="tr">
+        <p><b>Findings.</b> The disc at L4/5 bulges to the left and presses on the L5 nerve root.</p>
+        <span class="more">Hide the German</span>
+        <p class="orig" lang="de">[2] Mediolaterale Bandscheibenprotrusion L4/5 links mit Kompression der Nervenwurzel L5.</p>
+      </div>
+      <div class="tr">
+        <p><b>Assessment.</b> The bulge is 6 mm. A neurologist should see you within days.</p>
+        <span class="more">Hide the German</span>
+        <p class="orig" lang="de">[3] Protrusion 6 mm. Kurzfristige neurologische Vorstellung empfohlen.</p>
+        <p class="small" style="color:var(--text)"><b>Check on the paper.</b> This phone and your server read this line differently.</p>
+      </div>
+    </div></div>
+  </section>
+
+  <section data-r="2g">
+    <div class="cap"><b>35. Keep what helps</b>
+      <span class="ux"><i>Does</i>Taps <b style="display:inline">Keep</b>, <b style="display:inline">Save to the paper</b>, <b style="display:inline">Add to my appointment</b>.</span>
+      <span class="ux"><i>Chooses</i>Asks to keep the report once. Offers the appointment only when one is coming. Marks the explanation as the assistant's.</span>
+      <span class="ux"><i>Removed</i>Copying questions into notes by hand.</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Explain: MRI, lower back</div><div class="body">
+      <div class="box"><p class="q">Keep this report in Your health?</p>
+        <div class="btns"><button class="btn" type="button">Not now</button><button class="btn p" type="button">Keep</button></div></div>
+      <p class="st">Questions for your doctor</p>
+      <p class="small" style="color:var(--text)">1. Is the pressure on the nerve the cause of the weak foot?<br>2. Do I need the neurologist this week?<br>3. What should I avoid until then?</p>
+      <div class="btns"><button class="btn" type="button">Copy</button><button class="btn" type="button">Add to my appointment</button></div>
+      <p class="small">Adds them to Thu 7 Jan, Dr Lena Beispiel, "From the explanation of MRI, lower back".</p>
+      <button class="btn" type="button">Save to the paper</button>
+      <p class="st">The paper's row after</p>
+      <div class="row"><div class="m"><b>MRI, lower back</b><span class="d">Radiologie am Musterplatz, 2 Dec 2026</span></div><span class="act">Explanation</span></div>
+      <p class="small">Saved as "Explanation of MRI, lower back". First line: "Explanation by your assistant, not by a doctor."</p>
+      <div class="notice"><b>When the phone could not read it</b>The answer begins: "Read by your server only. Check numbers and sides on the paper."</div>
+    </div></div>
+  </section>
+
+  <!-- ============ ROUND 3a ============ -->
+  <section class="round" data-r="3a"><h2 class="display">Round 3a, results from papers</h2><p>Values read twice, by the phone and the server. Kept only after a yes. Compare when they differ.</p></section>
+
+  <section data-r="3a">
+    <div class="cap"><b>36. Results in Check these</b>
+      <span class="ux"><i>Does</i>Taps <b style="display:inline">Keep</b> per value; answers the name question once.</span>
+      <span class="ux"><i>Chooses</i>Asks about a name only from a short table of known names. Nothing joins Results before Keep.</span>
+      <span class="ux"><i>Removed</i>Typing values from a lab paper.</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Your health</div><div class="body">
+      <p class="st">Check these</p>
+      <p class="small">Read from your papers. Keep what is right.</p>
+      <div class="card"><div class="cb">
+        <p class="q">HbA1c 6.1 %, 12 Nov 2026, Labor Beispiel</p>
+        <p class="small">Lab range 4.0 to 6.0. The lab marked it H</p>
+        <div class="btns"><button class="btn" type="button">Not right</button><button class="btn" type="button">Open its paper</button></div>
+        <button class="btn p" type="button">Keep</button>
+      </div></div>
+      <div class="card"><div class="cb">
+        <p class="q">Is Glycated haemoglobin the same test as HbA1c?</p>
+        <p class="small">From the paper of 3 Feb 2025, Laborpraxis Muster</p>
+        <div class="btns"><button class="btn" type="button">Another test</button><button class="btn p" type="button">Same test</button></div>
+      </div></div>
+      <div class="card"><div class="cb">
+        <p class="q">Creatinine 0.9 mg/dL, 12 Nov 2026, Labor Beispiel</p>
+        <div class="btns"><button class="btn" type="button">Not right</button><button class="btn p" type="button">Keep</button></div>
+      </div></div>
+    </div></div>
+  </section>
+
+  <section data-r="3a">
+    <div class="cap"><b>37. Compare</b>
+      <span class="ux"><i>Does</i>Looks at the line on the paper, taps the right number.</span>
+      <span class="ux"><i>Chooses</i>Asks only when the two readings differ, with the page cut around the line.</span>
+      <span class="ux"><i>Removed</i>Finding the line on a full page.</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Compare</div><div class="body">
+      <p class="q">Compare: your server read 5.2, this phone read 52</p>
+      <div class="cut" aria-label="The line on the paper">Cholesterin ges. &nbsp;<span class="hl">5,2 mmol/l</span> &nbsp;&lt; 5,0</div>
+      <p class="small">Labor Beispiel, 12 Nov 2026, page 1</p>
+      <button class="btn" type="button">5.2 is right</button>
+      <button class="btn" type="button">52 is right</button>
+      <button class="btn" type="button">Neither</button>
+      <div class="sp"></div>
+      <p class="small">Neither opens a field to type what the paper says.</p>
+    </div></div>
+  </section>
+
+  <!-- ============ ROUND 3b ============ -->
+  <section class="round" data-r="3b"><h2 class="display">Round 3b, results over time</h2><p>One row per test, one test over time, each lab's range in words. No colour, no band, no verdict.</p></section>
+
+  <section data-r="3b">
+    <div class="cap"><b>38. Results</b>
+      <span class="ux"><i>Does</i>Taps a test.</span>
+      <span class="ux"><i>Chooses</i>The newest value per test, its day and count. Hidden while empty.</span>
+      <span class="ux"><i>Removed</i>Leafing through lab papers for the last value.</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Your health</div><div class="body">
+      <p class="st">Appointments</p>
+      <div class="row"><div class="m"><b>Dr Lena Beispiel, Thu 7 Jan 08:40</b></div></div>
+      <p class="st">Results</p>
+      <div class="row"><div class="m"><b>HbA1c 6.1 %</b><span class="d">12 Nov 2026, 4 results</span></div></div>
+      <div class="row"><div class="m"><b>Creatinine 0.9 mg/dL</b><span class="d">12 Nov 2026, 2 results</span></div></div>
+      <div class="row"><div class="m"><b>LDL 3.1 mmol/L</b><span class="d">12 Nov 2026, 3 results</span></div></div>
+      <div class="row"><div class="m"><b>TSH 1.8 mU/L</b><span class="d">3 Feb 2025, 1 result</span></div></div>
+      <button class="btn" type="button">Take these to my appointment</button>
+      <p class="st">Diagnoses</p>
+      <div class="row"><div class="m"><b>Arterielle Hypertonie</b><span class="d">I10.90 G, chronic</span></div></div>
+    </div></div>
+  </section>
+
+  <section data-r="3b">
+    <div class="cap"><b>39. One test over time</b>
+      <span class="ux"><i>Does</i>Reads the values, opens a paper, asks about it.</span>
+      <span class="ux"><i>Chooses</i>The unit of the newest value. A converted value hollow, with its original. A chart from three numbers.</span>
+      <span class="ux"><i>Removed</i>Working out units between labs.</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>HbA1c</div><div class="body">
+      <div class="boundary">Your own results, as your papers state them. Caboose does not say what they mean for you. Ask your doctor about them.</div>
+      <div class="chart" role="img" aria-label="Chart of HbA1c, 4 points, from 5.8 % on 3 Feb 2025 to 6.1 % on 12 Nov 2026. The list below holds every value.">
+        <svg viewBox="0 0 320 170">
+          <line class="ax" x1="40" y1="20" x2="310" y2="20"/><line class="ax" x1="40" y1="56.7" x2="310" y2="56.7"/><line class="ax" x1="40" y1="93.3" x2="310" y2="93.3"/><line class="ax" x1="40" y1="130" x2="310" y2="130"/>
+          <text x="0" y="24">6.2</text><text x="0" y="61">6.0</text><text x="0" y="97">5.8</text><text x="0" y="134">5.6</text>
+          <polyline class="ln" points="55,93.3 160,56.7 235,75 295,38.3"/>
+          <circle class="pf" cx="55" cy="93.3" r="6"/><circle class="cv" cx="160" cy="56.7" r="6.5"/><circle class="pf" cx="235" cy="75" r="6"/><circle class="pf" cx="295" cy="38.3" r="6"/>
+          <text x="40" y="160">Feb 25</text><text x="160" y="160" text-anchor="middle">Nov 25</text><text x="314" y="160" text-anchor="end">Nov 26</text>
+        </svg>
+      </div>
+      <div class="row"><div class="m"><b>6.1 %, 12 Nov 2026</b><span class="d">Labor Beispiel. Lab range: 4.0 to 6.0. The lab marked it H</span></div><span class="act">Open its paper</span></div>
+      <div class="row"><div class="m"><b>5.9 %, 3 Jun 2026</b><span class="d">Labor Beispiel. Lab range: 4.0 to 6.0</span></div><span class="act">Open its paper</span></div>
+      <div class="row"><div class="m"><b>6.0 %, converted from 42 mmol/mol</b><span class="d">10 Nov 2025, Klinik Musterstadt. Lab range: 20 to 42 mmol/mol</span></div><span class="act">Open its paper</span></div>
+      <div class="row"><div class="m"><b>5.8 %, 3 Feb 2025</b><span class="d">Laborpraxis Muster. Lab range: 4.3 to 6.1</span></div><span class="act">Open its paper</span></div>
+      <div class="btns"><button class="btn" type="button">Ask about this</button><button class="btn" type="button">Take these to my appointment</button></div>
+    </div></div>
+  </section>
+
+  <!-- ============ ROUND 3c ============ -->
+  <section class="round" data-r="3c"><h2 class="display">Round 3c, Health Connect and Apple Health</h2><p>Read only. A row at the end of the page, hidden when the phone cannot. Records wait in Check these.</p></section>
+
+  <section data-r="3c">
+    <div class="cap"><b>40. From Health Connect, Android</b>
+      <span class="ux"><i>Does</i>Taps <b style="display:inline">Turn on</b>, allows in the system's own screen.</span>
+      <span class="ux"><i>Chooses</i>Reads at most once an hour while the app is open. Never writes. No row in the store build until Google's policy is out.</span>
+      <span class="ux"><i>Removed</i>"Read older records" as its own switch (design note 6).</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Your health</div><div class="body">
+      <p class="st">Off</p>
+      <div class="row"><div class="m"><b>From Health Connect</b><span class="d">Off</span></div><span class="act">Turn on</span></div>
+      <p class="st">On</p>
+      <div class="box">
+        <div class="row"><div class="m"><b>From Health Connect</b><span class="d">Read today at 09:12</span></div></div>
+        <div class="btns"><button class="btn" type="button">Read now</button><button class="btn" type="button">Stop reading</button></div>
+      </div>
+      <p class="st">A permission refused</p>
+      <div class="box">
+        <div class="row"><div class="m"><b>From Health Connect</b><span class="d">Off. Caboose can read it once you allow it in Health Connect</span></div></div>
+        <button class="btn" type="button">Open Health Connect</button>
+      </div>
+      <p class="st">Check these</p>
+      <div class="row"><div class="m"><b>LDL 3.1 mmol/L, 12 Nov 2026</b><span class="d">From Health Connect</span></div><span class="act">Keep</span></div>
+    </div></div>
+  </section>
+
+  <section data-r="3c">
+    <div class="cap"><b>41. From Apple Health, iPhone; when hidden</b>
+      <span class="ux"><i>Does</i>The same row. Where the country has no records, it offers medicines only.</span>
+      <span class="ux"><i>Chooses</i>A refusal reads as "Nothing found", never "you said no". No row where the phone cannot.</span>
+      <span class="ux"><i>Removed</i>A button that can only fail.</span></div>
+    <div class="phone"><div class="head"><span class="back">&larr;</span>Your health</div><div class="body">
+      <div class="box">
+        <div class="row"><div class="m"><b>From Apple Health</b><span class="d">Your medicines list. Health records are not offered in your country.</span></div></div>
+        <button class="btn" type="button">Turn on</button>
+      </div>
+      <div class="row"><div class="m"><b>From Apple Health</b><span class="d">Nothing found in Apple Health</span></div><span class="act">Read now</span></div>
+      <p class="st">No row at all when</p>
+      <p class="small" style="color:var(--text)">Health Connect is missing, too old or without medical records. The store build on Android.</p>
+      <p class="st">After Delete this folder</p>
+      <div class="notice"><b>Caboose can still read Apple Health. Take it back?</b><button class="btn" type="button" style="margin-top:8px;width:100%">Open Health</button></div>
+    </div></div>
+  </section>
+
+  </div>
+</div>
+<script>
+const p=new URLSearchParams(location.search),h=document.documentElement;
+if(p.get('theme')==='light')h.dataset.theme='light';
+if(p.get('text')==='large')document.body.classList.add('big');
+if(p.get('r')){const k=p.get('r').split(',');document.querySelectorAll('.grid>section').forEach(e=>{if(!k.includes(e.dataset.r))e.style.display='none'})}
+if(p.get('notes')==='off')document.querySelector('.wrap>.boundary').style.display='none';
+document.getElementById('th').onclick=()=>h.dataset.theme=h.dataset.theme==='dark'?'light':'dark';
+document.getElementById('tx').onclick=()=>document.body.classList.toggle('big');
+</script>
+</body>
+</html>
