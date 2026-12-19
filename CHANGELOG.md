@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.12.0](https://github.com/roundhouse-is/caboose/compare/v0.11.0...v0.12.0) (2026-12-19)
+
+
+### Features
+
+* **shop:** late, missing and carrier asks rows ([187f891](https://github.com/roundhouse-is/caboose/commit/187f89185c9593422b73b7a3f509323924b1c677))
+* **shop:** more on an order page ([0bb233a](https://github.com/roundhouse-is/caboose/commit/0bb233a919281eb99c7553bda66c89f4ce225238))
+* **shop:** order card, receipts, older orders ([1db2664](https://github.com/roundhouse-is/caboose/commit/1db2664d8f22435e22eacf106fe8d23cb017b0ee))
+
+
+### Bug Fixes
+
+* **agent:** check tool arguments before asking ([fb672dd](https://github.com/roundhouse-is/caboose/commit/fb672ddc8e06b73461ba963ca9bbd10f9934b4fe))
+* **chat:** keep approval buttons in view ([fd717cc](https://github.com/roundhouse-is/caboose/commit/fd717ccf841a8c71c33e50b9a758918e4fdaaf63))
+* **chat:** keep Message whole at largest text ([ba8c232](https://github.com/roundhouse-is/caboose/commit/ba8c2321527d443112430c9b3a701b9cc5a72e08))
+* **chat:** label the composer Message everywhere ([9bfeef4](https://github.com/roundhouse-is/caboose/commit/9bfeef479b1fa10c88a3331d72564302dd36e2d6))
+* **chat:** move the two switches to the chat menu ([102b2c9](https://github.com/roundhouse-is/caboose/commit/102b2c9627bedc5f75bcb3cbf345f1cd1b830872))
+* **chat:** stack the offline line above the chips ([11038ef](https://github.com/roundhouse-is/caboose/commit/11038ef448c39bb1eb7932da231e9dd5e466ef71))
+* **mail:** make the reply sheet the one ask ([019cee2](https://github.com/roundhouse-is/caboose/commit/019cee2658c5ad98543f461db76d02c03544a6c1))
+* **shop:** hide delivery steps on a receipt page ([a782c4f](https://github.com/roundhouse-is/caboose/commit/a782c4f471b0db3e9d98f7507687d62ab2245c22))
+* **shop:** keep seeded order sentences ([5c6331e](https://github.com/roundhouse-is/caboose/commit/5c6331e8b2a86f07f4ce7300b139b8153e69f68a))
+* **ui:** follow the app look in system bars ([664e5e7](https://github.com/roundhouse-is/caboose/commit/664e5e78bc6e762524d87d63a7fb51a94e08cee8))
+* **ui:** give large-text screens more room ([dc9b081](https://github.com/roundhouse-is/caboose/commit/dc9b0815efac1157a678d64707b5aac15fffa25c))
+
 ## [0.11.0](https://github.com/roundhouse-is/caboose/compare/v0.10.1...v0.11.0) (2026-12-19)
 
 
