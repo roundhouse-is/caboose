@@ -101,6 +101,8 @@ struct HealthMedicinesPart: View {
     let state: FolderState
     let open: Bool
     let region: String
+    /// The medicine the Your turn card above already acts on; its row has no buttons of its own.
+    var cardMedicine: FolderEntry.ID? = nil
     let onAdd: () -> Void
     let onEdit: (FolderEntry) -> Void
     let onOrder: (FolderEntry) -> Void
@@ -212,7 +214,7 @@ struct HealthMedicinesPart: View {
                     .accessibilityLabel("\(HealthWords.linkIt): \(e.value)")
             }
 
-            if open, plan.turnDue != nil {
+            if open, plan.turnDue != nil, e.id != cardMedicine {
                 if info.stage == "collect" {
                     Button(HealthWords.collected) { onCollected(e) }
                         .buttonStyle(OutlineButton())

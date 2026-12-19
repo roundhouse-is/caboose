@@ -679,6 +679,7 @@ struct FolderPage: View {
                     state: state,
                     open: open,
                     region: HealthRegion.current,
+                    cardMedicine: f.isHealth && state.stepCards.isEmpty ? nearestMedicineTurn(f)?.entry.id : nil,
                     onAdd: { editingMedicine = MedicineSheetTarget(entry: nil) },
                     onEdit: { editingMedicine = MedicineSheetTarget(entry: $0) },
                     onOrder: { orderingMedicine = $0 },
