@@ -67,7 +67,7 @@ struct DealCardSheet: View {
 
                     if let at = watch.checkedAt ?? latest?.at {
                         let m = Moment(at, .current)
-                        Text("\(watch.host), \(ActionRules.timeText(m.minute))")
+                        Text("\(WrapWords.host(watch.host)), \(ActionRules.timeText(m.minute))")
                             .voice(.small, Ink.soft)
                     }
 

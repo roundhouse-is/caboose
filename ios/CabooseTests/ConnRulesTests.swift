@@ -406,4 +406,10 @@ struct ConnRulesTests {
         #expect(WrapWords.email("Web search") == "Web search")
         #expect(WrapWords.email("alphaXiv") == "alphaXiv")
     }
+
+    @Test func wrapWordsHostInsertsBreakOpportunitiesAfterDots() {
+        #expect(WrapWords.host("bytehaus.example") == "bytehaus.\u{200B}example")
+        #expect(WrapWords.host("alex@example.com") == "alex@example.com")
+        #expect(WrapWords.host("Harbour Goods") == "Harbour Goods")
+    }
 }

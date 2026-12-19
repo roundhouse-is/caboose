@@ -102,7 +102,7 @@ struct FolderReplySheet: View {
         }
     }
     private var whole: Bool { line.isEmpty && !to.trimmingCharacters(in: .whitespaces).isEmpty && !mailText.trimmingCharacters(in: .whitespaces).isEmpty }
-    private func field(_ name: String, _ words: Binding<String>, _ lines: ClosedRange<Int> = 1...3) -> some View {
+    private func field(_ name: String, _ words: Binding<String>, _ lines: ClosedRange<Int> = 1...5) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(name).voice(.smallStrong)
             TextField(name, text: words, axis: .vertical).voice(.body).lineLimit(lines).padding(.horizontal, 12).padding(.vertical, 10).frame(minHeight: 48).card(Ink.edge).accessibilityLabel(name)
@@ -111,10 +111,9 @@ struct FolderReplySheet: View {
     private func asks(_ q: Question) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                let l = q.words.split(separator: "\n", maxSplits: 1).map(String.init)
-                Text(l.first ?? "").voice(.strong)
-                if l.count > 1 { Text(l[1]).voice(.small, Ink.soft) }
-                ForEach(Array(q.words.split(separator: "\n").dropFirst(1).dropFirst().map(String.init).enumerated()), id: \.offset) { _, t in Text(t).voice(.small) }
+                let lines = q.words.components(separatedBy: "\n")
+                Text(lines.first ?? "").voice(.strong)
+                if lines.count > 1 { Text(lines.dropFirst().joined(separator: "\n")).voice(.small, Ink.soft) }
                 if !q.sends { Text(mailText).voice(.body).padding(.top, 8) }
             }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber, fill: Ink.amberFill)

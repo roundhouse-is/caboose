@@ -358,7 +358,7 @@ struct ShopOrderPart: View {
 
     private func detailsList(_ s: OrderSummary) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            detailRow("Shop", "\(s.shopName), \(s.shopDomain)")
+            detailRow("Shop", "\(s.shopName), \(WrapWords.host(s.shopDomain))")
             if !s.orderNumber.isEmpty {
                 Rule()
                 copyRow("Order number", s.orderNumber, spoken: "Copy order number")

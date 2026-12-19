@@ -115,8 +115,8 @@ struct FolderMailSheet: View {
     private static let sending = "Sending"
 
     @ViewBuilder private var fields: some View {
-        field("To", text(\.to), 1...3).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
-        field("Subject", text(\.subject), 1...4)
+        field("To", text(\.to), 1...5).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+        field("Subject", text(\.subject), 1...5)
         field("Mail", text(\.body), 4...30)
         if let answers { Text("Your server wrote this from what the folder holds. It answers the mail of \(FolderWords.day(answers.at))." + (canSend || !canSave ? "" : " Sending is switched off for this mailbox, so Caboose saves it as a draft and you send it from your mail app.")).voice(.small, Ink.soft) }
         if !over {

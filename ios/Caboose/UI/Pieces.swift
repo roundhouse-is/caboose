@@ -332,6 +332,11 @@ nonisolated enum WrapWords {
             .replacingOccurrences(of: "@", with: "@\u{200B}")
             .replacingOccurrences(of: ".", with: "\u{200B}.")
     }
+    /// Allows a host name to wrap after its dots instead of inside a label.
+    static func host(_ text: String) -> String {
+        guard text.contains("."), !text.contains("@"), !text.contains(where: \.isWhitespace) else { return text }
+        return text.replacingOccurrences(of: ".", with: ".\u{200B}")
+    }
 }
 
 private struct FirstLineAlign: ViewModifier {

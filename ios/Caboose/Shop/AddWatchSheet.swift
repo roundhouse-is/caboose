@@ -105,7 +105,7 @@ struct AddWatchSheet: View {
                     .voice(.strong)
                     .fixedSize(horizontal: false, vertical: true)
                 Rule()
-                let todayLine = "Today: \(ShopMoney.euro(d.offer.cents)) at \(d.host)"
+                let todayLine = "Today: \(ShopMoney.euro(d.offer.cents)) at \(WrapWords.host(d.host))"
                 Text(todayLine).voice(.body).fixedSize(horizontal: false, vertical: true)
                 let deliveryLine = d.offer.deliveryCents >= 0
                     ? "Delivery: \(ShopMoney.euro(d.offer.deliveryCents))"
