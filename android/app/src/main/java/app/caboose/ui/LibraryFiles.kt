@@ -244,13 +244,17 @@ internal fun LibraryFoot(e: LibraryEntry, act: LibraryActions, ink: Color, more:
     val tick by app.caboose.scan.LibraryRead.changed.collectAsState()
     val again = m.isText && remember(m.path, tick) { app.caboose.scan.LibraryRead.able(m.path) }
     var rereading by remember(e.key) { mutableStateOf(false) }
+    val read = if (m.isImage) remember(m.path, tick) { app.caboose.scan.LibraryRead.of(m.path) } else null
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
         if (said.isNotEmpty()) Text(said, style = T.small, color = ink, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp).then(Told))
+        read?.let { r -> app.caboose.scan.Reader.line(r.by)?.let { Text(it, style = T.small, color = ink, modifier = Modifier.padding(horizontal = 8.dp)) }
+            Box(Modifier.heightIn(max = 110.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 8.dp)) { Text(r.pages.joinToString("\n\n"), style = T.small, color = ink) } }
         if (m.isImage && m.caption.isNotBlank()) Box(Modifier.heightIn(max = 110.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 8.dp)) { Text(m.caption, style = T.small, color = ink) }
         Text(e.from, style = T.small, color = ink, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             e.place?.let { p -> TextAction("Open chat", ink) { act.chat(p) } }
             more()
+            if (m.isImage && m.caption.isBlank()) TextAction(if (rereading) "Reading" else if (read == null) "Read it" else "Read it again", ink) { if (!rereading) scope.launch { rereading = true; try { said = app.caboose.scan.LibraryRead.picture(ctx, m.path, app.caboose.data.Prefs.get(ctx).value).orEmpty() } finally { rereading = false } } }
             if (again) TextAction(if (rereading) "Reading again" else "Read it again", ink) { if (!rereading) scope.launch { rereading = true; try { said = app.caboose.scan.LibraryRead.again(ctx, m.path, app.caboose.data.Prefs.get(ctx).value).orEmpty() } finally { rereading = false } } }
             if (e.folders) TextAction("Add to a folder", ink) { filing = true }
             TextAction("Share", ink) { act.share(listOf(e)) }

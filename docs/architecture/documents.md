@@ -108,7 +108,7 @@ The search is local. It scores pieces of 700 characters by how rare the words of
 
 ## Storage
 
-The text of each file is in `files/media/doc-<id>.txt`, named by the message. It goes with the message or the chat, as pictures do, see [Files of a chat](storage.md#files-of-a-chat). A [temporary chat](temporary-chat.md) keeps it in its own folder. The original file is not kept, with one exception: a PDF with unread pages stays as `doc-<id>.pdf` beside its text until each page has been read. The message owns both, so they are deleted, backed up and swept together, and a page that is still being read when the file is deleted is dropped. Sharing such a file from Library hands on the PDF. A backup without media has the messages but not these files, and `document_read` then says that the text is gone.
+The text of each file is in `files/media/doc-<id>.txt`, named by the message. It goes with the message or the chat, as pictures do, see [Files of a chat](storage.md#files-of-a-chat). A [temporary chat](temporary-chat.md) keeps it in its own folder. The original file is not kept, with one exception: a PDF that had pages without words stays as `doc-<id>.pdf` beside its text, also when every page has been read, so that it can be read again. The message owns both, so they are deleted, backed up and swept together, and a page that is still being read when the file is deleted is dropped. Sharing such a file from Library hands on the PDF. A backup without media has the messages but not these files, and `document_read` then says that the text is gone.
 
 ## On iPhone
 

@@ -41,6 +41,20 @@ object PagesBuild {
                     val made = ReadOut.note(ReadOut.Source.Page("https://example.com/blog/lumen-3"), "2 charts described by your server")
                     dao.insert(Message(conversationId = id, role = "assistant", content = "Lumen 3 is here", createdAt = now - 40_000L, kind = "audio", mediaPath = wav.path, made = made))
                 }
+                // A scanned file of Library with its PDF kept, read by the server: it shows who read it and offers Read it again.
+                "library" -> {
+                    dao.upsert(Conversation(id, "Flat lease", now - 60_000L, now))
+                    val dir = File(ctx.filesDir, "media").apply { mkdirs() }
+                    val doc = "doc-seedlibrary.txt"
+                    val pdf = android.graphics.pdf.PdfDocument()
+                    repeat(2) { n -> val pg = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(300, 400, n + 1).create()); pg.canvas.drawText("Lease page ${n + 1}", 40f, 60f, Paint().apply { textSize = 18f }); pdf.finishPage(pg) }
+                    File(dir, doc.removeSuffix(".txt") + ".pdf").outputStream().use { pdf.writeTo(it) }; pdf.close()
+                    val words = listOf("Lease of flat 3\nThe rent is due monthly.\nKitchen 12 m2", "Notice period three months.\nSigned Erika Beispiel")
+                    File(dir, doc).writeText(app.caboose.docs.DocText("page", words, 2, scan = listOf(0, 1), by = "server").encode())
+                    val body = words.mapIndexed { i, w -> "[page ${i + 1}]\n$w" }.joinToString("\n")
+                    dao.insert(Message(conversationId = id, role = "user", content = "Is the notice period fair?${app.caboose.docs.DocMessage.MARK}Lease.pdf | application/pdf | $doc]\n" + app.caboose.docs.DocMessage.wrap("Lease.pdf", app.caboose.docs.DocText("page", words, 2), body), createdAt = now - 50_000L))
+                    dao.insert(Message(conversationId = id, role = "assistant", content = "Three months is common for a flat lease.", createdAt = now - 40_000L))
+                }
                 "chart" -> {
                     dao.upsert(Conversation(id, "Lumen 3 news", now - 60_000L, now))
                     dao.insert(Message(conversationId = id, role = "user", content = "Is it really better than the others? example.com/blog/lumen-3", createdAt = now - 50_000L))

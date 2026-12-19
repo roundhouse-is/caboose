@@ -61,3 +61,4 @@ Entries from December 2026.
 - [The follow-up row names the ask](19-name-the-follow-up-row-by-what.md)
 - [Reading a photographed paper](19-reading-a-photographed-paper.md)
 - [Trip receipts judged by the decision model, dismissals stick, refunds stay out of totals](19-trip-receipts-and-expenses.md)
+- [Reading again, taking again and the same reader everywhere](19-reading-again-everywhere.md)

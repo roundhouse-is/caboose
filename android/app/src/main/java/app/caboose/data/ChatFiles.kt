@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.withTransaction
 import app.caboose.agent.ResearchJob
 import app.caboose.agent.Tiles
+import app.caboose.scan.LibraryRead
 import app.caboose.work.ResearchWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -32,7 +33,7 @@ object ChatFiles {
     private fun withScan(path: String) = listOf(path, app.caboose.docs.DocScan.pdf(path))
 
     /** Compared by name: after a restore on another phone or profile the same file has another folder in front. */
-    fun names(paths: List<String>): Set<String> = paths.map { it.substringAfterLast('/') }.toSet()
+    fun names(paths: List<String>): Set<String> = paths.map { it.substringAfterLast('/') }.flatMap { listOf(it, LibraryRead.words(it)) }.toSet()
 
     fun used(messages: List<Message>, queued: List<QueuedMessage>, kept: List<StoredFile>): Set<String> =
         names(messages.flatMap(::of) + queued.flatMap { it.photoPaths + texts(it.content) } + kept.map { it.path })

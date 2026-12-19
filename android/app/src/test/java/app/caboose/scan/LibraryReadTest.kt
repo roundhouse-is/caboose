@@ -50,4 +50,26 @@ class LibraryReadTest {
         assertEquals("Summe 5,90", eye(byteArrayOf(1, 2)))
         assertEquals(1, srv.requestCount); assertEquals("POST /v1/chat/completions HTTP/1.1", srv.takeRequest().requestLine)
     }
+
+    @Test fun theWordsOfAPictureStandBesideItAndGoWithIt() {
+        assertEquals("/media/photo.jpg.read", LibraryRead.words("/media/photo.jpg"))
+        assertTrue("photo.jpg.read" in app.caboose.data.ChatFiles.names(listOf("/media/photo.jpg")))
+    }
+    @Test fun thePdfStaysWhenEveryPageHasWords() {
+        val dir = java.nio.file.Files.createTempDirectory("scan").toFile()
+        try {
+            java.io.File(dir, "doc-a.txt").writeText(DocText(DocText.PAGE, listOf(""), 1, scan = listOf(1)).encode())
+            java.io.File(dir, "doc-a.pdf").writeBytes(byteArrayOf(1))
+            app.caboose.docs.DocScan.keep(dir, "doc-a.txt", 1, "Summe 5,90")
+            assertTrue(java.io.File(dir, "doc-a.pdf").isFile)
+            assertTrue(LibraryRead.scanned(java.io.File(dir, "doc-a.txt")))
+        } finally { dir.deleteRecursively() }
+    }
+    @Test fun aFileWithNoPicturePagesIsNotOffered() {
+        val dir = java.nio.file.Files.createTempDirectory("scan").toFile()
+        try {
+            java.io.File(dir, "doc-b.txt").writeText(DocText(DocText.PAGE, listOf("Hallo"), 1).encode())
+            assertFalse(LibraryRead.scanned(java.io.File(dir, "doc-b.txt")))
+        } finally { dir.deleteRecursively() }
+    }
 }

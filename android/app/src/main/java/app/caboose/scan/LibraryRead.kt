@@ -17,9 +17,10 @@ import java.io.File
 import kotlin.coroutines.coroutineContext
 
 /**
- * Reads an attached file of Library again, with the same reader and the same rules as a paper of a folder, see [PaperRead]. Only a file whose
- * PDF is still on the phone can be: it stays beside the words while a page has none. A picture that was attached goes to the chat model as
- * it is and keeps no words, and the file of any other kind is not kept, so nothing is offered for them.
+ * Reads a file or a picture of Library, or again, with the same reader and the same rules as a paper of a folder, see [PaperRead]. The PDF of an
+ * attached file whose pages were pictures stays beside its words, and the words of a picture stand in a file of their own beside it, [words].
+ * Both are in the app's own files, go with their chat, and follow the backup rules of the file they belong to. A file of any other kind keeps
+ * no original, so nothing is offered for it.
  */
 object LibraryRead {
     const val KEPT = "It could not be read again, so the words stay as they were."
@@ -27,8 +28,30 @@ object LibraryRead {
     /** Counts the files that were read again, so that an open file shows its new words. */
     val changed = MutableStateFlow(0)
 
-    /** [path] is the words of the file, as [app.caboose.data.MediaItem.path] has it. */
-    fun able(path: String): Boolean = File(DocScan.pdf(path)).isFile
+    /** The words that were read of the picture at [path]. */
+    fun words(path: String) = "$path.read"
+
+    /** The text file [text] has pages that were pictures: the head of its first line says so. */
+    fun scanned(text: File): Boolean = text.isFile && text.bufferedReader().use { it.readLine() }.orEmpty().contains(" scan:")
+
+    /** [path] is the words of the file, as [app.caboose.data.MediaItem.path] has it. Offered when its PDF is on the phone and had picture pages. */
+    fun able(path: String): Boolean = File(DocScan.pdf(path)).isFile && scanned(File(path))
+
+    /** What was read of the picture at [path], or null before it was read. */
+    fun of(path: String): DocText? = File(words(path)).takeIf { it.isFile }?.let { runCatching { DocText.decode(it.readText()) }.getOrNull() }
+
+    /** Reads the picture at [path], or again. Gives what the person is told, or null when the words are in. The old words stay when this read is poor or empty. */
+    suspend fun picture(ctx: Context, path: String, s: Settings): String? {
+        val file = File(path); if (!file.isFile) return GONE
+        val job = coroutineContext[Job]!!
+        val got = withContext(Dispatchers.IO) {
+            try { PaperRead.fill(of(path) ?: DocText(DocText.PAGE, listOf(""), 1), PaperPages.read(ctx, file, false, eye = PaperRead.eye(s, job)) { _, _ -> job.ensureActive() }) }
+            catch (e: CancellationException) { throw e } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null }
+        } ?: return KEPT
+        withContext(Dispatchers.IO) { File(words(path)).writeText(got.doc.encode()) }
+        changed.update { it + 1 }
+        return null
+    }
 
     /** Gives what the person is told, or null when the new words are in. The old words stay when no page could be read better. */
     suspend fun again(ctx: Context, path: String, s: Settings): String? {

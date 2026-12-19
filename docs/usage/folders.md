@@ -167,6 +167,7 @@ When the same file comes with several mails, as a photo that each reply carries 
 
 - **What it says**: the words that were read. Those of a photo can be wrong.
 - **Read it again**: reads the paper with the best reader there is now, and keeps the new words if that worked. Entries that were made from the old words and whose sentence is not in the new ones are marked to compare, and none is taken out. If the new read fails, the old words stay, and a line says so.
+- **Take it again**, on a paper that was read poorly: opens the camera, and the new picture takes its place. The poor one leaves the folder, and **Undo** brings it back for a few seconds.
 - **Not this**: takes out the paper and all it says, from all its mails. **Undo** is there for a few seconds.
 
 A file may have up to 25 MB, and the papers of one folder up to 500 MB. When a limit is reached, the page says so. A file of a mail then stays in its mail.

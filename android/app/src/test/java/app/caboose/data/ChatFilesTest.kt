@@ -57,6 +57,6 @@ class ChatFilesTest {
     @Test fun aBackupCarriesNothingOfADeletedChat() {
         val (msgs, files) = Backup.carried(listOf(Conversation("c", "Chat", 1, 1)), listOf(msg("c", path = "/m/in.png"), msg("gone", path = "/m/out.png")),
             listOf(StoredFile(path = "/m/kept.pdf", name = "Kept", mime = "", size = 1, createdAt = 1)))
-        assertEquals(listOf("c"), msgs.map { it.conversationId }); assertEquals(setOf("in.png", "kept.pdf"), files)
+        assertEquals(listOf("c"), msgs.map { it.conversationId }); assertEquals(setOf("in.png", "in.png.read", "kept.pdf", "kept.pdf.read"), files)
     }
 }

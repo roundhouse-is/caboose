@@ -61,10 +61,10 @@ class DocScanTest {
         ask("search" to "tariff").let { assertTrue(it, it.startsWith("Scan.pdf, found on page 4 of 5. Not searched: page 5, pictures") && "Pages 1 to 3 came with the message as pictures." in it && "31.2" in it) }
         ask("search" to "phone").let { assertTrue(it, "nothing found" in it && "Not searched" in it) }
     }
-    @Test fun thePdfGoesWithTheLastUnreadPage() {
+    @Test fun thePdfStaysAfterTheLastUnreadPage() {
         put(DocText(DocText.PAGE, listOf("", ""), scan = emptyList())); val pdf = folder.root.resolve(DocScan.pdf(id))
         DocScan.keep(folder.root, id, 1, "One"); assertTrue(pdf.exists())
-        DocScan.keep(folder.root, id, 2, "Two"); assertFalse(pdf.exists())
+        DocScan.keep(folder.root, id, 2, "Two"); assertTrue(pdf.exists())
         assertEquals("One\nTwo", DocTool.whole("Scan.pdf", refs, folder.root).text)
     }
     @Test fun nothingIsMadeAgainThatWasDeletedMeanwhile() { DocScan.keep(folder.root, id, 1, "One"); assertEquals(0, folder.root.list()!!.size) }

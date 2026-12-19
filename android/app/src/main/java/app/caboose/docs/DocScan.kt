@@ -26,8 +26,8 @@ import java.io.File
 import java.util.Base64
 
 /**
- * The pages of a PDF that are pictures. The PDF stays beside its text until a model has put each of them into words. Those words go
- * into the text, so a page is looked at once and a search finds it later.
+ * The pages of a PDF that are pictures. The PDF stays beside its text, in the app's own files, until its chat or the file is deleted, so that it can be
+ * read again. A model puts each page into words once, and those words go into the text, so a search finds them later.
  *
  * A picture that is attached to a chat, and a page of a scan here, is read by the chat model itself, which is the server's reader, so no turn and no
  * poor-read rule of the phone's reader apply: the model reads a picture as it lies. Only the papers that the phone reads, see [app.caboose.scan.PaperRead], need them.
@@ -94,7 +94,6 @@ object DocScan {
         val text = File(dir, id)
         val now = (if (text.isFile) DocText.decode(text.readText()) else null)?.with(page, words) ?: return
         text.writeText(now.encode())
-        if (now.unread.isEmpty()) File(dir, pdf(id)).delete()
     }
 
     internal fun <T> opened(f: File, use: (PdfRenderer) -> T): T = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY).use { fd -> PdfRenderer(fd).use(use) }
