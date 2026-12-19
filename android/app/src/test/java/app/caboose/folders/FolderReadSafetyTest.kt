@@ -1,0 +1,44 @@
+package app.caboose.folders
+
+import app.caboose.net.RhException
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.ZoneId
+
+/** One mail can never take the reading down: an error of the app in one mail, or a crash in an earlier run, leaves that mail with a note and the others read. */
+class FolderReadSafetyTest {
+    private class Setup(val ask: (String) -> String) {
+        val dao = FakeFolders(); val asked = ArrayList<String>()
+        val work = FolderWork(dao, { emptyList() }, { FolderModel(8_000) { _, u -> asked += u; ask(u) } }, { 1_000L }, ZoneId.of("UTC"))
+        val id = runBlocking { dao.insert(Folder(name = "Townname trip", state = Folder.KEPT, createdAt = 1, checkedAt = 1)) }
+        fun mail(uid: Long, sender: String, text: String, why: String = "") = runBlocking {
+            dao.insertMail(FolderMail(folderId = id, account = "1", box = "all", uid = uid, sender = sender, senderName = sender, subject = "Booking 4400112233", at = uid, text = text, place = FolderMail.IN, fits = "yes", why = why))
+        }
+        fun mail(id: Long) = dao.mails.getValue(id)
+    }
+
+    @Test fun anErrorInOneMailLeavesANoteAndTheOthersAreRead() = runBlocking {
+        val s = Setup { u -> if ("BOOM" in u) throw StackOverflowError() else "{\"entries\":[]}" }
+        val bad = s.mail(1, "reply@rentacar.example", "BOOM"); val good = s.mail(2, "tickets@rail.example", "Your train on 27 December 2026")
+        s.work.read(s.id)
+        assertEquals(FolderMail.UNREADABLE, s.mail(bad).why); assertTrue(s.mail(bad).readAt > 0)
+        assertEquals("", s.mail(good).why); assertTrue(s.mail(good).readAt > 0)
+    }
+
+    @Test fun aMailThatWasBeingReadWhenTheAppEndedIsNotReadAgain() = runBlocking {
+        val s = Setup { "{\"entries\":[]}" }
+        val crashed = s.mail(1, "reply@rentacar.example", "Pick-up 27 December 2026", why = FolderMail.READING); val good = s.mail(2, "tickets@rail.example", "Your train")
+        s.work.read(s.id)
+        assertEquals(FolderMail.UNREADABLE, s.mail(crashed).why); assertTrue(s.mail(crashed).readAt > 0)
+        assertTrue(s.asked.none { "Pick-up 27 December 2026" in it })
+        assertTrue(s.mail(good).readAt > 0)
+    }
+
+    @Test fun aServerThatFailsLeavesNoMark() = runBlocking {
+        val s = Setup { throw RhException("Your server could not be reached.") }
+        val m = s.mail(1, "reply@rentacar.example", "Pick-up 27 December 2026")
+        assertThrows(RhException::class.java) { runBlocking { s.work.read(s.id) } }
+        assertEquals("", s.mail(m).why); assertEquals(0L, s.mail(m).readAt)
+    }
+}

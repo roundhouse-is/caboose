@@ -49,4 +49,42 @@ struct RelayMailsTests {
             #expect(!p.links.contains { $0.contains(away) }, Comment(rawValue: p.links.joined(separator: " ")))
         }
     }
+    @Test func oneMailIsReadWithinItsBounds() throws {
+        let b = try #require(doc["bounds"]), raw = String(decoding: try eml("relay-rentacar-pickup"), as: UTF8.self)
+        let part = raw.components(separatedBy: "Content-Type: text/html").last?.components(separatedBy: "\n\n").dropFirst().joined(separator: "\n\n").components(separatedBy: "--relay-rel-2").first ?? ""
+        let html = String(decoding: Mime.decoded(Data(part.utf8), "quoted-printable"), as: UTF8.self)
+        let rows = (1...(b["rows"]?.count ?? 0)).map { "<tr><td>Row \($0) of the conditions</td></tr>" }.joined()
+        let big = "From: reply@rentacar.example\nSubject: Big\nContent-Type: text/html; charset=utf-8\n\n" + String(repeating: html, count: b["copies"]?.count ?? 1) + "<p>" + String(repeating: "&zwnj;&nbsp;<td>", count: 300_000) + "<table>" + rows
+        let start = Date()
+        let p = Mime.parse(Data(big.utf8))
+        let took = Date().timeIntervalSince(start)
+        // The phone of a test is slower than one in a pocket, and the Mac is shared: the bound is checked with room.
+        #expect(took < Double(b["seconds"]?.count ?? 5) * 3, Comment(rawValue: "\(took) s"))
+        #expect(p.text.count <= (b["most"]?.count ?? 0) + MailText.cut.count + 1, Comment(rawValue: "\(p.text.count)"))
+        #expect(p.text.contains("Your pick-up for booking 4400112233"))
+    }
+}
+
+/// A mail that was being read when the app ended is not read again, so one mail can never hold the reading in a loop. Android has the same.
+@MainActor struct FolderReadSafetyTests {
+    private final class Asked: @unchecked Sendable { var all: [String] = [] }
+
+    @Test func aMailThatWasBeingReadWhenTheAppEndedIsNotReadAgain() async throws {
+        let store = try Store.temporary(), asked = Asked()
+        let w = FolderWork(store: store, mail: MailDesk(boxes: { [] }, works: { _ in false }, found: FoundAddresses(), open: { _ in fatalError("no mailbox") }),
+                           model: { FolderModel(room: 8_000) { _, u in asked.all.append(u); return #"{"entries":[]}"# } }, now: { Date(milliseconds: 100) }, zone: .init(identifier: "UTC")!, language: "English")
+        let f = Folder(name: "Townname trip", at: Date(milliseconds: 10))
+        f.state = .kept
+        var crashed = FolderMail(id: 1, box: 1, uid: 1, messageId: "<1@rentacar.example>", refs: [], sender: "reply@rentacar.example", name: "Rentacar", subject: "Pick-up soon", at: Date(milliseconds: 20), text: "Pick-up 27 December 2026")
+        crashed.place = .inside; crashed.why = .reading
+        var good = FolderMail(id: 2, box: 1, uid: 2, messageId: "<2@rail.example>", refs: [], sender: "tickets@rail.example", name: "Rail", subject: "Your train", at: Date(milliseconds: 30), text: "Your train")
+        good.place = .inside
+        f.mails = [crashed, good]; f.next = 3
+        store.context.insert(f)
+        try await w.read(f.id)
+        let after = Dictionary(uniqueKeysWithValues: f.mails.map { ($0.id, $0) })
+        #expect(after[1]?.why == .unreadable && after[1]?.read == true)
+        #expect(!asked.all.contains { $0.contains("Pick-up 27 December 2026") })
+        #expect(after[2]?.read == true && after[2]?.why == nil)
+    }
 }

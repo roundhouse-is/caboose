@@ -84,7 +84,8 @@ object PlanCheck {
         return after?.takeIf { it.second.first - at.last <= 16 }?.first
     }
 
-    private val clockAt = Regex("(?<![\\d.,:])(\\d{1,2})(?:[:.h](\\d{2}))?\\s*(am|pm|a\\.m|p\\.m)?(?![\\d:])", RegexOption.IGNORE_CASE)
+    // Never a set that begins with a colon: ICU, on both phones, reads it up to the next `:]` as a named class and refuses the pattern.
+    private val clockAt = Regex("(?<![\\d.,:])(\\d{1,2})(?:[.:h](\\d{2}))?\\s*(am|pm|a\\.m|p\\.m)?(?![\\d:])", RegexOption.IGNORE_CASE)
 
     /** The times on one line, with dates masked out so 17.12. is no time. */
     private fun timesIn(line: String): List<Pair<LocalTime, IntRange>> {

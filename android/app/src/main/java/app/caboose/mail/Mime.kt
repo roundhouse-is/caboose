@@ -97,16 +97,16 @@ object Mime {
         // A text part that holds HTML is read as HTML, and only when there is no other.
         if (html.isBlank()) html.append(htmlish)
         // What a relay wrapped around the mail is no part of it, and neither are the links in its banner.
-        val own = Forwarded.unwrap(if (plain.isNotBlank()) plain.toString() else MailText.htmlToText(html.toString()))
+        val own = Forwarded.unwrap(if (plain.isNotBlank()) plain.toString().take(MailText.MOST_HTML) else MailText.htmlToText(html.toString()))
         val banner = own.removed.joinToString("\n")
         val anchors = anchor.findAll(html).map { a -> MailText.decodeEntities(a.groupValues[1]) to a.groupValues[2].replace(tags, "").let(MailText::decodeEntities).replace(Regex("\\s+"), " ").trim() }.filter { it.first.startsWith("http") }.toList()
         // The site of the relay is where the links of its banner go. Its other links, as to its dashboard at the end, are its too.
         val relay = anchors.filter { (_, t) -> t.length >= 4 && t in banner }.mapNotNull { host(it.first) }.toSet()
         val links = anchors.filter { host(it.first) !in relay }.map { it.first }
         val theirs = anchors.filter { host(it.first) in relay }.map { it.second }.filter { it.isNotEmpty() }.toSet()
-        val text = own.text.lines().let { l -> l.dropLastWhile { it.isBlank() || it.trim() in theirs } }.joinToString("\n") + fwd
+        val text = (own.text.lines().let { l -> l.dropLastWhile { it.isBlank() || it.trim() in theirs } }.joinToString("\n") + fwd).let { if (it.length <= MailText.MOST) it else it.take(MailText.MOST).substringBeforeLast('\n') + "\n" + MailText.CUT }
         val hs = root.headers.mapValues { decodeWords(it.value) }
-        return Parsed(hs, MailText.clean(text), (links + Regex("https?://[^\\s<>\"')\\]]+").findAll(text).map { it.value.trimEnd('.', ',', ';') }).distinct(), atts, MailData.of(html.toString() + fwdHtml))
+        return Parsed(hs, MailText.clean(text), (links + Regex("https?://[^\\s<>\"')\\]]+").findAll(text).map { it.value.trimEnd('.', ',', ';') }).distinct(), atts, MailData.of((html.toString() + fwdHtml).take(MailText.MOST_HTML)))
     }
 
     /** A forwarded mail (message/rfc822) is read as the mail it was and put after the text, with its header lines as a forward block, see [Forwarded]. */

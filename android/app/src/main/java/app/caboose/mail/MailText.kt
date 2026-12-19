@@ -144,6 +144,10 @@ object MailText {
     private val cell = setOf("td", "th")
     private val hiddenStyle = Regex("(?i)(display\\s*:\\s*none|visibility\\s*:\\s*hidden|font-size\\s*:\\s*0(?![.\\d]*[1-9])|opacity\\s*:\\s*0(?![.\\d]*[1-9])|max-height\\s*:\\s*0(?![.\\d]*[1-9])|mso-hide\\s*:\\s*all)")
     private val hiddenAttr = Regex("(?i)(^|\\s)(hidden|aria-hidden\\s*=\\s*[\"']?true)(\\s|=|$|[\"'>/])")
+    /** The most of one mail that is read: the signs of its HTML, the signs of its text, and the seconds it may take. */
+    const val MOST_HTML = 2_000_000
+    const val MOST = 100_000
+    const val SECONDS = 2L
     /** So deep, a mail only nests by mistake. Elements past it are not followed, which keeps each tag cheap. */
     private const val DEEPEST = 1_000
 
@@ -192,12 +196,14 @@ object MailText {
     private fun cp(n: Int) = if (n in 1..0x10ffff && n !in 0xd800..0xdfff) String(Character.toChars(n)) else ""
 
     /** Visible text only: no script, style or head, nothing hidden by attribute or style, no remote content fetched. A `blockquote` becomes lines that start with `> `, as in plain text. */
-    fun htmlToText(html: String): String {
-        val out = StringBuilder()
+    fun htmlToText(html: String, most: Int = MOST, seconds: Long = SECONDS): String {
+        val out = StringBuilder(); val until = System.nanoTime() + seconds * 1_000_000_000; var n = 0
         val stack = ArrayList<Pair<String, Boolean>>()   // element name, hides its content
         var hiding = 0; var quote = 0
         fun pop(to: Int) { while (stack.size > to) { val (n, h) = stack.removeAt(stack.lastIndex); if (h) hiding--; if (n == "blockquote") quote-- } }
-        for (m in tag.findAll(code.replace(unseen.replace(html, ""), ""))) {
+        for (m in tag.findAll(code.replace(unseen.replace(html.take(MOST_HTML), ""), ""))) {
+            // A mail is read within its bounds, however large or deep it is. What lies beyond is left out.
+            if (out.length > most || (++n and 1023) == 0 && System.nanoTime() > until) break
             val text = m.groups[4]?.value
             if (text != null) {
                 if (hiding > 0) continue

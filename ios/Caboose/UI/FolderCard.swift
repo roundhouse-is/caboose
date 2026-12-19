@@ -12,8 +12,11 @@ enum FolderWords {
         case .two: "You have two folders with this sender"
         case .unsure, nil: "It does not say clearly what it is about"
         case .big, .full, .many: PaperWords.missing(m) ?? ""
+        case .reading, .unreadable: unreadable
         }
     }
+    /// A mail that was too large or too strange to read.
+    static let unreadable = "Caboose could not read this mail, so nothing in the folder comes from it. Open it in your mail app."
     /// Where a tap on `e` leads, for VoiceOver.
     static func opens(_ e: FolderEntry) -> String { e.posted ? "Opens its letter" : "Opens its mail" }
     static func label(_ e: FolderEntry) -> String {

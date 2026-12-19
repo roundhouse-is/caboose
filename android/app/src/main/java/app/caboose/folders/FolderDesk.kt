@@ -221,6 +221,8 @@ object FolderDesk {
                 }
                 catch (e: CancellationException) { said(null); throw e }
                 catch (e: Exception) { said(FolderBusy(fault = e.told("The mails could not be read."))) }
+                // An error of the app is no reason to end it. The mail that caused it is marked, see FolderWork.read.
+                catch (e: Throwable) { said(FolderBusy(fault = "The mails could not be read.")) }
             }
         }
     }

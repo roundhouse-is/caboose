@@ -62,4 +62,18 @@ class RelayMailsTest {
             assertFalse(MailText.wrap(MailView("1", j.name, j.subject, "", p.text)).contains("Manage this mask"))
         }
     }
+
+    @Test fun oneMailIsReadWithinItsBounds() {
+        val b = doc.getValue("bounds").jsonObject
+        val page = Mime.parse(javaClass.getResource("/relay-rentacar-pickup.eml")!!.readBytes()).let { javaClass.getResource("/relay-rentacar-pickup.eml")!!.readText() }
+            .substringAfter("Content-Type: text/html").substringAfter("\n\n").substringBefore("--relay-rel-2")
+        val html = String(Mime.decodeBody(page.toByteArray(), "quoted-printable"))
+        val raw = "From: reply@rentacar.example\nSubject: Big\nContent-Type: text/html; charset=utf-8\n\n" + html.repeat(b.getValue("copies").jsonPrimitive.int) + "<p>" + "&zwnj;&nbsp;<td>".repeat(300_000) + "<table>" + (1..b.getValue("rows").jsonPrimitive.int).joinToString("") { "<tr><td>Row $it of the conditions</td></tr>" }
+        val t0 = System.nanoTime()
+        val p = Mime.parse(raw.toByteArray())
+        val seconds = (System.nanoTime() - t0) / 1e9
+        assertTrue("$seconds s", seconds < b.getValue("seconds").jsonPrimitive.int)
+        assertTrue(p.text.length.toString(), p.text.length <= b.getValue("most").jsonPrimitive.int)
+        assertTrue(p.text.contains("Your pick-up for booking 4400112233"))
+    }
 }

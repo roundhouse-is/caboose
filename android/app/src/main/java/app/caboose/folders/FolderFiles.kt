@@ -161,7 +161,9 @@ object FolderFiles {
         val files = dao.allFiles().associateBy { it.id }; var any = false
         for (p in dao.mailsOnce(id).filter { it.isPaper && it.place == FolderMail.IN && it.filesAt == 0L }) {
             val f = files[p.file] ?: continue; begins("Reading the papers on this phone")
-            val said = if (f.mime == FolderFile.PASS) PaperRead.Words("", "") else withContext(Dispatchers.IO) { try { PaperRead.read(ctx, file(ctx, f), f.mime == FolderFile.PDF, Prefs.get(ctx).value) } catch (e: CancellationException) { throw e } catch (_: Exception) { PaperRead.Words("", "") } }
+            // Counted as read before it is read: a paper that takes the app down with it is not read again, and stays without words.
+            dao.setFiles(p.id, System.currentTimeMillis())
+            val said = if (f.mime == FolderFile.PASS) PaperRead.Words("", "") else withContext(Dispatchers.IO) { try { PaperRead.read(ctx, file(ctx, f), f.mime == FolderFile.PDF, Prefs.get(ctx).value) } catch (e: CancellationException) { throw e } catch (_: Throwable) { PaperRead.Words("", "") } }
             dao.setWords(p.id, said.text, System.currentTimeMillis(), said.by); any = any || said.text.isNotEmpty()
         }
         return any

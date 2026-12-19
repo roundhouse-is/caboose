@@ -234,5 +234,12 @@
    "linksLack": "relay.example",
    "bookings": []
   }
- ]
+ ],
+ "bounds": {
+  "about": "One mail is read within these, however large or deep its HTML: the text is cut at most signs, and the reading of it ends within seconds. copies is how many times the test puts the page of relay-rentacar-pickup.eml into one mail, and rows how many rows of words follow it.",
+  "most": 100000,
+  "seconds": 5,
+  "copies": 12,
+  "rows": 20000
+ }
 }

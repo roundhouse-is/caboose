@@ -654,6 +654,8 @@ class FolderWork(
     /** Reads the mails of the folder that were not read yet, oldest first, and writes the sentences anew when something changed. [progress] gets how many of how many are done. */
     suspend fun read(id: Long, progress: suspend (Int, Int) -> Unit = { _, _ -> }) {
         if (dao.one(id)?.state != Folder.KEPT) return
+        // A mail still marked as being read took the app down with it. It is not read again, so the reading goes on past it.
+        writing.withLock { dao.mailsOnce(id).filter { it.why == FolderMail.READING && it.readAt == 0L }.takeIf { it.isNotEmpty() }?.let { l -> dao.updateMails(l.map { it.copy(why = FolderMail.UNREADABLE, readAt = clock()) }) } }
         val todo = dao.mailsOnce(id).let { all -> all.filter { it.place == FolderMail.IN && it.readAt == 0L && FolderPapers.ready(it, all) } }.sortedBy { it.at }
         if (isOrder(id)) readOrder(id, todo, progress)
         else if (todo.isNotEmpty()) {
@@ -673,8 +675,13 @@ class FolderWork(
             for (batch in batches) {
                 // Closed or deleted meanwhile.
                 if (dao.one(id)?.state != Folder.KEPT) return
+                val ids = batch.map { it.mail.id }.toSet()
+                suspend fun mark(from: String, to: String, read: Boolean = false) = writing.withLock { dao.updateMails(dao.mailsOnce(id).filter { it.id in ids && it.why == from }.map { it.copy(why = to, readAt = if (read) clock() else it.readAt) }) }
+                try {
                 val input = FolderRead.input(name, batch, zone, files, known)
-                val got = FolderRead.parsed(m.ask(system, input), batch, zone) ?: FolderRead.parsed(m.ask(system, input), batch, zone)
+                // Marked only while the phone works on the answer, so a phone that ends the app while the server thinks marks nothing.
+                suspend fun answer() = m.ask(system, input).also { mark("", FolderMail.READING) }.let { FolderRead.parsed(it, batch, zone) }
+                val got = answer() ?: run { mark(FolderMail.READING, ""); answer() }
                 batch.forEach { p -> open[p.mail.id] = open.getValue(p.mail.id) - 1 }
                 if (got == null) lost += batch.map { it.mail.id } else FolderRead.turned(got, owner).groupBy { it.sourceId }.forEach { (k, v) -> found[k] = found[k].orEmpty() + v }
                 val ready = batch.map { it.mail.id }.distinct().filter { open[it] == 0 && it !in lost }
@@ -693,9 +700,17 @@ class FolderWork(
                         }
                         Bookings.join(m, checked).let { if (m.isPaper) FolderPapers.fit(m, it, papers, known, zone) else it }
                             .map { e -> if (e.source == FolderEntry.MAIL && e.sourceId == m.id && e.quote.isNotBlank() && FolderCheck.find(m.text, e.quote) == null) e.copy(doubt = FolderEntry.COMPARE) else e }
-                    } }, dao.mailsOnce(id).filter { it.id in ready }.map { it.copy(readAt = clock()) })
+                    } }, dao.mailsOnce(id).filter { it.id in ready }.map { it.copy(readAt = clock(), why = if (it.why == FolderMail.READING) "" else it.why) })
                     settled(id)
                 }
+                } catch (e: CancellationException) { mark(FolderMail.READING, ""); throw e
+                } catch (e: Exception) { mark(FolderMail.READING, ""); throw e
+                } catch (e: Throwable) {
+                    // An error of the app in these mails, not of the server: they get a note, and the others are read.
+                    mark(FolderMail.READING, FolderMail.UNREADABLE, read = true); mark("", FolderMail.UNREADABLE, read = true); ids.forEach { open[it] = 0 }; lost -= ids
+                }
+                // What the server did not answer is no longer being read.
+                if (ids.any { it in lost }) mark(FolderMail.READING, "")
                 progress(open.count { it.value == 0 }, todo.size)
             }
             if (lost.isNotEmpty()) throw RhException(if (lost.size == 1) "1 mail could not be read." else "${lost.size} mails could not be read.")

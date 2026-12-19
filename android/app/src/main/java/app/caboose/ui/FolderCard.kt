@@ -43,6 +43,8 @@ import java.util.Locale
 /** The words on the card and the page of a folder. */
 object FolderWords {
     fun mails(n: Int) = if (n == 1) "1 mail" else "$n mails"
+    /** A mail that was too large or too strange to read. */
+    const val UNREADABLE = "Caboose could not read this mail, so nothing in the folder comes from it. Open it in your mail app."
     fun why(m: FolderMail): String = when (m.why) {
         FolderFit.FAILED -> "Your mail provider says this sender may be forged"
         FolderFit.SENDER -> "From a sender that is new to this folder"

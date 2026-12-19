@@ -203,7 +203,7 @@ private fun MailClosed(m: FolderMail, earlier: List<FolderMail>, onOpen: () -> U
     Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRing(CardShape).clickable(onClickLabel = "open", role = Role.Button, onClick = onOpen).padding(14.dp)
         .semantics(mergeDescendants = true) { stateDescription = "closed" }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(FolderWords.from(m) + ", " + FolderWords.day(m.at), style = T.bold, color = C.text)
-        val first = remember(m.id) { if (m.auto) "Automatic reply" else ManyWords.opening(m, earlier) }
+        val first = remember(m.id) { if (m.why == FolderMail.UNREADABLE) FolderWords.UNREADABLE else if (m.auto) "Automatic reply" else ManyWords.opening(m, earlier) }
         if (first.isNotEmpty()) Text(first, style = T.body, color = C.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 
@@ -218,6 +218,7 @@ private fun MailOpen(m: FolderMail, earlier: List<FolderMail>, quote: String, pa
             if (m.place == FolderMail.WAITS) Text(FolderWords.why(m), style = T.small, color = C.amberText)
         }
         Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (m.why == FolderMail.UNREADABLE) Text(FolderWords.UNREADABLE, style = T.body, color = C.text)
             if (data) Text("This mail also holds its booking as data for apps. Where the two differ, the folder goes by that data.", style = T.small, color = C.text2)
             papers.forEach { (p, f) -> PaperButton(p, f, repeat[f.id], onFile) }
             MailWords(m.text, earlier.map { it.text }, quote)

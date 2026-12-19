@@ -99,7 +99,11 @@ data class FolderMail(
     /** The person put this paper in. Nobody else has it, so it is not fetched again. */
     val added get() = isPaper && part == 0L
 
-    companion object { const val IN = "in"; const val WAITS = "waits"; const val OUT = "out"; const val ATTACHED = "mail"; const val CAMERA = "camera"; const val SHARED = "shared"; const val BILL = "bill"; /** A document or file of Library, kept as its words. */ const val DOC = "doc" }
+    companion object { const val IN = "in"; const val WAITS = "waits"; const val OUT = "out"; const val ATTACHED = "mail"; const val CAMERA = "camera"; const val SHARED = "shared"; const val BILL = "bill"; /** A document or file of Library, kept as its words. */ const val DOC = "doc"
+        /** [why] of a mail while it is read, so a reading that ended with the app shows which mail took it down. */
+        const val READING = "reading"
+        /** [why] of a mail that could not be read, and nothing in the folder comes from it. */
+        const val UNREADABLE = "unreadable" }
 }
 
 /**

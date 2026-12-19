@@ -92,8 +92,10 @@ import SwiftData
 nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
     /// Whether it belongs. `waits` is for the person, and `why` says the reason.
     enum Place: String, Codable { case inside = "in", waits, out }
-    /// The last three are of a file of a mail that is not on the phone: too large, no room left in the folder, too many in one mail.
-    enum Why: String, Codable { case failed, sender, number, two, unsure, big, full, many }
+    /// `big`, `full` and `many` are of a file of a mail that is not on the phone: too large, no room left in the folder, too many in one mail.
+    /// `reading` marks a mail while the phone works on it, so a reading that ended with the app shows which mail took it down, and
+    /// `unreadable` is a mail that could not be read, and nothing in the folder comes from it.
+    enum Why: String, Codable { case failed, sender, number, two, unsure, big, full, many, reading, unreadable }
     enum Fits: String, Codable { case yes, no, unsure }
     var id = 0
     /// Where it is: the number of the mailbox and its own in all mail.

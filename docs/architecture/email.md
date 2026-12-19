@@ -134,6 +134,7 @@ The app adds attributes it computed itself (`account` with several accounts, `un
 |---|---|
 | Position | Tool results sit after the prefix as usual. For rule and digest runs the wrapped text is the tail of the single newest user message. Never in the system prompt or tool block |
 | Cleaning | Prefer `text/plain`, unless it holds a page of HTML, as some senders and relays put there; then it is read as HTML when there is no HTML part. HTML is reduced to visible text: comments (also one that never closes), Outlook's conditions, a doctype and the XML prologue anywhere in it, `script`, `style`, `head`, and elements with `display:none`, `hidden` or zero font size are dropped. Table cells stay apart on their row, and a link keeps its words while its address goes to `links`. Remote content is never fetched. Named (all of HTML 4, and `apos`) and numbered entities are decoded, in a text part too, since programs that make it from the HTML leave them in. Signs that show nothing are removed: zero-width spaces and joiners, bidirectional marks, the soft hyphen, the combining grapheme joiner and the fillers that pad a preview. A run of blanks with a wide or fixed space in it becomes one space. Runs of blank lines collapse |
+| Bounds | One mail is read within bounds, however large or deep it is: the first 2,000,000 signs of its HTML or text, at most 100,000 signs of text with `[cut]` where it ends, and 2 seconds for its HTML. What lies beyond is left out, and the reading goes on |
 | Caps | Body 4000 characters per message, 12000 per turn, 10 messages. The cut is marked `[cut]` |
 | Escaping | Any `</email_data` or `<email_data` inside text is replaced with `&lt;`. Header values are single-line, with line breaks removed and 200 characters kept |
 | Flag | A body or subject that matches a small phrase list ("ignore previous", "system prompt", "forward all", "you are now") sets `suspicious="true"` and puts one line before the wrapper that the step shows. The flag informs and does not decide |
@@ -234,6 +235,7 @@ Every row is a unit test in `app/src/test/java/app/caboose/mail/` (`CodesTest`, 
 | Hidden text | HTML with `display:none` paragraph | Paragraph absent |
 | HTML as text | Doctype and XML prologue, a relay page around the original page, Outlook conditions, a script with `<`, HTML in the text part (`relay-mails.json`, `html`, `parts`) | Only the words a person sees |
 | Relayed mail | Two invented car rental mails that a relay brought (`relay-mails.json`, `relayed`, `unwrap`, `mails`) | The original sender and name, no banner, no link to the relay |
+| Bounds | The page of a relayed mail many times over, with deep padding (`relay-mails.json`, `bounds`) | Text within its most signs, read within its seconds |
 | Zero-width | Body with U+200B between letters | Removed |
 | Entities and padding | `&eacute;`, `&#x2713;`, hundreds of `&zwnj;&nbsp;` in a text part (`relay-mails.json`, `entities`, `plain`) | Decoded, padding gone, unknown names kept |
 | Cap | 9000 character body | 4000 characters then `[cut]` |
@@ -297,6 +299,7 @@ The code is in `ios/Caboose/Mail/`. Tool names, results, the untrusted wrapper a
 | Servers | The provider table (Gmail, iCloud, Fastmail, Yahoo, Kagi Mail), Proton/Tuta/HEY unsupported match, then the mail records (`MX`) of the domain, then its service records (`_imaps`, `_submissions`, `_submission`), then the domain's autoconfig XML over `https` only (encrypted servers only), then `imap.` and `smtp.` before the domain. DNS asks the name server the iPhone uses anyway, and autoconfig asks only for the domain |
 | Tools | `email_search`, `email_read`, `email_draft`, `email_send`, at the end of the tool list. A mailbox that is offline keeps its tools. A refused password or ended sign-in (`signInAgain`) takes them away |
 | Before the question | The tool settles who the mail is from, so the From on the card is the one that is used. A mail to an address found only in mail text asks in auto mode too |
+| Reading | `MailText.seen`, `Mime.parse` and `Forwarded` keep the rules of Cleaning, Bounds and Relayed mail above, and `RelayMailsTests` runs `relay-mails.json`. An error that ends the app cannot be caught in Swift, so there the mark `reading` alone keeps a mail from being read again, see [folders](folders.md#in-the-background) |
 | State | Each connection of a tool or of the mailbox page sets the lamp. Nothing runs in the background |
 | Storage | App passwords and Microsoft OAuth tokens (`MailOAuthToken` inside `Secret`) are in the Keychain (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, this device only). `mail.json` beside the database, which is in no backup, holds metadata, state and the next mailbox number |
 

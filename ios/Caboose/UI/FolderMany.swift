@@ -278,9 +278,10 @@ struct ConversationPage: View {
                 if !m.own { Text(m.sender).voice(.small, Ink.soft) }
                 Text(FolderWords.day(m.at) + (m.auto ? ", automatic reply" : "")).voice(.small, Ink.soft)
                 if m.place == .waits { Text(FolderWords.why(m)).voice(.small, Ink.amberText) }
+                if m.why == .unreadable { Text(FolderWords.unreadable).voice(.body) }
             } else {
                 Text("\(FolderWords.from(m)), \(FolderWords.day(m.at))").voice(.strong)
-                let first = m.auto ? "Automatic reply" : ManyWords.opening(m, earlier)
+                let first = m.why == .unreadable ? FolderWords.unreadable : m.auto ? "Automatic reply" : ManyWords.opening(m, earlier)
                 if !first.isEmpty { Text(first).voice(.body, Ink.soft).lineLimit(1) }
             }
         }

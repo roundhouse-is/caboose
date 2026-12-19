@@ -565,6 +565,12 @@ struct FolderWork {
     /// how many are done.
     func read(_ id: UUID, _ progress: (Int, Int) -> Void = { _, _ in }) async throws {
         guard let f = open(id) else { return }
+        // A mail still marked as being read took the app down with it. It is not read again, so the reading goes on past it.
+        if f.mails.contains(where: { $0.why == .reading && !$0.read }) {
+            let at = now()
+            f.mails = f.mails.map { old in var o = old; if o.why == .reading && !o.read { o.why = .unreadable; o.read = true; o.readAt = at }; return o }
+            save()
+        }
         let todo = Self.unread(f)
         if !todo.isEmpty {
             progress(0, todo.count)
@@ -791,11 +797,20 @@ struct FolderWork {
         // A long mail is in several requests. It counts as read, with all of its entries, once each of them was answered.
         var open = Dictionary(batches.joined().map { ($0.mail.id, 1) }, uniquingKeysWith: +), found: [Int: [FolderEntry]] = [:], lost = Set<Int>()
         for batch in batches {
-            let input = FolderRead.input(name, batch, zone: zone, files: files, known: known)
+            let input = FolderRead.input(name, batch, zone: zone, files: files, known: known), ids = Set(batch.map(\.mail.id))
+            // Marked only while the phone works on an answer, so an app that ends while the server thinks marks nothing.
+            func mark(_ from: FolderMail.Why?, _ to: FolderMail.Why?) throws {
+                let f = try one(id)
+                f.mails = f.mails.map { old in var o = old; if ids.contains(o.id), o.why == from { o.why = to }; return o }
+                save()
+            }
             var got: [FolderEntry]?
             for _ in 0..<2 where got == nil {
-                let raw = try await m.ask(system, input)
+                let raw: String
+                do { raw = try await m.ask(system, input) } catch { try? mark(.reading, nil); throw error }
+                try mark(nil, .reading)
                 got = await Self.beside { FolderRead.parsed(raw, batch, zone: zone) }
+                if got == nil { try mark(.reading, nil) }
             }
             try Task.checkCancellation()
             for p in batch { open[p.mail.id, default: 1] -= 1 }
@@ -825,8 +840,10 @@ struct FolderWork {
                     var x = e; x.doubt = .compare; return x
                 }
             }.map { e in var e = e; e.id = f.numbered(); return e }
-            f.mails = f.mails.map { old in var o = old; if ready.contains(o.id) { o.read = true; o.readAt = at }; return o }
+            f.mails = f.mails.map { old in var o = old; if ready.contains(o.id) { o.read = true; o.readAt = at; if o.why == .reading { o.why = nil } }; return o }
             settle(f)
+            // What is not done yet, or that the server did not answer, is no longer being read.
+            try mark(.reading, nil)
             progress(open.count { $0.value == 0 }, todo.count)
         }
         if !lost.isEmpty { throw ToolFault(lost.count == 1 ? "1 mail could not be read." : "\(lost.count) mails could not be read.") }
