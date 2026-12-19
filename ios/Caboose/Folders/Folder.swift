@@ -263,5 +263,6 @@ extension Store {
         }
         try? context.save()
         FolderFiles.tidy(self)
+        FolderFiles.raise(self)
     }
 }

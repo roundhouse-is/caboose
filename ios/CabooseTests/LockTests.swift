@@ -302,4 +302,59 @@ import Testing
         let stores = app.store.search("Ramipril").filter { !hidden.contains($0.id) }
         #expect(stores.isEmpty)
     }
+
+
+    // MARK: Slice 1.3: files and the app switcher
+
+    @Test func weakerListsHealthFilesWithLessThanComplete() {
+        let files: [(name: String, protection: FileProtectionType?)] = [
+            ("complete.pdf", .complete),
+            ("open.pdf", .completeUnlessOpen),
+            ("first.pdf", .completeUntilFirstUserAuthentication),
+            ("none.pdf", nil),
+            ("other.pdf", .completeUnlessOpen),
+        ]
+        let health: Set<String> = ["complete.pdf", "open.pdf", "first.pdf", "none.pdf"]
+        #expect(FolderFiles.weaker(files, health: health) == ["open.pdf", "first.pdf", "none.pdf"])
+        #expect(FolderFiles.weaker([("a.pdf", .complete)], health: ["a.pdf"]).isEmpty)
+        #expect(FolderFiles.weaker([("a.pdf", nil)], health: []).isEmpty)
+    }
+
+    @Test func healthProtectionIsStrongestWhenUnlockedAndRaisedLater() {
+        #expect(FolderFiles.protection(complete: true, unlocked: true) == .complete)
+        #expect(FolderFiles.protection(complete: true, unlocked: false) == .completeUnlessOpen)
+        #expect(FolderFiles.protection(complete: false, unlocked: true) == .completeUnlessOpen)
+    }
+
+    @Test func pagePictureFoldersAreEmptyAfterReadAndAtStart() async throws {
+        let tmp = URL.temporaryDirectory
+        let one = tmp.appending(path: "folder-pages-\(UUID().uuidString)"), two = tmp.appending(path: "folder-pages-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: one, withIntermediateDirectories: true)
+        try Data("page".utf8).write(to: one.appending(path: "1.jpg"))
+        try FileManager.default.createDirectory(at: two, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: one); try? FileManager.default.removeItem(at: two) }
+
+        let store = try Store.temporary()
+        let pdf = FolderPaperTests.pdf("A page of words")
+        let file = try FolderFiles.put(store, pdf, PaperFile.pdf)
+        _ = await FolderFiles.words(FolderFiles.url(store, file), file)
+        #expect(!FileManager.default.fileExists(atPath: one.path), "deleted when the read ends")
+
+        FolderFiles.clearPagePictures()
+        #expect(!FileManager.default.fileExists(atPath: two.path), "deleted at each start")
+    }
+
+    @Test func shareFilesAreGoneWhenTheSheetReturnsAndAtStart() throws {
+        let pdf = FolderFiles.shareFolder.appending(path: "folder-pdf").appending(path: "Your health.pdf")
+        let copy = FolderFiles.shareFolder.appending(path: "papers").appending(path: "letter.pdf")
+        try FileManager.default.createDirectory(at: pdf.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("pdf".utf8).write(to: pdf, options: .completeFileProtection)
+        try Data("copy".utf8).write(to: copy)
+        FolderFiles.clearShare("folder-pdf")
+        #expect(!FileManager.default.fileExists(atPath: pdf.path))
+        #expect(FileManager.default.fileExists(atPath: copy.path))
+        FolderFiles.clearShare()
+        #expect(!FileManager.default.fileExists(atPath: FolderFiles.shareFolder.path))
+    }
 }

@@ -515,6 +515,16 @@ struct RootView: View {
     @Environment(Router.self) private var router
     @Environment(\.scenePhase) private var phase
     @State private var consent = CalendarConsent.shared
+    private var screenUnderLock: Bool {
+        guard app.lock.isEnabled else { return false }
+        switch router.path.last {
+        case .folder(let id): return app.store.folder(id)?.isHealth == true
+        case .mail(let p): return app.store.folder(p.folder)?.isHealth == true
+        case .chat(let c): return app.lock.healthFolder(for: c.chat?.id, about: c.about, store: app.store, links: app.links) != nil
+        default: return false
+        }
+    }
+    private var coverShown: Bool { phase != .active && app.ready && !app.greeting && screenUnderLock }
     var body: some View {
         @Bindable var router = router
         Group {
@@ -554,6 +564,7 @@ struct RootView: View {
         .modifier(SignOutUnsure())
         .modifier(BrowserPanelHost())
         .task { app.tidyPlans(); await app.chatGpt.sweep() }
+        .overlay { if coverShown { AppCover() } }
         .sheet(isPresented: $router.tellsBackups) { NavigationStack { BackupView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { router.tellsBackups = false }.tint(Ink.button) } } } }
         .fullScreenCover(item: $router.live) { LiveView(live: $0) }
         .alert("Read your calendar?", isPresented: Binding(get: { consent.asking }, set: { if !$0 { consent.answer(false) } })) {

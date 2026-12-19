@@ -70,8 +70,8 @@ nonisolated enum PaperMarks {
         }
         guard let made else { return nil }
         try? FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
-        try? made.image.pngData()?.write(to: kept, options: .atomic)
-        if let n = made.pages { try? "\(n)".write(to: count, atomically: true, encoding: .utf8) }
+        try? made.image.pngData()?.write(to: kept, options: [.atomic, .completeFileProtection])
+        if let n = made.pages { try? Data("\(n)".utf8).write(to: count, options: [.atomic, .completeFileProtection]) }
         return Made(image: made.image.cgImage.map { UIImage(cgImage: $0, scale: scale, orientation: .up) } ?? made.image, pages: made.pages)
     }
 
@@ -136,7 +136,7 @@ struct PaperViewer: View {
             }
             .background((picture ? Ink.coal : Ink.ground).ignoresSafeArea())
             .environment(\.colorScheme, picture ? .dark : scheme)
-            .sheet(item: $shared) { SystemShare(items: [$0.url]).ignoresSafeArea() }
+            .sheet(item: $shared, onDismiss: { FolderFiles.clearShare("papers") }) { SystemShare(items: [$0.url]).ignoresSafeArea() }
         }
     }
 
@@ -246,7 +246,7 @@ private struct PdfSheets: UIViewRepresentable {
 /// A copy of a paper under its own name, to hand to another app or to the viewer of iOS.
 enum PaperCopy {
     static func named(_ store: Store, _ p: FolderMail, _ f: PaperFile) -> URL? {
-        let folder = URL.temporaryDirectory.appending(path: "papers"), name = (p.subject as NSString).pathExtension.lowercased() == f.end ? p.subject : "\(p.subject).\(f.end)"
+        let folder = FolderFiles.shareFolder.appending(path: "papers"), name = (p.subject as NSString).pathExtension.lowercased() == f.end ? p.subject : "\(p.subject).\(f.end)"
         let to = folder.appending(path: DocExport.fileName((name as NSString).deletingPathExtension) + ".\(f.end)")
         try? FileManager.default.removeItem(at: folder)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

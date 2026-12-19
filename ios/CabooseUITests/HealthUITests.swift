@@ -113,6 +113,15 @@ final class HealthUITests: ScreenTest {
         XCTAssertFalse(app.staticTexts["Your health, locked"].exists)
     }
 
+    func testAppSwitcherCoverHidesHealthPageWhenInactive() {
+        launchSeed("locked-page")
+        seen("Your health is locked")
+        XCUIDevice.shared.press(.home)
+        let cover = app.otherElements["lock-cover"]
+        XCTAssertTrue(cover.waitForExistence(timeout: patience), "the cover is not over the window while inactive")
+        app.activate()
+    }
+
     func testYourTurnDateWrapsWithoutTruncationAtLargestText() async throws {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         launchSeed("page")

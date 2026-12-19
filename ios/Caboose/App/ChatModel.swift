@@ -127,7 +127,8 @@ import SwiftData
         if waits(mode), app.store.waiting >= Self.mostWaiting { hint = Self.full; return }
         if mode == .research, app.research.taken(chat) { hint = ResearchDesk.busy; return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines), mode = mode
-        let part = alone(mode) ? "" : part, photos = photos.compactMap { try? store.keep($0, as: "jpg") }, files = alone(mode) ? [] : files.take()
+        let protected = app.lock.covers(chatId: chat?.id, about: about, store: store, links: app.links)
+        let part = alone(mode) ? "" : part, photos = photos.compactMap { try? store.keep($0, as: "jpg", complete: protected) }, files = alone(mode) ? [] : files.take()
         draft = ""; self.part = ""; self.photos = []; shared = nil; hint = nil; self.mode = .text
         defer { many = 1 }
         submit(text, part: part, photos: photos, files: files, mode: mode)
@@ -189,7 +190,10 @@ import SwiftData
     func paste(_ text: String) -> Bool { files.paste(text, taken: chat?.files.map(\.name) ?? []) }
     /// Takes over what is written but not sent.
     func continues(_ c: ChatModel) { draft = c.draft; part = c.part; photos = c.photos; files = c.files; shared = c.shared; mode = c.mode }
-    private func kept(_ files: [FileDrafts.Draft]) -> [Attached] { files.map { $0.seen(app.caps.vision) }.enumerated().map { let a = Attached(order: $0.offset, name: $0.element.name, text: $0.element.text); a.codes = $0.element.codes; a.shots = $0.element.pictures.compactMap { try? store.keep($0, as: "jpg") }; store.context.insert(a); return a } }
+    private func kept(_ files: [FileDrafts.Draft]) -> [Attached] {
+        let protected = app.lock.covers(chatId: chat?.id, about: about, store: store, links: app.links)
+        return files.map { $0.seen(app.caps.vision) }.enumerated().map { let a = Attached(order: $0.offset, name: $0.element.name, text: $0.element.text); a.codes = $0.element.codes; a.shots = $0.element.pictures.compactMap { try? store.keep($0, as: "jpg", complete: protected) }; store.context.insert(a); return a }
+    }
 
     /// `waits` is false for what somebody is waiting for aloud. `look` is a picture of the camera in Live. `spoken` is a loop Live turn, whose words came from speech recognition.
     func submit(_ text: String, part: String = "", photos: [String] = [], files: [FileDrafts.Draft] = [], mode: Mode = .text, waits: Bool = true, look: Data? = nil, spoken: Bool = false) {

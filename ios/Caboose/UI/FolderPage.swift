@@ -151,6 +151,14 @@ struct FolderPage: View {
                 if let folder, folder.isHealth { app.lock.screenLeft(screenToken) }
             }
             .onChange(of: folder?.turns, initial: true) { show() }
+            .onChange(of: isHealthLocked) { _, locked in
+                if locked {
+                    more = false; asks = false; sharing = false; renaming = false; ticket = nil
+                    fixing = nil; replying = nil; addRequest = nil
+                    editingMedicine = nil; linkingMedicine = nil; orderingMedicine = nil
+                    editingPractice = false; selectedDiagnosis = nil
+                }
+            }
             .onChange(of: phase, initial: true) {
                 if phase == .active {
                     if let folder, folder.isHealth { app.lock.screenShowed(screenToken) }

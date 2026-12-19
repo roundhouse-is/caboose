@@ -234,10 +234,10 @@ final class Store {
     static func sweep() { try? FileManager.default.removeItem(at: temporaryMedia) }
     func discard() { if temporary { try? FileManager.default.removeItem(at: media) } }
 
-    /// `chat` is given for what no message holds, see `removeLoaded`.
-    func keep(_ data: Data, as type: String, for chat: Chat? = nil) throws -> String {
+    /// `chat` is given for what no message holds, see `removeLoaded`. `complete` uses the strongest protection for a copy of a health paper.
+    func keep(_ data: Data, as type: String, for chat: Chat? = nil, complete: Bool = false) throws -> String {
         let name = "\(chat.map { $0.id.uuidString + "-" } ?? "")\(UUID().uuidString).\(type)"
-        try data.write(to: media.appending(path: name), options: .atomic)
+        try data.write(to: media.appending(path: name), options: complete ? [.atomic, .completeFileProtection] : .atomic)
         return name
     }
     func removeMedia(_ files: [String]) { for f in files { try? FileManager.default.removeItem(at: media.appending(path: f)) } }

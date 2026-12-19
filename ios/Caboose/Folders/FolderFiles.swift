@@ -1,6 +1,7 @@
 import Foundation
 import ImageIO
 import PDFKit
+import UIKit
 
 /// The papers of the folders, kept on this iPhone so that they open without a connection: PDF files, pictures and passes. What a file is, its
 /// first bytes say and not its name. Their words are read here, by the reader of attached files. The files themselves never leave the phone
@@ -11,6 +12,50 @@ enum FolderFiles {
 
     static func folder(_ store: Store) -> URL { store.home.appending(path: "folders") }
     static func url(_ store: Store, _ f: PaperFile) -> URL { folder(store).appending(path: f.name) }
+
+    /// Files made to share or to show leave the app from one temporary folder and go when the sheet returns and at each start.
+    nonisolated static var shareFolder: URL { URL.temporaryDirectory.appending(path: "share") }
+    nonisolated static func clearShare(_ part: String? = nil) {
+        let url = part.map { shareFolder.appending(path: $0) } ?? shareFolder
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    /// Page pictures made to read a paper live in temporary folders named like this and go when the read ends and at each start.
+    nonisolated static func clearPagePictures() {
+        let tmp = URL.temporaryDirectory
+        let dirs = (try? FileManager.default.contentsOfDirectory(at: tmp, includingPropertiesForKeys: nil)) ?? []
+        for u in dirs where u.lastPathComponent.hasPrefix("folder-pages-") { try? FileManager.default.removeItem(at: u) }
+    }
+
+    /// The strongest protection for a health paper, or the one that works while the phone is locked until the next start raises it.
+    nonisolated static func protection(complete: Bool, unlocked: Bool) -> FileProtectionType {
+        complete && unlocked ? .complete : .completeUnlessOpen
+    }
+
+    /// The names of health folder files that have less than complete protection.
+    nonisolated static func weaker(_ files: [(name: String, protection: FileProtectionType?)], health: Set<String>) -> [String] {
+        files.filter { health.contains($0.name) && $0.protection != .complete }.map(\.name)
+    }
+
+    private nonisolated static func protection(at url: URL) -> FileProtectionType? {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path), let raw = attrs[.protectionKey] else { return nil }
+        if let type = raw as? FileProtectionType { return type }
+        if let text = raw as? String { return FileProtectionType(rawValue: text) }
+        return nil
+    }
+
+    /// At each start: raises every health folder paper to complete and clears temporary files left behind.
+    static func raise(_ store: Store) {
+        let health = Set(store.everyFolder.filter(\.isHealth).flatMap { $0.mails.compactMap(\.file?.name) })
+        let dir = folder(store)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+        let items = names.map { (name: $0, protection: protection(at: dir.appending(path: $0))) }
+        for name in weaker(items, health: health) {
+            try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: dir.appending(path: name).path)
+        }
+        clearPagePictures()
+        clearShare()
+    }
 
     /// A picture inside a mail from this size on is a photo that someone pasted, not a logo.
     nonisolated static let photo = 100 << 10
@@ -39,16 +84,19 @@ enum FolderFiles {
         return max(p[kCGImagePropertyPixelWidth] as? Int ?? 0, p[kCGImagePropertyPixelHeight] as? Int ?? 0) < edge
     }
 
-    /// Puts `d` into the folder of the papers under a name of its own. Health folders use `.completeFileProtection`.
+    /// Puts `d` into the folder of the papers under a name of its own. Health folders use `.completeFileProtection`, or
+    /// `.completeFileProtectionUnlessOpen` while the phone is locked, raised to complete at the next start.
     static func put(_ store: Store, _ d: Data, _ kind: String, complete: Bool = false) throws -> PaperFile {
         let f = PaperFile(name: "\(UUID().uuidString.lowercased()).\(PaperFile.ends[kind] ?? "bin")", kind: kind, size: d.count)
         try FileManager.default.createDirectory(at: folder(store), withIntermediateDirectories: true)
-        try d.write(to: url(store, f), options: complete ? .completeFileProtection : .completeFileProtectionUnlessOpen)
+        let type = protection(complete: complete, unlocked: UIApplication.shared.isProtectedDataAvailable)
+        try d.write(to: url(store, f), options: type == .complete ? .completeFileProtection : .completeFileProtectionUnlessOpen)
         return f
     }
 
     /// The words of a paper, read on the phone. A pass holds only codes and names that its mail has too, so it is not read.
     @concurrent nonisolated static func words(_ url: URL, _ f: PaperFile) async -> String {
+        defer { clearPagePictures() }
         guard f.kind != PaperFile.pass else { return "" }
         if f.kind == PaperFile.pdf { return MailText.clean(await pdf(url).joined(separator: "\n\n")).trimmingCharacters(in: .whitespacesAndNewlines) }
         guard let d = try? Data(contentsOf: url) else { return "" }

@@ -205,6 +205,7 @@ struct FolderShare: View {
             .navigationDestination(item: $made) { FolderPdfLook(made: $0) }
         }
         .disabled(busy)
+        .onDisappear { FolderFiles.clearShare("folder-pdf") }
     }
     private func switchRow(_ title: String, _ note: String, _ value: Binding<Bool>) -> some View {
         Toggle(isOn: value) {
@@ -219,7 +220,7 @@ struct FolderShare: View {
             let book = FolderBook(folder.shown, said: folder.said, state, parts: on, papers: papers, now: .now)
             do {
                 let (data, lost) = try await FolderPdf.make(book, store: app.store)
-                let dir = URL.temporaryDirectory.appending(path: "folder-pdf"), url = dir.appending(path: DocExport.fileName(folder.shown) + ".pdf")
+                let dir = FolderFiles.shareFolder.appending(path: "folder-pdf"), url = dir.appending(path: DocExport.fileName(folder.shown) + ".pdf")
                 try? FileManager.default.removeItem(at: dir)
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                 try data.write(to: url, options: .completeFileProtection)
@@ -233,6 +234,7 @@ struct FolderShare: View {
 private struct FolderPdfLook: View {
     let made: FolderShare.Made
     @State private var saves = false
+    @State private var shared = false
     @State private var said = ""
     var body: some View {
         PdfPages(data: made.data).ignoresSafeArea(edges: .horizontal).accessibilityLabel("The pages of the PDF")
@@ -240,7 +242,7 @@ private struct FolderPdfLook: View {
                 VStack(alignment: .leading, spacing: 10) {
                     if !made.lost.isEmpty { Text(made.lost).voice(.small, Ink.amberText) }
                     Text(said.isEmpty ? "It is still only on this iPhone." : said).voice(.small, Ink.soft)
-                    ShareLink(item: made.url) { Text("Share") }.buttonStyle(MainButton())
+                    Button("Share") { share() }.buttonStyle(MainButton())
                     Button("Save") { saves = true }.buttonStyle(OutlineButton())
                 }
                 .padding(.horizontal, 20).padding(.vertical, 12).background(Ink.ground).overlay(alignment: .top) { Rule() }
@@ -250,6 +252,17 @@ private struct FolderPdfLook: View {
                 said = if case .success = r { "Saved" } else { "It could not be saved there." }
                 AccessibilityNotification.Announcement(said).post()
             }
+            .sheet(isPresented: $shared, onDismiss: { FolderFiles.clearShare("folder-pdf") }) {
+                SystemShare(items: [made.url], closed: { FolderFiles.clearShare("folder-pdf") }).ignoresSafeArea()
+            }
+    }
+    private func share() {
+        let dir = made.url.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        if !FileManager.default.fileExists(atPath: made.url.path) {
+            try? made.data.write(to: made.url, options: .completeFileProtection)
+        }
+        shared = true
     }
 }
 

@@ -95,11 +95,13 @@ struct BackupRestore {
         if let new = doc.folders {
             app.folders.stop()
             for f in store.everyFolder { store.context.delete(f) }
+            let health = Set(new.folders.filter { $0.kind == Folder.healthKind }.map(\.id))
             new.all(said) { f in
                 let name = FolderCopy.saved(f), from = folder.appending(path: name)
                 guard media.contains(name), let d = try? Data(contentsOf: from), let kind = FolderFiles.kind(d) else { return nil }
-                return try? FolderFiles.put(store, d, kind)
+                return try? FolderFiles.put(store, d, kind, complete: health.contains(f.folderId))
             }.forEach(store.context.insert)
+            FolderFiles.raise(store)
         }
         let all = store.everyFolder, kind = Entry.Kind.folder.rawValue
         if let shop = doc.shop { shop.restore(into: store, folders: all) }
