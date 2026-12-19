@@ -192,7 +192,7 @@ private fun DraftCardBody(d: WatchDraft, ticked: Set<String>, mark: String, piec
     val multi = picks.size > 1 || picks.any { it.doubt }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Display("A watch", 28)
-        Text("Draft", style = T.bold.copy(fontWeight = FontWeight.ExtraBold), color = C.accentText)
+        Stencil("Draft", C.accentText)
     }
     if (multi) {
         Text(if (d.name.isNotBlank()) d.name else d.title, style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text)
