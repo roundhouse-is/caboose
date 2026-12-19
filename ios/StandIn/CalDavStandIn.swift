@@ -21,7 +21,7 @@ nonisolated final class CalDavStandIn: @unchecked Sendable {
 
     init(user: String, password: String, ics: String) throws {
         self.user = user; self.password = password; self.ics = ics
-        listener = try NWListener(using: .tcp, on: .any)
+        listener = try NWListener(using: .loopback(), on: .any)
         listener.newConnectionHandler = { [weak self] c in
             guard let self else { return c.cancel() }
             c.start(queue: queue); read(c, Data(), nil)

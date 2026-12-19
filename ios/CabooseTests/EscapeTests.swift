@@ -172,7 +172,7 @@ struct EscapeTests {
         var count: Int { lock.withLock { n } }
         var port: UInt16 { listener.port!.rawValue }
         init(_ by: NWParameters = .tcp) throws {
-            listener = try NWListener(using: by, on: .any)
+            listener = try NWListener(using: .loopback(by), on: .any)
             listener.newConnectionHandler = { [weak self] c in self?.lock.withLock { self?.n += 1 }; c.cancel() }
             try listener.open(on: .global())
         }

@@ -20,6 +20,8 @@ nonisolated struct ReadQuality: Equatable, Sendable {
 nonisolated enum PageTurn {
     /// The turn is chosen on a copy with this long side.
     static let small: CGFloat = 1_400
+    /// How long Vision has for one look at a picture.
+    static let patience = Duration.seconds(20)
 
     /// What Vision makes of `picture` as it is, and how many quarter turns to the right its lines of words lie: 0 for upright text, 1 when
     /// the words run from the top to the bottom, 2 upside down, 3 from the bottom to the top. Vision gives each line's own direction, from
@@ -27,7 +29,9 @@ nonisolated enum PageTurn {
     static func look(_ picture: CGImage) async -> (quality: ReadQuality, lying: Int) {
         var ask = RecognizeTextRequest()
         ask.automaticallyDetectsLanguage = true
-        guard let lines = try? await ask.perform(on: picture), !lines.isEmpty else { return (ReadQuality(), 0) }
+        // Vision can stall for ever on a machine without a graphics unit, and a call into it cannot be stopped. The page is then read as it is.
+        let request = ask, seen = await first(within: patience) { try? await request.perform(on: picture) }
+        guard let lines = seen ?? nil, !lines.isEmpty else { return (ReadQuality(), 0) }
         let c = lines.map { Double($0.confidence) }
         let size = CGSize(width: picture.width, height: picture.height)
         var votes = [Double](repeating: 0, count: 4)

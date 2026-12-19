@@ -64,7 +64,7 @@ nonisolated final class StandIn: @unchecked Sendable {
 
     init(_ replies: Reply..., models: String = StandIn.models) throws {
         self.replies = replies; list = models
-        listener = try NWListener(using: .tcp, on: .any)
+        listener = try NWListener(using: .loopback(), on: .any)
         listener.newConnectionHandler = { [weak self] c in
             guard let self, !lock.withLock({ away }) else { return c.cancel() }
             track(c); c.start(queue: queue); read(c, Data())
@@ -183,6 +183,15 @@ nonisolated final class StandIn: @unchecked Sendable {
                 if i == r.pieces.count - 1 { finish() }
             }
         }
+    }
+}
+
+extension NWParameters {
+    /// For a listener of a test that is only called from this machine. One on every interface waits for a network path, and a machine
+    /// that has none (a CI runner) leaves it waiting until `open` gives up with "Operation timed out".
+    nonisolated static func loopback(_ base: NWParameters = .tcp) -> NWParameters {
+        base.requiredInterfaceType = .loopback
+        return base
     }
 }
 

@@ -36,7 +36,7 @@ nonisolated final class MailStandIn: @unchecked Sendable {
         if !files.isEmpty, !mails.isEmpty { all[mails.count, default: []] += files }
         self.files = all
         held = mails.enumerated().map { i, m in Self.parted(m, all[i + 1] ?? []).replacing("\n", with: "\r\n") }
-        imap = try NWListener(using: .tcp, on: .any); smtp = try NWListener(using: .tcp, on: .any)
+        imap = try NWListener(using: .loopback(), on: .any); smtp = try NWListener(using: .loopback(), on: .any)
         for (l, greeting) in [(imap, "* OK ready"), (smtp, "220 ready")] {
             l.newConnectionHandler = { [weak self] c in
                 guard let self else { return c.cancel() }
