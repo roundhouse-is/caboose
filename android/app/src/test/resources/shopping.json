@@ -4369,5 +4369,132 @@
     }
    }
   ]
+ },
+ "findCard": {
+  "about": "The card of found orders (FindCard). Every row has a tick the person can change: sure rows start ticked, rows under Not sure about start unticked, and Keep these keeps only the ticked rows. The count line counts the rows shown and the mails in them, each mail once.",
+  "cases": [
+   {
+    "name": "sure rows start ticked and doubtful ones do not",
+    "rows": [
+     {
+      "id": "a",
+      "doubt": false,
+      "mails": [
+       "m1",
+       "m2",
+       "m3"
+      ]
+     },
+     {
+      "id": "b",
+      "doubt": false,
+      "mails": [
+       "m4"
+      ]
+     },
+     {
+      "id": "c",
+      "doubt": true,
+      "mails": [
+       "m5"
+      ]
+     }
+    ],
+    "expect": {
+     "heading": "3 orders, 5 mails",
+     "ticked": [
+      "a",
+      "b"
+     ]
+    }
+   },
+   {
+    "name": "the count line counts the rows shown",
+    "rows": [
+     {
+      "id": "a",
+      "doubt": false,
+      "mails": [
+       "m1",
+       "m2"
+      ]
+     },
+     {
+      "id": "b",
+      "doubt": true,
+      "mails": [
+       "m3"
+      ]
+     },
+     {
+      "id": "c",
+      "doubt": true,
+      "mails": [
+       "m4"
+      ]
+     },
+     {
+      "id": "d",
+      "doubt": true,
+      "mails": [
+       "m5"
+      ]
+     },
+     {
+      "id": "e",
+      "doubt": false,
+      "mails": [
+       "m6"
+      ]
+     },
+     {
+      "id": "f",
+      "doubt": false,
+      "mails": [
+       "m7"
+      ]
+     },
+     {
+      "id": "g",
+      "doubt": true,
+      "mails": [
+       "m8"
+      ]
+     },
+     {
+      "id": "h",
+      "doubt": false,
+      "mails": [
+       "m9"
+      ]
+     }
+    ],
+    "expect": {
+     "heading": "8 orders, 9 mails",
+     "ticked": [
+      "a",
+      "e",
+      "f",
+      "h"
+     ]
+    }
+   },
+   {
+    "name": "one of each",
+    "rows": [
+     {
+      "id": "a",
+      "doubt": true,
+      "mails": [
+       "m1"
+      ]
+     }
+    ],
+    "expect": {
+     "heading": "1 order, 1 mail",
+     "ticked": []
+    }
+   }
+  ]
  }
 }

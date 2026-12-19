@@ -83,6 +83,15 @@ class ShopTest {
         }
     }
 
+    @Test fun theFoundOrdersCardCountsItsRowsAndTicksOnlyTheSureOnes() {
+        for (c in doc.cases("findCard")) {
+            val rows = c.arr("rows").map { it.jsonObject }.map { FindCard.Row(it.s("id"), it.b("doubt"), it.strs("mails")) }
+            val expect = c.getValue("expect").jsonObject
+            assertEquals(c.s("name"), expect.s("heading"), FindCard.heading(rows))
+            assertEquals(c.s("name"), expect.strs("ticked").toSet(), FindCard.ticked(rows))
+        }
+    }
+
     @Test fun orderReadKeepsInvoiceAndActOnlyWhenChecked() {
         for (c in doc.cases("orderReads2")) {
             val name = c.s("name")

@@ -151,32 +151,25 @@ private fun shopFindKeep(ctx: android.content.Context, id: Long, card: ShopFind.
 private fun ShopFindCard(card: ShopFind.Card, onKeep: (Set<String>) -> Unit, onNotNow: () -> Unit) {
     val sure = card.orders.filter { !it.doubt }
     val doubt = card.orders.filter { it.doubt }
-    val picked = rememberSaveable(card) { mutableStateOf(sure.map { it.id }.toSet()) }
+    val rows = remember(card) { card.orders.map { c -> FindCard.Row(c.id, c.doubt, c.mails.map { m -> m.messageId.ifBlank { "${m.account}:${m.uid}:${m.at}" } }) } }
+    val picked = rememberSaveable(card) { mutableStateOf(FindCard.ticked(rows)) }
+    @Composable fun row(c: ShopFind.Candidate) {
+        val on = c.id in picked.value
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on, role = Role.Checkbox) { picked.value = if (on) picked.value - c.id else picked.value + c.id }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Checkbox(on, null, colors = CheckboxDefaults.colors(checkedColor = C.text, checkmarkColor = C.bg, uncheckedColor = C.edge))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("${c.shop}, ${c.item}", style = T.bold, color = C.text)
+                Text(ShopText.day(c.ordered), style = T.small, color = C.text2)
+            }
+        }
+    }
     Panel {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("${if (card.orders.size == 1) "1 order" else "${card.orders.size} orders"}, ${if (card.mails == 1) "1 mail" else "${card.mails} mails"}", style = T.bold, color = C.text)
-            Column {
-                sure.forEach { c ->
-                    val on = c.id in picked.value
-                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on, role = Role.Checkbox) { picked.value = if (on) picked.value - c.id else picked.value + c.id }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Checkbox(on, null, colors = CheckboxDefaults.colors(checkedColor = C.text, checkmarkColor = C.bg, uncheckedColor = C.edge))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("${c.shop}, ${c.item}", style = T.bold, color = C.text)
-                            Text(ShopText.day(c.ordered), style = T.small, color = C.text2)
-                        }
-                    }
-                }
-            }
+            Text(FindCard.heading(rows), style = T.bold, color = C.text)
+            if (sure.isNotEmpty()) Column { sure.forEach { row(it) } }
             if (doubt.isNotEmpty()) {
                 Section("Not sure about")
-                Column {
-                    doubt.forEach { c ->
-                        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("${c.shop}, ${c.item}", style = T.bold, color = C.text)
-                            Text(ShopText.day(c.ordered), style = T.small, color = C.text2)
-                        }
-                    }
-                }
+                Column { doubt.forEach { row(it) } }
             }
             if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlineButton("Not now", Modifier.fillMaxWidth(), onClick = onNotNow)

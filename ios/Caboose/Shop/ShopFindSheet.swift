@@ -9,70 +9,37 @@ struct ShopFindSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selected: Set<String> = []
 
-    private var headerText: String {
-        let orders = result.orders.count == 1 ? "1 order" : "\(result.orders.count) orders"
-        let mails = result.mailCount == 1 ? "1 mail" : "\(result.mailCount) mails"
-        return "\(orders), \(mails)"
+    private var rows: [FindCard.Row] {
+        result.orders.map { o in FindCard.Row(id: o.id, doubt: !o.sure, mails: o.mails.map { $0.messageId.isEmpty ? "\($0.box):\($0.uid):\($0.at.timeIntervalSince1970)" : $0.messageId }) }
     }
 
     var body: some View {
         SheetPage(title: "Find your orders") {
-            Text(headerText).voice(.lead).accessibilityAddTraits(.isHeader)
+            Text(FindCard.heading(rows)).voice(.lead).accessibilityAddTraits(.isHeader)
 
             if result.orders.isEmpty {
                 Text("No orders were found in the last 60 days.")
                     .voice(.body, Ink.soft)
                     .fixedSize(horizontal: false, vertical: true)
-            } else {
+            }
+            let sure = result.orders.filter(\.sure), doubt = result.orders.filter { !$0.sure }
+            if !sure.isEmpty {
                 VStack(spacing: 0) {
-                    ForEach(Array(result.orders.filter(\.sure).enumerated()), id: \.element.id) { idx, o in
+                    ForEach(Array(sure.enumerated()), id: \.element.id) { idx, o in
                         if idx > 0 { Rule() }
-                        Button {
-                            if selected.contains(o.id) { selected.remove(o.id) } else { selected.insert(o.id) }
-                        } label: {
-                            HStack(alignment: .top, spacing: 12) {
-                                Image(systemName: selected.contains(o.id) ? "checkmark.circle.fill" : "circle")
-                                    .font(.title3)
-                                    .foregroundStyle(selected.contains(o.id) ? Ink.text : Ink.soft)
-                                    .accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(o.title).voice(.strong)
-                                    Text([o.shopName, o.orderedDay.map { ActionRules.dayText($0) }].compactMap(\.self).joined(separator: ", "))
-                                        .voice(.small, Ink.soft)
-                                    if !o.number.isEmpty {
-                                        Text(o.number).voice(.monoSmall, Ink.soft)
-                                    }
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .multilineTextAlignment(.leading)
-                            }
-                            .padding(14)
-                            .frame(minHeight: 56)
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(selected.contains(o.id) ? .isSelected : [])
+                        row(o)
                     }
                 }
                 .card(Ink.edge)
             }
-
-            if result.orders.contains(where: { !$0.sure }) {
+            if !doubt.isEmpty {
                 Stencil("Not sure about", Ink.amberText)
                     .padding(.top, 8)
                     .accessibilityAddTraits(.isHeader)
                 VStack(spacing: 0) {
-                    ForEach(Array(result.orders.filter { !$0.sure }.enumerated()), id: \.element.id) { idx, o in
+                    ForEach(Array(doubt.enumerated()), id: \.element.id) { idx, o in
                         if idx > 0 { Rule() }
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(o.title).voice(.strong)
-                            Text(o.shopName).voice(.small, Ink.soft)
-                            Text(o.forged ? "Your mail provider says this sender may be forged." : "This mail asks for extra details or money. Check directly on the shop's own site.")
-                                .voice(.small, Ink.amberText)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .padding(14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        row(o)
                     }
                 }
                 .card(Ink.amber)
@@ -96,8 +63,43 @@ struct ShopFindSheet: View {
         }
         .onAppear {
             if selected.isEmpty {
-                selected = Set(result.orders.filter(\.sure).map(\.id))
+                selected = FindCard.ticked(rows)
             }
         }
+    }
+
+    /// One order with a tick the person can change, and for one not sure about, the reason.
+    private func row(_ o: ShopDesk.FoundOrder) -> some View {
+        Button {
+            if selected.contains(o.id) { selected.remove(o.id) } else { selected.insert(o.id) }
+        } label: {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: selected.contains(o.id) ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(selected.contains(o.id) ? Ink.text : Ink.soft)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(o.title).voice(.strong)
+                    Text([o.shopName, o.orderedDay.map { ActionRules.dayText($0) }].compactMap(\.self).joined(separator: ", "))
+                        .voice(.small, Ink.soft)
+                    if !o.number.isEmpty {
+                        Text(o.number).voice(.monoSmall, Ink.soft)
+                    }
+                    if o.forged {
+                        Text("Your mail provider says this sender may be forged.").voice(.small, Ink.amberText)
+                    } else if o.entries.contains(where: { $0.doubt != nil }) {
+                        Text("This mail asks for extra details or money. Check directly on the shop's own site.").voice(.small, Ink.amberText)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(14)
+            .frame(minHeight: 56)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected.contains(o.id) ? .isSelected : [])
     }
 }

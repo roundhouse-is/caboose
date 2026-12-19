@@ -67,3 +67,19 @@ object OrderGroup {
         return Result(out, left)
     }
 }
+
+/**
+ * The card of found orders. Every row has a tick the person can change; the count line counts the rows shown and the mails in them, each
+ * mail once. Shared cases are in `shopping.json`, `findCard`.
+ */
+object FindCard {
+    data class Row(val id: String, val doubt: Boolean, val mails: List<String>)
+
+    fun heading(rows: List<Row>): String {
+        val n = rows.size; val m = rows.flatMap { it.mails }.distinct().size
+        return "${if (n == 1) "1 order" else "$n orders"}, ${if (m == 1) "1 mail" else "$m mails"}"
+    }
+
+    /** Sure rows start ticked, the ones under Not sure about do not. */
+    fun ticked(rows: List<Row>): Set<String> = rows.filter { !it.doubt }.map { it.id }.toSet()
+}
