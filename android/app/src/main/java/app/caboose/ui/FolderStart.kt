@@ -1,21 +1,29 @@
 package app.caboose.ui
 
 import android.content.Intent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -72,6 +80,20 @@ private fun NewFolder(s: FolderStart) {
     FullScreenDialog(C.bg, ::close) {
         Column(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding().imePadding()) {
             ScreenBar("New folder", calm = true, leading = { IconBtn(Ic.Close, "Close", onClick = ::close) })
+            val footer: @Composable (Modifier) -> Unit = { modifier ->
+                val any = boxes.any { it.id !in s.off && it.trouble == null }
+                ButtonPair(modifier) {
+                    when {
+                        s.step == 1 && s.healthCard -> {
+                            OutlineButton(HealthWords.START_BACK, enabled = !busy) { set { it.copy(healthCard = false) } }
+                            PrimaryButton(HealthWords.START_BUTTON, enabled = !busy) { FolderDesk.startHealth(ctx) }
+                        }
+                        s.step == 1 -> { OutlineButton("Start empty", enabled = !busy) { gather(empty = true) }; PrimaryButton("Next", enabled = s.about.isNotBlank()) { set { it.copy(step = 2) } } }
+                        s.step == 2 -> { OutlineButton("Back") { set { it.copy(step = 1) } }; if (any) PrimaryButton("Next") { set { it.copy(step = 3) } } else PrimaryButton(if (boxes.isEmpty()) "Start" else "Start empty", enabled = !busy) { gather() } }
+                        else -> { OutlineButton("Back", enabled = !busy) { set { it.copy(step = 2) } }; PrimaryButton("Gather", enabled = !busy) { gather() } }
+                    }
+                }
+            }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (s.step == 1 && s.healthCard) {
                     Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -94,25 +116,24 @@ private fun NewFolder(s: FolderStart) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             examples.forEach { e -> OutlineButton(e, spoken = "Take the example $e") { set { it.copy(about = e, months = null) } } }
                         }
-                        OutlineButton(if (health != null) HealthWords.OPEN_START else HealthWords.START, Modifier.fillMaxWidth(), spoken = if (health != null) "Open Your health" else HealthWords.START_SPOKEN) {
+                        StartRow(if (health != null) HealthWords.OPEN_START else HealthWords.START, icon = Ic.Doc, spoken = if (health != null) "Open Your health" else HealthWords.START_SPOKEN) {
                             if (health != null) { FolderDesk.start.value = null; Links.wanted.value = Place.Folder(health.id) }
                             else set { it.copy(healthCard = true) }
                         }
                         val shopping by remember { app.caboose.shop.ShopDesk.dao(ctx).shoppingFlow() }.collectAsStateWithLifecycle(null)
                         val startScope = rememberCoroutineScope()
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            OutlineButton(if (shopping != null) "Open Your shopping" else "Your shopping") {
-                                val open = shopping
-                                if (open != null) {
-                                    FolderDesk.start.value = null
-                                    Links.wanted.value = Place.Folder(open.id)
-                                } else startScope.launch {
-                                    val id = app.caboose.shop.ShopDesk.start(ctx)
-                                    FolderDesk.start.value = null
-                                    Links.wanted.value = Place.Folder(id)
-                                }
+                        StartRow(if (shopping != null) "Open Your shopping" else "Your shopping",
+                            detail = "Orders, deliveries and prices you watch",
+                            spoken = (if (shopping != null) "Open Your shopping" else "Your shopping") + ". Orders, deliveries and prices you watch") {
+                            val open = shopping
+                            if (open != null) {
+                                FolderDesk.start.value = null
+                                Links.wanted.value = Place.Folder(open.id)
+                            } else startScope.launch {
+                                val id = app.caboose.shop.ShopDesk.start(ctx)
+                                FolderDesk.start.value = null
+                                Links.wanted.value = Place.Folder(id)
                             }
-                            Text("Orders, deliveries and prices you watch", style = T.small, color = C.text2)
                         }
                     }
                     2 -> {
@@ -138,20 +159,26 @@ private fun NewFolder(s: FolderStart) {
                 if (busy) TaskLine(s.line)
                 if (s.fault.isNotEmpty()) Text(s.fault, style = T.body, color = C.amberText, modifier = Told)
                 Spacer(Modifier.height(4.dp))
+                if (bigText()) footer(Modifier.padding(top = 8.dp, bottom = 16.dp))
             }
-            val any = boxes.any { it.id !in s.off && it.trouble == null }
-            ButtonPair(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                when {
-                    s.step == 1 && s.healthCard -> {
-                        OutlineButton(HealthWords.START_BACK, enabled = !busy) { set { it.copy(healthCard = false) } }
-                        PrimaryButton(HealthWords.START_BUTTON, enabled = !busy) { FolderDesk.startHealth(ctx) }
-                    }
-                    s.step == 1 -> { OutlineButton("Start empty", enabled = !busy) { gather(empty = true) }; PrimaryButton("Next", enabled = s.about.isNotBlank()) { set { it.copy(step = 2) } } }
-                    s.step == 2 -> { OutlineButton("Back") { set { it.copy(step = 1) } }; if (any) PrimaryButton("Next") { set { it.copy(step = 3) } } else PrimaryButton(if (boxes.isEmpty()) "Start" else "Start empty", enabled = !busy) { gather() } }
-                    else -> { OutlineButton("Back", enabled = !busy) { set { it.copy(step = 2) } }; PrimaryButton("Gather", enabled = !busy) { gather() } }
-                }
-            }
+            if (!bigText()) footer(Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
         }
+    }
+}
+
+/** A whole-row choice of what the folder is for, as on iPhone, not a chip beside the examples. */
+@Composable
+private fun StartRow(title: String, detail: String = "", icon: ImageVector? = null, spoken: String = title, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(shape).border(2.dp, C.edge, shape).focusRing(shape)
+        .clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = spoken }
+        .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (icon != null) Image(rememberVectorPainter(icon), null, colorFilter = ColorFilter.tint(C.text), modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = T.bold, color = C.text)
+            if (detail.isNotBlank()) Text(detail, style = T.small, color = C.text2)
+        }
+        Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
     }
 }
 

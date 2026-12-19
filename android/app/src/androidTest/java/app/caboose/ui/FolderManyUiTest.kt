@@ -4,8 +4,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
@@ -16,6 +18,7 @@ import app.caboose.mail.MailHub
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -162,6 +165,40 @@ class FolderManyUiTest {
     }
 
     @Test fun startingWithoutMailOffersToConnectIt() { runBlocking { dao.clear() }; steps("light", 1f, "light", mailbox = false) }
+    @Test fun atTheLargestTextTheStepOneFooterScrollsWithThePage() {
+        runBlocking { dao.clear() }
+        page.setContent {
+            val d = LocalDensity.current
+            val conf = androidx.compose.ui.platform.LocalConfiguration.current
+            val scaled = remember(conf) { android.content.res.Configuration(conf).apply { fontScale = 2f } }
+            CompositionLocalProvider(
+                LocalDensity provides Density(d.density * 1.5f, 2f),
+                androidx.compose.ui.platform.LocalConfiguration provides scaled,
+            ) { CabooseTheme("light") { NewFolderHost() } }
+        }
+        page.runOnIdle { FolderDesk.start.value = FolderStart() }
+        page.waitUntil(5_000) { page.onAllNodesWithText("STEP 1 OF 3").fetchSemanticsNodes().isNotEmpty() }
+        val footer = page.onNodeWithText("Start empty").fetchSemanticsNode()
+        var p = footer.parent
+        var scrolls = false
+        while (p != null) {
+            if (p.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) != null) { scrolls = true; break }
+            p = p.parent
+        }
+        assertTrue("the footer stands in the scrolling page", scrolls)
+        page.onNodeWithText("Start empty").performScrollTo().assertIsDisplayed()
+    }
+    @Test fun stepOneShowsYourShoppingAsARowNotAChip() {
+        runBlocking { dao.clear() }
+        show("light", 2f) { NewFolderHost() }
+        page.runOnIdle { FolderDesk.start.value = FolderStart() }
+        page.waitUntil(5_000) { page.onAllNodesWithText("Your shopping").fetchSemanticsNodes().isNotEmpty() }
+        val root = page.onAllNodes(isRoot()).onLast().fetchSemanticsNode().boundsInRoot
+        val shopping = page.onNodeWithText("Your shopping").fetchSemanticsNode().boundsInRoot
+        assertTrue("the shopping row spans the page: ${shopping.width} of ${root.width}", shopping.width >= root.width * 0.8f)
+        page.onNodeWithText("Your health").assertExists()
+        page.onNodeWithText("Orders, deliveries and prices you watch").assertExists()
+    }
     @Test fun aFolderWithoutMailOffersConnectInsteadOfLookNow() {
         runBlocking {
             dao.clear()
