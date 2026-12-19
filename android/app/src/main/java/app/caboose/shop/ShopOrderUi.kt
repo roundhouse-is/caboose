@@ -185,7 +185,7 @@ internal fun ShopOrderTop(
                 }
             }
         }
-        OrderSteps(shop, stages, mailById, step.reached)
+        if (!isReceipt) OrderSteps(shop, stages, mailById, step.reached)
         Panel {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OrderDetail("Shop", if (p.shop.isNotBlank()) "$shop, ${p.shop}" else shop)
