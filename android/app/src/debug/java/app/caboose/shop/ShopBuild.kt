@@ -356,6 +356,7 @@ object ShopBuild {
     }
 
     private suspend fun newOrderFolder(ctx: Context, shoppingId: Long, shop: String, item: String, number: String, domain: String, created: Long, foundAt: Long = 0): Long {
+        ctxRef = ctx
         val folderDao = FolderDesk.dao(ctx)
         val id = folderDao.insert(Folder(name = "$shop: $item", state = Folder.KEPT, createdAt = created, checkedAt = System.currentTimeMillis()))
         ShopDesk.dao(ctx).putPage(ShopPage(folderId = id, role = ShopPage.ORDER, parentId = shoppingId, number = number, shop = domain, findAsked = ShopPage.ASK_YES, foundAt = foundAt))
