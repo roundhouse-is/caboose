@@ -205,8 +205,32 @@ class FolderManyUiTest {
         val shopping = page.onNodeWithText("Your shopping").fetchSemanticsNode().boundsInRoot
         assertTrue("the shopping row spans the page: ${shopping.width} of ${root.width}", shopping.width >= root.width * 0.8f)
         page.onNodeWithText("Your health").assertExists()
+        page.onNodeWithText("OR KEEP TRACK OF").assertExists()
+        page.onNodeWithText("Prescriptions, results and appointments").assertExists()
         page.onNodeWithText("Orders, deliveries and prices you watch").assertExists()
     }
+    private fun stepOneShot(theme: String, scale: Float, tag: String) {
+        runBlocking { dao.clear() }
+        show(theme, scale) { NewFolderHost() }
+        page.runOnIdle { FolderDesk.start.value = FolderStart() }
+        page.waitUntil(30_000) { page.onAllNodesWithText("Your shopping").fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(30_000) { page.onAllNodesWithText("OR KEEP TRACK OF").fetchSemanticsNodes().isNotEmpty() }
+        if (!shots) return
+        // The dialog holds a caret that blinks for ever, so the page is never idle: read the screen, which has the dialog on it.
+        val auto = InstrumentationRegistry.getInstrumentation().uiAutomation
+        var b = auto.takeScreenshot(); var stable = 0
+        val end = android.os.SystemClock.uptimeMillis() + 10_000
+        while (stable < 3 && android.os.SystemClock.uptimeMillis() < end) {
+            val next = auto.takeScreenshot()
+            if (next.sameAs(b)) stable++ else stable = 0
+            b = next
+        }
+        File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }.resolve("newfolder-$tag.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+    @Test fun stepOneLightNormal() = stepOneShot("light", 1f, "light-normal")
+    @Test fun stepOneLightLargest() = stepOneShot("light", 2f, "light-largest")
+    @Test fun stepOneDarkNormal() = stepOneShot("dark", 1f, "dark-normal")
+    @Test fun stepOneDarkLargest() = stepOneShot("dark", 2f, "dark-largest")
     @Test fun aFolderWithoutMailOffersConnectInsteadOfLookNow() {
         runBlocking {
             dao.clear()

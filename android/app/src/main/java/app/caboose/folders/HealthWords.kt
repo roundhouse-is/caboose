@@ -5,6 +5,7 @@ object HealthWords {
     const val TITLE = "Your health"
     const val START = "Your health"
     const val START_SPOKEN = "Start Your health, a folder for medicines, letters and reports"
+    const val START_DETAIL = "Prescriptions, results and appointments"
     const val OPEN_START = "Open Your health"
     const val START_TEXT = "Keep your medicines, letters and reports in one place. Caboose reminds you to order a repeat in time."
     fun startLine(server: String) = "Letters and papers you add are read by your server, $server. Everything else stays on this phone."
@@ -161,7 +162,7 @@ object HealthWords {
 
     /** Every fixed visible string, for the words check. The prompt guide is not a screen word. */
     fun visible(): List<String> = listOf(
-        TITLE, START, START_SPOKEN, OPEN_START, START_TEXT, START_BACK, START_BUTTON,
+        TITLE, START, START_DETAIL, START_SPOKEN, OPEN_START, START_TEXT, START_BACK, START_BUTTON,
         CHECK_THESE, CHECK_LINE, KEEP, NOT_RIGHT, OPEN_ITS_PAPER, OPEN_THE_PAPER, OPEN_THE_LETTER,
         MEDICINES, NO_MEDICINES, ADD_MEDICINE, ADD_PRACTICE, PRACTICE, PRACTICE_NAME, PRACTICE_PHONE, SAVE, CANCEL,
         MED_NAME, MED_STRENGTH, MED_STRENGTH_HINT, MED_DOSE, MED_DOSE_HINT, MED_AS_NEEDED, MED_PACK, MED_PACK_HINT, MED_BEGAN, MED_NEEDS, MED_NEEDS_HINT,

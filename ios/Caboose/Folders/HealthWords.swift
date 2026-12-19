@@ -10,6 +10,7 @@ nonisolated struct CallRow: Equatable, Hashable, Sendable {
 nonisolated enum HealthWords {
     // Slice 1: Your health
     static let yourHealth = "Your health"
+    static let startDetail = "Prescriptions, results and appointments"
     static let openYourHealth = "Open Your health"
     static let startSpoken = "Start Your health, a folder for medicines, letters and reports"
     static let startBody = "Keep your medicines, letters and reports in one place. Caboose reminds you to order a repeat in time."

@@ -420,32 +420,45 @@ struct NewFolderPage: View {
                     Chip(text: e, on: s.about == e, tall: true) { set { $0.about = e; $0.months = nil } }.accessibilityLabel("Take the example \(e)")
                 }
             }
-            shoppingButton
+            Stencil("Or keep track of", Ink.soft).padding(.top, 10).accessibilityAddTraits(.isHeader)
             healthRowButton
+            shoppingButton
         }
     }
 
     private var existingHealth: Folder? { app.store.folders.first(where: \.isHealth) }
 
-    private var healthRowButton: some View {
-        let existing = existingHealth
-        return Button {
-            if let existing {
-                openFolder(existing)
-            } else {
-                set { $0.healthCard = true }
-            }
-        } label: {
+    private struct RowLabel: ViewModifier {
+        let label: String?, detail: String
+        @ViewBuilder func body(content: Content) -> some View {
+            if let label { content.accessibilityLabel("\(label). \(detail)") } else { content.accessibilityElement(children: .combine) }
+        }
+    }
+
+    /// A whole-row choice of what the folder is for, the same for each.
+    private func startRow(_ title: String, _ detail: String, label: String? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: "cross.case").font(.body).foregroundStyle(Ink.text).accessibilityHidden(true)
-                Text(existing == nil ? HealthWords.yourHealth : HealthWords.openYourHealth).voice(.strong).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).voice(.strong)
+                    Text(detail).voice(.small, Ink.soft)
+                }
+                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true)
             }
-            .padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
             .card(Ink.edge).contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(existing == nil ? HealthWords.startSpoken : HealthWords.openYourHealth)
+        .modifier(RowLabel(label: label, detail: detail))
+    }
+
+    private var healthRowButton: some View {
+        let existing = existingHealth
+        return startRow(existing == nil ? HealthWords.yourHealth : HealthWords.openYourHealth, HealthWords.startDetail,
+                        label: existing == nil ? HealthWords.startSpoken : HealthWords.openYourHealth) {
+            if let existing { openFolder(existing) } else { set { $0.healthCard = true } }
+        }
     }
 
     private var healthServerName: String {
@@ -494,28 +507,10 @@ struct NewFolderPage: View {
     }
 
     private var shoppingButton: some View {
-        let existing = app.store.shoppingFolder()
-        let title = existing == nil ? "Your shopping" : "Open Your shopping"
-        return Button {
-            let f = app.shop.openOrCreateShopping()
-            if let i = router.path.lastIndex(of: .newFolder) {
-                router.path[i] = .folder(f.id)
-            } else {
-                router.path.append(.folder(f.id))
-            }
-        } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).voice(.strong)
-                Text("Orders, deliveries and prices you watch").voice(.small, Ink.soft)
-            }
-            .multilineTextAlignment(.leading)
-            .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-            .card(Ink.edge)
-            .contentShape(.rect)
+        let title = app.store.shoppingFolder() == nil ? "Your shopping" : "Open Your shopping"
+        return startRow(title, "Orders, deliveries and prices you watch") {
+            openFolder(app.shop.openOrCreateShopping())
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
     }
 
     private var look: some View {

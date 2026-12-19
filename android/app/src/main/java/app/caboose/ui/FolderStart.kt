@@ -106,7 +106,7 @@ private fun NewFolder(s: FolderStart) {
                         }
                     } }
                 }
-                if (s.step != 1 || !s.healthCard) Stencil("Step ${s.step} of 3", color = C.text2)
+                if (s.step != 1 || !s.healthCard) Stencil("Step ${s.step} of 3", color = C.text2, modifier = Modifier.padding(top = 12.dp))
                 if (s.step != 1 || !s.healthCard) when (s.step) {
                     1 -> {
                         Display("What is it about?", 28)
@@ -116,7 +116,9 @@ private fun NewFolder(s: FolderStart) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             examples.forEach { e -> OutlineButton(e, spoken = "Take the example $e") { set { it.copy(about = e, months = null) } } }
                         }
-                        StartRow(if (health != null) HealthWords.OPEN_START else HealthWords.START, icon = Ic.Doc, spoken = if (health != null) "Open Your health" else HealthWords.START_SPOKEN) {
+                        Section("Or keep track of", Modifier.padding(top = 10.dp))
+                        StartRow(if (health != null) HealthWords.OPEN_START else HealthWords.START, detail = HealthWords.START_DETAIL,
+                            spoken = (if (health != null) "Open Your health" else HealthWords.START_SPOKEN) + ". " + HealthWords.START_DETAIL) {
                             if (health != null) { FolderDesk.start.value = null; Links.wanted.value = Place.Folder(health.id) }
                             else set { it.copy(healthCard = true) }
                         }
@@ -166,7 +168,7 @@ private fun NewFolder(s: FolderStart) {
     }
 }
 
-/** A whole-row choice of what the folder is for, as on iPhone, not a chip beside the examples. */
+/** A whole-row choice of what the folder is for, not a chip beside the examples. */
 @Composable
 private fun StartRow(title: String, detail: String = "", icon: ImageVector? = null, spoken: String = title, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
