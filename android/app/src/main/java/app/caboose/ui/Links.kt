@@ -3,6 +3,7 @@ package app.caboose.ui
 import app.caboose.BuildConfig
 import app.caboose.agent.Catalog
 import app.caboose.agent.ListState
+import app.caboose.agent.RealtimeProbe
 import app.caboose.agent.SavedList
 import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
@@ -110,6 +111,15 @@ class ServerWatch(private val scope: CoroutineScope, private val prefs: Prefs, p
         val drop = if (BuildConfig.DEBUG) DebugDrop.modalities else emptySet()
         Catalog.put(id, list.copy(models = list.models.filter { it.modality !in drop }, url = url, at = System.currentTimeMillis()), keep = drop.isEmpty())
         GatewayLink.set(id, Link.Ok, if (list.state == ListState.None) "No model list" else "${list.models.size} models")
+        val sv = prefs.value.server(id)?.takeIf { it.url == url } ?: return
+        val stored = Catalog.lists.value[id] ?: return
+        RealtimeProbe.start(scope, sv, stored) { ids, source ->
+            val now = prefs.value.server(id) ?: return@start
+            if (!now.sameLogin(sv)) return@start
+            val cur = Catalog.lists.value[id] ?: return@start
+            if (cur.url != url || RealtimeProbe.sourceOf(cur) != source) return@start
+            Catalog.put(id, cur.marking(ids.toSet()), keep = true)
+        }
     }
 
     private suspend fun settle(sv: ModelServer, found: Checked) {

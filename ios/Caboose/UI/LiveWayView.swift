@@ -23,7 +23,7 @@ struct LiveWayChip: View {
 
 /// The two ways, each with one plain line, and the model in small print.
 struct LiveWaySheet: View {
-    struct Names { var anytime: String, turns: String
+    struct Names { var anytime: String, turns: String, from: String = ""
         func of(_ w: LiveWay) -> String { w == .anytime ? anytime : turns }
     }
     let way: LiveWay, names: Names
@@ -54,6 +54,7 @@ struct LiveWaySheet: View {
                     Text(w.word).voice(.strong)
                     Text(w.line).voice(.small, Ink.soft)
                     if !model.isEmpty { Text(model == LiveWay.chosen ? model : "Model: \(Realtime.shownName(model))").voice(.small, Ink.faint).padding(.top, 2) }
+                    if w == .anytime, !names.from.isEmpty { Text(names.from).voice(.small, Ink.faint) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

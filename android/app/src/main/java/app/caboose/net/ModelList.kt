@@ -33,6 +33,10 @@ data class RhModel(
     val voices: List<String> = emptyList(),
     /** The list states that it hears and speaks in one realtime session, see [realtimeOf]. */
     val realtime: Boolean = false,
+    /** A probe found that it opens a realtime session, not the list. See [realtime]. */
+    val probed: Boolean = false,
+    /** The list states audio among its input or output modalities. */
+    val audio: Boolean = false,
     /** The formats it is served in, see [Wire]. Null when the list does not say. */
     val wires: List<String>? = null,
     /** What it costs, when the list says. Caboose never ranks models by it. */
@@ -66,6 +70,13 @@ object Wire {
 /** Parses a `/v1/models` body. Pure, so the payload shape can be pinned by a fixture. */
 fun parseModels(body: String): List<RhModel> = parseList(body)?.models ?: throw RhException("That is not a model list.")
 
+/** A stable fingerprint of the rows a list states, without anything a probe added, so an unchanged list is never probed twice. */
+fun listFingerprint(models: List<RhModel>): String {
+    val text = models.joinToString("\u001e") { listOf(it.id, it.name, it.modality, it.audio.toString(), it.vision?.toString().orEmpty(), it.tools?.toString().orEmpty(), it.wires?.joinToString(",").orEmpty()).joinToString("\u001f") }
+    val bytes = java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
+    return bytes.joinToString("") { "%02x".format(it) }
+}
+
 /** The same, with how much the list says. Null when the body is no model list, as when a web page answers. */
 fun parseList(body: String): SavedList? {
     val o = runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject
@@ -76,7 +87,8 @@ fun parseList(body: String): SavedList? {
     val models = rows.mapNotNull { r -> r.model()?.let { if (it.id in live) it.copy(realtime = true) else it } }
     if (models.isEmpty() && data.isNotEmpty()) return null
     return SavedList(models, if (models.isNotEmpty() && rows.none { it.kind != null }) ListState.Names else ListState.Full,
-        roundhouse = rows.isEmpty() || rows.any { it.roundhouse }, program = HomeProgram.Lemonade.takeIf { rows.any { it.lemonade } })
+        roundhouse = rows.isEmpty() || rows.any { it.roundhouse }, program = HomeProgram.Lemonade.takeIf { rows.any { it.lemonade } },
+        source = listFingerprint(models))
 }
 
 /**
@@ -118,6 +130,9 @@ private class ModelRow(private val o: JsonObject) {
     private val complete = words?.any { KINDS[it] == CHAT } == true
     /** models.dev and OpenCode. */
     private val modalities = o.obj("modalities")
+    /** The row states audio among its input or output modalities, or Roundhouse's audio caps. */
+    val audio get() = (reads.orEmpty() + writes.orEmpty()).any { it == "audio" || it.startsWith("audio/") } ||
+        rhx?.obj("caps")?.bool("audio_in") == true || rhx?.obj("caps")?.bool("audio_out") == true
     private val limit = o.obj("limit")
     /** Hugging Face: the same model at several companies. */
     private val hosts = (o["providers"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
@@ -225,6 +240,7 @@ private class ModelRow(private val o: JsonObject) {
             reasoning = o["reasoning"] != null,
             seed = params?.contains("seed") == true,
             voices = o.texts("supported_voices").orEmpty(),
+            audio = audio,
             wires = w, price = price,
             searches = rhx?.obj("caps")?.bool("research") == true || rhx?.obj("caps")?.bool("web_search") == true || flags?.bool("web_search") == true || (o.text("owned_by") == "roundhouse-alias" && id == "research"),
         )

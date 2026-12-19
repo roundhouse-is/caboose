@@ -89,6 +89,8 @@ nonisolated struct Server: ChatBackend, Sendable {
     private func path(_ job: Job) -> String { service?.paths[job] ?? Self.under(job.paths[0], bare) }
     private static func under(_ path: String, _ bare: Bool) -> String { bare && path.hasPrefix("/v1/") ? String(path.dropFirst(3)) : path }
     private var listPath: String { service?.list ?? Self.under("/v1/models", bare) }
+    /// The realtime endpoint follows the chat path's prefix, as on Android.
+    var realtimePath: String { RealtimeProbeRules.realtimePath(service?.paths[.chat] ?? Self.under(Job.chat.paths[0], bare)) }
 
     /// A name of its own. A library's name can get a request refused by a service that tells its clients apart.
     static let agent = "Caboose/\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0") (iPhone app; https://caboose.roundhouse.is/)"

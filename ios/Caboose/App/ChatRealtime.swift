@@ -18,7 +18,7 @@ extension ChatModel {
     /// only when the prompt leaves the model no room to talk, so that Live takes the loop.
     func realtimeSetup(_ m: ServerModel) async -> RealtimeSetup? {
         let s = app.settings.of(.chat), server = app.client(s)
-        guard let url = Realtime.url(server.url, model: m.id) else { return nil }
+        guard let url = Realtime.endpoint(server.url, path: server.realtimePath, model: m.id) else { return nil }
         let budget = app.budget(of: m.id)
         let system = chat.map { !$0.system.isEmpty } == true ? sent : system("")
         let instructions = LiveText.inSession(system)

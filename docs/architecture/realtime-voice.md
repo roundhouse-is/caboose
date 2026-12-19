@@ -14,9 +14,11 @@ Live has two routes. The **loop** records a sentence, has it written down, runs 
 
 | Fact | Route |
 |---|---|
-| The list of the chat server marks a model as realtime, see below, and it has not refused lately | Realtime, with the first such model in the list's order. No setting and no ranking |
+| The list of the chat server marks a model as realtime, stated or found by probing, see below, and it has not refused lately | Realtime, with the first such model in the list's order. No setting and no ranking |
 | No model is marked, the server is signed in to (a ChatGPT plan), or the marked one refused | The loop |
 | `Caps.live` | True when the loop can run (something hears and something speaks) or a realtime model is marked |
+
+On 19 December 2026 the owner decided that realtime voice is found implicitly on any OpenAI-compatible server, not through a table of known providers. A realtime model reached over `/v1/responses` or chat completions is not used for voice; only a real `/v1/realtime` session counts.
 
 A row is marked from what the list states, never from a name:
 
@@ -28,7 +30,17 @@ A row is marked from what the list states, never from a name:
 | `endpoints` or `supported_endpoints` with a path ending in `/realtime` | That row |
 | A top-level `caps` object, a name such as `voice` or `realtime` | Nothing |
 
-There is no separate probe: opening the session is the probe. A refusal is kept while the app runs, so Live does not ask again and again. A 401 or 403 waits until the key changes, anything else a day. An app restart asks again.
+When the list states no realtime model, both phones probe in the background after the list loads:
+
+| Probe | Rule |
+|---|---|
+| Server, once per server and key | A WebSocket upgrade to `{base}/v1/realtime`, with the chat path's prefix rules (`/v1/chat/completions` gives `/v1/realtime`, a bare server `/realtime`). 404 or not upgraded means no; an upgrade, or an error that names the model or the session, means yes. Close at once; never send audio or `session.update` |
+| Model, after a yes and a list that states nothing | Open `{base}/v1/realtime?model=<id>` per candidate, wait for `session.created`, close at once: no audio, `session.update` or response. A session that opens marks the model realtime exactly as a stated one |
+| Candidates | Chat rows plus rows whose stated modalities include audio, never from a name. Audio modalities first, then names order the rest as hints. At most 6 per list, one at a time with a short gap |
+| Kept | Like the refusal memory: 401 or 403 waits until the key changes, anything else a day. A timeout is unknown and the next list asks again. An unchanged list is never probed twice, and a stated fact needs no probe at all |
+| Live info | The way sheet's small print says "Listed by your server." or "Found by probing your server." No new setting |
+
+A session that Live opens is also its own check. When it refuses, a 401 or 403 waits until the key changes and anything else a day, so Live does not ask again and again. The refusal memory lives while the app runs; an app restart asks again. The probe results use the same expiry, kept with the list while its rows are unchanged.
 
 ## The session
 
@@ -129,6 +141,7 @@ The voice model talks, the chat model acts. Every session has one tool, `ask`, w
 | `realtime/EchoGuard.kt` | `Voice/EchoGuard.swift` | What of the microphone the server gets while an answer sounds |
 | `agent/RtSetup.kt` | `App/ChatRealtime.swift`, `App/Talker.swift` | Prompt, tools, room, tail, the gate and saving; route and refusals |
 | `ui/LiveRealtime.kt` | `Voice/RealtimeVoice.swift` | Captions, phases, the answers' sound and falling back |
+| `realtime/RtProbe.kt`, `agent/RealtimeProbe.kt` | `Voice/RealtimeProbe.swift` | The server and model probes, their rules and caches |
 | `RealtimeStandIn` in `RtSessionTest.kt` | `StandIn/RealtimeStandIn.swift`, `RealtimeUITests` | A stand-in server on the GA events for tests |
 
 The chip names the way, "Talk anytime" or "One at a time", never the model, and is there only where both ways can run (`LiveWays.offered` on Android, `liveWayOffered` on iPhone). A tap opens the choice (`LiveWayUi.kt`, `LiveWayView.swift`), whose small print names the model by the name of the list, else by its id, without details in brackets at its end such as "(R9700 Vulkan Realtime)". A screen reader hears the whole name with the chip. Beside the clock the chip takes the width the status leaves and no more; in the largest text sizes it has a line of its own. The drawing tool is not offered in a session on iPhone.

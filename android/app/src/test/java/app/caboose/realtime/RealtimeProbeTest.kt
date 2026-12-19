@@ -1,0 +1,217 @@
+package app.caboose.realtime
+
+import app.caboose.MockWebServer
+import app.caboose.agent.Caps
+import app.caboose.agent.Catalog
+import app.caboose.agent.RealtimeProbe
+import app.caboose.agent.RtRoutes
+import app.caboose.agent.SavedList
+import app.caboose.data.FakePrefs
+import app.caboose.data.ModelServer
+import app.caboose.data.Prefs
+import app.caboose.data.Settings
+import app.caboose.data.one
+import app.caboose.mail.PlainBox
+import app.caboose.net.parseList
+import app.caboose.ui.ServerWatch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.net.URLDecoder
+import java.util.Collections
+
+/** The realtime probe on both levels, against fake servers that only answer localhost. */
+class RealtimeProbeTest {
+    private enum class Endpoint { UPGRADE, NOT_FOUND, REFUSED, SILENT, NAMED }
+
+    private class Fake(models: String, var endpoint: Endpoint = Endpoint.UPGRADE, var realtime: String? = null) : AutoCloseable {
+        val server = MockWebServer()
+        val paths: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        private val models = models
+        init {
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val path = request.path.orEmpty()
+                    paths += path
+                    return when {
+                        path == "/v1/models" -> MockResponse().setBody(models)
+                        path.startsWith("/v1/realtime") -> when (endpoint) {
+                            Endpoint.NOT_FOUND -> MockResponse().setResponseCode(404)
+                            Endpoint.REFUSED -> MockResponse().setResponseCode(401)
+                            Endpoint.SILENT -> MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
+                            Endpoint.NAMED -> MockResponse().setResponseCode(400).setBody("""{"error":{"message":"Missing required parameter: model"}}""")
+                            Endpoint.UPGRADE -> {
+                                val id = path.substringAfter("model=", "").takeIf { "model=" in path }?.let { URLDecoder.decode(it, "UTF-8") }
+                                MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+                                    override fun onOpen(webSocket: WebSocket, response: Response) {
+                                        when {
+                                            id == null -> {}
+                                            id == realtime -> webSocket.send("""{"type":"session.created","session":{"id":"s1"}}""")
+                                            else -> webSocket.send("""{"type":"error","error":{"code":"unsupported_model","message":"no model $id"}}""")
+                                        }
+                                    }
+                                    override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
+                                })
+                            }
+                        }
+                        else -> MockResponse().setResponseCode(404)
+                    }
+                }
+                override fun peek() = MockResponse().setResponseCode(500)
+            }
+            server.start()
+        }
+        val url get() = server.url("/").toString().trimEnd('/')
+        val probes get() = paths.filter { it.startsWith("/v1/realtime") }
+        val modelProbes get() = paths.filter { it.startsWith("/v1/realtime?model=") }
+        override fun close() = server.shutdown()
+    }
+
+    private val chat = """{"data":[{"id":"ordinary-a","type":"chat","modalities":{"input":["text"],"output":["text"]}},{"id":"talk-2b","type":"chat","modalities":{"input":["text"],"output":["text"]}},{"id":"ordinary-b","type":"chat","modalities":{"input":["text"],"output":["text"]}}]}"""
+    private val stated = """{"data":[{"id":"auto","owned_by":"roundhouse-alias","modality":"text","roundhouse":{"kind":"alias"}},{"id":"talk-2b","owned_by":"roundhouse","modality":"text","roundhouse":{"caps":{"realtime":true}}}]}"""
+
+    @Before fun reset() {
+        Catalog.lists.value.keys.forEach { Catalog.forget(it) }
+        RtRoutes.forget(); RealtimeProbe.forget()
+        RealtimeProbe.timeoutMs = 250; RealtimeProbe.spreadMs = 0
+    }
+    @After fun clear() { RealtimeProbe.forget() }
+
+    private fun list(body: String, url: String) = parseList(body)!!.copy(url = url)
+    private fun sv(fake: Fake, key: String = "k") = ModelServer("first", fake.url, "Local", key)
+    private fun run(server: ModelServer, list: SavedList): List<String> {
+        val found = mutableListOf<String>()
+        runBlocking { RealtimeProbe.run(server, list) { ids, _ -> found += ids } }
+        return found
+    }
+
+    @Test fun aServerThatAnswers404HasNoRealtimeEndpoint() = Fake(chat, Endpoint.NOT_FOUND).use { fake ->
+        val sv = sv(fake); val l = list(chat, fake.url)
+        assertTrue(run(sv, l).isEmpty())
+        assertEquals(listOf("/v1/realtime"), fake.probes)
+        assertFalse(l.models.any { it.realtime })
+        val s = one(fake.url, "k")
+        assertFalse(Caps.of(s, mapOf(sv.id to l)).live)
+    }
+
+    @Test fun anErrorThatNamesTheModelMeansTheEndpointIsThere() = Fake(chat, Endpoint.NAMED).use { fake ->
+        val sv = sv(fake); val l = list(chat, fake.url)
+        assertTrue(run(sv, l).isEmpty())
+        assertEquals(1, fake.probes.count { !it.contains("?model=") })
+        assertEquals(3, fake.modelProbes.size)
+    }
+
+    @Test fun oneRealtimeModelAmongChatModelsIsFoundAndMarked() = Fake(chat, realtime = "talk-2b").use { fake ->
+        val sv = sv(fake); val l = list(chat, fake.url)
+        val found = run(sv, l)
+        assertEquals(listOf("talk-2b"), found)
+        assertEquals(listOf("/v1/realtime"), fake.probes.filter { !it.contains("?model=") })
+        assertEquals(listOf("talk-2b", "ordinary-a", "ordinary-b"), fake.modelProbes.map { URLDecoder.decode(it.substringAfter("model="), "UTF-8") })
+        val marked = l.marking(found.toSet())
+        assertTrue(marked.models.first { it.id == "talk-2b" }.let { it.realtime && it.probed })
+        assertFalse(marked.models.first { it.id == "ordinary-a" }.realtime)
+        val s = one(fake.url, "k")
+        assertNotNull(RtRoutes.pick(s, mapOf(sv.id to marked)))
+        assertTrue(Caps.of(s, mapOf(sv.id to marked)).live)
+        assertEquals(listOf("talk-2b"), marked.probed)
+    }
+
+    @Test fun aRefusedKeyIsRememberedUntilTheKeyChanges() = Fake(chat, Endpoint.REFUSED).use { fake ->
+        val sv = sv(fake); val l = list(chat, fake.url)
+        assertTrue(run(sv, l).isEmpty())
+        assertEquals(1, fake.probes.size)
+        assertTrue("no model is probed when the key is refused", fake.modelProbes.isEmpty())
+        assertTrue(run(sv, l).isEmpty())
+        assertEquals("the same key is not asked again", 1, fake.probes.size)
+        assertTrue(run(sv(fake, "another"), l).isEmpty())
+        assertEquals("a new key asks once more", 2, fake.probes.size)
+    }
+
+    @Test fun aTimeoutIsUnknownAndTheNextListAsksAgain() = Fake(chat, Endpoint.SILENT).use { fake ->
+        val sv = sv(fake); val l = list(chat, fake.url)
+        assertTrue(run(sv, l).isEmpty())
+        assertEquals(1, fake.probes.size)
+        assertTrue(fake.modelProbes.isEmpty())
+        assertTrue(run(sv, l).isEmpty())
+        assertEquals("unknown is not remembered", 2, fake.probes.size)
+    }
+
+    @Test fun whatTheListStatesNeedsNoProbe() = Fake(stated).use { fake ->
+        val sv = sv(fake); val l = list(stated, fake.url)
+        assertTrue(l.models.any { it.realtime && !it.probed })
+        assertTrue(run(sv, l).isEmpty())
+        assertTrue(fake.paths.isEmpty())
+    }
+
+    @Test fun anUnchangedListIsNeverProbedTwice() = Fake(chat, realtime = "talk-2b").use { fake ->
+        val sv = sv(fake); val l = list(chat, fake.url)
+        assertEquals(listOf("talk-2b"), run(sv, l))
+        val once = fake.probes.toList()
+        assertEquals(4, once.size)
+        assertEquals(listOf("talk-2b"), run(sv, l))
+        assertEquals("the same list", once, fake.probes.toList())
+        // A fresh parse of the same rows gets the result from the kept answer without another probe.
+        assertEquals(listOf("talk-2b"), run(sv, list(chat, fake.url)))
+        assertEquals("also when parsed again", once, fake.probes.toList())
+        // A list that already carries the probed model asks nothing at all.
+        val marked = l.marking(setOf("talk-2b"))
+        assertTrue(run(sv, marked).isEmpty())
+        assertEquals(once, fake.probes.toList())
+        val preserved = marked.after(marked)
+        assertTrue(preserved.models.first { it.id == "talk-2b" }.realtime)
+    }
+
+    @Test fun aNegativeProbeIsKeptForADayAndThenAskedAgain() = Fake(chat).use { fake ->
+        var now = 1_000L
+        RealtimeProbe.clock = { now }
+        val sv = sv(fake); val l = list(chat, fake.url)
+        assertTrue(run(sv, l).isEmpty())
+        assertEquals(4, fake.probes.size)
+        assertTrue(run(sv, l).isEmpty())
+        assertEquals(4, fake.probes.size)
+        now += RtProbe.DAY_MS
+        assertTrue(run(sv, l).isEmpty())
+        assertEquals("after a day the same list is asked again", 8, fake.probes.size)
+    }
+
+    @Test fun aListTheWatchLoadsIsProbedInTheBackground() = Fake(chat, realtime = "talk-2b").use { fake ->
+        val prefs = Prefs(FakePrefs(), PlainBox()).apply { update { Settings(servers = listOf(sv(fake)), onboarded = true) } }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val watch = ServerWatch(scope, prefs); watch.start()
+            val marked = runBlocking {
+                withTimeout(8_000) { Catalog.lists.map { it[ModelServer.FIRST] }.first { l -> l?.models?.any { it.id == "talk-2b" && it.realtime && it.probed } == true } }
+            }
+            assertTrue(marked!!.models.first { it.id == "talk-2b" }.probed)
+            assertEquals(listOf("talk-2b"), marked.probed)
+            assertTrue(fake.probes.any { it == "/v1/realtime" })
+            assertTrue(fake.modelProbes.any { it == "/v1/realtime?model=talk-2b" })
+        } finally { scope.cancel() }
+    }
+
+    @Test fun onlyABoundedNumberOfModelsIsProbed() = Fake("""{"data":[${(0 until 12).joinToString(",") { """{"id":"chat-$it","type":"chat"}""" }}]}""").use { fake ->
+        val sv = sv(fake); val l = list("""{"data":[${(0 until 12).joinToString(",") { """{"id":"chat-$it","type":"chat"}""" }}]}""", fake.url)
+        assertTrue(run(sv, l).isEmpty())
+        assertEquals(RtProbe.MAX_PROBES, fake.modelProbes.size)
+    }
+}

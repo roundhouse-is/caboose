@@ -65,7 +65,7 @@ sealed interface RtEnd {
 class RtSession(
     private val url: String, private val key: String, private val model: String, private val config: RtConfig,
     private val source: RtSource, private val sink: RtSink, private val host: RtHost,
-    private val client: OkHttpClient = CLIENT, private val openMs: Long = OPEN_MS,
+    private val client: OkHttpClient = CLIENT, private val openMs: Long = OPEN_MS, private val path: String = RtWire.PATH,
 ) {
     private sealed interface Box {
         data class In(val input: RtIn) : Box
@@ -93,7 +93,7 @@ class RtSession(
     /** Runs until the socket closes, the server refuses, or the coroutine is cancelled (End). */
     suspend fun run(): RtEnd = coroutineScope {
         val talk = RtTalk(config)
-        val rq = Request.Builder().url(url.trimEnd('/') + RtWire.PATH + "?model=" + java.net.URLEncoder.encode(model, "UTF-8"))
+        val rq = Request.Builder().url(url.trimEnd('/') + path + "?model=" + java.net.URLEncoder.encode(model, "UTF-8"))
             .apply { if (key.isNotBlank()) header("Authorization", "Bearer $key") }.build()
         sink.drained = { inbox.trySend(Box.In(RtIn.PlayedAll)) }
         socket = client.newWebSocket(rq, object : WebSocketListener() {

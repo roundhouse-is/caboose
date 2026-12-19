@@ -3,6 +3,7 @@ package app.caboose.realtime
 import app.caboose.agent.LiveText
 import app.caboose.agent.RtSetup
 import app.caboose.agent.TextCalls
+import app.caboose.net.RhModel
 import app.caboose.net.parseList
 import kotlinx.serialization.json.*
 import org.junit.Assert.assertEquals
@@ -60,6 +61,29 @@ class RtTalkTest {
             assertEquals(name, case["effects"]!!.jsonArray.map { it.jsonPrimitive.content }, effects)
             val want = case["turns"]!!.jsonArray.toList()
             assertEquals(name, want, turns.mapIndexed { i, t -> want.getOrNull(i)?.let { w -> like(w, t.jsonObject) } ?: t })
+        }
+    }
+
+    @Test fun theProbeRulesMatchTheirSharedCases() {
+        val probe = cases["probe"]!!.jsonObject
+        for (c in probe["endpoint"]!!.jsonArray.map { it.jsonObject }) {
+            val got = RtProbe.endpointAnswer(c["upgraded"]?.jsonPrimitive?.boolean ?: false, c["status"]?.jsonPrimitive?.int ?: 0,
+                c["said"]?.jsonPrimitive?.contentOrNull.orEmpty(), c["timed_out"]?.jsonPrimitive?.boolean ?: false)
+            assertEquals(c.s("name"), c.s("answer"), got.name.lowercase())
+        }
+        for (c in probe["model"]!!.jsonArray.map { it.jsonObject }) {
+            val got = RtProbe.modelAnswer(c["session_created"]?.jsonPrimitive?.boolean ?: false, c["status"]?.jsonPrimitive?.int ?: 0, c["timed_out"]?.jsonPrimitive?.boolean ?: false)
+            assertEquals(c.s("name"), c.s("answer"), got.name.lowercase())
+        }
+        for (c in probe["order"]!!.jsonArray.map { it.jsonObject }) {
+            val models = c["models"]!!.jsonArray.map { it.jsonObject }.map { m ->
+                val kind = m["kind"]!!.jsonPrimitive.content
+                RhModel(m["id"]!!.jsonPrimitive.content, kind, m["id"]!!.jsonPrimitive.content, false, audio = m["audio"]?.jsonPrimitive?.boolean ?: false)
+            }
+            assertEquals(c.s("name"), c["order"]!!.jsonArray.map { it.jsonPrimitive.content }, RtProbe.order(models).map { it.id })
+        }
+        for (c in probe["paths"]!!.jsonArray.map { it.jsonObject }) {
+            assertEquals(c.s("chat"), c.s("realtime"), RtProbe.realtimePath(c.s("chat")))
         }
     }
 

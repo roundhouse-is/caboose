@@ -35,8 +35,10 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
     private var heardBytes = 0, busy = false, waiting: Turn?, pending: Turn?, count = 0
     /// It answers only when asked, as a server does with `create_response` false, and says so in `session.updated`.
     private let waits: Bool
+    /// The models that can open a session, when a probe asks for other ones; nil means every model can.
+    private let serves: Set<String>?
 
-    init(_ turns: Turn..., refuse: String? = nil, waits: Bool = false) { self.turns = turns; self.refuse = refuse; self.waits = waits }
+    init(_ turns: Turn..., refuse: String? = nil, waits: Bool = false, serves: Set<String>? = nil) { self.turns = turns; self.refuse = refuse; self.waits = waits; self.serves = serves }
 
     /// The types of the events the app sent, in order, with each append once in a row.
     var events: [String] { lock.withLock { seen } }
@@ -48,6 +50,12 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
     func serve(_ c: NWConnection, _ r: StandIn.Request, _ queue: DispatchQueue) {
         let accept = Data(Insecure.SHA1.hash(data: Data(((r.headers["sec-websocket-key"] ?? "") + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").utf8))).base64EncodedString()
         c.send(content: Data("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: \(accept)\r\n\r\n".utf8), completion: .contentProcessed { _ in })
+        let model = URLComponents(string: "http://x" + r.path)?.queryItems?.first { $0.name == "model" }?.value
+        if let serves, let model, !serves.contains(model) {
+            send(c, ["type": "error", "event_id": "e0", "error": ["type": "invalid_request_error", "code": "unsupported_model", "message": "no model \(model)"]])
+            read(c, Data())
+            return
+        }
         send(c, #"{"type":"session.created","event_id":"e0","session":{"id":"s1","type":"realtime"}}"#)
         read(c, Data())
     }

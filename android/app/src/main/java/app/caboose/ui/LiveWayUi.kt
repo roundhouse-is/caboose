@@ -30,8 +30,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-/** The models behind each way, for the small print and screen readers only. Empty where it is not known. */
-data class LiveWayNames(val anytime: String, val turns: String) {
+/** The models behind each way, for the small print and screen readers only. Empty where it is not known. [from] says where a realtime voice came from. */
+data class LiveWayNames(val anytime: String, val turns: String, val from: String = "") {
     fun of(w: LiveWay) = when (w) { LiveWay.Anytime -> anytime; LiveWay.Turns -> turns }
 }
 
@@ -67,6 +67,7 @@ internal fun LiveWaySheet(way: LiveWay, names: LiveWayNames, dismiss: () -> Unit
                                 Text(w.word, style = T.bold, color = DarkC.text)
                                 Text(w.line, style = T.small, color = DarkC.text2)
                                 names.told(w).takeIf { it.isNotEmpty() }?.let { Text(it, style = T.small, color = DarkC.text3, modifier = Modifier.padding(top = 2.dp)) }
+                                if (w == LiveWay.Anytime && names.from.isNotEmpty()) Text(names.from, style = T.small, color = DarkC.text3)
                             }
                         }
                     }

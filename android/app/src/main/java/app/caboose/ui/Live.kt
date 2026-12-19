@@ -166,8 +166,10 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
     // Read again when the sheet opens, so an answer of this session can name the model an alias took.
     val answered by produceState<String?>(null, choosing) { value = vm.answeredBy() }
     val names = remember(settings, lists, answered) {
-        LiveWayNames(RtRoutes.pick(settings, lists)?.model?.let { it.name.ifBlank { it.id } }.orEmpty(),
-            LiveWays.turnsModel(Router.pick(Action.Live, settings, "").model, lists[settings.pick(app.caboose.data.ModelJob.Chat).server]?.models.orEmpty(), answered))
+        val route = RtRoutes.pick(settings, lists)?.model
+        LiveWayNames(route?.let { it.name.ifBlank { it.id } }.orEmpty(),
+            LiveWays.turnsModel(Router.pick(Action.Live, settings, "").model, lists[settings.pick(app.caboose.data.ModelJob.Chat).server]?.models.orEmpty(), answered),
+            from = route?.let { if (it.probed) "Found by probing your server." else "Listed by your server." }.orEmpty())
     }
     val speakOver by vm.speakOver.collectAsStateWithLifecycle()
     val tapOver = speakOver.takeIf { phase == LivePhase.Speaking && !muted }

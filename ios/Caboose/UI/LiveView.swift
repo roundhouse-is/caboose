@@ -171,7 +171,8 @@ struct LiveView: View {
     private var way: LiveWay { live.drive.now ?? live.chat.app.settings.liveWay }
     private var names: LiveWaySheet.Names {
         let app = live.chat.app, answered = live.chat.entries.last { $0.roleName == Turn.Role.assistant.rawValue && $0.model?.isEmpty == false }?.model
-        return .init(anytime: live.talker ?? app.talker().map { $0.named ?? $0.id } ?? "", turns: LiveWay.turnsModel(app.model(.chat), models: app.list?.models ?? [], answered: answered))
+        let route = app.talker(), from = route.map { $0.realtimeProbed == true ? "Found by probing your server." : "Listed by your server." } ?? ""
+        return .init(anytime: live.talker ?? route.map { $0.named ?? $0.id } ?? "", turns: LiveWay.turnsModel(app.model(.chat), models: app.list?.models ?? [], answered: answered), from: from)
     }
     private var chip: some View { LiveWayChip(way: way, model: names.of(way)) { choosing = true } }
     private var stage: some View {

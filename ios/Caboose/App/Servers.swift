@@ -24,6 +24,7 @@ import Foundation
         if let was = all[url]?.list, was.url == list.url {
             if list.closedUntil == nil { list.closedUntil = was.closedUntil }
             if list.checks == nil { list.checks = was.checks?.filter { id, _ in list.models.contains { $0.id == id } } }
+            if list.probed == nil, let source = list.source, was.source == source, let found = was.probed, !found.isEmpty { list = list.marking(Set(found)) }
         }
         guard all[url]?.list != list else { return }
         all[url, default: State()].list = list; save()
@@ -182,6 +183,7 @@ extension AppModel {
         // The list first: as soon as the server has a job, the screens ask what it can do.
         settled(at, r.list)
         settings = s
+        if let sv = settings.server(at: at) { probeRealtime(sv, r.list) }
         learnVoices(at)
     }
     /// The server of the first run is connected, and the new chat carries one green line about what works.
@@ -265,13 +267,23 @@ extension AppModel {
         // The address or the key can be another one by now.
         guard settings.server(s.id)?.url == at, states[at].key == key, ready else { return }
         switch found {
-        case .listed(let new): states.set(at, link: .ok); states.set(at, list: new)
+        case .listed(let new): states.set(at, link: .ok); states.set(at, list: new); probeRealtime(s, new)
         // An empty list never replaces one with models: the server may only be starting.
         case .noList, .empty, .trouble, .notAServer: states.set(at, link: .ok)
         case .refused, .needsKey, .noPlan: states.set(at, link: .refused)
         case .noAnswer, .noName, .shut: states.set(at, link: .down)
         }
         if states[at].link == .ok { await voices(at) }
+    }
+    /// Starts the background search for a realtime model when the list states nothing, or states what the list says and needs no probe.
+    func probeRealtime(_ s: ModelServer, _ list: ModelList?) {
+        guard let list, !list.models.isEmpty else { return }
+        let at = s.url, key = states[at].key
+        RealtimeProbe.shared.consider(s, list, key: key) { [weak self] ids, source in
+            guard let self, self.settings.server(s.id)?.url == at, self.states[at].key == key,
+                  let cur = self.states[at].list, (cur.source ?? RealtimeProbeRules.fingerprint(cur.models)) == source else { return }
+            self.states.set(at, list: cur.marking(ids))
+        }
     }
     private func learnVoices(_ url: String) { Task { await voices(url) } }
     private func voices(_ url: String) async {

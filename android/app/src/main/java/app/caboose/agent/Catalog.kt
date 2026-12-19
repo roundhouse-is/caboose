@@ -45,6 +45,10 @@ data class SavedList(
     val closed: Map<String, Long> = emptyMap(),
     /** What one tap measured for each model, see [ModelCheck]. */
     val checks: Map<String, ModelCheck> = emptyMap(),
+    /** Fingerprint of the rows as the server listed them, before any probe marked a model. */
+    val source: String = "",
+    /** Models a probe found able to open a realtime session, while [source] is unchanged. */
+    val probed: List<String> = emptyList(),
 ) {
     fun check(id: String): ModelCheck? = checks[id]
     /** Whether the service said that Caboose may not use [id]. */
@@ -63,8 +67,22 @@ data class SavedList(
     fun photos(id: String, now: Long = System.currentTimeMillis()): Tri = if (now < (noPhotos[id] ?: 0)) Tri.No else when (claim(id)) { true -> Tri.Yes; false -> Tri.No; null -> Tri.Unknown }
     private fun claim(id: String) = models.firstOrNull { it.id == id }?.vision
 
-    /** This list in place of [was]. A refusal and a measurement are kept for the models the list still has. */
-    fun after(was: SavedList?) = if (was == null || was.url != url) this else needing(was.models.mapNotNull { m -> m.needsPicture?.let { m.id to it } }.toMap(), over = false).copy(noPhotos = was.noPhotos.filterKeys { was.claim(it) == claim(it) }, room = was.room, closed = was.closed, checks = was.checks.filterKeys { id -> models.any { it.id == id } })
+    /** This list in place of [was]. A refusal and a measurement are kept for the models the list still has, and what a probe found while the rows are unchanged. */
+    fun after(was: SavedList?): SavedList {
+        if (was == null || was.url != url) return this
+        val same = was.source.isNotEmpty() && was.source == source
+        val kept = if (same) was.probed else emptyList()
+        val base = needing(was.models.mapNotNull { m -> m.needsPicture?.let { m.id to it } }.toMap(), over = false)
+            .copy(noPhotos = was.noPhotos.filterKeys { was.claim(it) == claim(it) }, room = was.room, closed = was.closed, checks = was.checks.filterKeys { id -> models.any { it.id == id } })
+        return if (kept.isEmpty()) base else base.marking(kept.toSet())
+    }
+
+    /** Marks the models a probe found realtime, keeping the rows and the source they came from. */
+    fun marking(ids: Set<String>): SavedList {
+        if (ids.isEmpty()) return this
+        val found = models.map { if (it.id in ids && !it.realtime) it.copy(realtime = true, probed = true) else if (it.id in ids && it.probed) it else it }
+        return copy(models = found, probed = (probed + ids).distinct())
+    }
 
     /** False for an image model that is known to need a picture. */
     fun draws(id: String) = models.none { it.id == id && it.needsPicture == true }
@@ -167,7 +185,16 @@ object Catalog {
             coroutineScope {
                 missing().map { sv -> async {
                     val list = when (val c = look(sv)) { is Checked.Listed -> c.list; Checked.NoList -> SavedList(state = ListState.None); else -> null }
-                    if (list != null && sv.id !in _lists.value) put(sv.id, list.copy(url = sv.url, at = System.currentTimeMillis()))
+                    if (list != null && sv.id !in _lists.value) {
+                        put(sv.id, list.copy(url = sv.url, at = System.currentTimeMillis()))
+                        _lists.value[sv.id]?.let { stored ->
+                            RealtimeProbe.start(ContextEngine.scope, sv, stored) { ids, source ->
+                                val cur = _lists.value[sv.id] ?: return@start
+                                if (cur.url != sv.url || RealtimeProbe.sourceOf(cur) != source) return@start
+                                put(sv.id, cur.marking(ids.toSet()), keep = true)
+                            }
+                        }
+                    }
                 } }.awaitAll()
             }
         }

@@ -114,6 +114,28 @@ struct RealtimeTests {
         let half = Data((0..<1_920).map { i in i % 2 == 0 ? 0 : (i / 2 % 2 == 0 ? 0x40 : 0xC0) })
         #expect(abs(EchoGuard.db(half) + 6.02) < 0.01)
     }
+    @Test func theProbeRulesMatchTheirSharedCases() throws {
+        let probe = try #require(cases["probe"])
+        for c in probe["endpoint"]?.items ?? [] {
+            let got = RealtimeProbeRules.endpoint(upgraded: c["upgraded"]?.flag ?? false, status: c["status"]?.count ?? 0,
+                                                  said: c["said"]?.text ?? "", timedOut: c["timed_out"]?.flag ?? false)
+            #expect(got.rawValue == c["answer"]?.text, "\(c["name"]?.text ?? "")")
+        }
+        for c in probe["model"]?.items ?? [] {
+            let got = RealtimeProbeRules.model(sessionCreated: c["session_created"]?.flag ?? false, status: c["status"]?.count ?? 0,
+                                               timedOut: c["timed_out"]?.flag ?? false)
+            #expect(got.rawValue == c["answer"]?.text, "\(c["name"]?.text ?? "")")
+        }
+        for c in probe["order"]?.items ?? [] {
+            let models = (c["models"]?.items ?? []).map { m in
+                ServerModel(id: m["id"]?.text ?? "", kind: m["kind"]?.text ?? "text", audio: (m["audio"]?.flag ?? false) ? true : nil)
+            }
+            #expect(RealtimeProbeRules.order(models).map(\.id) == (c["order"]?.items ?? []).compactMap(\.text), "\(c["name"]?.text ?? "")")
+        }
+        for c in probe["paths"]?.items ?? [] {
+            #expect(RealtimeProbeRules.realtimePath(c["chat"]?.text ?? "") == c["realtime"]?.text)
+        }
+    }
     @Test func onlyStatedFactsMakeACandidate() {
         #expect(each("lists").count == 6)
         for c in each("lists") {

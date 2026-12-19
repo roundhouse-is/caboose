@@ -25,6 +25,10 @@ nonisolated struct ServerModel: Codable, Equatable, Identifiable {
     var title: String?
     /// It hears and speaks in one session, see `Realtime`. Nil when the list does not say so.
     var realtime: Bool?
+    /// A probe found that it opens a realtime session, not the list.
+    var realtimeProbed: Bool?
+    /// The list states audio among its input or output modalities.
+    var audio: Bool?
     /// The name the list gives it, where that is not its id. Live says it for the model it talks to.
     var named: String?
     /// The formats it is served in, see `Wire`. Nil when the list does not say.
@@ -70,6 +74,10 @@ nonisolated struct ModelList: Codable, Equatable {
     var closedUntil: [String: Date]?
     /// What one tap measured for each model, see `ModelCheck`.
     var checks: [String: ModelCheck]?
+    /// Fingerprint of the rows as the server listed them, before any probe marked a model.
+    var source: String?
+    /// Models a probe found able to open a realtime session, while `source` is unchanged.
+    var probed: [String]?
 
     /// Whether the service said that Caboose may not use `id`.
     func closed(_ id: String, now: Date = .now) -> Bool { closedUntil?[id].map { now < $0 } ?? false }
@@ -105,6 +113,17 @@ nonisolated struct ModelList: Codable, Equatable {
         return l
     }
 
+    /// Marks the models a probe found realtime, keeping the rows and the source they came from.
+    func marking(_ ids: Set<String>) -> ModelList {
+        guard !ids.isEmpty else { return self }
+        var l = self
+        for i in l.models.indices where ids.contains(l.models[i].id) {
+            if l.models[i].realtime != true { l.models[i].realtime = true; l.models[i].realtimeProbed = true }
+        }
+        l.probed = Array(Set(l.probed ?? []).union(ids)).sorted()
+        return l
+    }
+
     /// Nil when the body is no model list, as when a web page answers.
     static func parse(_ body: Data, url: String = "") -> ModelList? {
         guard let o = JSON.parse(String(decoding: body, as: UTF8.self)) else { return nil }
@@ -115,7 +134,7 @@ nonisolated struct ModelList: Codable, Equatable {
         if models.isEmpty && !data.isEmpty { return nil }
         let talks = Set(Realtime.candidates(data))
         for i in models.indices where talks.contains(models[i].id) { models[i].realtime = true }
-        return ModelList(models: models, kinds: models.isEmpty || rows.contains { $0.kind != nil }, roundhouse: rows.isEmpty || rows.contains(where: \.roundhouse), url: url, program: rows.contains { $0.lemonade } ? .lemonade : nil)
+        return ModelList(models: models, kinds: models.isEmpty || rows.contains { $0.kind != nil }, roundhouse: rows.isEmpty || rows.contains(where: \.roundhouse), url: url, program: rows.contains { $0.lemonade } ? .lemonade : nil, source: RealtimeProbeRules.fingerprint(models))
     }
 }
 
@@ -185,6 +204,11 @@ nonisolated private struct ModelRow {
         return paths.contains { p in own.contains { p.hasSuffix($0) } } || (job == .chat && paths.isEmpty)
     }
 
+    /// The row states audio among its input or output modalities, or Roundhouse's audio caps.
+    private var audio: Bool {
+        (reads ?? []).contains { $0 == "audio" || $0.hasPrefix("audio/") } || (writes ?? []).contains { $0 == "audio" || $0.hasPrefix("audio/") } ||
+            own?["caps"]?["audio_in"]?.flag == true || own?["caps"]?["audio_out"]?.flag == true
+    }
     private var decision: Bool { own != nil ? own?["caps"]?["decision"]?.flag == true : kind == Self.decide }
 
     private var tools: Bool? {
@@ -261,7 +285,7 @@ nonisolated private struct ModelRow {
             // Caboose does not speak can do no job here.
             kind: said == Self.chat && !Wire.spoken(wires) ? Self.other : said,
             alias: o["owned_by"]?.text == "roundhouse-alias", window: window, tools: tools, vision: vision, strict: strict, decision: decision, loaded: loaded, seed: params?.contains("seed") == true, voices: o.texts("supported_voices"), remote: o["remote_host"] == nil ? nil : true,
-            named: (o["name"]?.text ?? o["display_name"]?.text).flatMap { $0.isBlank || $0 == id ? nil : $0 }, wires: wires, price: price,
+            audio: audio ? true : nil, named: (o["name"]?.text ?? o["display_name"]?.text).flatMap { $0.isBlank || $0 == id ? nil : $0 }, wires: wires, price: price,
             searches: searchesFlag ? true : nil)
     }
 

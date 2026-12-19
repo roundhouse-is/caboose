@@ -12,7 +12,7 @@ The owner asked why Live cannot use ChatGPT's live voice "or similar endpoints w
 
 **Live is a loop over three plain HTTP jobs that every OpenAI-compatible server shares: hear (`/v1/audio/transcriptions`), think (`/v1/chat/completions`) and speak (`/v1/audio/speech`). A realtime model is another protocol, one open WebSocket that hears and speaks itself, and no code in either app speaks it yet. ChatGPT's own voice is not reachable at all: the ChatGPT plan route allows the Responses API only, and says that audio input is not supported.**
 
-Built for both apps on 16 December 2026 on OpenAI's GA events, see [realtime voice](../architecture/realtime-voice.md). Where the build differs: there is no separate probe, the first session is the probe and a refusal is kept while the app runs; of the mix of section 7 every session gets the `ask` tool alone, see below; over the loudspeaker a measured echo guard and an echo rule on the input transcript keep the model from hearing itself, and a tap on the circle speaks over an answer, see section 6. Facts were read on 15 December 2026 from the providers' own pages, linked at the end. No account was made and no server was called but OpenRouter's public model list. See also [speech](../architecture/speech.md), [model servers](providers.md), [hosted and home servers](hosted-providers.md) and [Live vision](live-vision-widget-adaptive.md).
+Built for both apps on 16 December 2026 on OpenAI's GA events, see [realtime voice](../architecture/realtime-voice.md). On 19 December 2026 the owner changed how realtime voice is found: any OpenAI-compatible server is probed in the background, see section 2. Where the build differs: of the mix of section 7 every session gets the `ask` tool alone, see below; over the loudspeaker a measured echo guard and an echo rule on the input transcript keep the model from hearing itself, and a tap on the circle speaks over an answer, see section 6. Facts were read on 15 December 2026 from the providers' own pages, linked at the end. No account was made and no server was called but OpenRouter's public model list. See also [speech](../architecture/speech.md), [model servers](providers.md), [hosted and home servers](hosted-providers.md) and [Live vision](live-vision-widget-adaptive.md).
 
 ## 1. What each server offers
 
@@ -34,47 +34,46 @@ Two forms cover almost all of it: **OpenAI's realtime events over a WebSocket** 
 
 **One client first: OpenAI's GA realtime events over a WebSocket.** It reaches OpenAI, Roundhouse and the home servers above, and OpenRouter once its list names realtime models. Gemini's Live API is a protocol of its own, and Roundhouse decided against serving it to clients [H1]. So Caboose reaches Gemini Live only through a server that converts it to OpenAI's form, and has no Gemini client of its own. Whether Roundhouse forwards realtime to cloud models is not stated in [H1], and its cloud rows carry no realtime flag [H3].
 
-## 2. Finding a realtime model from facts
+## 2. Finding a realtime model
 
-Caboose never guesses from a name, a size or a price. A model becomes a **candidate** from something stated, and is **used** only after a probe worked.
+Caboose never guesses from a name, a size or a price. A model becomes **realtime** from a stated fact, or from a background probe when the server's list states nothing. A name is never the fact; the probe result is.
 
-| Step | Fact | Candidates |
+### Stated facts win
+
+| Step | Fact | Marked |
 |---|---|---|
 | Stated in the list | A row with `caps.realtime` true, or whose `roundhouse.target.kind` is `voice` (Roundhouse) | That row, the strongest fact |
-| Stated in the list | A row whose `endpoints` names a realtime path, or whose `architecture` lists `audio` in both `input_modalities` and `output_modalities` | That row |
-| Chosen | The person picked or typed a model for the Live voice job | That model |
-| Nothing stated | The list says nothing about sound | None. Live stays the loop |
+| Stated in the list | An alias whose `roundhouse.target.model` is another row that states realtime | That alias |
+| Stated in the list | A row whose `endpoints` or `supported_endpoints` names a path ending in `/realtime` | That row |
 
-A Roundhouse states it, so its realtime models and its `voice` alias are candidates without any choice. The test is the field, never the name `voice`. The list of a plain OpenAI key states nothing, so there a realtime model is used only when the person picks it for Live voice. OpenRouter states nothing today either, because its list leaves realtime models out. When it starts to list them with their path, they become candidates by the first step with no change in Caboose.
+When the list states a realtime model, no probe is made at all. A Roundhouse states it, so its realtime models and its `voice` alias are found without any choice. The test is the field, never the name `voice`. A plain OpenAI key and most other servers state nothing, so there Caboose probes for a real server session instead.
 
 ### The probe
 
-| Step | What happens |
-|---|---|
-| 1. Open | WebSocket upgrade at `<base>/realtime?model=<id>` with the key |
-| 2. Wait | `session.created` |
-| 3. Ask | `session.update` with what a Live session would send: instructions, tools, sound in and out |
-| 4. Read | `session.updated`: output modalities include audio, and the tools are kept. Or `error` |
-| 5. Close | Normal close. No sound was sent and no `response.create`, so the model made nothing |
+On 19 December 2026 the owner decided that realtime voice is found on any OpenAI-compatible server, not through a table of known providers. A realtime model reached over `/v1/responses` or chat completions is not used for voice; only a real `/v1/realtime` session counts. Where no realtime session works, Live stays the loop: hear, chat model, speak.
 
-| Answer | Kept as |
-|---|---|
-| The session takes sound out and the tools | Realtime with tools, 7 days, as tool support is kept in the [context engine](../architecture/context-engine.md#rules) |
-| Sound out, but tools refused | Realtime without tools. Live uses the mix, see [section 7](#7-falling-back-and-mixing) |
-| No sound out, such as a path that only transcribes | No |
-| 404 or a refused upgrade, `unsupported_model`, `error` on the session | No, 24 hours |
-| 401 or 403 | No for this key, until the key changes. OpenRouter's alpha answers 403 to an account it has not enabled |
-| No answer within the time limit | Unknown. Tried again with the next list |
+**Server level, once per server and key.** In the background after the model list loads, Caboose asks whether the server has a realtime endpoint at all. It tries a WebSocket upgrade to `{base}/v1/realtime`, using the server's own path prefix rules as for chat: `/v1/chat/completions` gives `/v1/realtime`, and a bare server gives `/realtime`. It closes at once and never sends audio or `session.update`.
 
-The probe runs when the list is read, only for candidates, one at a time. The time limit only bounds a failure: each step goes on at the event, not after a wait. Where nothing was probed yet, Live opens as the loop and nothing is hidden (invariant 2).
+| Answer to the upgrade | Result |
+|---|---|
+| Upgrade, or an error that names the model or the session | Yes: the server has the endpoint |
+| 404, 405, or not upgraded without naming the model or the session | No |
+| 401 or 403 | Refused for this key until the key changes |
+| No answer within the time limit | Unknown: ask again with the next list |
+
+A yes or no is kept for a day for that address and key, like the refusal memory of a session.
+
+**Model level, only when the server has the endpoint and the list states nothing.** Caboose opens one session per candidate at `{base}/v1/realtime?model=<id>`, waits for `session.created`, and closes at once: no audio, no `session.update`, no response. Candidates are the chat rows plus rows whose stated modalities include audio. Rows that state audio come first, then names only order the rest of the probing (a name such as `realtime` or `audio` is a hint, never a fact). At most 6 models are probed per list, one at a time with a short gap, and an unchanged list is never probed twice. A model that opened a session is marked realtime exactly as one the list states, so `Caps.live` is true and Live offers **Talk anytime**. A timeout is unknown and the next list asks again; a no is kept for a day and a 401 or 403 until the key changes.
+
+Where nothing passed, Live stays the loop and nothing is hidden. Live's way sheet says where a realtime voice came from in plain words: "Listed by your server." for a stated fact, "Found by probing your server." for a probed model. There is no new setting.
 
 ## 3. Which route Live takes
 
 | Case | Route |
 |---|---|
-| The server of the Live voice job has a realtime model that passed the probe | Realtime |
+| The server of the Live voice job has a realtime model, stated or found by the probe | Realtime |
 | More than one passed | The one the person picked for Live voice, else the first in the server's order. No ranking |
-| None passed, or the probe is not done | The loop, as today |
+| None stated or found, or the probe is not done | The loop, as today |
 | Only a realtime model, no hearing or voice job | Realtime. `Caps.live` becomes "the loop can run, or a realtime model passed" |
 
 ## 4. The session
@@ -220,6 +219,7 @@ The line "A ChatGPT plan never gets the sound of your voice" stays true. The [st
 | Live screen | The chip names the way, never the model: beside the clock, or on a line of its own in large text so it never crowds ON AIR. At least 48 dp or 44 pt high. Speaking over an answer works |
 | Cost | Nothing is shown, no limit and no warning, as everywhere in Caboose |
 | Who wrote this | Names the realtime model, or both models in the mix |
+| Where the realtime voice came from | The way sheet's small print says "Listed by your server." or "Found by probing your server." No new setting |
 
 ## 11. Order to build
 
@@ -245,6 +245,8 @@ The line "A ChatGPT plan never gets the sound of your voice" stays true. The [st
 
 On 15 and 16 December: the microphone may stream all the time Live is on and not muted (question 3), and the policy says so. The chat keeps the text and the answers' sound, never the person's voice (4). The app picks the realtime model itself with no new setting (5, changed on 17 December, below). Look moves Live to the loop unless the list states that the model takes images (6). Questions 1 and 2 are open.
 
+On 19 December 2026 the owner decided that realtime voice is found implicitly on any OpenAI-compatible server, not through a table of known providers: "A realtime model reached over /v1/responses or chat completions is not used for voice (it gets nowhere); only a real /v1/realtime session counts. Where no realtime session works, Live stays the loop (hear, chat model, speak), as today." Stated facts still win and need no probe; where the list states nothing, the server and then its models are probed in the background.
+
 On 17 December 2026 the owner changed decision 5: the person chooses by a tap between the realtime voice and the usual loop, because a person knows best which suits the room, and the app does not switch by itself for echo, because "automatic switching is error-prone". The switches on real failure stay: the session does not open, the socket drops twice, or the camera needs a model that can see. The chip had named the model ("LFM3 Audio 2B"), which says nothing to people who are not technical, so it names what the person gets.
 
 ## Open questions for the owner
@@ -253,7 +255,7 @@ On 17 December 2026 the owner changed decision 5: the person chooses by a tap be
 2. OpenRouter's alpha says "server-side only for now". A person's own key on their own phone is not a developer key in client code, but should OpenRouter be asked before Caboose connects from phones?
 3. The privacy line in section 9: may sound stream all the time Live is on, or should the phone still cut silence before sending?
 4. Should the answers' sound be kept in the chat as section 6 says, or only the text?
-5. A plain OpenAI key lists no facts, so realtime there needs a pick under Live voice. Is that one lever acceptable, or should More jobs be built first?
+5. Answered on 19 December 2026: a plain OpenAI key or any other server whose list states nothing is probed in the background, so no pick under Live voice is needed; stated facts still win.
 6. Look without stated image input moves Live to the loop. Is the switch acceptable, or should Look be hidden in a realtime session?
 
 ## Sources
