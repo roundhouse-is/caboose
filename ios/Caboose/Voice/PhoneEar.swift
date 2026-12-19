@@ -67,7 +67,7 @@ nonisolated final class EarRun: @unchecked Sendable {
     var can: EarCan { switch at { case .unfit: .no; case .ready: .hear; default: .load } }
     var bytes: Int64 { model.bytes }
 
-    nonisolated static let failed = "This iPhone could not listen. Delete the download in Settings, under Who listens, and download it again."
+    nonisolated static let failed = "This iPhone could not listen. Delete the download and download it again."
     nonisolated static let slow = "This iPhone took too long to make out the words. Say it again."
     nonisolated static let ended = "Caboose ended while the model started. Try it again."
 

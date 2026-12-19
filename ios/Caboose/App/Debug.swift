@@ -259,6 +259,7 @@ enum Debug {
     /// Pretends this iPhone is below the memory that Parakeet needs, and fakes its own speech recognizer for screenshots and tests.
     static var forceEarUnfit: Bool { env["CABOOSE_FORCE_EAR_UNFIT"] == "1" }
     static var systemEarWords: String? { env["CABOOSE_SYSTEM_EAR_WORDS"].flatMap { $0.isEmpty ? nil : $0 } }
+    static var systemEarNone: Bool { env["CABOOSE_SYSTEM_EAR_NONE"] == "1" }
 
     /// Seeds invented Your turn items for screenshots and manual checks (`CABOOSE_SEED_ACTIONS=demo|empty`).
     @MainActor
@@ -1255,9 +1256,17 @@ enum Debug {
 
     /// A stand-in for the speech model: one small file of words, which is what it hears each time.
     static let words = "How long is the platform?"
+    /// A stand-in phone with this many GB of memory, for the screens where EarFit says no.
+    static var earMemory: UInt64? { env["CABOOSE_EAR_GB"].flatMap(UInt64.init).map { $0 * 1_000_000_000 } }
+    /// The stand-in speech model downloads and then fails to start, as a model that cannot run on this phone does.
+    static var earStartFails: Bool { env["CABOOSE_EAR_START_FAIL"] != nil }
     static var ear: EarModel? {
-        env["CABOOSE_EAR_URL"].map { at in
-            EarModel(base: at, files: [EarFile(name: "words.txt", size: Int64(words.utf8.count), sha256: EarFiles.hex(SHA256.hash(data: Data(words.utf8))))]) { try Words(text: String(contentsOf: $0.appending(path: "words.txt"), encoding: .utf8)) }
+        let fails = earStartFails
+        return env["CABOOSE_EAR_URL"].map { at in
+            EarModel(base: at, files: [EarFile(name: "words.txt", size: Int64(words.utf8.count), sha256: EarFiles.hex(SHA256.hash(data: Data(words.utf8))))]) { dir in
+                if fails { throw EarFault(text: PhoneEar.failed) }
+                return try Words(text: String(contentsOf: dir.appending(path: "words.txt"), encoding: .utf8))
+            }
         }
     }
     private nonisolated final class Words: EarEngine {

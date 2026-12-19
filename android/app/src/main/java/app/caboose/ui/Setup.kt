@@ -44,6 +44,7 @@ import app.caboose.net.ModelSignIn
 import app.caboose.net.OpenRouter
 import app.caboose.net.Service
 import app.caboose.net.ServicePages
+import app.caboose.speech.EarState
 import app.caboose.speech.PhoneEar
 import app.caboose.speech.PhoneVoice
 import app.caboose.work.Scheduler
@@ -371,7 +372,8 @@ fun ReadyContent(app: AppVm) {
             Works("Chat", "Model: " + if (s.chatModel == sv.service?.auto) "picked for each message" else ServerLogic.shows(ModelJob.Chat, Jobs.use(s, ModelJob.Chat, lists), lists), true)
             Rule(); Works("Photos you send", if (!caps.vision) "This model cannot see photos." else if (caps.visionKnown) "" else "${sv.name} does not say. Try one.", caps.vision, sure = caps.visionKnown)
             Rule(); Works("Making pictures", if (caps.image) "" else ServerLogic.none(lists[sv.id], ModelJob.Images), caps.image)
-            Rule(); Works("Speaking and listening", ServerLogic.speech(caps, lists[sv.id]), caps.live && !caps.earToLoad)
+            val speech = ServerLogic.speech(caps, lists[sv.id]).let { if (!caps.stt && ear.at == EarState.At.Unfit) "$it ${ear.note}" else it }
+            Rule(); Works("Speaking and listening", speech, caps.live && !caps.earToLoad)
         }
         acc?.limit?.let { Text("OpenRouter stops Caboose at ${OpenRouter.dollars(it)}. You can change that on its website.", style = T.small, color = C.text2) }
         Text("You can add another server or change models in Settings.", style = T.small, color = C.text2)

@@ -21,6 +21,7 @@ enum SystemEar {
     /// Whether this iPhone has a recognizer Caboose may use. It does not ask for permission here.
     static var available: Bool {
         #if DEBUG
+        if Debug.systemEarNone { return false }
         if Debug.systemEarWords != nil { return true }
         #endif
         if SpeechTranscriber.isAvailable { return true }

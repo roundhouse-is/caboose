@@ -47,13 +47,13 @@ extension AppModel {
 
     /// Lets the iPhone listen by itself, once at the start of the app.
     func hearing() {
-        var model = EarModel.parakeet
-        var unfit = false
+        var model = EarModel.parakeet, memory = ProcessInfo.processInfo.physicalMemory, unfit = false
         #if DEBUG
         model = Debug.ear ?? model
+        memory = Debug.earMemory ?? memory
         unfit = Debug.forceEarUnfit
         #endif
-        ear.attach(store.home.appending(path: "ear"), model: model, forceUnfit: unfit) {
+        ear.attach(store.home.appending(path: "ear"), model: model, memory: memory, forceUnfit: unfit) {
             let c = URLSessionConfiguration.background(withIdentifier: "is.roundhouse.caboose.ear")
             c.sessionSendsLaunchEvents = false
             return c
@@ -77,7 +77,7 @@ extension AppModel {
 
 /// Whether an iPhone is up to it.
 nonisolated enum EarFit {
-    static let memory = "This iPhone has too little memory to listen by itself. That needs 6 GB."
+    static let memory = "This iPhone has too little memory to listen by itself. That needs 6 GB. Use a server that can listen."
     /// An iPhone with 6 GB reports a little less. iOS ends an app on one with 4 GB at about 2.1 GB, and the model alone takes 1.3.
     static func why(memory n: UInt64) -> String? { n < 5_200_000_000 ? memory : nil }
 }

@@ -51,7 +51,7 @@ class EarFiles(private val dir: File, private val base: String, private val file
     /** Goes on where the last try stopped. An [EarFault] is for the person, any other fault may pass by itself. */
     suspend fun load(progress: (Long) -> Unit) = withContext(Dispatchers.IO) {
         val room = free()
-        if (room < bytes - have() + SPARE) throw EarFault("Listening needs ${megabytes(bytes - have() + SPARE)} of free space. This phone has ${megabytes(room)}.")
+        if (room < bytes - have() + SPARE) throw EarFault("Listening needs ${megabytes(bytes - have() + SPARE)} of free space. This phone has ${megabytes(room)}. Free up space, then try again.")
         dir.mkdirs()
         for (f in files) {
             val done = File(dir, f.name)
@@ -60,7 +60,7 @@ class EarFiles(private val dir: File, private val base: String, private val file
             if (part.length() > f.size) part.delete()
             if (part.length() < f.size) fetch(f, part, progress)
             if (part.length() != f.size || sum(part) != f.sha256) { part.delete(); throw EarFault(CHANGED) }
-            if (!part.renameTo(done)) throw EarFault("The download could not be saved.")
+            if (!part.renameTo(done)) throw EarFault("The download could not be saved. Free up space, then try again.")
             progress(have())
         }
     }

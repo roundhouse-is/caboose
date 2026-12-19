@@ -198,6 +198,7 @@ class MainActivity : ComponentActivity() {
             ServiceBuild.read(this, i)
             app.caboose.audio.MicBuild.read(this, i)
             app.caboose.speech.EarBuild.read(i)
+            app.caboose.speech.PhoneEar.attach(this)
             app.caboose.speech.PhoneEar.refresh()
             app.caboose.speech.SystemEar.refresh()
             val u = i.getStringExtra("rh_url"); val k = i.getStringExtra("rh_key")

@@ -23,6 +23,10 @@ Debug builds read these `am start` extras. Release builds ignore them. They are 
 | `mic_wav` | string | WAV files with `:` between them, by full path or by name in the app's files folder. Live, realtime or not, and dictation hear them in place of the microphone, at the pace of a microphone: 2 seconds of silence, a file, 2 seconds of silence, the next file, and silence after the last. Each file is heard once. Any rate and mono or stereo, made 16-bit mono at the rate the app records at. Blank turns it off. For an emulator, which has no sound. |
 | `ear_unfit` | boolean | Pretend `EarFit` fails, as on a phone below 6 GB of memory, to see the phone's own speech recognizer take over. |
 | `system_ear_words` | string | Fake the phone's own speech recognizer: it counts as available and returns these words for each recording or live turn instead of calling Android. |
+| `system_ear_none` | boolean | Fake that the phone has no speech recognizer of its own, to see the words where neither Parakeet nor it can listen. |
+| `ear_url` | string | The base address of a stand-in hearing model with one file, `words.txt`, whose content is `How long is the platform?`. Its download, check and start go through the same steps as the real model, and it then hears those words. |
+| `ear_fit` | string | `ok`, `memory` or `chip` makes the phone report that it can run the hearing model, or that it is below the memory or chip limit. |
+| `ear_fail_start` | boolean | The stand-in model downloads and then fails to start, as a model that cannot run on this phone does. |
 | `drive_base` | string | Use a stand-in for Google at this address for [Drive backup](../architecture/drive-backup.md): `/auth`, `/token`, `/drive/v3` and `/upload/drive/v3` below it. Kept until it is set to blank or the app's data is cleared, because the backup job also starts without the app. The build needs a [Google client](../usage/build-and-run.md#google-drive), and a made-up id is enough. |
 | `seed_actions` | string | With `demo`, seeds invented **Your turn** items across Waiting for your OK, Overdue, Today, Tomorrow, Later and No day (`ActionsBuild` in debug builds). With `empty`, removes seeded demo items. |
 | `seed_connections`, `seed_screen` | string | With `demo` / `fresh` / `settings` / `offer` (`ConnSeed` in debug builds), seeds invented Connections states (server, Kagi, Mem, mail, services and Wikipedia-only offer chat) and lands directly on `tools`, `settings`, `settings_suggestions` or `chat`. |
@@ -90,6 +94,9 @@ Debug builds read these from the launch environment. Release builds do not have 
 | `CABOOSE_EAR_URL` | Load `words.txt` from this address in place of the speech model. The iPhone then hears its words each time |
 | `CABOOSE_FORCE_EAR_UNFIT` | `1` | Pretend `EarFit` fails, as on an iPhone below 6 GB of memory, to see the phone's own speech recognizer take over |
 | `CABOOSE_SYSTEM_EAR_WORDS` | string | Fake the phone's own speech recognizer: it counts as available and returns these words for each recording instead of calling Apple's recognizer |
+| `CABOOSE_SYSTEM_EAR_NONE` | `1` | Fake that the iPhone has no speech recognizer of its own, to see the words where neither Parakeet nor it can listen |
+| `CABOOSE_EAR_GB` | A number of GB of memory for the hearing model to see, such as `4`, for the screens where it does not fit |
+| `CABOOSE_EAR_START_FAIL` | The stand-in speech model downloads and then fails to start |
 | `CABOOSE_ASK` | Asks this in a new chat once the app is connected, as the Shortcut does |
 | `CABOOSE_SEED_ACTIONS` | With `demo`, seeds invented **Your turn** items (stopped run, overdue bill, today folder step, tomorrow letter, later bill and `You decide` ask) offline for screenshots. With `empty`, clears seeded items |
 | `CABOOSE_SEED_CONNECTIONS` | With `demo`, `fresh`, `settings` or `offer`, seeds invented Connections fixtures offline for layout and screenshot checks |

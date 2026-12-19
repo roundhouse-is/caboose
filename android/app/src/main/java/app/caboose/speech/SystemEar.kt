@@ -48,7 +48,7 @@ object SystemEar {
     /** Reads availability again, also after a debug launch flag changed what this build pretends to have. */
     fun refresh() {
         val c = ctx
-        state.value = EarBuild.fakeWords() != null || (c != null && platform(c))
+        state.value = if (EarBuild.systemEarNone()) false else EarBuild.fakeWords() != null || (c != null && platform(c))
     }
 
     private fun platform(c: Context): Boolean =

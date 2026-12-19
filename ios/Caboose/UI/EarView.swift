@@ -14,7 +14,10 @@ struct EarOffer: View {
             case .unfit: text(ear.note, Ink.soft)
             case .none, .broken:
                 if ear.at == .broken { text(ear.note, Ink.redText) } else { text(why.isEmpty ? Self.offer : "\(why) \(Self.offer)", Ink.soft) }
-                if ear.done >= ear.bytes {
+                if ear.at == .broken, ear.done >= ear.bytes, ear.note != PhoneEar.ended {
+                    text("The download is on this iPhone, but it did not start.", Ink.soft)
+                    Button("Delete download") { app.settings.phoneHears = false; ear.delete() }.buttonStyle(MainButton())
+                } else if ear.done >= ear.bytes {
                     text("The download of \(size) is here. It has to start once.")
                     Button("Start it") { ear.load(mobile: false) }.buttonStyle(MainButton())
                 } else {
@@ -23,6 +26,7 @@ struct EarOffer: View {
                         text("You are on mobile data.")
                         Pair { Button("Wait for Wi-Fi") { ear.load(mobile: false) }.buttonStyle(OutlineButton()); mobile }
                     } else { Button("Download \(size)") { ear.load(mobile: false) }.buttonStyle(MainButton()) }
+                    if ear.at == .broken, ear.done > 0 { Button("Delete download") { app.settings.phoneHears = false; ear.delete() }.buttonStyle(OutlineButton()) }
                 }
             case .waiting:
                 text("Waiting for \(ear.metered ? "Wi-Fi" : "a connection"), \(far). It goes on by itself.")
@@ -73,7 +77,10 @@ struct EarChoice: View {
                 way("On this iPhone") {
                     text("Your voice stays here, at no extra cost. It knows German, English and 23 more languages.", Ink.soft)
                     if ear.at == .broken { text(ear.note, Ink.redText) }
-                    if ear.done >= ear.bytes {
+                    if ear.at == .broken, ear.done >= ear.bytes, ear.note != PhoneEar.ended {
+                        text("The download is on this iPhone, but it did not start.", Ink.soft)
+                        Button("Delete download") { app.settings.phoneHears = false; ear.delete() }.buttonStyle(OutlineButton())
+                    } else if ear.done >= ear.bytes {
                         text("The download of \(size) is here. It has to start once.")
                         Button("Start it") { ear.load(mobile: false) }.buttonStyle(OutlineButton())
                     } else {
@@ -82,6 +89,7 @@ struct EarChoice: View {
                             text("You are on mobile data.")
                             Pair { Button("Wait for Wi-Fi") { ear.load(mobile: false) }.buttonStyle(OutlineButton()); Button("Use mobile data") { ear.load(mobile: true) }.buttonStyle(MainButton()) }
                         } else { Button("Download \(size)") { ear.load(mobile: false) }.buttonStyle(OutlineButton()) }
+                        if ear.at == .broken, ear.done > 0 { Button("Delete download") { app.settings.phoneHears = false; ear.delete() }.buttonStyle(OutlineButton()) }
                     }
                 }
             }

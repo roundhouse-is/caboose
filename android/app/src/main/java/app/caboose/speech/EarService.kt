@@ -129,7 +129,7 @@ internal class EarLink(private val ctx: Context) : ServiceConnection {
             try { to.send(Message.obtain(null, what).apply { replyTo = back; data = Bundle().apply(fill) }) } catch (e: RemoteException) { drop(); throw EarGone() }
             select<Bundle> { reply.onAwait { it }; gone.onAwait { throw EarGone() } }
         } ?: run { end(); throw EarSlow() }
-        if (said.containsKey(FAULT)) { end(); throw EarFault("This phone could not listen. Delete the download in Settings, under Voice, and load it again.") }
+        if (said.containsKey(FAULT)) { end(); throw EarFault(PhoneEar.FAILED) }
         return said
     }
 }

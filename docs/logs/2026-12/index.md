@@ -40,3 +40,4 @@ Entries from December 2026.
 - [Your shopping on Android](18-shopping-phase1-android.md)
 - [Folder turn for a question and an edit that keeps other steps](19-folder-turn-and-edit.md)
 - [The phone's own recognizer where Parakeet cannot run](19-phone-ear-fallback.md)
+- [Live on a server that only chats](19-live-on-a-chat-only-server.md)

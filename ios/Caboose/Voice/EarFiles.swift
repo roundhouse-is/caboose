@@ -95,7 +95,7 @@ nonisolated struct EarFiles: Sendable {
     var free: @Sendable () -> Int64 = { (try? URL.homeDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage ?? .max }
 
     static let changed = EarFault(text: "The download is not the file Caboose expects, so it was deleted. Try again.")
-    private static let unsaved = EarFault(text: "The download could not be saved.")
+    private static let unsaved = EarFault(text: "The download could not be saved. Free up space, then try again.")
     private static let spare: Int64 = 300_000_000
 
     var bytes: Int64 { files.reduce(0) { $0 + $1.size } }
@@ -117,7 +117,7 @@ nonisolated struct EarFiles: Sendable {
     /// Makes the folder, which no backup takes, when there is room for what is missing.
     func prepare() throws {
         let room = free(), needs = bytes - have() + Self.spare
-        guard room >= needs else { throw EarFault(text: "Listening needs \(megabytes(needs)) of free space. This iPhone has \(megabytes(room)).") }
+        guard room >= needs else { throw EarFault(text: "Listening needs \(megabytes(needs)) of free space. This iPhone has \(megabytes(room)). Free up space, then try again.") }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         var d = dir, out = URLResourceValues()
         out.isExcludedFromBackup = true

@@ -452,6 +452,10 @@ struct ReadySheet: View {
         if c.earToLoad { return "This iPhone can listen after a download of \(megabytes(app.ear.bytes))." }
         if !c.hear, c.ear == .hear || c.ear == .no && c.system { return c.speak ? "This iPhone listens. Your server speaks." : c.phone ? "This iPhone listens and speaks." : "This iPhone listens, but nothing speaks." }
         if c.hear { return c.speak ? "" : c.phone ? "Your server listens. This iPhone speaks." : "It listens, but cannot speak." }
+        if !c.hear, c.ear == .no, !c.system, !app.ear.note.isEmpty {
+            let base = c.speak ? "It speaks, but cannot listen." : c.phone ? "This iPhone reads answers aloud. Your server cannot listen." : no
+            return "\(base) \(app.ear.note)"
+        }
         return c.speak ? "It speaks, but cannot listen." : c.phone ? "This iPhone reads answers aloud. Your server cannot listen." : no
     }
     @ScaledMetric(relativeTo: .body) private var mark = 24

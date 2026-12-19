@@ -43,8 +43,13 @@ internal fun EarChoice(s: Settings, then: String, onService: () -> Unit, onThen:
         }
         Way("On this phone") {
             Text("Your voice stays here, at no extra cost. It knows German, English and 23 more languages.", style = T.body, color = C.text2)
-            if (ear.at == EarState.At.Broken) Text(ear.note, style = T.body, color = C.accentText, modifier = Told)
-            EarLoad(ear.done, brief = true)
+            if (ear.at == EarState.At.Broken) {
+                Text(ear.note, style = T.body, color = C.accentText, modifier = Told)
+                if (ear.complete) {
+                    Text("The download is on this phone, but it did not start.", style = T.body, color = C.text2)
+                    OutlineButton("Delete download", Modifier.fillMaxWidth()) { PhoneEar.delete() }
+                } else EarLoad(ear.done, brief = true)
+            } else EarLoad(ear.done, brief = true)
         }
     }
 }
@@ -75,10 +80,19 @@ internal fun EarOffer(why: String, then: String, onThen: (() -> Unit)?) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         when (ear.at) {
             EarState.At.Unfit -> Text(ear.note, style = T.body, color = C.text2)
-            EarState.At.None, EarState.At.Broken -> {
-                if (ear.at == EarState.At.Broken) Text(ear.note, style = T.body, color = C.accentText, modifier = Told)
-                else Text(if (why.isEmpty()) OFFER else "$why $OFFER", style = T.body, color = C.text2)
+            EarState.At.None -> {
+                Text(if (why.isEmpty()) OFFER else "$why $OFFER", style = T.body, color = C.text2)
                 EarLoad(ear.done)
+            }
+            EarState.At.Broken -> {
+                Text(ear.note, style = T.body, color = C.accentText, modifier = Told)
+                if (ear.complete) {
+                    Text("The download is on this phone, but it did not start.", style = T.body, color = C.text2)
+                    OutlineButton("Delete download", Modifier.fillMaxWidth()) { PhoneEar.delete() }
+                } else {
+                    EarLoad(ear.done)
+                    if (ear.done > 0) OutlineButton("Delete download", Modifier.fillMaxWidth()) { PhoneEar.delete() }
+                }
             }
             EarState.At.Waiting -> {
                 Text("Waiting for ${if (PhoneEar.metered()) "Wi-Fi" else "a connection"}, ${far()}. It goes on by itself.", style = T.body, color = C.text, modifier = Told)

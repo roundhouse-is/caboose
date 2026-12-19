@@ -74,8 +74,8 @@ object WhoHears {
 
 /** Whether a phone is up to it. */
 object EarFit {
-    const val CHIP = "This phone cannot listen by itself. That needs a 64-bit ARM chip."
-    const val MEMORY = "This phone has too little memory to listen by itself. That needs 6 GB."
+    const val CHIP = "This phone cannot listen by itself. That needs a 64-bit ARM chip. Use a server that can listen."
+    const val MEMORY = "This phone has too little memory to listen by itself. That needs 6 GB. Use a server that can listen."
     /** A phone sold with 6 GB reports about 5.5. */
     private const val ENOUGH = 5_200_000_000L
     fun why(abis: List<String>, memory: Long, lowRam: Boolean): String? = when {
