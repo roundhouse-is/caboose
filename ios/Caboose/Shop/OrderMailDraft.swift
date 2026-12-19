@@ -60,6 +60,13 @@ nonisolated enum OrderMailDraft {
         let numberPart = number.isEmpty ? "" : " \(number)"
         let dayPart = order.ordered.map { " of \(ActionRules.dayText($0))" } ?? ""
         lines.append("Hello, my order\(numberPart)\(dayPart) has not arrived.")
+        if kind == .missing, let delivered = order.delivered {
+            if order.carrier.isEmpty {
+                lines.append("It was delivered on \(ActionRules.dayText(delivered)), but I did not receive it.")
+            } else {
+                lines.append("\(order.carrier) says it was delivered on \(ActionRules.dayText(delivered)), but I did not receive it.")
+            }
+        }
         if let exp = order.expected {
             if exp.from == exp.to {
                 lines.append("You expected delivery on \(ActionRules.dayText(exp.from)).")
@@ -73,13 +80,6 @@ nonisolated enum OrderMailDraft {
                 lines.append("Parcel number \(parcel).")
             } else {
                 lines.append("\(order.carrier) parcel number \(parcel).")
-            }
-        }
-        if kind == .missing, let delivered = order.delivered {
-            if order.carrier.isEmpty {
-                lines.append("It was delivered on \(ActionRules.dayText(delivered)), but I did not receive it.")
-            } else {
-                lines.append("\(order.carrier) says it was delivered on \(ActionRules.dayText(delivered)), but I did not receive it.")
             }
         }
         lines.append("Please tell me where it is.")

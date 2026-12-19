@@ -318,28 +318,32 @@ import Testing
             let name = c["name"]?.text ?? ""
             let kindText = c["kind"]?.text ?? "late"
             let kind: OrderMailDraft.Kind = kindText == "missing" ? .missing : .late
-            let o = try #require(c["order"])
-            let expected: OrderWords.Expected? = o["expected"].flatMap { ej in
-                guard let from = ej["from"]?.text.flatMap(Day.init), let to = ej["to"]?.text.flatMap(Day.init) else { return nil }
-                return OrderWords.Expected(from: from, to: to, by: o["shop"]?.text ?? "")
-            }
+            let f = try #require(c["facts"])
+            let expected: OrderWords.Expected? = {
+                guard let from = f["expectedFrom"]?.text.flatMap(Day.init), let to = f["expectedTo"]?.text.flatMap(Day.init) else { return nil }
+                return OrderWords.Expected(from: from, to: to, by: f["shop"]?.text ?? "")
+            }()
             let order = OrderMailDraft.Order(
-                shopName: o["shop"]?.text ?? "",
-                number: o["number"]?.text ?? "",
-                ordered: o["ordered"]?.text.flatMap(Day.init),
+                shopName: f["shop"]?.text ?? "",
+                number: f["orderNumber"]?.text ?? "",
+                ordered: f["orderedDay"]?.text.flatMap(Day.init),
                 expected: expected,
-                carrier: o["carrier"]?.text ?? "",
-                parcel: o["parcel"]?.text ?? "",
-                delivered: o["delivered"]?.text.flatMap(Day.init),
-                replyTo: o["replyTo"]?.text ?? "",
-                sender: o["sender"]?.text ?? ""
+                carrier: f["carrier"]?.text ?? "",
+                parcel: f["parcel"]?.text ?? "",
+                delivered: f["deliveredDay"]?.text.flatMap(Day.init),
+                replyTo: f["replyTo"]?.text ?? "",
+                sender: f["sender"]?.text ?? ""
             )
             let got = OrderMailDraft.of(order, kind, zone: utc)
             let exp = try #require(c["expect"])
-            #expect(got.address == (exp["address"]?.text ?? ""), Comment(rawValue: "\(name): address '\(got.address)'"))
-            #expect(got.subject == (exp["subject"]?.text ?? ""), Comment(rawValue: "\(name): subject"))
-            #expect(got.body == (exp["body"]?.text ?? ""), Comment(rawValue: "\(name): body '\(got.body)'"))
-            #expect(got.note == (exp["note"]?.text ?? ""), Comment(rawValue: "\(name): note '\(got.note)'"))
+            let wantTo = exp["to"]?.text ?? ""
+            let wantSubject = exp["subject"]?.text ?? ""
+            let wantBody = exp["body"]?.text ?? ""
+            let wantNote = exp["note"]?.text ?? ""
+            #expect(got.address == wantTo, Comment(rawValue: "\(name): to '\(got.address)'"))
+            #expect(got.subject == wantSubject, Comment(rawValue: "\(name): subject"))
+            #expect(got.body == wantBody, Comment(rawValue: "\(name): body '\(got.body)'"))
+            #expect(got.note == wantNote, Comment(rawValue: "\(name): note '\(got.note)'"))
         }
     }
 
@@ -350,19 +354,26 @@ import Testing
         for c in cases {
             let name = c["name"]?.text ?? ""
             let shop = c["shop"]?.text ?? ""
-            let expected: OrderWords.Expected? = c["expected"].flatMap { ej in
-                guard let from = ej["from"]?.text.flatMap(Day.init), let to = ej["to"]?.text.flatMap(Day.init) else { return nil }
+            let expected: OrderWords.Expected? = {
+                guard let from = c["expectedFrom"]?.text.flatMap(Day.init), let to = c["expectedTo"]?.text.flatMap(Day.init) else { return nil }
                 return OrderWords.Expected(from: from, to: to, by: shop)
-            }
+            }()
             let stages: [OrderStep.Stage] = try (c["stages"]?.items ?? []).map { st in
-                OrderStep.Stage(step: st["step"]?.text ?? "", at: try localDate(st["at"]?.text ?? ""), from: "carrier", words: "")
+                OrderStep.Stage(
+                    step: st["step"]?.text ?? "",
+                    at: try localDate(st["at"]?.text ?? ""),
+                    from: st["from"]?.text ?? "shop",
+                    words: st["words"]?.text ?? ""
+                )
             }
             let receivedAt = try (c["receivedAt"]?.text).flatMap { $0.isEmpty ? nil : try localDate($0) }
             let lateAt = try (c["lateAt"]?.text).flatMap { $0.isEmpty ? nil : try localDate($0) }
             let today = try #require(c["today"]?.text.flatMap(Day.init))
             let got = OrderLate.of(shop: shop, expected: expected, stages: stages, receivedAt: receivedAt, lateAt: lateAt, today: today, zone: utc)
             let exp = try #require(c["expect"])
-            #expect(got.kind == (exp["kind"]?.text ?? "none"), Comment(rawValue: "\(name): kind '\(got.kind)'"))
+            let wantRow = exp["row"]?.flag ?? false
+            #expect(got.isLate == wantRow, Comment(rawValue: "\(name): row '\(got.kind)'"))
+            #expect((got.dueDay?.iso ?? "") == (exp["dueDay"]?.text ?? ""), Comment(rawValue: "\(name): dueDay '\(got.dueDay?.iso ?? "")'"))
             #expect(got.line == (exp["line"]?.text ?? ""), Comment(rawValue: "\(name): line '\(got.line)'"))
         }
     }

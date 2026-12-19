@@ -10,7 +10,7 @@ nonisolated enum OrderLate {
         var isLate: Bool { kind == "order_late" }
     }
 
-    static let terminal: Set<String> = ["delivered", "cancelled", "return_sent", "refunded"]
+    static let terminal: Set<String> = ["delivered", "failed", "cancelled", "return_sent", "refunded"]
 
     static func of(
         shop: String,
@@ -31,6 +31,6 @@ nonisolated enum OrderLate {
             ? "\(shopName) expected it by \(ActionRules.dayText(exp.to)). No mail since."
             : ""
         let late = past && !moved && receivedAt == nil && lateAt == nil
-        return Result(kind: late ? "order_late" : "none", line: line, dueDay: exp.to.plus(days: 1))
+        return Result(kind: late ? "order_late" : "none", line: line, dueDay: late ? exp.to.plus(days: 1) : nil)
     }
 }
