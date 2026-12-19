@@ -108,7 +108,7 @@ struct ConversationRow: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(t.subject.isBlank ? "No subject" : t.subject).voice(.strong).lineLimit(2)
             Text(who).voice(.small, Ink.soft)
-            if !first.isEmpty { Text(first).voice(.body, Ink.soft).lineLimit(2) }
+            if !first.isEmpty { Text(first).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
         }
         .multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
         // The subject is cut on the screen, never for VoiceOver.
@@ -289,7 +289,7 @@ struct ConversationPage: View {
             HStack(spacing: 12) {
                 if again != nil { Image(systemName: "paperclip").font(.title3).foregroundStyle(Ink.soft).frame(width: 48, height: 48).accessibilityHidden(true) } else { PaperMark(file: p.file) }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(p.subject.isBlank ? "Paper" : p.subject).voice(.strong).lineLimit(2)
+                    Text(p.subject.isBlank ? "Paper" : p.subject).voice(.strong).fixedSize(horizontal: false, vertical: true)
                     if let f = p.file { Text(again.map { "\(PaperWords.kind(f)), also in the mail of \(FolderWords.day($0))" } ?? "\(PaperWords.kind(f)), \(PaperWords.size(f))").voice(.small, Ink.soft) }
                 }
                 .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)

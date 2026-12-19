@@ -270,7 +270,12 @@ private fun Plot(c: UiShow.Chart, st: ChartState, whole: Boolean) {
         }
         st.sel.takeIf { it in 0 until n }?.let { i -> if (c.kind == "bar") drawRect(tint, Offset(side + (w - side) * i / n, top), Size((w - side) / n, h - top)) else drawLine(strong, Offset(place(i, w), top), Offset(place(i, w), h), 2.dp.toPx()) }
         // As many names as fit without touching.
-        val names = (0 until if (along != null) along.steps.size else n).map { i -> m.measure(if (along != null) ChartNumbers.text(along.steps[i], ChartNumbers.decimals(along.steps)) else c.x[i], small, overflow = TextOverflow.Ellipsis, maxLines = 1, constraints = Constraints(maxWidth = ((w - side) * 0.45f).toInt().coerceAtLeast(1))) }
+        val names = (0 until if (along != null) along.steps.size else n).map { i ->
+            val label = if (along != null) ChartNumbers.text(along.steps[i], ChartNumbers.decimals(along.steps)) else c.x[i]
+            val full = m.measure(label, small, maxLines = 1)
+            val most = ((w - side) * 0.9f).toInt().coerceAtLeast(1)
+            if (full.size.width <= most) full else m.measure(label, small, overflow = TextOverflow.Ellipsis, maxLines = 1, constraints = Constraints(maxWidth = most))
+        }
         val wide = names.maxOf { it.size.width } + 8.dp.toPx()
         val every = kotlin.math.ceil(wide / ((w - side) / names.size)).toInt().coerceAtLeast(1)
         names.forEachIndexed { i, t -> if (i % every == 0) { val x = if (along != null) side + (w - side) * along.at(along.steps[i]) else place(i, w); drawText(t, topLeft = Offset((x - t.size.width / 2f).coerceIn(0f, w - t.size.width), h + 6.dp.toPx())) } }

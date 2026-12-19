@@ -79,7 +79,7 @@ private fun NewFolder(s: FolderStart) {
                         }
                     } }
                 }
-                if (s.step == 1 && !s.healthCard) Stencil("Step ${s.step} of 3", color = C.text2)
+                if (s.step != 1 || !s.healthCard) Stencil("Step ${s.step} of 3", color = C.text2)
                 if (s.step != 1 || !s.healthCard) when (s.step) {
                     1 -> {
                         Display("What is it about?", 28)

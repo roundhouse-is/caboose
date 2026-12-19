@@ -274,7 +274,13 @@ private struct Plot: View {
         }
         // As many names as fit without touching.
         let along = along, marks = along?.scale.steps.map { ChartNumbers.text($0, ChartNumbers.decimals(along!.scale.steps)) } ?? chart.x
-        let names = marks.map { s in let most = Int((w - side) * 0.45 / (small * 0.6)); let t = words(s.count > most ? s.prefix(max(1, most - 1)) + "…" : s); return (t, t.measure(in: CGSize(width: CGFloat.infinity, height: .infinity)).width) }
+        let names = marks.map { s -> (GraphicsContext.ResolvedText, CGFloat) in
+            let full = words(s), wide = full.measure(in: CGSize(width: CGFloat.infinity, height: .infinity)).width
+            guard wide > w - side else { return (full, wide) }
+            let most = max(1, Int((w - side) / (small * 0.6)) - 1)
+            let t = words(s.count > most ? s.prefix(most) + "…" : s)
+            return (t, t.measure(in: CGSize(width: CGFloat.infinity, height: .infinity)).width)
+        }
         let every = max(1, Int(((names.map(\.1).max() ?? 0) + small) / ((w - side) / Double(names.count)) + 0.999))
         for (i, (t, wide)) in names.enumerated() where i % every == 0 {
             let x = along.map { side + (w - edge - side) * $0.scale.at($0.scale.steps[i]) } ?? place(i, side, w)

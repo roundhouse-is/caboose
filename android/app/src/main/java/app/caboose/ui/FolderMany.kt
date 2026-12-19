@@ -120,7 +120,7 @@ private fun ThreadLines(t: Thread, modifier: Modifier) = Column(modifier.semanti
     Text(t.subject.ifBlank { "No subject" }, style = T.bold, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
     Text(listOf(ManyWords.who(t), ManyWords.count(t).takeIf { t.mails.size > 1 }, FolderWords.day(t.latest.at)).filterNotNull().joinToString(", "), style = T.small, color = C.text2)
     val first = remember(t.latest.id, t.mails.size) { ManyWords.opening(t.latest, t.mails.filter { it.at < t.latest.at }) }
-    if (first.isNotEmpty()) Text(first, style = T.body, color = C.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    if (first.isNotEmpty()) Text(first, style = T.body, color = C.text2)
 }
 
 /** Every paper once, with how many mails it came with. */
@@ -228,7 +228,7 @@ private fun PaperButton(p: FolderMail, f: FolderFile, again: Long?, onFile: (Fol
         .semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (again != null) Box(Modifier.size(iconSize(48)), contentAlignment = Alignment.Center) { Icon(Ic.Attach, null, tint = C.text2, modifier = Modifier.size(iconSize(24))) } else iconSize(48).value.let { PaperMark(f, PaperLook.Size(it, it, false)) }
         Column(Modifier.weight(1f)) {
-            Text(p.subject.ifBlank { kind(f) }, style = T.bold, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(p.subject.ifBlank { kind(f) }, style = T.bold, color = C.text)
             Text(if (again != null) "${kind(f)}, also in the mail of ${FolderWords.day(again)}" else "${kind(f)}, ${MailFiles.size(f.size)}", style = T.small, color = C.text2)
         }
     }
