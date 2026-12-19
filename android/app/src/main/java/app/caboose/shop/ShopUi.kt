@@ -155,7 +155,7 @@ private fun ShopFindCard(card: ShopFind.Card, keeping: Int, onKeep: (Set<String>
     val picked = rememberSaveable(card) { mutableStateOf(FindCard.ticked(rows)) }
     @Composable fun row(c: ShopFind.Candidate) {
         val on = c.id in picked.value
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on, enabled = !busy, role = Role.Checkbox) { picked.value = if (on) picked.value - c.id else picked.value + c.id }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on, role = Role.Checkbox) { picked.value = if (on) picked.value - c.id else picked.value + c.id }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Checkbox(on, null, colors = CheckboxDefaults.colors(checkedColor = C.text, checkmarkColor = C.bg, uncheckedColor = C.edge))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("${c.shop}, ${c.item}", style = T.bold, color = C.text)
@@ -163,6 +163,8 @@ private fun ShopFindCard(card: ShopFind.Card, keeping: Int, onKeep: (Set<String>
             }
         }
     }
+    // While keeping, the line takes the card's place, so it is the first thing seen and heard at any text size; the rows wait behind it unchanged.
+    if (busy) return Panel { Column(Modifier.padding(14.dp)) { TaskLine(ShopFind.keepingLine(keeping)) } }
     Panel {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(FindCard.heading(rows), style = T.bold, color = C.text)
@@ -171,13 +173,12 @@ private fun ShopFindCard(card: ShopFind.Card, keeping: Int, onKeep: (Set<String>
                 Section("Not sure about")
                 Column { doubt.forEach { row(it) } }
             }
-            if (busy) TaskLine(ShopFind.keepingLine(keeping))
             if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlineButton("Not now", Modifier.fillMaxWidth(), enabled = !busy, onClick = onNotNow)
-                PrimaryButton("Keep these", Modifier.fillMaxWidth(), enabled = !busy && picked.value.isNotEmpty(), onClick = { onKeep(picked.value) })
+                OutlineButton("Not now", Modifier.fillMaxWidth(), onClick = onNotNow)
+                PrimaryButton("Keep these", Modifier.fillMaxWidth(), enabled = picked.value.isNotEmpty(), onClick = { onKeep(picked.value) })
             } else ButtonPair {
-                OutlineButton("Not now", enabled = !busy, onClick = onNotNow)
-                PrimaryButton("Keep these", enabled = !busy && picked.value.isNotEmpty(), onClick = { onKeep(picked.value) })
+                OutlineButton("Not now", onClick = onNotNow)
+                PrimaryButton("Keep these", enabled = picked.value.isNotEmpty(), onClick = { onKeep(picked.value) })
             }
         }
     }

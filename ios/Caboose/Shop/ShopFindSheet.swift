@@ -3,7 +3,8 @@ import SwiftUI
 /// Start card sheet showing orders discovered in the mailbox from the last 60 days.
 struct ShopFindSheet: View {
     let result: ShopDesk.FindResult
-    let onKeep: (Set<String>) -> Void
+    /// Keeps the picked orders and gives back how to undo it.
+    let onKeep: (Set<String>) -> (() -> Void)
     let onDismiss: () -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -11,6 +12,8 @@ struct ShopFindSheet: View {
     @State private var selected: Set<String> = []
     /// Set by Keep these: the orders are kept once the card has shown that it is keeping them.
     @State private var asked = false
+    /// Once kept: the line that says so, in the place the keeping line had, and how to undo it.
+    @State private var kept: (said: String, undo: () -> Void)?
 
     private var keeping: Int { app.shop.keepingFound }
 
@@ -20,6 +23,50 @@ struct ShopFindSheet: View {
 
     var body: some View {
         SheetPage(title: "Find your orders") {
+            if let kept {
+                Text(kept.said).voice(.lead)
+                    .fixedSize(horizontal: false, vertical: true)
+                Pair {
+                    Button("Undo") {
+                        kept.undo()
+                        dismiss()
+                    }
+                    .buttonStyle(OutlineButton())
+                    Button("Done") { dismiss() }
+                        .buttonStyle(MainButton())
+                }
+                .padding(.top, 6)
+            } else if keeping > 0 {
+                // The rows wait behind this line, so it is the first thing seen at any text size.
+                HStack(spacing: 10) {
+                    Lamp(color: Ink.amber, pulse: true, size: 10)
+                    Text(keeping == 1 ? "Keeping 1 order" : "Keeping \(keeping) orders").voice(.lead)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            } else {
+                choose
+            }
+        }
+        .interactiveDismissDisabled(keeping > 0)
+        .task(id: asked) {
+            guard asked else { return }
+            let n = selected.count
+            AccessibilityNotification.Announcement(n == 1 ? "Keeping 1 order" : "Keeping \(n) orders").post()
+            let undo = onKeep(selected)
+            let said = n == 1 ? "1 order kept" : "\(n) orders kept"
+            kept = (said, undo)
+            AccessibilityNotification.Announcement(said).post()
+        }
+        .onAppear {
+            if selected.isEmpty {
+                selected = FindCard.ticked(rows)
+            }
+        }
+    }
+
+    /// The found orders to tick, and the two answers.
+    @ViewBuilder private var choose: some View {
             Text(FindCard.heading(rows)).voice(.lead).accessibilityAddTraits(.isHeader)
 
             if result.orders.isEmpty {
@@ -50,42 +97,21 @@ struct ShopFindSheet: View {
                 .card(Ink.amber)
             }
 
-            if keeping > 0 {
-                HStack(spacing: 10) {
-                    Lamp(color: Ink.amber, pulse: true, size: 10)
-                    Text(keeping == 1 ? "Keeping 1 order" : "Keeping \(keeping) orders").voice(.body)
-                }
-                .accessibilityElement(children: .combine)
-                .padding(.top, 6)
-            }
             Pair {
                 Button("Not now") {
                     onDismiss()
                     dismiss()
                 }
                 .buttonStyle(OutlineButton())
-                .disabled(keeping > 0)
 
                 Button("Keep these") {
                     app.shop.keepingFound = selected.count
                     asked = true
                 }
                 .buttonStyle(MainButton())
-                .disabled(selected.isEmpty || keeping > 0)
+                .disabled(selected.isEmpty)
             }
             .padding(.top, 6)
-        }
-        .interactiveDismissDisabled(keeping > 0)
-        .task(id: asked) {
-            guard asked else { return }
-            onKeep(selected)
-            dismiss()
-        }
-        .onAppear {
-            if selected.isEmpty {
-                selected = FindCard.ticked(rows)
-            }
-        }
     }
 
     /// One order with a tick the person can change, and for one not sure about, the reason.
@@ -120,7 +146,6 @@ struct ShopFindSheet: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .disabled(keeping > 0)
         .accessibilityAddTraits(selected.contains(o.id) ? .isSelected : [])
     }
 }

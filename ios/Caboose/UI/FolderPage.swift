@@ -174,9 +174,7 @@ struct FolderPage: View {
             .sheet(isPresented: Binding(get: { app.shop.findResult != nil }, set: { if !$0 { app.shop.findResult = nil } })) {
                 if let res = app.shop.findResult {
                     ShopFindSheet(result: res) { picked in
-                        let undo = app.shop.keepFoundOrders(picked)
-                        let n = picked.count
-                        back = Back(said: n == 1 ? "1 order kept" : "\(n) orders kept", undo: undo)
+                        app.shop.keepFoundOrders(picked)
                     } onDismiss: {
                         app.shop.dismissFindOrders()
                     }

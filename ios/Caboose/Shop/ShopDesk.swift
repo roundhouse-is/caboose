@@ -215,7 +215,7 @@ import SwiftData
             )
             createdIds.append(f.id)
         }
-        findResult = nil
+        // The sheet stays up to say they are kept; closing it lets the result go.
         try? app.store.context.save()
         bump()
         return { [weak self] in
