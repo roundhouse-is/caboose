@@ -23,6 +23,7 @@ struct ChatScreen: View {
     @State private var bar: CGFloat = 0
     /// Neither a finger nor an animation moves it.
     @State private var rests = true
+    /// The card stands with its end, and so its buttons, above the composer: a tall one shows them and not its top.
     @State private var approvalAnchor: UUID?
     @FocusState private var typing: Bool
     @Environment(\.webAuthenticationSession) private var web
@@ -361,7 +362,7 @@ struct ChatScreen: View {
             .onScrollGeometryChange(for: [CGFloat].self) { [Self.end($0), $0.contentOffset.y, $0.contentInsets.top] } action: { old, now in
                 end = now[0]; bar = now[2]
                 // The thread goes to its first place by itself, also after a jump that came too soon, so it is sent to this one until it scrolls.
-                if let a = approvalAnchor { follows = false; Task { if approvalAnchor == a { atOnce { reader.scrollTo(a, anchor: .top) } } } }
+                if let a = approvalAnchor { follows = false; Task { if approvalAnchor == a { atOnce { reader.scrollTo(a, anchor: .bottom) } } } }
                 else if let p = chat.place {
                     if p == chat.entries.last(where: { !$0.beside })?.id {
                         follows = true
@@ -381,7 +382,7 @@ struct ChatScreen: View {
                     approvalAnchor = id
                     follows = false
                     chat.place = nil
-                    Task { if approvalAnchor == id { atOnce { reader.scrollTo(id, anchor: .top) } } }
+                    Task { if approvalAnchor == id { atOnce { reader.scrollTo(id, anchor: .bottom) } } }
                 } else {
                     approvalAnchor = nil
                     if chat.busy { follow(); atOnce(toEnd) }
