@@ -124,6 +124,7 @@ The requests to one model wait for each other, also when they come from two chat
 |---|---|
 | Research question | Straight to the plan |
 | Mail rule | No match now, tried again for 24 hours. With no model at all the rule does not run |
+| Folder step owner | The reading's `who` stands |
 | Sensor | Intent words and word overlap pick the tools for this message |
 
 ## Sensor

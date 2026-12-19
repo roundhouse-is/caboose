@@ -30,6 +30,8 @@ class FolderWork(
     private val language: String = PersonLanguage.name(""),
     /** The days of a folder that the card of a letter takes care of, see [FolderRemind.day]. */
     internal val cards: suspend (Long) -> Set<String> = { emptySet() },
+    /** Whether the owner has to do a step the reading put on the other side, by the decision model. Null when it has no answer. */
+    internal val owner: suspend (line: String, task: String) -> Boolean? = { _, _ -> null },
     /** Whether two words for a step ask for the same thing, by the decision model. Null when it has no answer. */
     internal val same: suspend (before: String, now: String) -> Boolean? = { _, _ -> null },
     /** True for an order page inside Your shopping, which has its own reading. */
@@ -609,7 +611,7 @@ class FolderWork(
                 val input = FolderRead.input(name, batch, zone, files, known)
                 val got = FolderRead.parsed(m.ask(system, input), batch, zone) ?: FolderRead.parsed(m.ask(system, input), batch, zone)
                 batch.forEach { p -> open[p.mail.id] = open.getValue(p.mail.id) - 1 }
-                if (got == null) lost += batch.map { it.mail.id } else got.groupBy { it.sourceId }.forEach { (k, v) -> found[k] = found[k].orEmpty() + v }
+                if (got == null) lost += batch.map { it.mail.id } else FolderRead.turned(got, owner).groupBy { it.sourceId }.forEach { (k, v) -> found[k] = found[k].orEmpty() + v }
                 val ready = batch.map { it.mail.id }.distinct().filter { open[it] == 0 && it !in lost }
                 if (ready.isNotEmpty()) dao.entriesOnce(id).let { had -> ready.forEach { i -> found[i] = again(found[i].orEmpty(), had) } }
                 writing.withLock {

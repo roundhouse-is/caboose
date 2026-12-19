@@ -125,9 +125,24 @@ nonisolated struct FolderState: Sendable {
     /// The last step of a chain can be about something else.
     private static func alike(_ a: FolderEntry, _ b: FolderEntry) -> Bool { plain(a.words) == plain(b.words) || !a.due.isEmpty && a.due == b.due && a.label == b.label }
 
+    private var activeSteps: [FolderEntry] { now.filter { $0.kind == .step && !over($0) } }
+    private var pendingSteps: [FolderEntry] { newest.filter { $0.kind == .step && $0.yours && $0.doubt == .new && !$0.sure } }
+    private func endedSteps(_ all: [FolderEntry]) -> [Int: Date] {
+        Dictionary((all + pendingSteps).compactMap { e in (ended(e) ?? redone(e)).map { (e.id, $0) } }) { a, _ in a }
+    }
+    /// Every open step of the person, soonest first. An answer by mail or a word that it is done leaves no row.
+    var openSteps: [FolderEntry] {
+        let all = activeSteps, done = endedSteps(all)
+        return all.filter { e in
+            if !e.yours || done[e.id] != nil || e.doubt == .new { return false }
+            let since = max(e.at, e.mine ? e.fixed ?? e.at : e.at)
+            let answered = inside.contains { $0.own && $0.at > since } || now.contains { $0.said && $0.label == FolderEntry.done && $0.at > since }
+            return !answered
+        }.sorted { ($0.due.isEmpty ? "9999" : $0.due, $0.id) < ($1.due.isEmpty ? "9999" : $1.due, $1.id) }
+    }
+
     var next: NextStep? {
-        let all = now.filter { $0.kind == .step && !over($0) }, new = newest.filter { $0.kind == .step && $0.yours && $0.doubt == .new && !$0.sure }
-        let done = Dictionary((all + new).compactMap { e in (ended(e) ?? redone(e)).map { (e.id, $0) } }) { a, _ in a }, steps = all.filter { done[$0.id] == nil }
+        let all = activeSteps, new = pendingSteps, done = endedSteps(all), steps = all.filter { done[$0.id] == nil }
         func due(_ e: FolderEntry) -> (String, Int) { (e.due.isEmpty ? "9999" : e.due, e.id) }
         guard let e = steps.filter(\.yours).min(by: { due($0) < due($1) }) ?? steps.first else {
             // Only doubtful ones are left, and what they ask for is not repeated here.
@@ -302,7 +317,13 @@ nonisolated struct FolderState: Sendable {
         private func over(_ e: FolderEntry, _ sure: [FolderEntry]) -> Int? {
             let after = sure.filter { $0.kind == e.kind && $0.at > e.at }
             switch e.kind {
-            case .deadline, .step, .expect, .returns: return after.last.flatMap { l in after.first { $0.at == l.at } }?.id
+            case .deadline, .expect, .returns: return after.last.flatMap { l in after.first { $0.at == l.at } }?.id
+            // What the person set or added does not take the place of an older step of theirs unless it asks for the same words.
+            case .step:
+                let same = after.filter { n in
+                    !(n.mine && e.yours && !n.said) || FolderState.plain(FolderState.held(n)) == FolderState.plain(FolderState.held(e))
+                }
+                return same.last.flatMap { l in same.first { $0.at == l.at } }?.id
             // One that was over when the newer mail came has taken place.
             case .appointment: return after.last { n in FolderCheck.date(e.value).map { $0 >= Day(n.at, zone) } ?? true }?.id
             // What the person wrote comes first where two say the same.

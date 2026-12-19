@@ -9,11 +9,12 @@ import Testing
     func date(_ t: String) -> Date { When.date(t) ?? .distantPast }
 
     struct Letter { let uid: Int, at: String, subject: String, text: String, files: [String], answer: [JSON] }
-    static func e(_ kind: String, _ quote: String, _ words: String, value: String = "", label: String = "", who: String = "") -> JSON {
+    static func e(_ kind: String, _ quote: String, _ words: String, value: String = "", label: String = "", who: String = "", due: String = "") -> JSON {
         var f: [JSON.Field] = [.init("kind", .string(kind)), .init("quote", .string(quote)), .init("words", .string(words))]
         if !value.isEmpty { f.append(.init("value", .string(value))) }
         if !label.isEmpty { f.append(.init("label", .string(label))) }
         if !who.isEmpty { f.append(.init("who", .string(who))) }
+        if !due.isEmpty { f.append(.init("last_day", .string(due))) }
         return .object(f)
     }
     let thread = [
@@ -47,7 +48,8 @@ import Testing
         let store: Store, folder: Folder, box: FolderTests.Box, model: FolderTests.Model, letters: [Letter]
         var time: Date
         private(set) var work: FolderWork!
-        init(_ t: FolderCorrectionsTests, _ letters: [Letter]? = nil, same: @escaping (String, String) async -> Bool? = { _, _ in nil }) throws {
+        var owned: [[String]] = []
+        init(_ t: FolderCorrectionsTests, _ letters: [Letter]? = nil, owner: @escaping (String, String) async -> Bool? = { _, _ in nil }, same: @escaping (String, String) async -> Bool? = { _, _ in nil }) throws {
             store = try Store.temporary(); time = t.date("2026-11-30T12:00:00+01:00")
             folder = Folder(name: "Frame claim", at: time); folder.state = .kept; store.context.insert(folder)
             let box = FolderTests.Box([], own: t.own), zone = t.zone, thread = letters ?? t.thread
@@ -64,6 +66,7 @@ import Testing
             b.id = 1
             let model = model
             work = FolderWork(store: store, mail: MailDesk(boxes: { [b] }, works: { _ in true }, found: FoundAddresses(), open: { _ in box }), model: { FolderModel(room: 8_000) { model.ask($0, $1) } }, now: { [unowned self] in time }, zone: zone, language: "English")
+            work.owner = { [unowned self] line, task in owned.append([line, task]); return await owner(line, task) }
             work.same = same
         }
     }
@@ -188,18 +191,33 @@ import Testing
     @Test func theDecisionModelSaysWhenAStepIsTheSameInOtherWords() async throws {
         final class Asked { var l: [[String]] = [] }
         let asked = Asked()
-        let t = try Thread(self, reworded) { a, b in asked.l.append([a, b]); return true }
+        let t = try Thread(self, reworded, same: { a, b in asked.l.append([a, b]); return true })
         try await came(t, 1, at: "2026-11-30T12:00:00+01:00"); try await came(t, 2, at: "2026-12-02T12:00:00+01:00")
         #expect(asked.l == [["Back up the bike computer", "Save the data of your bike computer first"]], "asked once, for the two steps")
         let new = try #require(steps(t).last)
         #expect(new.words == "Back up the bike computer", "the words the page showed")
         #expect(FolderWords.struck(state(t).before(new), new) == nil)
         for said in [false, nil] as [Bool?] {
-            let t = try Thread(self, reworded) { _, _ in said }
+            let t = try Thread(self, reworded, same: { _, _ in said })
             try await came(t, 1, at: "2026-11-30T12:00:00+01:00"); try await came(t, 2, at: "2026-12-02T12:00:00+01:00")
             let new = try #require(steps(t).last)
             #expect(new.words == "Save the data of your bike computer first", "\(String(describing: said)): its own words")
             #expect(FolderWords.struck(state(t).before(new), new) == "Back up the bike computer", "\(String(describing: said)): struck")
+        }
+    }
+
+    @Test func theDecisionModelTurnsAQuestionToThePerson() async throws {
+        let question = "Can you let us know by Saturday 19 December whether you are joining us in Hamburg for the onboarding session or whether we should send your hardware package to your address in Munich? Please tell us so we can send it in time."
+        let asking = [Letter(uid: 1, at: "2026-12-18T09:00:00+01:00", subject: "Onboarding in Hamburg or hardware in Munich", text: question, files: [],
+            answer: [Self.e("todo", "Can you let us know by Saturday 19 December whether you are joining us in Hamburg for the onboarding session or whether we should send your hardware package to your address in Munich?",
+                "Let them know about onboarding or hardware", label: "answer", who: "others", due: "2026-12-19")])]
+        for owner in [true, false] {
+            let t = try Thread(self, asking, owner: { _, _ in owner })
+            try await came(t, 1, at: "2026-12-18T12:00:00+01:00")
+            let step = try #require(t.folder.entries.first { $0.kind == .step })
+            #expect(step.yours == owner)
+            #expect(state(t).next?.yours == owner)
+            #expect(t.owned == [["Can you let us know by Saturday 19 December whether you are joining us in Hamburg for the onboarding session or whether we should send your hardware package to your address in Munich?", "Let them know about onboarding or hardware"]], "the decision model gets the sentence and the task")
         }
     }
 

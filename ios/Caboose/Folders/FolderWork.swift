@@ -15,6 +15,8 @@ struct FolderWork {
     var zone = TimeZone.current
     /// The English name of the person's language, see `PersonLanguage`.
     var language: String
+    /// Whether the owner has to do a step the reading put on the other side, by the decision model. Nil when it has no answer.
+    var owner: (_ line: String, _ task: String) async -> Bool? = { _, _ in nil }
     /// Whether two words for a step ask for the same thing, by the decision model. Nil when it has no answer.
     var same: (_ before: String, _ now: String) async -> Bool? = { _, _ in nil }
 
@@ -775,7 +777,10 @@ struct FolderWork {
             }
             try Task.checkCancellation()
             for p in batch { open[p.mail.id, default: 1] -= 1 }
-            if let got { for e in got { found[e.mail, default: []].append(e) } } else { lost.formUnion(batch.map(\.mail.id)) }
+            if let got {
+                let turned = await FolderRead.turned(got) { line, task in await owner(line, task) }
+                for e in turned { found[e.mail, default: []].append(e) }
+            } else { lost.formUnion(batch.map(\.mail.id)) }
             let ready = batch.map(\.mail.id).grouped { $0 }.map(\.key).filter { open[$0] == 0 && !lost.contains($0) }
             if !ready.isEmpty { let had = try one(id).entries; for i in ready { found[i] = await again(found[i] ?? [], had) } }
             let at = now(), f = try one(id)

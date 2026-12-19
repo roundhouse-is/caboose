@@ -248,22 +248,21 @@ object ActionsStore {
             val told = FolderTold.of(f)
             val remind = FolderRemind(state, told, f.seenAt, now)
 
-            val next = state.next
-            val nextEntry = next?.entry
-            if (next != null && next.yours && nextEntry != null && nextEntry.sure && nextEntry.doubt != FolderEntry.NEW) {
-                val about = if (next.by != null) "turn:${nextEntry.id}:${next.by}" else "step:${nextEntry.id}"
+            for (entry in state.openSteps) {
+                val by = FolderCheck.date(entry.due)
+                val about = if (by != null) "turn:${entry.id}:$by" else "step:${entry.id}"
                 val snoozed = told.moved[about]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
                 out += ActionInput(
-                    id = "folder:$fid:step:${nextEntry.id}",
+                    id = "folder:$fid:step:${entry.id}",
                     kind = ActionKind.FOLDER_STEP,
-                    title = next.words,
+                    title = entry.words,
                     fromKind = "Folder",
                     fromName = f.name,
-                    at = nextEntry.at,
-                    dueDay = next.by,
+                    at = entry.at,
+                    dueDay = by,
                     folderId = "$fid",
                     snoozedUntil = snoozed,
-                    target = ActionTarget.FolderStep(fid, nextEntry.id),
+                    target = ActionTarget.FolderStep(fid, entry.id),
                 )
             }
 

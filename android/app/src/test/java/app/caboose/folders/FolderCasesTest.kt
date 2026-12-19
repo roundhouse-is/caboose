@@ -107,6 +107,37 @@ class FolderCasesTest {
         assertEquals(gone.s("deadline"), kept.single { it.kind == "deadline" && it.current }.value)
     }
 
+    @Test fun aQuestionToTheOwnerCanTurnTheStep() {
+        val t = doc["turns"]!!.jsonObject; val mail = t["mail"]!!.jsonObject
+        val parsed = entries(1, mail)
+        for (c in t.l("cases")) {
+            val decide = c["decide"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.booleanOrNull
+            val got = runBlocking { FolderRead.turned(parsed) { _, _ -> decide }.single() }
+            assertEquals(c.s("about"), c.s("who"), got.who)
+            val mails = listOf(row(1, mail).copy(place = FolderMail.IN, readAt = 1))
+            val s = FolderState(mails, FolderState.settle(listOf(got.copy(id = 1)), mails, zone), zone)
+            assertEquals(c.s("about"), c["yours"]!!.jsonPrimitive.boolean, s.next!!.yours)
+            assertEquals(c.s("about"), c.s("words"), s.next!!.words); assertEquals(c.s("about"), c.s("by"), s.next!!.by.toString())
+        }
+        assertTrue("the prompt tells the model that a question to the owner is their todo", "asks the owner" in FolderRead.entries("English") && "question" in FolderRead.entries("English"))
+    }
+
+    @Test fun editingANewerStepKeepsTheOtherOpenStep() {
+        val e = doc["turns"]!!.jsonObject["edit"]!!.jsonObject
+        val mails = e.l("mails").map { row(it["id"]!!.jsonPrimitive.long, it).copy(place = FolderMail.IN, readAt = 1) }
+        fun entry(o: JsonObject) = FolderEntry(id = o["id"]!!.jsonPrimitive.long, folderId = 1, kind = o.s("kind"), words = o.s("words"), who = o.s("who"),
+            due = o.s("due"), at = ms(o.s("at")), sourceId = o["sourceId"]!!.jsonPrimitive.long, quote = o.s("quote"))
+        var l = FolderState.settle(e.l("entries").map(::entry), mails, zone)
+        val c = e["correct"]!!.jsonObject
+        l = l.map { if (it.id == c["id"]!!.jsonPrimitive.long) it.copy(who = c.s("who"), fix = FolderEntry.MINE, fixedAt = ms(c.s("fixed")), was = c.s("was")) else it }
+        l = FolderState.settle(l, mails, zone)
+        val s = FolderState(mails, l, zone)
+        assertEquals(e.s("about"), e["current"]!!.jsonArray.map { it.jsonPrimitive.content }, s.timeline.filter { it.kind == "step" && it.current }.sortedBy { it.id }.map { it.words })
+        assertEquals(e.s("about"), e["open"]!!.jsonArray.map { it.jsonPrimitive.content }, s.openSteps.map { it.words })
+        assertEquals(e.s("about"), e.s("next"), s.next!!.words); assertTrue(s.next!!.yours)
+        assertNull(e.s("about"), s.before(l.single { it.id == c["id"]!!.jsonPrimitive.long }))
+    }
+
     @Test fun aStepWhoseLastDayHasPassedIsOverWhenANewerMailComes() {
         val l = inside.filter { it.s("id") in setOf("send", "received") }
         assertEquals("2026-12-18", page(l.take(1)).next!!.by.toString()); assertNotEquals(true, page(l).next?.yours)

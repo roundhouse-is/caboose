@@ -154,9 +154,10 @@ final class ActionsDesk {
         for f in keptFolders {
             let s = FolderState(f.mails, f.entries, zone: zone)
             let told = f.told
-            if let next = s.next, next.yours, let entry = next.entry, entry.sure {
+            for entry in s.openSteps where entry.sure {
                 let rowId = "folder:\(f.id.uuidString):step:\(entry.id)"
-                let about = next.by.map { "turn:\(entry.id):\($0.iso)" } ?? "step:\(entry.id)"
+                let by = FolderCheck.date(entry.due)
+                let about = by.map { "turn:\(entry.id):\($0.iso)" } ?? "step:\(entry.id)"
                 let moved = told.moved[about].flatMap { Day($0) }
                 let snoozed = moved ?? laterStore.get(rowId, today: today)
                 out.append(
@@ -167,7 +168,7 @@ final class ActionsDesk {
                         fromKind: "Folder",
                         fromName: f.name,
                         at: Int64(entry.at.timeIntervalSince1970 * 1000),
-                        dueDay: next.by,
+                        dueDay: by,
                         folderId: f.id.uuidString,
                         folderName: f.name,
                         snoozedUntil: snoozed,

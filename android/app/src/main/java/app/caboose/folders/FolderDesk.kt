@@ -62,6 +62,7 @@ object FolderDesk {
         // The same share of the window that a file of a chat may take whole.
         FolderModel(b.part * 36 / 10) { system, user -> Rh(s).ask(pick.model, system, user, "folder", pick.intent, b.maxOut ?: 8_192, Tally(Int.MAX_VALUE)) }
     }, language = PersonLanguage.name(Prefs.get(ctx).value), cards = { app.caboose.letters.LetterKeep.told(ctx, it) },
+        owner = { line, task -> (Decide.of(Prefs.get(ctx).value).score(FolderRead.OWNER, FolderRead.owner(line, task), WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.OWNER_ENOUGH } },
         same = { before, now -> (Decide.of(Prefs.get(ctx).value).score(FolderRead.SAME, FolderRead.same(before, now), WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.SAME_ENOUGH } },
         isOrder = { fid -> AppDb.get(ctx).shop().page(fid)?.role == app.caboose.shop.ShopPage.ORDER })
 

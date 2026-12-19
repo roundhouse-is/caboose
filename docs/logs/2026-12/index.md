@@ -38,3 +38,4 @@ Entries from December 2026.
 - [Mammouth models include pictures and modes](18-mammouth-models-include-pictures.md)
 - [Health folder phase 1 and lock on iPhone](18-health-phase1-iphone.md)
 - [Your shopping on Android](18-shopping-phase1-android.md)
+- [Folder turn for a question and an edit that keeps other steps](19-folder-turn-and-edit.md)

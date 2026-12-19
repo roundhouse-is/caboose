@@ -32,7 +32,7 @@ An item is something the person, and only the person, can move forward. Each one
 |---|---|---|---|---|
 | Waiting for your OK | A step that asks first, while it still waits | A chat, also one left open in the background | The gate itself: **Allow once**, **Not now**, **Always for this tool** | **Open the chat** |
 | Waiting for your OK | A run that stopped for an OK nobody gave in time | A scheduled run | **Go on**, which opens its chat and asks again | **Open the run** |
-| Your turn | The next step of a folder, with or without a day | A folder | **Done** | **Later**, **Open the folder** |
+| Your turn | Open steps of a folder, soonest first | A folder | **Done** | **Later**, **Open the folder** |
 | Your turn | A dated step of a letter | A letter in a chat, or kept in a folder | **Done** | **Later**, **Open the letter** |
 | Your turn | A bill to pay, with its last day | [Pay a bill](pay-a-bill.md) | **Open**, the filled-in bill | **Done**, **Later** |
 | Reminder | A reminder that is due, or due today | Timetable | **Done** | **Later** |

@@ -2805,6 +2805,149 @@
    ]
   }
  ],
+ "turns": {
+  "about": "A question to the owner is the owner's turn. The decision model checks a step the reading put on the other side; without an answer the reading stands. The edit case changes the turn of a newer step and must keep the earlier open step current and open.",
+  "mail": {
+   "id": "onboarding",
+   "date": "2026-12-18T09:00:00+01:00",
+   "from": "hr@northwind-jobs.example",
+   "name": "Northwind",
+   "subject": "Onboarding in Hamburg or hardware in Munich",
+   "messageId": "<onboarding@mail.example>",
+   "references": "",
+   "auth": "pass",
+   "newsletter": false,
+   "links": [],
+   "text": "Can you let us know by Saturday 19 December whether you are joining us in Hamburg for the onboarding session or whether we should send your hardware package to your address in Munich? Please tell us so we can send it in time.",
+   "sort": {
+    "fits": "yes",
+    "number": ""
+   },
+   "place": "in",
+   "why": "",
+   "entries": [
+    {
+     "kind": "todo",
+     "quote": "Can you let us know by Saturday 19 December whether you are joining us in Hamburg for the onboarding session or whether we should send your hardware package to your address in Munich?",
+     "words": "Let them know about onboarding or hardware",
+     "who": "others",
+     "label": "answer",
+     "last_day": "2026-12-19",
+     "check": ""
+    }
+   ]
+  },
+  "cases": [
+   {
+    "about": "The decision model says the person has to answer",
+    "decide": true,
+    "who": "person",
+    "yours": true,
+    "words": "Let them know about onboarding or hardware",
+    "by": "2026-12-19"
+   },
+   {
+    "about": "The decision model leaves it with the others",
+    "decide": false,
+    "who": "them",
+    "yours": false,
+    "words": "Let them know about onboarding or hardware",
+    "by": "2026-12-19"
+   },
+   {
+    "about": "Without an answer the reading stands",
+    "decide": null,
+    "who": "them",
+    "yours": false,
+    "words": "Let them know about onboarding or hardware",
+    "by": "2026-12-19"
+   }
+  ],
+  "edit": {
+   "about": "Changing the turn of the newer step changes only that entry; the earlier open step stays current and in the open steps",
+   "mails": [
+    {
+     "id": 1,
+     "date": "2026-12-16T09:00:00+01:00",
+     "from": "hr@northwind-jobs.example",
+     "name": "Northwind",
+     "subject": "Your employment contract",
+     "messageId": "<contract@mail.example>",
+     "references": "",
+     "auth": "pass",
+     "newsletter": false,
+     "links": [],
+     "text": "Please e-sign the employment contract by Wednesday 31 December 2026.",
+     "sort": {
+      "fits": "yes",
+      "number": ""
+     },
+     "place": "in",
+     "why": "",
+     "entries": []
+    },
+    {
+     "id": 2,
+     "date": "2026-12-18T09:00:00+01:00",
+     "from": "hr@northwind-jobs.example",
+     "name": "Northwind",
+     "subject": "Onboarding in Hamburg or hardware in Munich",
+     "messageId": "<onboarding@mail.example>",
+     "references": "",
+     "auth": "pass",
+     "newsletter": false,
+     "links": [],
+     "text": "Can you let us know by Saturday 19 December whether you are joining us in Hamburg for the onboarding session or whether we should send your hardware package to your address in Munich? Please tell us so we can send it in time.",
+     "sort": {
+      "fits": "yes",
+      "number": ""
+     },
+     "place": "in",
+     "why": "",
+     "entries": []
+    }
+   ],
+   "entries": [
+    {
+     "id": 1,
+     "kind": "step",
+     "words": "E-sign the employment contract",
+     "who": "person",
+     "due": "2026-12-31",
+     "at": "2026-12-16T09:00:00+01:00",
+     "sourceId": 1,
+     "quote": "Please e-sign the employment contract by Wednesday 31 December 2026."
+    },
+    {
+     "id": 2,
+     "kind": "step",
+     "words": "Let them know about onboarding or hardware",
+     "who": "them",
+     "due": "2026-12-19",
+     "at": "2026-12-18T09:00:00+01:00",
+     "sourceId": 2,
+     "quote": "Can you let us know by Saturday 19 December whether you are joining us in Hamburg for the onboarding session or whether we should send your hardware package to your address in Munich?"
+    }
+   ],
+   "correct": {
+    "id": 2,
+    "who": "person",
+    "fixed": "2026-12-18T12:00:00+01:00",
+    "was": "Let them know about onboarding or hardware"
+   },
+   "current": [
+    "E-sign the employment contract",
+    "Let them know about onboarding or hardware"
+   ],
+   "open": [
+     "Let them know about onboarding or hardware",
+    "E-sign the employment contract"
+   ],
+   "next": "Let them know about onboarding or hardware",
+   "yours": true,
+   "before": ""
+  }
+ },
  "edit": {
   "folder": {
    "name": "Lisbon trip",

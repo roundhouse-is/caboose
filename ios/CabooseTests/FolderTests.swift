@@ -113,6 +113,48 @@ import Testing
         let gone = try #require(want["without"]), left = try page(inside.filter { s($0, "id") != s(gone, "mail") }).kept
         #expect(left.filter { $0.kind == .deadline && $0.current }.map(\.value) == [s(gone, "deadline")])
     }
+    @Test func aQuestionToTheOwnerCanTurnTheStep() async throws {
+        let t = try #require(doc["turns"]), mail = try #require(t["mail"]), parsed = try entries(1, mail)
+        for c in t["cases"]?.items ?? [] {
+            let about = Comment(rawValue: s(c, "about"))
+            let decide: Bool? = c["decide"]?.flag
+            let got = try #require(await FolderRead.turned(parsed) { _, _ in decide }.first)
+            #expect(got.yours == (s(c, "who") == "person"), about)
+            let mails = [row(1, mail) { $0.place = .inside; $0.read = true; $0.readAt = date("2026-12-18T09:00:00+01:00") }]
+            var e = got; e.id = 1
+            let state = FolderState(mails, FolderState.settle([e], mails, zone: zone), zone: zone)
+            #expect(state.next?.yours == c["yours"]?.flag, about)
+            #expect(state.next?.words == s(c, "words") && state.next?.by?.iso == s(c, "by"), about)
+        }
+        let prompt = FolderRead.entries("English")
+        #expect(prompt.contains("asks the owner") && prompt.contains("question"), "the prompt says a question to the owner is their todo")
+    }
+
+    @Test func editingANewerStepKeepsTheOtherOpenStep() throws {
+        let e = try #require(doc["turns"]?["edit"])
+        let mails = (e["mails"]?.items ?? []).map { m in row(m["id"]?.count ?? 1, m) { $0.place = .inside; $0.read = true; $0.readAt = date("2026-12-18T09:00:00+01:00") } }
+        func entry(_ o: JSON) -> FolderEntry {
+            FolderEntry(id: o["id"]?.count ?? 0, kind: .step, words: s(o, "words"), yours: s(o, "who") == "person", due: s(o, "due"), quote: s(o, "quote"), mail: o["sourceId"]?.count ?? 0, at: date(s(o, "at")))
+        }
+        var l = FolderState.settle((e["entries"]?.items ?? []).map(entry), mails, zone: zone)
+        let c = try #require(e["correct"])
+        l = l.map { x in
+            if x.id != c["id"]?.count { return x }
+            var y = x; y.yours = s(c, "who") == "person"; y.fix = .mine; y.fixed = date(s(c, "fixed")); y.was = s(c, "was"); return y
+        }
+        l = FolderState.settle(l, mails, zone: zone)
+        let state = FolderState(mails, l, zone: zone)
+        let openWords = state.timeline.filter { $0.kind == .step && $0.current }.sorted { $0.id < $1.id }.map(\.words)
+        let wantOpen = (e["current"]?.items ?? []).compactMap(\.text)
+        #expect(openWords == wantOpen)
+        let stepWords = state.openSteps.map(\.words)
+        let wantOpenSteps = (e["open"]?.items ?? []).compactMap(\.text)
+        #expect(stepWords == wantOpenSteps)
+        #expect(state.next?.words == s(e, "next") && state.next?.yours == true)
+        let edited = try #require(l.first { $0.id == c["id"]?.count })
+        #expect(state.before(edited) == nil)
+    }
+
     @Test func aStepWhoseLastDayHasPassedIsOverWhenANewerMailComes() throws {
         let l = inside.filter { ["send", "received"].contains(s($0, "id")) }
         #expect(try page(Array(l.prefix(1))).state.next?.by?.iso == "2026-12-18" && page(l).state.next?.yours != true)

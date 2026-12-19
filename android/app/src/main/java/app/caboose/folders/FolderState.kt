@@ -90,14 +90,23 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     /** True when the last day of the step [e] had passed when a newer mail came. */
     private fun over(e: FolderEntry) = FolderCheck.date(e.due)?.let { d -> inside.any { !it.own && !it.failed && it.at > e.at && day(it.at) > d } } == true
 
-    val next: NextStep? = now.filter { it.kind == "step" && !over(it) }.let next@{ all ->
-        val new = newest.filter { it.kind == "step" && it.who == "person" && it.doubt == FolderEntry.NEW && !it.sure }
-        val ended = (all + new).mapNotNull { e -> (ended(e) ?: redone(e))?.let { e.id to it } }.toMap(); val l = all.filter { it.id !in ended }
+    private val activeSteps = now.filter { it.kind == "step" && !over(it) }
+    private val pendingSteps = newest.filter { it.kind == "step" && it.who == "person" && it.doubt == FolderEntry.NEW && !it.sure }
+    private val endedSteps = (activeSteps + pendingSteps).mapNotNull { e -> (ended(e) ?: redone(e))?.let { e.id to it } }.toMap()
+    /** Every open step of the person, soonest first. An answer by mail or a word that it is done leaves no row. */
+    val openSteps: List<FolderEntry> = activeSteps.filter { e ->
+        if (e.who != "person" || e.id in endedSteps || e.doubt == FolderEntry.NEW) return@filter false
+        val since = maxOf(e.at, if (e.mine) e.fixedAt else 0)
+        inside.none { it.own && it.at > since } && did(since) == null
+    }.sortedWith(compareBy({ it.due.ifEmpty { "9999" } }, { it.id }))
+
+    val next: NextStep? = activeSteps.let next@{ all ->
+        val l = all.filter { it.id !in endedSteps }
         val e = l.filter { it.who == "person" }.minWithOrNull(compareBy({ it.due.ifEmpty { "9999" } }, { it.id })) ?: l.firstOrNull()
         if (e == null) {
             // Only doubtful ones are left, and what they ask for is not repeated here.
-            new.firstOrNull { it.id !in ended }?.let { return@next NextStep(true, "Look at what is marked New", null, day(it.at), it) }
-            return@next ended.values.maxOrNull()?.let { at -> NextStep(false, "You did your part. Wait for $they", promise(day(at)), day(at), null) }
+            pendingSteps.firstOrNull { it.id !in endedSteps }?.let { return@next NextStep(true, "Look at what is marked New", null, day(it.at), it) }
+            return@next endedSteps.values.maxOrNull()?.let { at -> NextStep(false, "You did your part. Wait for $they", promise(day(at)), day(at), null) }
         }
         // Who says after their answer that it is still their turn knows better than the order of the mails.
         val since = maxOf(e.at, if (e.mine) e.fixedAt else 0)
@@ -306,7 +315,9 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
             return marked.map { e ->
                 if (e.gone || health(e)) return@map e
                 val to = follows[e.id]?.let(byMarked::get) ?: when (e.kind) {
-                    "deadline", "step" -> after(e).maxOfOrNull { it.at }?.let { t -> after(e).first { it.at == t } }
+                    "deadline" -> after(e).maxOfOrNull { it.at }?.let { t -> after(e).first { it.at == t } }
+                    // What the person set or added does not take the place of an older step of theirs unless it asks for the same words.
+                    "step" -> after(e).filter { n -> !(n.mine && e.who == "person" && n.source != FolderEntry.SAID) || plain(held(n)) == plain(held(e)) }.maxOfOrNull { it.at }?.let { t -> after(e).first { it.at == t } }
                     // One that was over when the newer mail came has taken place.
                     "appointment" -> after(e).lastOrNull { n -> FolderCheck.date(e.value)?.let { it >= day(n.at) } ?: true }
                     Leg.KIND -> return@map e.copy(replacedBy = follows[e.id] ?: ahead[e.id])

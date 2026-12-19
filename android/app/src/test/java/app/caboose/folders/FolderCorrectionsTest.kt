@@ -19,9 +19,9 @@ class FolderCorrectionsTest {
     private val own = "me@post.example"; private val shop = "claims@veloworks.example"
 
     private class Mail(val uid: Long, val at: String, val subject: String, val text: String, val files: List<String> = emptyList(), val answer: List<JsonObject>)
-    private fun e(kind: String, quote: String, words: String, value: String = "", label: String = "", who: String = "") = buildJsonObject {
+    private fun e(kind: String, quote: String, words: String, value: String = "", label: String = "", who: String = "", due: String = "") = buildJsonObject {
         put("kind", kind); put("quote", quote); put("words", words)
-        if (value.isNotEmpty()) put("value", value); if (label.isNotEmpty()) put("label", label); if (who.isNotEmpty()) put("who", who)
+        if (value.isNotEmpty()) put("value", value); if (label.isNotEmpty()) put("label", label); if (who.isNotEmpty()) put("who", who); if (due.isNotEmpty()) put("last_day", due)
     }
 
     private val thread = listOf(
@@ -49,8 +49,8 @@ class FolderCorrectionsTest {
     private fun row(folder: Long, m: Mail) = FolderMail(folderId = folder, account = "1", box = "all", uid = m.uid, messageId = "<m${m.uid}@veloworks.example>", sender = shop, senderName = "Velo Works",
         subject = m.subject, at = ms(m.at), text = m.text, fits = "yes", place = FolderMail.IN)
 
-    private inner class Thread(val mails: List<Mail> = thread, same: suspend (String, String) -> Boolean? = { _, _ -> null }) {
-        val dao = FakeFolders(); var time = ms("2026-11-30T12:00:00+01:00"); val came = ArrayList<Mail>(); val asked = ArrayList<Pair<String, String>>()
+    private inner class Thread(val mails: List<Mail> = thread, same: suspend (String, String) -> Boolean? = { _, _ -> null }, owner: suspend (String, String) -> Boolean? = { _, _ -> null }) {
+        val dao = FakeFolders(); var time = ms("2026-11-30T12:00:00+01:00"); val came = ArrayList<Mail>(); val asked = ArrayList<Pair<String, String>>(); val owned = ArrayList<Pair<String, String>>()
         val box = object : MailBackend {
             override val own = this@FolderCorrectionsTest.own
             override fun list(folder: String, criteria: String, limit: Int) = emptyList<Full>()
@@ -67,7 +67,7 @@ class FolderCorrectionsTest {
             val dates = Regex("<email_data id=\"(\\d+)\"[^\n]*\n[^\n]*\nfrom: [^\n]*\nsubject: [^\n]*\ndate: ([^\n]*)").findAll(user).map { it.groupValues[1] to it.groupValues[2] }.toList()
             return buildJsonObject { put("entries", JsonArray(dates.flatMap { (i, d) -> came.first { m -> OffsetDateTime.parse(m.at).dayOfMonth.toString() == d.split(' ')[1] }.answer.map { JsonObject(it + ("mail" to JsonPrimitive(i))) } })) }.toString()
         }
-        val work = FolderWork(dao, { listOf(Linked("1", own, MailStore(MapKv()), null) { box }) }, { FolderModel(8_000, ::reply) }, { time }, zone, "English", same = same)
+        val work = FolderWork(dao, { listOf(Linked("1", own, MailStore(MapKv()), null) { box }) }, { FolderModel(8_000, ::reply) }, { time }, zone, "English", owner = { line, task -> owned += line to task; owner(line, task) }, same = same)
         val id = runBlocking { dao.insert(Folder(name = "Frame claim", state = Folder.KEPT, createdAt = time, checkedAt = time)) }
         suspend fun mail(n: Int, at: String) { time = ms(at); val m = mails[n - 1]; came += m; dao.insertMail(row(id, m).copy(foundAt = time)); work.read(id) }
         suspend fun state() = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
@@ -76,7 +76,7 @@ class FolderCorrectionsTest {
     }
 
     private fun thread(test: suspend Thread.() -> Unit) = runBlocking { Thread().test() }
-    private fun thread(mails: List<Mail>, same: suspend (String, String) -> Boolean?, test: suspend Thread.() -> Unit) = runBlocking { Thread(mails, same).test() }
+    private fun thread(mails: List<Mail>, same: suspend (String, String) -> Boolean? = { _, _ -> null }, owner: suspend (String, String) -> Boolean? = { _, _ -> null }, test: suspend Thread.() -> Unit) = runBlocking { Thread(mails, same, owner).test() }
 
     /** The thread, with the step of the second mail in other words. */
     private val reworded = thread.mapIndexed { i, m -> if (i != 1) m else Mail(m.uid, m.at, m.subject, m.text, m.files, m.answer.map { if (it["words"]?.jsonPrimitive?.content == "Back up the bike computer") e("todo", it["quote"]!!.jsonPrimitive.content, "Save the data of your bike computer first", who = "owner") else it }) }
@@ -172,6 +172,20 @@ class FolderCorrectionsTest {
             val s = state(); val new = s.timeline.filter { it.kind == "step" }.maxBy { it.at }
             assertEquals("$said: its own words", "Save the data of your bike computer first", new.words)
             assertEquals("$said: struck", "Back up the bike computer", FolderWords.struck(s.before(new), new))
+        }
+    }
+
+    @Test fun theDecisionModelTurnsAQuestionToThePerson() {
+        val question = "Can you let us know by Saturday 19 December whether you are joining us in Hamburg for the onboarding session or whether we should send your hardware package to your address in Munich? Please tell us so we can send it in time."
+        val asking = listOf(Mail(1, "2026-12-18T09:00:00+01:00", "Onboarding in Hamburg or hardware in Munich", question,
+            answer = listOf(e("todo", "Can you let us know by Saturday 19 December whether you are joining us in Hamburg for the onboarding session or whether we should send your hardware package to your address in Munich?",
+                "Let them know about onboarding or hardware", label = "answer", who = "others", due = "2026-12-19"))))
+        for (owner in listOf(true, false)) thread(asking, owner = { _, _ -> owner }) {
+            mail(1, "2026-12-18T12:00:00+01:00")
+            val step = dao.entriesOnce(id).single { it.kind == "step" }
+            assertEquals(if (owner) "person" else "them", step.who)
+            assertEquals(owner, state().next!!.yours)
+            assertEquals("the decision model gets the sentence and the task", listOf("Can you let us know by Saturday 19 December whether you are joining us in Hamburg for the onboarding session or whether we should send your hardware package to your address in Munich?" to "Let them know about onboarding or hardware"), owned)
         }
     }
 

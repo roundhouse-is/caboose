@@ -49,7 +49,7 @@ The page is written in your language, whatever language the mails are in: the on
 | Part | What it is |
 |---|---|
 | **Where it stands** | Where the matter stands in one or two sentences, up to two numbers such as the case number, a tap copies one and a long press puts it right, and when the last mail came and how many there are. The sentences know what day it is: a day that has passed is never told as one to come, and they are written again when one passes |
-| **Your turn** or **Their turn** | The next step, and by when. A day they promised that had passed before you answered or did your part was for an earlier step, so it is not shown as their day |
+| **Your turn** or **Their turn** | The next step, and by when. A question from a mail to you is your step. If a folder has more steps open for you, each stands on the [Timetable](timetable.md#your-turn). A day they promised that had passed before you answered or did your part was for an earlier step, so it is not shown as their day |
 | **You decide** | A mail speaks against something you wrote or took out. See [When something is not right](#when-something-is-not-right) |
 | **No news since** | Nothing came in the time there is for an answer. See [A mail that asks for news](#a-mail-that-asks-for-news) |
 | **Since you last looked** | What new mails brought, with what it replaced struck through. Each row says where it came from and when, as in "Mail of 16 December"; the day it is about stands below. A step struck through is the same step told before, in other words. Told in the same words, nothing is struck through |

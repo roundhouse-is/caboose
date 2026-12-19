@@ -168,7 +168,9 @@ A sender is a domain, or the whole address where anybody can have one, such as `
 
 ## Entries are the truth
 
-The model is asked for a `todo` and a `promise`, which the app keeps as a step and a deadline. On a real model the word deadline also took what the person had to do, and then nobody had the next turn. The instruction has a short example of another matter for the same reason.
+The model is asked for a `todo` and a `promise`, which the app keeps as a step and a deadline. On a real model the word deadline also took what the person had to do, and then nobody had the next turn. The instruction has a short example of another matter for the same reason. A question that a mail asks the owner, including one phrased with "we" or "us" such as asking to be told or confirmed, is always the owner's todo. After a reading, every step it put on the other side is checked once with the decision model (`FolderRead.OWNER`): at 0.6 or more that step is the owner's. With no answer the reading's `who` stands.
+
+A step that the person set with **Not right** or added does not take the place of an older step of theirs unless it asks for the same words. A step they said in a chat keeps its precedence. So editing one open step changes only that entry, and an older open step of the folder stays current and in the folder. Every open person step of a folder is a row in **Your turn** on the Timetable, soonest first, not only the first.
 
 The model reads the mails and returns entries: event, deadline, appointment, step, number, person, money or [booking](#trips), each with a sentence copied from its mail. `FolderCheck` holds each one against that sentence, without a model:
 
