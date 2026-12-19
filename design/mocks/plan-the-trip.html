@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: plan the trip from a step (mock)</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+@font-face{font-family:"Archivo";src:url("../../site/assets/fonts/archivo-body.woff2") format("woff2");font-weight:400 900}
+@font-face{font-family:"Archivo Display";src:url("../../site/assets/fonts/archivo-display.woff2") format("woff2");font-weight:900}
+@font-face{font-family:"JetBrains Mono";src:url("../../site/assets/fonts/jetbrains-mono.woff2") format("woff2")}
+:root{--font-display:"Archivo Display","Archivo","Arial Narrow",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface-2);color:var(--text);font:16px/1.45 var(--font-body)}
+h1,h2,h3,p{margin:0}
+button{font:inherit;color:inherit}
+.wrap{max-width:1960px;margin:0 auto;padding:24px 16px 48px}
+.intro{max-width:84ch;margin-bottom:16px;color:var(--text-2)}
+.toggle{min-height:48px;padding:0 16px;border:2px solid var(--text);border-radius:var(--r-pill);background:none;font-weight:800;font-size:15px;margin:0 8px 24px 0;cursor:pointer}
+:focus-visible{outline:3px solid var(--lamp-amber);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,360px);gap:36px 24px;justify-content:center;align-items:start}
+section{width:360px}
+.round{grid-column:1/-1;width:auto;border-top:2px solid var(--text);padding-top:14px;display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
+.round h2{font-size:30px}
+.round p{color:var(--text-2);max-width:110ch}
+.cap{margin-bottom:10px;min-height:206px;font-size:14px;color:var(--text-2);display:flex;flex-direction:column;gap:3px}
+.cap b{display:block;font-size:16px;color:var(--text);margin-bottom:2px}
+.cap .ux b{display:inline;font-size:inherit;margin:0}
+.cap .ux i{font-style:normal;font-weight:800;color:var(--text);font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin-right:4px}
+.phone{width:100%;min-height:760px;border:2px solid var(--line);border-radius:34px;background:var(--bg);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.head{display:flex;align-items:center;gap:10px;padding:18px 18px 12px;border-bottom:2px solid var(--text);font-size:17px;font-weight:800}
+.head .back{font-weight:400;color:var(--text-2)}
+.head .lk{margin-left:auto;font-size:14px;font-weight:700;color:var(--text-2)}
+.body{flex:1;padding:16px;display:flex;flex-direction:column;gap:14px}
+.small{font-size:14px;color:var(--text-2);line-height:1.4}
+.st{font:800 12px/1.3 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2)}
+.lamp{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none;background:var(--lamp-green)}
+.lamp.a{background:var(--lamp-amber)}.lamp.g{background:var(--text-3)}
+.card{border:2px solid var(--line);border-radius:var(--r-card);background:var(--surface);overflow:hidden}
+.ch{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:8px 14px;border-bottom:2px solid var(--line)}
+.cb{padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.q{font-weight:700;line-height:1.3}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btns.one{grid-template-columns:1fr}
+.btn{min-height:48px;padding:8px 12px;border:2px solid var(--text);border-radius:var(--r-pill);font-weight:800;font-size:15px;line-height:1.2;background:none;text-align:center}
+.btn.p{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+.btn.off{border-color:var(--edge);color:var(--text-3)}
+.step{font-size:14px;color:var(--text-2)}
+.field{border:2px solid var(--edge);border-radius:12px;min-height:52px;display:flex;align-items:center;padding:0 14px;color:var(--text-2)}
+.field.v{color:var(--text)}
+.pick{display:flex;flex-direction:column;gap:8px}
+.pick button{display:flex;gap:12px;align-items:flex-start;text-align:left;min-height:64px;padding:10px 14px;border:2px solid var(--edge);border-radius:var(--r-card);background:var(--surface)}
+.pick button[aria-pressed=true]{border-color:var(--text)}
+.pick b{display:block;line-height:1.3}
+.pick .d{display:block;font-size:14px;color:var(--text-2);line-height:1.35}
+.ic{width:26px;height:26px;flex:none;margin-top:2px}
+.ic svg{width:26px;height:26px;fill:none;stroke:var(--text);stroke-width:2.2}
+.row{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row .m{flex:1;min-width:0}
+.row b{display:block;line-height:1.3;overflow-wrap:anywhere}
+.row .d{display:block;font-size:14px;color:var(--text-2);line-height:1.35;overflow-wrap:anywhere}
+.row .act{font-weight:800;font-size:14px;min-height:48px;display:flex;align-items:center;flex:none}
+.sw{width:52px;height:32px;border-radius:16px;background:var(--text-3);flex:none;position:relative;margin-top:2px}
+.sw::after{content:"";position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:50%;background:var(--bg)}
+.sw.on{background:var(--accent-fill)}.sw.on::after{left:24px;background:var(--on-accent)}
+.sw.dis{opacity:.45}
+.stand{border-left:6px solid var(--text-3);background:var(--surface);padding:12px 14px;border-radius:0 var(--r-card) var(--r-card) 0;display:flex;flex-direction:column;gap:8px}
+.turn{border:2px solid var(--lamp-amber);background:var(--amber-bg);border-radius:var(--r-card);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.turn .st{color:var(--text)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{min-height:36px;padding:6px 12px;border:2px solid var(--edge);border-radius:10px;font:600 13px/1.3 var(--font-mono)}
+.chip.tap{min-height:48px;display:inline-flex;align-items:center;font:700 14px/1.3 var(--font-body)}
+.chip.on{border-color:var(--text);background:var(--text);color:var(--bg)}
+.mono{font-family:var(--font-mono);font-size:13px}
+.quote{border-left:3px solid var(--edge);padding:6px 10px;font-size:14px;color:var(--text-2);line-height:1.4}
+.boundary{border:2px solid var(--edge);border-radius:var(--r-card);padding:10px 12px;font-size:14px;line-height:1.4}
+.boundary b{display:block;font-size:15px;margin-bottom:2px}
+.sec{display:flex;justify-content:space-between;align-items:baseline;margin-top:4px;gap:8px}
+.more{font-weight:700;font-size:14px;min-height:48px;display:flex;align-items:center}
+.paper{width:100%;border-radius:10px;background:#fffbf2;color:#141412;padding:10px 12px;font:12px/1.7 var(--font-mono);border:2px solid var(--edge);position:relative}
+.paper .hl{outline:3px solid var(--lamp-amber);outline-offset:1px}
+.paper .dm{display:inline-block;width:46px;height:46px;background:#141412;vertical-align:middle;border-radius:2px}
+.chart svg{display:block;width:100%;height:auto}
+.chart text{font:600 11px var(--font-mono);fill:var(--text-2)}
+.chart .ln{stroke:var(--text);stroke-width:2.4;fill:none}
+.chart .pf{fill:var(--text);stroke:var(--text);stroke-width:2.4}
+.chart .cv{fill:var(--bg);stroke:var(--text);stroke-width:2.4}
+.chart .ax{stroke:var(--line);stroke-width:1}
+.box{border:2px solid var(--line);border-radius:var(--r-card);padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.danger{border-color:var(--accent-text);color:var(--accent-text)}
+.notice{border:2px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--surface-2);font-size:14px}
+.notice b{display:block;font-size:15px}
+.amber{border:2px solid var(--lamp-amber);background:var(--amber-bg);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.4;display:flex;flex-direction:column;gap:8px}
+.amber b{font-size:15px}
+.sp{flex:1}
+.fact{display:grid;grid-template-columns:96px 1fr;gap:2px 10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.35}
+.fact:first-child{border-top:0}
+.fact>span:first-child{font-weight:800;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-2);padding-top:2px}
+.fact .src{display:block;font-size:12px;color:var(--text-2)}
+.flag{border:2px solid var(--edge);border-left:6px solid var(--text);background:var(--surface-2);border-radius:12px;padding:8px 10px;font-size:14px;line-height:1.35}
+.flag b{display:block;color:var(--text)}
+.flag .src{display:block;font-size:12px;color:var(--text-2)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);border:2px solid var(--edge);border-radius:12px;overflow:hidden}
+.seg.four{grid-template-columns:repeat(4,1fr)}
+.seg span{min-height:48px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;border-left:2px solid var(--edge)}
+.seg span:first-child{border-left:0}
+.seg .on{background:var(--text);color:var(--bg)}
+.mail{border:2px solid var(--edge);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.45;background:var(--surface-2)}
+.me{align-self:flex-end;max-width:88%;background:var(--surface-2);border-radius:var(--r-card);padding:10px 14px}
+.tr{border-left:3px solid var(--edge);padding:2px 0 2px 10px;display:flex;flex-direction:column;gap:4px}
+.tr .more{min-height:44px}
+.orig{background:var(--surface-2);border-radius:10px;padding:8px 10px;font-size:14px;color:var(--text-2);line-height:1.4}
+.call{border:2px solid var(--edge);border-radius:var(--r-card);padding:10px 12px;font-size:14px;line-height:1.4;display:flex;flex-direction:column;gap:8px}
+.call b{display:block;font-size:15px}
+.call.up{border:3px solid var(--text);background:var(--surface)}
+.call.up .st{color:var(--text)}
+/* new pieces */
+.grab{width:44px;height:5px;border-radius:3px;background:var(--text-3);margin:10px auto 0}
+.sheet{border-top:0}
+.dim{background:var(--surface-2);padding:14px 16px 10px;color:var(--text-3);font-size:14px;border-bottom:2px solid var(--line)}
+.srow{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:52px;border-bottom:1px solid var(--line);font-weight:700}
+.srow span:last-child{font-weight:400;color:var(--text-2);font-size:14px}
+.srow.open{border-bottom:2px solid var(--text)}
+.menu{align-self:flex-end;width:200px;margin-top:-8px;background:var(--surface);border:2px solid var(--text);border-radius:12px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.menu div{min-height:52px;display:flex;align-items:center;padding:0 16px;font-weight:700;border-top:1px solid var(--line)}
+.menu div:first-child{border-top:0}
+.prompt{border:2px solid var(--edge);background:var(--surface);border-radius:22px 22px 0 0;padding:18px 16px 22px;display:flex;flex-direction:column;gap:10px;align-items:center;text-align:center;margin:0 -16px -16px}
+.fp{width:56px;height:56px;border-radius:50%;border:2px solid var(--text);display:flex;align-items:center;justify-content:center}
+.fp svg{width:30px;height:30px;fill:none;stroke:var(--text);stroke-width:2}
+.recents{flex:1;background:var(--coal-950);padding:28px 18px;display:flex;flex-direction:column;gap:18px;align-items:center}
+.rcard{width:250px;height:420px;border-radius:24px;background:var(--bg);border:2px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+.rcard .display{font-size:40px}
+.rlabel{color:var(--paper-100);font-weight:700;font-size:14px;align-self:center}
+.share{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.share div{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;font-size:13px;font-weight:700;line-height:1.2}
+.share i{width:56px;height:56px;border-radius:16px;background:var(--surface-2);border:2px solid var(--edge);display:block}
+.share .ca i{background:var(--accent-fill);border-color:var(--accent-fill)}
+.dot{width:22px;height:22px;border-radius:50%;border:2px solid var(--edge);flex:none;margin-top:2px}
+.dot.on{border:7px solid var(--text)}
+.tl{border-left:3px solid var(--line);margin-left:6px;padding-left:14px;display:flex;flex-direction:column;gap:8px;font-size:14px}
+.tl div{position:relative}
+.tl div::before{content:"";position:absolute;left:-22px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--text-3)}
+.pdf{background:#fffbf2;color:#141412;border:2px solid var(--edge);border-radius:8px;padding:12px;font-size:12px;line-height:1.45}
+.pdf b{font-size:13px}
+.pdf table{border-collapse:collapse;width:100%;margin-top:6px}
+.pdf td,.pdf th{border-bottom:1px solid #dedacb;padding:3px 2px;text-align:left;vertical-align:top;font-size:11px}
+.cut{background:#fffbf2;color:#141412;border:2px solid var(--edge);border-radius:10px;padding:14px 12px;font:15px/1.6 var(--font-mono);overflow:hidden;white-space:nowrap}
+.cut .hl{outline:3px solid var(--lamp-amber);outline-offset:2px}
+.big .phone{min-height:0}
+.big .cap{min-height:0;font-size:16px}
+.big .head{font-size:30px;line-height:1.15;flex-wrap:wrap}
+.big .head .lk{font-size:24px;margin-left:0;width:100%}
+.big .body{font-size:31px;line-height:1.3;padding:14px 12px}
+.big .small,.big .step,.big .row .d,.big .pick .d,.big .quote,.big .boundary,.big .notice,.big .more,.big .amber,.big .row .act,.big .tl,.big .srow span:last-child{font-size:27px}
+.big .boundary b,.big .notice b,.big .amber b{font-size:29px}
+.big .st{font-size:22px}
+.big .ch{flex-direction:column;align-items:flex-start;gap:6px;padding:10px 12px}
+.big .q,.big .row b,.big .pick b,.big .srow{font-size:31px}
+.big .srow{flex-direction:column;align-items:flex-start;padding:8px 0}
+.big .btns{grid-template-columns:1fr}
+.big .btn{font-size:30px;min-height:64px}
+.big .field{font-size:29px;min-height:72px}
+.big .pick button{min-height:80px}
+.big .ic,.big .ic svg{width:40px;height:40px}
+.big .row{flex-wrap:wrap}
+.big .row .m{flex:1 1 220px}
+.big .sw{width:72px;height:44px;border-radius:22px}.big .sw::after{width:34px;height:34px}.big .sw.on::after{left:34px}
+.big .chip{font-size:24px;min-height:56px}
+.big .chip.tap{min-height:64px;font-size:27px}
+.big .mono{font-size:24px}
+.big .paper{font-size:15px;white-space:nowrap;overflow:hidden}
+.big .chart text{font-size:15px}
+.big .lamp{width:16px;height:16px}
+.big .fact{grid-template-columns:1fr;font-size:27px}
+.big .fact>span:first-child{font-size:22px}
+.big .fact .src,.big .flag .src{font-size:22px}
+.big .flag,.big .mail{font-size:27px}
+.big .seg,.big .seg.four{grid-template-columns:1fr}
+.big .seg span{font-size:27px;min-height:64px;border-left:0;border-top:2px solid var(--edge)}
+.big .seg span:first-child{border-top:0}
+.big .sec{flex-direction:column}
+.big .me{font-size:31px;max-width:100%}
+.big .orig,.big .call{font-size:27px}
+.big .call b{font-size:29px}
+.big .menu{position:static;width:auto;margin:0 12px 12px}
+.big .menu div{font-size:31px;min-height:72px}
+.big .share{grid-template-columns:1fr 1fr}
+.big .share div{font-size:24px}
+.big .pdf{font-size:20px}.big .pdf td,.big .pdf th{font-size:18px}
+.big .cut{font-size:24px;white-space:normal}
+.big .dot{width:34px;height:34px}.big .dot.on{border-width:11px}
+.big .rcard .display{font-size:52px}
+/* plan the trip */
+.os{position:absolute;top:8px;right:14px;font:800 11px/1 var(--font-body);letter-spacing:.1em;text-transform:uppercase;color:var(--text-3)}
+.ihead{justify-content:space-between;padding-top:26px}
+.ihead .back{color:var(--accent-text);font-weight:600;min-width:64px}
+.ihead .ttl{flex:1;text-align:center}
+.ihead .lk{margin-left:0;min-width:64px;text-align:right;color:var(--accent-text)}
+.part{display:flex;flex-direction:column;gap:6px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.ph{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ph .more{min-height:44px}
+.tag{display:inline-block;font:800 11px/1.2 var(--font-body);letter-spacing:.06em;text-transform:uppercase;border:2px solid var(--edge);border-radius:6px;padding:2px 6px;margin-right:6px;color:var(--text)}
+.receipt{border:2px solid var(--lamp-green);background:var(--green-bg);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.receipt .more{min-height:44px}
+.gate{border:3px solid var(--text);border-radius:var(--r-card);background:var(--surface);padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.gate .st{color:var(--text)}
+.field.tall{align-items:flex-start;padding:12px 14px;min-height:96px;line-height:1.4}
+.row.link{border:2px solid var(--edge);border-radius:12px;padding:6px 12px}
+.big .os{font-size:16px}
+.big .ihead{flex-direction:column;align-items:flex-start}
+.big .ihead .ttl{text-align:left}
+.big .ihead .lk{text-align:left}
+.big .ph{flex-direction:column;align-items:flex-start;gap:0}
+.big .tag{font-size:20px}
+.big .gate .st,.big .receipt .small{font-size:27px}
+.big .receipt b{font-size:29px}
+.big .field.tall{min-height:160px}
+.big .row .act{flex-basis:100%}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="st" style="margin-bottom:8px">Caboose design mock, draft</p>
+  <h1 class="display" style="font-size:44px;margin-bottom:12px">Plan the trip from a step</h1>
+  <p class="intro">Static, no network. Spec: docs/design/plan-the-trip.md. Every person, company, town, address, provider, train and price is invented. Nothing here is built. Add <span class="mono">?theme=light</span> and <span class="mono">&amp;text=large</span> to the address for the other looks. Each screen has three lines: what the person does, what Caboose chooses, and the step it removes. Frames alternate between Android and iPhone; both phones show every screen.</p>
+
+  <div class="boundary" style="max-width:110ch;margin-bottom:24px;background:var(--surface)">
+    <b>The flow in four lines</b>
+    <ol style="margin:6px 0 0;padding-left:1.3em;display:flex;flex-direction:column;gap:6px">
+      <li>A mail asks the person to come to Nordhafen on 5 January. The step gets <b style="display:inline">Plan the trip</b> because Nordhafen is 610 km from their home town.</li>
+      <li>The sheet is filled in already: the day, where, from, by train, the evening before. One tap: <b style="display:inline">Find a way there</b>.</li>
+      <li>Caboose shows trains and rooms near the office from the web, each opening on the provider's site. The person books there.</li>
+      <li><b style="display:inline">Keep this plan</b> makes a linked trip folder, asks for calendar holds, and hands "I will be there" to Reply.</li>
+    </ol>
+  </div>
+
+  <button class="toggle" type="button" id="th">Switch light and dark</button><button class="toggle" type="button" id="tx">Switch largest text</button>
+  <div class="grid">
+
+  <section class="round"><h2 class="display">The step and the sheet</h2><p>Only a step that needs the person far from home gets the button. The three answers are filled in by rules or the last choice.</p></section>
+
+  <section>
+    <div class="cap"><b>1. The folder, Android</b>
+      <span class="ux"><i>Does</i>Sees two open steps from one mail and taps <b>Plan the trip</b>.</span>
+      <span class="ux"><i>Chooses</i>Shows the button because the place is 610 km from Ammerfeld. Under 50 km it would show <b>Done</b>.</span>
+      <span class="ux"><i>Removed</i>Looking up the distance, and a step that today is only a reminder the day before.</span></div>
+    <div class="phone"><div class="os">Android</div><div class="head"><span class="back">&larr;</span>New job at Haldor Systems</div><div class="body">
+      <div class="stand"><p>Haldor Systems expects you in Nordhafen on Tue 5 January for onboarding.</p><p class="small">Mail checked today at 14:10</p></div>
+      <div class="turn">
+        <span class="st">Your turn, by Tue 5 Jan</span>
+        <p class="q">Onboarding at Haldor Systems in Nordhafen</p>
+        <p class="small" style="color:var(--text)">Tue 5 Jan, 09:30. Speicherweg 12, Nordhafen</p>
+        <button class="btn p" type="button">Plan the trip</button>
+      </div>
+      <div class="turn">
+        <span class="st">Your turn, no day</span>
+        <p class="q">Confirm that you come on 5 January</p>
+        <button class="btn" type="button">Reply</button>
+      </div>
+      <p class="st">From the mail of 16 Dec</p>
+      <div class="quote">"Please come to our office at Speicherweg 12 in Nordhafen on Tuesday 5 January at 09:30 for your onboarding. Please confirm that this suits you."</div>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>2. Your turn, iPhone</b>
+      <span class="ux"><i>Does</i>Taps <b>Plan the trip</b> on the row at the top of Chats.</span>
+      <span class="ux"><i>Chooses</i>Orders the row by its day like any folder step. The menu holds <b>Reply</b> for the same mail.</span>
+      <span class="ux"><i>Removed</i>Opening the folder first.</span></div>
+    <div class="phone ios"><div class="os">iPhone</div><div class="head ihead"><span class="back">Chats</span><span class="ttl">Your turn</span><span class="lk">3</span></div><div class="body">
+      <p class="st">This week</p>
+      <div class="card"><div class="cb">
+        <p class="q">Return the old laptop</p>
+        <p class="small">By Fri 1 Jan. Folder Laptop lease</p>
+        <button class="btn" type="button">Done</button>
+      </div></div>
+      <p class="st">Later</p>
+      <div class="card"><div class="cb">
+        <p class="q">Onboarding at Haldor Systems in Nordhafen</p>
+        <p class="small">Tue 5 Jan, 09:30. Folder New job at Haldor Systems</p>
+        <div class="btns"><button class="btn p" type="button">Plan the trip</button><button class="btn" type="button" aria-label="More">More</button></div>
+      </div></div>
+      <div class="menu" role="menu"><div>Reply</div><div>Done</div><div>Later</div><div>Open the folder</div></div>
+      <p class="small">Read aloud: "Onboarding at Haldor Systems in Nordhafen, Tuesday 5 January, 09:30. Button, Plan the trip."</p>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>3. The sheet, filled in, Android</b>
+      <span class="ux"><i>Does</i>Reads it and taps <b>Find a way there</b>. That tap confirms the day.</span>
+      <span class="ux"><i>Chooses</i>Train under 800 km, the evening before for a 09:30 start 300 km or more away, home from Settings.</span>
+      <span class="ux"><i>Removed</i>Three questions, each answered before it is asked.</span></div>
+    <div class="phone"><div class="os">Android</div><div class="grab"></div><div class="head sheet">Plan the trip</div><div class="body">
+      <div class="part"><div class="ph"><span class="st">When</span><span class="more">Change</span></div><p class="q">Tue 5 Jan, 09:30, local time</p><div class="quote">"on Tuesday 5 January at 09:30"</div></div>
+      <div class="part"><div class="ph"><span class="st">Where</span><span class="more">Change</span></div><p class="q">Haldor Systems, Speicherweg 12, Nordhafen</p></div>
+      <div class="part"><div class="ph"><span class="st">From</span><span class="more">Change</span></div><p class="q">Ammerfeld, about 610 km</p></div>
+      <div class="part"><span class="st">Travel by</span><div class="chips"><span class="chip tap on" role="checkbox" aria-checked="true">Train</span><span class="chip tap" role="checkbox" aria-checked="false">Flight</span><span class="chip tap" role="checkbox" aria-checked="false">Car</span></div></div>
+      <div class="part"><span class="st">Nights</span>
+        <div class="row"><div class="m"><b>Arrive the evening before</b><span class="d">Mon 4 Jan</span></div><span class="sw on" role="switch" aria-checked="true"></span></div>
+        <div class="row"><div class="m"><b>Stay the night after</b></div><span class="sw" role="switch" aria-checked="false"></span></div>
+      </div>
+      <button class="btn p" type="button">Find a way there</button>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>4. When the mail is not clear, iPhone</b>
+      <span class="ux"><i>Does</i>Taps <b>Ask them</b>, or picks the day. Types the home town once.</span>
+      <span class="ux"><i>Chooses</i>No search without a day. Proposes the town from a memory, else offers the position once.</span>
+      <span class="ux"><i>Removed</i>Asking where home is on every trip.</span></div>
+    <div class="phone ios"><div class="os">iPhone</div><div class="grab"></div><div class="head ihead"><span class="back">Cancel</span><span class="ttl">Plan the trip</span><span class="lk"></span></div><div class="body">
+      <div class="part"><span class="st">When</span><p class="q">Haldor Systems has not said which day.</p><div class="quote">"some time in early January"</div>
+        <div class="btns"><button class="btn" type="button">Ask them</button><button class="btn" type="button">I know the day</button></div></div>
+      <div class="part"><div class="ph"><span class="st">Where</span><span class="more">Change</span></div><p class="q">Haldor Systems, Speicherweg 12, Nordhafen</p><p class="small">From the signature of the mail</p></div>
+      <div class="part"><span class="st">From</span><p class="q">Where do you start from?</p><div class="field">Your town</div><button class="btn" type="button">Use where I am now</button><p class="small">Kept as your home town. Change it in Settings.</p></div>
+      <button class="btn off" type="button" aria-disabled="true">Find a way there</button>
+      <p class="small">Needs the day first.</p>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>5. What Caboose found, Android</b>
+      <span class="ux"><i>Does</i>Taps <b>Open on Railfinder</b> and books there. Then <b>Keep this plan</b>.</span>
+      <span class="ux"><i>Chooses</i>Keeps only times and prices that stand on the page. Sorts by arrival time and by distance to the office, never by a model's taste.</span>
+      <span class="ux"><i>Removed</i>Three searches on three sites with the dates typed each time.</span></div>
+    <div class="phone"><div class="os">Android</div><div class="grab"></div><div class="head sheet">Plan the trip</div><div class="body">
+      <p class="st">There, Mon 4 Jan</p>
+      <div class="row"><div class="m"><b>Train, 15:04 to 20:51</b><span class="d">1 change. From 39.90 EUR. Railfinder</span></div><span class="act">Open on Railfinder</span></div>
+      <div class="row"><div class="m"><b>Train, 16:04 to 21:49</b><span class="d">Direct. From 52.90 EUR. Railfinder</span></div><span class="act">Open on Railfinder</span></div>
+      <div class="row"><div class="m"><b>Linienbus</b><span class="d">Times on the site</span></div><span class="act">Open on Linienbus</span></div>
+      <p class="st">Back, Tue 5 Jan</p>
+      <div class="row"><div class="m"><b>Train, 17:12 to 23:02</b><span class="d">Direct. From 44.90 EUR. Railfinder</span></div><span class="act">Open on Railfinder</span></div>
+      <p class="st">A night near the office, 4 to 5 Jan</p>
+      <div class="row"><div class="m"><b>Hotel Kaiwerk</b><span class="d">450 m from Speicherweg 12. From 96 EUR a night. Staylist</span></div><span class="act">Open on Staylist</span></div>
+      <div class="row"><div class="m"><b>Harbour Rooms</b><span class="d">1.2 km. From 74 EUR a night. Roomly</span></div><span class="act">Open on Roomly</span></div>
+      <p class="small">As the sites showed it at 14:20. Book on the site. Caboose does not book.</p>
+      <div class="btns"><button class="btn" type="button">How to get there</button><button class="btn" type="button">Search again</button></div>
+      <button class="btn p" type="button">Keep this plan</button>
+    </div></div>
+  </section>
+
+  <section class="round"><h2 class="display">Keeping it, and the answer</h2><p>One tap keeps a trip folder linked to the job, asks for the calendar holds, and offers the answer to the sender through Reply.</p></section>
+
+  <section>
+    <div class="cap"><b>6. Kept, iPhone</b>
+      <span class="ux"><i>Does</i>Says yes to the calendar ask, then <b>Write the answer</b>.</span>
+      <span class="ux"><i>Chooses</i>Two holds and the onboarding, travel days marked free. Leaves out an event that is already there.</span>
+      <span class="ux"><i>Removed</i>Typing three calendar events by hand.</span></div>
+    <div class="phone ios"><div class="os">iPhone</div><div class="grab"></div><div class="head ihead"><span class="back"></span><span class="ttl">Plan the trip</span><span class="lk">Done</span></div><div class="body">
+      <div class="receipt"><b>Kept as Trip to Nordhafen</b><span class="small" style="color:var(--text)">Linked to New job at Haldor Systems.</span><span class="more">Undo</span></div>
+      <div class="gate">
+        <span class="st">Add to your calendar?</span>
+        <div class="row"><div class="m"><b>Travel to Nordhafen</b><span class="d">Mon 4 Jan, all day, shown as free</span></div></div>
+        <div class="row"><div class="m"><b>Night in Nordhafen, not booked</b><span class="d">Mon 4 Jan</span></div></div>
+        <div class="row"><div class="m"><b>Onboarding at Haldor Systems</b><span class="d">Tue 5 Jan, 09:30. Speicherweg 12, Nordhafen</span></div></div>
+        <p class="small">To Personal, iCloud</p>
+        <div class="btns"><button class="btn p" type="button">Add them</button><button class="btn" type="button">Not now</button></div>
+        <span class="more">Always for this tool</span>
+      </div>
+      <div class="amber"><b>Tell Haldor Systems you are coming?</b><button class="btn" type="button">Write the answer</button></div>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>7. The answer through Reply, Android</b>
+      <span class="ux"><i>Does</i>Reads the words, taps <b>Write it</b>, then <b>Send it</b> on the next part.</span>
+      <span class="ux"><i>Chooses</i>Fills the box with the day and the evening before. The draft check takes those days as the person's own.</span>
+      <span class="ux"><i>Removed</i>Writing "I will be there" from nothing.</span></div>
+    <div class="phone"><div class="os">Android</div><div class="grab"></div><div class="head sheet">Reply to Jonas Brekke</div><div class="body">
+      <p class="q">Please confirm that this suits you.</p>
+      <div class="quote">"Please confirm that this suits you."</div>
+      <span class="st">Your words</span>
+      <div class="field v tall">I will be there on Tuesday 5 January at 09:30. I arrive the evening before.</div>
+      <button class="btn p" type="button">Write it</button>
+      <p class="small">Your server writes the mail in the language of the thread. You read it before it goes.</p>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>8. The trip folder, iPhone</b>
+      <span class="ux"><i>Does</i>Opens it later to book, or taps <b>I booked</b>.</span>
+      <span class="ux"><i>Chooses</i>Plan links stay "Not booked" until a booking mail arrives. Receipts from the trip days are offered as for any trip.</span>
+      <span class="ux"><i>Removed</i>A second folder to start by hand, and lost links.</span></div>
+    <div class="phone ios"><div class="os">iPhone</div><div class="head ihead"><span class="back">Library</span><span class="ttl">Trip to Nordhafen</span><span class="lk"></span></div><div class="body">
+      <div class="row link"><div class="m"><b>For New job at Haldor Systems</b></div><span class="act">Open</span></div>
+      <div class="stand"><p>Book the train and a room for Mon 4 Jan. The onboarding is on Tue 5 Jan at 09:30.</p></div>
+      <p class="st">Mon 4 Jan</p>
+      <div class="row"><div class="m"><b>Train, 15:04 to 20:51</b><span class="d"><span class="tag">Not booked</span> Railfinder</span></div><span class="act">Open</span></div>
+      <div class="row"><div class="m"><b>Hotel Kaiwerk</b><span class="d"><span class="tag">Not booked</span> Staylist</span></div><span class="act">Open</span></div>
+      <p class="st">Tue 5 Jan</p>
+      <div class="row"><div class="m"><b>09:30 Onboarding at Haldor Systems</b><span class="d">Speicherweg 12, Nordhafen. From Haldor Systems' mail of 16 Dec</span></div><span class="act">Map</span></div>
+      <div class="btns"><button class="btn" type="button">I booked</button><button class="btn" type="button">Look again</button></div>
+    </div></div>
+  </section>
+
+  <section class="round"><h2 class="display">Edge cases</h2><p>Close to home, no web search, a moved day, and an employer who sends the tickets.</p></section>
+
+  <section>
+    <div class="cap"><b>9. Close to home, Android</b>
+      <span class="ux"><i>Does</i>Taps <b>Done</b> after the day, or <b>How to get there</b>.</span>
+      <span class="ux"><i>Chooses</i>Under 50 km from the home town: no <b>Plan the trip</b>.</span>
+      <span class="ux"><i>Removed</i>A trip button for a 20 minute ride.</span></div>
+    <div class="phone"><div class="os">Android</div><div class="head"><span class="back">&larr;</span>Timetable</div><div class="body">
+      <p class="st">Your turn, later</p>
+      <div class="card"><div class="cb">
+        <p class="q">Onboarding at Haldor Systems in Ammerfeld</p>
+        <p class="small">Tue 5 Jan, 09:30. Folder New job at Haldor Systems</p>
+        <div class="btns"><button class="btn" type="button">Done</button><button class="btn" type="button">More</button></div>
+      </div></div>
+      <div class="menu" role="menu"><div>How to get there</div><div>Later</div><div>Open the folder</div></div>
+      <p class="small">8 km from Ammerfeld. A person who moved changes Home town in Settings.</p>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>10. No web search, iPhone</b>
+      <span class="ux"><i>Does</i>Taps a link, then <b>Keep this plan</b>.</span>
+      <span class="ux"><i>Chooses</i>Every search service is off, so no <b>Find a way there</b>. Three links that work without it.</span>
+      <span class="ux"><i>Removed</i>A button that can only fail.</span></div>
+    <div class="phone ios"><div class="os">iPhone</div><div class="grab"></div><div class="head ihead"><span class="back">Cancel</span><span class="ttl">Plan the trip</span><span class="lk"></span></div><div class="body">
+      <div class="part"><div class="ph"><span class="st">When</span><span class="more">Change</span></div><p class="q">Tue 5 Jan, 09:30, local time</p></div>
+      <div class="part"><div class="ph"><span class="st">From</span><span class="more">Change</span></div><p class="q">Ammerfeld, about 610 km</p></div>
+      <div class="notice"><b>Web search is off, so Caboose cannot look for you.</b>Turn it on in Web search.</div>
+      <div class="pick">
+        <button type="button"><span class="m"><b>How to get there</b><span class="d">The route in Maps</span></span></button>
+        <button type="button"><span class="m"><b>Look for trains and flights</b><span class="d">In your browser, Ammerfeld to Nordhafen, 4 January</span></span></button>
+        <button type="button"><span class="m"><b>Look for a stay nearby</b><span class="d">Hotels near Speicherweg 12 in Maps</span></span></button>
+      </div>
+      <button class="btn p" type="button">Keep this plan</button>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>11. The day moved, Android</b>
+      <span class="ux"><i>Does</i>Taps <b>Move them</b>, then <b>Look again</b> on the trip.</span>
+      <span class="ux"><i>Chooses</i>A later mail moves the appointment. The old links say "For the old day". A booked train gets its own step.</span>
+      <span class="ux"><i>Removed</i>Finding each hold and booking that the change touches.</span></div>
+    <div class="phone"><div class="os">Android</div><div class="head"><span class="back">&larr;</span>Timetable</div><div class="body">
+      <p class="st">Your turn, this week</p>
+      <div class="card"><div class="cb">
+        <p class="q">The onboarding moved to Tue 12 Jan. Move your calendar holds?</p>
+        <p class="small">Folder Trip to Nordhafen</p>
+        <button class="btn p" type="button">Move them</button>
+      </div></div>
+      <div class="card"><div class="cb">
+        <p class="q">Change the train: the day moved</p>
+        <p class="small">Railfinder booking for Mon 4 Jan</p>
+        <button class="btn" type="button">Open the booking mail</button>
+      </div></div>
+      <p class="st">On the trip</p>
+      <div class="row"><div class="m"><b>09:30 Onboarding at Haldor Systems</b><span class="d">Tue 12 Jan. <s>Was Tue 5 Jan</s></span></div></div>
+      <div class="row"><div class="m"><b>Hotel Kaiwerk</b><span class="d"><span class="tag">For the old day</span></span></div><span class="act">Look again</span></div>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="cap"><b>12. They book it, iPhone</b>
+      <span class="ux"><i>Does</i>Nothing until the tickets come, or taps <b>Reply</b> when they do not.</span>
+      <span class="ux"><i>Chooses</i>"We will book your train and hotel" means no <b>Plan the trip</b>. Waits for a booking mail; after the promised day, one row.</span>
+      <span class="ux"><i>Removed</i>Booking a trip the employer already books.</span></div>
+    <div class="phone ios"><div class="os">iPhone</div><div class="head ihead"><span class="back">Library</span><span class="ttl">New job at Haldor Systems</span><span class="lk"></span></div><div class="body">
+      <div class="stand"><span class="st">Their turn</span><p>Haldor Systems sends your tickets by Sun 20 Dec.</p></div>
+      <div class="quote">"We will book your train and hotel and send the tickets by 20 December."</div>
+      <p class="st">After 20 Dec, in Your turn</p>
+      <div class="card"><div class="cb">
+        <p class="q">No tickets from Haldor Systems yet</p>
+        <p class="small">Folder New job at Haldor Systems</p>
+        <div class="btns"><button class="btn" type="button">Read it</button><button class="btn" type="button">Reply</button></div>
+      </div></div>
+      <p class="small">Reply starts with: "Could you send me the tickets for 5 January?"</p>
+      <p class="st">When the tickets come</p>
+      <p class="small" style="color:var(--text)">The job folder gets the day view by itself. Nothing to tap.</p>
+    </div></div>
+  </section>
+
+  </div>
+</div>
+<script>
+const p=new URLSearchParams(location.search),h=document.documentElement;
+if(p.get('theme')==='light')h.dataset.theme='light';
+if(p.get('text')==='large')document.body.classList.add('big');
+document.getElementById('th').onclick=()=>h.dataset.theme=h.dataset.theme==='dark'?'light':'dark';
+document.getElementById('tx').onclick=()=>document.body.classList.toggle('big');
+</script>
+</body>
+</html>
