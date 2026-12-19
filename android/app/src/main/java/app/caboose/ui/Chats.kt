@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.Meaning
 import app.caboose.data.*
+import app.caboose.agent.ExplainChats
+import app.caboose.folders.HealthWords
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderChats
 import app.caboose.folders.FolderDesk
@@ -62,6 +64,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 private const val SEARCH_PAUSE_MS = 600L
+
+/** An Explain chat's title while the lock is shut hides the paper's name. */
+internal fun chatShownTitle(ctx: Context, c: Conversation): String =
+    if (AppLock.applies(ctx) && AppLock.shut(ctx) && ExplainChats.of(ctx, c.id) != null) HealthWords.EXPLAIN_PLACEHOLDER else c.title
 
 internal fun folderLabel(ctx: Context, chatId: String, folders: List<Folder>): String {
     val card = FolderChats.of(ctx, chatId)
@@ -87,6 +93,10 @@ internal fun ChatRow(
     onTrack: (() -> Unit)?,
     onDelete: () -> Unit,
 ) {
+    val ctx = LocalContext.current
+    val lockRevision by AppLock.revision.collectAsStateWithLifecycle()
+    val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
+    val shownTitle = chatShownTitle(ctx, c)
     val menu = remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(14.dp)
     val ink = C.text
@@ -104,7 +114,7 @@ internal fun ChatRow(
                         if (writing) Lamp(C.amber, pulse = true)
                         else if (unseen) Box(Modifier.size(9.dp).clip(CircleShape).background(C.accent).semantics { contentDescription = "Answer not seen" })
                         // Nothing cut: the bar of the chat may show only the start of it.
-                        Text(c.title, style = T.bold, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(shownTitle, style = T.bold, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     val line = when {
                         writing -> "Writing an answer"
@@ -116,7 +126,7 @@ internal fun ChatRow(
                         Text(folderName, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = C.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                MoreMenu(listOfNotNull(MsgAction(if (c.pinned) "Unpin chat" else "Pin chat", run = onPin), onTrack?.let { MsgAction("Keep track of this", note = "A folder for what this chat is about", run = it) }, MsgAction("Delete chat", run = onDelete)), C.text3, "More for chat: ${c.title}", menu)
+                MoreMenu(listOfNotNull(MsgAction(if (c.pinned) "Unpin chat" else "Pin chat", run = onPin), onTrack?.let { MsgAction("Keep track of this", note = "A folder for what this chat is about", run = it) }, MsgAction("Delete chat", run = onDelete)), C.text3, "More for chat: $shownTitle", menu)
             }
         }
         Rule()
@@ -173,6 +183,7 @@ fun ChatsScreen(
     val subs by remember { dao.facts().map { subtitles(it) }.flowOn(Dispatchers.Default) }.collectAsStateWithLifecycle(emptyMap())
     val answers by remember { dao.lastAnswers() }.collectAsStateWithLifecycle(emptyList())
     val s by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
+    val lockRevision by AppLock.revision.collectAsStateWithLifecycle()
     val running by Turns.running.collectAsStateWithLifecycle()
     val writingIds = remember(running) { running.mapNotNull { it.chat }.toSet() }
     val answerById = remember(answers) { answers.associate { it.conversationId to it.answerId } }
@@ -204,7 +215,7 @@ fun ChatsScreen(
     fun remove(c: Conversation) = scope.launch {
         going = going + c.id
         var undo = false
-        try { undo = snack.offerUndo(ctx, DocWords.deleted(c.title, documents.count(c.id))) }
+        try { undo = snack.offerUndo(ctx, DocWords.deleted(chatShownTitle(ctx, c), documents.count(c.id))) }
         finally { if (undo) going = going - c.id else chat.deleteChat(c.id) }
     }
 
@@ -346,6 +357,7 @@ fun RecentChatsSheet(
     val subs by remember { dao.facts().map { subtitles(it) }.flowOn(Dispatchers.Default) }.collectAsStateWithLifecycle(emptyMap())
     val answers by remember { dao.lastAnswers() }.collectAsStateWithLifecycle(emptyList())
     val s by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
+    val lockRevision by AppLock.revision.collectAsStateWithLifecycle()
     val running by Turns.running.collectAsStateWithLifecycle()
     val writingIds = remember(running) { running.mapNotNull { it.chat }.toSet() }
     val answerById = remember(answers) { answers.associate { it.conversationId to it.answerId } }
@@ -364,6 +376,7 @@ fun RecentChatsSheet(
                     val writing = c.id in writingIds
                     val unseen = isUnseenAnswer(answerById[c.id], s.chatSeen[c.id])
                     val open = c.id == currentId
+                    val shownTitle = chatShownTitle(ctx, c)
                     val shape = RoundedCornerShape(14.dp)
                     val ink = C.text
                     Column(Modifier.fillMaxWidth().clip(shape).then(if (open) Modifier.background(C.surface2).drawBehind { drawRect(ink, Offset(0f, 0f), Size(4.dp.toPx(), size.height)) } else Modifier)) {
@@ -372,7 +385,7 @@ fun RecentChatsSheet(
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     if (writing) Lamp(C.amber, pulse = true)
                                     else if (unseen) Box(Modifier.size(9.dp).clip(CircleShape).background(C.accent).semantics { contentDescription = "Answer not seen" })
-                                    Text(c.title, style = T.bold, color = C.text)
+                                    Text(shownTitle, style = T.bold, color = C.text)
                                 }
                                 val line = when {
                                     open -> "Open now"

@@ -27,6 +27,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.data.AppDb
+import app.caboose.data.AppLock
+import app.caboose.data.Prefs
 import app.caboose.data.Conversation
 import app.caboose.data.historyGroup
 import kotlinx.coroutines.launch
@@ -94,12 +96,16 @@ fun NavSidebar(current: String, live: Boolean, openId: String?, timetableCount: 
 
 @Composable
 private fun SidebarRow(c: Conversation, on: Boolean, onOpen: () -> Unit, onPin: () -> Unit, onTrack: (() -> Unit)?, onDelete: () -> Unit) {
+    val ctx = LocalContext.current
+    val lockRevision by AppLock.revision.collectAsStateWithLifecycle()
+    val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
+    val shownTitle = chatShownTitle(ctx, c)
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().background(if (on) C.surface2 else C.bg), verticalAlignment = Alignment.CenterVertically) {
-        Text(c.title, style = if (on) T.bold else T.body, color = if (on) C.text else C.text2, maxLines = if (on) Int.MAX_VALUE else upTo(1), overflow = TextOverflow.Ellipsis, // The open chat has its whole title here.
+        Text(shownTitle, style = if (on) T.bold else T.body, color = if (on) C.text else C.text2, maxLines = if (on) Int.MAX_VALUE else upTo(1), overflow = TextOverflow.Ellipsis, // The open chat has its whole title here.
             modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { if (on) selected = true }.focusRing().clickable(onClick = onOpen).padding(start = 16.dp, top = 12.dp, bottom = 12.dp))
         Box {
-            IconBtn(Ic.More, "More for chat: ${c.title}", C.text3) { menu = true }
+            IconBtn(Ic.More, "More for chat: $shownTitle", C.text3) { menu = true }
             DropdownMenu(menu, { menu = false }, containerColor = C.surface) {
                 DropdownMenuItem({ Text(if (c.pinned) "Unpin chat" else "Pin chat", style = T.body, color = C.text) }, { menu = false; onPin() })
                 onTrack?.let { run -> DropdownMenuItem({ Text("Keep track of this", style = T.body, color = C.text) }, { menu = false; run() }) }

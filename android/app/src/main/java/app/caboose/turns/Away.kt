@@ -25,6 +25,9 @@ import app.caboose.agent.PartWords
 import app.caboose.browser.BrowserNotice
 import app.caboose.browser.Mode
 import app.caboose.data.AppDb
+import app.caboose.data.AppLock
+import app.caboose.folders.HealthChats
+import app.caboose.folders.HealthWords
 import app.caboose.surfaces.Approvals
 import app.caboose.surfaces.Links
 import app.caboose.ui.LiveTurn
@@ -44,7 +47,14 @@ import java.io.File
 internal data class Note(val title: String, val text: String, val locked: String)
 
 internal object Notes {
-    fun ended(end: End, chat: String?): Note = (if (end == End.Ready) "Answer ready" else "Answer cut off").let { Note(it, chat.orEmpty(), it) }
+    fun ended(end: End, chat: String?, locked: Boolean = false): Note {
+        if (locked) {
+            val title = if (end == End.Ready) HealthWords.ANSWER_READY else "Answer cut off"
+            return Note(title, "", title)
+        }
+        val title = if (end == End.Ready) "Answer ready" else "Answer cut off"
+        return Note(title, chat.orEmpty(), title)
+    }
     fun working(chats: Int, waits: Boolean) = when {
         waits -> "Waiting for your OK"
         chats > 1 -> "Writing $chats answers"
@@ -122,7 +132,8 @@ object Away {
     suspend fun say(end: End, chat: String?, tag: String = chat.orEmpty()) {
         if (!Notif.canPost(ctx)) return
         channels()
-        val w = Notes.ended(end, title(chat))
+        val locked = chat != null && AppLock.applies(ctx) && HealthChats.healthFolder(ctx, chat) != null
+        val w = Notes.ended(end, if (locked) null else title(chat), locked)
         val b = { title: String -> NotificationCompat.Builder(ctx, CH_READY).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle(title) }
         Shade.post(ctx, answer(tag), ID_READY, tag = tag, b = b(w.title).setContentText(w.text.ifBlank { null }).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(b(w.locked).build())
             .setContentIntent(if (chat != null) Links.chat(ctx, ID_READY, chat) else Links.app(ctx, ID_READY)).setAutoCancel(true))

@@ -4,28 +4,261 @@
   "shut": {
     "how": "on: the Settings switch. can_lock: the phone has a screen lock. opened_at: when the app was last unlocked, 0 when never opened since the app started. left_at: when the last locked screen closed or the app went to the background, 0 when not left, in ms. now: the same clock. shut is true when on and can_lock and either opened_at is 0 or left_at is set and now - left_at is at least away_ms.",
     "cases": [
-      { "name": "switch off never locks", "on": false, "can_lock": true, "opened_at": 0, "left_at": 0, "now": 0, "shut": false },
-      { "name": "no screen lock never locks", "on": true, "can_lock": false, "opened_at": 0, "left_at": 0, "now": 0, "shut": false },
-      { "name": "never opened since the app started", "on": true, "can_lock": true, "opened_at": 0, "left_at": 0, "now": 1000, "shut": true },
-      { "name": "opened and not left", "on": true, "can_lock": true, "opened_at": 1000, "left_at": 0, "now": 400000, "shut": false },
-      { "name": "left for four minutes fifty-nine seconds", "on": true, "can_lock": true, "opened_at": 1000, "left_at": 200000, "now": 499999, "shut": false },
-      { "name": "left for five minutes", "on": true, "can_lock": true, "opened_at": 1000, "left_at": 200000, "now": 500000, "shut": true },
-      { "name": "shown again within five minutes clears the leave", "on": true, "can_lock": true, "opened_at": 1000, "left_at": 0, "now": 600000, "shut": false },
-      { "name": "switch off after leaving", "on": false, "can_lock": true, "opened_at": 1000, "left_at": 200000, "now": 900000, "shut": false },
-      { "name": "no screen lock after leaving", "on": true, "can_lock": false, "opened_at": 1000, "left_at": 200000, "now": 900000, "shut": false },
-      { "name": "phone locked again after a screen lock was added", "on": true, "can_lock": true, "opened_at": 0, "left_at": 0, "now": 900000, "shut": true }
+      {
+        "name": "switch off never locks",
+        "on": false,
+        "can_lock": true,
+        "opened_at": 0,
+        "left_at": 0,
+        "now": 0,
+        "shut": false
+      },
+      {
+        "name": "no screen lock never locks",
+        "on": true,
+        "can_lock": false,
+        "opened_at": 0,
+        "left_at": 0,
+        "now": 0,
+        "shut": false
+      },
+      {
+        "name": "never opened since the app started",
+        "on": true,
+        "can_lock": true,
+        "opened_at": 0,
+        "left_at": 0,
+        "now": 1000,
+        "shut": true
+      },
+      {
+        "name": "opened and not left",
+        "on": true,
+        "can_lock": true,
+        "opened_at": 1000,
+        "left_at": 0,
+        "now": 400000,
+        "shut": false
+      },
+      {
+        "name": "left for four minutes fifty-nine seconds",
+        "on": true,
+        "can_lock": true,
+        "opened_at": 1000,
+        "left_at": 200000,
+        "now": 499999,
+        "shut": false
+      },
+      {
+        "name": "left for five minutes",
+        "on": true,
+        "can_lock": true,
+        "opened_at": 1000,
+        "left_at": 200000,
+        "now": 500000,
+        "shut": true
+      },
+      {
+        "name": "shown again within five minutes clears the leave",
+        "on": true,
+        "can_lock": true,
+        "opened_at": 1000,
+        "left_at": 0,
+        "now": 600000,
+        "shut": false
+      },
+      {
+        "name": "switch off after leaving",
+        "on": false,
+        "can_lock": true,
+        "opened_at": 1000,
+        "left_at": 200000,
+        "now": 900000,
+        "shut": false
+      },
+      {
+        "name": "no screen lock after leaving",
+        "on": true,
+        "can_lock": false,
+        "opened_at": 1000,
+        "left_at": 200000,
+        "now": 900000,
+        "shut": false
+      },
+      {
+        "name": "phone locked again after a screen lock was added",
+        "on": true,
+        "can_lock": true,
+        "opened_at": 0,
+        "left_at": 0,
+        "now": 900000,
+        "shut": true
+      }
     ]
   },
   "covers": {
     "how": "What one lock covers while it is on and the phone has a screen lock. Every folder of kind health, its page and all its sheets, Explain chats on its papers, and chats begun on it. Your turn rows and reminders stay outside.",
     "cases": [
-      { "what": "health folder", "kind": "health_folder", "under": true },
-      { "what": "health folder page", "kind": "health_folder_page", "under": true },
-      { "what": "health folder sheet", "kind": "health_folder_sheet", "under": true },
-      { "what": "Explain chat on its paper", "kind": "explain_chat", "under": true },
-      { "what": "chat begun on it", "kind": "folder_chat", "under": true },
-      { "what": "Your turn row", "kind": "your_turn", "under": false },
-      { "what": "reminder", "kind": "reminder", "under": false }
+      {
+        "what": "health folder",
+        "kind": "health_folder",
+        "under": true
+      },
+      {
+        "what": "health folder page",
+        "kind": "health_folder_page",
+        "under": true
+      },
+      {
+        "what": "health folder sheet",
+        "kind": "health_folder_sheet",
+        "under": true
+      },
+      {
+        "what": "Explain chat on its paper",
+        "kind": "explain_chat",
+        "under": true
+      },
+      {
+        "what": "chat begun on it",
+        "kind": "folder_chat",
+        "under": true
+      },
+      {
+        "what": "Your turn row",
+        "kind": "your_turn",
+        "under": false
+      },
+      {
+        "what": "reminder",
+        "kind": "reminder",
+        "under": false
+      }
+    ]
+  },
+  "reaches": {
+    "how": "A health folder named in any chat (ref named) or meant by 'this folder' in a chat begun on it (ref meant). on: the Settings switch. can_lock: the phone has a screen lock. shut: the lock is shut, ignored when off or no screen lock. begun: the chat was begun on the folder with Ask about this. tool_answers: whether the folder tool may answer for it. tail_joins: whether the folder's card joins the tail of the message.",
+    "cases": [
+      {
+        "name": "lock shut, chat not begun, named",
+        "on": true,
+        "can_lock": true,
+        "shut": true,
+        "begun": false,
+        "ref": "named",
+        "tool_answers": false,
+        "tail_joins": false
+      },
+      {
+        "name": "lock shut, chat begun, meant",
+        "on": true,
+        "can_lock": true,
+        "shut": true,
+        "begun": true,
+        "ref": "meant",
+        "tool_answers": false,
+        "tail_joins": false
+      },
+      {
+        "name": "lock shut, chat begun, named",
+        "on": true,
+        "can_lock": true,
+        "shut": true,
+        "begun": true,
+        "ref": "named",
+        "tool_answers": false,
+        "tail_joins": false
+      },
+      {
+        "name": "lock shut, chat not begun, meant",
+        "on": true,
+        "can_lock": true,
+        "shut": true,
+        "begun": false,
+        "ref": "meant",
+        "tool_answers": false,
+        "tail_joins": false
+      },
+      {
+        "name": "lock open, chat begun, meant",
+        "on": true,
+        "can_lock": true,
+        "shut": false,
+        "begun": true,
+        "ref": "meant",
+        "tool_answers": true,
+        "tail_joins": true
+      },
+      {
+        "name": "lock open, chat begun, named",
+        "on": true,
+        "can_lock": true,
+        "shut": false,
+        "begun": true,
+        "ref": "named",
+        "tool_answers": true,
+        "tail_joins": true
+      },
+      {
+        "name": "lock open, chat not begun, named",
+        "on": true,
+        "can_lock": true,
+        "shut": false,
+        "begun": false,
+        "ref": "named",
+        "tool_answers": false,
+        "tail_joins": false
+      },
+      {
+        "name": "lock open, chat not begun, meant",
+        "on": true,
+        "can_lock": true,
+        "shut": false,
+        "begun": false,
+        "ref": "meant",
+        "tool_answers": false,
+        "tail_joins": false
+      },
+      {
+        "name": "switch off, chat not begun, named",
+        "on": false,
+        "can_lock": true,
+        "shut": true,
+        "begun": false,
+        "ref": "named",
+        "tool_answers": true,
+        "tail_joins": true
+      },
+      {
+        "name": "switch off, chat begun, meant",
+        "on": false,
+        "can_lock": true,
+        "shut": true,
+        "begun": true,
+        "ref": "meant",
+        "tool_answers": true,
+        "tail_joins": true
+      },
+      {
+        "name": "no screen lock, chat not begun, named",
+        "on": true,
+        "can_lock": false,
+        "shut": true,
+        "begun": false,
+        "ref": "named",
+        "tool_answers": true,
+        "tail_joins": true
+      },
+      {
+        "name": "no screen lock, chat begun, meant",
+        "on": true,
+        "can_lock": false,
+        "shut": true,
+        "begun": true,
+        "ref": "meant",
+        "tool_answers": true,
+        "tail_joins": true
+      }
     ]
   }
 }

@@ -309,8 +309,15 @@ internal fun MailLines(m: FolderMail, why: String, modifier: Modifier = Modifier
 }
 
 @Composable
-fun FolderRow(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, onPage: (Long) -> Unit = toPage) = DocumentCard(f.shown, remember(f.state, mails, entries) { FolderWords.stands(f, FolderState(mails, entries)) }, icon = Ic.Library,
-    news = FolderState.fresh(mails, f.seenAt).size.let { if (it == 0) "" else if (it == 1) "1 new mail" else "$it new mails" }) { onPage(f.id) }
+fun FolderRow(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, onPage: (Long) -> Unit = toPage) {
+    val ctx = LocalContext.current
+    val lockRevision by AppLock.revision.collectAsStateWithLifecycle()
+    val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
+    val locked = f.kind == Folder.HEALTH && AppLock.applies(ctx) && AppLock.shut(ctx)
+    val line = if (locked) "" else remember(f.state, mails, entries) { FolderWords.stands(f, FolderState(mails, entries)) }
+    val news = if (locked) "" else FolderState.fresh(mails, f.seenAt).size.let { if (it == 0) "" else if (it == 1) "1 new mail" else "$it new mails" }
+    DocumentCard(if (locked) HealthWords.lockedLibrary(f.shown) else f.shown, line, icon = Ic.Library, news = news) { onPage(f.id) }
+}
 
 /** A folder found in search, drawn as its row with the shown name. */
 @Composable
@@ -330,6 +337,8 @@ fun FolderShelf(modifier: Modifier = Modifier, snack: SnackbarHostState? = null)
     val host = snack ?: remember { SnackbarHostState() }
     val all by remember { dao.shelf() }.collectAsStateWithLifecycle(null)
     val l = all ?: return
+    val lockRevision by AppLock.revision.collectAsStateWithLifecycle()
+    val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     var whole by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Folder?>(null) }
     var sharing by remember { mutableStateOf<Folder?>(null) }
@@ -344,16 +353,22 @@ fun FolderShelf(modifier: Modifier = Modifier, snack: SnackbarHostState? = null)
         shown.forEach { f -> key(f.id) {
             val mails by remember { dao.mails(f.id) }.collectAsStateWithLifecycle(emptyList()); val entries by remember { dao.entries(f.id) }.collectAsStateWithLifecycle(emptyList())
             val menu = remember { mutableStateOf(false) }
-            val actions = listOf(
+            val locked = f.kind == Folder.HEALTH && AppLock.applies(ctx) && AppLock.shut(ctx)
+            fun deleteNow() = scope.launch {
+                val was = f.state
+                dao.setState(f.id, Folder.REMOVED)
+                if (host.offerUndo(ctx, "Deleted: ${f.shown}.")) dao.setState(f.id, was)
+            }
+            fun deleteLocked() { AppLockUi.ask(ctx, HealthWords.LOCK_REASON) { ok -> if (ok) deleteNow() } }
+            val actions = if (locked) listOf(
+                MsgAction("Unlock") { AppLockUi.ask(ctx, HealthWords.LOCK_REASON) { ok -> if (ok) AppLock.unlock(ctx) } },
+                MsgAction("Delete", note = "Asks for your screen lock first") { deleteLocked() },
+            ) else listOf(
                 MsgAction("Rename", spoken = "Rename folder ${f.shown}") { renaming = f },
                 if (f.state == Folder.CLOSED) MsgAction("Open again", note = "It looks for new mails again") { scope.launch { dao.setState(f.id, Folder.KEPT); FolderDesk.look(ctx, f.id, now = true) } }
                 else MsgAction("Close folder", note = "It stays here to read and looks for no new mails") { scope.launch { dao.setState(f.id, Folder.CLOSED) } },
                 MsgAction("Share as PDF", note = "One document. You see it first") { sharing = f },
-                MsgAction("Delete folder", note = "Your mailbox and chats stay as they are") { scope.launch {
-                    val was = f.state
-                    dao.setState(f.id, Folder.REMOVED)
-                    if (host.offerUndo(ctx, "Deleted: ${f.shown}.")) dao.setState(f.id, was)
-                } },
+                MsgAction("Delete folder", note = "Your mailbox and chats stay as they are") { deleteNow() },
             )
             FolderShelfRow(f, mails, entries, actions, { renaming = f }, menu)
         } }
@@ -381,13 +396,14 @@ private fun FolderShelfRow(f: Folder, mails: List<FolderMail>, entries: List<Fol
     val line = if (locked) "" else remember(f.state, mails, entries) { FolderWords.stands(f, FolderState(mails, entries)) }
     val title = if (locked) HealthWords.lockedLibrary(f.shown) else f.shown
     val news = if (locked) "" else FolderState.fresh(mails, f.seenAt).size.let { if (it == 0) "" else if (it == 1) "1 new mail" else "$it new mails" }
-    val spoken = if (locked) HealthWords.LOCKED_LIBRARY else listOf(f.shown, line, news).filter { it.isNotEmpty() }.joinToString(". ")
+    val spoken = if (locked) title else listOf(f.shown, line, news).filter { it.isNotEmpty() }.joinToString(". ")
     Row(Modifier.fillMaxWidth().clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).focusRing(CardShape)
-            .combinedClickable(role = Role.Button, onClickLabel = "open", onLongClickLabel = "More for ${f.shown}", onLongClick = { menu.value = true }) { toPage(f.id) }
+            .combinedClickable(role = Role.Button, onClickLabel = "open", onLongClickLabel = "More for ${if (locked) title else f.shown}", onLongClick = { menu.value = true }) { toPage(f.id) }
             .semantics(mergeDescendants = true) {
                 contentDescription = spoken
-                customActions = listOf(CustomAccessibilityAction("Rename") { onRename(); true }, CustomAccessibilityAction("More") { menu.value = true; true })
+                customActions = if (locked) listOf(CustomAccessibilityAction("More") { menu.value = true; true })
+                    else listOf(CustomAccessibilityAction("Rename") { onRename(); true }, CustomAccessibilityAction("More") { menu.value = true; true })
             }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             // The description above says all three, so they are not read a second time.
             IconListRow(Ic.Library, Modifier.fillMaxWidth(), tint = C.text, trailingReserve = 0.dp, spacing = 12.dp, contentModifier = Modifier.clearAndSetSemantics {}) {
@@ -396,6 +412,6 @@ private fun FolderShelfRow(f: Folder, mails: List<FolderMail>, entries: List<Fol
                 if (news.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Lamp(C.accent); Text(news, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text) }
             }
         }
-        Box(Modifier.padding(end = 4.dp)) { MoreMenu(actions, C.text2, "More for ${f.shown}", menu) }
+        Box(Modifier.padding(end = 4.dp)) { MoreMenu(actions, C.text2, "More for ${if (locked) title else f.shown}", menu) }
     }
 }

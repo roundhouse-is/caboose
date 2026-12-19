@@ -228,10 +228,14 @@ class HealthUiTest {
 
     @Test fun aLockedHealthFolderSaysLockedInTheLibrary() {
         seedHealth()
-        AppLock.unlock(ctx)
+        AppLock.forgetOpen()
         show("light", 1f) { FolderShelf() }
-        page.waitUntil(5_000) { page.onAllNodesWithContentDescription(HealthWords.LOCKED_LIBRARY).fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithContentDescription(HealthWords.LOCKED_LIBRARY).assertExists()
+        if (AppLock.applies(ctx)) page.waitUntil(5_000) { page.onAllNodesWithContentDescription(HealthWords.LOCKED_LIBRARY).fetchSemanticsNodes().isNotEmpty() }
+        if (AppLock.applies(ctx)) page.onNodeWithContentDescription(HealthWords.LOCKED_LIBRARY).assertExists()
+        else page.onNodeWithContentDescription(HealthWords.TITLE).assertExists()
+        page.runOnIdle { AppLock.unlock(ctx) }
+        page.waitForIdle()
+        page.onNodeWithContentDescription(HealthWords.TITLE).assertExists()
     }
 
     @Test fun aLockedHealthFolderShowsNoContent() {

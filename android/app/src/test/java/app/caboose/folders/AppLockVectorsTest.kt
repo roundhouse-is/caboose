@@ -1,6 +1,9 @@
 package app.caboose.folders
 
 import app.caboose.data.AppLock
+import app.caboose.turns.End
+import app.caboose.turns.Notes
+import app.caboose.turns.Note
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -33,5 +36,24 @@ class AppLockVectorsTest {
         assertNull(AppLock.startLine(hasScreenLock = true, on = false))
         assertEquals("Set a screen lock on this phone to lock Your health.", AppLock.startLine(hasScreenLock = false, on = true))
         assertEquals("Set a screen lock on this phone to lock Your health.", AppLock.startLine(hasScreenLock = false, on = false))
+    }
+
+    @Test fun reachesFollowTheSharedCases() {
+        for (c in doc.getValue("reaches").jsonObject.a("cases")) {
+            val named = c.s("ref") == "named"
+            assertEquals(c.s("name") + " tool", c.b("tool_answers"), AppLock.toolAnswers(c.b("on"), c.b("can_lock"), c.b("shut"), c.b("begun"), named))
+            assertEquals(c.s("name") + " tail", c.b("tail_joins"), AppLock.tailJoins(c.b("on"), c.b("can_lock"), c.b("shut"), c.b("begun"), named))
+        }
+    }
+
+    @Test fun lockedToolReplyAndLibraryRowUseTheSpecWords() {
+        assertEquals("The folder is locked. Tell the user to open it in Library and use Ask about this there.", HealthWords.LOCKED_TOOL)
+        assertEquals("Your health, locked", HealthWords.lockedLibrary("Your health"))
+        assertEquals("Mum's health, locked", HealthWords.lockedLibrary("Mum's health"))
+    }
+
+    @Test fun theNoticeOfAFinishedAnswerNeverCarriesAHealthChatsWords() {
+        assertEquals(Note("Your answer is ready", "", "Your answer is ready"), Notes.ended(End.Ready, "Arztbrief", locked = true))
+        assertEquals(Note("Answer ready", "Trip to Oslo", "Answer ready"), Notes.ended(End.Ready, "Trip to Oslo"))
     }
 }

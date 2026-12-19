@@ -26,6 +26,20 @@ object AppLock {
     /** What the one lock covers. */
     fun covers(kind: String): Boolean = kind in covered
 
+    /** Whether the folder tool may answer for a health folder: never while shut; while open only in a chat begun on it. */
+    fun toolAnswers(on: Boolean, canLock: Boolean, shut: Boolean, begun: Boolean, named: Boolean): Boolean = when {
+        !(on && canLock) -> begun || named
+        shut -> false
+        else -> begun
+    }
+
+    /** Whether a health folder's card joins the tail: never while shut; while open only in a chat begun on it. */
+    fun tailJoins(on: Boolean, canLock: Boolean, shut: Boolean, begun: Boolean, named: Boolean): Boolean = when {
+        !(on && canLock) -> begun || named
+        shut -> false
+        else -> begun
+    }
+
     /** The line at the end of the start card of Your health, or null when the switch is off and the phone can lock. */
     fun startLine(hasScreenLock: Boolean, on: Boolean): String? = when {
         !hasScreenLock -> HealthWords.START_NO_LOCK

@@ -8,6 +8,7 @@ import app.caboose.agent.ToolDef
 import app.caboose.agent.ToolEnv
 import app.caboose.data.AppDb
 import app.caboose.data.AppLock
+import app.caboose.data.Prefs
 import app.caboose.data.Message
 import app.caboose.docs.DocMessage
 import app.caboose.mail.*
@@ -123,18 +124,25 @@ object FolderTool {
         if (all.isEmpty()) return null to "The user has no folder yet. To keep track of a matter, call this with action start."
         val key = name.trim()
         val active = activeInChat(all, env)
-        fun locked(w: FolderWhole?) = w != null && w.folder.kind == Folder.HEALTH && AppLock.applies(env.ctx) && AppLock.shut(env.ctx)
+        val on = Prefs.get(env.ctx).value.lockOn
+        val canLock = AppLock.hasScreenLock(env.ctx)
+        val shut = AppLock.shut(env.ctx)
+        fun begunOn(w: FolderWhole) = HealthChats.begunOn(env.ctx, env.chat, w.folder.id)
+        fun allowed(w: FolderWhole, named: Boolean) = w.folder.kind != Folder.HEALTH || AppLock.toolAnswers(on, canLock, shut, begunOn(w), named)
+        val visible = all.filter { allowed(it, named = true) }
+        fun lockedReply() = null to HealthWords.LOCKED_TOOL
         if ((key.isEmpty() || key.lowercase() in deictic) && active != null) {
-            if (locked(active)) return null to HealthWords.LOCKED_TOOL
+            if (!allowed(active, named = false)) return lockedReply()
             return active to ""
         }
-        val hit = FolderAsk.pick(name, all); hit.singleOrNull()?.let { if (locked(it)) return null to HealthWords.LOCKED_TOOL; return it to "" }
+        val hit = FolderAsk.pick(name, all); hit.singleOrNull()?.let { if (!allowed(it, named = true)) return lockedReply(); return it to "" }
         if (hit.isEmpty() && active != null && key.lowercase() in setOf("trip", "folder")) {
-            if (locked(active)) return null to HealthWords.LOCKED_TOOL
+            if (!allowed(active, named = false)) return lockedReply()
             return active to ""
         }
-        return null to if (hit.isNotEmpty()) "${hit.size} folders fit. Ask the user which one is meant, and then call this again with its id.\n" + FolderAsk.names(hit)
-            else (if (key.isBlank()) "These are the user's folders." else "No folder has exactly this name.") + " If one of these is clearly meant, call this again with its id as name. If two could be meant, ask the user which one. If none fits, say that there is no folder for it.\n" + FolderAsk.names(all)
+        val choose = hit.filter { it in visible }
+        return null to if (choose.isNotEmpty()) "${choose.size} folders fit. Ask the user which one is meant, and then call this again with its id.\n" + FolderAsk.names(choose)
+            else (if (key.isBlank()) "These are the user's folders." else "No folder has exactly this name.") + " If one of these is clearly meant, call this again with its id as name. If two could be meant, ask the user which one. If none fits, say that there is no folder for it.\n" + FolderAsk.names(visible)
     }
 
     private suspend fun read(name: String, search: String, env: ToolEnv): String {
