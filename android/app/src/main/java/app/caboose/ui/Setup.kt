@@ -308,6 +308,8 @@ private fun ColumnScope.Connect(app: AppVm, sv: ModelServer, ask: Ask, onBack: (
     val roundhouse = ask == Ask.Roundhouse
     val form = SETUP + sv.id
     val f = app.forms.of(form, sv)
+    // The forms live outside the screen, so a result from another one is not kept here.
+    LaunchedEffect(ask) { f.edited() }
     var nothing by remember { mutableStateOf(false) }
     var help by rememberSaveable { mutableStateOf(false) }
     val id = s.placeFor(f.at)
