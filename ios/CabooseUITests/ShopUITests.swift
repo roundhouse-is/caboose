@@ -34,7 +34,7 @@ final class ShopUITests: ScreenTest {
             case "empty":
                 seen("Find your orders")
             case "find":
-                seen("3 orders, 9 mails")
+                seen("4 orders, 8 mails")
             case "folder":
                 seen("Orders")
             case "order":
@@ -218,6 +218,37 @@ final class ShopUITests: ScreenTest {
     func testRound1aDarkNormal() { captureGroup(theme: "dark", large: false, seeds: Self.round1aSeeds) }
     func testRound1aLightLargest() { captureGroup(theme: "light", large: true, seeds: Self.round1aSeeds) }
     func testRound1aDarkLargest() { captureGroup(theme: "dark", large: true, seeds: Self.round1aSeeds) }
+
+    /// The card of found orders before Keep these, while keeping, after, and kept orders of one order merged in the list.
+    private func captureReview(theme: String, large: Bool) {
+        let size = large ? "largest" : "normal"
+        launchSeed("find", theme: theme, large: large)
+        seen("4 orders, 8 mails")
+        seen("Not sure about")
+        shot("review-before-\(theme)-\(size)")
+        if large {
+            for _ in 0..<4 { app.swipeUp() }
+            shot("review-before-end-\(theme)-\(size)")
+        }
+        tap("Keep these")
+        seen("3 orders kept")
+        shot("review-after-\(theme)-\(size)")
+        app.terminate()
+        launchSeed("find_keeping", theme: theme, large: large)
+        seen("Keeping 3 orders")
+        XCTAssertFalse(button("Keep these").isEnabled)
+        shot("review-keeping-\(theme)-\(size)")
+        app.terminate()
+        launchSeed("merged", theme: theme, large: large)
+        seen("Espresso beans 1 kg")
+        shot("review-merged-\(theme)-\(size)")
+        app.terminate()
+    }
+
+    func testReviewLightNormal() { captureReview(theme: "light", large: false) }
+    func testReviewDarkNormal() { captureReview(theme: "dark", large: false) }
+    func testReviewLightLargest() { captureReview(theme: "light", large: true) }
+    func testReviewDarkLargest() { captureReview(theme: "dark", large: true) }
 
     private func captureExtras(theme: String, large: Bool) {
         let size = large ? "largest" : "normal"

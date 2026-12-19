@@ -26,7 +26,8 @@ object ShopFind {
         val mails: List<FolderMail>, val doubt: Boolean, val why: String = "", val parcel: String = "",
     )
     class Card(val orders: List<Candidate>, val mails: Int)
-    data class Found(val line: String = "", val card: Card? = null, val fault: String = "")
+    /** [keeping] is how many orders are being kept from [card] right now, [kept] the short result once they are. */
+    data class Found(val line: String = "", val card: Card? = null, val fault: String = "", val keeping: Int = 0, val kept: String = "")
     val state = MutableStateFlow<Map<Long, Found>>(emptyMap())
 
     fun no(ctx: Context, id: Long) {
@@ -82,15 +83,31 @@ object ShopFind {
 
     private fun day(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().toString()
 
+    /** What the card says while the ticked orders are kept, and after. */
+    fun keepingLine(n: Int) = if (n == 1) "Keeping 1 order" else "Keeping $n orders"
+    fun keptLine(n: Int) = if (n == 1) "1 order kept" else "$n orders kept"
+
+    /**
+     * Keeps the ticked orders. The card says at once that it is keeping them, and then how many were kept; the order pages read their
+     * mails after that, each on its own page, so the card does not wait for the server.
+     */
     suspend fun keep(ctx: Context, shoppingId: Long, card: Card, chosen: Set<String>): List<Long> {
-        val shopping = ShopOrders.ensureShopping(ctx)
-        val made = ArrayList<Long>()
-        for (c in card.orders.filter { it.id in chosen }) {
-            val id = ShopOrders.create(ctx, shopping, c.shop, c.shopDomain, c.number, c.mails, itemName = c.item)
-            made += id
+        val picked = card.orders.filter { it.id in chosen }
+        state.value = state.value + (shoppingId to Found(card = card, keeping = picked.size))
+        try {
+            val shopping = ShopOrders.ensureShopping(ctx)
+            val made = picked.map { c -> ShopOrders.create(ctx, shopping, c.shop, c.shopDomain, c.number, c.mails, itemName = c.item, wait = false) }
+            ShopDesk.dao(ctx).setFindAsked(shoppingId, ShopPage.ASK_YES)
+            state.value = state.value + (shoppingId to Found(kept = keptLine(made.size)))
+            return made
+        } catch (e: Exception) {
+            state.value = state.value + (shoppingId to Found(card = card))
+            throw e
         }
-        ShopDesk.dao(ctx).setFindAsked(shoppingId, ShopPage.ASK_YES)
-        state.value = state.value - shoppingId
-        return made
+    }
+
+    /** The result line goes when the person leaves the folder. */
+    fun seen(shoppingId: Long) {
+        if (state.value[shoppingId]?.kept?.isNotEmpty() == true) state.value = state.value - shoppingId
     }
 }

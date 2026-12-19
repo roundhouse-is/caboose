@@ -63,16 +63,33 @@ enum ShopDebug {
             let shopping = app.shop.openOrCreateShopping()
             router.path = [.folder(shopping.id)]
 
-        case "find":
+        case "find", "find_keeping":
             let shopping = app.shop.openOrCreateShopping()
             app.shop.findResult = ShopDesk.FindResult(
                 orders: [
                     .init(id: "vw", shopName: "Voltwerk", shopDomain: "voltwerk.example", number: "VW-418833", firstItem: "Halden Arc 7700 16 GB", orderedDay: today.plus(days: -3), mails: makeMails(3, sender: "orders@voltwerk.example", name: "Voltwerk", subject: "Order VW-418833", at: now), entries: [], sure: true),
-                    .init(id: "fb", shopName: "Fjellbrook", shopDomain: "fjellbrook.example", number: "FB-20931", firstItem: "Merino socks, 3 pairs", orderedDay: today.plus(days: -8), mails: makeMails(3, sender: "orders@fjellbrook.example", name: "Fjellbrook", subject: "Order FB-20931", at: now.addingTimeInterval(-86_400 * 5)), entries: [], sure: true),
-                    .init(id: "bh", shopName: "Bytehaus", shopDomain: "bytehaus.example", number: "BH-90211", firstItem: "Tern NV2 2 TB", orderedDay: today.plus(days: -12), mails: makeMails(3, sender: "orders@bytehaus.example", name: "Bytehaus", subject: "Order BH-90211", at: now.addingTimeInterval(-86_400 * 9)), entries: [], sure: true),
+                    .init(id: "fb", shopName: "Fjellbrook", shopDomain: "fjellbrook.example", number: "FB-20931", firstItem: "Merino socks, 3 pairs", orderedDay: today.plus(days: -8), mails: makeMails(2, sender: "orders@fjellbrook.example", name: "Fjellbrook", subject: "Order FB-20931", at: now.addingTimeInterval(-86_400 * 5)), entries: [], sure: true),
+                    .init(id: "bh", shopName: "Bytehaus", shopDomain: "bytehaus.example", number: "BH-90211", firstItem: "Tern NV2 2 TB", orderedDay: today.plus(days: -12), mails: makeMails(2, sender: "orders@bytehaus.example", name: "Bytehaus", subject: "Order BH-90211", at: now.addingTimeInterval(-86_400 * 9)), entries: [], sure: true),
+                    .init(id: "kh", shopName: "Kornhaus", shopDomain: "kornhaus.example", number: "", firstItem: "Espresso beans 1 kg", orderedDay: today.plus(days: -5), mails: makeMails(1, sender: "shop@kornhaus.example", name: "Kornhaus", subject: "Payment received", at: now.addingTimeInterval(-86_400 * 5 - 1_800)), entries: [], sure: false),
                 ],
-                mailCount: 9
+                mailCount: 8
             )
+            if mode == "find_keeping" { app.shop.keepingFound = 3 }
+            router.path = [.folder(shopping.id)]
+
+        // Three kept orders that are one, from before mails of one order were joined: they merge when the folder opens.
+        case "merged":
+            let shopping = app.shop.openOrCreateShopping()
+            _ = seedVoltwerkOrder(app, shoppingId: shopping.id, now: now, expectedFrom: "2026-12-21", expectedTo: "2026-12-23")
+            for (days, subject, step) in [(4.0, "Order confirmed", "ordered"), (3.9, "Payment received", "paid"), (2.0, "Your order is packed", "packed")] {
+                let at = now.addingTimeInterval(-86_400 * days)
+                var m = FolderMail(id: 1, box: 1, uid: Int(days * 10), sender: "shop@kornhaus.example", name: "Kornhaus", subject: subject, at: at, text: "\(subject)\nEspresso beans 1 kg, 1 x 18.90 EUR")
+                m.place = .inside
+                m.read = true
+                m.readAt = at
+                let e = FolderEntry(id: 1, kind: .stage, value: step, quote: subject, mail: 1, at: at)
+                app.shop.createOrderFolder(shoppingId: shopping.id, shopName: "Kornhaus", shopDomain: "kornhaus.example", orderNumber: "", firstItem: "Espresso beans 1 kg", mails: [m], entries: [e], foundAt: nil)
+            }
             router.path = [.folder(shopping.id)]
 
         case "folder":

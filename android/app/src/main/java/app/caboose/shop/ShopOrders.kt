@@ -15,7 +15,8 @@ object ShopOrders {
 
     suspend fun ensureShopping(ctx: Context): Long = ShopDesk.start(ctx)
 
-    suspend fun create(ctx: Context, shoppingId: Long, shop: String, senderDomain: String, number: String, mails: List<FolderMail>, foundAt: Long = 0, itemName: String = ""): Long {
+    /** Makes an order page. With [wait] false its mails are read after it returns. */
+    suspend fun create(ctx: Context, shoppingId: Long, shop: String, senderDomain: String, number: String, mails: List<FolderMail>, foundAt: Long = 0, itemName: String = "", wait: Boolean = true): Long {
         val now = System.currentTimeMillis()
         val item = itemName.takeIf { it.isNotBlank() } ?: mails.firstNotNullOfOrNull { m -> m.text.lines().firstOrNull { it.contains("1 x ") }?.substringAfter("1 x ")?.trim() }?.take(60)
         val name = listOf(shop.ifBlank { senderDomain.ifBlank { "Order" } }, item ?: number.ifBlank { "Order" }).joinToString(": ").take(120)
@@ -24,7 +25,8 @@ object ShopOrders {
         ShopDesk.dao(ctx).putPage(ShopPage(folderId = id, role = ShopPage.ORDER, parentId = shoppingId, number = number, shop = senderDomain, foundAt = foundAt))
         val rows = mails.map { m -> m.copy(id = 0, folderId = id, place = FolderMail.IN, fits = "yes", byPerson = true, why = "", number = number, foundAt = now, readAt = 0) }
         folderDao.insertMails(rows)
-        FolderDesk.rest(ctx, id).join()
+        val read = FolderDesk.rest(ctx, id)
+        if (wait) read.join()
         return id
     }
 
@@ -58,17 +60,20 @@ object ShopOrders {
         val dao = FolderDesk.dao(ctx); val shop = ShopDesk.dao(ctx)
         val pages = shop.ordersOnce(shoppingId).associateBy { it.folderId.toString() }
         val now = System.currentTimeMillis()
+        // Oldest first: a group's first piece is its oldest order.
         for (g in OrderGroup.group(pages.values.map { piece(ctx, it) }).groups.filter { it.ids.size > 1 }) {
             val keep = pages.getValue(g.ids.first())
             val have = dao.mailsOnce(keep.folderId).map { key(it) }.toMutableSet()
             for (id in g.ids.drop(1)) {
                 val other = pages.getValue(id)
+                // What was read in a mail goes with it, so the merged order shows its latest step at once.
                 val moved = dao.mailsOnce(other.folderId).filter { have.add(key(it)) }
-                if (moved.isNotEmpty()) dao.insertMails(moved.map { it.copy(id = 0, folderId = keep.folderId, number = g.number, foundAt = now, readAt = 0) })
+                    .associate { m -> m.id to dao.insertMail(m.copy(id = 0, folderId = keep.folderId, number = g.number.ifBlank { m.number }, foundAt = now)) }
+                val entries = dao.entriesOnce(other.folderId).mapNotNull { e -> moved[e.sourceId]?.let { e.copy(id = 0, folderId = keep.folderId, sourceId = it) } }
+                if (entries.isNotEmpty()) dao.insertEntries(entries)
                 dao.setState(other.folderId, Folder.REMOVED)
             }
             if (keep.number.isBlank() && g.number.isNotBlank()) shop.setOrder(keep.folderId, g.number, keep.shop, shoppingId)
-            FolderDesk.rest(ctx, keep.folderId)
         }
     }
 

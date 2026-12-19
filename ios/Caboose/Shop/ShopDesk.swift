@@ -135,6 +135,8 @@ import SwiftData
 
     var finding = false
     var findResult: FindResult?
+    /// How many found orders are being kept right now; the card says so and takes no more taps.
+    var keepingFound = 0
     var findFault = ""
 
     /// Searches the last `days` of mail (at most `maxMails` mails read), runs `OrderRead`, and makes one row of the mails about one order.
@@ -193,6 +195,7 @@ import SwiftData
 
     @discardableResult
     func keepFoundOrders(_ selected: Set<String>) -> (() -> Void) {
+        defer { keepingFound = 0 }
         guard let result = findResult else { return {} }
         let shopping = openOrCreateShopping()
         if let sp = app.store.shopPage(for: shopping.id) {

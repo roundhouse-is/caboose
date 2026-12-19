@@ -98,9 +98,11 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
             }
         }
     }
+    DisposableEffect(id) { onDispose { ShopFind.seen(id) } }
     if (finding != null) {
         val card = finding.card
-        if (card != null) ShopFindCard(card, onKeep = { chosen ->
+        if (finding.kept.isNotEmpty()) Panel { Text(finding.kept, style = T.body, color = C.text, modifier = Modifier.fillMaxWidth().then(Told).padding(14.dp)) }
+        else if (card != null) ShopFindCard(card, finding.keeping, onKeep = { chosen ->
             shopFindKeep(ctx, id, card, chosen, onSnack)
         }, onNotNow = { ShopFind.state.value = ShopFind.state.value - id })
         else if (finding.fault.isEmpty()) TaskLine(finding.line.ifBlank { "Searching your mail" })
@@ -140,22 +142,20 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
 
 private fun shopFindKeep(ctx: android.content.Context, id: Long, card: ShopFind.Card, chosen: Set<String>, onSnack: (String) -> Unit) {
     app.caboose.agent.ContextEngine.scope.launch {
-        runCatching {
-            val made = ShopFind.keep(ctx, id, card, chosen)
-            onSnack(if (made.size == 1) "1 order kept" else "${made.size} orders kept")
-        }.onFailure { onSnack(it.message.orEmpty().ifBlank { "Could not keep these orders." }) }
+        runCatching { ShopFind.keep(ctx, id, card, chosen) }.onFailure { onSnack(it.message.orEmpty().ifBlank { "Could not keep these orders." }) }
     }
 }
 
 @Composable
-private fun ShopFindCard(card: ShopFind.Card, onKeep: (Set<String>) -> Unit, onNotNow: () -> Unit) {
+private fun ShopFindCard(card: ShopFind.Card, keeping: Int, onKeep: (Set<String>) -> Unit, onNotNow: () -> Unit) {
+    val busy = keeping > 0
     val sure = card.orders.filter { !it.doubt }
     val doubt = card.orders.filter { it.doubt }
     val rows = remember(card) { card.orders.map { c -> FindCard.Row(c.id, c.doubt, c.mails.map { m -> m.messageId.ifBlank { "${m.account}:${m.uid}:${m.at}" } }) } }
     val picked = rememberSaveable(card) { mutableStateOf(FindCard.ticked(rows)) }
     @Composable fun row(c: ShopFind.Candidate) {
         val on = c.id in picked.value
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on, role = Role.Checkbox) { picked.value = if (on) picked.value - c.id else picked.value + c.id }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on, enabled = !busy, role = Role.Checkbox) { picked.value = if (on) picked.value - c.id else picked.value + c.id }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Checkbox(on, null, colors = CheckboxDefaults.colors(checkedColor = C.text, checkmarkColor = C.bg, uncheckedColor = C.edge))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("${c.shop}, ${c.item}", style = T.bold, color = C.text)
@@ -171,12 +171,13 @@ private fun ShopFindCard(card: ShopFind.Card, onKeep: (Set<String>) -> Unit, onN
                 Section("Not sure about")
                 Column { doubt.forEach { row(it) } }
             }
+            if (busy) TaskLine(ShopFind.keepingLine(keeping))
             if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlineButton("Not now", Modifier.fillMaxWidth(), onClick = onNotNow)
-                PrimaryButton("Keep these", Modifier.fillMaxWidth(), enabled = picked.value.isNotEmpty(), onClick = { onKeep(picked.value) })
+                OutlineButton("Not now", Modifier.fillMaxWidth(), enabled = !busy, onClick = onNotNow)
+                PrimaryButton("Keep these", Modifier.fillMaxWidth(), enabled = !busy && picked.value.isNotEmpty(), onClick = { onKeep(picked.value) })
             } else ButtonPair {
-                OutlineButton("Not now", onClick = onNotNow)
-                PrimaryButton("Keep these", enabled = picked.value.isNotEmpty(), onClick = { onKeep(picked.value) })
+                OutlineButton("Not now", enabled = !busy, onClick = onNotNow)
+                PrimaryButton("Keep these", enabled = !busy && picked.value.isNotEmpty(), onClick = { onKeep(picked.value) })
             }
         }
     }

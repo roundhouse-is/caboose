@@ -62,17 +62,39 @@ object ShopBuild {
                 val id = ShopDesk.start(ctx)
                 "folder:$id"
             }
-            "find" -> {
+            "find", "find_keeping", "find_kept" -> {
                 seedBox()
                 val id = ShopDesk.start(ctx)
                 ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_YES)
                 val third = today().minusDays(4)
+                fun mails(n: Int, sender: String, name: String, subject: String, day: LocalDate) = (1..n).map { i ->
+                    FolderMail(account = "1", box = "all", uid = ++uid, sender = sender, senderName = name, subject = "$subject ($i)", at = at(day, 9 + i, 0), text = "$subject update $i.")
+                }
                 val card = ShopFind.Card(listOf(
-                    ShopFind.Candidate("a", "Voltwerk", "voltwerk.example", "VW-418833", "Halden Arc 7700 16 GB", today().minusDays(3).toString(), emptyList(), false),
-                    ShopFind.Candidate("b", "Fjellbrook", "fjellbrook.example", "FB-20931", "Merino socks, 3 pairs", today().minusDays(8).toString(), emptyList(), false),
-                    ShopFind.Candidate("c", "Bytehaus", "bytehaus.example", "BH-77120", "Lumen P5 1 TB", third.toString(), emptyList(), false),
-                ), 9)
-                ShopFind.state.value = mapOf(id to ShopFind.Found(card = card))
+                    ShopFind.Candidate("a", "Voltwerk", "voltwerk.example", "VW-418833", "Halden Arc 7700 16 GB", today().minusDays(3).toString(), mails(3, "orders@voltwerk.example", "Voltwerk", "Order VW-418833", today().minusDays(3)), false),
+                    ShopFind.Candidate("b", "Fjellbrook", "fjellbrook.example", "FB-20931", "Merino socks, 3 pairs", today().minusDays(8).toString(), mails(2, "orders@fjellbrook.example", "Fjellbrook", "Order FB-20931", today().minusDays(8)), false),
+                    ShopFind.Candidate("c", "Bytehaus", "bytehaus.example", "BH-77120", "Lumen P5 1 TB", third.toString(), mails(2, "orders@bytehaus.example", "Bytehaus", "Order BH-77120", third), false),
+                    ShopFind.Candidate("d", "Kornhaus", "kornhaus.example", "", "Espresso beans 1 kg", today().minusDays(5).toString(), mails(1, "shop@kornhaus.example", "Kornhaus", "Payment received", today().minusDays(5)), true, why = "number"),
+                ), 8)
+                if (mode == "find_kept") {
+                    seedVw(ctx, id); seedFjellbrook(ctx, id); seedLumenOrder(ctx, id)
+                    ShopFind.state.value = mapOf(id to ShopFind.Found(kept = ShopFind.keptLine(3)))
+                } else ShopFind.state.value = mapOf(id to ShopFind.Found(card = card, keeping = if (mode == "find_keeping") 3 else 0))
+                "folder:$id"
+            }
+            // Three kept orders that are one, from before mails of one order were joined: they merge when the folder opens.
+            "merged" -> {
+                seedBox()
+                val id = ShopDesk.start(ctx)
+                ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_NO)
+                seedVw(ctx, id)
+                val d = today()
+                listOf(Triple(d.minusDays(4), "Order confirmed", "ordered"), Triple(d.minusDays(4), "Payment received", "paid"), Triple(d.minusDays(2), "Your order is packed", "packed")).forEach { (day, subject, step) ->
+                    val when_ = at(day, if (step == "paid") 11 else 9, 30)
+                    val oid = newOrderFolder(ctx, id, "Kornhaus", "Espresso beans 1 kg", "", "kornhaus.example", when_)
+                    val m = addMail(ctx, oid, "shop@kornhaus.example", "Kornhaus", subject, when_, "$subject\nEspresso beans 1 kg, 1 x 18.90 EUR\n", "kornhaus.example")
+                    entry(oid, "stage", value = step, quote = subject, sourceId = m, at = when_)
+                }
                 "folder:$id"
             }
             "folder" -> {

@@ -7,7 +7,12 @@ struct ShopFindSheet: View {
     let onDismiss: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var app
     @State private var selected: Set<String> = []
+    /// Set by Keep these: the orders are kept once the card has shown that it is keeping them.
+    @State private var asked = false
+
+    private var keeping: Int { app.shop.keepingFound }
 
     private var rows: [FindCard.Row] {
         result.orders.map { o in FindCard.Row(id: o.id, doubt: !o.sure, mails: o.mails.map { $0.messageId.isEmpty ? "\($0.box):\($0.uid):\($0.at.timeIntervalSince1970)" : $0.messageId }) }
@@ -45,21 +50,36 @@ struct ShopFindSheet: View {
                 .card(Ink.amber)
             }
 
+            if keeping > 0 {
+                HStack(spacing: 10) {
+                    Lamp(color: Ink.amber, pulse: true, size: 10)
+                    Text(keeping == 1 ? "Keeping 1 order" : "Keeping \(keeping) orders").voice(.body)
+                }
+                .accessibilityElement(children: .combine)
+                .padding(.top, 6)
+            }
             Pair {
                 Button("Not now") {
                     onDismiss()
                     dismiss()
                 }
                 .buttonStyle(OutlineButton())
+                .disabled(keeping > 0)
 
                 Button("Keep these") {
-                    onKeep(selected)
-                    dismiss()
+                    app.shop.keepingFound = selected.count
+                    asked = true
                 }
                 .buttonStyle(MainButton())
-                .disabled(selected.isEmpty)
+                .disabled(selected.isEmpty || keeping > 0)
             }
             .padding(.top, 6)
+        }
+        .interactiveDismissDisabled(keeping > 0)
+        .task(id: asked) {
+            guard asked else { return }
+            onKeep(selected)
+            dismiss()
         }
         .onAppear {
             if selected.isEmpty {
@@ -100,6 +120,7 @@ struct ShopFindSheet: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .disabled(keeping > 0)
         .accessibilityAddTraits(selected.contains(o.id) ? .isSelected : [])
     }
 }
