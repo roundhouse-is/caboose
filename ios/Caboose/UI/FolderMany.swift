@@ -133,21 +133,20 @@ struct FolderSummary: View {
             AccessibilityNotification.Announcement("Copied").post()
         }
         let text = (Text(copied == e.id ? "Copied " : "\(label) ") + Text(e.value).font(Voice.strong.font(body17))).voice(.body).multilineTextAlignment(.leading)
-        // A chip that needs two lines, at a large text size, is a block: a pill would cut its words at the ends.
-        return ViewThatFits(in: .horizontal) {
-            chip(text.fixedSize(horizontal: true, vertical: false), corner: 24)
-            chip(text.fixedSize(horizontal: false, vertical: true), corner: 10)
-        }
-        // A tap copies and a long press puts it right. A button would copy as well when the long press ends.
-        .onTapGesture(perform: copy).onLongPressGesture { fix?(e) }
-        .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
-        .accessibilityLabel(copied == e.id ? "Copied, \(label) \(e.value)" : "\(label) \(e.value)").accessibilityHint("Copies it")
-        .accessibilityAction { copy() }
-        .accessibilityActions { if let fix { Button("Not right") { fix(e) } } }
+        // Every chip uses the same rounded box, border and padding whatever the value's length.
+        return chip(text)
+            // A tap copies and a long press puts it right. A button would copy as well when the long press ends.
+            .onTapGesture(perform: copy).onLongPressGesture { fix?(e) }
+            .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
+            .accessibilityLabel(copied == e.id ? "Copied, \(label) \(e.value)" : "\(label) \(e.value)").accessibilityHint("Copies it")
+            .accessibilityAction { copy() }
+            .accessibilityActions { if let fix { Button("Not right") { fix(e) } } }
     }
-    private func chip(_ text: some View, corner: CGFloat) -> some View {
-        text.padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 48)
-            .overlay { RoundedRectangle(cornerRadius: corner, style: .circular).strokeBorder(Ink.edge, lineWidth: 2) }.contentShape(.rect(cornerRadius: corner, style: .circular))
+    private func chip(_ text: some View) -> some View {
+        text.fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 48)
+            .overlay { RoundedRectangle(cornerRadius: 10, style: .circular).strokeBorder(Ink.edge, lineWidth: 2) }
+            .contentShape(.rect(cornerRadius: 10, style: .circular))
     }
 }
 

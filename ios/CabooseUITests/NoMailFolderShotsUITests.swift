@@ -12,7 +12,7 @@ final class NoMailFolderShotsUITests: ScreenTest {
     private func swipeUntil(_ test: () -> Bool) {
         for _ in 0..<24 where !test() {
             let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
-            let b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.30))
+            let b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
             a.press(forDuration: 0.1, thenDragTo: b)
         }
     }
@@ -29,6 +29,9 @@ final class NoMailFolderShotsUITests: ScreenTest {
         let noMailsYet = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "No mails yet")).firstMatch
         XCTAssertFalse(noMailYet.exists, "should not say No mail yet")
         XCTAssertFalse(noMailsYet.exists, "should not say No mails yet")
+        let winH = app.windows.firstMatch.frame.height
+        let bookingChip = app.buttons["Booking number QK4P2M"].firstMatch
+        let orderChip = app.buttons["Order number 914-5521873306(2)"].firstMatch
         if state == "nomail" {
             XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Mail is not connected")).firstMatch.exists)
             XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Mail checked")).firstMatch.exists)
@@ -37,9 +40,11 @@ final class NoMailFolderShotsUITests: ScreenTest {
             shot("\(state)-\(theme)-\(size)-top")
             if large {
                 let stands = app.staticTexts["1 paper."].firstMatch
-                swipeUntil { stands.exists && stands.isHittable }
+                swipeUntil { stands.exists && orderChip.exists && bookingChip.exists && stands.frame.maxY <= winH - 60 && orderChip.frame.minY >= 120 && bookingChip.frame.maxY <= winH - 60 }
                 shot("\(state)-\(theme)-\(size)-mid")
             }
+            XCTAssertTrue(bookingChip.exists && orderChip.exists, "both key number chips should show")
+            XCTAssertFalse(bookingChip.frame.intersects(orderChip.frame), "chips must not touch: \(bookingChip.frame) vs \(orderChip.frame)")
             let connect = app.buttons["Connect mail"].firstMatch
             swipeUntil { connect.exists && connect.isHittable }
             XCTAssertTrue(connect.exists, "Connect mail should be reachable")
@@ -50,9 +55,11 @@ final class NoMailFolderShotsUITests: ScreenTest {
             shot("\(state)-\(theme)-\(size)-top")
             if large {
                 let stands = app.staticTexts["1 paper."].firstMatch
-                swipeUntil { stands.exists && stands.isHittable }
+                swipeUntil { stands.exists && orderChip.exists && bookingChip.exists && stands.frame.maxY <= winH - 60 && orderChip.frame.minY >= 120 && bookingChip.frame.maxY <= winH - 60 }
                 shot("\(state)-\(theme)-\(size)-mid")
             }
+            XCTAssertTrue(bookingChip.exists && orderChip.exists, "both key number chips should show")
+            XCTAssertFalse(bookingChip.frame.intersects(orderChip.frame), "chips must not touch: \(bookingChip.frame) vs \(orderChip.frame)")
             let look = app.buttons["Look for new mails now"].firstMatch
             swipeUntil { look.exists && look.isHittable }
             XCTAssertTrue(look.exists, "Look now should be reachable")

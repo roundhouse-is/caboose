@@ -964,11 +964,12 @@ enum Debug {
             ctx.insert(f); app.store.number(f)
             let pdf = Data("%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n".utf8)
             let file = try? FolderFiles.put(app.store, pdf, PaperFile.pdf)
-            let paperText = "Rail ticket, Oslo to Bergen. Booking number TB-440912. Serial number 740-5182930416."
+            let paperText = "Rail ticket, Oslo to Bergen. Booking number QK4P2M. Order number 914-5521873306(2)."
             var paper = FolderPapers.added(.shared, "Pass_2041_K.pdf", file, now: now, text: paperText)
             paper.id = f.numbered(); paper.title = "Rail ticket, Oslo to Bergen"; paper.read = true; paper.readAt = now; paper.filed = now
-            let booking = FolderEntry(id: f.numbered(), kind: .number, label: "booking", words: "Booking number", value: "TB-440912", quote: "Booking number TB-440912.", mail: paper.id, at: now)
-            f.mails = [paper]; f.entries = [booking]
+            let booking = FolderEntry(id: f.numbered(), kind: .number, label: "booking", words: "Booking number", value: "QK4P2M", quote: "Booking number QK4P2M.", mail: paper.id, at: now)
+            let order = FolderEntry(id: f.numbered(), kind: .number, label: "order", words: "Order number", value: "914-5521873306(2)", quote: "Order number 914-5521873306(2).", mail: paper.id, at: now)
+            f.mails = [paper]; f.entries = [booking, order]
             try? ctx.save()
             if withMail {
                 app.folders.seedBusy(f.id, FolderDesk.Busy(fault: "Your mailbox could not be reached.", mail: true))

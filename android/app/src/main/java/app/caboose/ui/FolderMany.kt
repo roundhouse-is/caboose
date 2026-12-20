@@ -140,13 +140,12 @@ internal fun Summary(said: String?, numbers: List<FolderEntry>, threads: List<Th
         if (key.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             key.forEach { e ->
                 val label = FolderWords.label(e)
-                // A chip that needs two lines, at a large text size, is a block: a pill would cut its words at the ends.
-                var lines by remember(e.id) { mutableIntStateOf(1) }
-                val shape = if (lines > 1) RoundedCornerShape(10.dp) else PillShape
+                // Every chip uses the same rounded box, border and padding whatever the value's length.
+                val shape = RoundedCornerShape(10.dp)
                 Box(Modifier.heightIn(min = 48.dp).clip(shape).border(2.dp, C.edge, shape).focusRing(shape)
                     // A number on top is in no list, so its chip is where it is put right, as the menu of a row does.
                     .combinedClickable(onClickLabel = "copy", role = Role.Button, onLongClickLabel = if (fix != null) "correct it" else null, onLongClick = fix?.let { { it(e) } }) { copyText(ctx, e.value) }.padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
-                    Text(buildAnnotatedString { append("$label "); pushStyle(SpanStyle(fontWeight = FontWeight.Bold)); append(e.value); pop() }, style = T.body, color = C.text, onTextLayout = { lines = it.lineCount })
+                    Text(buildAnnotatedString { append("$label "); pushStyle(SpanStyle(fontWeight = FontWeight.Bold)); append(e.value); pop() }, style = T.body, color = C.text)
                 }
             }
         }

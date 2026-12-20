@@ -22,6 +22,7 @@ import app.caboose.net.RhModel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -73,6 +74,13 @@ class NoMailFolderShotsUiTest {
         page.waitUntil(8_000) { count(marker) > 0 }
         assertEquals(0, count("No mail yet"))
         assertEquals(0, count("No mails yet"))
+        val bookingNodes = page.onAllNodesWithText("Booking number QK4P2M").fetchSemanticsNodes()
+        val orderNodes = page.onAllNodesWithText("Order number 914-5521873306(2)").fetchSemanticsNodes()
+        assertEquals(1, bookingNodes.size)
+        assertEquals(1, orderNodes.size)
+        val a = bookingNodes[0].boundsInRoot
+        val b = orderNodes[0].boundsInRoot
+        assertTrue("chips must not touch: $a vs $b", a.bottom < b.top || b.bottom < a.top || a.right < b.left || b.right < a.left)
         if (state == "nomail") {
             assertEquals(0, count("Mail is not connected"))
             assertEquals(0, count("Mail checked"))

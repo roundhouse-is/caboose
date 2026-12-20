@@ -289,7 +289,7 @@ object TripBuild {
             checkedAt = if (withMail) now else 0L, seenAt = now, said = Folder.NONE,
             trip = stated.text, kind = Folder.TRIP, boxes = if (withMail) "1" else "",
         ))
-        val paperText = "Rail ticket, Oslo to Bergen. Booking number TB-440912. Serial number 740-5182930416."
+        val paperText = "Rail ticket, Oslo to Bergen. Booking number QK4P2M. Order number 914-5521873306(2)."
         val paper = FolderPapers.added(id, FolderMail.SHARED, "Pass_2041_K.pdf", now, paperText).copy(
             title = "Rail ticket, Oslo to Bergen", readAt = now, filesAt = now,
         )
@@ -302,7 +302,9 @@ object TripBuild {
         stored.parentFile?.mkdirs(); stored.writeBytes(pdf)
         fdao.insertEntries(listOf(
             FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = pid, kind = "number", label = "booking",
-                words = "Booking number", value = "TB-440912", quote = "Booking number TB-440912.", at = now),
+                words = "Booking number", value = "QK4P2M", quote = "Booking number QK4P2M.", at = now),
+            FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = pid, kind = "number", label = "order",
+                words = "Order number", value = "914-5521873306(2)", quote = "Order number 914-5521873306(2).", at = now),
         ))
         if (withMail) {
             val mail = app.caboose.mail.MailHub.accounts(ctx)
