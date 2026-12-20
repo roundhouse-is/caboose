@@ -58,6 +58,14 @@ class SensorTest {
         listOf("maps_open", "reminder_add", "research").forEach { assertTrue(it, it in asked) }
         assertEquals(offered.size - planTools(offered, b).size, asked.size)
     }
+    /** The question quotes the tool text, and a decision model reads a negation or a list in it badly: say what a tool does, in one plain sentence. */
+    @Test fun theTextsTheQuestionQuotesSayWhatATooldoes() {
+        val text = (Builtins.all + app.caboose.browser.BrowserTools.all).associate { it.name to it.description }
+        listOf("web_fetch", "browser_read", "browser_type").forEach { n ->
+            assertFalse(n, Regex("""\b(without|never|not|no|don't|doesn't)\b""", RegexOption.IGNORE_CASE).containsMatchIn(text.getValue(n)))
+        }
+        assertFalse(text.getValue("device_info").contains(","))
+    }
     @Test fun aYesNeedsPointEight() {
         assertEquals(0.8, Sensor.ADD_AT, 0.0)
         val c = listOf(tool("a"))

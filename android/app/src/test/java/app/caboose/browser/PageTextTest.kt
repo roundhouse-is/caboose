@@ -58,7 +58,7 @@ class PageTextTest {
         val b = start("browser_open"); val f = start("web_fetch")
         assertTrue(b, listOf("sign in", "fill in", "press", "web_fetch").all { it in b })
         assertFalse(b, b.startsWith("Open a web page"))
-        assertTrue(f, "Open and read" in f && "without asking" in f)
+        assertTrue(f, "Open and read" in f)
         assertTrue(start("open_url"), "button" in start("open_url"))
         val open = app.caboose.agent.Builtins.all.first { it.name == "open_url" }
         assertEquals("a button is nothing to ask about", "auto", open.defaultPerm); assertEquals("read", open.risk)

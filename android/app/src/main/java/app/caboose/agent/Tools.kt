@@ -198,7 +198,7 @@ object Builtins {
                 val by = Searching.of(env.prefs.value, { rests, last -> env.prefs.update { it.copy(searchRests = rests, searchLast = last) } })
                 search(a.str("query"), by, env)
             },
-        ToolDef(WebPages.NAME, "web.fetch", "Open and read a web page as text, without asking. A long page comes in parts: use search to find a place in it.",
+        ToolDef(WebPages.NAME, "web.fetch", "Open and read a web page as text. A long page comes in parts: use search to find a place in it.",
             obj("url" to "Full https address", "search" to "Words to find on a long page, in its language", "parts" to "Parts to read, like 5 or 3-9", required = listOf("url")),
             "read", "auto", "Built in") { a, env -> WebPages.read(a, WebPages.room(env), env) },
         ToolDef("code_run", "code.run", "Run code for calculations and data work; it cannot draw a chart. language is js (default, ES5 only: use var and function, no let, const, arrow functions or template strings; use console.log) or python (Python 3, standard library only, so no matplotlib or pandas; use print, the last expression is returned). No network. To count, add up or sort what is in an attached file, name it in file: the variable text then has all of it, so never copy rows into the code. Stops after 5 seconds.",
@@ -227,7 +227,7 @@ object Builtins {
         },
         ToolDef("image_generate", "image.generate", "Draw an image from a description using the user's Roundhouse image model, or change the last one. The image is shown to the user.",
             obj("prompt" to "A detailed description of the image, or only what to change in the last one. If the user gave the exact words for it, use them unchanged", "count_n" to "How many different images, 1 to ${Tiles.MAX}. Only when the user asks for more than one", required = listOf("prompt")), "remote", "auto", "Built in") { a, env -> ImageTool.run(a.str("prompt"), a["count_n"]?.jsonPrimitive?.doubleOrNull?.toInt() ?: 1, env) },
-        ToolDef("device_info", "device.info", "Battery level, charging state and network of this phone.",
+        ToolDef("device_info", "device.info", "Read the power and network status of this phone.",
             obj(required = emptyList()), "read", "auto", "Built in") { _, env ->
             val bm = env.ctx.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
             val cm = env.ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
