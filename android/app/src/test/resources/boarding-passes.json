@@ -1,0 +1,312 @@
+{
+  "about": "Shared vectors for boarding passes and travel tickets, read by BoardingPassesTest on Android and BoardingPassTests on iPhone. Every person, flight, train, place and date is invented.",
+  "payment_filter": [
+    { "id": "sepa-lf", "value": "BCD\n002\n1\nSCT\nTESTDEFFXXX\nMuster GmbH\nDE89370400440532013000\nEUR12.50\n\nTEST 4711", "payment": true },
+    { "id": "sepa-crlf", "value": "BCD\r\n002\r\n1\r\nSCT\r\nTESTDEFFXXX", "payment": true },
+    { "id": "swiss-lf", "value": "SPC\n0200\n1\nCH4431999123000889012\nS\nMuster AG", "payment": true },
+    { "id": "swiss-crlf", "value": "SPC\r\n0200\r\n1\r\nCH4431999123000889012", "payment": true },
+    { "id": "upi", "value": "upi://pay?pa=shop@example&pn=Shop&am=10.00", "payment": true },
+    { "id": "bcbp", "value": "M1BERG/OLA            EAB12CD BERSLVNV 0210 357Y012A0001 100", "payment": false },
+    { "id": "train-ticket", "value": "NR-R41-SLV-KMK-20261226-MIA-42", "payment": false },
+    { "id": "empty", "value": "", "payment": false }
+  ],
+  "papers": [
+    {
+      "id": "flight-aztec",
+      "today": "2026-12-22",
+      "mails": [
+        { "id": 1, "paper": "shared", "place": "in", "at": "2026-12-20T10:00:00Z", "subject": "Boarding pass Ola" }
+      ],
+      "entries": [
+        {
+          "id": 10, "kind": "plan", "mail": 1, "at": "2026-12-20T10:00:00Z", "value": "2026-12-23T08:15", "words": "Flight to Selvhaven",
+          "leg": { "type": "flight", "number": "NV 210", "from": { "name": "Berlin", "code": "BER", "terminal": "1", "gate": "B4", "zone": "Europe/Berlin" }, "to": { "name": "Selvhaven", "code": "SLV", "zone": "Europe/Oslo" }, "end": "2026-12-23T10:40", "people": [{ "name": "Ola Berg", "seat": "12A" }] }
+        }
+      ],
+      "codes": {
+        "1": [{ "page": 0, "format": "AZTEC", "value": "M1BERG/OLA EAB12CD BERSLVNV 0210 357Y012A0001 100", "blurry": false }]
+      },
+      "expect": {
+        "visible": true,
+        "passes": [{ "paperId": 1, "kindLabel": "Boarding pass", "title": "Flight NV 210 to Selvhaven", "who": "Ola Berg", "seat": "12A", "whenLine": "Wed 23 Dec, 08:15", "placeLine": "BER, terminal 1, gate B4" }]
+      }
+    },
+    {
+      "id": "train-qr",
+      "today": "2026-12-25",
+      "mails": [
+        { "id": 2, "paper": "shared", "place": "in", "at": "2026-12-20T10:00:00Z", "subject": "Train ticket" }
+      ],
+      "entries": [
+        {
+          "id": 11, "kind": "plan", "mail": 2, "at": "2026-12-20T10:00:00Z", "value": "2026-12-26T11:04", "words": "Train to Kornmark",
+          "leg": { "type": "train", "number": "R 41", "from": { "name": "Selvhaven", "gate": "3", "zone": "Europe/Oslo" }, "to": { "name": "Kornmark", "zone": "Europe/Oslo" }, "end": "2026-12-26T13:20", "people": [{ "name": "Mia Berg", "seat": "42" }] }
+        }
+      ],
+      "codes": {
+        "2": [{ "page": 0, "format": "QR", "value": "NR-R41-SLV-KMK-20261226-MIA-42", "blurry": false }]
+      },
+      "expect": {
+        "visible": true,
+        "passes": [{ "paperId": 2, "kindLabel": "Ticket", "title": "Train R 41 to Kornmark", "who": "Mia Berg", "seat": "42", "whenLine": "Sat 26 Dec, 11:04", "placeLine": "Selvhaven, platform 3" }]
+      }
+    },
+    {
+      "id": "flight-pdf417",
+      "today": "2026-12-22",
+      "mails": [
+        { "id": 3, "paper": "shared", "place": "in", "at": "2026-12-20T10:00:00Z", "subject": "Pass PDF417" }
+      ],
+      "entries": [
+        {
+          "id": 12, "kind": "plan", "mail": 3, "at": "2026-12-20T10:00:00Z", "value": "2026-12-23T08:15", "words": "Flight to Selvhaven",
+          "leg": { "type": "flight", "number": "NV 210", "from": { "name": "Berlin", "code": "BER", "zone": "Europe/Berlin" }, "to": { "name": "Selvhaven", "code": "SLV", "zone": "Europe/Oslo" }, "end": "2026-12-23T10:40", "people": [{ "name": "Ola Berg", "seat": "12B" }] }
+        }
+      ],
+      "codes": {
+        "3": [{ "page": 0, "format": "PDF417", "value": "M1BERG/OLA EAB12CD BERSLVNV 0210 357Y012B0001 100", "blurry": false }]
+      },
+      "expect": {
+        "visible": true,
+        "passes": [{ "paperId": 3, "kindLabel": "Boarding pass", "title": "Flight NV 210 to Selvhaven", "who": "Ola Berg", "seat": "12B", "whenLine": "Wed 23 Dec, 08:15", "placeLine": "BER" }]
+      }
+    },
+    {
+      "id": "pkpass-boarding",
+      "today": "2026-12-22",
+      "mails": [
+        { "id": 4, "paper": "mail", "place": "in", "at": "2026-12-20T10:00:00Z", "subject": "NV210.pkpass" }
+      ],
+      "entries": [],
+      "frame": { "stated": { "from": "2026-12-23", "to": "2026-12-26", "stops": [{ "place": "Selvhaven", "from": "2026-12-23", "to": "2026-12-26" }] } },
+      "codes": {
+        "4": [{ "page": 0, "format": "AZTEC", "value": "M1BERG/OLA EAB12CD", "blurry": false, "isPass": true, "pkpassBoarding": true }]
+      },
+      "expect": {
+        "visible": true,
+        "passes": [{ "paperId": 4, "kindLabel": "Boarding pass", "title": "", "who": "", "seat": "", "whenLine": "", "placeLine": "" }]
+      }
+    },
+    {
+      "id": "hotel-qr-excluded",
+      "today": "2026-12-22",
+      "mails": [
+        { "id": 5, "paper": "shared", "place": "in", "at": "2026-12-20T10:00:00Z", "subject": "Hotel confirmation" }
+      ],
+      "entries": [
+        {
+          "id": 13, "kind": "plan", "mail": 5, "at": "2026-12-20T10:00:00Z", "value": "2026-12-23", "words": "Hotel Brygga",
+          "leg": { "type": "stay", "name": "Hotel Brygga", "from": { "name": "Hotel Brygga", "address": "Strandgata 1, 8800 Selvhaven", "zone": "Europe/Oslo" }, "end": "2026-12-26" }
+        }
+      ],
+      "codes": {
+        "5": [{ "page": 0, "format": "QR", "value": "HOTEL-BRYGGA-RES-1234", "blurry": false }]
+      },
+      "expect": { "visible": false, "passes": [] }
+    },
+    {
+      "id": "car-qr-excluded",
+      "today": "2026-12-22",
+      "mails": [
+        { "id": 6, "paper": "shared", "place": "in", "at": "2026-12-20T10:00:00Z", "subject": "Rental car" }
+      ],
+      "entries": [
+        {
+          "id": 14, "kind": "plan", "mail": 6, "at": "2026-12-20T10:00:00Z", "value": "2026-12-23T10:00", "words": "Rental car",
+          "leg": { "type": "car", "name": "Fjordbil", "from": { "name": "Selvhaven Airport", "address": "Lufthavnsvei 1, 8800 Selvhaven", "zone": "Europe/Oslo" }, "end": "2026-12-26T16:00" }
+        }
+      ],
+      "codes": {
+        "6": [{ "page": 0, "format": "QR", "value": "CAR-FJORDBIL-99", "blurry": false }]
+      },
+      "expect": { "visible": false, "passes": [] }
+    },
+    {
+      "id": "payment-qr-excluded",
+      "today": "2026-12-22",
+      "mails": [
+        { "id": 7, "paper": "shared", "place": "in", "at": "2026-12-20T10:00:00Z", "subject": "Invoice" }
+      ],
+      "entries": [],
+      "frame": { "stated": { "from": "2026-12-23", "to": "2026-12-26", "stops": [{ "place": "Selvhaven", "from": "2026-12-23", "to": "2026-12-26" }] } },
+      "codes": {
+        "7": [
+          { "page": 0, "format": "QR", "value": "BCD\n002\n1\nSCT\nTESTDEFFXXX\nMuster\nDE89370400440532013000\nEUR50.00", "blurry": false },
+          { "page": 1, "format": "QR", "value": "SPC\n0200\n1\nCH4431999123000889012", "blurry": false }
+        ]
+      },
+      "expect": { "visible": false, "passes": [] }
+    },
+    {
+      "id": "plain-pdf-no-code",
+      "today": "2026-12-22",
+      "mails": [
+        { "id": 8, "paper": "shared", "place": "in", "at": "2026-12-20T10:00:00Z", "subject": "Itinerary" }
+      ],
+      "entries": [
+        {
+          "id": 15, "kind": "plan", "mail": 8, "at": "2026-12-20T10:00:00Z", "value": "2026-12-23T08:15", "words": "Flight to Selvhaven",
+          "leg": { "type": "flight", "number": "NV 210", "from": { "name": "Berlin", "code": "BER", "zone": "Europe/Berlin" }, "to": { "name": "Selvhaven", "code": "SLV", "zone": "Europe/Oslo" }, "end": "2026-12-23T10:40" }
+        }
+      ],
+      "codes": {},
+      "expect": { "visible": false, "passes": [] }
+    },
+    {
+      "id": "waits-paper-excluded",
+      "today": "2026-12-22",
+      "mails": [
+        { "id": 9, "paper": "shared", "place": "waits", "at": "2026-12-20T10:00:00Z", "subject": "Other trip ticket" }
+      ],
+      "entries": [],
+      "frame": { "stated": { "from": "2026-12-23", "to": "2026-12-26", "stops": [{ "place": "Selvhaven", "from": "2026-12-23", "to": "2026-12-26" }] } },
+      "codes": {
+        "9": [{ "page": 0, "format": "QR", "value": "OTHER-TRIP-CODE", "blurry": false }]
+      },
+      "expect": { "visible": false, "passes": [] }
+    },
+    {
+      "id": "out-paper-excluded",
+      "today": "2026-12-22",
+      "mails": [
+        { "id": 10, "paper": "shared", "place": "out", "at": "2026-12-20T10:00:00Z", "subject": "Removed ticket" }
+      ],
+      "entries": [],
+      "frame": { "stated": { "from": "2026-12-23", "to": "2026-12-26", "stops": [{ "place": "Selvhaven", "from": "2026-12-23", "to": "2026-12-26" }] } },
+      "codes": {
+        "10": [{ "page": 0, "format": "QR", "value": "REMOVED-CODE", "blurry": false }]
+      },
+      "expect": { "visible": false, "passes": [] }
+    },
+    {
+      "id": "cancelled-flight-excluded",
+      "today": "2026-12-22",
+      "mails": [
+        { "id": 11, "paper": "shared", "place": "in", "at": "2026-12-20T10:00:00Z", "subject": "Cancelled boarding pass" }
+      ],
+      "entries": [
+        {
+          "id": 16, "kind": "plan", "mail": 11, "at": "2026-12-20T10:00:00Z", "value": "2026-12-23T08:15", "words": "Flight to Selvhaven",
+          "leg": { "type": "flight", "number": "NV 210", "cancelled": true, "from": { "name": "Berlin", "code": "BER", "zone": "Europe/Berlin" }, "to": { "name": "Selvhaven", "code": "SLV", "zone": "Europe/Oslo" }, "end": "2026-12-23T10:40" }
+        }
+      ],
+      "codes": {
+        "11": [{ "page": 0, "format": "AZTEC", "value": "CANCELLED-PASS", "blurry": false }]
+      },
+      "expect": { "visible": false, "passes": [] }
+    },
+    {
+      "id": "unlinked-hand-added-included",
+      "today": "2026-12-22",
+      "mails": [
+        { "id": 12, "paper": "shared", "place": "in", "at": "2026-12-20T10:00:00Z", "subject": "Pass.pdf" }
+      ],
+      "entries": [],
+      "frame": { "stated": { "from": "2026-12-23", "to": "2026-12-26", "stops": [{ "place": "Selvhaven", "from": "2026-12-23", "to": "2026-12-26" }] } },
+      "codes": {
+        "12": [{ "page": 0, "format": "QR", "value": "HAND-ADDED-TRAVEL-CODE", "blurry": false }]
+      },
+      "expect": {
+        "visible": true,
+        "passes": [{ "paperId": 12, "kindLabel": "Ticket", "title": "", "who": "", "seat": "", "whenLine": "", "placeLine": "" }]
+      }
+    },
+    {
+      "id": "two-page-two-riders",
+      "today": "2026-12-22",
+      "mails": [
+        { "id": 13, "paper": "shared", "place": "in", "at": "2026-12-20T10:00:00Z", "subject": "Boarding passes" }
+      ],
+      "entries": [
+        {
+          "id": 17, "kind": "plan", "mail": 13, "at": "2026-12-20T10:00:00Z", "value": "2026-12-23T08:15", "words": "Flight to Selvhaven",
+          "leg": { "type": "flight", "number": "NV 210", "from": { "name": "Berlin", "code": "BER", "zone": "Europe/Berlin" }, "to": { "name": "Selvhaven", "code": "SLV", "zone": "Europe/Oslo" }, "end": "2026-12-23T10:40", "people": [{ "name": "Ola Berg", "seat": "12A" }, { "name": "Mia Berg", "seat": "12B" }] }
+        }
+      ],
+      "codes": {
+        "13": [
+          { "page": 0, "format": "AZTEC", "value": "CODE-OLA-12A", "blurry": false },
+          { "page": 1, "format": "AZTEC", "value": "CODE-MIA-12B", "blurry": false }
+        ]
+      },
+      "expect": {
+        "visible": true,
+        "passes": [
+          { "paperId": 13, "kindLabel": "Boarding pass", "title": "Flight NV 210 to Selvhaven", "who": "Ola Berg", "seat": "12A", "whenLine": "Wed 23 Dec, 08:15", "placeLine": "BER" },
+          { "paperId": 13, "kindLabel": "Boarding pass", "title": "Flight NV 210 to Selvhaven", "who": "Mia Berg", "seat": "12B", "whenLine": "Wed 23 Dec, 08:15", "placeLine": "BER" }
+        ]
+      }
+    },
+    {
+      "id": "duplicate-code-deduped",
+      "today": "2026-12-22",
+      "mails": [
+        { "id": 14, "paper": "shared", "place": "in", "at": "2026-12-20T10:00:00Z", "subject": "Two pages same code" }
+      ],
+      "entries": [
+        {
+          "id": 18, "kind": "plan", "mail": 14, "at": "2026-12-20T10:00:00Z", "value": "2026-12-23T08:15", "words": "Flight to Selvhaven",
+          "leg": { "type": "flight", "number": "NV 210", "from": { "name": "Berlin", "code": "BER", "zone": "Europe/Berlin" }, "to": { "name": "Selvhaven", "code": "SLV", "zone": "Europe/Oslo" }, "end": "2026-12-23T10:40", "people": [{ "name": "Ola Berg", "seat": "12A" }] }
+        }
+      ],
+      "codes": {
+        "14": [
+          { "page": 0, "format": "QR", "value": "SAME-CODE-VALUE", "blurry": false },
+          { "page": 1, "format": "QR", "value": "SAME-CODE-VALUE", "blurry": false }
+        ]
+      },
+      "expect": {
+        "visible": true,
+        "passes": [{ "paperId": 14, "kindLabel": "Boarding pass", "title": "Flight NV 210 to Selvhaven", "who": "Ola Berg", "seat": "12A", "whenLine": "Wed 23 Dec, 08:15", "placeLine": "BER" }]
+      }
+    }
+  ],
+  "window": [
+    { "id": "two-days-before", "today": "2026-12-21", "start": "2026-12-23", "end": "2026-12-26", "monthOnly": false, "hasPass": true, "visible": false },
+    { "id": "day-before", "today": "2026-12-22", "start": "2026-12-23", "end": "2026-12-26", "monthOnly": false, "hasPass": true, "visible": true },
+    { "id": "first-day", "today": "2026-12-23", "start": "2026-12-23", "end": "2026-12-26", "monthOnly": false, "hasPass": true, "visible": true },
+    { "id": "mid-trip", "today": "2026-12-24", "start": "2026-12-23", "end": "2026-12-26", "monthOnly": false, "hasPass": true, "visible": true },
+    { "id": "last-day", "today": "2026-12-26", "start": "2026-12-23", "end": "2026-12-26", "monthOnly": false, "hasPass": true, "visible": true },
+    { "id": "day-after", "today": "2026-12-27", "start": "2026-12-23", "end": "2026-12-26", "monthOnly": false, "hasPass": true, "visible": false },
+    { "id": "overnight-flight-end-day", "today": "2026-12-24", "start": "2026-12-23", "end": "2026-12-24", "monthOnly": false, "hasPass": true, "visible": true },
+    { "id": "month-only-undated", "today": "2026-12-10", "start": "2026-12-01", "end": "2026-12-31", "monthOnly": true, "hasPass": true, "visible": false },
+    { "id": "no-passes", "today": "2026-12-22", "start": "2026-12-23", "end": "2026-12-26", "monthOnly": false, "hasPass": false, "visible": false }
+  ],
+  "order": {
+    "mails": [
+      { "id": 3, "paper": "shared", "place": "in", "at": "2026-12-18T10:00:00Z", "subject": "Return flight" },
+      { "id": 2, "paper": "shared", "place": "in", "at": "2026-12-19T10:00:00Z", "subject": "Train to Kornmark" },
+      { "id": 1, "paper": "shared", "place": "in", "at": "2026-12-20T10:00:00Z", "subject": "Outbound flight" },
+      { "id": 4, "paper": "shared", "place": "in", "at": "2026-12-21T10:00:00Z", "subject": "Extra ticket" }
+    ],
+    "entries": [
+      {
+        "id": 30, "kind": "plan", "mail": 3, "at": "2026-12-18T10:00:00Z", "value": "2026-12-28T17:20", "words": "Flight to Berlin",
+        "leg": { "type": "flight", "number": "NV 211", "from": { "name": "Selvhaven", "code": "SLV", "zone": "Europe/Oslo" }, "to": { "name": "Berlin", "code": "BER", "zone": "Europe/Berlin" }, "end": "2026-12-28T19:45", "people": [{ "name": "Ola Berg", "seat": "8C" }] }
+      },
+      {
+        "id": 20, "kind": "plan", "mail": 2, "at": "2026-12-19T10:00:00Z", "value": "2026-12-26T11:04", "words": "Train to Kornmark",
+        "leg": { "type": "train", "number": "R 41", "from": { "name": "Selvhaven", "zone": "Europe/Oslo" }, "to": { "name": "Kornmark", "zone": "Europe/Oslo" }, "end": "2026-12-26T13:20", "people": [{ "name": "Ola Berg", "seat": "42" }] }
+      },
+      {
+        "id": 10, "kind": "plan", "mail": 1, "at": "2026-12-20T10:00:00Z", "value": "2026-12-23T08:15", "words": "Flight to Selvhaven",
+        "leg": { "type": "flight", "number": "NV 210", "from": { "name": "Berlin", "code": "BER", "zone": "Europe/Berlin" }, "to": { "name": "Selvhaven", "code": "SLV", "zone": "Europe/Oslo" }, "end": "2026-12-23T10:40", "people": [{ "name": "Ola Berg", "seat": "12A" }, { "name": "Mia Berg", "seat": "12B" }] }
+      }
+    ],
+    "codes": {
+      "3": [{ "page": 0, "format": "AZTEC", "value": "RET-OLA", "blurry": false }],
+      "2": [{ "page": 0, "format": "QR", "value": "TRAIN-OLA", "blurry": false }],
+      "1": [
+        { "page": 0, "format": "AZTEC", "value": "OUT-OLA", "blurry": false },
+        { "page": 1, "format": "AZTEC", "value": "OUT-MIA", "blurry": false }
+      ],
+      "4": [{ "page": 0, "format": "QR", "value": "UNLINKED-EXTRA", "blurry": false }]
+    },
+    "expectedOrder": ["OUT-OLA", "OUT-MIA", "TRAIN-OLA", "RET-OLA", "UNLINKED-EXTRA"],
+    "initialIndex": [
+      { "today": "2026-12-22", "expect": 0 },
+      { "today": "2026-12-24", "expect": 2 },
+      { "today": "2026-12-28", "expect": 3 }
+    ]
+  }
+}

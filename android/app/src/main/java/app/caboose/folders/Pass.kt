@@ -10,7 +10,7 @@ import java.util.Locale
 import java.util.zip.ZipFile
 
 /** A boarding pass or ticket as a pkpass file holds it. Nothing in it is followed or run: it is words, and the code to scan. */
-class Pass(val from: String, val title: String, val fields: List<Pair<String, String>>, /** The words below the code, for a person to type. */ val alt: String, private val format: BarcodeFormat?, private val message: String) {
+class Pass(val from: String, val title: String, val fields: List<Pair<String, String>>, /** The words below the code, for a person to type. */ val alt: String, val format: BarcodeFormat?, val message: String, val style: String = "") {
     /** The code that is scanned at the gate. Null when the pass has none. */
     fun code(): BitMatrix? = format?.let { f -> runCatching {
         MultiFormatWriter().encode(message, f, if (f == BarcodeFormat.CODE_128 || f == BarcodeFormat.PDF_417) 900 else 0, if (f == BarcodeFormat.CODE_128) 1 else 0, mapOf(EncodeHintType.CHARACTER_SET to "ISO-8859-1", EncodeHintType.MARGIN to 0))
@@ -33,10 +33,11 @@ class Pass(val from: String, val title: String, val fields: List<Pair<String, St
         fun parse(json: String, words: Map<String, String> = emptyMap()): Pass? {
             val o = runCatching { Json.parseToJsonElement(json).jsonObject }.getOrNull() ?: return null
             fun JsonObject.s(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty().let { Leg.clean(words[it] ?: it, 200) }
-            val body = styles.firstNotNullOfOrNull { o[it] as? JsonObject }
+            val style = styles.firstOrNull { o[it] is JsonObject }.orEmpty()
+            val body = style.takeIf { it.isNotEmpty() }?.let { o[it] as? JsonObject }
             val fields = listOf("headerFields", "primaryFields", "secondaryFields", "auxiliaryFields").flatMap { k -> (body?.get(k) as? JsonArray).orEmpty().mapNotNull { f -> (f as? JsonObject)?.let { it.s("label") to it.s("value") } } }.filter { it.second.isNotEmpty() }
             val code = ((o["barcodes"] as? JsonArray).orEmpty() + listOfNotNull(o["barcode"])).mapNotNull { it as? JsonObject }.firstOrNull { it.s("format") in formats }
-            return Pass(o.s("organizationName"), o.s("description").ifEmpty { o.s("logoText") }, fields, code?.s("altText").orEmpty(), code?.let { formats[it.s("format")] }, (code?.get("message") as? JsonPrimitive)?.contentOrNull.orEmpty())
+            return Pass(o.s("organizationName"), o.s("description").ifEmpty { o.s("logoText") }, fields, code?.s("altText").orEmpty(), code?.let { formats[it.s("format")] }, (code?.get("message") as? JsonPrimitive)?.contentOrNull.orEmpty(), style)
         }
     }
 }

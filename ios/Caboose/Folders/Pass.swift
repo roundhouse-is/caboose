@@ -9,6 +9,7 @@ nonisolated struct Pass: Sendable {
     /// The words below the code, for a person to type.
     let alt: String
     let format: String, message: String
+    let style: String
 
     static let name = "pass.json"
     private static let most = 1_000_000
@@ -39,7 +40,8 @@ nonisolated struct Pass: Sendable {
             let v = d?[k].map { $0 as? String ?? ($0 as? NSNumber)?.stringValue ?? "" } ?? ""
             return Leg.clean(words[v] ?? v, 200)
         }
-        let body = styles.lazy.compactMap { o[$0] as? [String: Any] }.first
+        let style = styles.first { o[$0] is [String: Any] } ?? ""
+        let body = style.isEmpty ? nil : o[style] as? [String: Any]
         let fields = ["headerFields", "primaryFields", "secondaryFields", "auxiliaryFields"].flatMap { k in
             (body?[k] as? [[String: Any]] ?? []).map { (label: s($0, "label"), value: s($0, "value")) }
         }.filter { !$0.value.isEmpty }
@@ -47,7 +49,7 @@ nonisolated struct Pass: Sendable {
         let code = codes.first { formats.contains(s($0, "format")) }
         let description = s(o, "description")
         return Pass(from: s(o, "organizationName"), title: description.isEmpty ? s(o, "logoText") : description, fields: fields, alt: code.map { s($0, "altText") } ?? "",
-                    format: code.map { s($0, "format") } ?? "", message: code?["message"] as? String ?? "")
+                    format: code.map { s($0, "format") } ?? "", message: code?["message"] as? String ?? "", style: style)
     }
 
     /// The code that is scanned at the gate, black on white with sharp edges. Nil when the pass has none.
