@@ -11,7 +11,10 @@ nonisolated struct Occurrence: Hashable {
 }
 
 /// A calendar of this iPhone as Settings shows it.
-nonisolated struct PhoneCalendar: Identifiable, Equatable { let id: String, name: String, account: String }
+nonisolated struct PhoneCalendar: Identifiable, Equatable {
+    let id: String, name: String, account: String
+    var accountType = ""
+}
 
 /// Reads the calendars iOS already syncs, whatever account they come from. It writes nothing. The words and limits are those of the Android app.
 nonisolated struct CalendarRead {
@@ -263,8 +266,11 @@ nonisolated struct CalendarRead {
 
     @concurrent static func calendars() async -> [PhoneCalendar] {
         guard allowed else { return [] }
-        return EKEventStore().calendars(for: .event).map { PhoneCalendar(id: $0.calendarIdentifier, name: $0.title, account: $0.source?.title ?? "") }
-            .sorted { ($0.account, $0.name) < ($1.account, $1.name) }
+        return EKEventStore().calendars(for: .event).map {
+            let kind = $0.source?.sourceType == .exchange ? "exchange" : ""
+            return PhoneCalendar(id: $0.calendarIdentifier, name: $0.title, account: $0.source?.title ?? "", accountType: kind)
+        }
+        .sorted { ($0.account, $0.name) < ($1.account, $1.name) }
     }
 
     private func occurrence(_ e: EKEvent) -> Occurrence {

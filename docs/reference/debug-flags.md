@@ -131,7 +131,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 
 | Variable | Effect |
 |---|---|
-| `CABOOSE_SEED_CALENDARS`, `CABOOSE_SEED_THEME` | With `demo`, seeds an invented app-password account with CalDAV calendars, a read-only Proton link and a Timetable run whose result shows an event from CalDAV; `CABOOSE_SEED_THEME=light` or `dark` sets the look |
+| `CABOOSE_SEED_CALENDARS`, `CABOOSE_SEED_THEME` | With `demo`, seeds an invented app-password account with CalDAV calendars, a read-only Proton link and a Timetable run whose result shows an event from CalDAV; with `multi`, adds a second Fastmail account sharing the `Work` calendar name and a Gmail account with a read-only `Shared` calendar; `CABOOSE_SEED_THEME=light` or `dark` sets the look |
 
 ### Chats and shell
 

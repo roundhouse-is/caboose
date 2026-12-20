@@ -9,6 +9,46 @@ nonisolated struct ProtonEntry: Equatable, Sendable {
     let link: ProtonLink, url: String, key: String
 }
 
+/// Display labels for calendar sources. Never returns an email address.
+nonisolated enum CalendarLabels {
+    static func remote(_ box: MailName.Box, _ all: [MailName.Box]) -> String {
+        let name = MailName.of(box, all)
+        return name.isEmpty || name.contains("@") ? "Mail account" : name
+    }
+
+    static func phone(_ calendar: PhoneCalendar, all: [PhoneCalendar], mailBoxes: [MailName.Box]) -> String {
+        let raw = calendar.account.trimmingCharacters(in: .whitespacesAndNewlines)
+        if raw.isEmpty || raw == calendar.name { return "" }
+        if !raw.contains("@") { return raw }
+        let key = Providers.key(raw)
+        if let match = mailBoxes.first(where: { Providers.key($0.address) == key }) { return remote(match, mailBoxes) }
+        let pool = all.contains { Providers.key($0.account) == key } ? all : all + [calendar]
+        var seen = Set<String>()
+        let boxes = pool.compactMap { item -> MailName.Box? in
+            guard item.account.contains("@") else { return nil }
+            let k = Providers.key(item.account)
+            guard !mailBoxes.contains(where: { Providers.key($0.address) == k }), seen.insert(k).inserted else { return nil }
+            return MailName.Box(address: item.account, provider: providerOf(item.account, item.accountType))
+        }
+        let box = MailName.Box(address: raw, provider: providerOf(raw, calendar.accountType))
+        let name = MailName.of(box, boxes)
+        return name.isEmpty || name.contains("@") ? "Mail account" : name
+    }
+
+    private static func providerOf(_ address: String, _ accountType: String) -> String {
+        let t = accountType.lowercased()
+        let known: String? = switch Providers.route(address) {
+        case .known(let p): p.name
+        default: nil
+        }
+        if known == "Gmail" || t == "com.google" { return "Google account" }
+        if Providers.microsoft.contains(Providers.domain(address)) || t.contains("microsoft") || t.contains("outlook") || t.contains("office365") { return "Microsoft account" }
+        if t.contains("exchange") { return "Exchange account" }
+        if let known { return known }
+        return "Other"
+    }
+}
+
 /// Finds and reads calendars that come from a mail account over CalDAV, and calendars shared by a Proton link. Writes only through the same
 /// approval as the phone's own calendars.
 @Observable final class CalendarDesk {
@@ -39,8 +79,11 @@ nonisolated struct ProtonEntry: Equatable, Sendable {
     }
 
     var entries: [RemoteEntry] {
-        mail.all.flatMap { box in
-            box.caldavCalendars.map { c in RemoteEntry(accountId: box.id, accountLabel: box.address, calendar: c, key: Self.calendarKey(box.id, c.id)) }
+        let boxes = mail.all
+        let names = boxes.map { MailName.Box(address: $0.address, provider: $0.provider) }
+        return zip(boxes, names).flatMap { box, name in
+            let label = CalendarLabels.remote(name, names)
+            return box.caldavCalendars.map { c in RemoteEntry(accountId: box.id, accountLabel: label, calendar: c, key: Self.calendarKey(box.id, c.id)) }
         }
     }
     var protonEntries: [ProtonEntry] {
@@ -148,7 +191,7 @@ nonisolated struct ProtonEntry: Equatable, Sendable {
         guard plan.open == 0 else { throw ToolFault("The day of an event is not clear. Nothing was added. Ask the user.") }
         let named = a.text("calendar")
         let writable = entries.filter { !off.contains($0.key) && $0.calendar.writable && mail[$0.accountId].flatMap(credential) != nil }
-        let match = named.isEmpty ? nil : writable.first { $0.calendar.name.caseInsensitiveCompare(named) == .orderedSame } ?? writable.first { $0.calendar.name.localizedCaseInsensitiveContains(named) || $0.accountLabel.localizedCaseInsensitiveContains(named) }
+        let match = named.isEmpty ? nil : writable.first { $0.calendar.name.caseInsensitiveCompare(named) == .orderedSame } ?? writable.first { $0.calendar.name.localizedCaseInsensitiveContains(named) || $0.accountLabel.localizedCaseInsensitiveContains(named) || $0.calendar.account.localizedCaseInsensitiveContains(named) }
         if !named.isEmpty && match == nil && writable.isEmpty && !Phone.mayWriteEvents {
             throw ToolFault("No calendar that takes new events is called \"\(named.prefix(60))\".")
         }

@@ -180,7 +180,7 @@ object CalendarAdd {
         // A named calendar through an account is written there without asking for the phone's calendar permission.
         if (named.isNotEmpty()) {
             val remote = remotes.firstOrNull { it.calendar.name.equals(named.trim(), true) }
-                ?: remotes.firstOrNull { it.calendar.name.contains(named.trim(), true) || it.accountLabel.contains(named.trim(), true) }
+                ?: remotes.firstOrNull { it.calendar.name.contains(named.trim(), true) || it.accountLabel.contains(named.trim(), true) || it.calendar.account.contains(named.trim(), true) }
             if (remote != null) {
                 if (new.all { e -> there(e, near(ctx, e)) }) throw RhException("Nothing added: ${if (new.size == 1) "\"${new[0].title}\" is" else "all of them are"} in the calendar already.")
                 return JsonObject(plain + (REMOTE to JsonPrimitive(remote.key)))

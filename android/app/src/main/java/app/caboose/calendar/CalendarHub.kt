@@ -6,6 +6,7 @@ import app.caboose.mail.AccountKind
 import app.caboose.mail.MailAccount
 import app.caboose.mail.MailCore
 import app.caboose.mail.MailHub
+import app.caboose.mail.MailName
 import app.caboose.mail.Providers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -22,6 +23,40 @@ data class RemoteEntry(
 
 /** One Proton share link calendar. Read only. */
 data class ProtonEntry(val link: ProtonLink, val url: String, val key: String)
+
+/** Display labels for calendar sources. Never returns an email address. */
+object CalendarLabels {
+    fun remote(box: MailName.Box, all: List<MailName.Box>): String =
+        MailName.of(box, all).takeIf { it.isNotBlank() && '@' !in it }.orEmpty().ifBlank { "Mail account" }
+
+    fun phone(calendar: PhoneCalendar, all: List<PhoneCalendar>, mailBoxes: List<MailName.Box>): String {
+        val raw = calendar.account.trim()
+        if (raw.isEmpty() || raw == calendar.name) return ""
+        if ('@' !in raw) return raw
+        val key = Providers.key(raw)
+        mailBoxes.firstOrNull { Providers.key(it.address) == key }?.let { return remote(it, mailBoxes) }
+        val pool = if (all.any { Providers.key(it.account) == key }) all else all + calendar
+        val boxes = pool.asSequence()
+            .filter { '@' in it.account && mailBoxes.none { m -> Providers.key(m.address) == Providers.key(it.account) } }
+            .distinctBy { Providers.key(it.account) }
+            .map { MailName.Box(it.account, providerOf(it.account, it.accountType)) }
+            .toList()
+        val box = MailName.Box(raw, providerOf(raw, calendar.accountType))
+        return MailName.of(box, boxes).takeIf { it.isNotBlank() && '@' !in it }.orEmpty().ifBlank { "Mail account" }
+    }
+
+    private fun providerOf(address: String, accountType: String): String {
+        val t = accountType.lowercase()
+        val known = Providers.match(address)?.name
+        return when {
+            known == "Gmail" || t == "com.google" -> "Google account"
+            Providers.microsoft(address) || "microsoft" in t || "outlook" in t || "office365" in t -> "Microsoft account"
+            "exchange" in t -> "Exchange account"
+            known != null -> known
+            else -> "Other"
+        }
+    }
+}
 
 /** Finds and reads calendars that come from a mail account over CalDAV, and calendars shared by a Proton link. */
 object CalendarHub {
@@ -79,10 +114,11 @@ object CalendarHub {
 
     /** Every CalDAV calendar of the mail accounts, including those of accounts that are switched off. */
     fun all(ctx: Context): List<RemoteEntry> {
-        val accounts = MailHub.accounts(ctx)
-        return accounts.all.flatMap { core ->
+        val cores = MailHub.accounts(ctx).all
+        val boxes = cores.map { MailName.Box(it.address, it.auth.who()?.provider ?: "Other") }
+        return cores.zip(boxes).flatMap { (core, box) ->
             val prefs = core.store.value
-            val label = core.address
+            val label = CalendarLabels.remote(box, boxes)
             prefs.caldavCalendars.map { c -> RemoteEntry(core.id, label, c, calendarKey(core.id, c.id)) }
         }
     }

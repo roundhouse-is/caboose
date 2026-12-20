@@ -22,7 +22,7 @@ import java.time.temporal.WeekFields
 import java.util.Locale
 
 /** A calendar the phone holds and shows. [id] is only good on this phone. */
-data class PhoneCalendar(val id: Long, val name: String, val account: String)
+data class PhoneCalendar(val id: Long, val name: String, val account: String, val accountType: String = "")
 
 /** One occurrence. [begin] and [end] are as Android gives them: an all-day event runs from midnight to midnight UTC, wherever the phone is. */
 data class Occurrence(
@@ -212,9 +212,9 @@ object CalendarRead {
 
     /** The calendars the calendar app shows. One that is hidden there is not read and not offered. */
     fun calendars(ctx: Context): List<PhoneCalendar> {
-        val cols = arrayOf(Calendars._ID, Calendars.CALENDAR_DISPLAY_NAME, Calendars.ACCOUNT_NAME)
+        val cols = arrayOf(Calendars._ID, Calendars.CALENDAR_DISPLAY_NAME, Calendars.ACCOUNT_NAME, Calendars.ACCOUNT_TYPE)
         return ctx.contentResolver.query(Calendars.CONTENT_URI, cols, "${Calendars.VISIBLE} = 1", null, Calendars.CALENDAR_DISPLAY_NAME)?.use { c ->
-            buildList { while (c.moveToNext()) add(PhoneCalendar(c.getLong(0), c.getString(1).orEmpty(), c.getString(2).orEmpty())) }
+            buildList { while (c.moveToNext()) add(PhoneCalendar(c.getLong(0), c.getString(1).orEmpty(), c.getString(2).orEmpty(), c.getString(3).orEmpty())) }
         }.orEmpty()
     }
 

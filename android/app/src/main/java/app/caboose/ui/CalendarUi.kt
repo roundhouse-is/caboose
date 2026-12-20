@@ -29,15 +29,19 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.calendar.CalendarAccess
 import app.caboose.calendar.CalendarAdd
 import app.caboose.calendar.CalendarHub
+import app.caboose.calendar.CalendarLabels
 import app.caboose.calendar.CalDav
 import app.caboose.calendar.CalDavFault
 import app.caboose.calendar.CalendarRead
 import app.caboose.calendar.PhoneCalendar
 import app.caboose.calendar.ProtonLinks
 import app.caboose.data.Prefs
+import app.caboose.mail.MailHub
+import app.caboose.mail.MailName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -118,6 +122,8 @@ fun CalendarChoices(off: Set<Long>, onChange: (Set<Long>) -> Unit, remoteOff: Se
     LaunchedEffect(ok) { list = if (ok) withContext(Dispatchers.IO) { runCatching { CalendarRead.calendars(ctx) }.getOrDefault(emptyList()) } else null }
     val remotes = CalendarHub.all(ctx)
     val protons = CalendarHub.allProton(ctx)
+    val mailAccounts by remember(ctx) { MailHub.accounts(ctx).flow }.collectAsStateWithLifecycle()
+    val mailBoxes = remember(mailAccounts) { mailAccounts.map { MailName.Box(it.address, it.auth.who()?.provider ?: "Other") } }
     Section("Calendars", modifier = Modifier.padding(top = 14.dp))
     if (!ok) {
         Text("Android has not allowed Caboose to read the calendar on this phone.", style = T.small, color = C.text2)
@@ -126,7 +132,7 @@ fun CalendarChoices(off: Set<Long>, onChange: (Set<Long>) -> Unit, remoteOff: Se
         val l = list
         if (l != null) {
             if (l.isEmpty() && remotes.isEmpty() && protons.isEmpty()) Text("No calendar to show yet. Add one with a mail account or a Proton link.", style = T.small, color = C.text2)
-            l.forEach { c -> SwitchRow(c.name, c.id !in off, c.account.takeIf { it != c.name }.orEmpty()) { on -> onChange(if (on) off - c.id else off + c.id) } }
+            l.forEach { c -> SwitchRow(c.name, c.id !in off, CalendarLabels.phone(c, l, mailBoxes)) { on -> onChange(if (on) off - c.id else off + c.id) } }
             if (l.isNotEmpty()) Text("A calendar that is hidden in your calendar app is not read and not listed.", style = T.small, color = C.text2)
         }
     }

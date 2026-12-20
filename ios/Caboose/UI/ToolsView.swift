@@ -77,10 +77,11 @@ struct ToolGroupPage: View {
                 ForEach(tools) { tool in LevelRow(tool: tool) }
             } header: { head(tools.map(\.label).joined(separator: ", ")) }
             .listRowBackground(Ink.surface)
-            if name == "Look at this phone" {
+            let hasCalendars = ToolGroups.showsCalendars(tools) && Tools.named(CalendarRead.name).map { app.settings.level($0) != .off } == true
+            if hasCalendars || name == "Look at this phone" {
                 Section {
-                    if let read = Tools.named(CalendarRead.name), app.settings.level(read) != .off { NavigationLink { CalendarsView() } label: { Text("Calendars").voice(.body) } }
-                    NavigationLink { NearView() } label: { Text("Places you are told about").voice(.body) }
+                    if hasCalendars { NavigationLink { CalendarsView() } label: { Text("Calendars").voice(.body) } }
+                    if name == "Look at this phone" { NavigationLink { NearView() } label: { Text("Places you are told about").voice(.body) } }
                 }
                 .listRowBackground(Ink.surface)
             }
@@ -131,6 +132,8 @@ enum ToolGroups {
         builtin.map { g in (g.name, tools.filter { g.names.contains($0.name) }) }.filter { !$0.1.isEmpty }
             + tools.filter { t in builtin.allSatisfy { !$0.names.contains(t.name) } }.map { ($0.label, [$0]) }
     }
+    /// True when a tool group page holds calendar reading and should offer Calendars.
+    static func showsCalendars(_ tools: [Tool]) -> Bool { tools.contains { $0.name == CalendarRead.name } }
 }
 
 /// Which calendars are read.
@@ -152,10 +155,12 @@ struct CalendarsView: View {
         Form {
             Group {
                 if allowed {
+                    let mailBoxes = app.mail.all.map { MailName.Box(address: $0.address, provider: $0.provider) }
                     Section {
                         ForEach(list) { c in
+                            let source = CalendarLabels.phone(c, all: list, mailBoxes: mailBoxes)
                             Toggle(isOn: toggle(c.id)) {
-                                VStack(alignment: .leading, spacing: 2) { Text(c.name).voice(.body); if !c.account.isEmpty, c.account != c.name { Text(c.account).voice(.small, Ink.faint) } }
+                                VStack(alignment: .leading, spacing: 2) { Text(c.name).voice(.body); if !source.isEmpty { Text(source).voice(.small, Ink.faint) } }
                             }
                             .tint(Ink.green)
                         }

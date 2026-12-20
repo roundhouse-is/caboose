@@ -161,6 +161,79 @@ struct CalDavTests {
         let none = Tools.offered(caps, { $0.usual }, temporary: false, calendar: false, calendarWrite: false).map(\.name)
         #expect(!none.contains(CalendarRead.name) && !none.contains(EventPlan.name))
     }
+
+    @MainActor @Test func calendarEntryLabelsUseMailboxNameNotEmail() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let mail = Mailboxes(folder: folder, secrets: Secrets(saved: false))
+        let proton = ProtonCalendars(folder: folder, saved: false)
+        let desk = CalendarDesk(mail: mail, proton: proton)
+        let fast = Provider(name: "Fastmail", imap: "imap.example.com", smtp: "smtp.example.com")
+        let id1 = try mail.keep(Mailbox("alex@example.com", fast, user: "alex@example.com"), "pw1")
+        mail.change(id1) {
+            $0.caldavCalendars = [RemoteCalendar(id: "work", name: "Work", href: "https://caldav.example.test/alex/work/", writable: true, account: "alex@example.com")]
+        }
+        #expect(desk.entries.map(\.accountLabel) == ["Fastmail"])
+        let id2 = try mail.keep(Mailbox("sam@example.com", fast, user: "sam@example.com"), "pw2")
+        mail.change(id2) {
+            $0.caldavCalendars = [RemoteCalendar(id: "work", name: "Work", href: "https://caldav.example.test/sam/work/", writable: true, account: "sam@example.com")]
+        }
+        let id3 = try mail.keep(Mailbox("jordan@gmail.com", Providers.gmail, user: "jordan@gmail.com"), "pw3")
+        mail.change(id3) {
+            $0.caldavCalendars = [RemoteCalendar(id: "shared", name: "Shared", href: "https://caldav.example.test/jordan/shared/", writable: false, account: "jordan@gmail.com")]
+        }
+        let id4 = try mail.keep(Mailbox("casey@mailbox.example", Provider(name: "Other", imap: "imap.mailbox.example", smtp: "smtp.mailbox.example"), user: "casey@mailbox.example"), "pw4")
+        mail.change(id4) {
+            $0.caldavCalendars = [RemoteCalendar(id: "home", name: "Home", href: "https://caldav.example.test/casey/home/", writable: true, account: "casey@mailbox.example")]
+        }
+        let labels = desk.entries.map(\.accountLabel)
+        #expect(labels == ["Fastmail, alex", "Fastmail, sam", "Gmail", "mailbox.example"])
+        #expect(labels.allSatisfy { !$0.contains("@") })
+    }
+
+    @Test func calendarPhoneLabelsNeverShowEmail() {
+        let mail = [
+            MailName.Box(address: "alex@example.com", provider: "Fastmail"),
+            MailName.Box(address: "sam@example.com", provider: "Fastmail"),
+        ]
+        let matched = PhoneCalendar(id: "1", name: "Work", account: "alex@example.com")
+        #expect(CalendarLabels.phone(matched, all: [matched], mailBoxes: mail) == "Fastmail, alex")
+
+        let googleOne = PhoneCalendar(id: "2", name: "Work", account: "jordan@gmail.com")
+        let googleSame = PhoneCalendar(id: "3", name: "Personal", account: "jordan@gmail.com")
+        #expect(CalendarLabels.phone(googleOne, all: [googleOne, googleSame], mailBoxes: []) == "Google account")
+
+        let googleTwo = PhoneCalendar(id: "4", name: "Work", account: "taylor@company.example", accountType: "com.google")
+        #expect(CalendarLabels.phone(googleOne, all: [googleOne, googleTwo], mailBoxes: []) == "Google account, jordan")
+        #expect(CalendarLabels.phone(googleTwo, all: [googleOne, googleTwo], mailBoxes: []) == "Google account, taylor")
+
+        let microsoft = PhoneCalendar(id: "5", name: "Work", account: "morgan@outlook.com")
+        #expect(CalendarLabels.phone(microsoft, all: [microsoft], mailBoxes: []) == "Microsoft account")
+
+        let exchange = PhoneCalendar(id: "6", name: "Work", account: "pat@corp.example", accountType: "exchange")
+        #expect(CalendarLabels.phone(exchange, all: [exchange], mailBoxes: []) == "Exchange account")
+
+        let unknown = PhoneCalendar(id: "7", name: "Home", account: "casey@mailbox.example")
+        #expect(CalendarLabels.phone(unknown, all: [unknown], mailBoxes: []) == "mailbox.example")
+
+        let plain = PhoneCalendar(id: "8", name: "Home", account: "iCloud")
+        #expect(CalendarLabels.phone(plain, all: [plain], mailBoxes: []) == "iCloud")
+
+        let sameAsName = PhoneCalendar(id: "9", name: "Local", account: "Local")
+        #expect(CalendarLabels.phone(sameAsName, all: [sameAsName], mailBoxes: []) == "")
+
+        let malformed = PhoneCalendar(id: "10", name: "Work", account: "alex@")
+        #expect(CalendarLabels.phone(malformed, all: [malformed], mailBoxes: []) == "Mail account")
+    }
+
+    @Test func onlyCalendarReadGroupShowsCalendars() {
+        let groups = ToolGroups.of(Tools.all)
+        let shown = groups.filter { ToolGroups.showsCalendars($0.1) }.map(\.0)
+        #expect(shown == ["Look at this phone"])
+        let about = groups.first { $0.0 == "About Caboose" }?.1 ?? []
+        #expect(!ToolGroups.showsCalendars(about))
+    }
 }
 private extension Array where Element == Occurrence {
     var single: Occurrence { count == 1 ? self[0] : Occurrence(title: "", begin: .distantPast, end: .distantPast) }

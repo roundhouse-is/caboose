@@ -1123,6 +1123,28 @@ enum Debug {
                 $0.calendarState = "found"; $0.calendarNote = ""
             }
         }
+        if calendarSeed == "multi" {
+            let sam = Mailbox("sam@example.com", Provider(name: "Fastmail", imap: "imap.example.com", smtp: "smtp.example.com"), user: "sam@example.com")
+            if let id = try? app.mail.keep(sam, "app-password") {
+                app.mail.change(id) {
+                    $0.checked = .now
+                    $0.caldavCalendars = [
+                        RemoteCalendar(id: "work", name: "Work", href: "https://caldav.example.test/calendars/sam/work/", writable: true, account: "sam@example.com"),
+                    ]
+                    $0.calendarState = "found"; $0.calendarNote = ""
+                }
+            }
+            let jordan = Mailbox("jordan@gmail.com", Providers.gmail, user: "jordan@gmail.com")
+            if let id = try? app.mail.keep(jordan, "app-password") {
+                app.mail.change(id) {
+                    $0.checked = .now
+                    $0.caldavCalendars = [
+                        RemoteCalendar(id: "shared", name: "Shared", href: "https://caldav.example.test/calendars/jordan/shared/", writable: false, account: "jordan@gmail.com"),
+                    ]
+                    $0.calendarState = "found"; $0.calendarNote = ""
+                }
+            }
+        }
         _ = try? app.proton.add(name: "Family", url: "https://calendar.proton.me/share/invented-link")
         let ctx = app.store.context
         let existing = (try? ctx.fetch(FetchDescriptor<Automation>())) ?? []

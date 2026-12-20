@@ -47,8 +47,6 @@ import app.caboose.agent.ToolGroups
 import app.caboose.agent.ToolLevels
 import app.caboose.agent.ToolRegistry
 import app.caboose.calendar.CalendarAccess
-import app.caboose.calendar.CalendarHub
-import app.caboose.calendar.CalendarRead
 import app.caboose.connections.ConnGroup
 import app.caboose.connections.ConnRules
 import app.caboose.connections.ConnSnapshot
@@ -229,7 +227,7 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
                 }
             }
         }, more = {
-            if (tools.any { it.name == CalendarRead.NAME } || CalendarHub.hasReadable(ctx)) CalendarChoices(
+            if (showsCalendars(tools)) CalendarChoices(
                 s.calendarsOff, { off -> app.prefs.update { it.copy(calendarsOff = off) } },
                 s.remoteCalendarsOff, { off -> app.prefs.update { it.copy(remoteCalendarsOff = off) } },
             )
