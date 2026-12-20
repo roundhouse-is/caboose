@@ -65,7 +65,7 @@ internal fun RecipePage(
         }
         for (p in parts) when (p) {
             is RecipeParts.Due -> Part("To pay next") { p.cases.forEachIndexed { i, c -> if (i > 0) Rule(); BillRow(c) { opened = c.id } } }
-            is RecipeParts.Totals -> BillTotals.line(p.month)?.let { line -> Panel { Text(line, Modifier.clickable(onClickLabel = "open the month", role = Role.Button) { month = true }
+            is RecipeParts.Totals -> BillTotals.line(p.month)?.let { line -> Panel { Text(glue(line), Modifier.clickable(onClickLabel = "open the month", role = Role.Button) { month = true }
                 .fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 14.dp), style = T.body, color = C.text) } }
             is RecipeParts.Bills -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val key = "|${p.section}|"
@@ -85,7 +85,7 @@ internal fun RecipePage(
                 val shown = if (key in all) p.subs else p.subs.take(p.show)
                 Part(BillSections.heading(BillSections.SUBSCRIPTIONS)) {
                     if (p.total.isNotEmpty()) {
-                        Text(p.total, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp), style = T.body, color = C.text)
+                        Text(glue(p.total), Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp), style = T.body, color = C.text)
                         Rule()
                     }
                     shown.forEachIndexed { i, s -> if (i > 0) Rule(); SubRow(s, { opened = s.id }, onAddBill) }
@@ -106,9 +106,9 @@ internal fun RecipePage(
     }
     cases.firstOrNull { it.id == opened }?.let { c ->
         val step = state.bills.firstOrNull { it.first.id == c.id }?.first
-        val paper = step?.let { e -> state.mails.firstOrNull { it.id == e.sourceId && it.isPaper } }
+        val paper = step?.let { e -> state.mails.firstOrNull { it.id == e.sourceId } }
         CasePage(f, c, step, paper, state, today, closed, health, onOpenFolder, startCancel = startCancel && opened == c.id, onAddContract = onAddBill, onPaper = onOpenPaper, onPay = {
-            val file = paper?.let { p -> files.firstOrNull { it.id == p.file && p.file != 0L } }?.let { FolderFiles.file(ctx, it) }
+            val file = paper?.takeIf { it.isPaper }?.let { p -> files.firstOrNull { it.id == p.file && p.file != 0L } }?.let { FolderFiles.file(ctx, it) }
             onPay(file?.takeIf { it.isFile }, paper?.text.orEmpty())
         }) { opened = null }
     }
@@ -146,27 +146,26 @@ private fun BillRow(c: BillCase, hint: Boolean = true, onOpen: () -> Unit) {
         .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (big || c.amount.isEmpty()) {
             Text(c.name, style = T.bold, color = C.text)
-            if (c.amount.isNotEmpty()) Text(c.amount, style = T.bold, color = C.text)
+            if (c.amount.isNotEmpty()) Text(glue(c.amount), style = T.bold, color = C.text)
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(c.name, style = T.bold, color = C.text, modifier = Modifier.weight(1f))
-                Text(c.amount, style = T.bold, color = C.text)
+                Text(glue(c.amount), style = T.bold, color = C.text)
             }
         }
         CaseState(c)
-        if (showPayBy) PayBy(c.payBy, big)
+        if (showPayBy) PayBy(c.payBy)
         c.compare?.takeIf { hint }?.let { Text("May be the same bill. Compare.", style = T.body, color = C.text2) }
     }
 }
 
-/** "Pay by Mon 28 Dec" with the date whole. At the largest text the label stands above the date, so a long date never splits. */
+/** "Pay by Mon 28 Dec" with non-breaking spaces so the label and date stay together on one line. */
 @Composable
-private fun PayBy(payBy: String, big: Boolean) {
+private fun PayBy(payBy: String) {
     val label = "Pay by "
     val date = payBy.removePrefix(label).replace(' ', '\u00A0')
     if (!payBy.startsWith(label)) Text(payBy, style = T.body, color = C.text2)
-    else if (big) Column { Text("Pay by", style = T.small, color = C.text2); Text(date, style = T.body, color = C.text2) }
-    else Text(label + date, style = T.body, color = C.text2)
+    else Text("Pay\u00A0by\u00A0$date", style = T.body, color = C.text2)
 }
 
 /** The state in words, with its lamp before them. A state without a lamp has no dot. */
@@ -201,6 +200,7 @@ private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMa
         scope.launch { if (snack.offerUndo(ctx, "Marked paid")) FolderDesk.word(ctx, f.id) { it.untell(f.id, listOf(done)) } }
     } }
     var moving by rememberSaveable(c.id) { mutableStateOf(false) }
+    var writing by rememberSaveable(c.id) { mutableStateOf(false) }
     fun move(key: String) {
         moving = false
         FolderDesk.word(ctx, f.id) { w ->
@@ -217,7 +217,29 @@ private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMa
             scope.launch { if (snack.offerUndo(ctx, if (same) "Joined to the bill" else "Kept apart")) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = listOf(old)) } }
         }
     }
-    fun notPaid() { val done = step?.let { BillCases.paidBy(state, it) } ?: return; FolderDesk.word(ctx, f.id) { it.untell(f.id, listOf(done.id)) } }
+    fun notPaid() {
+        val done = step?.let { BillCases.paidBy(state, it) } ?: return
+        FolderDesk.word(ctx, f.id) { w ->
+            val old = w.takeOut(f.id, done.id)
+            scope.launch { scroll.animateScrollTo(0) }
+            scope.launch { if (snack.offerUndo(ctx, "Marked unpaid")) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = old) } }
+        }
+    }
+    val earlierPaid = remember(state, c.papers, c.open) {
+        if (!c.open || c.papers.size <= 1) null
+        else c.papers.dropLast(1).firstNotNullOfOrNull { p -> state.bills.firstOrNull { it.first.id == p.step }?.first?.let { BillCases.paidBy(state, it) } }
+    }
+    val receiptMail = remember(state, c.paidProof) {
+        c.paidProof?.takeIf { it.how == BillMail.HOW_MAIL && it.mail > 0L }?.let { proof -> state.mails.firstOrNull { it.id == proof.mail } }
+    }
+    fun notPaidAgain() {
+        val done = earlierPaid ?: return
+        FolderDesk.word(ctx, f.id) { w ->
+            val old = w.takeOut(f.id, done.id)
+            scope.launch { scroll.animateScrollTo(0) }
+            scope.launch { if (snack.offerUndo(ctx, "Marked unpaid")) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = old) } }
+        }
+    }
     FullScreenDialog(C.bg, onBack) {
         Box(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding()) { Column(Modifier.fillMaxSize()) {
             ScreenBar(c.name, calm = true, leading = { IconBtn(Ic.Back, "Back to Your bills", onClick = onBack) })
@@ -226,13 +248,19 @@ private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMa
                 SnackbarHost(snack, Modifier.fillMaxWidth().padding(bottom = if (snack.currentSnackbarData != null) 8.dp else 0.dp)) { Snackbar(it, actionOnNewLine = bigText()) }
                 Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    if (c.amount.isNotEmpty()) CaseLine("Amount now") { Text(c.amount, style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text) }
+                    if (c.amount.isNotEmpty()) CaseLine(if (c.open) "Amount now" else "Amount paid") { Text(glue(c.amount), style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text) }
                     CaseLine("Pay by") {
                         Text(c.due?.let { FolderBill.day(it, today).replace(' ', '\u00A0') } ?: "No pay-by day", style = T.body, color = C.text)
                         if (c.info.counted) Text("Counted from the date of the bill", style = T.small, color = C.text2)
                     }
                     CaseLine("State") { CaseState(c) }
-                    if (c.again.isNotEmpty()) Text(c.again, style = T.body, color = C.text)
+                    if (c.again.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(c.again, style = T.body, color = C.text)
+                        if (!closed) ButtonPair {
+                            PrimaryButton("I paid, write to them") { writing = true }
+                            if (earlierPaid != null) OutlineButton("Not paid after all") { notPaidAgain() }
+                        }
+                    }
                     if (c.sums.isNotEmpty()) CaseLine("Check the amount") { Text(glue(c.sums), style = T.bold, color = C.text) }
                     BillVisit.line(c.info, today)?.let { line -> CaseLine("Visit") { Text(line, style = T.body, color = C.text) } }
                     CaseLine("Section") {
@@ -291,23 +319,38 @@ private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMa
                         Text("Unlock to open the paper", style = T.bold, color = C.text)
                         Text("Papers of a medical bill are kept as safe as Your health.", style = T.small, color = C.text2)
                     }
-                } else if (c.papers.size > 1) Part("Steps") {
+                } else if (c.papers.size > 1 || receiptMail != null) Part("Steps") {
                     c.papers.forEachIndexed { i, p ->
-                        val m = state.mails.firstOrNull { it.id == p.mail && it.isPaper } ?: return@forEachIndexed
+                        val m = state.mails.firstOrNull { it.id == p.mail } ?: return@forEachIndexed
                         if (i > 0) Rule()
-                        Row(Modifier.opens("open the ${p.label} paper") { onPaper(m.id) }.heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val dateText = p.day?.let { FolderBill.day(it, today) }
+                        val amtText = listOf(p.info.amount, p.info.currency).filter(String::isNotEmpty).joinToString(" ").takeIf { it.isNotEmpty() }
+                        val detail = glue(if (m.isPaper) listOfNotNull(dateText, amtText).joinToString(", ") else listOfNotNull(BillMail.stepMailSource(m), dateText, amtText).joinToString(", "))
+                        Row(Modifier.opens(if (m.isPaper) "open the ${p.label} paper" else "open the ${p.label} mail") { onPaper(m.id) }.heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(p.label, style = T.bold, color = C.text)
-                                Text(listOfNotNull(p.day?.let { FolderBill.day(it, today) }, listOf(p.info.amount, p.info.currency).filter(String::isNotEmpty).joinToString(" ").takeIf { it.isNotEmpty() }).joinToString(", "), style = T.small, color = C.text2)
+                                Text(detail, style = T.small, color = C.text2)
+                            }
+                            Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    if (receiptMail != null) {
+                        if (c.papers.isNotEmpty()) Rule()
+                        val rDay = c.paid?.let { FolderBill.day(it, today) }
+                        val detail = glue(listOfNotNull(BillMail.stepMailSource(receiptMail), rDay).joinToString(", "))
+                        Row(Modifier.opens("open payment confirmation mail") { onPaper(receiptMail.id) }.heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Payment confirmation", style = T.bold, color = C.text)
+                                Text(detail, style = T.small, color = C.text2)
                             }
                             Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
                         }
                     }
                 } else if (paper != null) Part("Steps") {
-                    Row(Modifier.opens("open its paper") { onPaper(paper.id) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.opens(if (paper.isPaper) "open its paper" else "open its mail") { onPaper(paper.id) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(paper.subject.ifBlank { "The bill" }, style = T.bold, color = C.text)
-                            Text(PaperWords.from(paper), style = T.small, color = C.text2)
+                            Text(if (paper.isPaper) PaperWords.from(paper) else BillMail.stepMailSource(paper), style = T.small, color = C.text2)
                         }
                         Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
                     }
@@ -322,6 +365,18 @@ private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMa
             }
             }
         }
+        }
+    }
+    if (writing) {
+        val mail = state.mails.filter { !it.isPaper && !it.own && it.id == paper?.id }.firstOrNull()
+            ?: state.mails.lastOrNull { !it.isPaper && !it.own && c.papers.any { p -> p.mail == it.id } }
+        val earlierProof = earlierPaid?.let(BillMail::paidOf)
+        val earlierDay = earlierProof?.day?.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            ?: earlierPaid?.let { java.time.Instant.ofEpochMilli(it.at).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }
+        val draft = BillMail.paidDraft(c, earlierProof, earlierDay, mail?.sender.orEmpty(), today)
+        BillPaidMailSheet(f.id, c.name, draft, mail?.account.orEmpty(), onClose = { writing = false }) { msg ->
+            writing = false
+            scope.launch { snack.showSnackbar(msg) }
         }
     }
 }
@@ -354,7 +409,7 @@ private fun CompareSide(title: String, p: CasePaper, today: LocalDate) = Panel {
 } }
 
 /** Keeps a number with its currency and a sum's plus with the number before it, so that a line never breaks inside them. */
-private fun glue(s: String) = s.replace(Regex("(\\d) (EUR|USD|GBP|CHF)\\b"), "$1\u00A0$2").replace(" + ", "\u00A0+ ")
+internal fun glue(s: String) = s.replace(Regex("(\\d) (EUR|USD|GBP|CHF)\\b"), "$1\u00A0$2").replace(" + ", "\u00A0+ ")
 
 @Composable
 private fun CaseLine(label: String, value: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {

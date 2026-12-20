@@ -9,7 +9,10 @@ import app.caboose.mail.Fault
 import app.caboose.mail.Full
 import app.caboose.mail.MailException
 import app.caboose.mail.MailHub
+import app.caboose.mail.MailName
 import app.caboose.mail.MailToolException
+import app.caboose.ui.FolderReadStatus
+import app.caboose.ui.ReadStatus
 import app.caboose.net.Decide
 import app.caboose.net.Rh
 import app.caboose.net.RhException
@@ -59,7 +62,9 @@ data class FolderStart(val step: Int = 1, val about: String = "", val boxes: Set
     /** Where to? of a trip whose line names no place: the person's answer, blank for Not sure yet. */
     val place: String = "",
     /** Your calendar on step 2 of a trip. */
-    val calendar: Boolean = false) {
+    val calendar: Boolean = false,
+    /** The person tapped Your bills on step 1 with at least one mailbox connected. */
+    val bills: Boolean = false) {
     /** What the person set on the steps, for the trip of the new folder. */
     val setup: TripData get() = TripData(stops = listOfNotNull(place.trim().takeIf { it.isNotEmpty() }?.let { TripStated(it, source = TripStated.MINE) }), calendar = calendar)
 }
@@ -91,6 +96,7 @@ object FolderDesk {
         section = { f -> (Decide.of(Prefs.get(ctx).value).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillSections.QUESTION, BillSections.options)) }, BillSections.state(f), WAIT_MS, "background") as? Scored.Of)?.odds() },
         creditor = { f -> BillVisit.options(f)?.let { o -> (Decide.of(Prefs.get(ctx).value).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillVisit.QUESTION, o)) }, BillVisit.state(f), WAIT_MS, "background") as? Scored.Of)?.odds() } },
         follows = { cases, info -> BillJoin.options(cases)?.let { o -> (Decide.of(Prefs.get(ctx).value).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillJoin.QUESTION, o)) }, BillJoin.state(info), WAIT_MS, "background") as? Scored.Of)?.odds() } },
+        billMail = { f -> (Decide.of(Prefs.get(ctx).value).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillMail.QUESTION, BillMail.options)) }, BillMail.state(f), WAIT_MS, "background") as? Scored.Of)?.odds() },
         isOrder = { fid -> AppDb.get(ctx).shop().page(fid)?.role == app.caboose.shop.ShopPage.ORDER },
         isCheckedCarrier = { fid, sender, text ->
             val db = AppDb.get(ctx)
@@ -162,20 +168,93 @@ object FolderDesk {
     val replacing = MutableStateFlow(0L)
     /** The paper whose page opens at once, for screenshots (a debug seed). */
     val openPaper = MutableStateFlow<Long?>(null)
+    /** Opens Where to look at once for a seeded folder. */
+    val openWhere = MutableStateFlow<Long?>(null)
+    /** Opens the statement review sheet at once for a seeded folder. */
+    val openStatement = MutableStateFlow<Pair<Long, app.caboose.ui.StatementUi>?>(null)
 
-    /** Starts Your bills, or finds it, and opens its page. It reads no mailbox yet. */
-    fun startBills(ctx: Context) {
+    /** Starts Your bills, or finds it, and opens its page. Mailboxes stay off unless explicitly turned on. */
+    fun startBills(ctx: Context, boxes: Set<String> = emptySet(), since: String = "", photos: Boolean = false) {
         val app = ctx.applicationContext
         start.value = (start.value ?: FolderStart()).copy(line = "Starting", fault = "")
         ContextEngine.scope.launch(jobs) {
             try {
-                val id = work(app).bills()
+                val allowed = MailHub.linkedAll(app).filter { it.trouble == null && it.id in boxes }.map { it.id }.toSet()
+                val id = work(app).bills(allowed, since)
+                if (allowed.isNotEmpty()) {
+                    daoSetBoxes(app, id, allowed)
+                    look(app, id, now = true)
+                }
+                if (photos) addPaper.value = id
                 start.value = null; Links.wanted.value = Place.Folder(id)
             } catch (e: CancellationException) {
                 start.update { it?.copy(line = "") }; throw e
             } catch (e: Exception) {
                 start.update { it?.copy(line = "", fault = why(e)) }
             }
+        }
+    }
+
+    /** Updates the one status line for Your bills from its turned-on mailboxes and cursors. Never shows an email address. */
+    suspend fun syncBillsReadStatus(ctx: Context, id: Long) {
+        val appCtx = ctx.applicationContext
+        val f = dao(appCtx).one(id)?.takeIf { it.kind == Folder.BILLS && it.state == Folder.KEPT } ?: run {
+            FolderReadStatus.clear(id); return
+        }
+        val mails = dao(appCtx).mailsOnce(id)
+        val boxes = f.boxIds()
+        if (boxes.isEmpty()) {
+            if (mails.any { !it.isPaper }) FolderReadStatus.set(id, ReadStatus(ReadState.NONE_ON))
+            else FolderReadStatus.clear(id)
+            return
+        }
+        val linked = MailHub.linkedAll(appCtx)
+        val allNames = linked.map { MailName.Box(it.address, it.provider) }
+        val active = linked.filter { it.id in boxes }
+        if (active.isEmpty()) {
+            FolderReadStatus.set(id, ReadStatus(ReadState.NONE_ON)); return
+        }
+        val cursors = AppDb.get(appCtx).mailReads().all(id).associateBy { it.boxId }
+        val failing = active.mapNotNull { l ->
+            val cur = cursors[l.id]
+            val c = cur?.causeOrNull() ?: if (l.trouble != null) ReadCause.SIGNED_OUT else null
+            c?.let { Triple(l, it, cur?.nextAt ?: 0L) }
+        }
+        val fmt = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+        fun hhmm(ms: Long) = java.time.Instant.ofEpochMilli(if (ms > 0) ms else System.currentTimeMillis()).atZone(java.time.ZoneId.systemDefault()).format(fmt)
+        if (failing.isEmpty()) {
+            if (busy.value[id]?.looking == true) return
+            FolderReadStatus.set(id, ReadStatus(ReadState.ALL_WELL, time = hhmm(f.checkedAt)))
+            return
+        }
+        val first = failing.first()
+        val firstName = MailName.of(MailName.Box(first.first.address, first.first.provider), allNames)
+        val time = hhmm(first.third)
+        val status = when {
+            failing.size < active.size -> {
+                val okNames = active.filter { l -> failing.none { it.first.id == l.id } }
+                    .joinToString(", ") { MailName.of(MailName.Box(it.address, it.provider), allNames) }
+                ReadStatus(ReadState.SOME_FAILING, first.second, name = firstName, time = time, others = "$okNames is read.")
+            }
+            failing.all { it.second == first.second } -> ReadStatus(ReadState.ALL_FAILING_SAME, first.second, time = time)
+            else -> ReadStatus(ReadState.ALL_FAILING_DIFFERENT, first.second, name = firstName, time = time, more = failing.size - 1)
+        }
+        FolderReadStatus.set(id, status)
+    }
+
+    /** Reads a shared bank statement once via a temporary cache file that is deleted immediately after reading. */
+    suspend fun checkStatement(ctx: Context, id: Long, uri: android.net.Uri): FolderWork.StatementResult = withContext(Dispatchers.IO) {
+        val appCtx = ctx.applicationContext
+        val tmp = java.io.File.createTempFile("stmt-", ".tmp", appCtx.cacheDir)
+        try {
+            val stream = appCtx.contentResolver.openInputStream(uri) ?: return@withContext FolderWork.StatementResult(serverError = true)
+            stream.use { input -> tmp.outputStream().use { out -> input.copyTo(out) } }
+            val pdf = FolderFiles.kind(tmp) == FolderFile.PDF
+            val words = app.caboose.scan.PaperRead.read(appCtx, tmp, pdf, Prefs.get(appCtx).value)
+            if (words.text.isBlank()) FolderWork.StatementResult()
+            else work(appCtx).checkStatement(id, words.text)
+        } finally {
+            tmp.delete()
         }
     }
 
@@ -289,6 +368,7 @@ object FolderDesk {
                     if (lost != null) throw lost
                     w.read(id) { done, of -> said(FolderBusy(done, of)) }
                     FolderFiling.soon(app)
+                    syncBillsReadStatus(app, id)
                     said(if (fault.isEmpty()) null else FolderBusy(fault = fault, mail = true))
                 }
                 catch (e: CancellationException) { said(null); throw e }

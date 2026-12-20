@@ -157,21 +157,32 @@ internal fun Summary(said: String?, numbers: List<FolderEntry>, threads: List<Th
 
 /** The mails as conversations, one row each. */
 @Composable
-internal fun ThreadsPart(threads: List<Thread>, open: Boolean, onOpen: (Thread) -> Unit, onOut: (Thread) -> Unit) {
+internal fun ThreadsPart(threads: List<Thread>, open: Boolean, onOpen: (Thread) -> Unit, shortDates: Boolean = false, mailLine: ((FolderMail) -> String)? = null, onOut: (Thread) -> Unit) {
     if (threads.isEmpty()) return
     Part("Mails") { Some(threads, 3, whole = true) { t ->
-        val row: @Composable (Modifier) -> Unit = { m -> ThreadLines(t, m.opens("open this conversation") { onOpen(t) }) }
+        val row: @Composable (Modifier) -> Unit = { m -> ThreadLines(t, m.opens("open this conversation") { onOpen(t) }, shortDates, mailLine) }
         if (!open) row(Modifier)
         else WithMenu(listOf(MsgAction("Not this", note = if (t.mails.size == 1) "Takes out the mail and what it says" else "Takes out ${t.mails.size} mails and what they say") { onOut(t) }), "More for the conversation ${t.subject}", row)
     } }
 }
 
+private val shortMailDayFmt = java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH)
+private val shortMailYearFmt = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH)
+
+internal fun shortMailDay(ms: Long, now: Long = System.currentTimeMillis()): String {
+    val zone = java.time.ZoneId.systemDefault()
+    val d = java.time.Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+    val t = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    return d.format(if (d.year == t.year) shortMailDayFmt else shortMailYearFmt)
+}
+
 @Composable
-private fun ThreadLines(t: Thread, modifier: Modifier) = Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+private fun ThreadLines(t: Thread, modifier: Modifier, shortDates: Boolean = false, mailLine: ((FolderMail) -> String)? = null) = Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val date = if (shortDates) shortMailDay(t.latest.at) else FolderWords.day(t.latest.at)
     Text(t.subject.ifBlank { "No subject" }, style = T.bold, color = C.text)
-    Text(listOf(ManyWords.who(t), ManyWords.count(t).takeIf { t.mails.size > 1 }, FolderWords.day(t.latest.at)).filterNotNull().joinToString(", "), style = T.small, color = C.text2)
-    val first = remember(t.latest.id, t.mails.size) { ManyWords.opening(t.latest, t.mails.filter { it.at < t.latest.at }) }
-    if (first.isNotEmpty()) Text(first, style = T.body, color = C.text2)
+    Text(listOf(ManyWords.who(t), ManyWords.count(t).takeIf { t.mails.size > 1 }, date).filterNotNull().joinToString(", "), style = T.small, color = C.text2)
+    val first = if (mailLine != null) mailLine(t.latest) else remember(t.latest.id, t.mails.size) { ManyWords.opening(t.latest, t.mails.filter { it.at < t.latest.at }) }
+    if (first.isNotEmpty()) Text(if (mailLine != null) glue(first) else first, style = T.body, color = C.text2)
 }
 
 /** Every paper once, with how many mails it came with. */

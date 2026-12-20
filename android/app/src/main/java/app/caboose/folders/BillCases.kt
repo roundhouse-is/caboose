@@ -29,6 +29,8 @@ data class BillCase(
     val compare: Compare? = null,
     /** "Abrechnungsstelle Nord asks again after you said you paid on 21 Dec." when a paper came after Paid, else blank. */
     val again: String = "",
+    /** How the case was known to be paid (you, mail, statement, paper, debit), or null when open or plain Done. */
+    val paidProof: BillMail.PaidProof? = null,
 )
 
 /** One paper of a case: the step it made, the mail or file it came from, what it is and the day it came. */
@@ -46,14 +48,14 @@ object BillCases {
     private const val SOON = 3L
 
     /** The case of the bill [info] of step [id], which the person said was paid on [paid], or that is still open when that is null. */
-    fun case(id: Long, info: FolderBill.Info, paid: LocalDate?, today: LocalDate, open: Boolean = paid == null, pick: BillSections.Pick = BillSections.of(info, ""), reminders: Int = 1): BillCase {
+    fun case(id: Long, info: FolderBill.Info, paid: LocalDate?, today: LocalDate, open: Boolean = paid == null, pick: BillSections.Pick = BillSections.of(info, ""), reminders: Int = 1, paidProof: BillMail.PaidProof? = null): BillCase {
         val due = info.due.ifEmpty { null }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         val name = info.creditor.ifEmpty { info.payee }.ifEmpty { "A bill" }
         val paidTo = if (info.creditor.isNotEmpty() && BillSections.payeeKey(info.creditor) != BillSections.payeeKey(info.payee)) info.payee else ""
         val amount = listOf(info.amount, info.currency).filter(String::isNotEmpty).joinToString(" ")
         val left = due?.let { ChronoUnit.DAYS.between(today, it) }
         val (state, said, lamp) = when {
-            !open -> Triple(paidWords(paid, today), paidWords(paid, today), Lamp.green)
+            !open -> BillMail.paidWords(paidProof, paid, today, name).let { Triple(it, it, Lamp.green) }
             info.kind == BillJoin.COLLECTOR -> "With ${info.collector.ifEmpty { "a collector" }}".let { Triple(it, it, Lamp.red) }
             info.kind == BillJoin.FINAL -> Triple("Final notice", "Final notice", Lamp.red)
             left != null && left < 0 -> (-left).let { n -> Triple("Late, $n ${if (n == 1L) "day" else "days"}", "Late, $n ${if (n == 1L) "day" else "days"}", Lamp.red) }
@@ -65,7 +67,7 @@ object BillCases {
         val payBy = when { !open -> ""; due == null -> "No pay-by day"; left == 0L -> "Pay by today"; else -> "Pay by ${FolderBill.day(due, today)}" }
         val payBySaid = when { !open -> null; due == null -> "No pay-by day."; left == 0L -> "Pay by today."; else -> "Pay by ${long(due, today)}." }
         val spoken = listOfNotNull("$name.", "$said.", spokenAmount(info)?.let { "$it." }, payBySaid).joinToString(" ")
-        return BillCase(id, info, due, paid, open, name, amount, payBy, state, lamp, spoken, pick.section, pick.how, paidTo)
+        return BillCase(id, info, due, paid, open, name, amount, payBy, state, lamp, spoken, pick.section, pick.how, paidTo, paidProof = paidProof)
     }
 
     /** The order of a section: open cases by pay-by day, those without one after them, then the paid ones, newest first. */
@@ -80,7 +82,10 @@ object BillCases {
     fun of(state: FolderState, zone: ZoneId, today: LocalDate): List<BillCase> {
         val open = state.stepCards.map { it.id }.toSet()
         val steps = state.bills.associate { it.first.id to it.first }
-        val groups = BillJoin.groups(state.bills)
+        val groups = BillJoin.groups(state.bills).filter { g ->
+            val newest = steps.getValue(g.newest.id)
+            !(newest.doubt == FolderEntry.NEW && !newest.sure)
+        }
         fun day(e: FolderEntry) = java.time.Instant.ofEpochMilli(e.at).atZone(zone).toLocalDate()
         fun papers(g: BillJoin.Group): List<CasePaper> {
             var n = 0
@@ -93,16 +98,20 @@ object BillCases {
         val cases = groups.map { g ->
             val newest = steps.getValue(g.newest.id); val head = g.head.info
             val isOpen = newest.id in open
-            val paid = if (isOpen) null else paidBy(state, newest)?.let { day(it) }
+            val paidEntry = if (isOpen) null else paidBy(state, newest)
+            val paidProof = paidEntry?.let(BillMail::paidOf)
+            val paid = paidProof?.day?.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: paidEntry?.let(::day)
             val info = if (g.items.size == 1) g.newest.info else g.newest.info.copy(creditor = head.creditor.ifEmpty { head.payee }, section = head.section, how = head.how,
                 doctor = g.newest.info.doctor.ifEmpty { head.doctor }, treated = g.newest.info.treated.ifEmpty { head.treated })
             val text = state.mails.firstOrNull { it.id == newest.sourceId }?.text.orEmpty()
             val reminders = g.items.count { it.info.kind == BillJoin.REMINDER }
-            val c = case(newest.id, info, paid, today, open = isOpen, pick = BillSections.of(info, text), reminders = reminders)
+            val c = case(newest.id, info, paid, today, open = isOpen, pick = BillSections.of(info, text), reminders = reminders, paidProof = paidProof)
             val before = g.items.getOrNull(g.items.size - 2)
             val sums = before?.let { BillJoin.sum(g.newest.info, it.info)?.message }.orEmpty()
-            val back = if (isOpen) g.items.dropLast(1).firstNotNullOfOrNull { x -> paidBy(state, steps.getValue(x.id))?.let { day(it) } } else null
-            c.copy(papers = papers(g), sums = sums, again = back?.let { "${c.name} asks again after you said you paid on ${FolderBill.day(it, today)}." }.orEmpty())
+            val backEntry = if (isOpen) g.items.dropLast(1).firstNotNullOfOrNull { x -> paidBy(state, steps.getValue(x.id)) } else null
+            val backProof = backEntry?.let(BillMail::paidOf)
+            val backDay = backProof?.day?.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: backEntry?.let(::day)
+            c.copy(papers = papers(g), sums = sums, again = backDay?.let { BillMail.againWords(c.name, backProof, it, today) }.orEmpty())
         }
         // A paper that may belong to another case is compared with the newest paper of that one.
         return groups.mapIndexed { i, g ->

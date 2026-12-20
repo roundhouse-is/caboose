@@ -7,5 +7,6 @@ import app.caboose.ui.ChatVm
 object BillBuild {
     fun folder(ctx: Context, theme: String?, changed: Boolean = false): Long = 0
     fun yoursFolder(ctx: Context, theme: String?, medical: Boolean = false, join: Boolean = false, subs: Boolean = false): Long = 0
+    fun mailFolder(ctx: Context, mode: String, theme: String?): Long = 0
     fun apply(ctx: Context, mode: String, theme: String?, chat: ChatVm) {}
 }

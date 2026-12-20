@@ -56,6 +56,8 @@ internal fun FolderAddSheet(
     initialChoice: AddChoice = AddChoice.Menu,
     dayPrefill: LocalDate? = null,
     hasMailbox: Boolean? = null,
+    isBills: Boolean = false,
+    onCheckStatement: (() -> Unit)? = null,
     onClose: () -> Unit,
     onAdded: (message: String, undoEntryId: Long?) -> Unit,
     onFault: (String) -> Unit,
@@ -122,6 +124,7 @@ internal fun FolderAddSheet(
                     AddChoice.Menu -> {
                         Display("Add to $folderName", 28)
                         if (hasMail) SheetRow("A mail", "Search your mailbox and add a thread") { step = AddChoice.Mail }
+                        if (isBills && onCheckStatement != null) SheetRow("A bank statement", "Read once to mark bills paid; not kept") { onClose(); onCheckStatement() }
                         SheetRow("A photo or file", "Camera, photos, PDF, ticket or receipt") { step = AddChoice.Photo }
                         SheetRow("An event or appointment", "Add a meeting, dinner or time to a day") { step = AddChoice.Event }
                         SheetRow("A place", "Save a venue, address or landmark") { step = AddChoice.Place }

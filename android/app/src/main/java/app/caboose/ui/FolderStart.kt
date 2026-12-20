@@ -95,7 +95,14 @@ private fun NewFolder(s: FolderStart, previewBoxes: List<app.caboose.mail.Linked
             val footer: @Composable (Modifier) -> Unit = { modifier ->
                 val any = boxes.any { it.id in s.boxes && it.trouble == null }
                 val only = boxes.singleOrNull()?.takeIf { it.trouble == null && !any }
-                ButtonPair(modifier) {
+                if (s.step == 2 && s.bills && bigText()) Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when {
+                        only != null -> PrimaryButton("Look in ${only.named(boxes)}", Modifier.fillMaxWidth(), enabled = !busy) { set { it.copy(boxes = it.boxes + only.id, step = 3) } }
+                        any -> PrimaryButton("Next", Modifier.fillMaxWidth(), enabled = !busy) { set { it.copy(step = 3) } }
+                        else -> PrimaryButton("Start without mail", Modifier.fillMaxWidth(), enabled = !busy) { FolderDesk.startBills(ctx, emptySet(), "", s.photos) }
+                    }
+                    OutlineButton("Back", Modifier.fillMaxWidth(), enabled = !busy) { set { it.copy(step = 1, bills = false, boxes = emptySet()) } }
+                } else ButtonPair(modifier, even = !(s.step == 2 && s.bills)) {
                     when {
                         s.step == 1 && s.healthSomeone -> {
                             OutlineButton(HealthWords.START_BACK, enabled = !busy) { set { it.copy(healthSomeone = false, healthPatient = "") } }
@@ -129,6 +136,14 @@ private fun NewFolder(s: FolderStart, previewBoxes: List<app.caboose.mail.Linked
                                 PrimaryButton("Next") { set { it.copy(step = 2) } }
                             }
                         }
+                        s.step == 2 && s.bills -> {
+                            OutlineButton("Back", enabled = !busy) { set { it.copy(step = 1, bills = false, boxes = emptySet()) } }
+                            when {
+                                only != null -> PrimaryButton("Look in ${only.named(boxes)}", enabled = !busy) { set { it.copy(boxes = it.boxes + only.id, step = 3) } }
+                                any -> PrimaryButton("Next", enabled = !busy) { set { it.copy(step = 3) } }
+                                else -> PrimaryButton("Start without mail", enabled = !busy) { FolderDesk.startBills(ctx, emptySet(), "", s.photos) }
+                            }
+                        }
                         s.step == 2 && s.trip -> {
                             // A trip goes on to Where to? when its line names no place, and gathers from here when it does.
                             OutlineButton("Back", enabled = !busy) { set { it.copy(step = 1) } }
@@ -144,6 +159,11 @@ private fun NewFolder(s: FolderStart, previewBoxes: List<app.caboose.mail.Linked
                                 else -> PrimaryButton(if (boxes.isEmpty()) "Start" else "Start empty", enabled = !busy) { gather() }
                             }
                         }
+                        s.bills -> {
+                            OutlineButton("Back", enabled = !busy) { set { it.copy(step = 2) } }
+                            val since = if (months == 0) "" else today.minusMonths(months.toLong()).toString()
+                            PrimaryButton("Start Your bills", enabled = !busy) { FolderDesk.startBills(ctx, s.boxes, since, s.photos) }
+                        }
                         s.trip -> {
                             OutlineButton("Back", enabled = !busy) { set { it.copy(step = 2) } }
                             // Only once a place is typed; Not sure yet is the way on without one.
@@ -153,7 +173,7 @@ private fun NewFolder(s: FolderStart, previewBoxes: List<app.caboose.mail.Linked
                     }
                 }
             }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = if (s.step == 2 && s.bills && bigText()) 8.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(if (s.step == 2 && s.bills && bigText()) 10.dp else 14.dp)) {
                 if (s.step == 1 && s.healthSomeone) {
                     Display(HealthWords.WHOSE_HEALTH, 28)
                     Field(s.healthPatient, HealthWords.WHOSE_HEALTH_HINT, label = HealthWords.WHOSE_HEALTH) { v -> set { it.copy(healthPatient = v.replace("\n", " ")) } }
@@ -223,6 +243,7 @@ private fun NewFolder(s: FolderStart, previewBoxes: List<app.caboose.mail.Linked
                         StartRow(if (bills != null) "Open Your bills" else "Your bills", detail = "Bills and what is left to pay",
                             spoken = (if (bills != null) "Open Your bills" else "Your bills") + ". Bills and what is left to pay") {
                             if (bills != null) { FolderDesk.start.value = null; Links.wanted.value = Place.Folder(bills.id) }
+                            else if (boxes.any { it.trouble == null }) set { it.copy(bills = true, step = 2, boxes = emptySet(), months = 12) }
                             else if (!busy) FolderDesk.startBills(ctx)
                         }
                         val shopping by remember { app.caboose.shop.ShopDesk.dao(ctx).shoppingFlow() }.collectAsStateWithLifecycle(null)
@@ -243,8 +264,8 @@ private fun NewFolder(s: FolderStart, previewBoxes: List<app.caboose.mail.Linked
                         if (tripPlace == null) tripRow()
                     }
                     2 -> {
-                        Display("Where to look?", 28)
-                        if (boxes.isNotEmpty()) Text("Caboose searches these mailboxes for the matter and keeps what fits.", style = T.body, color = C.text2)
+                        Display("Where to look?", if (s.bills && bigText()) 36 else 28)
+                        if (boxes.isNotEmpty()) Text(if (s.bills) "Caboose looks for invoice and payment mails in the mailboxes you turn on. Each starts off." else "Caboose searches these mailboxes for the matter and keeps what fits.", style = T.body, color = C.text2)
                         if (boxes.isEmpty()) {
                             Text("Caboose can look in your mail once a mailbox is connected.", style = T.body, color = C.text)
                             OutlineButton("Connect mail") { Links.wanted.value = Place.Mail() }
@@ -257,7 +278,7 @@ private fun NewFolder(s: FolderStart, previewBoxes: List<app.caboose.mail.Linked
                             if (!on) set { it.copy(calendar = false) }
                             else scope.launch { if (CalendarAccess.ensure(ctx, attended = true) || CalendarHub.all(ctx).isNotEmpty() || CalendarHub.protonLinks(ctx).isNotEmpty()) set { it.copy(calendar = true) } }
                         } }
-                        Panel { SwitchRow("Photos and files", "Add your own once the folder is made.", s.photos) { on -> set { it.copy(photos = on) } } }
+                        if (!s.bills) Panel { SwitchRow("Photos and files", "Add your own once the folder is made.", s.photos) { on -> set { it.copy(photos = on) } } }
                     }
                     3 -> if (s.trip) {
                         Display("Where to?", 28)

@@ -12,6 +12,7 @@ import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
 import app.caboose.folders.Folder
 import app.caboose.folders.BillJoin
+import app.caboose.folders.BillMail
 import app.caboose.folders.BillSubs
 import app.caboose.folders.FolderBill
 import app.caboose.folders.FolderFile
@@ -23,7 +24,14 @@ import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderMail
 import app.caboose.folders.FolderPapers
 import app.caboose.folders.FolderState
+import app.caboose.folders.FolderTold
+import app.caboose.folders.MailCursor
+import app.caboose.folders.ReadCause
+import app.caboose.folders.ReadState
+import app.caboose.mail.ReadPlan
 import app.caboose.ui.ChatVm
+import app.caboose.ui.FolderReadStatus
+import app.caboose.ui.ReadStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import java.io.ByteArrayOutputStream
@@ -213,6 +221,107 @@ object BillBuild {
 
     private const val IBAN_YOURS = "DE89370400440532013000"
     private val DAY = DateTimeFormatter.ofPattern("dd.MM.yyyy")
+
+    /**
+     * Seeds slice 7 states (`mail`, `mail-slow`, `mail-where`, `statement`, `start-mail`) with invented data only.
+     * Mailboxes use `.example` domains and status lines use `MailName` provider names, never email addresses.
+     */
+    fun mailFolder(ctx: Context, mode: String, theme: String?): Long = runBlocking(Dispatchers.IO) {
+        Prefs.get(ctx).update { st ->
+            st.copy(
+                servers = if (st.servers.isEmpty()) listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse")) else st.servers,
+                onboarded = true,
+                theme = theme ?: st.theme,
+            )
+        }
+        val accounts = MailHub.accounts(ctx)
+        accounts.all.filter { it.address.endsWith(".example") }.forEach { accounts.remove(it.id) }
+        val now = System.currentTimeMillis()
+        val gCore = accounts.save(MailAccount(address = "lena.hartwig@mail.example", imapHost = "imap.example.com", smtpHost = "smtp.example.com", secret = "invented", provider = "Gmail"), "", now)
+        gCore.store.update { it.copy(read = true, send = true) }
+        val pCore = accounts.save(MailAccount(address = "lena@posteo.example", imapHost = "imap.example.com", smtpHost = "smtp.example.com", secret = "invented", provider = "Posteo"), "", now)
+        pCore.store.update { it.copy(read = true, send = true) }
+
+        val dao = AppDb.get(ctx).folders()
+        dao.allOnce().filter { it.kind == Folder.BILLS }.forEach { dao.drop(it.id) }
+        AppDb.get(ctx).mailReads().clear()
+        FolderReadStatus.clear()
+
+        if (mode == "start-mail") {
+            FolderDesk.start.value = app.caboose.folders.FolderStart(step = 2, bills = true, boxes = emptySet(), months = 12)
+            return@runBlocking 0L
+        }
+
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val id = FolderDesk.work(ctx).bills(boxes = setOf(gCore.id, pCore.id), since = BillMail.sinceDate(today).toString())
+        dao.setChecked(id, now)
+        if (mode == "mail-slow") {
+            AppDb.get(ctx).mailReads().put(MailCursor.of(id, gCore.id, ReadPlan.Cursor(), cause = ReadCause.SLOW, nextAt = now + 30 * 60_000L, failures = 1))
+            FolderReadStatus.set(id, ReadStatus(ReadState.SOME_FAILING, ReadCause.SLOW, name = "Gmail", time = "18:40", others = "Posteo is read."))
+        } else {
+            FolderReadStatus.set(id, ReadStatus(ReadState.ALL_WELL, time = "18:42"))
+        }
+
+        // Case 1: Stromwerk Beispiel paid via creditor confirmation mail.
+        val inv1At = today.minusDays(18).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+        val inv1Mail = dao.insertMail(FolderMail(folderId = id, account = gCore.id, box = "all", uid = 101, messageId = "<inv-100@stromwerk.example>", sender = "billing@stromwerk.example", senderName = "Stromwerk Beispiel", subject = "Invoice R-100", at = inv1At, text = "Stromwerk Beispiel\nInvoice R-100\nAmount 84.00 EUR\nDue ${today.minusDays(2).format(DAY)}\nIBAN: DE89 3704 0044 0532 0130 00", place = FolderMail.IN, readAt = inv1At, filesAt = inv1At))
+        val info1 = FolderBill.Info(payee = "Stromwerk Beispiel", amount = "84.00", currency = "EUR", due = today.minusDays(2).toString(), account = IBAN_YOURS, reference = "R-100", section = "subscriptions", how = "model", number = "R-100", join = BillJoin.NEW)
+        val step1 = dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(info1), due = info1.due, quote = "Invoice R-100", source = FolderEntry.MAIL, sourceId = inv1Mail, at = inv1At, plan = FolderBill.write(info1)))).single()
+        val rcptDay = today.minusDays(3)
+        val rcptAt = rcptDay.atTime(14, 15).atZone(zone).toInstant().toEpochMilli()
+        val rcptMail = dao.insertMail(FolderMail(folderId = id, account = gCore.id, box = "all", uid = 102, messageId = "<rcpt-100@stromwerk.example>", sender = "billing@stromwerk.example", senderName = "Stromwerk Beispiel", subject = "Payment received", at = rcptAt, text = "Thank you for your payment of 84.00 EUR received on ${rcptDay.format(DAY)} for invoice R-100.", place = FolderMail.IN, readAt = rcptAt, filesAt = rcptAt))
+        val proof1 = BillMail.PaidProof(how = BillMail.HOW_MAIL, who = "Stromwerk Beispiel", day = rcptDay.toString(), mail = rcptMail)
+        dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "event", label = FolderEntry.DONE, words = FolderState.did(FolderBill.pay(info1)), quote = "Payment received", source = FolderEntry.MAIL, sourceId = rcptMail, at = rcptAt, plan = BillMail.writePaid(proof1))))
+
+        // Case 2: Funkwelle Mobil paid via shared bank statement.
+        val inv2At = today.minusDays(16).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+        val inv2Mail = dao.insertMail(FolderMail(folderId = id, account = pCore.id, box = "all", uid = 201, messageId = "<inv-99812@funkwelle.example>", sender = "rechnung@funkwelle.example", senderName = "Funkwelle Mobil", subject = "Invoice RE 99812", at = inv2At, text = "Funkwelle Mobil\nInvoice RE 99812\nAmount 44.99 EUR\nDue ${today.minusDays(1).format(DAY)}\nIBAN: DE71 1102 2033 0123 4567 89", place = FolderMail.IN, readAt = inv2At, filesAt = inv2At))
+        val info2 = FolderBill.Info(payee = "Funkwelle Mobil", amount = "44.99", currency = "EUR", due = today.minusDays(1).toString(), account = "DE71110220330123456789", reference = "RE 99812", section = "subscriptions", how = "model", number = "RE 99812", join = BillJoin.NEW)
+        val step2 = FolderEntry(folderId = id, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(info2), due = info2.due, quote = "Invoice RE 99812", source = FolderEntry.MAIL, sourceId = inv2Mail, at = inv2At, plan = FolderBill.write(info2))
+        dao.insertEntries(listOf(step2))
+        val stDay = today.minusDays(4)
+        val stAt = stDay.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        val proof2 = BillMail.PaidProof(how = BillMail.HOW_STATEMENT, day = stDay.toString())
+        dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "event", label = FolderEntry.DONE, words = FolderState.did(step2.words), quote = "SEPA Funkwelle Mobil RE 99812 44.99 EUR", source = FolderEntry.SAID, sourceId = -stAt, at = stAt, fix = FolderEntry.MINE, fixedAt = stAt, plan = BillMail.writePaid(proof2))))
+
+        // Case 3: Reminder after Paid (for "I paid, write to them" and "Not paid after all").
+        val inv3At = today.minusDays(30).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+        val inv3Mail = dao.insertMail(FolderMail(folderId = id, account = gCore.id, box = "all", uid = 301, messageId = "<inv-118@nord.example>", sender = "service@abrechnung-nord.example", senderName = "Abrechnungsstelle Nord GmbH", subject = "Invoice 2026-118804", at = inv3At, text = "Abrechnungsstelle Nord GmbH\nInvoice 2026-118804\nAmount 187.40 EUR\nIBAN: DE89 3704 0044 0532 0130 00", place = FolderMail.IN, readAt = inv3At, filesAt = inv3At))
+        val info3 = FolderBill.Info(payee = "Abrechnungsstelle Nord GmbH", amount = "187.40", currency = "EUR", due = today.minusDays(10).toString(), account = IBAN_YOURS, reference = "2026-118804", section = "medical", how = "model", creditor = "Praxis Dr. Muster", number = "2026-118804", join = BillJoin.NEW)
+        val step3 = dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(info3), due = info3.due, quote = "Invoice 2026-118804", source = FolderEntry.MAIL, sourceId = inv3Mail, at = inv3At, plan = FolderBill.write(info3)))).single()
+        val paid3Day = today.minusDays(6)
+        val paid3At = paid3Day.atTime(18, 0).atZone(zone).toInstant().toEpochMilli()
+        dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "event", label = FolderEntry.DONE, words = FolderState.did(FolderBill.pay(info3)), quote = "Done", source = FolderEntry.SAID, sourceId = -paid3At, at = paid3At, fix = FolderEntry.MINE, fixedAt = paid3At, plan = BillMail.writePaid(BillMail.PaidProof(how = BillMail.HOW_YOU, day = paid3Day.toString())))))
+        val rem3At = today.minusDays(1).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+        val rem3Mail = dao.insertMail(FolderMail(folderId = id, account = gCore.id, box = "all", uid = 302, messageId = "<rem-118@nord.example>", sender = "service@abrechnung-nord.example", senderName = "Abrechnungsstelle Nord GmbH", subject = "Payment reminder 2026-118804", at = rem3At, text = "Zahlungserinnerung\nInvoice 2026-118804\n187.40 + 2.50 = 189.90 EUR\nDue ${today.plusDays(11).format(DAY)}", place = FolderMail.IN, readAt = rem3At, filesAt = rem3At))
+        val info3r = info3.copy(amount = "189.90", due = today.plusDays(11).toString(), kind = BillJoin.REMINDER, word = "Zahlungserinnerung", lines = listOf(BillJoin.Line("claim", "187.40 EUR"), BillJoin.Line("fee", "2.50 EUR")), join = BillJoin.SAME, into = step3, rule = 1)
+        dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(info3r), due = info3r.due, quote = "Payment reminder", source = FolderEntry.MAIL, sourceId = rem3Mail, at = rem3At, plan = FolderBill.write(info3r))))
+
+        // Case 4: Open bill ready to match on statement sheet.
+        val inv4At = today.minusDays(8).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+        val inv4Mail = dao.insertMail(FolderMail(folderId = id, account = pCore.id, box = "all", uid = 401, messageId = "<inv-2211@kraftraum.example>", sender = "info@kraftraum.example", senderName = "Kraftraum Studio", subject = "Invoice M-2211", at = inv4At, text = "Kraftraum Studio\nInvoice M-2211\nAmount 29.00 EUR\nDue ${today.plusDays(5).format(DAY)}", place = FolderMail.IN, readAt = inv4At, filesAt = inv4At))
+        val info4 = FolderBill.Info(payee = "Kraftraum Studio", amount = "29.00", currency = "EUR", due = today.plusDays(5).toString(), account = IBAN_YOURS, reference = "M-2211", section = "subscriptions", how = "model", number = "M-2211", join = BillJoin.NEW)
+        dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(info4), due = info4.due, quote = "Invoice M-2211", source = FolderEntry.MAIL, sourceId = inv4Mail, at = inv4At, plan = FolderBill.write(info4))))
+
+        dao.updateEntries(FolderState.settle(dao.entriesOnce(id), dao.mailsOnce(id), zone))
+        if (mode == "mail-where") FolderDesk.openWhere.value = id
+        if (mode == "statement") {
+            val todayDay = today.minusDays(2).toString()
+            val cases = app.caboose.folders.BillCases.of(FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone), zone, today)
+            val kCase = cases.firstOrNull { it.name.contains("Kraftraum") }
+            val pCase = cases.firstOrNull { it.name.contains("Muster") }
+            val matches = listOfNotNull(
+                kCase?.let { app.caboose.folders.BillStatement.Match(it.id, it.name, "29.00 EUR", todayDay, "M-2211", "SEPA Kraftraum Studio M-2211 29.00 EUR") },
+                pCase?.let { app.caboose.folders.BillStatement.Match(it.id, it.name, "189.90 EUR", todayDay, "2026-118804", "SEPA Abrechnungsstelle Nord 2026-118804 189.90 EUR") },
+            )
+            FolderDesk.openStatement.value = id to app.caboose.ui.StatementUi.Ready(matches)
+        }
+        if (mode == "statement-reading") FolderDesk.openStatement.value = id to app.caboose.ui.StatementUi.Reading
+        if (mode == "statement-empty") FolderDesk.openStatement.value = id to app.caboose.ui.StatementUi.Ready(emptyList())
+        if (mode == "statement-error") FolderDesk.openStatement.value = id to app.caboose.ui.StatementUi.ServerError
+        id
+    }
 
     fun apply(ctx: Context, mode: String, theme: String?, chat: ChatVm) {
         val now = System.currentTimeMillis(); val id = "seed-bill"

@@ -11,6 +11,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,7 +54,7 @@ fun FolderReadLine(id: Long, onWhere: () -> Unit = {}) {
     val s = all[id] ?: return
     val words = ReadLine.of(s.state, cause = s.cause, name = s.name, time = s.time, count = s.count, of = s.of, others = s.others, more = s.more)
     val ctx = LocalContext.current
-    FolderReadLineView(s, words, onAction = { label ->
+    FolderReadLineView(s, words, onOpen = onWhere, onAction = { label ->
         when (label) {
             "Try now" -> FolderDesk.look(ctx, id, now = true)
             "Look further back" -> app.caboose.shop.ShopFind.find(ctx, id, days = 730, max = 600)
@@ -64,12 +66,12 @@ fun FolderReadLine(id: Long, onWhere: () -> Unit = {}) {
 }
 
 @Composable
-internal fun FolderReadLineView(s: ReadStatus, words: ReadLine, onAction: (String) -> Unit) {
+internal fun FolderReadLineView(s: ReadStatus, words: ReadLine, onOpen: (() -> Unit)? = null, onAction: (String) -> Unit) {
     val stacked = bigText()
-    Column(
-        Modifier.fillMaxWidth().clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    val cardMod = Modifier.fillMaxWidth().clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape)
+        .then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClickLabel = "open where to look", onClick = onOpen) else Modifier)
+        .padding(12.dp)
+    Column(cardMod, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(end = 2.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             when (words.lamp) {
                 "amber" -> Box(Modifier.padding(top = 6.dp)) { Lamp(C.amber, pulse = s.state == ReadState.READING) }

@@ -34,7 +34,12 @@ object FolderCheck {
             "number" -> has(e.quote, e.value)
             "person" -> e.quote.contains(e.value, ignoreCase = true)
             BillSubs.KIND -> if (e.label == "start" || e.label == "cancel_by") day(e.value, e.quote, sent, said) else true
-            BillJoin.KIND -> if (e.label in BillJoin.AMOUNTS) amount(e.value)?.let { v -> amounts(e.quote).any { it.compareTo(v) == 0 } } == true else if (e.label in BillJoin.NUMBERS) has(e.quote, e.value) else e.quote.contains(e.value, ignoreCase = true)
+            BillJoin.KIND -> when {
+                e.label in BillJoin.AMOUNTS || e.label == "paid" -> amount(e.value)?.let { v -> amounts(e.quote).any { it.compareTo(v) == 0 } } == true
+                e.label in BillJoin.NUMBERS -> has(e.quote, e.value)
+                e.label == "paid_day" -> day(e.value, e.quote, sent, said)
+                else -> e.quote.contains(e.value, ignoreCase = true)
+            }
             "money" -> amount(e.value)?.let { v -> amounts(e.quote).any { it.compareTo(v) == 0 } } == true
             else -> true
         }

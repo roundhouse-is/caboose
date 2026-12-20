@@ -198,9 +198,37 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     fun delete(there: Boolean) { vm.was = read?.state ?: Folder.KEPT; scope.launch { if (there) dao.setGone(copies.map { it.id }, true); dao.setState(id, Folder.REMOVED) } }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var where by rememberSaveable { mutableStateOf(false) }
+    var statement by remember { mutableStateOf<StatementUi?>(null) }
+    val statementPick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            statement = StatementUi.Reading
+            scope.launch {
+                val res = FolderDesk.checkStatement(ctx, id, uri)
+                statement = if (res.serverError) StatementUi.ServerError else StatementUi.Ready(res.matches)
+            }
+        }
+    }
+    LaunchedEffect(id, f?.id) {
+        if (FolderDesk.openWhere.value == id) { FolderDesk.openWhere.value = null; where = true }
+        FolderDesk.openStatement.value?.takeIf { it.first == id }?.let { (_, st) ->
+            FolderDesk.openStatement.value = null
+            statement = st
+        }
+    }
+    LaunchedEffect(read?.kind, f?.id, f?.boxes) { if (read?.kind == Folder.BILLS && f != null) FolderDesk.syncBillsReadStatus(ctx, f.id) }
     LaunchedEffect(isHealth, healthLocked, f?.id) { if (isHealth && !healthLocked && f?.state == Folder.KEPT) HealthPageRunner.dueOnOpen(ctx, id) }
     if (deleting) DeleteFolder(copies, { deleting = false }) { deleting = false; delete(it) }
     if (where && f != null) FolderWhereToLook(f, shopping = shopRole == app.caboose.shop.ShopPage.SHOPPING) { where = false }
+    statement?.let { st ->
+        BillStatementSheet(st, onClose = { statement = null }) { chosen ->
+            statement = null
+            FolderDesk.word(ctx, id) { w ->
+                val ids = w.applyStatementMatches(id, chosen)
+                val msg = if (ids.size == 1) "Marked 1 bill paid" else "Marked ${ids.size} bills paid"
+                scope.launch { if (snack.offerUndo(ctx, msg)) FolderDesk.word(ctx, id) { it.dropTyped(id, ids) } }
+            }
+        }
+    }
     var sharing by rememberSaveable { mutableStateOf(false) }
     if (sharing && f != null) FolderShare(f, state, files) { sharing = false }
     var renaming by rememberSaveable { mutableStateOf(false) }
@@ -304,6 +332,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                     startBring()
                 } else null,
                 if (hasMail && f.state != Folder.CLOSED) MsgAction("Where to look", note = "Turn mailboxes on or off for this folder") { where = true } else null,
+                if (f.kind == Folder.BILLS && !closed) MsgAction("Check a bank statement", note = "Read once to mark bills paid; not kept") { statementPick.launch(arrayOf("application/pdf", "image/*", "text/plain", "text/csv")) } else null,
                 MsgAction("Rename", note = "Give it a name of your own", spoken = "Rename folder ${f.shown}") { renaming = true }.takeUnless { isHealth && lockGate },
                 if (f.kind == Folder.TRIP) MsgAction("Not a trip", note = "It shows as an ordinary folder, and stays one") { scope.launch {
                     val old = FolderDesk.work(ctx).setTrip(id, false) ?: return@launch
@@ -337,14 +366,14 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                 PrimaryButton("Undo") { scope.launch { dao.setGone(copies.map { it.id }, false); dao.setState(id, vm.was) } }
                 return@Column
             }
-            FolderReadLine(id)
+            FolderReadLine(id, onWhere = { where = true })
             val now = busy[id]?.takeIf { !closed }
             if (closed) Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("This folder is closed. No new mail comes in.", style = T.body, color = C.text, modifier = Told)
                 OutlineButton("Open again") { reopen() }
             } }
             if (now?.running == true) TaskLine(if (now.looking) "Looking for new mails" else if (now.papers.isNotEmpty()) now.papers else if (now.of == 0) "Writing down where it stands" else "Read ${now.done} of ${FolderWords.mails(now.of)}", told = now.of == 0)
-            else if (now != null) Panel(border = C.amber, fill = C.amberBg) { Column(Modifier.padding(14.dp)) {
+            else if (now != null && FolderReadStatus.one(id) == null) Panel(border = C.amber, fill = C.amberBg) { Column(Modifier.padding(14.dp)) {
                 Text(if (now.mail) now.fault + " New mails may be missing here." else now.fault, style = T.body, color = C.text, modifier = Told)
                 TextAction("Try again", C.text) { FolderDesk.look(ctx, id, now = true) }
             } }
@@ -361,7 +390,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             if (shopRole == null && !isHealth && RecipePage(f, state, files, today, closed, onAsk = { onAsk(f) }, onAdd = { addingAt = AddChoice.Menu to null }, onAddBill = { addingAt = AddChoice.Photo to null },
                     onOpenPaper = { open = it to "" }, onPay = onPay,
                     papers = { add -> PapersPart(id, groups, 0, PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis, null, ::reread, rereading), showAddButton = add) { snack.showSnackbar(it) } },
-                    mails = { ThreadsPart(inside, !closed, { t -> open = t.latest.id to "" }) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) } },
+                    mails = { ThreadsPart(inside, !closed, { t -> open = t.latest.id to "" }, shortDates = f.kind == Folder.BILLS, mailLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today) }) else null) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) } },
                     health = healthLink, onOpenFolder = onOpenFolder,
                     startCase = at.removePrefix("bill:").removePrefix("cancel:").toLongOrNull()?.takeIf { at.startsWith("bill:") || at.startsWith("cancel:") },
                     startCancel = at.startsWith("cancel:"))) return@Column
@@ -546,7 +575,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                 showDriveHint = isHealth && !closed && !hasDrive,
                 replaced = { sw -> if (snack.offerUndo(ctx, "The new picture is in, and the poor one is out")) FolderDesk.word(ctx, id) { it.undo(id, mails = sw.undo) } },
             ) { snack.showSnackbar(it) }
-            ThreadsPart(inside, !closed, { t -> open = t.latest.id to "" }) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) }
+            ThreadsPart(inside, !closed, { t -> open = t.latest.id to "" }, shortDates = f.kind == Folder.BILLS, mailLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today) }) else null) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) }
             if (!closed && state.waiting.isNotEmpty()) Part("Not sure about") {
                 Some(state.waiting) { m ->
                     Column(Modifier.fillMaxWidth()) {
@@ -670,6 +699,8 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             folderName = f.shown,
             initialChoice = addChoice.first,
             dayPrefill = addChoice.second,
+            isBills = f.kind == Folder.BILLS,
+            onCheckStatement = if (f.kind == Folder.BILLS && f.state != Folder.CLOSED) { { statementPick.launch(arrayOf("application/pdf", "image/*", "text/plain", "text/csv")) } } else null,
             onClose = { addingAt = null },
             onAdded = { msg, undoId ->
                 if (undoId != null) {

@@ -74,8 +74,9 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     }
     private fun ownAfter(e: FolderEntry, since: Long) = inside.filter { it.own && it.at > since && answers(e, it) }.minOfOrNull { it.at }
     /** True when the person said after [since] that they did [e]. A Done on a card ends only the step with its words. */
-    private fun did(e: FolderEntry, since: Long) = now.filter { d -> d.said && d.label == FolderEntry.DONE && d.at > since &&
-        (d.quote != "Done" || plain(d.words) == plain(FolderState.did(e.words))) }.minOfOrNull { it.at }
+    private fun did(e: FolderEntry, since: Long) = now.filter { d -> d.label == FolderEntry.DONE &&
+        ((d.said && BillMail.paidOf(d) == null && d.at > since && (d.quote != "Done" || plain(d.words) == plain(FolderState.did(e.words)))) ||
+            (BillMail.paidOf(d) != null && d.at >= since && plain(d.words) == plain(FolderState.did(e.words)))) }.minOfOrNull { it.at }
 
     /**
      * When the card of its letter said that the step [e] is done, or null. It is the step of the letter itself or one that asks for the same
@@ -103,7 +104,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     fun known(e: FolderEntry): FolderEntry? = numbers.firstOrNull { it.sure && it.label == "phone" && it.at < e.at && it.value != e.value }
 
     /** True when the last day of the step [e] had passed when a newer mail came. A visit is over by the day, also without a reply. */
-    private fun over(e: FolderEntry) = FolderCheck.date(e.due)?.let { d ->
+    private fun over(e: FolderEntry) = if (FolderBill.of(e) != null) false else FolderCheck.date(e.due)?.let { d ->
         if (e.kind == "step" && e.label == "visit") inside.any { !it.failed && day(it.at) > d }
         else inside.any { !it.own && !it.failed && it.at > e.at && day(it.at) > d }
     } == true
@@ -118,7 +119,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         if (e.id in endedSteps || e.doubt == FolderEntry.NEW) return@filter false
         if (e.who != "person") return@filter true
         val since = maxOf(e.at, if (e.mine) e.fixedAt else 0)
-        (e.label == "visit" || ownAfter(e, since) == null) && did(e, since) == null
+        (e.label == "visit" || FolderBill.of(e) != null || ownAfter(e, since) == null) && did(e, since) == null
     }.sortedWith(compareBy({ if (it.who == "person") 0 else 1 }, { it.due.ifEmpty { "9999" } }, { it.id }))
     /** Every open step of the person, soonest first. An answer by mail or a word that it is done leaves no row. */
     val openSteps: List<FolderEntry> = stepCards.filter { it.who == "person" }
@@ -129,7 +130,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         val people = l.filter { it.who == "person" }
         val mineOpen = people.filter { e ->
             val since = maxOf(e.at, if (e.mine) e.fixedAt else 0)
-            (e.label == "visit" || ownAfter(e, since) == null) && did(e, since) == null
+            (e.label == "visit" || FolderBill.of(e) != null || ownAfter(e, since) == null) && did(e, since) == null
         }
         val e = mineOpen.minWithOrNull(order) ?: people.minWithOrNull(order) ?: l.minWithOrNull(order)
         if (e == null) {
@@ -314,7 +315,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
                         .let { old -> old.none { sameValue(it, e) } && (old.isNotEmpty() || e.label == "account" || m?.failed == true) }
                     // Who may be forged can write what they like as the label, so the link and the amount count as well.
                     // A bill that the person put in was read by rule; its account is checked where it is paid.
-                    "step" -> !(m?.added == true && FolderBill.of(e) != null) && e.who == "person" && (e.label == "pay" || m?.failed == true || money.any { it.label == "asked" } || m != null &&
+                    "step" -> !(FolderBill.of(e) != null && m?.failed != true) && e.who == "person" && (e.label == "pay" || m?.failed == true || money.any { it.label == "asked" } || m != null &&
                         (foreign(m).any { e.quote.contains(it, true) } || strange(m).isNotEmpty() && FolderCheck.amounts(e.quote).any { a -> money.any { FolderCheck.amount(it.value)?.compareTo(a) == 0 } }))
                     else -> false
                 }
