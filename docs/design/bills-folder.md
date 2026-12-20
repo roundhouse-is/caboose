@@ -189,18 +189,18 @@ A reminder that arrives after **Paid** opens the case again with one line: "Abre
 | Row shows | Example |
 |---|---|
 | Name and what for | StreamBox, streaming |
-| Amount per month, then per year | 12.99 EUR a month, 155.88 a year |
+| Amount per month, then per year | 12.99 EUR a month, 155.88 EUR a year |
 | Next charge | 3 Jan |
-| How to end it | "Cancel any time, ends at month end", or "Cancel by 28 Feb 2027" |
+| How to end it | "Cancel any time, ends at month end", or "Cancel by Sun 28 Feb 2027" |
 
 | In the case | From |
 |---|---|
 | Term, notice period, renewal | The contract or the confirmation, each with its sentence. Days are counted in code, never by the model, as in [Life admin](life-admin.md#the-shared-piece) |
 | Charges seen | Each invoice, mail or statement line, as steps |
 | Price changes | "12.99 since 1 October, before 10.99", from the paper that announced it |
-| **Cancel** | Opens the provider's own cancel page when a paper links one on its domain, else a cancellation mail drafted from the contract, sent only through `email.send` and its ask |
+| **Write to cancel** | Opens the provider's own cancel page when a paper links one on its domain, else a cancellation mail drafted from the contract, sent only through `email.send` and its ask |
 
-Without a printed term or notice period, the row says "End date not known" and offers **Add the contract**. No end date is guessed. A yearly contract gets a Your turn row 14 days before its cancel-by day. Monthly ones do not: they could be ended any month, and a row each month would be noise.
+Without a printed term or notice period, the row says "End date not known" and offers **Add <provider> contract**. No end date is guessed. A yearly contract gets a Your turn row 14 days before its cancel-by day. Monthly ones do not: they could be ended any month, and a row each month would be noise.
 
 ## Reminders and late bills
 
@@ -228,7 +228,7 @@ One line under **To pay next**, for the current month, per currency, counting on
 
 "December: 234.89 EUR due, 211.85 EUR paid. Fees 7.50 EUR."
 
-Tapping it opens the month: what was paid, what is open, subscriptions per month, fees. Subscriptions also show "168.88 EUR a month, 2,026.56 a year" at the top of their section. A case marked **Compare** is not counted, and the line says "1 bill to check is not counted". No budget, no chart of spending, no advice.
+Tapping it opens the month: what was paid, what is open, subscriptions per month, fees. Subscriptions also show "168.88 EUR a month, 2,026.56 EUR a year" at the top of their section. A case marked **Compare** is not counted, and the line says "1 bill to check is not counted". No budget, no chart of spending, no advice.
 
 ## Your turn and the Timetable
 
@@ -285,7 +285,7 @@ Bills, cases and subscriptions stay on the phone, in the folder's entries, and i
 | 3. Reminders join their invoice | The matching table, the sum check, Compare, states Reminder, Final notice, Collector, Late, the notices, and medical cases of one visit joined by row 3. Built, see [Your bills](../architecture/folders.md#your-bills) | Slice 2 |
 | 4. Sections and totals | Decision model question, the fallback rule, Move to another section, the month line. Built, see [Your bills](../architecture/folders.md#your-bills) | Slice 2 |
 | 5. Medical | Creditor and paid to, the visit line, treatment day and doctor matching. Cases of one visit stand under a line, and slice 3 joins them by row 3, see [Your bills](../architecture/folders.md#your-bills) | Slice 4 |
-| 6. Subscriptions | Term, notice period and cancel-by from contracts, per month and per year, **Cancel**, the 14-day row | Slice 4 |
+| 6. Subscriptions | Term, notice period and cancel-by from contracts, per month and per year, **Cancel**, the 14-day row. Built, see [Your bills](../architecture/folders.md#your-bills) | Slice 4 |
 | 7. Mail and statements | Invoice mails from mailboxes turned on, paid from a creditor's mail or a shared statement | Slice 3, [Reading mail for a folder](mail-reading.md) |
 
 Each slice is built on both phones, with shared cases in `bills.json` for the matching and the sum: a reminder that adds up, one that does not, two invoices of one payee with different numbers, a medical bill and a lab bill of one treatment day, and a payment that crossed a reminder.
