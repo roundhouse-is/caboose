@@ -312,6 +312,7 @@ Each slice is whole on its own: its shared cases first, seen failing, then the c
 | Outside | Another trip to the same town goes to **Not sure about** with **Start a folder for it** |
 | Receipts | `receiptWindow` from the frame |
 | Shared cases | `trips.json`, `search`: the words and window for the three-stop trip, a booking of May to **Not sure about** |
+| UI test | Both phones: a trip folder with a mail of another trip to its town shows **Start a folder for it**, and the tap starts a new trip with that place and those days |
 
 ### Slice 5: the page and its reminders
 

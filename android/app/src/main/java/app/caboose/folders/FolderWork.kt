@@ -218,6 +218,8 @@ class FolderWork(
         // What the person typed is the title. The model's name only stays behind it, for Use Caboose's name.
         dao.one(id)?.takeIf { it.given.isBlank() && it.createdAt >= since }?.let { f -> FolderName.givenFor(words.replaceFirstChar { it.uppercase() }, f).ifEmpty { null }?.let { dao.setGiven(id, it) } }
         kind(id, words, FolderRead.place(raw), trip, setup)
+        // A trip is searched over the span of its frame at once, not at the next look.
+        if (dao.one(id)?.kind == Folder.TRIP) { progress("Looking around the trip"); look(id) }
         return id
     }
 
@@ -425,7 +427,9 @@ class FolderWork(
         val title = f.shown
         val baseTerms = key.numbers.map { ImapSearch.build(text = it, after = since) } + key.senders.flatMap { ImapSearch.forSender(it, since) }
         val healthTerms = if (isHealth) HealthMail.searchTerms(title, dao.entriesOnce(id)).map { ImapSearch.build(text = it, after = since) } else emptyList()
-        val words = (baseTerms + healthTerms).distinct()
+        val trip = if (f.kind == Folder.TRIP) tripSearch(f, old, today) else null
+        val tripTerms = trip?.let { t -> t.words.map { ImapSearch.build(text = it, after = t.since(since), before = t.before) } }.orEmpty()
+        val words = (baseTerms + healthTerms + tripTerms).distinct()
         val reach = if (isHealth) Reach(boxes = healthBoxes) else Reach()
         val (found, missed) = search(words.ifEmpty { listOf(ImapSearch.build(text = title, after = since)) }, PER_LOOK, reach = reach, folderId = id)
         val new = same(old + found).drop(old.size)
@@ -436,7 +440,7 @@ class FolderWork(
                 if (dao.one(id)?.state != Folder.KEPT) return emptyList()
                 // Read anew: the person may have decided something while the model was asked.
                 val all = dao.mailsOnce(id); val still = FolderKey.of(all); val before = waits(all).associateBy { it.id }
-                val placed = FolderFit.settle(waits(all) + came, still, others)
+                val placed = other(FolderFit.settle(waits(all) + came, still, others), trip?.frame, today)
                 // One that the model called something else stays known by its id alone, so that the next look does not ask again.
                 dao.insertMails(placed.filter { it.id == 0L }.mapNotNull { m -> if (!FolderFit.stray(m, still)) m else if (m.fits == "no") m.copy(sender = "", senderName = "", subject = "", text = "", hosts = "", refs = "", number = "", data = "") else null })
                 dao.updateMails(placed.filter { m -> m.id != 0L && m != before[m.id] })
@@ -448,9 +452,39 @@ class FolderWork(
             fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
             if (f.checkedAt > 0 && FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone).passed(day(f.checkedAt), day(at))) writing.withLock { if (dao.one(id)?.said?.isNotEmpty() == true) dao.setSaid(id, "") }
             dao.setChecked(id, at)
+            if (trip?.window != null) writing.withLock { dao.one(id)?.let { cur -> TripData.of(cur.trip).let { d -> if (d.searched != trip.window.key) dao.setTrip(id, d.copy(searched = trip.window.key).text) } } }
         }
         lookReceipts(id, at)
         return missed
+    }
+
+    /** What a trip folder's look searches for: the [words] of its frame, over the [window] of its days. [again]: the frame's span is not the one last searched. */
+    private class TripLook(val frame: TripFrame?, val window: TripSearch.Window?, val words: List<String>, val again: Boolean) {
+        /** The span of the frame is searched from its start once, then only what came since [usual]. */
+        fun since(usual: String) = when { window == null -> usual; again -> window.from.toString(); else -> maxOf(usual, window.from.toString()) }
+        val before get() = window?.until?.plusDays(1)?.toString().orEmpty()
+    }
+
+    private suspend fun tripSearch(f: Folder, mails: List<FolderMail>, today: LocalDate): TripLook {
+        val data = TripData.of(f.trip)
+        val bookings = FolderTrip.of(FolderState(mails, dao.entriesOnce(f.id), zone), zone, least = 1)?.booked().orEmpty()
+        val frame = TripFrame.of(data, bookings, f.shown, emptyList(), today).takeIf { !it.empty }
+        val window = TripSearch.window(frame, today)
+        return TripLook(frame, window, frame?.let { TripSearch.words(it, bookings) }.orEmpty(), window != null && window.key != data.searched)
+    }
+
+    /** A mail that holds a booking at a place of the trip on other days than its frame waits under Not sure about, with the question. */
+    private fun other(mails: List<FolderMail>, frame: TripFrame?, today: LocalDate): List<FolderMail> {
+        if (frame == null) return mails
+        return mails.map { m ->
+            if (m.byPerson || m.place == FolderMail.OUT || m.data.isBlank()) return@map m
+            val ask = Bookings.of(m.data, m.text).firstNotNullOfOrNull { b ->
+                val a = FolderCheck.date(b.start) ?: return@firstNotNullOfOrNull null
+                val z = FolderCheck.date(b.leg.end)?.takeIf { it >= a } ?: a
+                TripSearch.outside(frame, TripFrame.town(if (b.leg.moves) b.leg.to else b.leg.from), a, z, today)
+            }
+            if (ask == null) m else m.copy(place = FolderMail.WAITS, why = FolderFit.OTHER + ask)
+        }
     }
 
     /** Looks for trip-day receipt mails in the mailbox while a trip runs and for a week after, offering them with one tap. */
@@ -458,8 +492,10 @@ class FolderWork(
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return
         val existingMails = dao.mailsOnce(id)
         val state = FolderState(existingMails, dao.entriesOnce(id), zone)
-        val trip = state.trip ?: return
-        val win = FolderExpenses.receiptWindow(trip, Instant.ofEpochMilli(at).atZone(zone).toLocalDate()) ?: return
+        val trip = (if (f.kind == Folder.TRIP) state.dayTrip else state.trip) ?: return
+        val day = Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
+        // The days of a trip folder are its frame's, also those that no booking holds.
+        val win = (if (f.kind == Folder.TRIP) TripSearch.receipts(state.frame(TripData.of(f.trip), f.shown, day), day) else null) ?: FolderExpenses.receiptWindow(trip, day) ?: return
         val told = FolderTold.of(f)
         val queries = FolderExpenses.queryTerms().map { ImapSearch.build(text = it, after = win.first.toString(), before = win.second.plusDays(1).toString()) }
         val (found, _) = runCatching { search(queries, 15, folderId = id) }.getOrNull() ?: return

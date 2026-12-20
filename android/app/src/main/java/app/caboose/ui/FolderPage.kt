@@ -454,6 +454,10 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                             OutlineButton("Not this", spoken = "Not this: ${m.subject}") { notThis(m) }
                             OutlineButton("Belongs here", spoken = "Belongs here: ${m.subject}") { FolderDesk.word(ctx, id) { it.decide(id, m.id, true) } }
                         }
+                        // Another trip to the same place: the folder for it starts from the question's place and days.
+                        if (m.why.startsWith(FolderFit.OTHER)) OutlineButton("Start a folder for it", Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp).fillMaxWidth(), spoken = "Start a folder for it: ${m.subject}") {
+                            FolderDesk.start.value = FolderStart(about = TripSearch.startLine(m.why.removePrefix(FolderFit.OTHER)))
+                        }
                     }
                 }
             }

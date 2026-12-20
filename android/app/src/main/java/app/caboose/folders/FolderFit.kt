@@ -20,6 +20,8 @@ class FolderKey(val senders: Set<String>, val numbers: Set<String>, val ids: Set
 /** Decides what belongs to a folder. The first rule that fits decides, as in the table of docs/architecture/folders.md. */
 object FolderFit {
     /** Why a mail waits. The page has the words for each. */
+    /** A booking of the same place on other days than the trip: [why] is this, then the question for the person. */
+    const val OTHER = "other:"
     const val FAILED = "failed"; const val SENDER = "sender"; const val NUMBER = "number"; const val TWO = "two"; const val UNSURE = "unsure"
 
     private val shared = Providers.table.flatMap { it.domains }.toSet() + Providers.microsoftDomains +

@@ -50,7 +50,7 @@ object FolderWords {
         FolderFit.SENDER -> "From a sender that is new to this folder"
         FolderFit.NUMBER -> "It has another number: ${m.number}"
         FolderFit.TWO -> "You have two folders with this sender"
-        else -> "It does not say clearly what it is about"
+        else -> if (m.why.startsWith(FolderFit.OTHER)) m.why.removePrefix(FolderFit.OTHER) else "It does not say clearly what it is about"
     }
     fun label(e: FolderEntry): String {
         fun own(other: String) = e.words.ifBlank { other }
@@ -339,8 +339,9 @@ private fun Tick(on: Boolean, onTurn: () -> Unit, what: @Composable (Modifier) -
 @Composable
 internal fun MailLines(m: FolderMail, why: String, modifier: Modifier = Modifier) = Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
     Text(Conversations.subject(m.subject).ifBlank { "No subject" }, style = T.bold, color = C.text)
-    Text("${FolderWords.from(m)}, ${FolderWords.day(m.at)}", style = T.small, color = C.text2)
-    if (why.isNotEmpty()) { Text(m.sender, style = T.small, color = C.text2); Text(why, style = T.small, color = C.amberText) }
+    // A mail under Not sure about is never named by its address: its name, or only its day.
+    Text(if (why.isEmpty()) "${FolderWords.from(m)}, ${FolderWords.day(m.at)}" else listOf(if (m.own) "You" else m.senderName, FolderWords.day(m.at)).filter { it.isNotBlank() }.joinToString(", "), style = T.small, color = C.text2)
+    if (why.isNotEmpty()) Text(why, style = T.small, color = C.amberText)
 }
 
 @Composable
