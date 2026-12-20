@@ -73,7 +73,7 @@ object HealthWords {
     const val ENGLISH_FOR_YOU = "English (for you)"
 
     const val DIAGNOSES = "Diagnoses"
-    const val NO_DIAGNOSES = "Diagnoses from your letters show here"
+    const val NO_DIAGNOSES = "Diagnoses appear here once a letter is read."
     const val TRANSLATION = "Translation:"
     const val MARK_CHRONIC = "Mark as chronic"
     const val NOT_CHRONIC = "Not chronic"
@@ -186,7 +186,8 @@ object HealthWords {
         CODES_COVERED,
         LOOK_IN_MAIL_TITLE, LOOK_IN_MAIL_MENU, LOOK_IN_MAIL_NOTE, NEXT,
         SOMEONE_ELSE, SOMEONE_ELSE_SPOKEN, SOMEONE_ELSE_DETAIL, WHOSE_HEALTH, WHOSE_HEALTH_HINT, SAY_WHOSE_RX,
-    ) + someoneHealth("Mum") + orderTitle("Ramipril", "Mum") + orderAction("Ramipril", "Mum") + collectAction("Ramipril", "Mum") + redeemAction("Ramipril", "Mum") + explainAsk("Mum") + howYouRedeem("With your card") + openApp("Praxis Plus") + howYouOrder("By phone") + lockedLibrary("Your health") + lockedTitle("Your health") + lockedChat("Your health") + startLine("Example AI") + explainCard("DE").map { it.first } + listOf("Call 112", "Call 999", "Call 116117", "Call 111") + chronicLetter("3 Nov 2026") + yourPractice("Praxis Beispiel", "0221 5550100") + again("Ramipril", "letter", "3 Nov 2026") + explainTitle("Report") + closureLine(java.time.LocalDate.parse("2026-12-24"), java.time.LocalDate.parse("2027-01-02")) + pageReadLine("08:14") + pageFailLine("Tue 15 Dec") + noticeSeen("14 Dec") + offerStep("flu jab")
+        BRING_IN_PAPERS, PICK_PAPERS, INSTALL_DRIVE,
+    ) + bringNotice("Example AI") + readingProgress(3, 50) + broughtIn(50, 2) + someoneHealth("Mum") + orderTitle("Ramipril", "Mum") + orderAction("Ramipril", "Mum") + collectAction("Ramipril", "Mum") + redeemAction("Ramipril", "Mum") + explainAsk("Mum") + howYouRedeem("With your card") + openApp("Praxis Plus") + howYouOrder("By phone") + lockedLibrary("Your health") + lockedTitle("Your health") + lockedChat("Your health") + startLine("Example AI") + explainCard("DE").map { it.first } + listOf("Call 112", "Call 999", "Call 116117", "Call 111") + chronicLetter("3 Nov 2026") + yourPractice("Praxis Beispiel", "0221 5550100") + again("Ramipril", "letter", "3 Nov 2026") + explainTitle("Report") + closureLine(java.time.LocalDate.parse("2026-12-24"), java.time.LocalDate.parse("2027-01-02")) + pageReadLine("08:14") + pageFailLine("Tue 15 Dec") + noticeSeen("14 Dec") + offerStep("flu jab")
     /** Closure line after an order day moved: "the practice is closed 24 Dec to 2 Jan". */
     fun closureLine(from: java.time.LocalDate, to: java.time.LocalDate): String {
         val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH)
@@ -289,6 +290,16 @@ quote: the sentence each notice comes from, copied sign by sign."""
     fun explainAsk(patient: String = ""): String {
         val clean = patient.trim()
         return if (clean.isEmpty()) EXPLAIN_ASK else "$EXPLAIN_ASK It is about $clean, not me."
+    }
+    const val BRING_IN_PAPERS = "Add papers"
+    const val PICK_PAPERS = "Add papers"
+    const val INSTALL_DRIVE = "To add from Google Drive, install its app."
+    fun bringNotice(server: String) = "Each paper\u2019s words go to your server, $server, to be read. The files in your drive stay as they are; Caboose keeps a copy."
+    fun readingProgress(current: Int, total: Int) = "Reading $current of $total"
+    fun broughtIn(added: Int, skipped: Int): String {
+        val p = if (added == 1) "paper" else "papers"
+        val base = "$added $p added."
+        return if (skipped > 0) "$base $skipped ${if (skipped == 1) "was" else "were"} already here." else base
     }
 
 }

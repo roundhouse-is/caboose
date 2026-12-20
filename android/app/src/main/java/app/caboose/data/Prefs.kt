@@ -186,6 +186,8 @@ data class Settings(
     /** Phone-local Germany E-Rezept pharmacy app package and label. Not in backups. */
     val rxApp: String = "",
     val rxAppName: String = "",
+    /** Server name last acknowledged in the Bring in papers notice. Phone-local, not in backups. */
+    val bringServer: String = "",
 ) {
     val searchKind: app.caboose.agent.SearchKind get() = app.caboose.agent.SearchKind.of(searchBy)
     fun searchLogin(k: app.caboose.agent.SearchKind): SearchLogin = searchLogins[k.id] ?: SearchLogin()
@@ -348,6 +350,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         shopNoticeDay = sp.getString("shopNoticeDay", "") ?: "",
         rxApp = sp.getString("rxApp", "") ?: "",
         rxAppName = sp.getString("rxAppName", "") ?: "",
+        bringServer = sp.getString("bringServer", "") ?: "",
     )
 
     /** One change at a time: workers write here too, and one that started from older settings must not undo a new key. */
@@ -361,6 +364,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putBoolean("suggestionsOn", n.suggestionsOn).putString("suggestionLedger", Json.encodeToString(n.suggestionLedger))
             .putString("chatSeen", Json.encodeToString(n.chatSeen)).putString("chatUsed", Json.encodeToString(n.chatUsed)).putString("shopNoticeDay", n.shopNoticeDay)
             .putString("rxApp", n.rxApp).putString("rxAppName", n.rxAppName)
+            .putString("bringServer", n.bringServer)
             .putString("ttsVoice", n.ttsVoice).putFloat("ttsSpeed", n.ttsSpeed).putString("theme", n.theme)
             .putBoolean("phoneSpeaks", n.phoneSpeaks).putBoolean("phoneSpeaksTold", n.phoneSpeaksTold).putBoolean("phoneHears", n.phoneHears).putBoolean("phoneHearsTold", n.phoneHearsTold).putString("phoneVoices", Json.encodeToString(n.phoneVoices)).putString("liveWays", Json.encodeToString(n.liveWays))
             .putString("instructions", n.instructions).putString("language", n.language).putString("saidIn", n.saidIn).putBoolean("speakReplies", n.speakReplies).putBoolean("autoMode", n.autoMode)

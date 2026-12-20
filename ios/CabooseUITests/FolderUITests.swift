@@ -736,7 +736,7 @@ final class FolderUITests: ScreenTest {
         back()
         tap("My laptop repair")
         seen("KL-4471902"); shot("doc-folder-top\(end)")
-        reach("From your Library, put in on")
+        reach("From your Library, added on")
         seen("Repair notes"); shot("doc-in-folder\(end)")
         find("Repair notes").tap()
         seen("Case KL-4471902. The screen flickers again.")
@@ -745,7 +745,7 @@ final class FolderUITests: ScreenTest {
         find("More for Repair notes").tap(); tap("Add to a folder"); tap("New folder")
         seen("It starts with \u{201C}Repair notes\u{201D} in it."); shot("doc-new-folder")
         tap("Take the example Flat deposit"); tap("Next"); tap("Start empty")
-        reach("From your Library, put in on"); shot("doc-new-folder-made")
+        reach("From your Library, added on"); shot("doc-new-folder-made")
     }
 
     // MARK: Papers

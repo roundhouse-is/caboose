@@ -266,8 +266,88 @@ object FolderDesk {
         if (prefs.value.saidIn != now) { w.unsay(); prefs.update { it.copy(saidIn = now) } }
     }
 
+    /** Live progress or end summary for **Bring in papers** on a health folder. */
+    data class BringState(val reading: Int = 0, val total: Int = 0, val endLine: String = "") {
+        val active: Boolean get() = total > 0 && reading > 0
+    }
+    val bringState = MutableStateFlow<Map<Long, BringState>>(emptyMap())
+
+    /** Copies unique picked files into [id] (SHA-256 dedupe) and reads each one in order. Outlives the screen. */
+    fun bringPapers(ctx: Context, id: Long, uris: List<android.net.Uri>) {
+        if (uris.isEmpty()) return
+        val app = ctx.applicationContext
+        ContextEngine.scope.launch(jobs) {
+            turns.getOrPut(id) { Mutex() }.withLock {
+                val dao = dao(app)
+                val existingFiles = dao.allFiles().filter { it.folderId == id }
+                val existingHashes = withContext(Dispatchers.IO) {
+                    existingFiles.mapNotNull { f ->
+                        val file = FolderFiles.file(app, f)
+                        if (file.isFile) runCatching { HealthBring.sha256(file) }.getOrNull() else null
+                    }.toSet()
+                }
+                val incoming = withContext(Dispatchers.IO) {
+                    uris.mapNotNull { uri ->
+                        runCatching {
+                            app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        }.getOrNull()?.let { bytes -> uri to HealthBring.sha256(bytes) }
+                    }
+                }
+                val dedupe = HealthBring.dedupe(existingHashes, incoming.map { it.second })
+                val addedIds = ArrayList<Long>()
+                for (idx in dedupe.kept) {
+                    val uri = incoming[idx].first
+                    val name = runCatching {
+                        app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                            if (it.moveToFirst()) it.getString(0) else null
+                        }
+                    }.getOrNull().orEmpty()
+                    val before = dao.mailsOnce(id).map { it.id }.toSet()
+                    val ok = runCatching { FolderFiles.add(app, id, FolderMail.SHARED, listOf(uri), name) }.isSuccess
+                    if (ok) {
+                        dao.mailsOnce(id).firstOrNull { it.id !in before && it.isPaper }?.let { addedIds += it.id }
+                    }
+                }
+                val total = addedIds.size
+                val w = work(app)
+                spoken(app, w)
+                addedIds.forEachIndexed { i, pid ->
+                    bringState.update { it + (id to BringState(reading = i + 1, total = total)) }
+                    runCatching { FolderFiles.readOne(app, dao, id, pid) }
+                    runCatching { w.healthRead(id, onlyIds = setOf(pid)) }
+                }
+                bringState.update { it + (id to BringState(endLine = HealthWords.broughtIn(total, dedupe.skipped))) }
+            }
+        }
+    }
+
+    /** Resumes reading unread health papers (those not yet in [FolderTold.health]) when a health folder opens. */
+    fun resumeUnreadHealthPapers(ctx: Context, id: Long) {
+        if (bringState.value[id]?.active == true) return
+        val app = ctx.applicationContext
+        ContextEngine.scope.launch(jobs) {
+            val f = dao(app).one(id)?.takeIf { it.state == Folder.KEPT && it.kind == Folder.HEALTH } ?: return@launch
+            val told = FolderTold.of(f).health.toSet()
+            val unread = HealthBring.unreadPaperIds(dao(app).mailsOnce(id), told)
+            if (unread.isEmpty()) return@launch
+            turns.getOrPut(id) { Mutex() }.withLock {
+                val dao = dao(app)
+                val w = work(app)
+                spoken(app, w)
+                val total = unread.size
+                unread.forEachIndexed { i, pid ->
+                    bringState.update { it + (id to BringState(reading = i + 1, total = total)) }
+                    val mail = dao.mailsOnce(id).firstOrNull { it.id == pid } ?: return@forEachIndexed
+                    if (mail.text.isBlank()) runCatching { FolderFiles.readOne(app, dao, id, pid) }
+                    runCatching { w.healthRead(id, onlyIds = setOf(pid)) }
+                }
+                bringState.update { it + (id to BringState(endLine = "")) }
+            }
+        }
+    }
+
     /** The folders of a backup in place of those on the phone. */
-    suspend fun replace(ctx: Context, c: FolderCopy) { jobs.cancel(); jobs = SupervisorJob(); busy.value = emptyMap(); found.value = emptyMap(); FolderWork.replace(dao(ctx), c); FolderFiles.restored(ctx, java.io.File(ctx.filesDir, "media"), c.files); FolderFiles.tidy(ctx); FolderFiling.soon(ctx) }
+    suspend fun replace(ctx: Context, c: FolderCopy) { jobs.cancel(); jobs = SupervisorJob(); busy.value = emptyMap(); found.value = emptyMap(); bringState.value = emptyMap(); FolderWork.replace(dao(ctx), c); FolderFiles.restored(ctx, java.io.File(ctx.filesDir, "media"), c.files); FolderFiles.tidy(ctx); FolderFiling.soon(ctx) }
 
     /** The page was left, so what could be undone on it is over. */
     fun purge(ctx: Context, id: Long) { ContextEngine.scope.launch { dao(ctx).purge(id); FolderFiles.tidy(ctx, left = true); FolderFiling.soon(ctx) } }

@@ -45,7 +45,7 @@ enum Debug {
         }
         if lockMode == "off" { app.settings.lockOn = false }
         if !app.ready {
-            app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]
+            app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Roundhouse")]
             app.settings.out = false
         }
         app.greeting = false
@@ -151,17 +151,17 @@ enum Debug {
             let g = diagnosisEntry(f, words: "Verdacht auf Gastritis", translation: "Suspected stomach lining inflammation", info: gInfo, mailId: p1.id)
 
             var ramInfo = MedicineInfo()
-            ramInfo.perDay = 1; ramInfo.pack = 28; ramInfo.began = ramiprilBeganForOrderToday(); ramInfo.needs = 5; ramInfo.stage = "order"
+            ramInfo.perDay = 1; ramInfo.pack = 28; ramInfo.began = today.plus(days: -20).iso; ramInfo.needs = 5; ramInfo.stage = "order"
             ramInfo.links = [MedicineLink(diagnosis: ht.id, by: "letter", day: htInfo.date)]
             let ram = medicineEntry(f, name: "Ramipril", strength: "5 mg", info: ramInfo, mailId: p1.id, confirmed: true, quote: "Ramipril 5 mg 1-0-0")
 
             var metInfo = MedicineInfo()
             metInfo.perDay = 2; metInfo.pack = 100; metInfo.began = today.plus(days: -45).iso; metInfo.needs = 5; metInfo.stage = "collect"; metInfo.ordered = today.iso
-            let met = medicineEntry(f, name: "Metformin", strength: "500 mg", info: metInfo)
+            let met = medicineEntry(f, name: "Metformin", strength: "500 mg", info: metInfo, mailId: p1.id, confirmed: true, quote: "Metformin 500 mg 1-0-1")
 
             var panInfo = MedicineInfo()
-            panInfo.asNeeded = true; panInfo.pack = 14
-            let pan = medicineEntry(f, name: "Pantoprazol", strength: "20 mg", info: panInfo)
+            panInfo.asNeeded = true; panInfo.pack = 14; panInfo.began = today.plus(days: -5).iso
+            let pan = medicineEntry(f, name: "Pantoprazol", strength: "20 mg", info: panInfo, mailId: p1.id, confirmed: true, quote: "Pantoprazol 20 mg bei Bedarf")
 
             f.entries = [practice, ram, met, pan, ht, dV, dG, g]
             var told = f.told
@@ -170,7 +170,7 @@ enum Debug {
             f.settle(zone)
         }
 
-        let openSeeds = ["page", "page-diagnoses", "order", "order-form", "order-mail", "order-mail-draft", "redeem", "redeem-ask", "redeem-card", "covered", "medicine", "check", "turn", "explain", "practice", "practice-find", "practice-card"]
+        let openSeeds = ["page", "page-diagnoses", "order", "order-form", "order-mail", "order-mail-draft", "redeem", "redeem-ask", "redeem-card", "covered", "medicine", "check", "turn", "explain", "practice", "practice-find", "practice-card", "bring-busy", "missing"]
         if openSeeds.contains(mode) { app.lock.seedOpen() }
 
         switch mode {
@@ -362,6 +362,43 @@ enum Debug {
             app.store.number(f)
             f.settle(zone)
             if mode == "someone-order" { healthOpenSheet = "order" }
+            router.path = [.folder(f.id)]
+        case "bring", "bring-first", "bring-busy":
+            let f = makeHealthFolder()
+            let (p1, p2) = addSamplePapers(f)
+            var ramInfo = MedicineInfo()
+            ramInfo.perDay = 1; ramInfo.pack = 28; ramInfo.began = today.plus(days: -2).iso; ramInfo.needs = 5; ramInfo.stage = "order"
+            let waitMed = medicineEntry(f, name: "Ramipril", strength: "5 mg", info: ramInfo, mailId: p1.id, doubt: .awaits, confirmed: false, quote: "Ramipril 5 mg 1-0-0")
+            f.entries = [waitMed]
+            var told = f.told
+            told.health = [p1.id, p2.id]
+            f.told = told
+            f.settle(zone)
+            if mode == "bring" {
+                app.folders.bring[f.id] = FolderDesk.BringState(endLine: HealthWords.broughtIn(added: 2, skipped: 1))
+            } else if mode == "bring-busy" {
+                app.folders.bring[f.id] = FolderDesk.BringState(reading: 2, total: 5)
+            } else {
+                app.settings.bringServer = ""
+                healthOpenSheet = "bring-first"
+            }
+            router.path = [.folder(f.id)]
+        case "missing":
+            let f = makeHealthFolder()
+            let d1 = today.plus(days: -5)
+            let missingPaper = FolderMail(
+                id: f.numbered(), box: 0, uid: 0,
+                subject: "Arztbrief Praxis Beispiel",
+                at: Moment(d1, 600).date(zone),
+                text: "Praxis Beispiel\nRamipril 5 mg 1-0-0",
+                place: .inside, byPerson: true, read: true, readAt: .now, paper: .shared,
+                file: nil, filed: .now
+            )
+            f.mails = [missingPaper]
+            var told = f.told
+            told.health = [missingPaper.id]
+            f.told = told
+            f.settle(zone)
             router.path = [.folder(f.id)]
         case "someone-start":
             _ = makeHealthFolder()

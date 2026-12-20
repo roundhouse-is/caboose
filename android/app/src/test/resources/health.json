@@ -1660,5 +1660,46 @@
       {"patient": "Mum", "expect": "Explain this report. It is about Mum, not me."},
       {"patient": "", "expect": "Explain this report."}
     ]
+  },
+  "bring": {
+    "how": "Bring in papers: first-time notice shown whenever server changes (blank current server skips notice). SHA-256 dedupe skips files already in folder or earlier in the same batch. Resuming reads papers whose id is not in told.health.",
+    "needs_notice": [
+      {"seen": "", "current": "Example AI", "expect": true},
+      {"seen": "Example AI", "current": "Example AI", "expect": false},
+      {"seen": "example ai", "current": " Example AI ", "expect": false},
+      {"seen": "Example AI", "current": "Other Server", "expect": true},
+      {"seen": "", "current": "   ", "expect": false}
+    ],
+    "notice_text": {
+      "server": "Example AI",
+      "expect": "Each paper’s words go to your server, Example AI, to be read. The files in your drive stay as they are; Caboose keeps a copy."
+    },
+    "reading_line": [
+      {"current": 3, "total": 50, "expect": "Reading 3 of 50"},
+      {"current": 1, "total": 1, "expect": "Reading 1 of 1"}
+    ],
+    "end_line": [
+      {"added": 50, "skipped": 2, "expect": "50 papers added. 2 were already here."},
+      {"added": 1, "skipped": 0, "expect": "1 paper added."},
+      {"added": 3, "skipped": 0, "expect": "3 papers added."},
+      {"added": 1, "skipped": 1, "expect": "1 paper added. 1 was already here."},
+      {"added": 0, "skipped": 2, "expect": "0 papers added. 2 were already here."}
+    ],
+    "dedupe": {
+      "existing": ["aaa", "bbb"],
+      "incoming": ["ccc", "aaa", "ddd", "ccc"],
+      "expect_kept": [0, 2],
+      "expect_skipped": 2
+    },
+    "unread_resume": {
+      "papers": [
+        {"id": 10, "has_file": true},
+        {"id": 11, "has_file": true},
+        {"id": 12, "has_file": false},
+        {"id": 13, "has_file": true}
+      ],
+      "told_health": [10],
+      "expect_ids": [11, 13]
+    }
   }
 }

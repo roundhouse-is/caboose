@@ -38,7 +38,7 @@ object HealthBuild {
 
     fun read(ctx: Context, intent: Intent, chat: ChatVm): Boolean {
         val mode = intent.getStringExtra("seed_health")?.trim()?.lowercase() ?: return false
-        if (mode !in setOf("start", "card", "mail-step", "someone", "someone-order", "someone-start", "page", "check", "order", "order-form", "order-mail", "redeem", "covered", "turn", "explain", "locked", "locked-page", "lock-settings")) return false
+        if (mode !in setOf("start", "card", "mail-step", "someone", "someone-order", "someone-start", "bring", "bring-first", "bring-busy", "missing", "page", "page-diagnoses", "check", "order", "order-form", "order-mail", "redeem", "covered", "turn", "explain", "locked", "locked-page", "lock-settings")) return false
         val theme = intent.getStringExtra("seed_health_theme")?.trim()?.lowercase()
         val region = intent.getStringExtra("seed_health_region")?.trim()?.uppercase()?.takeIf { it in setOf("DE", "GB") } ?: "DE"
         Locale.setDefault(Locale.Builder().setLanguage("en").setRegion(region).build())
@@ -48,13 +48,13 @@ object HealthBuild {
             return false
         }
         if (open.folderId != null && !open.turn && open.chatId == null) {
-            app.caboose.surfaces.Links.wanted.value = app.caboose.surfaces.Place.Folder(open.folderId, if (open.order != null) "order:${open.order}" else "")
+            app.caboose.surfaces.Links.wanted.value = app.caboose.surfaces.Place.Folder(open.folderId, if (open.order != null) "order:${open.order}" else open.at)
         }
         if (open.chatId != null) chat.open(open.chatId)
         return open.turn
     }
 
-    data class Opened(val start: Boolean = false, val card: Boolean = false, val folderId: Long? = null, val order: Long? = null, val turn: Boolean = false, val chatId: String? = null, val screen: String? = null)
+    data class Opened(val start: Boolean = false, val card: Boolean = false, val folderId: Long? = null, val order: Long? = null, val at: String = "", val turn: Boolean = false, val chatId: String? = null, val screen: String? = null)
 
     fun apply(ctx: Context, mode: String, theme: String?, region: String): Opened {
         if (mode == "start" || mode == "card" || mode == "mail-step" || mode == "lock-settings") {
@@ -120,7 +120,7 @@ object HealthBuild {
             }
 
             when (mode) {
-                "page", "order", "order-form", "order-mail", "redeem", "covered" -> {
+                "page", "page-diagnoses", "order", "order-form", "order-mail", "redeem", "covered" -> {
                     val fid = fdao.insert(Folder(name = HealthWords.TITLE, state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, kind = Folder.HEALTH, told = FolderTold.write(FolderTold())))
                     val pInfo = when (mode) {
                         "order-form" -> PracticeInfo(phone = "0221 5550100", page = "https://praxis-beispiel.example/aktuelles", form = "https://praxis-beispiel.example/rezept", ways = listOf("form"))
@@ -129,30 +129,27 @@ object HealthBuild {
                     }
                     fdao.insertEntries(listOf(FolderEntry(folderId = fid, kind = "person", label = "practice", value = "Praxis Beispiel", quote = "",
                         source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE, fixedAt = now, plan = HealthOrders.encodePractice(pInfo))))
-                    val p1 = addPaper(fid, "Arztbrief Praxis Beispiel", "Praxis Dr. Beispiel\nMusterstraße 1, 50667 Köln\nKöln, 03.11.2026\nDiagnosen:\nArterielle Hypertonie I10.90 G (Dauerdiagnose)\nV. a. Bandscheibenprotrusion L4/5 links M51.2 V\nMedikation:\nRamipril 5 mg 1-0-0 bei arterieller Hypertonie\nPantoprazol 20 mg bei Bedarf", infoDate(-9))
-                    val p2 = addPaper(fid, "Laborbefund 14.12.2026", "Laborbefund vom 14.12.2026\nBlutzucker 6.1 mmol/l\nGesamtcholesterin 5.2 mmol/l\nEmpfehlung: Kontrolle in 6 Monaten.", infoDate(-1))
-                    val d1 = diagnosis(fid, "Arterielle Hypertonie", "High blood pressure", "I10.90", "G", "letter", infoDate(-9), quote = "Arterielle Hypertonie I10.90 G (Dauerdiagnose)", sourceId = p1)
-                    val d2a = diagnosis(fid, "V. a. Bandscheibenprotrusion L4/5 links", "Suspected bulging disc at L4/5, left", "M51.2", "V", "", infoDate(-60), quote = "V. a. Bandscheibenprotrusion L4/5 links M51.2 V", sourceId = p1)
-                    val d2b = diagnosis(fid, "Bandscheibenprotrusion L4/5 links", "Bulging disc at L4/5, left", "M51.2", "G", "", infoDate(-20), quote = "Bandscheibenprotrusion L4/5 links", sourceId = p2)
-                    val d3 = diagnosis(fid, "Verdacht auf Gastritis", "Suspected inflammation of the stomach lining", "K29.7", "A", "", infoDate(-150), quote = "Verdacht auf Gastritis K29.7 A", sourceId = p1)
-                    val began = beganOrderingToday(today, 28, 1)
-                    val ram = medicine(fid, "Ramipril", "5 mg", MedicineInfo(per_day = "1", pack = "28", began = began.toString(), needs = "5", stage = "order",
-                        links = listOf(MedLink(d1, "letter", infoDate(-9).toString()))), infoDate(-9), quote = "Ramipril 5 mg 1-0-0 bei arterieller Hypertonie", sourceId = p1)
-                    val orderedAt = run {
-                        var picked = today.minusDays(7)
-                        for (d in 0L..16L) {
-                            val o = today.minusDays(d)
-                            if (HealthOrders.workdaysAfter(o, 5) >= today) picked = o
-                        }
-                        picked
-                    }
-                    val ordered = orderedAt
-                    medicine(fid, "Metformin", "500 mg", MedicineInfo(per_day = "2", pack = "100", began = infoDate(-18).toString(), needs = "5", stage = "collect", ordered = ordered.toString()), infoDate(-18), quote = "Metformin 500 mg 1-0-1", sourceId = p1)
+                    val p1 = addPaper(fid, "Arztbrief Praxis Beispiel", "Praxis Beispiel\n${infoDate(-9)}\nDiagnosen:\nArterielle Hypertonie I10.90 G (Dauerdiagnose)\nMedikation:\nRamipril 5 mg 1-0-0 bei arterieller Hypertonie", infoDate(-9))
+                    val p2 = addPaper(fid, "Laborbefund Beispiel", "Klinik Example, Labor\n${infoDate(-2)}\nBlutzucker 6.1 mmol/l\nGesamtcholesterin 5.2 mmol/l\nEmpfehlung: Kontrolle in 6 Monaten.", infoDate(-2))
+                    val f1 = fdao.insertFile(app.caboose.folders.FolderFile(folderId = fid, mailId = p1, name = "Arztbrief Praxis Beispiel.pdf", mime = app.caboose.folders.FolderFile.PDF, size = 42_000L))
+                    val f2 = fdao.insertFile(app.caboose.folders.FolderFile(folderId = fid, mailId = p2, name = "Laborbefund Beispiel.pdf", mime = app.caboose.folders.FolderFile.PDF, size = 42_000L))
+                    fdao.setPaper(p1, f1)
+                    fdao.setPaper(p2, f2)
+                    val d1 = diagnosis(fid, "Arterielle Hypertonie", "High blood pressure", "I10.90", "G", "letter", infoDate(-42), quote = "Arterielle Hypertonie", sourceId = p1)
+                    diagnosis(fid, "V. a. Bandscheibenprotrusion L4/5 links", "Suspected bulging disc at L4/5, left", "M51.2", "V", "", infoDate(-90), quote = "V. a. Bandscheibenprotrusion L4/5 links", sourceId = p2)
+                    diagnosis(fid, "Bandscheibenprotrusion L4/5 links", "Bulging disc at L4/5, left", "M51.2", "G", "", infoDate(-14), quote = "Bandscheibenprotrusion L4/5 links", sourceId = p2)
+                    diagnosis(fid, "Verdacht auf Gastritis", "Suspected stomach lining inflammation", "K29.7", "A", "", infoDate(-60), quote = "Verdacht auf Gastritis", sourceId = p1)
+                    val ram = medicine(fid, "Ramipril", "5 mg", MedicineInfo(per_day = "1", pack = "28", began = infoDate(-20).toString(), needs = "5", stage = "order",
+                        links = listOf(MedLink(d1, "letter", infoDate(-42).toString()))), infoDate(-9), quote = "Ramipril 5 mg 1-0-0", sourceId = p1)
+                    medicine(fid, "Metformin", "500 mg", MedicineInfo(per_day = "2", pack = "100", began = infoDate(-45).toString(), needs = "5", stage = "collect", ordered = today.toString()), infoDate(-45), quote = "Metformin 500 mg 1-0-1", sourceId = p1)
                     medicine(fid, "Pantoprazol", "20 mg", MedicineInfo(as_needed = true, pack = "14", began = infoDate(-5).toString(), needs = "5", stage = "order"), infoDate(-5), quote = "Pantoprazol 20 mg bei Bedarf", sourceId = p1)
-                    fdao.insertEntries(listOf(FolderEntry(folderId = fid, kind = "appointment", words = "Kontrolle bei Dr. Beispiel", value = infoDate(30).toString(), quote = "Kontrolle in 6 Monaten.", sourceId = p2, at = infoDate(-1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())))
                     fdao.setTold(fid, FolderTold.write(FolderTold(health = listOf(p1, p2), covered = if (mode == "covered") listOf(p1) else emptyList())))
                     fdao.setSaid(fid, Folder.NONE)
-                    out = if (mode.startsWith("order")) Opened(folderId = fid, order = ram) else Opened(folderId = fid)
+                    out = when {
+                        mode.startsWith("order") -> Opened(folderId = fid, order = ram)
+                        mode == "page-diagnoses" -> Opened(folderId = fid, at = "diagnoses")
+                        else -> Opened(folderId = fid)
+                    }
                 }
                 "check" -> {
                     fdao.allOnce().filter { it.name == HealthWords.TITLE }.forEach { fdao.drop(it.id) }
@@ -206,6 +203,29 @@ object HealthBuild {
                 "someone-start" -> {
                     fdao.insert(Folder(name = HealthWords.TITLE, state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, kind = Folder.HEALTH))
                     out = Opened(start = true, card = false)
+                }
+                "bring", "bring-first", "bring-busy" -> {
+                    val fid = fdao.insert(Folder(name = HealthWords.TITLE, state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, kind = Folder.HEALTH))
+                    practice(fid)
+                    val p1 = addPaper(fid, "Arztbrief Praxis Beispiel", "Praxis Dr. Beispiel\nRamipril 5 mg 1-0-0", infoDate(-9))
+                    val p2 = addPaper(fid, "Laborbefund Beispiel", "Laborbefund vom 14.12.2026\nBlutzucker 6.1 mmol/l", infoDate(-2))
+                    medicine(fid, "Ramipril", "5 mg", MedicineInfo(per_day = "1", pack = "28", began = infoDate(-2).toString(), needs = "5", stage = "order"), infoDate(-2), quote = "Ramipril 5 mg 1-0-0", sourceId = p1, sure = false)
+                    fdao.setTold(fid, FolderTold.write(FolderTold(health = listOf(p1, p2))))
+                    fdao.setSaid(fid, Folder.NONE)
+                    if (mode == "bring") {
+                        FolderDesk.bringState.value = mapOf(fid to FolderDesk.BringState(endLine = HealthWords.broughtIn(2, 1)))
+                    } else if (mode == "bring-busy") {
+                        FolderDesk.bringState.value = mapOf(fid to FolderDesk.BringState(reading = 2, total = 5))
+                    }
+                    out = Opened(folderId = fid)
+                }
+                "missing" -> {
+                    val fid = fdao.insert(Folder(name = HealthWords.TITLE, state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, kind = Folder.HEALTH))
+                    val at = infoDate(-5).atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                    val mp = fdao.insertMail(FolderPapers.added(fid, FolderMail.SHARED, "Arztbrief Praxis Beispiel", at, "Praxis Beispiel\nRamipril 5 mg 1-0-0").copy(readAt = at, filesAt = at, file = 0L))
+                    fdao.setTold(fid, FolderTold.write(FolderTold(health = listOf(mp))))
+                    fdao.setSaid(fid, Folder.NONE)
+                    out = Opened(folderId = fid)
                 }
                 "explain" -> {
                     fdao.allOnce().filter { it.name == HealthWords.TITLE }.forEach { fdao.drop(it.id) }

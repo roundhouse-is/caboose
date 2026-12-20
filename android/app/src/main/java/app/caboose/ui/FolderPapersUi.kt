@@ -38,9 +38,9 @@ internal object PaperWords {
     fun from(p: FolderMail): String { val day = FolderWords.day(p.at).replace(' ', '\u00A0'); return when (p.paper) {
         FolderMail.ATTACHED -> if (p.own) "From your mail of $day" else FolderWords.from(p).let { who -> if (who.isBlank()) "From a mail of $day" else "From the mail of $who, $day" }
         FolderMail.CAMERA -> "You took it with the camera on $day"
-        FolderMail.BILL -> "From a bill in a chat, put in on $day"
-        FolderMail.DOC -> "From your Library, put in on $day"
-        else -> "You put it in on $day"
+        FolderMail.BILL -> "From a bill in a chat, added on $day"
+        FolderMail.DOC -> "From your Library, added on $day"
+        else -> "You added it on $day"
     } }
     fun missing(p: FolderMail): String? = when {
         p.why == FolderPapers.BIG -> "It is larger than ${FolderPapers.MAX_MB} MB, so it stays in its mail."
@@ -57,16 +57,36 @@ internal class PaperActs(val open: Boolean, val view: (FolderFile) -> Unit, val 
 
 /** Every paper that the folder keeps once, with where it is from. [missing] is how many mails were not asked for theirs yet. */
 @Composable
-internal fun PapersPart(id: Long, groups: List<FolderPapers.Group>, missing: Int, acts: PaperActs, showAddButton: Boolean = true, replaced: suspend (FolderFiles.Swap) -> Unit = {}, say: suspend (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+internal fun PapersPart(
+    id: Long,
+    groups: List<FolderPapers.Group>,
+    missing: Int,
+    acts: PaperActs,
+    showAddButton: Boolean = true,
+    bringState: FolderDesk.BringState? = null,
+    onBring: (() -> Unit)? = null,
+    showDriveHint: Boolean = false,
+    replaced: suspend (FolderFiles.Swap) -> Unit = {},
+    say: suspend (String) -> Unit,
+) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     LaunchedEffect(id) { FolderDesk.told.value?.takeIf { it.first == id }?.let { FolderDesk.told.value = null; say(it.second) } }
     val ctx = LocalContext.current
     PaperGroupsPart(groups, missing, acts, if (acts.open) ({ FolderDesk.look(ctx, id, now = true) }) else null)
-    if (acts.open && showAddButton) AddPaper(id, say, replaced)
+    if (bringState?.active == true) {
+        TaskLine(HealthWords.readingProgress(bringState.reading, bringState.total))
+    } else if (!bringState?.endLine.isNullOrBlank()) {
+        Text(bringState!!.endLine, style = T.small, color = C.text2)
+    }
+    if (acts.open && showAddButton) AddPaper(id, say, replaced, showButton = onBring == null)
+    if (acts.open && onBring != null) {
+        if (showDriveHint) Text(HealthWords.INSTALL_DRIVE, style = T.small, color = C.text2)
+        OutlineButton(HealthWords.BRING_IN_PAPERS, Modifier.fillMaxWidth(), onClick = onBring)
+    }
 }
 
 /** Puts a paper into a folder: pages from the camera, photos or a file. */
 @Composable
-private fun AddPaper(id: Long, say: suspend (String) -> Unit, replaced: suspend (FolderFiles.Swap) -> Unit) {
+private fun AddPaper(id: Long, say: suspend (String) -> Unit, replaced: suspend (FolderFiles.Swap) -> Unit, showButton: Boolean = true) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     var choosing by rememberSaveable { mutableStateOf(false) }; var pages by rememberSaveable { mutableStateOf(listOf<String>()) }; var next by rememberSaveable { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
     var replacing by rememberSaveable { mutableStateOf(0L) }
@@ -85,7 +105,7 @@ private fun AddPaper(id: Long, say: suspend (String) -> Unit, replaced: suspend 
     LaunchedEffect(id) { if (FolderDesk.addPaper.value == id) { FolderDesk.addPaper.value = null; choosing = true } }
     // A picture that could not be read well is taken again.
     LaunchedEffect(id) { if (FolderDesk.shoot.value == id) { FolderDesk.shoot.value = null; replacing = FolderDesk.replacing.value; FolderDesk.replacing.value = 0; shoot() } }
-    if (busy) TaskLine("Putting the paper in") else OutlineButton("Add a paper") { replacing = 0; choosing = true }
+    if (busy) TaskLine("Putting the paper in") else if (showButton) OutlineButton("Add a paper", Modifier.fillMaxWidth()) { replacing = 0; choosing = true }
     if (choosing) PickSheet("Add a paper", { choosing = false }) {
         Text("It stays with this folder on your phone. The phone reads the words in it, and your server reads those words like the ones of a mail.", style = T.small, color = C.text2)
         SheetRow("Camera", "One page after the other") { choosing = false; shoot() }

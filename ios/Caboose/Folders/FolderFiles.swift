@@ -243,6 +243,32 @@ extension FolderWork {
         return any
     }
 
+    /// Reads the words of one paper `paperId` on the phone (applying health code covering for health folders).
+    @discardableResult func readOnePaper(_ id: UUID, paperId: Int) async -> Bool {
+        guard let f = kept(id), let p = f.mails.first(where: { $0.id == paperId && $0.isPaper && $0.place == .inside }), let file = p.file else { return false }
+        let baseEye = await eye()
+        let flag = CoveredFlag()
+        let wrappedEye: (@Sendable (Data) async -> String?)? = (f.isHealth && baseEye != nil) ? { @Sendable jpeg in
+            let (bytes, changed) = HealthCover.coverJpeg(jpeg)
+            if changed { await flag.mark() }
+            return await baseEye?(bytes)
+        } : baseEye
+        let said = await FolderFiles.words(FolderFiles.url(store, file), file, eye: wrappedEye), at = now()
+        let wasCovered = await flag.value()
+        guard let f = kept(id) else { return false }
+        f.mails = f.mails.map { o in
+            var o = o
+            if o.id == p.id { o.text = said.text; o.reader = said.by; o.filed = at; if said.text.isEmpty { o.read = true; o.readAt = at } }
+            return o
+        }
+        if wasCovered {
+            var told = f.told
+            if !told.covered.contains(p.id) { told.covered.append(p.id); f.told = told }
+        }
+        save()
+        return !said.text.isEmpty
+    }
+
     /// The way the server reads a picture, when it has a model that can and somebody is set up. Nil sends nothing anywhere.
     private func eye() async -> (@Sendable (Data) async -> String?)? { await see?() }
 

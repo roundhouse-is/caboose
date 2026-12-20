@@ -747,10 +747,10 @@ class FolderWork(
     }
 
     /** Reads the words of papers and mails of a health folder once for medicines and diagnoses. */
-    private suspend fun healthRead(id: Long) {
+    internal suspend fun healthRead(id: Long, onlyIds: Set<Long>? = null) {
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT && it.kind == Folder.HEALTH } ?: return
         val told = FolderTold.of(f)
-        val todo = dao.mailsOnce(id).filter { it.place == FolderMail.IN && it.text.isNotBlank() && it.readAt > 0L && it.id !in told.health }.sortedBy { it.at }
+        val todo = dao.mailsOnce(id).filter { it.place == FolderMail.IN && it.text.isNotBlank() && it.readAt > 0L && it.id !in told.health && (onlyIds == null || it.id in onlyIds) }.sortedBy { it.at }
         if (todo.isEmpty()) return
         val m = model()
         for (p in todo) {

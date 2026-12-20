@@ -473,4 +473,51 @@ class HealthVectorsTest {
         assertEquals("This chat is locked with Mum's health.", HealthWords.lockedChat(mumsFolder.name))
     }
 
+    @Test fun bringPapersVectorsMatchSharedSpec() {
+        val bv = doc.o("bring")
+        bv.a("needs_notice").forEach { c ->
+            assertEquals(c.boolean("expect"), HealthBring.needsNotice(c.s("seen"), c.s("current")))
+        }
+        val nt = bv.o("notice_text")
+        assertEquals(nt.s("expect"), HealthWords.bringNotice(nt.s("server")))
+        bv.a("reading_line").forEach { c ->
+            assertEquals(c.s("expect"), HealthWords.readingProgress(c.num("current")!!.toInt(), c.num("total")!!.toInt()))
+        }
+        bv.a("end_line").forEach { c ->
+            assertEquals(c.s("expect"), HealthWords.broughtIn(c.num("added")!!.toInt(), c.num("skipped")!!.toInt()))
+        }
+        val dd = bv.o("dedupe")
+        val res = HealthBring.dedupe(dd.strList("existing").toSet(), dd.strList("incoming"))
+        assertEquals(dd["expect_kept"]!!.jsonArray.map { it.jsonPrimitive.int }, res.kept)
+        assertEquals(dd.num("expect_skipped")!!.toInt(), res.skipped)
+        // Real SHA-256 hashing catches identical bytes and distinguishes different bytes.
+        val h1 = HealthBring.sha256("invented report alpha".toByteArray())
+        val h2 = HealthBring.sha256("invented report alpha".toByteArray())
+        val h3 = HealthBring.sha256("invented report beta".toByteArray())
+        assertEquals(h1, h2)
+        assertNotEquals(h1, h3)
+        assertEquals(64, h1.length)
+        // Resume unread health papers whose id is not in told.health.
+        val ur = bv.o("unread_resume")
+        val mails = ur.a("papers").map { p ->
+            FolderMail(
+                id = p.num("id")!!.toLong(),
+                folderId = 1L,
+                account = "",
+                box = "",
+                uid = 0L,
+                sender = "",
+                senderName = "",
+                subject = "Paper",
+                at = 1_000L,
+                text = "",
+                place = FolderMail.IN,
+                paper = FolderMail.SHARED,
+                file = if (p.boolean("has_file")) p.num("id")!!.toLong() else 0L,
+            )
+        }
+        val told = ur["told_health"]!!.jsonArray.map { it.jsonPrimitive.long }.toSet()
+        assertEquals(ur["expect_ids"]!!.jsonArray.map { it.jsonPrimitive.long }, HealthBring.unreadPaperIds(mails, told))
+    }
+
 }

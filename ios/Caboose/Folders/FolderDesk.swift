@@ -283,6 +283,75 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         busy[id] = left
     }
 
+    /// Live progress or end summary for **Bring in papers** on a health folder.
+    struct BringState: Equatable {
+        var reading = 0, total = 0, endLine = ""
+        var active: Bool { total > 0 && reading > 0 }
+    }
+    var bring: [UUID: BringState] = [:]
+
+    /// Copies unique picked files into `id` (SHA-256 dedupe) and reads each one in order. Outlives the screen.
+    func bringPapers(_ id: UUID, urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        Task { @MainActor in
+            guard let f = app.store.folder(id), f.isHealth, f.state == .kept else { return }
+            let existingHashes = Set(f.mails.compactMap(\.file).compactMap { pf -> String? in
+                let url = FolderFiles.url(app.store, pf)
+                return (try? Data(contentsOf: url)).map(HealthBring.sha256)
+            })
+            var incoming: [(URL, Data, String)] = []
+            for url in urls {
+                let leave = url.startAccessingSecurityScopedResource()
+                defer { if leave { url.stopAccessingSecurityScopedResource() } }
+                if let data = try? Data(contentsOf: url) {
+                    incoming.append((url, data, HealthBring.sha256(data)))
+                }
+            }
+            let dedupe = HealthBring.dedupe(existing: existingHashes, incoming: incoming.map(\.2))
+            let w = work
+            var addedIds: [Int] = []
+            for idx in dedupe.kept {
+                let (url, data, _) = incoming[idx]
+                let before = Set((app.store.folder(id)?.mails ?? []).map(\.id))
+                if (try? await w.addPaper(id, .shared, [data], name: url.lastPathComponent)) != nil ||
+                    (app.store.folder(id)?.mails.contains { !before.contains($0.id) } == true) {
+                    if let created = app.store.folder(id)?.mails.first(where: { !before.contains($0.id) && $0.isPaper }) {
+                        addedIds.append(created.id)
+                    }
+                }
+            }
+            let total = addedIds.count
+            spoken(w)
+            for (i, pid) in addedIds.enumerated() {
+                bring[id] = BringState(reading: i + 1, total: total)
+                _ = await w.readOnePaper(id, paperId: pid)
+                try? await w.readHealth(id, onlyIds: [pid])
+            }
+            bring[id] = BringState(endLine: HealthWords.broughtIn(added: total, skipped: dedupe.skipped))
+        }
+    }
+
+    /// Resumes reading unread health papers (those not yet in `told.health`) when a health folder opens.
+    func resumeUnreadHealthPapers(_ id: UUID) {
+        if bring[id]?.active == true { return }
+        guard let f = app.store.folder(id), f.isHealth, f.state == .kept else { return }
+        let unread = HealthBring.unreadPaperIds(f.mails, told: Set(f.told.health))
+        guard !unread.isEmpty else { return }
+        Task { @MainActor in
+            let w = work
+            spoken(w)
+            let total = unread.count
+            for (i, pid) in unread.enumerated() {
+                bring[id] = BringState(reading: i + 1, total: total)
+                if let mail = app.store.folder(id)?.mails.first(where: { $0.id == pid }), mail.text.isBlank {
+                    _ = await w.readOnePaper(id, paperId: pid)
+                }
+                try? await w.readHealth(id, onlyIds: [pid])
+            }
+            bring[id] = nil
+        }
+    }
+
     /// Once the person's language changed, the sentences on top are written again in it.
     private func spoken(_ w: FolderWork) {
         guard app.settings.saidIn != w.language else { return }

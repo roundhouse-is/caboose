@@ -1,6 +1,48 @@
 import SwiftData
 import SwiftUI
+import UniformTypeIdentifiers
 import UserNotifications
+
+private struct BringNoticeSheet: View {
+    let server: String
+    let onCancel: () -> Void
+    let onPick: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let buttons = ButtonPairView {
+            Button(HealthWords.cancel, action: onCancel).buttonStyle(OutlineButton(fill: true))
+            Button(HealthWords.pickPapers, action: onPick).buttonStyle(MainButton())
+        }
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(HealthWords.bringNotice(server))
+                        .voice(.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if type.isAccessibilitySize {
+                        buttons
+                    }
+                }
+                .padding(20)
+            }
+            .grounded()
+            .navigationTitle(HealthWords.bringInPapers)
+            .toolbarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !type.isAccessibilitySize {
+                    buttons
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 12)
+                        .background(Ink.ground)
+                        .overlay(alignment: .top) { Rule() }
+                }
+            }
+        }
+        .presentationDetents(type.isAccessibilitySize ? [.large] : [.medium, .large])
+    }
+}
 
 /// One mail of a folder, opened at a sentence of it.
 nonisolated struct FolderPlace: Hashable { let folder: UUID, mail: Int; var quote = "" }
@@ -47,6 +89,8 @@ struct FolderPage: View {
     @State private var adding: TripAdd?
     private struct TripAdd: Identifiable { let id = UUID(), stops: [Stop] }
     @State private var showAllOrders = false
+    @State private var bringingNotice = false
+    @State private var bringingFiles = false
     @State private var showAddWatch = false
     @State private var openCard: OpenShopCard?
     private struct OpenShopCard: Identifiable {
@@ -225,6 +269,30 @@ struct FolderPage: View {
             .sheet(item: $selectedDiagnosis) { diagnosisSheet($0) }
             .sheet(item: $orderingMedicine) { orderSheet($0) }
             .sheet(isPresented: $editingPractice) { practiceSheet }
+            .sheet(isPresented: $bringingNotice) { bringNoticeSheet }
+            .fileImporter(isPresented: $bringingFiles, allowedContentTypes: [.pdf, .image], allowsMultipleSelection: true) { result in
+                if case .success(let urls) = result, let folder {
+                    desk.bringPapers(folder.id, urls: urls)
+                }
+            }
+    }
+    private var healthServerName: String {
+        let s = app.settings.of(.chat).name
+        return s.isBlank ? app.serverLineName : s
+    }
+    private func startBring() {
+        if HealthBring.needsNotice(seen: app.settings.bringServer, current: healthServerName) {
+            bringingNotice = true
+        } else {
+            bringingFiles = true
+        }
+    }
+    private var bringNoticeSheet: some View {
+        BringNoticeSheet(server: healthServerName, onCancel: { bringingNotice = false }) {
+            app.settings.bringServer = healthServerName
+            bringingNotice = false
+            bringingFiles = true
+        }
     }
     private func appeared() {
         if let folder, folder.isHealth {
@@ -239,6 +307,8 @@ struct FolderPage: View {
                     promptedLock = true
                     Task { _ = await app.lock.unlock() }
                 }
+            } else {
+                desk.resumeUnreadHealthPapers(folder.id)
             }
         }
         #if DEBUG
@@ -259,6 +329,11 @@ struct FolderPage: View {
                 Task {
                     try? await Task.sleep(for: .milliseconds(350))
                     editingMedicine = MedicineSheetTarget(entry: target)
+                }
+            } else if sheet == "bring-first" {
+                Task {
+                    try? await Task.sleep(for: .milliseconds(350))
+                    bringingNotice = true
                 }
             }
         }
@@ -507,6 +582,9 @@ struct FolderPage: View {
                     router.showSettings = true
                 }
             },
+            Choice(label: HealthWords.bringInPapers, detail: "Add PDFs or pictures from this iPhone or Drive", icon: "square.and.arrow.down") {
+                startBring()
+            },
         ] : []
         let whereChoice: [Choice] = app.mail.all.contains(where: \.read) && f.state == .kept ? [Choice(label: "Where to look", detail: "Turn mailboxes on or off for this folder", icon: "envelope") { whereOpen = true }] : []
         return orderChoices + [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }, Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + healthMailChoice + whereChoice + all + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
@@ -644,7 +722,9 @@ struct FolderPage: View {
             },
             explain: f.isHealth ? { explainPaper(f, $0) } : nil,
             canExplain: f.isHealth ? { canExplain($0) } : nil,
-            covered: f.isHealth ? Set(f.told.covered) : []
+            covered: f.isHealth ? Set(f.told.covered) : [],
+            bring: f.isHealth ? desk.bring[f.id] : nil,
+            onBring: f.isHealth && f.state == .kept ? { startBring() } : nil
         )
     }
     @ViewBuilder private func mailsPart(_ open: Bool) -> some View {

@@ -82,7 +82,7 @@ nonisolated enum HealthWords {
     static let later = "Later"
 
     static let diagnosesTitle = "Diagnoses"
-    static let diagnosesEmpty = "Diagnoses from your letters show here"
+    static let diagnosesEmpty = "Diagnoses appear here once a letter is read."
 
     // Slice 3: Reading papers
     static let checkTheseTitle = "Check these"
@@ -241,6 +241,17 @@ nonisolated enum HealthWords {
     static func someoneHealth(_ name: String) -> String {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return clean.isEmpty ? yourHealth : "\(clean)'s health"
+    }
+    static let bringInPapers = "Add papers"
+    static let pickPapers = "Add papers"
+    static func bringNotice(_ server: String) -> String {
+        "Each paper\u{2019}s words go to your server, \(server), to be read. The files in your drive stay as they are; Caboose keeps a copy."
+    }
+    static func readingProgress(_ current: Int, _ total: Int) -> String { "Reading \(current) of \(total)" }
+    static func broughtIn(added: Int, skipped: Int) -> String {
+        let p = added == 1 ? "paper" : "papers"
+        let base = "\(added) \(p) added."
+        return skipped > 0 ? "\(base) \(skipped) \(skipped == 1 ? "was" : "were") already here." : base
     }
     static let notSet = "Not chosen"
     static let more = "More"
@@ -432,6 +443,11 @@ nonisolated enum HealthWords {
             redeemAction("Ramipril", patient: "Mum"),
             explainAsk(patient: "Mum"),
             lockedChatHint("Mum's health"),
+            bringInPapers,
+            pickPapers,
+            bringNotice("Example AI"),
+            readingProgress(3, 50),
+            broughtIn(added: 50, skipped: 2),
         ]
     }
 }

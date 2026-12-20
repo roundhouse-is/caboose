@@ -618,10 +618,10 @@ struct FolderWork {
     }
 
     /// Reads unread health papers and mails once more for medicines and diagnoses, checking every field against the source text.
-    private func readHealth(_ id: UUID) async throws {
+    func readHealth(_ id: UUID, onlyIds: Set<Int>? = nil) async throws {
         guard let f = open(id), f.isHealth else { return }
         let already = Set(f.told.health)
-        let pending = f.mails.filter { $0.place == .inside && !$0.text.isBlank && !already.contains($0.id) }
+        let pending = f.mails.filter { $0.place == .inside && !$0.text.isBlank && !already.contains($0.id) && (onlyIds?.contains($0.id) ?? true) }
         guard !pending.isEmpty else { return }
 
         let m: FolderModel

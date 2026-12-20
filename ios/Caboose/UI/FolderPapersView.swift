@@ -10,9 +10,9 @@ enum PaperWords {
         switch p.paper {
         case .mail: return p.own ? "From your mail of \(day)" : FolderWords.from(p).isBlank ? "From a mail of \(day)" : "From the mail of \(FolderWords.from(p)), \(day)"
         case .camera: return "You took it with the camera on \(day)"
-        case .bill: return "From a bill in a chat, put in on \(day)"
-        case .document: return "From your Library, put in on \(day)"
-        default: return "You put it in on \(day)"
+        case .bill: return "From a bill in a chat, added on \(day)"
+        case .document: return "From your Library, added on \(day)"
+        default: return "You added it on \(day)"
         }
     }
     static func missing(_ p: FolderMail) -> String? {
@@ -40,6 +40,8 @@ struct FolderPaperPart: View {
     var explain: ((FolderMail) -> Void)? = nil
     var canExplain: ((FolderMail) -> Bool)? = nil
     var covered: Set<Int> = []
+    var bring: FolderDesk.BringState? = nil
+    var onBring: (() -> Void)? = nil
     @Environment(AppModel.self) private var app
     @State private var row: PaperGroup?
     @State private var asks = false
@@ -68,15 +70,30 @@ struct FolderPaperPart: View {
                 }
             FirstFew(all: groups, first: 3, whole: true) { g in line(g, groups.firstIndex(of: g) ?? 0).plainRow() }
             if waiting > 0 { Text(waiting == 1 ? "The papers of 1 mail are not on this iPhone yet. Tap Look now while you are online." : "The papers of \(waiting) mails are not on this iPhone yet. Tap Look now while you are online.").voice(.body).padding(.vertical, 8).plainRow() }
+            if let bring {
+                if bring.active {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Lamp(color: Ink.amber, pulse: true)
+                        Text(HealthWords.readingProgress(bring.reading, bring.total)).voice(.small, Ink.soft)
+                    }
+                    .accessibilityElement(children: .combine).plainRow()
+                } else if !bring.endLine.isEmpty {
+                    Text(bring.endLine).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true).plainRow()
+                }
+            }
         }
         if open, showAddButton {
-            add.padding(.top, 16).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+            add.padding(.top, onBring == nil || busy || !fault.isEmpty || cameraOff ? 16 : 0).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
                 // Asked for when the folder was started.
                 .onAppear {
                     if app.folders.addPaper == folder.id { app.folders.addPaper = nil; fault = ""; adding = true }
                     // A picture that could not be read well is taken again.
                     if app.folders.shoot == folder.id { app.folders.shoot = nil; replacing = app.folders.replacing; app.folders.replacing = 0; fault = ""; cameraOff = false; camera = PageCamera.there }
                 }
+        }
+        if open, let onBring {
+            Button(HealthWords.bringInPapers, action: onBring).buttonStyle(OutlineButton())
+                .padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
         }
     }
 
@@ -121,7 +138,7 @@ struct FolderPaperPart: View {
         VStack(alignment: .leading, spacing: 10) {
             if busy {
                 HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text("Putting the paper in").voice(.small, Ink.soft) }.accessibilityElement(children: .combine)
-            } else { Button("Add a paper") { fault = ""; replacing = 0; adding = true }.buttonStyle(OutlineButton()) }
+            } else if onBring == nil { Button("Add a paper") { fault = ""; replacing = 0; adding = true }.buttonStyle(OutlineButton()) }
             if !fault.isEmpty { NoteCard(color: Ink.amber, title: fault) }
             if cameraOff { OpenSettings() }
         }

@@ -845,4 +845,55 @@ import Testing
         #expect(HealthWords.lockedChatHint(mumsFolder.shown) == "This chat is locked with Mum's health.")
     }
 
+    @Test func bringPapersVectorsMatchSharedSpec() throws {
+        let bv = try #require(doc["bring"])
+        for c in bv["needs_notice"]?.items ?? [] {
+            #expect(HealthBring.needsNotice(seen: s(c, "seen"), current: s(c, "current")) == (c["expect"]?.flag == true))
+        }
+        let nt = try #require(bv["notice_text"])
+        #expect(HealthWords.bringNotice(s(nt, "server")) == s(nt, "expect"))
+        for c in bv["reading_line"]?.items ?? [] {
+            #expect(HealthWords.readingProgress(c["current"]?.count ?? 0, c["total"]?.count ?? 0) == s(c, "expect"))
+        }
+        for c in bv["end_line"]?.items ?? [] {
+            #expect(HealthWords.broughtIn(added: c["added"]?.count ?? 0, skipped: c["skipped"]?.count ?? 0) == s(c, "expect"))
+        }
+        let dd = try #require(bv["dedupe"])
+        let existing = Set((dd["existing"]?.items ?? []).compactMap(\.text))
+        let incoming = (dd["incoming"]?.items ?? []).compactMap(\.text)
+        let res = HealthBring.dedupe(existing: existing, incoming: incoming)
+        #expect(res.kept == (dd["expect_kept"]?.items ?? []).compactMap(\.count))
+        #expect(res.skipped == (dd["expect_skipped"]?.count ?? 0))
+        // Real SHA-256 hashing catches identical bytes and distinguishes different bytes.
+        let h1 = HealthBring.sha256(Data("invented report alpha".utf8))
+        let h2 = HealthBring.sha256(Data("invented report alpha".utf8))
+        let h3 = HealthBring.sha256(Data("invented report beta".utf8))
+        #expect(h1 == h2)
+        #expect(h1 != h3)
+        #expect(h1.count == 64)
+        // Resume unread health papers whose id is not in told.health.
+        let ur = try #require(bv["unread_resume"])
+        let mails: [FolderMail] = (ur["papers"]?.items ?? []).map { p in
+            let id = p["id"]?.count ?? 0
+            let hasFile = p["has_file"]?.flag == true
+            return FolderMail(
+                id: id,
+                box: 0,
+                uid: 0,
+                sender: "",
+                name: "",
+                subject: "Paper",
+                at: .now,
+                text: "",
+                own: false,
+                place: .inside,
+                paper: .shared,
+                file: hasFile ? PaperFile(name: "p\(id).pdf", kind: PaperFile.pdf, size: 100) : nil
+            )
+        }
+        let told = Set((ur["told_health"]?.items ?? []).compactMap(\.count))
+        let wantIds = (ur["expect_ids"]?.items ?? []).compactMap(\.count)
+        #expect(HealthBring.unreadPaperIds(mails, told: told) == wantIds)
+    }
+
 }

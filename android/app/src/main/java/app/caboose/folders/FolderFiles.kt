@@ -174,6 +174,21 @@ object FolderFiles {
         return any
     }
 
+    /** Reads the words of one paper row [paperId] (applying health code covering for health folders). */
+    internal suspend fun readOne(ctx: Context, dao: FolderDao, folderId: Long, paperId: Long): Boolean {
+        val isHealth = dao.one(folderId)?.kind == Folder.HEALTH
+        val p = dao.mailsOnce(folderId).firstOrNull { it.id == paperId } ?: return false
+        if (!p.isPaper || p.place != FolderMail.IN || p.file == 0L) return false
+        val f = dao.allFiles().firstOrNull { it.id == p.file } ?: return false
+        val wasCovered = java.util.concurrent.atomic.AtomicBoolean(false)
+        val cover: ((ByteArray) -> Pair<ByteArray, Boolean>)? = if (isHealth) HealthCover::coverJpeg else null
+        val onCovered: (() -> Unit)? = if (isHealth) ({ wasCovered.set(true) }) else null
+        val said = if (f.mime == FolderFile.PASS) PaperRead.Words("", "") else withContext(Dispatchers.IO) { try { PaperRead.read(ctx, file(ctx, f), f.mime == FolderFile.PDF, Prefs.get(ctx).value, cover = cover, onCovered = onCovered) } catch (e: CancellationException) { throw e } catch (_: Exception) { PaperRead.Words("", "") } }
+        dao.setWords(p.id, said.text, System.currentTimeMillis(), said.by)
+        if (wasCovered.get()) markCovered(dao, folderId, p.id)
+        return said.text.isNotEmpty()
+    }
+
     /** Records [paperId] in [FolderTold.covered] for folder [folderId] so the UI notes that codes were covered. */
     internal suspend fun markCovered(dao: FolderDao, folderId: Long, paperId: Long) {
         val folder = dao.one(folderId) ?: return

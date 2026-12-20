@@ -119,3 +119,94 @@ final class Health2c2ShotsUITests: ScreenTest {
     func test2c2LightLargest() { run2c2(theme: "light", size: "largest") }
     func test2c2DarkLargest() { run2c2(theme: "dark", size: "largest") }
 }
+
+/// Pictures of round 2c.3 bring in papers, light and dark, normal and largest text.
+final class Health2c3ShotsUITests: ScreenTest {
+    private var folder: URL {
+        let path = ProcessInfo.processInfo.environment["SHOTS_DIR"] ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appending(path: "health2b-iphone-shots").path
+        let url = URL(filePath: path, directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    private func shot(_ name: String) {
+        let image = XCUIScreen.main.screenshot()
+        let a = XCTAttachment(screenshot: image); a.name = name; a.lifetime = .keepAlways; add(a)
+        try? image.pngRepresentation.write(to: folder.appending(path: "\(name).png"))
+    }
+
+    private func launch(_ seed: String, theme: String, size: String, region: String = "DE") {
+        app.terminate()
+        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        app.launchEnvironment = [
+            "CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": "15",
+            "CABOOSE_SEED_HEALTH": seed, "CABOOSE_SEED_THEME": theme, "CABOOSE_SEED_REGION": region,
+            "CABOOSE_LOCK": "off",
+        ]
+        app.launch()
+    }
+
+    private func run2c3(theme: String, size: String) {
+        let tag = "\(theme)-\(size)"
+        launch("bring-first", theme: theme, size: size)
+        XCTAssertTrue(app.buttons["Add papers"].waitForExistence(timeout: patience))
+        shot("ios-bring-first-\(tag)")
+
+        launch("bring-busy", theme: theme, size: size)
+        let busyLine = app.staticTexts["Reading 2 of 5"]
+        let deadlineBusy = Date().addingTimeInterval(patience)
+        var swipesBusy = 0
+        while !busyLine.exists && Date() < deadlineBusy && swipesBusy < 12 {
+            app.swipeUp()
+            swipesBusy += 1
+        }
+        XCTAssertTrue(busyLine.waitForExistence(timeout: 4))
+        shot("ios-bring-busy-\(tag)")
+
+        launch("bring", theme: theme, size: size)
+        let summary = app.staticTexts["2 papers added. 1 was already here."]
+        let bringBtn = app.buttons["Add papers"]
+        let deadline = Date().addingTimeInterval(patience)
+        var swipes = 0
+        while !(summary.exists && bringBtn.exists && bringBtn.isHittable && bringBtn.frame.maxY < app.frame.height - 20) && Date() < deadline && swipes < 12 {
+            app.swipeUp()
+            swipes += 1
+        }
+        XCTAssertTrue(summary.waitForExistence(timeout: 4))
+        XCTAssertTrue(bringBtn.exists)
+        shot("ios-bring-\(tag)")
+
+        launch("page", theme: theme, size: size)
+        XCTAssertTrue(app.buttons["Ask about this"].waitForExistence(timeout: patience))
+        shot("ios-page-\(tag)")
+
+        launch("page-diagnoses", theme: theme, size: size)
+        XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: patience))
+        let diagRow = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Arterielle Hypertonie")).firstMatch
+        let deadlineDiag = Date().addingTimeInterval(patience)
+        var swipesDiag = 0
+        while !(diagRow.exists && diagRow.isHittable) && Date() < deadlineDiag && swipesDiag < 16 {
+            app.swipeUp()
+            swipesDiag += 1
+        }
+        XCTAssertTrue(diagRow.waitForExistence(timeout: 4))
+        shot("ios-page-diagnoses-\(tag)")
+
+        launch("missing", theme: theme, size: size)
+        let missingLine = app.staticTexts["The file is no longer on this iPhone. Caboose still has its words."]
+        let deadlineMissing = Date().addingTimeInterval(patience)
+        var swipesMissing = 0
+        while !missingLine.exists && Date() < deadlineMissing && swipesMissing < 12 {
+            app.swipeUp()
+            swipesMissing += 1
+        }
+        XCTAssertTrue(missingLine.waitForExistence(timeout: 4))
+        shot("ios-missing-\(tag)")
+    }
+
+    func test2c3LightNormal() { run2c3(theme: "light", size: "normal") }
+    func test2c3DarkNormal() { run2c3(theme: "dark", size: "normal") }
+    func test2c3LightLargest() { run2c3(theme: "light", size: "largest") }
+    func test2c3DarkLargest() { run2c3(theme: "dark", size: "largest") }
+}

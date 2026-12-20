@@ -65,6 +65,8 @@ nonisolated struct Settings: Codable, Equatable {
     var lockOn = true
     /// Phone-local Germany E-Rezept redeem choice: "", "app", or "card". Not in backups.
     var rxRedeem = ""
+    /// Server name last acknowledged in the Bring in papers notice. Phone-local, not in backups.
+    var bringServer = ""
 
     mutating func recordResearchMinutes(_ depth: ResearchDepth, _ sv: ModelServer, _ model: String, _ mins: Int) {
         let k = ResearchDepth.historyKey(depth, server: sv, model: model)
@@ -96,6 +98,7 @@ nonisolated struct Settings: Codable, Equatable {
         suggestionLedger = read(.suggestionLedger, usual.suggestionLedger)
         lockOn = read(.lockOn, usual.lockOn)
         rxRedeem = read(.rxRedeem, usual.rxRedeem)
+        bringServer = read(.bringServer, usual.bringServer)
         if servers.isEmpty { try adopt(decoder) }
     }
     private enum Old: CodingKey { case url, models, lastURL }

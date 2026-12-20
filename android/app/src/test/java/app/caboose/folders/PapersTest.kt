@@ -100,7 +100,7 @@ class PapersTest {
 
     @Test fun aDocumentSaysItIsFromLibrary() {
         val p = FolderPapers.added(1, FolderMail.DOC, "Repair notes", java.time.LocalDate.of(2026, 12, 14).atTime(10, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), "Case KL-4471902.")
-        assertTrue(app.caboose.ui.PaperWords.from(p), app.caboose.ui.PaperWords.from(p).startsWith("From your Library, put in on "))
+        assertTrue(app.caboose.ui.PaperWords.from(p), app.caboose.ui.PaperWords.from(p).startsWith("From your Library, added on "))
         assertNull("its words are what it is", app.caboose.ui.PaperWords.missing(p))
     }
 

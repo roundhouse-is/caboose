@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -222,6 +224,151 @@ class Health2cShotsTest {
         }
         shoot("new-step3") {
             page.waitUntil(8_000) { page.onAllNodesWithText("How far back?", ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
+        }
+    }
+
+    @Test fun slice2c3Bring() {
+        Locale.setDefault(Locale.Builder().setLanguage("en").setRegion("DE").build())
+        val now = System.currentTimeMillis()
+        val today = java.time.LocalDate.now()
+        var fid = 0L
+        var pageFid = 0L
+        var missingFid = 0L
+        runBlocking {
+            fid = dao.insert(Folder(name = HealthWords.TITLE, state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, kind = Folder.HEALTH))
+            val pm1 = dao.insertMail(FolderPapers.added(fid, FolderMail.DOC, "Arztbrief Praxis Beispiel", now - 9L * 86_400_000L, "Ramipril 5 mg").copy(readAt = now, filesAt = now))
+            val pm2 = dao.insertMail(FolderPapers.added(fid, FolderMail.DOC, "Laborbefund Beispiel", now - 2L * 86_400_000L, "Blutzucker 6.1").copy(readAt = now, filesAt = now))
+            val pf1 = dao.insertFile(FolderFile(folderId = fid, mailId = pm1, name = "Arztbrief Praxis Beispiel.pdf", mime = FolderFile.PDF, size = 42_000L))
+            val pf2 = dao.insertFile(FolderFile(folderId = fid, mailId = pm2, name = "Laborbefund Beispiel.pdf", mime = FolderFile.PDF, size = 42_000L))
+            dao.setPaper(pm1, pf1)
+            dao.setPaper(pm2, pf2)
+
+            pageFid = dao.insert(Folder(name = HealthWords.TITLE, state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, kind = Folder.HEALTH))
+            val p1 = dao.insertMail(FolderPapers.added(pageFid, FolderMail.DOC, "Arztbrief Praxis Beispiel", now - 9L * 86_400_000L, "Praxis Beispiel\n${today.minusDays(9)}\nDiagnosen:\nArterielle Hypertonie I10.90 G (Dauerdiagnose)\nMedikation:\nRamipril 5 mg 1-0-0 bei arterieller Hypertonie").copy(readAt = now, filesAt = now))
+            val p2 = dao.insertMail(FolderPapers.added(pageFid, FolderMail.DOC, "Laborbefund Beispiel", now - 2L * 86_400_000L, "Klinik Example, Labor\n${today.minusDays(2)}\nBlutzucker 6.1 mmol/l\nGesamtcholesterin 5.2 mmol/l\nEmpfehlung: Kontrolle in 6 Monaten.").copy(readAt = now, filesAt = now))
+            val f1 = dao.insertFile(FolderFile(folderId = pageFid, mailId = p1, name = "Arztbrief Praxis Beispiel.pdf", mime = FolderFile.PDF, size = 42_000L))
+            val f2 = dao.insertFile(FolderFile(folderId = pageFid, mailId = p2, name = "Laborbefund Beispiel.pdf", mime = FolderFile.PDF, size = 42_000L))
+            dao.setPaper(p1, f1)
+            dao.setPaper(p2, f2)
+            val d1 = dao.insertEntries(listOf(
+                FolderEntry(folderId = pageFid, kind = "diagnosis", value = "Arterielle Hypertonie", words = "High blood pressure", quote = "Arterielle Hypertonie", source = FolderEntry.MAIL, sourceId = p1, at = now - 42L * 86_400_000L, confirmed = true, fix = FolderEntry.MINE, fixedAt = now, plan = HealthOrders.encodeDiagnosis(DiagnosisInfo("I10.90", "G", "", "letter", "letter", today.minusDays(42).toString()))),
+            )).single()
+            dao.insertEntries(listOf(
+                FolderEntry(folderId = pageFid, kind = "diagnosis", value = "V. a. Bandscheibenprotrusion L4/5 links", words = "Suspected bulging disc at L4/5, left", quote = "V. a. Bandscheibenprotrusion L4/5 links", source = FolderEntry.MAIL, sourceId = p2, at = now - 90L * 86_400_000L, confirmed = true, fix = FolderEntry.MINE, fixedAt = now, plan = HealthOrders.encodeDiagnosis(DiagnosisInfo("M51.2", "V", "links", "", "", today.minusDays(90).toString()))),
+                FolderEntry(folderId = pageFid, kind = "diagnosis", value = "Bandscheibenprotrusion L4/5 links", words = "Bulging disc at L4/5, left", quote = "Bandscheibenprotrusion L4/5 links", source = FolderEntry.MAIL, sourceId = p2, at = now - 14L * 86_400_000L, confirmed = true, fix = FolderEntry.MINE, fixedAt = now, plan = HealthOrders.encodeDiagnosis(DiagnosisInfo("M51.2", "G", "links", "", "", today.minusDays(14).toString()))),
+                FolderEntry(folderId = pageFid, kind = "diagnosis", value = "Verdacht auf Gastritis", words = "Suspected stomach lining inflammation", quote = "Verdacht auf Gastritis", source = FolderEntry.MAIL, sourceId = p1, at = now - 60L * 86_400_000L, confirmed = true, fix = FolderEntry.MINE, fixedAt = now, plan = HealthOrders.encodeDiagnosis(DiagnosisInfo("K29.7", "A", "", "", "", today.minusDays(60).toString()))),
+                FolderEntry(folderId = pageFid, kind = "person", label = "practice", value = "Praxis Beispiel", quote = "", source = FolderEntry.ADDED, at = now, fix = FolderEntry.MINE, fixedAt = now, plan = HealthOrders.encodePractice(PracticeInfo("0221 5550100"))),
+                FolderEntry(folderId = pageFid, kind = "medicine", value = "Ramipril", words = "5 mg", quote = "Ramipril 5 mg 1-0-0", source = FolderEntry.MAIL, sourceId = p1, at = now - 9L * 86_400_000L, confirmed = true, fix = FolderEntry.MINE, fixedAt = now, plan = HealthOrders.encodeInfo(MedicineInfo(per_day = "1", pack = "28", began = today.minusDays(20).toString(), needs = "5", stage = "order", links = listOf(MedLink(d1, "letter", today.minusDays(42).toString()))))),
+                FolderEntry(folderId = pageFid, kind = "medicine", value = "Metformin", words = "500 mg", quote = "Metformin 500 mg 1-0-1", source = FolderEntry.MAIL, sourceId = p1, at = now - 45L * 86_400_000L, confirmed = true, fix = FolderEntry.MINE, fixedAt = now, plan = HealthOrders.encodeInfo(MedicineInfo(per_day = "2", pack = "100", began = today.minusDays(45).toString(), needs = "5", stage = "collect", ordered = today.toString()))),
+                FolderEntry(folderId = pageFid, kind = "medicine", value = "Pantoprazol", words = "20 mg", quote = "Pantoprazol 20 mg bei Bedarf", source = FolderEntry.MAIL, sourceId = p1, at = now - 5L * 86_400_000L, confirmed = true, fix = FolderEntry.MINE, fixedAt = now, plan = HealthOrders.encodeInfo(MedicineInfo(as_needed = true, pack = "14", began = today.minusDays(5).toString(), needs = "5", stage = "order"))),
+            ))
+            dao.setTold(pageFid, FolderTold.write(FolderTold(health = listOf(p1, p2))))
+
+            missingFid = dao.insert(Folder(name = HealthWords.TITLE, state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, kind = Folder.HEALTH))
+            val mp = dao.insertMail(FolderPapers.added(missingFid, FolderMail.SHARED, "Arztbrief Praxis Beispiel", now - 5L * 86_400_000L, "Praxis Beispiel\nRamipril 5 mg 1-0-0").copy(readAt = now, filesAt = now, file = 0L))
+            dao.setTold(missingFid, FolderTold.write(FolderTold(health = listOf(mp))))
+        }
+        val mails = runBlocking { dao.mailsOnce(fid) }
+        val files = runBlocking { dao.allFiles().filter { it.folderId == fid } }
+        val groups = FolderPapers.groups(mails, files)
+        val missingMails = runBlocking { dao.mailsOnce(missingFid) }
+        val missingGroups = FolderPapers.groups(missingMails, emptyList())
+        val endText = HealthWords.broughtIn(2, 1)
+        val busyText = HealthWords.readingProgress(2, 5)
+        page.setContent {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, scale)) {
+                CabooseTheme(theme) {
+                    when (screen) {
+                        "bring-first" -> {
+                            BringNoticeSheet("Roundhouse", onCancel = {}, onPick = {})
+                        }
+                        "bring-busy" -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(C.bg)
+                                    .safeDrawingPadding()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(16.dp),
+                                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                            ) {
+                                PapersPart(
+                                    fid,
+                                    groups,
+                                    missing = 0,
+                                    acts = PaperActs(true, {}, {}, {}, explain = {}),
+                                    showAddButton = true,
+                                    bringState = FolderDesk.BringState(reading = 2, total = 5),
+                                    onBring = {},
+                                    showDriveHint = true,
+                                    say = {},
+                                )
+                            }
+                        }
+                        "bring" -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(C.bg)
+                                    .safeDrawingPadding()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(16.dp),
+                                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                            ) {
+                                PapersPart(
+                                    fid,
+                                    groups,
+                                    missing = 0,
+                                    acts = PaperActs(true, {}, {}, {}, explain = {}),
+                                    showAddButton = true,
+                                    bringState = FolderDesk.BringState(endLine = endText),
+                                    onBring = {},
+                                    showDriveHint = true,
+                                    say = {},
+                                )
+                            }
+                        }
+                        "page", "page-diagnoses" -> {
+                            FolderPage(pageFid, onBack = {})
+                        }
+                        "missing" -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(C.bg)
+                                    .safeDrawingPadding()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(16.dp),
+                                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                            ) {
+                                PaperGroupsPart(missingGroups, missing = 0, acts = PaperActs(true, {}, {}, {}, explain = {}))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        shoot("bring-first") {
+            page.waitUntil(8_000) { page.onAllNodesWithText(HealthWords.PICK_PAPERS).fetchSemanticsNodes().isNotEmpty() }
+        }
+        shoot("bring-busy") {
+            page.waitUntil(8_000) { page.onAllNodesWithText(busyText).fetchSemanticsNodes().isNotEmpty() }
+        }
+        shoot("bring") {
+            page.waitUntil(8_000) { page.onAllNodesWithText(endText).fetchSemanticsNodes().isNotEmpty() }
+        }
+        shoot("page") {
+            page.waitUntil(8_000) { page.onAllNodesWithText("Ask about this").fetchSemanticsNodes().isNotEmpty() }
+        }
+        shoot("page-diagnoses") {
+            page.waitUntil(8_000) { page.onAllNodesWithText("Ask about this").fetchSemanticsNodes().isNotEmpty() }
+            page.onNodeWithText("Verdacht auf Gastritis").performScrollTo()
+            page.onNodeWithText("DIAGNOSES").performScrollTo()
+            page.onNodeWithText("Arterielle Hypertonie").assertIsDisplayed()
+        }
+        shoot("missing") {
+            page.waitUntil(8_000) { page.onAllNodesWithText("The file is no longer on this phone. Caboose still has its words.").fetchSemanticsNodes().isNotEmpty() }
         }
     }
 }
