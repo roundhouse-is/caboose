@@ -401,7 +401,9 @@ struct NewFolderPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if s.healthCard && s.healthStep == 2 {
+                if s.healthSomeone {
+                    healthSomeoneCard
+                } else if s.healthCard && s.healthStep == 2 {
                     healthMailStep
                 } else if s.healthCard {
                     healthStartCard
@@ -423,6 +425,7 @@ struct NewFolderPage: View {
             .padding(20).frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollDismissesKeyboard(.interactively)
+        .scrollIndicators(.visible)
         .grounded().navigationTitle("New folder").toolbarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !type.isAccessibilitySize { buttons.padding(.horizontal, 20).padding(.vertical, 12).background(Ink.ground).overlay(alignment: .top) { Rule() } }
@@ -455,12 +458,20 @@ struct NewFolderPage: View {
             }
             Stencil("Or keep track of", Ink.soft).padding(.top, 10).accessibilityAddTraits(.isHeader)
             healthRowButton
+            if existingHealth != nil {
+                startRow(HealthWords.someoneElse, HealthWords.someoneElseDetail, label: HealthWords.someoneElseSpoken) {
+                    set { $0.healthSomeone = true; $0.healthCard = false; $0.healthStep = 1; $0.healthPatient = "" }
+                }
+            }
             billsRowButton
             shoppingButton
         }
     }
 
-    private var existingHealth: Folder? { app.store.folders.first(where: \.isHealth) }
+    private var existingHealth: Folder? {
+        let kept = app.store.folders.filter(\.isHealth)
+        return kept.first(where: { $0.name == HealthWords.yourHealth }) ?? kept.first
+    }
 
     private struct RowLabel: ViewModifier {
         let label: String?, detail: String
@@ -515,6 +526,37 @@ struct NewFolderPage: View {
         }
     }
 
+    private var healthSomeoneCard: some View {
+        let hasLock = app.lock.canUseDeviceLock
+        let line = AppLock.startLine(canLock: hasLock, on: app.settings.lockOn)
+        return VStack(alignment: .leading, spacing: 14) {
+            Display(HealthWords.whoseHealth, 30).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            TextField(HealthWords.whoseHealth, text: Binding { s.healthPatient } set: { v in set { $0.healthPatient = v.replacing("\n", with: " ") } },
+                      prompt: prompt(HealthWords.whoseHealthHint, HealthWords.whoseHealthHint, type))
+                .voice(.body).submitLabel(.done)
+                .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 48)
+                .background(Ink.surface, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Ink.edge, lineWidth: 2) }
+                .accessibilityLabel(HealthWords.whoseHealth)
+            VStack(alignment: .leading, spacing: 12) {
+                Text(HealthWords.startServerLine(healthServerName)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                if let line {
+                    Rule()
+                    Text(line).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                    if !hasLock {
+                        OpenSettings(title: HealthWords.openSettings).buttonStyle(OutlineButton())
+                    } else {
+                        Button(HealthWords.openSettings) {
+                            router.settingsFocus = nil
+                            router.showSettings = true
+                        }
+                        .buttonStyle(OutlineButton())
+                    }
+                }
+            }
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading).card(Ink.edge)
+        }
+    }
+
     private var healthStartCard: some View {
         let hasLock = app.lock.canUseDeviceLock
         let line = AppLock.startLine(canLock: hasLock, on: app.settings.lockOn)
@@ -525,7 +567,15 @@ struct NewFolderPage: View {
             if let line {
                 Rule()
                 Text(line).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                if !hasLock { OpenSettings(title: HealthWords.openSettings).buttonStyle(OutlineButton()) }
+                if !hasLock {
+                    OpenSettings(title: HealthWords.openSettings).buttonStyle(OutlineButton())
+                } else {
+                    Button(HealthWords.openSettings) {
+                        router.settingsFocus = nil
+                        router.showSettings = true
+                    }
+                    .buttonStyle(OutlineButton())
+                }
             }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).card(Ink.edge)
@@ -596,7 +646,12 @@ struct NewFolderPage: View {
 
     private var buttons: some View {
         Pair {
-            if s.healthCard && s.healthStep == 2 {
+            if s.healthSomeone {
+                Button(HealthWords.back) { set { $0.healthSomeone = false; $0.healthPatient = "" } }.buttonStyle(OutlineButton())
+                if !s.healthPatient.isBlank {
+                    Button(HealthWords.start) { openFolder(desk.startHealth(patient: s.healthPatient)) }.buttonStyle(MainButton())
+                }
+            } else if s.healthCard && s.healthStep == 2 {
                 Button(HealthWords.back) { set { $0.healthStep = 1 } }.buttonStyle(OutlineButton())
                 Button(HealthWords.start) {
                     let chosen = Set(boxes.filter { desk.usable($0) && s.boxes.contains($0.id) }.map(\.id))
@@ -614,7 +669,9 @@ struct NewFolderPage: View {
                 switch s.step {
                 case 1:
                     Button("Start empty") { gather(empty: true) }.buttonStyle(OutlineButton())
-                    Button("Next") { set { $0.step = 2 } }.buttonStyle(MainButton()).disabled(s.about.isBlank)
+                    if !s.about.isBlank {
+                        Button("Next") { set { $0.step = 2 } }.buttonStyle(MainButton())
+                    }
                 case 2:
                     Button("Back") { set { $0.step = 1 } }.buttonStyle(OutlineButton())
                     if any { Button("Next") { set { $0.step = 3 } }.buttonStyle(MainButton()) }

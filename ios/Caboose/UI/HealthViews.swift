@@ -1106,6 +1106,7 @@ struct OrderNowSheet: View {
     let hasMailbox: Bool
     let region: String
     let orderedThisQuarter: Bool
+    var patient = ""
     var initialDraftOpen = false
     let onOrdered: () -> Void
 
@@ -1273,6 +1274,11 @@ struct OrderNowSheet: View {
                         }
                         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber, fill: Ink.amberFill)
                     } else {
+                        if !patient.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Text(HealthWords.sayWhoseRx)
+                                .voice(.body)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         VStack(alignment: .leading, spacing: 8) {
                             if orderWords.lines.count == 2 {
                                 Stencil(HealthWords.germanToSend, Ink.soft)
@@ -1370,7 +1376,7 @@ struct OrderNowSheet: View {
             }
             .scrollIndicators(.visible)
             .scrollDismissesKeyboard(.interactively).grounded()
-            .navigationTitle(HealthWords.orderTitle(entry.value)).toolbarTitleDisplayMode(.inline)
+            .navigationTitle(HealthWords.orderTitle(entry.value, patient: patient)).toolbarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) } }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !drafting && !type.isAccessibilitySize {

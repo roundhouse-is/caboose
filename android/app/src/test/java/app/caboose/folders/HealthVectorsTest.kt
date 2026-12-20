@@ -417,4 +417,60 @@ class HealthVectorsTest {
         assertEquals(mapOf(9L to true), FolderAsk.meant("check Your health please", listOf(whole)))
     }
 
+    @Test fun someoneElsePatientVectorsMatchSharedSpec() {
+        val pv = doc.o("patient")
+        pv.a("folder_title").forEach { c ->
+            assertEquals(c.s("expect"), HealthWords.someoneHealth(c.s("patient")))
+        }
+        pv.a("turn_titles").forEach { c ->
+            val med = c.s("med"); val patient = c.s("patient"); val region = c.s("region")
+            val got = if (c.s("stage") == "collect") {
+                val info = MedicineInfo(stage = "collect", ordered = "2026-12-14", needs = "5")
+                HealthOrders.order(med, info, region, patient = patient).turn?.title
+            } else {
+                val info = MedicineInfo(stage = "order", per_day = "1", pack = "28", began = "2026-12-01", needs = "5")
+                HealthOrders.order(med, info, region, patient = patient).turn?.title
+            }
+            assertEquals(c.s("expect"), got)
+        }
+        pv.a("order_sheet").forEach { c ->
+            assertEquals(c.s("expect_title"), HealthWords.orderTitle(c.s("med"), c.s("patient")))
+            val note = if (c.s("patient").isBlank()) "" else HealthWords.SAY_WHOSE_RX
+            assertEquals(c.s("expect_note"), note)
+        }
+        pv.a("explain_ask").forEach { c ->
+            assertEquals(c.s("expect"), HealthWords.explainAsk(c.s("patient")))
+        }
+        // Patient entry stays out of numbers and timeline, exposes FolderState.patient, and lock covers the folder.
+        val patientEntry = FolderEntry(id = 1, kind = "person", label = "patient", value = "Mum", quote = "", confirmed = true, at = 1_000L)
+        val phoneEntry = FolderEntry(id = 2, kind = "number", label = "phone", value = "0221 5550100", quote = "", confirmed = true, at = 2_000L)
+        val medEntry = FolderEntry(
+            id = 3,
+            kind = "medicine",
+            value = "Ramipril",
+            words = "5 mg",
+            quote = "",
+            confirmed = true,
+            at = 3_000L,
+            plan = HealthOrders.encodeInfo(MedicineInfo(stage = "order", per_day = "1", pack = "28", began = "2026-12-01", needs = "5")),
+        )
+        val state = FolderState(emptyList(), listOf(patientEntry, phoneEntry, medEntry), ZoneOffset.UTC)
+        assertEquals("Mum", state.patient)
+        assertEquals(listOf(2L), state.numbers.map { it.id })
+        assertTrue(state.timeline.none { it.id == 1L })
+        val orderDay = HealthOrders.order("Ramipril", HealthOrders.parseInfo(medEntry), "DE", patient = "Mum").orderBy!!
+        val dueTodayState = FolderState(emptyList(), listOf(patientEntry, medEntry), ZoneOffset.UTC)
+        val remindBefore = FolderRemind(dueTodayState, FolderTold(), 0L, orderDay.minusDays(3).atStartOfDay(ZoneOffset.UTC), region = "DE")
+        val nudge = remindBefore.all.first { it.kind == Nudge.Kind.Medicine }
+        assertTrue(remindBefore.words(nudge).startsWith("Order Ramipril for Mum by "))
+        val remindDue = FolderRemind(dueTodayState, FolderTold(), 0L, orderDay.atStartOfDay(ZoneOffset.UTC), region = "DE")
+        val nudgeDue = remindDue.all.first { it.kind == Nudge.Kind.Medicine }
+        assertEquals("Order Ramipril for Mum today", remindDue.words(nudgeDue))
+        val mumsFolder = Folder(id = 12, name = HealthWords.someoneHealth("Mum"), state = Folder.KEPT, createdAt = 1_000L, kind = Folder.HEALTH)
+        assertTrue(FolderTool.isHealth(mumsFolder))
+        assertEquals("Mum's health, locked", HealthWords.lockedLibrary(mumsFolder.name))
+        assertEquals("Mum's health is locked", HealthWords.lockedTitle(mumsFolder.name))
+        assertEquals("This chat is locked with Mum's health.", HealthWords.lockedChat(mumsFolder.name))
+    }
+
 }

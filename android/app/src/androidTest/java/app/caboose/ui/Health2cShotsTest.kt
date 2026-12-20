@@ -70,7 +70,7 @@ class Health2cShotsTest {
         File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun shoot(label: String, setup: () -> Unit = {}) {
+    private fun shoot(label: String, after: ((theme: String, tag: String) -> Unit)? = null, setup: () -> Unit = {}) {
         val scales = when (fontTag) {
             "normal" -> listOf("normal" to 1f)
             "largest" -> listOf("largest" to 2f)
@@ -82,6 +82,7 @@ class Health2cShotsTest {
             page.runOnIdle { screen = label }
             setup()
             capture("$label-$th-$tag")
+            after?.invoke(th, tag)
         }
     }
 
@@ -138,6 +139,89 @@ class Health2cShotsTest {
         }
         shoot("mail-step") {
             page.waitUntil(8_000) { page.onAllNodesWithText(HealthWords.LOOK_IN_MAIL_TITLE, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
+        }
+    }
+
+    @Test fun slice2c2Someone() {
+        val now = System.currentTimeMillis()
+        val today = java.time.LocalDate.now()
+        var mumFid = 0L
+        runBlocking {
+            dao.insert(Folder(name = HealthWords.TITLE, state = Folder.KEPT, createdAt = now - 1_000, checkedAt = now, seenAt = now, said = Folder.NONE, kind = Folder.HEALTH))
+            mumFid = dao.insert(Folder(name = HealthWords.someoneHealth("Mum"), state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, kind = Folder.HEALTH))
+            dao.insertEntries(listOf(
+                FolderEntry(folderId = mumFid, kind = "person", label = "patient", value = "Mum", quote = "Added by you", source = FolderEntry.ADDED, at = now, fix = FolderEntry.MINE, fixedAt = now, confirmed = true),
+                FolderEntry(folderId = mumFid, kind = "person", label = "practice", value = "Praxis Beispiel", quote = "", source = FolderEntry.ADDED, at = now, fix = FolderEntry.MINE, fixedAt = now, plan = HealthOrders.encodePractice(PracticeInfo("0221 5550100"))),
+                FolderEntry(folderId = mumFid, kind = "medicine", value = "Ramipril", words = "5 mg", quote = "", source = FolderEntry.ADDED, at = now, fix = FolderEntry.MINE, fixedAt = now, confirmed = true,
+                    plan = HealthOrders.encodeInfo(MedicineInfo(per_day = "1", pack = "28", began = today.minusDays(20).toString(), needs = "5", stage = "order"))),
+            ))
+        }
+        val entries = runBlocking { dao.entriesOnce(mumFid) }
+        val state = FolderState(emptyList(), entries)
+        val med = entries.first { it.kind == "medicine" }
+        val boxes = listOf(
+            Linked(id = "box1", address = "sam@example.org", store = MailStore(fakeKv())) { error("unused") }.also { it.provider = "Fastmail" },
+            Linked(id = "box2", address = "sam.work@example.net", store = MailStore(fakeKv())) { error("unused") }.also { it.provider = "Other" },
+        )
+        page.setContent {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, scale)) {
+                CabooseTheme(theme) {
+                    when (screen) {
+                        "someone-start" -> {
+                            LaunchedEffect(Unit) { FolderDesk.start.value = FolderStart() }
+                            NewFolderHost(previewBoxes = boxes)
+                        }
+                        "someone-whose" -> {
+                            LaunchedEffect(Unit) { FolderDesk.start.value = FolderStart(healthSomeone = true, healthPatient = "Mum") }
+                            NewFolderHost(previewBoxes = boxes)
+                        }
+                        "someone-order" -> {
+                            OrderNowSheet(med, state, "DE", today, hasMailbox = false, onClose = {}, onOrdered = {})
+                        }
+                        "new-step1-ready" -> {
+                            LaunchedEffect(Unit) { FolderDesk.start.value = FolderStart(step = 1, about = "My laptop repair") }
+                            NewFolderHost(previewBoxes = boxes)
+                        }
+                        "new-step2" -> {
+                            LaunchedEffect(Unit) { FolderDesk.start.value = FolderStart(step = 2, about = "My laptop repair", boxes = boxes.map { it.id }.toSet()) }
+                            NewFolderHost(previewBoxes = boxes)
+                        }
+                        "new-step3" -> {
+                            LaunchedEffect(Unit) { FolderDesk.start.value = FolderStart(step = 3, about = "My laptop repair", boxes = boxes.map { it.id }.toSet()) }
+                            NewFolderHost(previewBoxes = boxes)
+                        }
+                    }
+                }
+            }
+        }
+        shoot("someone-start") {
+            page.waitUntil(8_000) { page.onAllNodesWithText(HealthWords.SOMEONE_ELSE).fetchSemanticsNodes().isNotEmpty() }
+        }
+        shoot("someone-whose", after = { th, tag ->
+            if (th == "light" && tag == "largest") {
+                page.onNodeWithText(HealthWords.START_BUTTON).performScrollTo().assertIsDisplayed()
+                capture("someone-whose-light-largest-end")
+            }
+        }) {
+            page.waitUntil(8_000) { page.onAllNodesWithText(HealthWords.WHOSE_HEALTH, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
+        }
+        shoot("someone-order", after = { th, tag ->
+            if (th == "light" && tag == "largest") {
+                page.onNodeWithText(HealthWords.I_ORDERED).performScrollTo().assertIsDisplayed()
+                capture("someone-order-light-largest-end")
+            }
+        }) {
+            page.waitUntil(8_000) { page.onAllNodesWithText(HealthWords.SAY_WHOSE_RX).fetchSemanticsNodes().isNotEmpty() }
+        }
+        shoot("new-step1-ready") {
+            page.waitUntil(8_000) { page.onAllNodesWithText("Next").fetchSemanticsNodes().isNotEmpty() }
+        }
+        shoot("new-step2") {
+            page.waitUntil(8_000) { page.onAllNodesWithText("Fastmail").fetchSemanticsNodes().isNotEmpty() }
+        }
+        shoot("new-step3") {
+            page.waitUntil(8_000) { page.onAllNodesWithText("How far back?", ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
         }
     }
 }

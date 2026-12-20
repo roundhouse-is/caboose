@@ -50,8 +50,10 @@ struct MainButton: ButtonStyle {
     @Environment(\.isEnabled) private var on
     @Environment(\.dynamicTypeSize) private var type
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.voice(.strong, on ? Ink.onRed : Ink.soft).multilineTextAlignment(.center).padding(.horizontal, type.isAccessibilitySize ? 8 : 20).padding(.vertical, 12)
-            .frame(maxWidth: .infinity, minHeight: 50).background(on ? Ink.button : Ink.raised, in: .rect(cornerRadius: 25, style: .circular)).opacity(configuration.isPressed ? 0.8 : 1)
+        configuration.label.voice(.strong, on ? Ink.onRed : Ink.soft).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, type.isAccessibilitySize ? 8 : 20).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 50).background(on ? Ink.button : Ink.raised, in: .rect(cornerRadius: 25, style: .circular))
+            .overlay { if !on { RoundedRectangle(cornerRadius: 25, style: .circular).strokeBorder(Ink.edge, lineWidth: 2) } }
+            .opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
 struct OutlineButton: ButtonStyle {
@@ -107,16 +109,19 @@ struct Chip: View {
     /// For an answer that has to be given, with more room for the finger.
     var tall = false
     let action: () -> Void
+    @ScaledMetric(relativeTo: .subheadline) private var padH: CGFloat = 14
+    @ScaledMetric(relativeTo: .subheadline) private var padV: CGFloat = 8
+    @ScaledMetric(relativeTo: .subheadline) private var radius: CGFloat = 18
     private var lamp: Color? { switch lit { case .amber: Ink.amber; case .green: Ink.green; case nil: nil } }
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let lamp { Lamp(color: lamp) }
                 if let icon { Image(systemName: icon).imageScale(.small) }
-                Text(text).multilineTextAlignment(.leading)
+                Text(text).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             }
-            .voice(.smallStrong, on ? Ink.ground : Ink.text).multilineTextAlignment(.leading).padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 36)
-            .background(on ? Ink.text : lit == .amber ? Ink.amberFill : lit == .green ? Ink.greenFill : .clear, in: .rect(cornerRadius: 18, style: .circular)).overlay { RoundedRectangle(cornerRadius: 18, style: .circular).strokeBorder(on ? Ink.text : lamp ?? Ink.edge, lineWidth: 2) }
+            .voice(.smallStrong, on ? Ink.ground : Ink.text).multilineTextAlignment(.leading).padding(.horizontal, min(padH, 24)).padding(.vertical, min(padV, 16)).frame(minHeight: 36)
+            .background(on ? Ink.text : lit == .amber ? Ink.amberFill : lit == .green ? Ink.greenFill : .clear, in: .rect(cornerRadius: min(radius, 24), style: .circular)).overlay { RoundedRectangle(cornerRadius: min(radius, 24), style: .circular).strokeBorder(on ? Ink.text : lamp ?? Ink.edge, lineWidth: 2) }
             .padding(.vertical, tall ? 6 : 4).contentShape(.rect)
         }
         .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])

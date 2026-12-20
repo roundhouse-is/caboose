@@ -25,6 +25,8 @@ sealed interface Place {
     data class Connections(val target: String = "") : Place
     /** Your shopping, at one deal when [deal] is not 0. */
     data class Shop(val deal: Long = 0) : Place
+    /** The Settings screen, scrolled to [at] when not blank. */
+    data class Settings(val at: String = "") : Place
 }
 
 /** Links from notifications to the place they are about. The app takes the place from [wanted] once its screens are up. */
@@ -39,11 +41,12 @@ object Links {
     private const val SEARCH = ROOT + "search"
     private const val CONNECTIONS = ROOT + "connections"
     private const val SHOP = ROOT + "shop"
+    private const val SETTINGS = ROOT + "settings"
     private val id = Regex("[A-Za-z0-9-]{1,80}")
 
     val wanted = MutableStateFlow<Place?>(null)
 
-    fun of(p: Place) = when (p) { is Place.Chat -> CHAT + p.id; is Place.Mail -> if (p.account.isBlank()) MAIL else "$MAIL/${p.account}"; is Place.Skill -> SKILL + p.id + if (p.name.isBlank()) "" else "/${p.name}"; is Place.Folder -> FOLDER + p.id + if (p.at.isBlank()) "" else "/${p.at}"; is Place.Page -> PAGE + p.task + if (p.chat.isBlank()) "" else "/${p.chat}"; Place.Temporary -> TEMPORARY; Place.Search -> SEARCH; is Place.Connections -> if (p.target.isBlank()) CONNECTIONS else "$CONNECTIONS/${p.target}"; is Place.Shop -> if (p.deal > 0) "$SHOP/deal/${p.deal}" else SHOP }
+    fun of(p: Place) = when (p) { is Place.Chat -> CHAT + p.id; is Place.Mail -> if (p.account.isBlank()) MAIL else "$MAIL/${p.account}"; is Place.Skill -> SKILL + p.id + if (p.name.isBlank()) "" else "/${p.name}"; is Place.Folder -> FOLDER + p.id + if (p.at.isBlank()) "" else "/${p.at}"; is Place.Page -> PAGE + p.task + if (p.chat.isBlank()) "" else "/${p.chat}"; Place.Temporary -> TEMPORARY; Place.Search -> SEARCH; is Place.Connections -> if (p.target.isBlank()) CONNECTIONS else "$CONNECTIONS/${p.target}"; is Place.Shop -> if (p.deal > 0) "$SHOP/deal/${p.deal}" else SHOP; is Place.Settings -> if (p.at.isBlank()) SETTINGS else "$SETTINGS/${p.at}" }
 
     fun place(uri: String?): Place? = when {
         uri == MAIL -> Place.Mail()

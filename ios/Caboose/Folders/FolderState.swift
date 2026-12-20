@@ -20,6 +20,8 @@ nonisolated struct FolderState: Sendable {
     let medicines: [FolderEntry]
     let diagnoses: [FolderEntry]
     let notices: [FolderEntry]
+    /// Patient name when this health folder is for someone else, or empty for the user's own folder.
+    let patient: String
     /// The journey, when the bookings make one.
     private(set) var trip: FolderTrip?
 
@@ -32,7 +34,7 @@ nonisolated struct FolderState: Sendable {
     init(_ mails: [FolderMail], _ entries: [FolderEntry], zone: TimeZone = .current) {
         let live = Self.live(entries, mails), gone = Set(live.filter(\.gone).map(\.id))
         let kept = live.filter { !gone.contains($0.id) && !($0.replaced.map(gone.contains) ?? false) }.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
-        func healthOnly(_ e: FolderEntry) -> Bool { e.kind == .medicine || e.kind == .diagnosis || e.kind == .notice }
+        func healthOnly(_ e: FolderEntry) -> Bool { e.kind == .medicine || e.kind == .diagnosis || e.kind == .notice || (e.kind == .person && e.label == "patient") }
         let all = kept.filter { !healthOnly($0) }
         func known(_ e: FolderEntry) -> Bool { e.kind == .number || e.kind == .person }
         self.mails = mails; self.zone = zone; given = entries; newest = all
@@ -40,6 +42,7 @@ nonisolated struct FolderState: Sendable {
         medicines = kept.filter { $0.kind == .medicine }
         diagnoses = kept.filter { $0.kind == .diagnosis }
         notices = kept.filter { $0.kind == .notice }
+        patient = kept.first { $0.kind == .person && $0.label == "patient" }?.value.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         timeline = all.filter { !known($0) && $0.doubt != .asks }
         asks = all.filter { $0.doubt == .asks && !$0.sure }
         emptied = Set(entries.filter { $0.gone && !$0.said }.map(\.mail))

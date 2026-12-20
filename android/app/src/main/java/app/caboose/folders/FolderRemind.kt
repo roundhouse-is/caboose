@@ -260,9 +260,10 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
         if (n.kind == Nudge.Kind.Medicine) {
             val e = n.entry ?: return ""
             val name = e.value.ifBlank { e.words }
-            val o = HealthOrders.order(name, HealthOrders.parseInfo(e), region, closedRanges)
+            val action = HealthWords.orderAction(name, s.patient)
+            val o = HealthOrders.order(name, HealthOrders.parseInfo(e), region, closedRanges, s.patient)
             val by = o.orderBy
-            return if (by == today) "Order $name today" else if (by != null) "Order $name by ${by.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH))}" else "Order $name"
+            return if (by == today) "$action today" else if (by != null) "$action by ${by.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH))}" else action
         }
         val e = n.entry; val what = e?.words.orEmpty().let(MailText::header)
         return when (n.kind) {

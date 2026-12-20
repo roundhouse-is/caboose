@@ -349,6 +349,7 @@ struct FolderPage: View {
                 hasMailbox: hasMailbox || seededBox,
                 region: HealthRegion.current,
                 orderedThisQuarter: HealthOrders.orderedThisQuarter(entries: folder.entries, told: folder.told, today: Day(.now, .current)),
+                patient: FolderState(folder.mails, folder.entries).patient,
                 initialDraftOpen: openDraft
             ) {
                 markMedicineOrdered(folder, entry)
@@ -912,7 +913,8 @@ struct FolderPage: View {
     }
     private func explainPaper(_ f: Folder, _ p: FolderMail) {
         let c = ChatModel(app)
-        c.startExplain(title: HealthWords.explainTitle(FolderWords.subject(p)), folder: f.id, paper: p)
+        let patient = FolderState(f.mails, f.entries).patient
+        c.startExplain(title: HealthWords.explainTitle(FolderWords.subject(p)), folder: f.id, paper: p, patient: patient)
         router.path.append(.chat(c))
     }
     private func closed(_ f: Folder) -> some View {

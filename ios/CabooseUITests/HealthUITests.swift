@@ -27,17 +27,17 @@ final class HealthUITests: ScreenTest {
         launchSeed("start")
         seen("Your health")
         tap("Start Your health")
-        seen("Set a screen lock on this phone to lock Your health.")
+        seen("Set a screen lock on this phone to lock your health.")
         seen("Open settings")
         XCTAssertFalse(app.staticTexts["Lock this folder?"].exists)
         XCTAssertFalse(app.buttons["Lock it"].exists)
         tap("Start")
         seen("Medicines")
         seen("Diagnoses")
-        // Navigate back to New folder and verify the row now offers Open Your health.
+        // Navigate back to New folder and verify the row now offers Your health.
         app.navigationBars.buttons.element(boundBy: 0).tap()
         tap("New folder")
-        seen("Open Your health")
+        seen("Your health")
     }
 
     func testOneLockUnlocksTheHealthFolderAndShowsTheSettingsSwitch() {

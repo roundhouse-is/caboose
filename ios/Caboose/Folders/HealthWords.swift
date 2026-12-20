@@ -11,7 +11,7 @@ nonisolated enum HealthWords {
     // Slice 1: Your health
     static let yourHealth = "Your health"
     static let startDetail = "Prescriptions, results and appointments"
-    static let openYourHealth = "Open Your health"
+    static let openYourHealth = "Your health"
     static let startSpoken = "Start Your health, a folder for medicines, letters and reports"
     static let startBody = "Keep your medicines, letters and reports in one place. Caboose reminds you to order a repeat in time."
     static func startServerLine(_ server: String) -> String {
@@ -48,10 +48,14 @@ nonisolated enum HealthWords {
     static let callThePractice = "Call the practice"
     static let germanToSend = "German (to send)"
     static let englishForYou = "English (for you)"
-    static func orderTitle(_ name: String) -> String { "Order \(name)" }
-    static func orderAction(_ name: String) -> String { "Order \(name)" }
-    static func collectAction(_ name: String) -> String { "Collect \(name)" }
-    static func redeemAction(_ name: String) -> String { "Redeem \(name)" }
+    static func orderTitle(_ name: String, patient: String = "") -> String { "Order \(name)\(forSuffix(patient))" }
+    static func orderAction(_ name: String, patient: String = "") -> String { "Order \(name)\(forSuffix(patient))" }
+    static func collectAction(_ name: String, patient: String = "") -> String { "Collect \(name)\(forSuffix(patient))" }
+    static func redeemAction(_ name: String, patient: String = "") -> String { "Redeem \(name)\(forSuffix(patient))" }
+    private static func forSuffix(_ patient: String) -> String {
+        let clean = patient.trimmingCharacters(in: .whitespacesAndNewlines)
+        return clean.isEmpty ? "" : " for \(clean)"
+    }
 
     static let fieldName = "Name"
     static let fieldStrength = "Strength"
@@ -102,6 +106,10 @@ nonisolated enum HealthWords {
     // Slice 4: Explain this report
     static let explainThisReport = "Explain this report"
     static let explainAsk = "Explain this report."
+    static func explainAsk(patient: String) -> String {
+        let clean = patient.trimmingCharacters(in: .whitespacesAndNewlines)
+        return clean.isEmpty ? explainAsk : "\(explainAsk) It is about \(clean), not me."
+    }
     static let explainNote = #"Explanation by your assistant, not by a doctor. Check numbers, sides and "no" on the paper."#
     static let whomToCall = "Whom to call"
     static let openTheReport = "Open the report"
@@ -120,7 +128,7 @@ nonisolated enum HealthWords {
     static let lockStateOff = "Off"
     static let lockStateNone = "No screen lock"
     static let startLockLine = "Your health asks for your screen lock. Change it in Settings, Lock."
-    static let startNoLockLine = "Set a screen lock on this phone to lock Your health."
+    static let startNoLockLine = "Set a screen lock on this phone to lock your health."
     static let turnOffReason = "Turn off the lock"
     static let noScreenLock = "Set a screen lock on this phone first"
     static let openSettings = "Open settings"
@@ -130,6 +138,7 @@ nonisolated enum HealthWords {
     static let lockedFolderBody = "Unlock it to see its medicines, letters and reports."
     static let unlock = "Unlock"
     static let lockedChatHint = "This chat is locked with Your health."
+    static func lockedChatHint(_ name: String) -> String { "This chat is locked with \(name)." }
     static let lockedExplainTitle = "Explain: locked report"
     static let noticeReady = "Your answer is ready"
     static let lockReason = "Unlock Your health"
@@ -223,6 +232,16 @@ nonisolated enum HealthWords {
     static let lookInMailMenu = "Look in your mail"
     static let lookInMailNote = "Caboose looks back 2 years. Turn off any mailbox you want to leave out."
     static let next = "Next"
+    static let someoneElse = "Health of someone else"
+    static let someoneElseSpoken = "Start a health folder for someone else"
+    static let someoneElseDetail = "A folder with its own name and reminders"
+    static let whoseHealth = "Whose health is it?"
+    static let whoseHealthHint = "Like: Mum"
+    static let sayWhoseRx = "Say whose prescription it is: their name and date of birth."
+    static func someoneHealth(_ name: String) -> String {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return clean.isEmpty ? yourHealth : "\(clean)'s health"
+    }
     static let notSet = "Not chosen"
     static let more = "More"
     static let less = "Less"
@@ -400,6 +419,19 @@ nonisolated enum HealthWords {
             lookInMailNote,
             next,
             notSet,
+            someoneElse,
+            someoneElseSpoken,
+            someoneElseDetail,
+            whoseHealth,
+            whoseHealthHint,
+            sayWhoseRx,
+            someoneHealth("Mum"),
+            orderTitle("Ramipril", patient: "Mum"),
+            orderAction("Ramipril", patient: "Mum"),
+            collectAction("Ramipril", patient: "Mum"),
+            redeemAction("Ramipril", patient: "Mum"),
+            explainAsk(patient: "Mum"),
+            lockedChatHint("Mum's health"),
         ]
     }
 }

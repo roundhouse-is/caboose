@@ -348,7 +348,7 @@ import SwiftData
         add(Entry(order: 0, role: .assistant, text: said))
     }
     /// Opens a new Explain chat for a health folder paper, attaches it, marks it separately from folder chats, and sends the request.
-    func startExplain(title: String, folder: UUID, paper: FolderMail) {
+    func startExplain(title: String, folder: UUID, paper: FolderMail, patient: String = "") {
         about = nil
         begin(title)
         chat?.title = title
@@ -393,7 +393,7 @@ import SwiftData
                 let name = FileMessage.name((base as NSString).pathExtension.isEmpty ? "\(base).txt" : base)
                 attached.append(FileDrafts.Draft(name: name, text: Paste.file(paper.text)))
             }
-            submit(HealthWords.explainAsk, files: attached)
+            submit(HealthWords.explainAsk(patient: patient), files: attached)
         }
     }
 

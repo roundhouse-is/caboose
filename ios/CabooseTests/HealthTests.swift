@@ -774,4 +774,75 @@ import Testing
         #expect(FolderTail.meant("check Your health please", [whole], own: nil).filter { $0.why != .shown }.map { $0.w.folder.id } == [hf.id])
     }
 
+    @Test func someoneElsePatientVectorsMatchSharedSpec() throws {
+        let pv = try #require(doc["patient"])
+        for c in pv["folder_title"]?.items ?? [] {
+            #expect(HealthWords.someoneHealth(s(c, "patient")) == s(c, "expect"))
+        }
+        for c in pv["turn_titles"]?.items ?? [] {
+            let med = s(c, "med"), patient = s(c, "patient"), region = s(c, "region")
+            var info = MedicineInfo()
+            if s(c, "stage") == "collect" {
+                info.stage = "collect"
+                info.ordered = "2026-12-14"
+                info.needs = 5
+            } else {
+                info.stage = "order"
+                info.perDay = 1
+                info.pack = 28
+                info.began = "2026-12-01"
+                info.needs = 5
+            }
+            let plan = HealthOrders.plan(name: med, info: info, region: region, patient: patient)
+            #expect(plan.turnTitle == s(c, "expect"))
+        }
+        for c in pv["order_sheet"]?.items ?? [] {
+            #expect(HealthWords.orderTitle(s(c, "med"), patient: s(c, "patient")) == s(c, "expect_title"))
+            let note = s(c, "patient").trimmingCharacters(in: .whitespaces).isEmpty ? "" : HealthWords.sayWhoseRx
+            #expect(note == s(c, "expect_note"))
+        }
+        for c in pv["explain_ask"]?.items ?? [] {
+            #expect(HealthWords.explainAsk(patient: s(c, "patient")) == s(c, "expect"))
+        }
+        // Patient entry stays out of numbers and timeline, exposes FolderState.patient, and lock covers the folder.
+        let patientEntry = FolderEntry(id: 1, kind: .person, label: "patient", value: "Mum", quote: "", mail: 0, at: .init(timeIntervalSince1970: 1), confirmed: true)
+        let phoneEntry = FolderEntry(id: 2, kind: .number, label: "phone", value: "0221 5550100", quote: "", mail: 0, at: .init(timeIntervalSince1970: 2), confirmed: true)
+        var medInfo = MedicineInfo()
+        medInfo.stage = "order"
+        medInfo.perDay = 1
+        medInfo.pack = 28
+        medInfo.began = "2026-12-01"
+        medInfo.needs = 5
+        let medEntry = FolderEntry(
+            id: 3,
+            kind: .medicine,
+            label: "",
+            words: "5 mg",
+            value: "Ramipril",
+            quote: "",
+            mail: 0,
+            at: .init(timeIntervalSince1970: 3),
+            confirmed: true,
+            plan: HealthOrders.encode(medInfo)
+        )
+        let state = FolderState([], [patientEntry, phoneEntry, medEntry], zone: .gmt)
+        #expect(state.patient == "Mum")
+        #expect(state.numbers.map { $0.id } == [2])
+        #expect(!state.timeline.contains { $0.id == 1 })
+        let orderDay = try #require(HealthOrders.plan(name: "Ramipril", info: medInfo, region: "", patient: "Mum").orderBy)
+        let beforeRemind = FolderRemind(state, FolderTold(), seen: nil, now: Moment(orderDay.plus(days: -3), 9 * 60))
+        let beforeNudge = try #require(beforeRemind.all.first { $0.kind == Nudge.Kind.medicine })
+        #expect(beforeRemind.words(beforeNudge).hasPrefix("Order Ramipril for Mum by "))
+        let dueRemind = FolderRemind(state, FolderTold(), seen: nil, now: Moment(orderDay, 9 * 60))
+        let dueNudge = try #require(dueRemind.all.first { $0.kind == Nudge.Kind.medicine })
+        #expect(dueRemind.words(dueNudge) == "Order Ramipril for Mum today")
+        let mumsFolder = Folder(name: HealthWords.someoneHealth("Mum"), at: .now)
+        mumsFolder.kindName = Folder.healthKind
+        mumsFolder.state = .kept
+        #expect(mumsFolder.isHealth)
+        #expect(HealthWords.lockedRow(mumsFolder.shown) == "Mum's health, locked")
+        #expect(HealthWords.lockedPageTitle(mumsFolder.shown) == "Mum's health is locked")
+        #expect(HealthWords.lockedChatHint(mumsFolder.shown) == "This chat is locked with Mum's health.")
+    }
+
 }

@@ -347,6 +347,46 @@ enum Debug {
             f.entries = [p, n1, n2, n3, med]
             f.settle(zone)
             router.path = [.folder(f.id)]
+        case "someone", "someone-order":
+            let f = Folder(name: HealthWords.someoneHealth("Mum"), at: .now)
+            f.kindName = Folder.healthKind
+            f.state = .kept
+            f.said = Folder.none
+            let pat = FolderEntry(id: f.numbered(), kind: .person, label: "patient", words: "", value: "Mum", quote: "Added by you", mail: 0, at: .now, confirmed: true, fix: .mine, fixed: .now)
+            let p = FolderEntry(id: f.numbered(), kind: .person, label: "practice", words: "", value: "Praxis Beispiel", quote: "", mail: 0, at: .now, confirmed: true, fix: .mine, fixed: .now, plan: HealthOrders.encodePractice(PracticeInfo(phone: "0221 5550100")))
+            var ramInfo = MedicineInfo()
+            ramInfo.perDay = 1; ramInfo.pack = 28; ramInfo.began = ramiprilBeganForOrderToday(); ramInfo.needs = 5; ramInfo.stage = "order"
+            let ram = medicineEntry(f, name: "Ramipril", strength: "5 mg", info: ramInfo, confirmed: true)
+            f.entries = [pat, p, ram]
+            ctx.insert(f)
+            app.store.number(f)
+            f.settle(zone)
+            if mode == "someone-order" { healthOpenSheet = "order" }
+            router.path = [.folder(f.id)]
+        case "someone-start":
+            _ = makeHealthFolder()
+            app.folders.start = FolderStart()
+            router.path = [.newFolder]
+        case "someone-whose":
+            _ = makeHealthFolder()
+            app.folders.start = FolderStart(healthSomeone: true, healthPatient: "Mum")
+            router.path = [.newFolder]
+        case "new-step1-ready":
+            app.folders.start = FolderStart(step: 1, about: "My laptop repair")
+            router.path = [.newFolder]
+        case "new-step2":
+            var box = Mailbox("sam@example.org", Provider(name: "Fastmail", imap: "imap.example.com", smtp: "smtp.example.com"), user: "sam@example.org")
+            box.read = true
+            _ = try? app.mail.keep(box, "pass")
+            var box2 = Mailbox("sam.work@example.net", Provider(name: "Other", imap: "imap.example.net", smtp: "smtp.example.net"), user: "sam.work@example.net")
+            box2.read = true
+            _ = try? app.mail.keep(box2, "pass")
+            let keptIds = Set(app.mail.all.filter(\.read).map(\.id))
+            app.folders.start = FolderStart(step: 2, about: "My laptop repair", boxes: keptIds)
+            router.path = [.newFolder]
+        case "new-step3":
+            app.folders.start = FolderStart(step: 3, about: "My laptop repair")
+            router.path = [.newFolder]
         case "practice-card":
             let f = makeHealthFolder()
             var pInfo = PracticeInfo()

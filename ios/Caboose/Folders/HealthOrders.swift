@@ -370,7 +370,7 @@ nonisolated enum HealthOrders {
         return start.plus(days: days - 1)
     }
 
-    static func plan(name: String, info: MedicineInfo, region: String, closed: [Closed] = []) -> OrderPlan {
+    static func plan(name: String, info: MedicineInfo, region: String, closed: [Closed] = [], patient: String = "") -> OrderPlan {
         let needs = info.needs ?? defaultNeeds
         let runs = runsOut(info)
         if info.stage == "collect" {
@@ -379,9 +379,9 @@ nonisolated enum HealthOrders {
                 return OrderPlan(runsOut: runs, orderBy: nil, early: nil, ready: nil, turnTitle: nil, turnDue: nil, line: nil)
             }
             if region.uppercased() == "DE" {
-                return OrderPlan(runsOut: runs, orderBy: nil, early: nil, ready: ready, turnTitle: HealthWords.redeemAction(name), turnDue: ready, line: HealthWords.redeemLineDE)
+                return OrderPlan(runsOut: runs, orderBy: nil, early: nil, ready: ready, turnTitle: HealthWords.redeemAction(name, patient: patient), turnDue: ready, line: HealthWords.redeemLineDE)
             }
-            return OrderPlan(runsOut: runs, orderBy: nil, early: nil, ready: ready, turnTitle: HealthWords.collectAction(name), turnDue: ready, line: nil)
+            return OrderPlan(runsOut: runs, orderBy: nil, early: nil, ready: ready, turnTitle: HealthWords.collectAction(name, patient: patient), turnDue: ready, line: nil)
         }
         guard let runs else {
             return OrderPlan(runsOut: nil, orderBy: nil, early: nil, ready: nil, turnTitle: nil, turnDue: nil, line: nil)
@@ -390,7 +390,7 @@ nonisolated enum HealthOrders {
         let earliest = Day(info.earliest)
         let by = [computed, earliest].compactMap { $0 }.min()!
         let early = stepBackWorking(by, 3, region: region, closed: closed)
-        return OrderPlan(runsOut: runs, orderBy: by, early: early, ready: nil, turnTitle: HealthWords.orderAction(name), turnDue: by, line: nil)
+        return OrderPlan(runsOut: runs, orderBy: by, early: early, ready: nil, turnTitle: HealthWords.orderAction(name, patient: patient), turnDue: by, line: nil)
     }
 
     /// Marks a medicine as ordered on `day`.

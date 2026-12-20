@@ -51,8 +51,8 @@ import Testing
     @Test func startCardLineMatchesPhoneState() {
         #expect(AppLock.startLine(canLock: true, on: true) == "Your health asks for your screen lock. Change it in Settings, Lock.")
         #expect(AppLock.startLine(canLock: true, on: false) == nil)
-        #expect(AppLock.startLine(canLock: false, on: true) == "Set a screen lock on this phone to lock Your health.")
-        #expect(AppLock.startLine(canLock: false, on: false) == "Set a screen lock on this phone to lock Your health.")
+        #expect(AppLock.startLine(canLock: false, on: true) == "Set a screen lock on this phone to lock your health.")
+        #expect(AppLock.startLine(canLock: false, on: false) == "Set a screen lock on this phone to lock your health.")
         #expect(AppLock.settingsState(canLock: true, on: true) == "On")
         #expect(AppLock.settingsState(canLock: true, on: false) == "Off")
         #expect(AppLock.settingsState(canLock: false, on: true) == "No screen lock")

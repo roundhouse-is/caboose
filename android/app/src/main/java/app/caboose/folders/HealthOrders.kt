@@ -260,12 +260,12 @@ object HealthOrders {
         val line: String? = null,
     )
 
-    fun order(name: String, info: MedicineInfo, region: String = Locale.getDefault().country, closed: List<Closed> = emptyList()): Order {
+    fun order(name: String, info: MedicineInfo, region: String = Locale.getDefault().country, closed: List<Closed> = emptyList(), patient: String = ""): Order {
         val out = runsOut(info)
         if (info.stage == "collect") {
             val r = ready(info, region)
             val germany = region.equals("DE", true)
-            val title = if (germany) "Redeem $name" else "Collect $name"
+            val title = if (germany) HealthWords.redeemAction(name, patient) else HealthWords.collectAction(name, patient)
             val line = if (germany) "Take your card to the pharmacy, or use your E-Rezept app." else null
             return Order(out, null, null, r, r?.let { Turn(title, it, line) }, line)
         }
@@ -274,7 +274,7 @@ object HealthOrders {
         val earliest = FolderCheck.date(info.earliest)
         val by = listOfNotNull(computed, earliest).minOrNull()
         val early = by?.let { early(it, region, closed) }
-        return Order(out, by, early, ready(info, region), by?.let { Turn("Order $name", it, null) }, null)
+        return Order(out, by, early, ready(info, region), by?.let { Turn(HealthWords.orderAction(name, patient), it, null) }, null)
     }
 
     /** Collected on [on]: the next pack starts that day, pill count clears, and it is order again. */

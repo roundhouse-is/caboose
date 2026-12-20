@@ -6,7 +6,7 @@ object HealthWords {
     const val START = "Your health"
     const val START_SPOKEN = "Start Your health, a folder for medicines, letters and reports"
     const val START_DETAIL = "Prescriptions, results and appointments"
-    const val OPEN_START = "Open Your health"
+    const val OPEN_START = "Your health"
     const val START_TEXT = "Keep your medicines, letters and reports in one place. Caboose reminds you to order a repeat in time."
     fun startLine(server: String) = "Letters and papers you add are read by your server, $server. Everything else stays on this phone."
     const val START_BACK = "Back"
@@ -112,7 +112,7 @@ object HealthWords {
     const val OPEN_SETTINGS = "Open settings"
     const val NO_BIOMETRIC = "Use your screen lock to open it."
     const val START_LOCK_ON = "Your health asks for your screen lock. Change it in Settings, Lock."
-    const val START_NO_LOCK = "Set a screen lock on this phone to lock Your health."
+    const val START_NO_LOCK = "Set a screen lock on this phone to lock your health."
     const val LOCK_SECTION = "Lock"
     const val LOCK_SWITCH = "Ask for the screen lock"
     const val LOCK_NOTE = "For Your health. It stays open for 5 minutes after you leave it."
@@ -185,7 +185,8 @@ object HealthWords {
         REDEEM_ASK, WITH_MY_CARD, NO_EREZEPT_APP_IOS,
         CODES_COVERED,
         LOOK_IN_MAIL_TITLE, LOOK_IN_MAIL_MENU, LOOK_IN_MAIL_NOTE, NEXT,
-    ) + howYouRedeem("With your card") + openApp("Praxis Plus") + howYouOrder("By phone") + lockedLibrary("Your health") + lockedTitle("Your health") + lockedChat("Your health") + startLine("Example AI") + explainCard("DE").map { it.first } + listOf("Call 112", "Call 999", "Call 116117", "Call 111") + chronicLetter("3 Nov 2026") + yourPractice("Praxis Beispiel", "0221 5550100") + again("Ramipril", "letter", "3 Nov 2026") + explainTitle("Report") + closureLine(java.time.LocalDate.parse("2026-12-24"), java.time.LocalDate.parse("2027-01-02")) + pageReadLine("08:14") + pageFailLine("Tue 15 Dec") + noticeSeen("14 Dec") + offerStep("flu jab")
+        SOMEONE_ELSE, SOMEONE_ELSE_SPOKEN, SOMEONE_ELSE_DETAIL, WHOSE_HEALTH, WHOSE_HEALTH_HINT, SAY_WHOSE_RX,
+    ) + someoneHealth("Mum") + orderTitle("Ramipril", "Mum") + orderAction("Ramipril", "Mum") + collectAction("Ramipril", "Mum") + redeemAction("Ramipril", "Mum") + explainAsk("Mum") + howYouRedeem("With your card") + openApp("Praxis Plus") + howYouOrder("By phone") + lockedLibrary("Your health") + lockedTitle("Your health") + lockedChat("Your health") + startLine("Example AI") + explainCard("DE").map { it.first } + listOf("Call 112", "Call 999", "Call 116117", "Call 111") + chronicLetter("3 Nov 2026") + yourPractice("Praxis Beispiel", "0221 5550100") + again("Ramipril", "letter", "3 Nov 2026") + explainTitle("Report") + closureLine(java.time.LocalDate.parse("2026-12-24"), java.time.LocalDate.parse("2027-01-02")) + pageReadLine("08:14") + pageFailLine("Tue 15 Dec") + noticeSeen("14 Dec") + offerStep("flu jab")
     /** Closure line after an order day moved: "the practice is closed 24 Dec to 2 Jan". */
     fun closureLine(from: java.time.LocalDate, to: java.time.LocalDate): String {
         val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH)
@@ -267,5 +268,27 @@ quote: the sentence each notice comes from, copied sign by sign."""
     const val LOOK_IN_MAIL_MENU = "Look in your mail"
     const val LOOK_IN_MAIL_NOTE = "Caboose looks back 2 years. Turn off any mailbox you want to leave out."
     const val NEXT = "Next"
+    const val SOMEONE_ELSE = "Health of someone else"
+    const val SOMEONE_ELSE_SPOKEN = "Start a health folder for someone else"
+    const val SOMEONE_ELSE_DETAIL = "A folder with its own name and reminders"
+    const val WHOSE_HEALTH = "Whose health is it?"
+    const val WHOSE_HEALTH_HINT = "Like: Mum"
+    const val SAY_WHOSE_RX = "Say whose prescription it is: their name and date of birth."
+    fun someoneHealth(name: String): String {
+        val clean = name.trim()
+        return if (clean.isEmpty()) TITLE else "$clean's health"
+    }
+    private fun forSuffix(patient: String): String {
+        val clean = patient.trim()
+        return if (clean.isEmpty()) "" else " for $clean"
+    }
+    fun orderTitle(med: String, patient: String = ""): String = "Order $med${forSuffix(patient)}"
+    fun orderAction(med: String, patient: String = ""): String = "Order $med${forSuffix(patient)}"
+    fun collectAction(med: String, patient: String = ""): String = "Collect $med${forSuffix(patient)}"
+    fun redeemAction(med: String, patient: String = ""): String = "Redeem $med${forSuffix(patient)}"
+    fun explainAsk(patient: String = ""): String {
+        val clean = patient.trim()
+        return if (clean.isEmpty()) EXPLAIN_ASK else "$EXPLAIN_ASK It is about $clean, not me."
+    }
 
 }

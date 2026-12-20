@@ -83,8 +83,8 @@ class HealthUiTest {
         page.waitUntil(10_000) { FolderDesk.start.value == null && runBlocking { dao.allOnce().any { it.kind == Folder.HEALTH } } }
         assertTrue(runBlocking { dao.allOnce().single { it.kind == Folder.HEALTH }.name == HealthWords.TITLE })
         page.runOnIdle { FolderDesk.start.value = FolderStart() }
-        page.waitUntil(5_000) { page.onAllNodesWithText("Open Your health").fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithText("Open Your health").assertExists()
+        page.waitUntil(5_000) { page.onAllNodesWithText(HealthWords.OPEN_START).fetchSemanticsNodes().isNotEmpty() }
+        page.onNodeWithText(HealthWords.OPEN_START).assertExists()
     }
 
     @Test fun theStartCardEndsWithTheLockLineForThePhoneState() {

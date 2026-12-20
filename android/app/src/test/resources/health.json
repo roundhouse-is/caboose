@@ -1633,5 +1633,32 @@
       "today": "2026-12-20",
       "expect": "2024-12-20"
     }
+  },
+  "patient": {
+    "how": "A health folder for someone else holds an entry kind=person, label=patient, value=name. Patient entries stay out of numbers and timeline. Empty patient keeps Your health wording.",
+    "folder_title": [
+      {"patient": "Mum", "expect": "Mum's health"},
+      {"patient": "  Sam  ", "expect": "Sam's health"},
+      {"patient": "", "expect": "Your health"}
+    ],
+    "turn_titles": [
+      {"stage": "order", "region": "DE", "med": "Ramipril", "patient": "", "expect": "Order Ramipril"},
+      {"stage": "order", "region": "DE", "med": "Ramipril", "patient": "Mum", "expect": "Order Ramipril for Mum"},
+      {"stage": "collect", "region": "GB", "med": "Ramipril", "patient": "Mum", "expect": "Collect Ramipril for Mum"},
+      {"stage": "collect", "region": "DE", "med": "Ramipril", "patient": "Mum", "expect": "Redeem Ramipril for Mum"}
+    ],
+    "reminder_lines": [
+      {"med": "Ramipril", "patient": "Mum", "today": "2026-12-18", "due": "2026-12-21", "expect": "Order Ramipril for Mum by Monday"},
+      {"med": "Ramipril", "patient": "Mum", "today": "2026-12-21", "due": "2026-12-21", "expect": "Order Ramipril for Mum today"},
+      {"med": "Ramipril", "patient": "", "today": "2026-12-18", "due": "2026-12-21", "expect": "Order Ramipril by Monday"}
+    ],
+    "order_sheet": [
+      {"med": "Ramipril", "patient": "Mum", "expect_title": "Order Ramipril for Mum", "expect_note": "Say whose prescription it is: their name and date of birth."},
+      {"med": "Ramipril", "patient": "", "expect_title": "Order Ramipril", "expect_note": ""}
+    ],
+    "explain_ask": [
+      {"patient": "Mum", "expect": "Explain this report. It is about Mum, not me."},
+      {"patient": "", "expect": "Explain this report."}
+    ]
   }
 }

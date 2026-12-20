@@ -772,7 +772,7 @@ internal fun OrderNowSheet(
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Order ${e.value}", style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text, modifier = Modifier.semantics { heading() })
+                Text(HealthWords.orderTitle(e.value, state.patient), style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text, modifier = Modifier.semantics { heading() })
                 if (drafting && action.way == "mail") {
                     Panel { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Stencil("Mail draft")
@@ -796,6 +796,9 @@ internal fun OrderNowSheet(
                     } }
                     Spacer(Modifier.height(16.dp))
                 } else {
+                    if (state.patient.isNotBlank()) {
+                        Text(HealthWords.SAY_WHOSE_RX, style = T.body, color = C.text)
+                    }
                     if (words.lines.size == 2) {
                         Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Stencil(HealthWords.GERMAN_TO_SEND, color = C.text2)

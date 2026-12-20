@@ -211,8 +211,9 @@ private fun Modifier.heardAs(text: String, spoken: String) = if (spoken == text)
 
 @Composable fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, spoken: String = text, onClick: () -> Unit) {
     Box(modifier.heightIn(min = 52.dp).clip(ButtonShape).background(if (enabled) C.accentFill else C.surface2)
+        .then(if (!enabled) Modifier.border(2.dp, C.edge, ButtonShape) else Modifier)
         .focusRing().clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 24.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = T.bold.copy(fontWeight = FontWeight.ExtraBold), color = if (enabled) C.onAccent else C.text3, textAlign = TextAlign.Center, modifier = Modifier.heardAs(text, spoken))
+        Text(text, style = T.bold.copy(fontWeight = FontWeight.ExtraBold), color = if (enabled) C.onAccent else C.text2, textAlign = TextAlign.Center, modifier = Modifier.heardAs(text, spoken))
     }
 }
 

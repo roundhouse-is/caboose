@@ -271,7 +271,7 @@ object ActionsStore {
             if (f.kind == Folder.HEALTH) {
                 for (e in state.health.filter { it.kind == "medicine" && it.sure }) {
                     val info = HealthOrders.parseInfo(e)
-                    val order = HealthOrders.order(e.value, info, region, HealthOrders.closed(state.health))
+                    val order = HealthOrders.order(e.value, info, region, HealthOrders.closed(state.health), state.patient)
                     val turn = order.turn ?: continue
                     val stage = if (info.stage == "collect") "collect" else "order"
                     val key = rowKey(fid, e.id, stage)

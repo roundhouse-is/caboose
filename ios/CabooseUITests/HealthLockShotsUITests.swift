@@ -99,7 +99,7 @@ final class HealthLockShotsUITests: ScreenTest {
         shot("start-lock-off-\(tag)")
 
         launch("card", lock: "none", theme: theme, size: size)
-        reach("Set a screen lock on this phone to lock Your health.")
+        reach("Set a screen lock on this phone to lock your health.")
         reach("Open settings")
         shot("start-no-lock-\(tag)")
 

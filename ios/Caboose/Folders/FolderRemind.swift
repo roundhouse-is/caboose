@@ -354,10 +354,11 @@ nonisolated struct FolderRemind: Sendable {
             return by == now.day ? "Today is the last day: \(what)" : by == now.day.plus(days: 1) ? "\(what), by tomorrow" : by < now.day ? "\(what). It was due by \(by.full)" : "\(what), by \(by.full)"
         case .medicine:
             let name = MailText.header(e?.value ?? "")
-            guard let orderBy = e.flatMap({ HealthOrders.plan(name: name, info: HealthOrders.parseInfo($0), region: "", closed: closedRanges).orderBy }) else { return "Order \(name)" }
-            if orderBy <= now.day { return "Order \(name) today" }
-            if now.day.days(to: orderBy) <= 7 { return "Order \(name) by \(HealthOrders.weekdayName(orderBy))" }
-            return "Order \(name) by \(orderBy.full)"
+            let action = HealthWords.orderAction(name, patient: s.patient)
+            guard let orderBy = e.flatMap({ HealthOrders.plan(name: name, info: HealthOrders.parseInfo($0), region: "", closed: closedRanges, patient: s.patient).orderBy }) else { return action }
+            if orderBy <= now.day { return "\(action) today" }
+            if now.day.days(to: orderBy) <= 7 { return "\(action) by \(HealthOrders.weekdayName(orderBy))" }
+            return "\(action) by \(orderBy.full)"
         case .silence: return looked ? quiet + (ready(n) ? " A mail is ready" : "") : blind(n)
         case .appointment: return "\(named("An appointment")) \(when(e))"
         case .booking, .moved: return said[n.about]?.words ?? ""

@@ -34,8 +34,8 @@ class AppLockVectorsTest {
     @Test fun theStartCardLineSaysWhatThePhoneHas() {
         assertEquals("Your health asks for your screen lock. Change it in Settings, Lock.", AppLock.startLine(hasScreenLock = true, on = true))
         assertNull(AppLock.startLine(hasScreenLock = true, on = false))
-        assertEquals("Set a screen lock on this phone to lock Your health.", AppLock.startLine(hasScreenLock = false, on = true))
-        assertEquals("Set a screen lock on this phone to lock Your health.", AppLock.startLine(hasScreenLock = false, on = false))
+        assertEquals("Set a screen lock on this phone to lock your health.", AppLock.startLine(hasScreenLock = false, on = true))
+        assertEquals("Set a screen lock on this phone to lock your health.", AppLock.startLine(hasScreenLock = false, on = false))
     }
 
     @Test fun reachesFollowTheSharedCases() {

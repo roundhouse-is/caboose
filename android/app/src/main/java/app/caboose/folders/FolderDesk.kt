@@ -45,7 +45,11 @@ data class FolderStart(val step: Int = 1, val about: String = "", val boxes: Set
     /** The start card of Your health is open on step 1. */
     val healthCard: Boolean = false,
     /** Health start card step: 1 = intro card, 2 = mail search step. */
-    val healthStep: Int = 1)
+    val healthStep: Int = 1,
+    /** Someone else's health start card is open (asks "Whose health is it?"). */
+    val healthSomeone: Boolean = false,
+    /** Patient name entered on the someone-else start card. */
+    val healthPatient: String = "")
 
 /** The folders of the app: their work goes on when the page is closed. */
 object FolderDesk {
@@ -136,13 +140,13 @@ object FolderDesk {
         }
     }
 
-    /** Starts Your health (with optional mailbox ids for mail search) and opens its page. */
-    fun startHealth(ctx: Context, bring: FolderThing? = null, boxes: Set<String> = emptySet()) {
+    /** Starts Your health (or a separate health folder when [patient] is non-blank) and opens its page. */
+    fun startHealth(ctx: Context, bring: FolderThing? = null, boxes: Set<String> = emptySet(), patient: String = "") {
         val app = ctx.applicationContext
         start.value = (start.value ?: FolderStart()).copy(line = "Starting", fault = "")
         ContextEngine.scope.launch(jobs) {
             try {
-                val w = work(app); val id = w.health()
+                val w = work(app); val id = w.health(patient)
                 w.healthStart(id)
                 if (boxes.isNotEmpty()) {
                     daoSetBoxes(app, id, boxes)

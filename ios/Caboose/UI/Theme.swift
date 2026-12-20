@@ -109,7 +109,7 @@ extension View {
 }
 
 /// What stands in an empty field. The system makes it smaller until it fits into one line, so in large text it is a shorter word.
-func prompt(_ long: String, _ short: String, _ type: DynamicTypeSize) -> Text { Text(type.isAccessibilitySize ? short : long).foregroundStyle(Ink.faint) }
+func prompt(_ long: String, _ short: String, _ type: DynamicTypeSize) -> Text { Text(type.isAccessibilitySize ? short : long).foregroundStyle(Ink.soft) }
 
 /// Screen titles: condensed, heavy, in capitals. VoiceOver reads the words as they were written.
 struct Display: View {

@@ -133,13 +133,27 @@ struct FolderWork {
         save()
         return f
     }
-    /// A kept health folder with no mail search and no sentences on top.
-    @discardableResult func startHealth() -> Folder {
-        if let existing = store.folders.first(where: \.isHealth) { return existing }
-        let f = Folder(name: HealthWords.yourHealth, at: now())
+    /// A kept health folder with no mail search and no sentences on top. When `patient` is non-empty, always creates a new folder for that person.
+    @discardableResult func startHealth(patient: String = "") -> Folder {
+        let clean = patient.trimmingCharacters(in: .whitespacesAndNewlines)
+        if clean.isEmpty {
+            let kept = store.folders.filter(\.isHealth)
+            if let existing = kept.first(where: { $0.name == HealthWords.yourHealth }) ?? kept.first { return existing }
+            let f = Folder(name: HealthWords.yourHealth, at: now())
+            f.kindName = Folder.healthKind
+            f.state = .kept
+            f.said = Folder.none
+            store.context.insert(f)
+            store.number(f)
+            save()
+            return f
+        }
+        let t = now()
+        let f = Folder(name: HealthWords.someoneHealth(clean), at: t)
         f.kindName = Folder.healthKind
         f.state = .kept
         f.said = Folder.none
+        f.entries = [FolderEntry(id: f.numbered(), kind: .person, label: "patient", words: "", value: clean, quote: "Added by you", mail: 0, at: t, confirmed: true, fix: .mine, fixed: t)]
         store.context.insert(f)
         store.number(f)
         save()

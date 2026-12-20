@@ -216,9 +216,19 @@ class FolderWork(
     /** A kept folder named [name] with nothing in it yet. */
     suspend fun empty(name: String = "New folder"): Long = dao.insert(Folder(name = name.trim().ifBlank { "New folder" }, state = Folder.KEPT, createdAt = clock(), checkedAt = clock()))
 
-    /** The kept health folder, or a new empty one named Your health. */
-    suspend fun health(): Long = dao.keptOnce().firstOrNull { it.kind == Folder.HEALTH }?.id
-        ?: dao.insert(Folder(name = HealthWords.TITLE, state = Folder.KEPT, createdAt = clock(), checkedAt = clock(), kind = Folder.HEALTH))
+    /** The kept health folder, or a new empty one named Your health. When [patient] is non-blank, always creates a new folder for that person. */
+    suspend fun health(patient: String = ""): Long {
+        val clean = patient.trim()
+        if (clean.isEmpty()) {
+            val kept = dao.keptOnce().filter { it.kind == Folder.HEALTH }
+            return (kept.firstOrNull { it.name == HealthWords.TITLE } ?: kept.firstOrNull())?.id
+                ?: dao.insert(Folder(name = HealthWords.TITLE, state = Folder.KEPT, createdAt = clock(), checkedAt = clock(), kind = Folder.HEALTH))
+        }
+        val t = clock()
+        val id = dao.insert(Folder(name = HealthWords.someoneHealth(clean), state = Folder.KEPT, createdAt = t, checkedAt = t, kind = Folder.HEALTH))
+        dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "person", label = "patient", value = clean, quote = "Added by you", at = t, fix = FolderEntry.MINE, fixedAt = t, confirmed = true)))
+        return id
+    }
 
     /** Your bills, made once: kept, with its recipe and no mailbox. */
     suspend fun bills(): Long = writing.withLock {

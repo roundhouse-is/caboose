@@ -38,7 +38,7 @@ object HealthBuild {
 
     fun read(ctx: Context, intent: Intent, chat: ChatVm): Boolean {
         val mode = intent.getStringExtra("seed_health")?.trim()?.lowercase() ?: return false
-        if (mode !in setOf("start", "card", "page", "check", "order", "order-form", "order-mail", "redeem", "turn", "explain", "locked", "locked-page", "lock-settings")) return false
+        if (mode !in setOf("start", "card", "mail-step", "someone", "someone-order", "someone-start", "page", "check", "order", "order-form", "order-mail", "redeem", "covered", "turn", "explain", "locked", "locked-page", "lock-settings")) return false
         val theme = intent.getStringExtra("seed_health_theme")?.trim()?.lowercase()
         val region = intent.getStringExtra("seed_health_region")?.trim()?.uppercase()?.takeIf { it in setOf("DE", "GB") } ?: "DE"
         Locale.setDefault(Locale.Builder().setLanguage("en").setRegion(region).build())
@@ -192,6 +192,20 @@ object HealthBuild {
                     fdao.setSaid(fid, Folder.NONE)
                     AppLock.forgetOpen()
                     out = if (mode == "locked-page") Opened(folderId = fid) else Opened(screen = "list")
+                }
+                "someone", "someone-order" -> {
+                    val name = HealthWords.someoneHealth("Mum")
+                    fdao.allOnce().filter { it.kind == Folder.HEALTH && it.name == name }.forEach { fdao.drop(it.id) }
+                    val fid = fdao.insert(Folder(name = name, state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, kind = Folder.HEALTH))
+                    fdao.insertEntries(listOf(FolderEntry(folderId = fid, kind = "person", label = "patient", value = "Mum", quote = "Added by you", source = FolderEntry.ADDED, at = now, fix = FolderEntry.MINE, fixedAt = now, confirmed = true)))
+                    practice(fid)
+                    val ram = medicine(fid, "Ramipril", "5 mg", MedicineInfo(per_day = "1", pack = "28", began = beganOrderingToday(today, 28, 1).toString(), needs = "5", stage = "order"), infoDate(-9))
+                    fdao.setSaid(fid, Folder.NONE)
+                    out = if (mode == "someone-order") Opened(folderId = fid, order = ram) else Opened(folderId = fid)
+                }
+                "someone-start" -> {
+                    fdao.insert(Folder(name = HealthWords.TITLE, state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, kind = Folder.HEALTH))
+                    out = Opened(start = true, card = false)
                 }
                 "explain" -> {
                     fdao.allOnce().filter { it.name == HealthWords.TITLE }.forEach { fdao.drop(it.id) }

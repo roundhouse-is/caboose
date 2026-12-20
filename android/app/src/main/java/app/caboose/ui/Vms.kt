@@ -165,9 +165,16 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         val name = paper.subject.ifBlank { if (file != null) file.name else "paper" }
         val shown = if (file != null) file.name else if (name.contains('.')) name else "$name.txt"
         val orig = file?.let { app.caboose.folders.FolderFiles.file(ctx, it) }?.takeIf { it.isFile }
-        val info = ExplainInfo(folderId, paper.id, "Your health", name)
         val text = app.caboose.docs.DocText.ofPages(listOf(paper.text.ifBlank { "(no words were found in it)" }))
         viewModelScope.launch {
+            val (folderName, patient) = withContext(Dispatchers.IO) {
+                val dao = app.caboose.folders.FolderDesk.dao(ctx)
+                val f = dao.one(folderId)
+                val entries = dao.entriesOnce(folderId)
+                val st = app.caboose.folders.FolderState(emptyList(), entries)
+                (f?.name?.ifBlank { app.caboose.folders.HealthWords.TITLE } ?: app.caboose.folders.HealthWords.TITLE) to st.patient
+            }
+            val info = ExplainInfo(folderId, paper.id, folderName, name)
             val sendFile = withContext(Dispatchers.IO) {
                 if (file == null || orig == null) return@withContext orig
                 val dir = java.io.File(ctx.cacheDir, "explain-covered")
@@ -189,7 +196,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 } else orig
             }
             val att = listOf(Attachment.Doc(shown, text, pdf = sendFile))
-            val ok = send(app.caboose.folders.HealthWords.EXPLAIN_ASK, att, "Text", title = app.caboose.folders.HealthWords.explainTitle(name)) { id ->
+            val ok = send(app.caboose.folders.HealthWords.explainAsk(patient), att, "Text", title = app.caboose.folders.HealthWords.explainTitle(name)) { id ->
                 ExplainChats.mark(ctx, id, info)
             }
             if (!ok) notice.tryEmit("The report could not be sent now. Try again.")

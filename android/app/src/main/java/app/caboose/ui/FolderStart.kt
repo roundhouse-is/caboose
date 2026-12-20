@@ -51,21 +51,21 @@ fun newFolder(bring: FolderThing? = null) { val s = FolderDesk.start.value; if (
 
 /** The three steps of a new folder, over the screen while [FolderDesk.start] holds one. */
 @Composable
-fun NewFolderHost() {
+fun NewFolderHost(previewBoxes: List<app.caboose.mail.Linked>? = null) {
     val s by FolderDesk.start.collectAsStateWithLifecycle()
-    s?.let { NewFolder(it) }
+    s?.let { NewFolder(it, previewBoxes) }
 }
 
 @Composable
-private fun NewFolder(s: FolderStart) {
+private fun NewFolder(s: FolderStart, previewBoxes: List<app.caboose.mail.Linked>? = null) {
     val ctx = LocalContext.current
     fun set(f: (FolderStart) -> FolderStart) { FolderDesk.start.value = FolderDesk.start.value?.let(f) }
     fun close() { if (s.line.isEmpty()) FolderDesk.start.value = null }
     // Read again each time, so that a mailbox connected meanwhile is there on the way back.
-    val boxes = remember(s.step) { MailHub.linkedAll(ctx) }
+    val boxes = previewBoxes ?: remember(s.step) { MailHub.linkedAll(ctx) }
     val dao = remember { FolderDesk.dao(ctx) }
     val shelf by remember { dao.shelf() }.collectAsStateWithLifecycle(emptyList())
-    val health = shelf.firstOrNull { it.state == Folder.KEPT && it.kind == Folder.HEALTH }
+    val health = shelf.filter { it.state == Folder.KEPT && it.kind == Folder.HEALTH }.let { l -> l.firstOrNull { it.name == HealthWords.TITLE } ?: l.firstOrNull() }
     val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val server = remember(settings) { settings.of(ModelJob.Chat).name.ifBlank { "your server" } }
     var hasScreenLock by remember { mutableStateOf(AppLock.hasScreenLock(ctx)) }
@@ -85,6 +85,14 @@ private fun NewFolder(s: FolderStart) {
                 val only = boxes.singleOrNull()?.takeIf { it.trouble == null && !any }
                 ButtonPair(modifier) {
                     when {
+                        s.step == 1 && s.healthSomeone -> {
+                            OutlineButton(HealthWords.START_BACK, enabled = !busy) { set { it.copy(healthSomeone = false, healthPatient = "") } }
+                            if (s.healthPatient.isNotBlank()) {
+                                PrimaryButton(HealthWords.START_BUTTON, enabled = !busy) {
+                                    FolderDesk.startHealth(ctx, patient = s.healthPatient)
+                                }
+                            }
+                        }
                         s.step == 1 && s.healthCard && s.healthStep == 2 -> {
                             OutlineButton(HealthWords.START_BACK, enabled = !busy) { set { it.copy(healthStep = 1) } }
                             PrimaryButton(HealthWords.START_BUTTON, enabled = !busy) {
@@ -103,7 +111,12 @@ private fun NewFolder(s: FolderStart) {
                                 PrimaryButton(HealthWords.START_BUTTON, enabled = !busy) { FolderDesk.startHealth(ctx) }
                             }
                         }
-                        s.step == 1 -> { OutlineButton("Start empty", enabled = !busy) { gather(empty = true) }; PrimaryButton("Next", enabled = s.about.isNotBlank()) { set { it.copy(step = 2) } } }
+                        s.step == 1 -> {
+                            OutlineButton("Start empty", enabled = !busy) { gather(empty = true) }
+                            if (s.about.isNotBlank()) {
+                                PrimaryButton("Next") { set { it.copy(step = 2) } }
+                            }
+                        }
                         s.step == 2 -> {
                             OutlineButton("Back") { set { it.copy(step = 1) } }
                             when {
@@ -117,7 +130,20 @@ private fun NewFolder(s: FolderStart) {
                 }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (s.step == 1 && s.healthCard && s.healthStep == 2) {
+                if (s.step == 1 && s.healthSomeone) {
+                    Display(HealthWords.WHOSE_HEALTH, 28)
+                    Field(s.healthPatient, HealthWords.WHOSE_HEALTH_HINT, label = HealthWords.WHOSE_HEALTH) { v -> set { it.copy(healthPatient = v.replace("\n", " ")) } }
+                    Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(HealthWords.startLine(server), style = T.body, color = C.text)
+                        AppLock.startLine(hasScreenLock, settings.lockOn)?.let { line ->
+                            Text(line, style = T.body, color = C.text)
+                            OutlineButton(HealthWords.OPEN_SETTINGS, Modifier.fillMaxWidth()) {
+                                if (!hasScreenLock) runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)) }
+                                else { FolderDesk.start.value = null; Links.wanted.value = Place.Settings(HealthWords.LOCK_SECTION) }
+                            }
+                        }
+                    } }
+                } else if (s.step == 1 && s.healthCard && s.healthStep == 2) {
                     Display(HealthWords.LOOK_IN_MAIL_TITLE, 28)
                     Text(HealthWords.LOOK_IN_MAIL_NOTE, style = T.body, color = C.text2)
                     Panel {
@@ -131,12 +157,15 @@ private fun NewFolder(s: FolderStart) {
                         Text(HealthWords.startLine(server), style = T.body, color = C.text)
                         AppLock.startLine(hasScreenLock, settings.lockOn)?.let { line ->
                             Text(line, style = T.body, color = C.text)
-                            if (!hasScreenLock) OutlineButton(HealthWords.OPEN_SETTINGS, Modifier.fillMaxWidth()) { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)) } }
+                            OutlineButton(HealthWords.OPEN_SETTINGS, Modifier.fillMaxWidth()) {
+                                if (!hasScreenLock) runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)) }
+                                else { FolderDesk.start.value = null; Links.wanted.value = Place.Settings(HealthWords.LOCK_SECTION) }
+                            }
                         }
                     } }
                 }
-                if (s.step != 1 || !s.healthCard) Stencil("Step ${s.step} of 3", color = C.text2)
-                if (s.step != 1 || !s.healthCard) when (s.step) {
+                if (s.step != 1 || (!s.healthCard && !s.healthSomeone)) Stencil("Step ${s.step} of 3", color = C.text2)
+                if (s.step != 1 || (!s.healthCard && !s.healthSomeone)) when (s.step) {
                     1 -> {
                         Display("What is it about?", 28)
                         Text("One line is enough. Caboose names the folder and looks for what belongs to it.", style = T.body, color = C.text2)
@@ -147,9 +176,15 @@ private fun NewFolder(s: FolderStart) {
                         }
                         Section("Or keep track of", Modifier.padding(top = 10.dp))
                         StartRow(if (health != null) HealthWords.OPEN_START else HealthWords.START, detail = HealthWords.START_DETAIL,
-                            spoken = (if (health != null) "Open Your health" else HealthWords.START_SPOKEN) + ". " + HealthWords.START_DETAIL) {
+                            spoken = (if (health != null) HealthWords.OPEN_START else HealthWords.START_SPOKEN) + ". " + HealthWords.START_DETAIL) {
                             if (health != null) { FolderDesk.start.value = null; Links.wanted.value = Place.Folder(health.id) }
                             else set { it.copy(healthCard = true) }
+                        }
+                        if (health != null) {
+                            StartRow(HealthWords.SOMEONE_ELSE, detail = HealthWords.SOMEONE_ELSE_DETAIL,
+                                spoken = HealthWords.SOMEONE_ELSE_SPOKEN + ". " + HealthWords.SOMEONE_ELSE_DETAIL) {
+                                set { it.copy(healthSomeone = true, healthCard = false, healthStep = 1, healthPatient = "") }
+                            }
                         }
                         val bills = shelf.firstOrNull { it.state == Folder.KEPT && it.kind == Folder.BILLS }
                         StartRow(if (bills != null) "Open Your bills" else "Your bills", detail = "Bills and what is left to pay",
