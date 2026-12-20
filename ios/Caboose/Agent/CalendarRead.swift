@@ -213,6 +213,26 @@ nonisolated struct CalendarRead {
         return read.text(all, w, words: words, missed: missed)
     }
 
+    /// The events from `first` to `last` for the frame of a trip, of the calendars that are on for Caboose. Read only when the person turned Your
+    /// calendar on for the folder, and never with a question: nothing when iOS has not let Caboose read it.
+    @concurrent static func trip(_ first: Day, _ last: Day, off: Set<String>, desk: CalendarDesk?) async -> [TripEvent] {
+        var cal = Calendar.current; cal.timeZone = .current
+        func at(_ d: Day) -> Date { cal.date(from: DateComponents(year: d.year, month: d.month, day: d.day)) ?? .distantPast }
+        let from = at(first), to = at(last.plus(days: 1))
+        var all: [Occurrence] = []
+        if allowed, let phone = try? await bounded(within: .seconds(10), { () -> [Occurrence] in
+            let store = EKEventStore(), read = CalendarRead()
+            let use = store.calendars(for: .event).filter { !off.contains($0.calendarIdentifier) }
+            guard !use.isEmpty else { return [] }
+            return store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: use)).filter { $0.status != .canceled }.map(read.occurrence)
+        }) { all += phone }
+        if let desk { all += await desk.occurrences(from: from, to: to, off: off).events }
+        return all.filter { !$0.free && $0.begin < to && $0.end > from }.map { e in
+            let a = Day(e.begin, cal.timeZone), b = e.allDay ? Day(e.end, cal.timeZone).plus(days: -1) : Day(e.end, cal.timeZone)
+            return TripEvent(title: e.title, from: a, to: max(a, b), place: e.place, whole: e.allDay || b > a)
+        }
+    }
+
     /// True when this iPhone itself shows at least one calendar and Caboose may read it.
     static var phoneExists: Bool { allowed && !EKEventStore().calendars(for: .event).isEmpty }
     /// True while iOS has not asked yet, so the first calendar tool may bring the question.

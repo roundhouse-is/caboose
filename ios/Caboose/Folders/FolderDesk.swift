@@ -6,7 +6,16 @@ import SwiftData
 /// the person picks one, and `line` is what gathering says now.
 struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], photos = false, months: Int?, line = "", fault = "", healthCard = false, healthStep = 1, healthSomeone = false, healthPatient = ""
     /// The person tapped A trip on step 1.
-    var trip = false }
+    var trip = false
+    /// Where to? of a trip whose line names no place: the person's answer, blank for Not sure yet.
+    var place = ""
+    /// Your calendar on step 2 of a trip.
+    var calendar = false
+    /// What the person set on the steps, for the trip of the new folder.
+    var setup: TripData {
+        let town = place.trimmingCharacters(in: .whitespacesAndNewlines)
+        return TripData(stops: town.isEmpty ? [] : [TripStated(place: town, source: TripStated.mine)], calendar: calendar)
+    } }
 
 /// The folders of the app. Their work goes on when the page is closed, and what was not finished goes on when the page is opened again.
 @Observable final class FolderDesk {
@@ -108,8 +117,8 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
             do {
                 let w = work
                 let f: Folder
-                if about.isEmpty || boxes.isEmpty || !starts { f = w.empty(FolderWork.capital(about)); await w.kind(f, about, said: "", tapped: s.trip) }
-                else { f = try await w.begin(about, .init(boxes: boxes, since: since), trip: s.trip) { [weak self] l in self?.start?.line = l } }
+                if about.isEmpty || boxes.isEmpty || !starts { f = w.empty(FolderWork.capital(about)); await w.kind(f, about, said: "", tapped: s.trip, setup: s.setup) }
+                else { f = try await w.begin(about, .init(boxes: boxes, since: since), trip: s.trip, setup: s.setup) { [weak self] l in self?.start?.line = l } }
                 f.setBoxes(boxes)
                 try? app.store.context.save()
                 if s.photos { addPaper = f.id }

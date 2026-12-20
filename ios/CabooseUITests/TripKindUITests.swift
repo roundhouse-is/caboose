@@ -20,6 +20,44 @@ final class TripKindUITests: ScreenTest {
         seen("Where to look?")
     }
 
+    /// A trip whose line names its place has two steps: step 2 offers Your calendar, off, and gathers from there.
+    func testATripWithItsPlaceHasTwoSteps() {
+        app.launchEnvironment["CABOOSE_SEED_NAV"] = "tripstart"
+        app.launchEnvironment["CABOOSE_SEED_PLACES"] = "Selvhaven"
+        app.launch()
+        let row = button("A trip to Selvhaven")
+        XCTAssertTrue(row.waitForExistence(timeout: patience), "no row A trip to Selvhaven")
+        for _ in 0..<6 where !row.isHittable { app.swipeUp() }
+        row.tap()
+        seen("Step 2 of 2")
+        seen("Read your calendar for the trip's days")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "How far back")).firstMatch.exists, "How far back is on a trip")
+        tap("Make the folder")
+        seen("Selvhaven")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Step 2")).firstMatch.exists, "still on the steps")
+    }
+
+    /// "Trip" names no place: step 3 asks Where to?, and Not sure yet makes the folder with no place.
+    func testATripWithNoPlaceAsksWhereTo() {
+        app.launchEnvironment["CABOOSE_SEED_PLACES"] = "Selvhaven"
+        server.add(.words("Hello."))
+        open()
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("New folder")
+        seen("What is it about?")
+        let row = button("A trip")
+        for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
+        row.tap()
+        seen("Step 2 of 3")
+        tap("Next")
+        seen("Where to?")
+        seen("Step 3 of 3")
+        let not = button("Not sure yet")
+        for _ in 0..<4 where !not.isHittable { app.swipeUp() }
+        not.tap()
+        XCTAssertTrue(app.staticTexts["Trip"].firstMatch.waitForExistence(timeout: patience), "the folder Trip is not open")
+    }
+
     private func openTheFrameSheet() {
         app.launchEnvironment["CABOOSE_SEED_NAV"] = "trip"
         app.launch()

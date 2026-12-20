@@ -5,7 +5,7 @@ enum ManyWords {
     /// "Last mail 14 December, from Kestrel Laptops. 31 mails, 2 papers."
     static func facts(_ threads: [Conversation], papers: Int, now: Date = .now) -> String {
         let last = threads.flatMap(\.people).max { $0.at < $1.at }, mails = threads.reduce(0) { $0 + $1.mails.count }
-        if mails == 0 { return papers == 0 ? "No mails yet." : papers == 1 ? "1 paper." : "\(papers) papers." }
+        if mails == 0 { return papers == 0 ? "No mail yet." : papers == 1 ? "1 paper." : "\(papers) papers." }
         var out = last.map { "Last mail \(FolderWords.day($0.at, now: now)), \($0.own ? "from you" : "from \(FolderWords.from($0))"). " } ?? ""
         out += FolderWords.mails(mails)
         if papers > 0 { out += papers == 1 ? ", 1 paper" : ", \(papers) papers" }
@@ -398,6 +398,12 @@ struct NewFolderPage: View {
     private var months: Int { s.months ?? FolderSpan.closest(FolderSpan.of(s.about, today: today), today: today) }
     /// Read again each time, so that a mailbox connected meanwhile is there on the way back.
     private var boxes: [Mailbox] { desk.mailboxes }
+    /// A trip has no How far back: step 3 is Where to?, and only when the line names no place.
+    private var steps: Int { s.trip ? TripSetup.steps(tripPlace) : 3 }
+    /// The window of a trip is the usual one of its line, until the search knows its days.
+    private var tripSince: String { FolderSpan.of(s.about, today: today).iso }
+    /// Your calendar is offered when a calendar can be read, or can be asked for.
+    private var calendarOffered: Bool { CalendarRead.phoneExists || CalendarRead.phoneMayAsk || app.calendars.hasReadable(off: app.settings.calendarsOff) }
     private var any: Bool { boxes.contains { desk.usable($0) && s.boxes.contains($0.id) } }
 
     var body: some View {
@@ -410,12 +416,12 @@ struct NewFolderPage: View {
                 } else if s.healthCard {
                     healthStartCard
                 } else {
-                    Stencil("Step \(s.step) of 3", Ink.soft)
+                    Stencil("Step \(s.step) of \(steps)", Ink.soft)
                     Group {
                         switch s.step {
                         case 1: about
                         case 2: look
-                        default: span
+                        default: s.trip ? AnyView(whereTo) : AnyView(span)
                         }
                     }
                     .disabled(busy)
@@ -428,6 +434,11 @@ struct NewFolderPage: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .scrollIndicators(.visible)
+        // Read again as the line changes: the place in it, as the geocoder knows it, for the steps of a trip too.
+        .task(id: s.about) { [app] in
+            let line = s.about
+            tripPlace = line.isBlank ? nil : await TripKind.place(line, said: "") { await app.position.isPlace($0) }
+        }
         .grounded().navigationTitle("New folder").toolbarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !type.isAccessibilitySize { buttons.padding(.horizontal, 20).padding(.vertical, 12).background(Ink.ground).overlay(alignment: .top) { Rule() } }
@@ -440,7 +451,7 @@ struct NewFolderPage: View {
     }
 
     private func heading(_ question: String, _ note: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) { Display(question, 30); Text(note).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+        VStack(alignment: .leading, spacing: 8) { Display(question, 30); if !note.isEmpty { Text(note).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) } }
     }
 
     private var about: some View {
@@ -471,11 +482,6 @@ struct NewFolderPage: View {
             billsRowButton
             shoppingButton
             if tripPlace == nil { tripButton }
-        }
-        // Read again as the line changes.
-        .task(id: s.about) { [app] in
-            let line = s.about
-            tripPlace = line.isBlank ? nil : await TripKind.place(line, said: "") { await app.position.isPlace($0) }
         }
     }
 
@@ -545,7 +551,7 @@ struct NewFolderPage: View {
             heading(HealthWords.lookInMailTitle, HealthWords.lookInMailNote)
             MailboxRows(boxes: boxes, on: s.boxes, onChange: { id, on in
                 set { if on { $0.boxes.insert(id) } else { $0.boxes.remove(id) } }
-            }, usable: { desk.usable($0) }, showAddress: true).card(Ink.edge)
+            }, usable: { desk.usable($0) }, showAddress: true).card()
             if let b = boxes.first(where: { !desk.usable($0) }) { Button("Sign in again") { again = b }.buttonStyle(OutlineButton()) }
         }
     }
@@ -622,7 +628,7 @@ struct NewFolderPage: View {
 
     private var look: some View {
         VStack(alignment: .leading, spacing: 14) {
-            heading("Where to look?", "Caboose searches these mailboxes for the matter and keeps what fits.")
+            heading("Where to look?", boxes.isEmpty ? "" : "Caboose searches these mailboxes for the matter and keeps what fits.")
             if boxes.isEmpty {
                 Text("Caboose can look in your mail once a mailbox is connected.").voice(.body).fixedSize(horizontal: false, vertical: true)
                 Button("Connect mail") { connecting = true }.buttonStyle(OutlineButton())
@@ -632,7 +638,27 @@ struct NewFolderPage: View {
                 }, usable: { desk.usable($0) }, showAddress: true).card(Ink.edge)
                 if let b = boxes.first(where: { !desk.usable($0) }) { Button("Sign in again") { again = b }.buttonStyle(OutlineButton()) }
             }
-            toggle("Photos and files", "Add some yourself after it gathered", Binding { s.photos } set: { on in set { $0.photos = on } }).card(Ink.edge)
+            // Off until turned on; iOS asks for the calendar on that tap.
+            if s.trip, calendarOffered {
+                toggle(TripSetup.calendar, TripSetup.calendarNote, Binding { s.calendar } set: { on in
+                    if !on { set { $0.calendar = false } } else { Task { if await CalendarRead.ask() || app.calendars.hasReadable(off: app.settings.calendarsOff) { set { $0.calendar = true } } } }
+                }).card()
+            }
+            toggle("Photos and files", "Add your own once the folder is made.", Binding { s.photos } set: { on in set { $0.photos = on } }).card()
+        }
+    }
+
+    /// Step 3 of a trip whose line names no place.
+    private var whereTo: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            heading("Where to?", "The line names no place. Caboose looks for bookings there.")
+            TextField("Where are you going?", text: Binding { s.place } set: { v in set { $0.place = v.replacing("\n", with: " ") } }, prompt: Text(type.isAccessibilitySize ? "Where to?" : "Where are you going?").foregroundStyle(Ink.faint), axis: .vertical)
+                .voice(.body).lineLimit(1...3).submitLabel(.done)
+                .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 48)
+                .background(Ink.surface, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Ink.edge, lineWidth: 2) }
+                .accessibilityLabel("Where are you going?")
+            // Not sure yet gathers with no place: the bookings in the mail give it.
+            Button("Not sure yet") { var x = s; x.place = ""; gatherTrip(x) }.buttonStyle(OutlineButton())
         }
     }
     @ViewBuilder private func toggle(_ title: String, _ note: String, _ on: Binding<Bool>, warn: Bool = false) -> some View {
@@ -696,6 +722,16 @@ struct NewFolderPage: View {
                     if !s.about.isBlank {
                         Button("Next") { set { $0.step = 2 } }.buttonStyle(MainButton())
                     }
+                case 2 where s.trip:
+                    // A trip goes on to Where to? when its line names no place, and gathers from here when it does.
+                    Button("Back") { set { $0.step = 1 } }.buttonStyle(OutlineButton())
+                    let only = boxes.count == 1 && desk.usable(boxes[0]) ? boxes[0] : nil
+                    let name = only.map { b in MailName.of(MailName.Box(address: b.address, provider: b.provider), boxes.map { MailName.Box(address: $0.address, provider: $0.provider) }) }
+                    Button(name.map { "Look in \($0)" } ?? (steps == 3 ? "Next" : TripSetup.go(mail: any))) {
+                        var x = s
+                        if let only { x.boxes = [only.id] }
+                        if steps == 3 { desk.start = x; set { $0.step = 3 } } else { gatherTrip(x) }
+                    }.buttonStyle(MainButton())
                 case 2:
                     Button("Back") { set { $0.step = 1 } }.buttonStyle(OutlineButton())
                     if any { Button("Next") { set { $0.step = 3 } }.buttonStyle(MainButton()) }
@@ -705,11 +741,17 @@ struct NewFolderPage: View {
                     } else { Button("Start empty") { gather() }.buttonStyle(MainButton()) }
                 default:
                     Button("Back") { set { $0.step = 2 } }.buttonStyle(OutlineButton())
-                    Button("Gather") { gather() }.buttonStyle(MainButton())
+                    if s.trip { if !s.place.isBlank { Button(TripSetup.go(mail: any)) { gatherTrip(s) }.buttonStyle(MainButton()) } } else { Button("Gather") { gather() }.buttonStyle(MainButton()) }
                 }
             }
         }
         .disabled(busy)
+    }
+    private func gatherTrip(_ x: FolderStart) {
+        desk.gather(x, since: tripSince) { f in
+            guard let i = router.path.lastIndex(of: .newFolder) else { return }
+            router.path[i] = .folder(f.id)
+        }
     }
     private func gather(empty: Bool = false) {
         var x = s

@@ -572,6 +572,8 @@ enum Debug {
     static var calendarSeed: String? { env["CABOOSE_SEED_CALENDARS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
+    /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
 
     /// Seeds invented chats, a linked folder, an unseen answer, a marked row and a kept temporary chat (`CABOOSE_SEED_NAV=chats`).
@@ -666,12 +668,37 @@ enum Debug {
             router.path = [.newFolder]
             return
         }
+        // Step 2 of a trip whose line names its town: Your calendar, off, and two steps.
+        if navSeed == "tripcalendar" {
+            app.position.isPlace = { $0 == "Selvhaven" }
+            app.folders.start = FolderStart(step: 2, about: "Selvhaven trip December 2026", trip: true)
+            router.path = [.newFolder]
+            return
+        }
+        // Step 3 of a trip whose line names no place: Where to?.
+        if navSeed == "tripwhere" {
+            app.position.isPlace = { _ in false }
+            app.folders.start = FolderStart(step: 3, about: "Trip", trip: true)
+            router.path = [.newFolder]
+            return
+        }
         let ctx = app.store.context, zone = TimeZone(identifier: "Europe/Oslo")!
+        // A trip after its first look with no booking: the card asks When?.
+        if navSeed == "tripwhen" {
+            for f in app.store.everyFolder where f.name == "Trip" { ctx.delete(f) }
+            let f = Folder(name: "Trip", at: .now)
+            f.given = "Trip"; f.state = .kept; f.said = Folder.none; f.kindName = Folder.tripKind
+            ctx.insert(f)
+            app.store.number(f)
+            try? ctx.save()
+            router.path = [.folder(f.id)]
+            return
+        }
         for f in app.store.everyFolder where f.name == "Norland trip" { ctx.delete(f) }
         let f = Folder(name: "Norland trip", at: .now)
         f.given = "Selvhaven trip December 2026"; f.state = .kept; f.said = Folder.none
         f.kindName = Folder.tripKind
-        f.trip = TripData(stops: ["Selvhaven"].map { TripStated(place: $0, source: TripStated.line) }, seen: ["Selvhaven"])
+        f.trip = TripData(stops: ["Selvhaven"].map { TripStated(place: $0, source: TripStated.line) }, seen: ["Selvhaven"], unsure: navSeed == "tripknown")
         ctx.insert(f)
         app.store.number(f)
         func at(_ day: String) -> Date { Moment(Day(day)!, 600).date(zone) }

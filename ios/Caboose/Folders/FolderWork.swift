@@ -114,7 +114,7 @@ struct FolderWork {
     }
     /// A folder for what the person wrote in one `line`, such as "my laptop repair", found with `reach`. The model names it and its search words,
     /// as for a chat.
-    func begin(_ line: String, _ reach: Reach, trip: Bool = false, _ progress: (String) -> Void = { _ in }) async throws -> Folder {
+    func begin(_ line: String, _ reach: Reach, trip: Bool = false, setup: TripData = TripData(), _ progress: (String) -> Void = { _ in }) async throws -> Folder {
         progress("Reading what you wrote")
         let words = String(line.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.chatLine))
         let input = MailText.wrap(id: "line", from: "The person", subject: "", date: "", body: "Person: Keep track of \(words)")
@@ -127,20 +127,27 @@ struct FolderWork {
         let f = reach.boxes?.isEmpty == true ? empty(name) : try await find(name, terms.isEmpty ? [words] : terms, reach: Reach(boxes: reach.boxes, since: reach.since, kept: true), progress) ?? empty(name)
         // What the person typed is the title. The model's name only stays behind it, for Use Caboose's name.
         if f.given.isBlank, f.created >= since, case let given = FolderName.givenFor(Self.capital(words), f), !given.isEmpty { f.given = given; save() }
-        await kind(f, words, said: FolderRead.place(raw), tapped: trip)
+        await kind(f, words, said: FolderRead.place(raw), tapped: trip, setup: setup)
         return f
     }
 
-    /// Rules 1 and 2 of `TripKind`, from the line: a trip folder keeps the place of its line as a stop.
-    func kind(_ f: Folder, _ line: String, said: String, tapped: Bool) async {
-        var data = f.trip
+    /// Rules 1 and 2 of `TripKind`, from the line: a trip folder keeps the place of its line as a stop. `setup` is what the person set on the
+    /// steps of a new trip: the place of Where to? and the calendar switch.
+    func kind(_ f: Folder, _ line: String, said: String, tapped: Bool, setup: TripData = TripData()) async {
+        let data = f.trip
         let place = await TripKind.place(line, said: said, found: isPlace)
         let travel = place != nil && !tapped && f.kindName.isEmpty ? await travel(line) : nil
         let kind = TripKind.of(kind: f.kindName, tapped: tapped, not: data.not, line: line, place: place, travel: travel, held: 0, today: Day(now(), zone))
         if kind != f.kindName { f.kindName = kind }
-        if kind == Folder.tripKind, let place, !data.stops.contains(where: { TripFrame.same($0.place, place) }) {
-            data.stops.append(TripStated(place: place, source: TripStated.line)); if !data.seen.contains(place) { data.seen.append(place) }; data.not = false; f.trip = data
-        } else if tapped && data.not { data.not = false; f.trip = data }
+        if kind == Folder.tripKind {
+            var next = data
+            next.not = false; next.calendar = data.calendar || setup.calendar
+            let towns = (place.map { [TripStated(place: $0, source: TripStated.line)] } ?? []) + setup.stops
+            for t in towns where !next.stops.contains(where: { TripFrame.same($0.place, t.place) }) {
+                next.stops.append(t); if !next.seen.contains(t.place) { next.seen.append(t.place) }
+            }
+            if next != data { f.trip = next }
+        }
         save()
     }
 

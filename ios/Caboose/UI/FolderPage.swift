@@ -67,6 +67,8 @@ struct FolderPage: View {
     @State private var renaming = false
     /// What is right? of a trip is open.
     @State private var framing = false
+    /// The events of the calendar inside the days of the trip, read only when the person turned Your calendar on for this folder.
+    @State private var tripEvents: [TripEvent] = []
     /// Stops that a booking brought in, with their receipt, until the page is left.
     @State private var receipts: [(key: String, words: String)] = []
     @State private var ticket: FolderMail?
@@ -884,7 +886,17 @@ struct FolderPage: View {
     private func trip(_ f: Folder) -> FolderTrip? { f.kindName == Folder.tripKind ? state.dayTrip : state.trip }
     private func tripFrame(_ f: Folder) -> TripFrame? {
         guard trip(f) != nil || f.kindName == Folder.tripKind || f.tripData != nil, !f.trip.not else { return nil }
-        return state.frame(f.trip, line: f.shown, today: Day(.now, .current))
+        return state.frame(f.trip, line: f.shown, today: Day(.now, .current), calendar: f.trip.calendar ? tripEvents : [])
+    }
+    /// The card on top of a trip after its first look. The look is done at once for a folder here: it has the time it was made.
+    private func setupCard(_ f: Folder, _ frame: TripFrame?) -> TripSetup.Card? {
+        guard f.state != .closed, trip(f) != nil || f.kindName == Folder.tripKind || f.tripData != nil else { return nil }
+        return TripSetup.card(f.trip, frame, looked: true)
+    }
+    /// What the calendar has inside the days of the frame without it, as the key of the task that reads it.
+    private func calendarKey(_ f: Folder) -> String {
+        guard f.trip.calendar, !f.trip.not, let b = state.frame(f.trip, line: f.shown, today: Day(.now, .current)), let a = b.first else { return "" }
+        return a.iso + (b.last ?? a).iso
     }
     /// A stop that a booking brought in gets a receipt once; the towns on the page are noted as seen.
     private func note(_ f: Folder, _ frame: TripFrame) {
@@ -900,6 +912,15 @@ struct FolderPage: View {
     private func top(_ f: Folder, _ threads: [Conversation]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             if f.state == .closed { closed(f) } else if let b = desk.busy[f.id] { if b.runs { busy(b) } else { fault(f, b) } }
+            if let card = setupCard(f, tripFrame(f)) {
+                TripSetupCard(card: card, frame: tripFrame(f), today: Day(.now, .current), days: { a, b in
+                    var d = f.trip; d.from = a; d.to = b
+                    let old = app.folders.setTrip(f, d)
+                    back = Back(said: "The trip's days are set.") { app.folders.setTrip(f, old) }
+                }, unsure: { var d = f.trip; d.unsure = true; app.folders.setTrip(f, d) },
+                keep: { var d = f.trip; d.returned = true; app.folders.setTrip(f, d) },
+                change: { var d = f.trip; d.returned = true; app.folders.setTrip(f, d); framing = true })
+            }
             if let frame = tripFrame(f) {
                 TripFrameLine(frame: frame, today: Day(.now, .current), open: f.state == .kept, receipts: receipts,
                     undo: { key in receipts.removeAll { $0.key == key }; var d = f.trip; d.dropped.append(key); app.folders.setTrip(f, d) },
@@ -910,6 +931,10 @@ struct FolderPage: View {
                     back = Back(said: yes ? "The trip's days changed." : "Kept your days.") { app.folders.setTrip(f, old) }
                 }
                 .task(id: frame.stops.map(\.key)) { note(f, frame) }
+                .task(id: calendarKey(f)) {
+                    guard !calendarKey(f).isEmpty, let b = state.frame(f.trip, line: f.shown, today: Day(.now, .current)), let a = b.first else { tripEvents = []; return }
+                    tripEvents = await CalendarRead.trip(a, b.last ?? a, off: app.settings.calendarsOff, desk: app.calendars)
+                }
                 .sheet(isPresented: $framing) {
                     TripFrameSheet(frame: frame, data: f.trip, today: Day(.now, .current)) { d in
                         let old = app.folders.setTrip(f, d)
