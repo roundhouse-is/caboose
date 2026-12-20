@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leave temporary chat (Caboose mockup)</title>
+<style>
+@font-face {
+  font-family: "Archivo";
+  src: url("../../site/assets/fonts/archivo-body.woff2") format("woff2");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo Display";
+  src: url("../../site/assets/fonts/archivo-display.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+:root {
+  --coal-950: #0c0c0a;
+  --coal-900: #141412;
+  --coal-800: #1c1c19;
+  --coal-700: #272723;
+  --coal-600: #36362f;
+  --coal-500: #57574e;
+  --coal-200: #d6d3c4;
+  --paper-200: #dedacb;
+  --paper-100: #ece8db;
+  --paper-50: #f6f3ea;
+  --paper-0: #fffbf2;
+  --caboose-400: #ff6a54;
+  --caboose-600: #b82914;
+  --font-display: "Archivo Display", "Archivo", "Arial Narrow", sans-serif;
+  --font-body: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+[data-theme="dark"] {
+  --bg: var(--coal-900);
+  --surface: var(--coal-800);
+  --surface-2: var(--coal-700);
+  --line: var(--coal-600);
+  --edge: #7c7c71;
+  --amber-bg: #382d13;
+  --amber-text: #f5b21b;
+  --amber-lamp: #f5b21b;
+  --scrim: rgba(12, 12, 10, 0.72);
+  --text: var(--paper-50);
+  --text-2: var(--coal-200);
+  --text-3: #9c9c90;
+  --accent-fill: #d6341d;
+  --accent-text: var(--caboose-400);
+  --on-accent: var(--paper-0);
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg: var(--paper-50);
+  --surface: var(--paper-0);
+  --surface-2: var(--paper-100);
+  --line: var(--paper-200);
+  --edge: #7f7f73;
+  --amber-bg: #f6e9c9;
+  --amber-text: #805300;
+  --amber-lamp: #a66c00;
+  --scrim: rgba(20, 20, 18, 0.45);
+  --text: var(--coal-900);
+  --text-2: var(--coal-500);
+  --text-3: #606056;
+  --accent-fill: #d6341d;
+  --accent-text: var(--caboose-600);
+  --on-accent: var(--paper-0);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+h1, h2, h3, p { margin: 0; }
+body {
+  margin: 0;
+  background: #3f3f39;
+  color: #f6f3ea;
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.4;
+}
+.page { padding: 20px 24px 28px; width: 1640px; }
+.page-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid #7c7c71;
+}
+.page-head h1 {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 28px;
+  line-height: 1;
+  text-transform: uppercase;
+  color: #fffbf2;
+}
+.page-head .sub { font-size: 14px; color: #f5b21b; font-weight: 700; }
+.row-label {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #d6d3c4;
+  margin: 12px 0 8px;
+}
+.phones { display: flex; gap: 20px; align-items: flex-start; }
+body.only-normal #section-largest { display: none; }
+body.only-largest #section-normal { display: none; }
+body.only-normal .page, body.only-largest .page { padding-top: 14px; padding-bottom: 16px; }
+body.only-normal .page-head, body.only-largest .page-head { margin-bottom: 8px; padding-bottom: 8px; }
+body.only-normal .row-label, body.only-largest .row-label { margin: 6px 0 8px; }
+figure { margin: 0; }
+figcaption {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #fffbf2;
+  margin-bottom: 6px;
+}
+.phone {
+  width: 360px;
+  height: 780px;
+  background: var(--bg);
+  color: var(--text);
+  border: 4px solid #0c0c0a;
+  border-radius: 28px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  font-size: 15px;
+  line-height: 1.38;
+}
+.phone.ios { width: 390px; border-radius: 44px; }
+.phone.big { height: 800px; font-size: 30px; line-height: 1.22; }
+.phone.ios.big { height: 844px; font-size: 32px; line-height: 1.22; }
+.status {
+  flex: none;
+  height: 28px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+.ios .status { height: 44px; padding: 0 24px; font-size: 15px; }
+.island { width: 96px; height: 26px; background: #0c0c0a; border-radius: 999px; }
+.sys-icons { display: flex; align-items: center; gap: 5px; }
+.sig { display: inline-block; width: 12px; height: 9px; background: var(--text); border-radius: 2px; }
+.bat { display: inline-block; width: 20px; height: 10px; border: 1.5px solid var(--text); border-radius: 2px; position: relative; }
+.bat::after { content: ""; position: absolute; inset: 1.5px 4px 1.5px 1.5px; background: var(--text); }
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  min-height: 52px;
+  border-bottom: 2px solid var(--text);
+}
+.ios .bar { border-bottom: 0; padding: 2px 14px 6px; min-height: 48px; }
+.bar-btn { width: 48px; height: 48px; flex: none; display: grid; place-items: center; color: var(--text); }
+.ios .bar-btn { width: 44px; height: 44px; }
+.ios .bar-btn.round { border-radius: 50%; background: var(--surface); border: 1.5px solid var(--line); }
+.bar-btn svg { width: 22px; height: 22px; }
+.big .bar-btn svg { width: 28px; height: 28px; }
+.bar-title { flex: 1; min-width: 0; font-weight: 800; font-size: 17px; display: flex; align-items: center; gap: 7px; }
+.ios .bar-title { justify-content: center; }
+.big .bar-title { font-size: 22px; }
+.big.ios .bar-title { font-size: 23px; }
+.temp-dot { width: 12px; height: 12px; border-radius: 50%; border: 2px dashed var(--text); background: var(--text); flex: none; }
+.bar-spacer { width: 48px; flex: none; }
+.ios .bar-spacer { width: 44px; }
+
+.stage {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.bg-thread {
+  flex: 1;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.doc-card {
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+}
+.doc-title { font-weight: 800; font-size: 15.5px; color: var(--text); }
+.big .doc-title { font-size: 26px; }
+.doc-sub { font-size: 13.5px; color: var(--text-2); margin-top: 2px; }
+.big .doc-sub { font-size: 22px; }
+.temp-note {
+  font-size: 13px;
+  color: var(--text-2);
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1.5px dashed var(--edge);
+  background: var(--surface-2);
+}
+.big .temp-note { font-size: 22px; }
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.sheet {
+  background: var(--bg);
+  border-top: 2px solid var(--edge);
+  border-radius: 22px 22px 0 0;
+  padding: 10px 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  max-height: 94%;
+  overflow: hidden;
+  position: relative;
+}
+.big .sheet { padding: 10px 14px 14px; gap: 10px; }
+.grab { width: 40px; height: 4px; border-radius: 999px; background: var(--edge); margin: 0 auto; flex: none; }
+.sheet-title { font-size: 20px; font-weight: 800; color: var(--text); }
+.big .sheet-title { font-size: 30px; line-height: 1.12; }
+.big.ios .sheet-title { font-size: 32px; }
+.sheet-body { font-size: 15px; color: var(--text); }
+.big .sheet-body { font-size: 26px; line-height: 1.22; }
+.big.ios .sheet-body { font-size: 28px; }
+.sheet-hint { font-size: 13.5px; color: var(--text-2); }
+.big .sheet-hint { font-size: 24px; line-height: 1.2; }
+
+.actions { display: flex; flex-direction: column; gap: 8px; margin-top: 2px; flex: none; }
+.btn-row { display: flex; gap: 8px; }
+.btn {
+  flex: 1;
+  min-height: 48px;
+  border-radius: 999px;
+  border: 2px solid var(--edge);
+  background: var(--surface);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  font-size: 14.5px;
+  font-weight: 800;
+  padding: 6px 10px;
+  text-align: center;
+}
+.ios .btn { min-height: 44px; }
+.btn.main {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--on-accent);
+}
+.btn.dis {
+  border-color: var(--accent-text);
+  color: var(--accent-text);
+}
+.btn.full { width: 100%; }
+
+.big .actions { display: flex; flex-direction: column; gap: 8px; }
+.big .btn-row { display: contents; }
+.big .btn.main { order: 1; width: 100%; min-height: 58px; border-radius: 28px; font-size: 28px; padding: 10px 14px; }
+.big .btn.mid { order: 2; width: 100%; min-height: 58px; border-radius: 28px; font-size: 28px; padding: 10px 14px; }
+.big .btn.dis { order: 3; width: 100%; min-height: 58px; border-radius: 28px; font-size: 28px; padding: 10px 14px; }
+.big.ios .btn.main, .big.ios .btn.mid, .big.ios .btn.dis { font-size: 30px; }
+
+.home-ind { flex: none; height: 18px; display: grid; place-items: center; background: var(--bg); }
+.home-ind::before { content: ""; width: 120px; height: 4px; border-radius: 999px; background: var(--text-2); }
+.ios .home-ind::before { width: 134px; height: 5px; background: var(--text); }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <h1>Leave temporary chat</h1>
+    <div class="sub">NEEDS OWNER DECISION: touches the "nothing is saved" promise | Nudge only when a document exists | Invented data only</div>
+  </header>
+
+  <section id="section-normal">
+    <div class="row-label">Normal text size (100%)</div>
+    <div class="phones">
+      <figure>
+        <figcaption>Android / Dark / Normal</figcaption>
+        <div class="phone" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title"><span class="temp-dot"></span>Temporary</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="stage">
+            <div class="bg-thread">
+              <div class="temp-note">Temporary chat. Nothing is saved or synced unless you keep it.</div>
+              <div class="doc-card">
+                <div class="doc-title">Lindenfeld heat-pump checklist</div>
+                <div class="doc-sub">Document · 12 items</div>
+              </div>
+            </div>
+            <div class="scrim">
+              <section class="sheet">
+                <div class="grab" aria-hidden="true"></div>
+                <div class="sheet-title">Leave temporary chat?</div>
+                <p class="sheet-body">This chat made 1 document: <strong>Lindenfeld heat-pump checklist</strong>. Leaving deletes it unless you save it.</p>
+                <p class="sheet-hint">Keep this chat moves it into your saved history. It does not sync to memory.</p>
+                <div class="actions">
+                  <div class="btn-row">
+                    <span class="btn dis">Leave and delete</span>
+                    <span class="btn main">Keep this chat</span>
+                  </div>
+                  <span class="btn full mid">Save document only</span>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>Android / Light / Normal</figcaption>
+        <div class="phone" data-theme="light">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title"><span class="temp-dot"></span>Temporary</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="stage">
+            <div class="bg-thread">
+              <div class="temp-note">Temporary chat. Nothing is saved or synced unless you keep it.</div>
+              <div class="doc-card">
+                <div class="doc-title">Lindenfeld heat-pump checklist</div>
+                <div class="doc-sub">Document · 12 items</div>
+              </div>
+            </div>
+            <div class="scrim">
+              <section class="sheet">
+                <div class="grab" aria-hidden="true"></div>
+                <div class="sheet-title">Leave temporary chat?</div>
+                <p class="sheet-body">This chat made 1 document: <strong>Lindenfeld heat-pump checklist</strong>. Leaving deletes it unless you save it.</p>
+                <p class="sheet-hint">Keep this chat moves it into your saved history. It does not sync to memory.</p>
+                <div class="actions">
+                  <div class="btn-row">
+                    <span class="btn dis">Leave and delete</span>
+                    <span class="btn main">Keep this chat</span>
+                  </div>
+                  <span class="btn full mid">Save document only</span>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Dark / Normal</figcaption>
+        <div class="phone ios" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title"><span class="temp-dot"></span>Temporary</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="stage">
+            <div class="bg-thread">
+              <div class="temp-note">Temporary chat. Nothing is saved or synced unless you keep it.</div>
+              <div class="doc-card">
+                <div class="doc-title">Lindenfeld heat-pump checklist</div>
+                <div class="doc-sub">Document · 12 items</div>
+              </div>
+            </div>
+            <div class="scrim">
+              <section class="sheet">
+                <div class="grab" aria-hidden="true"></div>
+                <div class="sheet-title">Leave temporary chat?</div>
+                <p class="sheet-body">This chat made 1 document: <strong>Lindenfeld heat-pump checklist</strong>. Leaving deletes it unless you save it.</p>
+                <p class="sheet-hint">Keep this chat moves it into your saved history. It does not sync to memory.</p>
+                <div class="actions">
+                  <div class="btn-row">
+                    <span class="btn dis">Leave and delete</span>
+                    <span class="btn main">Keep this chat</span>
+                  </div>
+                  <span class="btn full mid">Save document only</span>
+                </div>
+              </section>
+            </div>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Light / Normal</figcaption>
+        <div class="phone ios" data-theme="light">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title"><span class="temp-dot"></span>Temporary</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="stage">
+            <div class="bg-thread">
+              <div class="temp-note">Temporary chat. Nothing is saved or synced unless you keep it.</div>
+              <div class="doc-card">
+                <div class="doc-title">Lindenfeld heat-pump checklist</div>
+                <div class="doc-sub">Document · 12 items</div>
+              </div>
+            </div>
+            <div class="scrim">
+              <section class="sheet">
+                <div class="grab" aria-hidden="true"></div>
+                <div class="sheet-title">Leave temporary chat?</div>
+                <p class="sheet-body">This chat made 1 document: <strong>Lindenfeld heat-pump checklist</strong>. Leaving deletes it unless you save it.</p>
+                <p class="sheet-hint">Keep this chat moves it into your saved history. It does not sync to memory.</p>
+                <div class="actions">
+                  <div class="btn-row">
+                    <span class="btn dis">Leave and delete</span>
+                    <span class="btn main">Keep this chat</span>
+                  </div>
+                  <span class="btn full mid">Save document only</span>
+                </div>
+              </section>
+            </div>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <section id="section-largest">
+    <div class="row-label">Largest text size (200% Android, AX5 iPhone)</div>
+    <div class="phones">
+      <figure>
+        <figcaption>Android / Dark / Largest</figcaption>
+        <div class="phone big" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title"><span class="temp-dot"></span>Temporary</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="stage">
+            <div class="bg-thread">
+              <div class="temp-note">Temporary chat. Nothing is saved or synced unless you keep it.</div>
+              <div class="doc-card">
+                <div class="doc-title">Lindenfeld heat-pump checklist</div>
+                <div class="doc-sub">Document · 12 items</div>
+              </div>
+            </div>
+            <div class="scrim">
+              <section class="sheet">
+                <div class="grab" aria-hidden="true"></div>
+                <div class="sheet-title">Leave temporary chat?</div>
+                <p class="sheet-body">This chat made 1 document: <strong>Lindenfeld heat-pump checklist</strong>. Leaving deletes it unless you save it.</p>
+                <p class="sheet-hint">Keep this chat moves it into your saved history. It does not sync to memory.</p>
+                <div class="actions">
+                  <div class="btn-row">
+                    <span class="btn dis">Leave and delete</span>
+                    <span class="btn main">Keep this chat</span>
+                  </div>
+                  <span class="btn full mid">Save document only</span>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>Android / Light / Largest</figcaption>
+        <div class="phone big" data-theme="light">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title"><span class="temp-dot"></span>Temporary</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="stage">
+            <div class="bg-thread">
+              <div class="temp-note">Temporary chat. Nothing is saved or synced unless you keep it.</div>
+              <div class="doc-card">
+                <div class="doc-title">Lindenfeld heat-pump checklist</div>
+                <div class="doc-sub">Document · 12 items</div>
+              </div>
+            </div>
+            <div class="scrim">
+              <section class="sheet">
+                <div class="grab" aria-hidden="true"></div>
+                <div class="sheet-title">Leave temporary chat?</div>
+                <p class="sheet-body">This chat made 1 document: <strong>Lindenfeld heat-pump checklist</strong>. Leaving deletes it unless you save it.</p>
+                <p class="sheet-hint">Keep this chat moves it into your saved history. It does not sync to memory.</p>
+                <div class="actions">
+                  <div class="btn-row">
+                    <span class="btn dis">Leave and delete</span>
+                    <span class="btn main">Keep this chat</span>
+                  </div>
+                  <span class="btn full mid">Save document only</span>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Dark / Largest</figcaption>
+        <div class="phone ios big" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title"><span class="temp-dot"></span>Temporary</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="stage">
+            <div class="bg-thread">
+              <div class="temp-note">Temporary chat. Nothing is saved or synced unless you keep it.</div>
+              <div class="doc-card">
+                <div class="doc-title">Lindenfeld heat-pump checklist</div>
+                <div class="doc-sub">Document · 12 items</div>
+              </div>
+            </div>
+            <div class="scrim">
+              <section class="sheet">
+                <div class="grab" aria-hidden="true"></div>
+                <div class="sheet-title">Leave temporary chat?</div>
+                <p class="sheet-body">This chat made 1 document: <strong>Lindenfeld heat-pump checklist</strong>. Leaving deletes it unless you save it.</p>
+                <p class="sheet-hint">Keep this chat moves it into your saved history. It does not sync to memory.</p>
+                <div class="actions">
+                  <div class="btn-row">
+                    <span class="btn dis">Leave and delete</span>
+                    <span class="btn main">Keep this chat</span>
+                  </div>
+                  <span class="btn full mid">Save document only</span>
+                </div>
+              </section>
+            </div>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Light / Largest</figcaption>
+        <div class="phone ios big" data-theme="light">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title"><span class="temp-dot"></span>Temporary</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="stage">
+            <div class="bg-thread">
+              <div class="temp-note">Temporary chat. Nothing is saved or synced unless you keep it.</div>
+              <div class="doc-card">
+                <div class="doc-title">Lindenfeld heat-pump checklist</div>
+                <div class="doc-sub">Document · 12 items</div>
+              </div>
+            </div>
+            <div class="scrim">
+              <section class="sheet">
+                <div class="grab" aria-hidden="true"></div>
+                <div class="sheet-title">Leave temporary chat?</div>
+                <p class="sheet-body">This chat made 1 document: <strong>Lindenfeld heat-pump checklist</strong>. Leaving deletes it unless you save it.</p>
+                <p class="sheet-hint">Keep this chat moves it into your saved history. It does not sync to memory.</p>
+                <div class="actions">
+                  <div class="btn-row">
+                    <span class="btn dis">Leave and delete</span>
+                    <span class="btn main">Keep this chat</span>
+                  </div>
+                  <span class="btn full mid">Save document only</span>
+                </div>
+              </section>
+            </div>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+    </div>
+  </section>
+</div>
+<script>
+if (location.hash === "#normal") document.body.classList.add("only-normal");
+if (location.hash === "#largest") document.body.classList.add("only-largest");
+</script>
+</body>
+</html>

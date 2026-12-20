@@ -1,0 +1,837 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Change the plan in words (Caboose mockup)</title>
+<style>
+@font-face {
+  font-family: "Archivo";
+  src: url("../../site/assets/fonts/archivo-body.woff2") format("woff2");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo Display";
+  src: url("../../site/assets/fonts/archivo-display.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+:root {
+  --coal-950: #0c0c0a;
+  --coal-900: #141412;
+  --coal-800: #1c1c19;
+  --coal-700: #272723;
+  --coal-600: #36362f;
+  --coal-500: #57574e;
+  --coal-200: #d6d3c4;
+  --paper-200: #dedacb;
+  --paper-100: #ece8db;
+  --paper-50: #f6f3ea;
+  --paper-0: #fffbf2;
+  --caboose-500: #e23a22;
+  --caboose-400: #ff6a54;
+  --caboose-600: #b82914;
+  --font-display: "Archivo Display", "Archivo", "Arial Narrow", sans-serif;
+  --font-body: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+[data-theme="dark"] {
+  --bg: var(--coal-900);
+  --surface: var(--coal-800);
+  --surface-2: var(--coal-700);
+  --line: var(--coal-600);
+  --edge: #7c7c71;
+  --green-bg: #1a2c21;
+  --green-text: #3dbe7f;
+  --green-lamp: #3dbe7f;
+  --text: var(--paper-50);
+  --text-2: var(--coal-200);
+  --text-3: #9c9c90;
+  --accent-fill: #d6341d;
+  --accent-text: var(--caboose-400);
+  --on-accent: var(--paper-0);
+  --inv-bg: var(--paper-50);
+  --inv-text: var(--coal-900);
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg: var(--paper-50);
+  --surface: var(--paper-0);
+  --surface-2: var(--paper-100);
+  --line: var(--paper-200);
+  --edge: #7f7f73;
+  --green-bg: #d7e1d4;
+  --green-text: #166e47;
+  --green-lamp: #166e47;
+  --text: var(--coal-900);
+  --text-2: var(--coal-500);
+  --text-3: #606056;
+  --accent-fill: #d6341d;
+  --accent-text: var(--caboose-600);
+  --on-accent: var(--paper-0);
+  --inv-bg: var(--coal-900);
+  --inv-text: var(--paper-50);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+h1, h2, h3, p { margin: 0; }
+body {
+  margin: 0;
+  background: #3f3f39;
+  color: #f6f3ea;
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.4;
+}
+.page { padding: 20px 24px 28px; width: 1640px; }
+.page-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid #7c7c71;
+}
+.page-head h1 {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 28px;
+  line-height: 1;
+  text-transform: uppercase;
+  color: #fffbf2;
+}
+.page-head .sub { font-size: 14px; color: #d6d3c4; }
+.row-label {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #d6d3c4;
+  margin: 12px 0 8px;
+}
+.phones { display: flex; gap: 20px; align-items: flex-start; }
+body.only-normal #section-largest { display: none; }
+body.only-largest #section-normal { display: none; }
+body.only-normal .page, body.only-largest .page { padding-top: 14px; padding-bottom: 16px; }
+body.only-normal .page-head, body.only-largest .page-head { margin-bottom: 8px; padding-bottom: 8px; }
+body.only-normal .row-label, body.only-largest .row-label { margin: 6px 0 8px; }
+figure { margin: 0; }
+figcaption {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #fffbf2;
+  margin-bottom: 6px;
+}
+.phone {
+  width: 360px;
+  height: 780px;
+  background: var(--bg);
+  color: var(--text);
+  border: 4px solid #0c0c0a;
+  border-radius: 28px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  font-size: 15px;
+  line-height: 1.34;
+}
+.phone.ios { width: 390px; border-radius: 44px; }
+.phone.big { height: 800px; font-size: 30px; line-height: 1.22; }
+.phone.ios.big { height: 844px; font-size: 32px; line-height: 1.22; }
+.status {
+  flex: none;
+  height: 28px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+.ios .status { height: 44px; padding: 0 24px; font-size: 15px; }
+.island { width: 96px; height: 26px; background: #0c0c0a; border-radius: 999px; }
+.sys-icons { display: flex; align-items: center; gap: 5px; }
+.sig { display: inline-block; width: 12px; height: 9px; background: var(--text); border-radius: 2px; }
+.bat { display: inline-block; width: 20px; height: 10px; border: 1.5px solid var(--text); border-radius: 2px; position: relative; }
+.bat::after { content: ""; position: absolute; inset: 1.5px 4px 1.5px 1.5px; background: var(--text); }
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  min-height: 52px;
+  border-bottom: 2px solid var(--text);
+}
+.ios .bar { border-bottom: 0; padding: 2px 14px 6px; min-height: 48px; }
+.bar-btn { width: 48px; height: 48px; flex: none; display: grid; place-items: center; color: var(--text); }
+.ios .bar-btn { width: 44px; height: 44px; }
+.ios .bar-btn.round { border-radius: 50%; background: var(--surface); border: 1.5px solid var(--line); }
+.bar-btn svg { width: 22px; height: 22px; }
+.big .bar-btn svg { width: 28px; height: 28px; }
+.bar-title { flex: 1; min-width: 0; font-weight: 800; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ios .bar-title { text-align: center; }
+.big .bar-title { font-size: 22px; }
+.big.ios .bar-title { font-size: 23px; }
+
+.screen {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 10px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: relative;
+}
+.big .screen { padding: 10px 18px 10px 10px; gap: 10px; }
+
+.plan-card {
+  background: var(--surface);
+  border: 2px solid var(--edge);
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.big .plan-card { gap: 12px; padding: 12px; }
+.plan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.stencil {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.big .stencil { font-size: 22px; letter-spacing: 0.03em; }
+.big.ios .stencil { font-size: 24px; }
+
+.receipt {
+  background: var(--green-bg);
+  border: 1.5px solid var(--green-lamp);
+  border-radius: 10px;
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--green-text);
+}
+.big .receipt { font-size: 26px; line-height: 1.2; flex-wrap: wrap; padding: 10px 12px; }
+.big.ios .receipt { font-size: 28px; }
+.scroll-rail { display: none; }
+.big .scroll-rail { display: block; position: absolute; right: 4px; top: 10px; bottom: 10px; width: 4px; border-radius: 999px; background: var(--line); }
+.big .scroll-thumb { position: absolute; top: 0; left: 0; right: 0; height: 55%; border-radius: 999px; background: var(--edge); }
+.scroll-note { margin-top: 8px; font-size: 12.5px; color: #d6d3c4; }
+.undo-link {
+  text-decoration: underline;
+  font-weight: 800;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 6px;
+}
+.ios .undo-link { min-width: 44px; min-height: 44px; }
+
+.understood {
+  background: var(--surface-2);
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.big .understood { font-size: 26px; line-height: 1.22; }
+.big.ios .understood { font-size: 28px; }
+.understood strong { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-3); margin-bottom: 2px; }
+.big .understood strong { font-size: 22px; letter-spacing: 0.03em; margin-bottom: 4px; }
+.big.ios .understood strong { font-size: 24px; }
+
+.lines { display: flex; flex-direction: column; gap: 6px; padding-left: 18px; margin: 0; font-size: 14px; color: var(--text); }
+.big .lines { font-size: 26px; line-height: 1.22; padding-left: 24px; gap: 8px; }
+.big.ios .lines { font-size: 28px; }
+
+.oos-box {
+  background: var(--surface-2);
+  border: 1.5px dashed var(--edge);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.big .oos-box { font-size: 26px; line-height: 1.22; }
+.big.ios .oos-box { font-size: 28px; }
+.oos-box strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin-bottom: 2px;
+}
+.big .oos-box strong { font-size: 22px; letter-spacing: 0.03em; }
+.big.ios .oos-box strong { font-size: 24px; }
+
+.depth-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.depth-pill {
+  flex: 1;
+  min-width: 72px;
+  min-height: 48px;
+  border-radius: 999px;
+  border: 2px solid var(--edge);
+  background: var(--bg);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 6px 10px;
+}
+.ios .depth-pill { min-height: 44px; }
+.big .depth-pill { min-height: 56px; border-radius: 28px; font-size: 26px; padding: 8px 14px; }
+.big.ios .depth-pill { font-size: 28px; }
+.depth-pill.active {
+  background: var(--inv-bg);
+  border-color: var(--inv-bg);
+  color: var(--inv-text);
+}
+.est-line { font-size: 13px; color: var(--text-2); }
+.big .est-line { font-size: 24px; line-height: 1.22; }
+
+.change-wrap { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; border-top: 1px solid var(--line); }
+.change-label { font-size: 13.5px; font-weight: 700; color: var(--text); }
+.big .change-label { font-size: 28px; }
+.change-row { display: flex; gap: 7px; align-items: stretch; }
+.big .change-row { flex-direction: column; }
+.change-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  border: 2px solid var(--edge);
+  border-radius: 10px;
+  background: var(--bg);
+  padding: 10px 11px;
+  font-size: 13.5px;
+  color: var(--text-3);
+}
+.ios .change-input { min-height: 44px; }
+.big .change-input { min-height: 58px; font-size: 26px; line-height: 1.2; }
+.update-btn {
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 2px solid var(--edge);
+  background: var(--surface-2);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 800;
+  flex: none;
+}
+.ios .update-btn { min-height: 44px; }
+.big .update-btn { min-height: 58px; border-radius: 28px; width: 100%; font-size: 28px; }
+
+.btn-row { display: flex; gap: 8px; margin-top: 2px; }
+.btn {
+  flex: 1;
+  min-height: 48px;
+  border-radius: 999px;
+  border: 2px solid var(--edge);
+  background: var(--surface);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  font-size: 14.5px;
+  font-weight: 800;
+  padding: 6px 10px;
+  text-align: center;
+}
+.ios .btn { min-height: 44px; }
+.btn.main {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--on-accent);
+}
+.big .btn-row { flex-direction: column-reverse; }
+.big .btn { width: 100%; min-height: 60px; border-radius: 28px; font-size: 28px; padding: 10px 14px; }
+.home-ind { flex: none; height: 18px; display: grid; place-items: center; }
+.home-ind::before { content: ""; width: 120px; height: 4px; border-radius: 999px; background: var(--text-2); }
+.ios .home-ind::before { width: 134px; height: 5px; background: var(--text); }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <h1>Change the plan in words</h1>
+    <div class="sub">Replaces the unbuilt Edit plan button | Adds Out of scope line | 1-step local Undo | Invented data only</div>
+  </header>
+
+  <section id="section-normal">
+    <div class="row-label">Normal text size (100%)</div>
+    <div class="phones">
+      <figure>
+        <figcaption>Android / Dark / Normal</figcaption>
+        <div class="phone" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">GPU options</div>
+            <span class="bar-btn" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </header>
+          <div class="screen">
+            <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+            <section class="plan-card">
+              <div class="plan-head">
+                <span class="stencil">Research · Plan ready</span>
+              </div>
+              <div class="receipt">
+                <span>Plan updated</span>
+                <span class="undo-link">Undo</span>
+              </div>
+              <div class="understood">
+                <strong>What I understood</strong>
+                Compare current NVIDIA GPUs for local inference under 1,200 EUR.
+              </div>
+              <ul class="lines">
+                <li>Memory bandwidth and VRAM sizes across current NVIDIA cards</li>
+                <li>Measured tok/s on common local engines</li>
+                <li>Street prices in euros and power draw</li>
+              </ul>
+              <div class="oos-box">
+                <strong>Out of scope</strong>
+                AMD and Intel cards; cloud rental prices.
+              </div>
+              <div>
+                <div class="depth-row">
+                  <span class="depth-pill">Quick</span>
+                  <span class="depth-pill active">Normal</span>
+                  <span class="depth-pill">Deep</span>
+                </div>
+                <div class="est-line" style="margin-top:6px;">About 8 min, up to 24 pages.</div>
+              </div>
+              <div class="change-wrap">
+                <div class="change-label">Change this plan</div>
+                <div class="change-row">
+                  <div class="change-input">e.g. NVIDIA only, skip older cards</div>
+                  <span class="update-btn">Update</span>
+                </div>
+              </div>
+              <div class="btn-row">
+                <span class="btn">Cancel</span>
+                <span class="btn main">Start research</span>
+              </div>
+            </section>
+          </div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>Android / Light / Normal</figcaption>
+        <div class="phone" data-theme="light">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">GPU options</div>
+            <span class="bar-btn" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </header>
+          <div class="screen">
+            <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+            <section class="plan-card">
+              <div class="plan-head">
+                <span class="stencil">Research · Plan ready</span>
+              </div>
+              <div class="receipt">
+                <span>Plan updated</span>
+                <span class="undo-link">Undo</span>
+              </div>
+              <div class="understood">
+                <strong>What I understood</strong>
+                Compare current NVIDIA GPUs for local inference under 1,200 EUR.
+              </div>
+              <ul class="lines">
+                <li>Memory bandwidth and VRAM sizes across current NVIDIA cards</li>
+                <li>Measured tok/s on common local engines</li>
+                <li>Street prices in euros and power draw</li>
+              </ul>
+              <div class="oos-box">
+                <strong>Out of scope</strong>
+                AMD and Intel cards; cloud rental prices.
+              </div>
+              <div>
+                <div class="depth-row">
+                  <span class="depth-pill">Quick</span>
+                  <span class="depth-pill active">Normal</span>
+                  <span class="depth-pill">Deep</span>
+                </div>
+                <div class="est-line" style="margin-top:6px;">About 8 min, up to 24 pages.</div>
+              </div>
+              <div class="change-wrap">
+                <div class="change-label">Change this plan</div>
+                <div class="change-row">
+                  <div class="change-input">e.g. NVIDIA only, skip older cards</div>
+                  <span class="update-btn">Update</span>
+                </div>
+              </div>
+              <div class="btn-row">
+                <span class="btn">Cancel</span>
+                <span class="btn main">Start research</span>
+              </div>
+            </section>
+          </div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Dark / Normal</figcaption>
+        <div class="phone ios" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">GPU options</div>
+            <span class="bar-btn round" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </header>
+          <div class="screen">
+            <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+            <section class="plan-card">
+              <div class="plan-head">
+                <span class="stencil">Research · Plan ready</span>
+              </div>
+              <div class="receipt">
+                <span>Plan updated</span>
+                <span class="undo-link">Undo</span>
+              </div>
+              <div class="understood">
+                <strong>What I understood</strong>
+                Compare current NVIDIA GPUs for local inference under 1,200 EUR.
+              </div>
+              <ul class="lines">
+                <li>Memory bandwidth and VRAM sizes across current NVIDIA cards</li>
+                <li>Measured tok/s on common local engines</li>
+                <li>Street prices in euros and power draw</li>
+              </ul>
+              <div class="oos-box">
+                <strong>Out of scope</strong>
+                AMD and Intel cards; cloud rental prices.
+              </div>
+              <div>
+                <div class="depth-row">
+                  <span class="depth-pill">Quick</span>
+                  <span class="depth-pill active">Normal</span>
+                  <span class="depth-pill">Deep</span>
+                </div>
+                <div class="est-line" style="margin-top:6px;">About 8 min, up to 24 pages.</div>
+              </div>
+              <div class="change-wrap">
+                <div class="change-label">Change this plan</div>
+                <div class="change-row">
+                  <div class="change-input">e.g. NVIDIA only, skip older cards</div>
+                  <span class="update-btn">Update</span>
+                </div>
+              </div>
+              <div class="btn-row">
+                <span class="btn">Cancel</span>
+                <span class="btn main">Start research</span>
+              </div>
+            </section>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Light / Normal</figcaption>
+        <div class="phone ios" data-theme="light">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">GPU options</div>
+            <span class="bar-btn round" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </header>
+          <div class="screen">
+            <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+            <section class="plan-card">
+              <div class="plan-head">
+                <span class="stencil">Research · Plan ready</span>
+              </div>
+              <div class="receipt">
+                <span>Plan updated</span>
+                <span class="undo-link">Undo</span>
+              </div>
+              <div class="understood">
+                <strong>What I understood</strong>
+                Compare current NVIDIA GPUs for local inference under 1,200 EUR.
+              </div>
+              <ul class="lines">
+                <li>Memory bandwidth and VRAM sizes across current NVIDIA cards</li>
+                <li>Measured tok/s on common local engines</li>
+                <li>Street prices in euros and power draw</li>
+              </ul>
+              <div class="oos-box">
+                <strong>Out of scope</strong>
+                AMD and Intel cards; cloud rental prices.
+              </div>
+              <div>
+                <div class="depth-row">
+                  <span class="depth-pill">Quick</span>
+                  <span class="depth-pill active">Normal</span>
+                  <span class="depth-pill">Deep</span>
+                </div>
+                <div class="est-line" style="margin-top:6px;">About 8 min, up to 24 pages.</div>
+              </div>
+              <div class="change-wrap">
+                <div class="change-label">Change this plan</div>
+                <div class="change-row">
+                  <div class="change-input">e.g. NVIDIA only, skip older cards</div>
+                  <span class="update-btn">Update</span>
+                </div>
+              </div>
+              <div class="btn-row">
+                <span class="btn">Cancel</span>
+                <span class="btn main">Start research</span>
+              </div>
+            </section>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <section id="section-largest">
+    <div class="row-label">Largest text size (200% Android, AX5 iPhone)</div>
+    <div class="phones">
+      <figure>
+        <figcaption>Android / Dark / Largest</figcaption>
+        <div class="phone big" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">GPU options</div>
+            <span class="bar-btn" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </header>
+          <div class="screen">
+            <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+            <section class="plan-card">
+              <div class="plan-head"><span class="stencil">Research · Plan ready</span></div>
+              <div class="receipt"><span>Plan updated</span><span class="undo-link">Undo</span></div>
+              <div class="understood">
+                <strong>What I understood</strong>
+                Compare current NVIDIA GPUs for local inference under 1,200 EUR.
+              </div>
+              <ul class="lines">
+                <li>Memory bandwidth and VRAM sizes across current NVIDIA cards</li>
+                <li>Measured tok/s on common local engines</li>
+                <li>Street prices in euros and power draw</li>
+              </ul>
+              <div class="oos-box">
+                <strong>Out of scope</strong>
+                AMD and Intel cards; cloud rental prices.
+              </div>
+              <div>
+                <div class="depth-row">
+                  <span class="depth-pill">Quick</span>
+                  <span class="depth-pill active">Normal</span>
+                  <span class="depth-pill">Deep</span>
+                </div>
+                <div class="est-line" style="margin-top:6px;">About 8 min, up to 24 pages.</div>
+              </div>
+              <div class="change-wrap">
+                <div class="change-label">Change this plan</div>
+                <div class="change-row">
+                  <div class="change-input">e.g. NVIDIA only, skip older cards</div>
+                  <span class="update-btn">Update</span>
+                </div>
+              </div>
+              <div class="btn-row">
+                <span class="btn">Cancel</span>
+                <span class="btn main">Start research</span>
+              </div>
+            </section>
+          </div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>Android / Light / Largest</figcaption>
+        <div class="phone big" data-theme="light">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">GPU options</div>
+            <span class="bar-btn" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </header>
+          <div class="screen">
+            <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+            <section class="plan-card">
+              <div class="plan-head"><span class="stencil">Research · Plan ready</span></div>
+              <div class="receipt"><span>Plan updated</span><span class="undo-link">Undo</span></div>
+              <div class="understood">
+                <strong>What I understood</strong>
+                Compare current NVIDIA GPUs for local inference under 1,200 EUR.
+              </div>
+              <ul class="lines">
+                <li>Memory bandwidth and VRAM sizes across current NVIDIA cards</li>
+                <li>Measured tok/s on common local engines</li>
+                <li>Street prices in euros and power draw</li>
+              </ul>
+              <div class="oos-box">
+                <strong>Out of scope</strong>
+                AMD and Intel cards; cloud rental prices.
+              </div>
+              <div>
+                <div class="depth-row">
+                  <span class="depth-pill">Quick</span>
+                  <span class="depth-pill active">Normal</span>
+                  <span class="depth-pill">Deep</span>
+                </div>
+                <div class="est-line" style="margin-top:6px;">About 8 min, up to 24 pages.</div>
+              </div>
+              <div class="change-wrap">
+                <div class="change-label">Change this plan</div>
+                <div class="change-row">
+                  <div class="change-input">e.g. NVIDIA only, skip older cards</div>
+                  <span class="update-btn">Update</span>
+                </div>
+              </div>
+              <div class="btn-row">
+                <span class="btn">Cancel</span>
+                <span class="btn main">Start research</span>
+              </div>
+            </section>
+          </div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Dark / Largest</figcaption>
+        <div class="phone ios big" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">GPU options</div>
+            <span class="bar-btn round" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </header>
+          <div class="screen">
+            <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+            <section class="plan-card">
+              <div class="plan-head"><span class="stencil">Research · Plan ready</span></div>
+              <div class="receipt"><span>Plan updated</span><span class="undo-link">Undo</span></div>
+              <div class="understood">
+                <strong>What I understood</strong>
+                Compare current NVIDIA GPUs for local inference under 1,200 EUR.
+              </div>
+              <ul class="lines">
+                <li>Memory bandwidth and VRAM sizes across current NVIDIA cards</li>
+                <li>Measured tok/s on common local engines</li>
+                <li>Street prices in euros and power draw</li>
+              </ul>
+              <div class="oos-box">
+                <strong>Out of scope</strong>
+                AMD and Intel cards; cloud rental prices.
+              </div>
+              <div>
+                <div class="depth-row">
+                  <span class="depth-pill">Quick</span>
+                  <span class="depth-pill active">Normal</span>
+                  <span class="depth-pill">Deep</span>
+                </div>
+                <div class="est-line" style="margin-top:6px;">About 8 min, up to 24 pages.</div>
+              </div>
+              <div class="change-wrap">
+                <div class="change-label">Change this plan</div>
+                <div class="change-row">
+                  <div class="change-input">e.g. NVIDIA only, skip older cards</div>
+                  <span class="update-btn">Update</span>
+                </div>
+              </div>
+              <div class="btn-row">
+                <span class="btn">Cancel</span>
+                <span class="btn main">Start research</span>
+              </div>
+            </section>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Light / Largest</figcaption>
+        <div class="phone ios big" data-theme="light">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">GPU options</div>
+            <span class="bar-btn round" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </header>
+          <div class="screen">
+            <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+            <section class="plan-card">
+              <div class="plan-head"><span class="stencil">Research · Plan ready</span></div>
+              <div class="receipt"><span>Plan updated</span><span class="undo-link">Undo</span></div>
+              <div class="understood">
+                <strong>What I understood</strong>
+                Compare current NVIDIA GPUs for local inference under 1,200 EUR.
+              </div>
+              <ul class="lines">
+                <li>Memory bandwidth and VRAM sizes across current NVIDIA cards</li>
+                <li>Measured tok/s on common local engines</li>
+                <li>Street prices in euros and power draw</li>
+              </ul>
+              <div class="oos-box">
+                <strong>Out of scope</strong>
+                AMD and Intel cards; cloud rental prices.
+              </div>
+              <div>
+                <div class="depth-row">
+                  <span class="depth-pill">Quick</span>
+                  <span class="depth-pill active">Normal</span>
+                  <span class="depth-pill">Deep</span>
+                </div>
+                <div class="est-line" style="margin-top:6px;">About 8 min, up to 24 pages.</div>
+              </div>
+              <div class="change-wrap">
+                <div class="change-label">Change this plan</div>
+                <div class="change-row">
+                  <div class="change-input">e.g. NVIDIA only, skip older cards</div>
+                  <span class="update-btn">Update</span>
+                </div>
+              </div>
+              <div class="btn-row">
+                <span class="btn">Cancel</span>
+                <span class="btn main">Start research</span>
+              </div>
+            </section>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+    </div>
+    <p class="scroll-note">Honest fold at real phone height (Android 360x800 at 2.0x, iPhone 390x844 at AX5): scroll down for Depth, Change this plan, Update, Start research, and Cancel.</p>
+  </section>
+</div>
+<script>
+if (location.hash === "#normal") document.body.classList.add("only-normal");
+if (location.hash === "#largest") document.body.classList.add("only-largest");
+</script>
+</body>
+</html>

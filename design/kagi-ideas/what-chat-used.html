@@ -1,0 +1,972 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What this chat used (Caboose mockup)</title>
+<style>
+@font-face {
+  font-family: "Archivo";
+  src: url("../../site/assets/fonts/archivo-body.woff2") format("woff2");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo Display";
+  src: url("../../site/assets/fonts/archivo-display.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../../site/assets/fonts/jetbrains-mono.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+:root {
+  --coal-950: #0c0c0a;
+  --coal-900: #141412;
+  --coal-800: #1c1c19;
+  --coal-700: #272723;
+  --coal-600: #36362f;
+  --coal-500: #57574e;
+  --coal-200: #d6d3c4;
+  --paper-200: #dedacb;
+  --paper-100: #ece8db;
+  --paper-50: #f6f3ea;
+  --paper-0: #fffbf2;
+  --font-display: "Archivo Display", "Archivo", "Arial Narrow", sans-serif;
+  --font-body: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+[data-theme="dark"] {
+  --bg: var(--coal-900);
+  --surface: var(--coal-800);
+  --surface-2: var(--coal-700);
+  --line: var(--coal-600);
+  --edge: #7c7c71;
+  --scrim: rgba(12, 12, 10, 0.72);
+  --green-bg: #1a2c21;
+  --green-text: #3dbe7f;
+  --green-lamp: #3dbe7f;
+  --text: var(--paper-50);
+  --text-2: var(--coal-200);
+  --text-3: #9c9c90;
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg: var(--paper-50);
+  --surface: var(--paper-0);
+  --surface-2: var(--paper-100);
+  --line: var(--paper-200);
+  --edge: #7f7f73;
+  --scrim: rgba(20, 20, 18, 0.45);
+  --green-bg: #d7e1d4;
+  --green-text: #166e47;
+  --green-lamp: #166e47;
+  --text: var(--coal-900);
+  --text-2: var(--coal-500);
+  --text-3: #606056;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+h1, h2, h3, p { margin: 0; }
+body {
+  margin: 0;
+  background: #3f3f39;
+  color: #f6f3ea;
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.4;
+}
+.page { padding: 20px 24px 28px; width: 1640px; }
+.page-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid #7c7c71;
+}
+.page-head h1 {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 28px;
+  line-height: 1;
+  text-transform: uppercase;
+  color: #fffbf2;
+}
+.page-head .sub { font-size: 14px; color: #d6d3c4; }
+.row-label {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #d6d3c4;
+  margin: 12px 0 8px;
+}
+.phones { display: flex; gap: 20px; align-items: flex-start; }
+body.only-normal #section-largest { display: none; }
+body.only-largest #section-normal { display: none; }
+body.only-normal .page, body.only-largest .page { padding-top: 14px; padding-bottom: 16px; }
+body.only-normal .page-head, body.only-largest .page-head { margin-bottom: 8px; padding-bottom: 8px; }
+body.only-normal .row-label, body.only-largest .row-label { margin: 6px 0 8px; }
+figure { margin: 0; }
+figcaption {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #fffbf2;
+  margin-bottom: 6px;
+}
+.phone {
+  width: 360px;
+  height: 780px;
+  background: var(--bg);
+  color: var(--text);
+  border: 4px solid #0c0c0a;
+  border-radius: 28px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  font-size: 15px;
+  line-height: 1.35;
+  position: relative;
+}
+.phone.ios { width: 390px; border-radius: 44px; }
+.phone.big { height: 800px; font-size: 30px; line-height: 1.22; }
+.phone.ios.big { height: 844px; font-size: 32px; line-height: 1.22; }
+.status {
+  flex: none;
+  height: 28px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--bg);
+}
+.ios .status { height: 44px; padding: 0 24px; font-size: 15px; }
+.island { width: 96px; height: 26px; background: #0c0c0a; border-radius: 999px; }
+.sys-icons { display: flex; align-items: center; gap: 5px; }
+.sig { display: inline-block; width: 12px; height: 9px; background: var(--text); border-radius: 2px; }
+.bat { display: inline-block; width: 20px; height: 10px; border: 1.5px solid var(--text); border-radius: 2px; position: relative; }
+.bat::after { content: ""; position: absolute; inset: 1.5px 4px 1.5px 1.5px; background: var(--text); }
+
+.behind {
+  flex: 1;
+  min-height: 0;
+  background: var(--scrim);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding-top: 24px;
+}
+.sheet {
+  background: var(--bg);
+  border-top: 2px solid var(--edge);
+  border-radius: 22px 22px 0 0;
+  padding: 8px 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 100%;
+  overflow: hidden;
+  position: relative;
+}
+.scroll-rail { display: none; }
+.big .scroll-rail { display: block; position: absolute; right: 4px; top: 82px; bottom: 12px; width: 4px; border-radius: 999px; background: var(--line); }
+.big .scroll-thumb { position: absolute; top: 0; left: 0; right: 0; height: 55%; border-radius: 999px; background: var(--edge); }
+.scroll-note { margin-top: 8px; font-size: 12.5px; color: #d6d3c4; }
+.big .sheet { gap: 12px; padding: 8px 18px 14px 12px; }
+.grab {
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--edge);
+  margin: 0 auto 2px;
+  flex: none;
+}
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--text);
+  flex: none;
+}
+.sheet-title { font-size: 18px; font-weight: 800; color: var(--text); }
+.big .sheet-title { font-size: 26px; line-height: 1.12; }
+.big.ios .sheet-title { font-size: 28px; }
+.close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 2px solid var(--edge);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  flex: none;
+}
+.ios .close-btn { min-height: 44px; }
+.big .close-btn { min-height: 52px; font-size: 24px; padding: 6px 16px; }
+.big.ios .close-btn { font-size: 26px; }
+
+.sec { display: flex; flex-direction: column; gap: 6px; }
+.sec-head {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.big .sec-head { font-size: 22px; letter-spacing: 0.03em; }
+.big.ios .sec-head { font-size: 24px; }
+
+.row-card {
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.big .row-card { padding: 10px; align-items: flex-start; }
+.row-main { min-width: 0; flex: 1; }
+.row-title { font-size: 14.5px; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+.big .row-title { font-size: 26px; line-height: 1.18; }
+.big.ios .row-title { font-size: 28px; }
+.row-sub { font-size: 13px; color: var(--text-2); margin-top: 2px; }
+.big .row-sub { font-size: 24px; line-height: 1.2; margin-top: 4px; }
+.big.ios .row-sub { font-size: 26px; }
+.mono { font-family: var(--font-mono); font-size: 13px; overflow-wrap: anywhere; }
+.big .mono { font-size: 22px; }
+.big.ios .mono { font-size: 24px; }
+.more-dots {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: 50%;
+  border: 1.5px solid var(--edge);
+  background: var(--bg);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  font-weight: 900;
+  font-size: 18px;
+}
+.ios .more-dots { width: 44px; height: 44px; }
+.big .more-dots { width: 48px; height: 48px; font-size: 24px; }
+
+.site-group {
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.site-head {
+  padding: 9px 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.big .site-head { align-items: flex-start; padding: 10px; }
+.site-pages {
+  border-top: 1px solid var(--line);
+  padding: 7px 11px 9px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--surface-2);
+}
+.sub-page {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.big .sub-page { flex-direction: column; gap: 2px; font-size: 24px; line-height: 1.2; }
+.big.ios .sub-page { font-size: 26px; }
+.sub-date { color: var(--text-3); font-size: 12.5px; flex: none; }
+.big .sub-date { font-size: 22px; }
+.big.ios .sub-date { font-size: 24px; }
+
+.meter-card {
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.meter-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.meter-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--green-text);
+}
+.big .meter-stat { font-size: 26px; }
+.lamp { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--green-lamp); }
+.big .lamp { width: 13px; height: 13px; }
+.meter-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--edge);
+  overflow: hidden;
+}
+.meter-fill { height: 100%; width: 42%; background: var(--green-lamp); }
+.meter-note { font-size: 13px; color: var(--text-2); }
+.big .meter-note { font-size: 24px; line-height: 1.22; }
+.home-ind { flex: none; height: 18px; display: grid; place-items: center; background: var(--bg); }
+.home-ind::before { content: ""; width: 120px; height: 4px; border-radius: 999px; background: var(--text-2); }
+.ios .home-ind::before { width: 134px; height: 5px; background: var(--text); }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <h1>What this chat used</h1>
+    <div class="sub">One sheet from chat menu | No tabs, no generated summary | Empty sections hidden | Invented data only</div>
+  </header>
+
+  <section id="section-normal">
+    <div class="row-label">Normal text size (100%)</div>
+    <div class="phones">
+      <figure>
+        <figcaption>Android / Dark / Normal</figcaption>
+        <div class="phone" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <div class="behind">
+            <section class="sheet">
+              <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+              <div class="grab" aria-hidden="true"></div>
+              <div class="sheet-head">
+                <div class="sheet-title">What this chat used</div>
+                <span class="close-btn">Close</span>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Your files</div>
+                <div class="row-card">
+                  <div class="row-main">
+                    <div class="row-title">house-floorplan.pdf</div>
+                    <div class="row-sub">PDF, 4 pages · Kept whole</div>
+                  </div>
+                  <span class="more-dots" aria-label="Actions">&#8942;</span>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Pages read</div>
+                <div class="site-group">
+                  <div class="site-head">
+                    <div class="row-main">
+                      <div class="row-title mono">&#9662; nordic-pump.example</div>
+                      <div class="row-sub">2 pages read · Expanded</div>
+                    </div>
+                    <span class="more-dots" aria-label="Site actions">&#8942;</span>
+                  </div>
+                  <div class="site-pages">
+                    <div class="sub-page"><span>Noise levels and garden setback</span><span class="sub-date">18 Dec</span></div>
+                    <div class="sub-page"><span>Winter output at -10 C</span><span class="sub-date">18 Dec</span></div>
+                  </div>
+                </div>
+                <div class="site-group">
+                  <div class="site-head">
+                    <div class="row-main">
+                      <div class="row-title mono">&#9656; fieldguide.example</div>
+                      <div class="row-sub">3 pages read · Tap to show</div>
+                    </div>
+                    <span class="more-dots" aria-label="Site actions">&#8942;</span>
+                  </div>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Made here</div>
+                <div class="row-card">
+                  <div class="row-main">
+                    <div class="row-title">Lindenfeld heat-pump comparison</div>
+                    <div class="row-sub">Document v2 · Updated today</div>
+                  </div>
+                  <span class="more-dots" aria-label="Actions">&#8942;</span>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Room left</div>
+                <div class="meter-card">
+                  <div class="meter-top">
+                    <span class="meter-stat"><span class="lamp"></span>42% used</span>
+                    <span class="mono">54k of 128k</span>
+                  </div>
+                  <div class="meter-bar"><div class="meter-fill"></div></div>
+                  <div class="meter-note">Summarizes automatically around 70%.</div>
+                  <div class="meter-note">Earlier messages summarized · 1 file kept whole.</div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>Android / Light / Normal</figcaption>
+        <div class="phone" data-theme="light">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <div class="behind">
+            <section class="sheet">
+              <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+              <div class="grab" aria-hidden="true"></div>
+              <div class="sheet-head">
+                <div class="sheet-title">What this chat used</div>
+                <span class="close-btn">Close</span>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Your files</div>
+                <div class="row-card">
+                  <div class="row-main">
+                    <div class="row-title">house-floorplan.pdf</div>
+                    <div class="row-sub">PDF, 4 pages · Kept whole</div>
+                  </div>
+                  <span class="more-dots" aria-label="Actions">&#8942;</span>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Pages read</div>
+                <div class="site-group">
+                  <div class="site-head">
+                    <div class="row-main">
+                      <div class="row-title mono">&#9662; nordic-pump.example</div>
+                      <div class="row-sub">2 pages read · Expanded</div>
+                    </div>
+                    <span class="more-dots" aria-label="Site actions">&#8942;</span>
+                  </div>
+                  <div class="site-pages">
+                    <div class="sub-page"><span>Noise levels and garden setback</span><span class="sub-date">18 Dec</span></div>
+                    <div class="sub-page"><span>Winter output at -10 C</span><span class="sub-date">18 Dec</span></div>
+                  </div>
+                </div>
+                <div class="site-group">
+                  <div class="site-head">
+                    <div class="row-main">
+                      <div class="row-title mono">&#9656; fieldguide.example</div>
+                      <div class="row-sub">3 pages read · Tap to show</div>
+                    </div>
+                    <span class="more-dots" aria-label="Site actions">&#8942;</span>
+                  </div>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Made here</div>
+                <div class="row-card">
+                  <div class="row-main">
+                    <div class="row-title">Lindenfeld heat-pump comparison</div>
+                    <div class="row-sub">Document v2 · Updated today</div>
+                  </div>
+                  <span class="more-dots" aria-label="Actions">&#8942;</span>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Room left</div>
+                <div class="meter-card">
+                  <div class="meter-top">
+                    <span class="meter-stat"><span class="lamp"></span>42% used</span>
+                    <span class="mono">54k of 128k</span>
+                  </div>
+                  <div class="meter-bar"><div class="meter-fill"></div></div>
+                  <div class="meter-note">Summarizes automatically around 70%.</div>
+                  <div class="meter-note">Earlier messages summarized · 1 file kept whole.</div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Dark / Normal</figcaption>
+        <div class="phone ios" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <div class="behind">
+            <section class="sheet">
+              <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+              <div class="grab" aria-hidden="true"></div>
+              <div class="sheet-head">
+                <div class="sheet-title">What this chat used</div>
+                <span class="close-btn">Close</span>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Your files</div>
+                <div class="row-card">
+                  <div class="row-main">
+                    <div class="row-title">house-floorplan.pdf</div>
+                    <div class="row-sub">PDF, 4 pages · Kept whole</div>
+                  </div>
+                  <span class="more-dots" aria-label="Actions">&#8942;</span>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Pages read</div>
+                <div class="site-group">
+                  <div class="site-head">
+                    <div class="row-main">
+                      <div class="row-title mono">&#9662; nordic-pump.example</div>
+                      <div class="row-sub">2 pages read · Expanded</div>
+                    </div>
+                    <span class="more-dots" aria-label="Site actions">&#8942;</span>
+                  </div>
+                  <div class="site-pages">
+                    <div class="sub-page"><span>Noise levels and garden setback</span><span class="sub-date">18 Dec</span></div>
+                    <div class="sub-page"><span>Winter output at -10 C</span><span class="sub-date">18 Dec</span></div>
+                  </div>
+                </div>
+                <div class="site-group">
+                  <div class="site-head">
+                    <div class="row-main">
+                      <div class="row-title mono">&#9656; fieldguide.example</div>
+                      <div class="row-sub">3 pages read · Tap to show</div>
+                    </div>
+                    <span class="more-dots" aria-label="Site actions">&#8942;</span>
+                  </div>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Made here</div>
+                <div class="row-card">
+                  <div class="row-main">
+                    <div class="row-title">Lindenfeld heat-pump comparison</div>
+                    <div class="row-sub">Document v2 · Updated today</div>
+                  </div>
+                  <span class="more-dots" aria-label="Actions">&#8942;</span>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Room left</div>
+                <div class="meter-card">
+                  <div class="meter-top">
+                    <span class="meter-stat"><span class="lamp"></span>42% used</span>
+                    <span class="mono">54k of 128k</span>
+                  </div>
+                  <div class="meter-bar"><div class="meter-fill"></div></div>
+                  <div class="meter-note">Summarizes automatically around 70%.</div>
+                  <div class="meter-note">Earlier messages summarized · 1 file kept whole.</div>
+                </div>
+              </div>
+            </section>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Light / Normal</figcaption>
+        <div class="phone ios" data-theme="light">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <div class="behind">
+            <section class="sheet">
+              <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+              <div class="grab" aria-hidden="true"></div>
+              <div class="sheet-head">
+                <div class="sheet-title">What this chat used</div>
+                <span class="close-btn">Close</span>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Your files</div>
+                <div class="row-card">
+                  <div class="row-main">
+                    <div class="row-title">house-floorplan.pdf</div>
+                    <div class="row-sub">PDF, 4 pages · Kept whole</div>
+                  </div>
+                  <span class="more-dots" aria-label="Actions">&#8942;</span>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Pages read</div>
+                <div class="site-group">
+                  <div class="site-head">
+                    <div class="row-main">
+                      <div class="row-title mono">&#9662; nordic-pump.example</div>
+                      <div class="row-sub">2 pages read · Expanded</div>
+                    </div>
+                    <span class="more-dots" aria-label="Site actions">&#8942;</span>
+                  </div>
+                  <div class="site-pages">
+                    <div class="sub-page"><span>Noise levels and garden setback</span><span class="sub-date">18 Dec</span></div>
+                    <div class="sub-page"><span>Winter output at -10 C</span><span class="sub-date">18 Dec</span></div>
+                  </div>
+                </div>
+                <div class="site-group">
+                  <div class="site-head">
+                    <div class="row-main">
+                      <div class="row-title mono">&#9656; fieldguide.example</div>
+                      <div class="row-sub">3 pages read · Tap to show</div>
+                    </div>
+                    <span class="more-dots" aria-label="Site actions">&#8942;</span>
+                  </div>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Made here</div>
+                <div class="row-card">
+                  <div class="row-main">
+                    <div class="row-title">Lindenfeld heat-pump comparison</div>
+                    <div class="row-sub">Document v2 · Updated today</div>
+                  </div>
+                  <span class="more-dots" aria-label="Actions">&#8942;</span>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Room left</div>
+                <div class="meter-card">
+                  <div class="meter-top">
+                    <span class="meter-stat"><span class="lamp"></span>42% used</span>
+                    <span class="mono">54k of 128k</span>
+                  </div>
+                  <div class="meter-bar"><div class="meter-fill"></div></div>
+                  <div class="meter-note">Summarizes automatically around 70%.</div>
+                  <div class="meter-note">Earlier messages summarized · 1 file kept whole.</div>
+                </div>
+              </div>
+            </section>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <section id="section-largest">
+    <div class="row-label">Largest text size (200% Android, AX5 iPhone)</div>
+    <div class="phones">
+      <figure>
+        <figcaption>Android / Dark / Largest</figcaption>
+        <div class="phone big" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <div class="behind">
+            <section class="sheet">
+              <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+              <div class="grab" aria-hidden="true"></div>
+              <div class="sheet-head">
+                <div class="sheet-title">What this chat used</div>
+                <span class="close-btn">Close</span>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Your files</div>
+                <div class="row-card">
+                  <div class="row-main">
+                    <div class="row-title">house-floorplan.pdf</div>
+                    <div class="row-sub">PDF, 4 pages · Kept whole</div>
+                  </div>
+                  <span class="more-dots" aria-label="Actions">&#8942;</span>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Pages read</div>
+                <div class="site-group">
+                  <div class="site-head">
+                    <div class="row-main">
+                      <div class="row-title mono">&#9662; nordic-pump.example</div>
+                      <div class="row-sub">2 pages read · Expanded</div>
+                    </div>
+                    <span class="more-dots" aria-label="Site actions">&#8942;</span>
+                  </div>
+                  <div class="site-pages">
+                    <div class="sub-page"><span>Noise levels and garden setback</span><span class="sub-date">18 Dec</span></div>
+                    <div class="sub-page"><span>Winter output at -10 C</span><span class="sub-date">18 Dec</span></div>
+                  </div>
+                </div>
+                <div class="site-group">
+                  <div class="site-head">
+                    <div class="row-main">
+                      <div class="row-title mono">&#9656; fieldguide.example</div>
+                      <div class="row-sub">3 pages read · Tap to show</div>
+                    </div>
+                    <span class="more-dots" aria-label="Site actions">&#8942;</span>
+                  </div>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Made here</div>
+                <div class="row-card">
+                  <div class="row-main">
+                    <div class="row-title">Lindenfeld heat-pump comparison</div>
+                    <div class="row-sub">Document v2 · Updated today</div>
+                  </div>
+                  <span class="more-dots" aria-label="Actions">&#8942;</span>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Room left</div>
+                <div class="meter-card">
+                  <div class="meter-top">
+                    <span class="meter-stat"><span class="lamp"></span>42% used</span>
+                    <span class="mono">54k of 128k</span>
+                  </div>
+                  <div class="meter-bar"><div class="meter-fill"></div></div>
+                  <div class="meter-note">Summarizes automatically around 70%.</div>
+                  <div class="meter-note">Earlier messages summarized · 1 file kept whole.</div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>Android / Light / Largest</figcaption>
+        <div class="phone big" data-theme="light">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <div class="behind">
+            <section class="sheet">
+              <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+              <div class="grab" aria-hidden="true"></div>
+              <div class="sheet-head">
+                <div class="sheet-title">What this chat used</div>
+                <span class="close-btn">Close</span>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Your files</div>
+                <div class="row-card">
+                  <div class="row-main">
+                    <div class="row-title">house-floorplan.pdf</div>
+                    <div class="row-sub">PDF, 4 pages · Kept whole</div>
+                  </div>
+                  <span class="more-dots" aria-label="Actions">&#8942;</span>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Pages read</div>
+                <div class="site-group">
+                  <div class="site-head">
+                    <div class="row-main">
+                      <div class="row-title mono">&#9662; nordic-pump.example</div>
+                      <div class="row-sub">2 pages read · Expanded</div>
+                    </div>
+                    <span class="more-dots" aria-label="Site actions">&#8942;</span>
+                  </div>
+                  <div class="site-pages">
+                    <div class="sub-page"><span>Noise levels and garden setback</span><span class="sub-date">18 Dec</span></div>
+                    <div class="sub-page"><span>Winter output at -10 C</span><span class="sub-date">18 Dec</span></div>
+                  </div>
+                </div>
+                <div class="site-group">
+                  <div class="site-head">
+                    <div class="row-main">
+                      <div class="row-title mono">&#9656; fieldguide.example</div>
+                      <div class="row-sub">3 pages read · Tap to show</div>
+                    </div>
+                    <span class="more-dots" aria-label="Site actions">&#8942;</span>
+                  </div>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Made here</div>
+                <div class="row-card">
+                  <div class="row-main">
+                    <div class="row-title">Lindenfeld heat-pump comparison</div>
+                    <div class="row-sub">Document v2 · Updated today</div>
+                  </div>
+                  <span class="more-dots" aria-label="Actions">&#8942;</span>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Room left</div>
+                <div class="meter-card">
+                  <div class="meter-top">
+                    <span class="meter-stat"><span class="lamp"></span>42% used</span>
+                    <span class="mono">54k of 128k</span>
+                  </div>
+                  <div class="meter-bar"><div class="meter-fill"></div></div>
+                  <div class="meter-note">Summarizes automatically around 70%.</div>
+                  <div class="meter-note">Earlier messages summarized · 1 file kept whole.</div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Dark / Largest</figcaption>
+        <div class="phone ios big" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <div class="behind">
+            <section class="sheet">
+              <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+              <div class="grab" aria-hidden="true"></div>
+              <div class="sheet-head">
+                <div class="sheet-title">What this chat used</div>
+                <span class="close-btn">Close</span>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Your files</div>
+                <div class="row-card">
+                  <div class="row-main">
+                    <div class="row-title">house-floorplan.pdf</div>
+                    <div class="row-sub">PDF, 4 pages · Kept whole</div>
+                  </div>
+                  <span class="more-dots" aria-label="Actions">&#8942;</span>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Pages read</div>
+                <div class="site-group">
+                  <div class="site-head">
+                    <div class="row-main">
+                      <div class="row-title mono">&#9662; nordic-pump.example</div>
+                      <div class="row-sub">2 pages read · Expanded</div>
+                    </div>
+                    <span class="more-dots" aria-label="Site actions">&#8942;</span>
+                  </div>
+                  <div class="site-pages">
+                    <div class="sub-page"><span>Noise levels and garden setback</span><span class="sub-date">18 Dec</span></div>
+                    <div class="sub-page"><span>Winter output at -10 C</span><span class="sub-date">18 Dec</span></div>
+                  </div>
+                </div>
+                <div class="site-group">
+                  <div class="site-head">
+                    <div class="row-main">
+                      <div class="row-title mono">&#9656; fieldguide.example</div>
+                      <div class="row-sub">3 pages read · Tap to show</div>
+                    </div>
+                    <span class="more-dots" aria-label="Site actions">&#8942;</span>
+                  </div>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Made here</div>
+                <div class="row-card">
+                  <div class="row-main">
+                    <div class="row-title">Lindenfeld heat-pump comparison</div>
+                    <div class="row-sub">Document v2 · Updated today</div>
+                  </div>
+                  <span class="more-dots" aria-label="Actions">&#8942;</span>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Room left</div>
+                <div class="meter-card">
+                  <div class="meter-top">
+                    <span class="meter-stat"><span class="lamp"></span>42% used</span>
+                    <span class="mono">54k of 128k</span>
+                  </div>
+                  <div class="meter-bar"><div class="meter-fill"></div></div>
+                  <div class="meter-note">Summarizes automatically around 70%.</div>
+                  <div class="meter-note">Earlier messages summarized · 1 file kept whole.</div>
+                </div>
+              </div>
+            </section>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Light / Largest</figcaption>
+        <div class="phone ios big" data-theme="light">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <div class="behind">
+            <section class="sheet">
+              <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+              <div class="grab" aria-hidden="true"></div>
+              <div class="sheet-head">
+                <div class="sheet-title">What this chat used</div>
+                <span class="close-btn">Close</span>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Your files</div>
+                <div class="row-card">
+                  <div class="row-main">
+                    <div class="row-title">house-floorplan.pdf</div>
+                    <div class="row-sub">PDF, 4 pages · Kept whole</div>
+                  </div>
+                  <span class="more-dots" aria-label="Actions">&#8942;</span>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Pages read</div>
+                <div class="site-group">
+                  <div class="site-head">
+                    <div class="row-main">
+                      <div class="row-title mono">&#9662; nordic-pump.example</div>
+                      <div class="row-sub">2 pages read · Expanded</div>
+                    </div>
+                    <span class="more-dots" aria-label="Site actions">&#8942;</span>
+                  </div>
+                  <div class="site-pages">
+                    <div class="sub-page"><span>Noise levels and garden setback</span><span class="sub-date">18 Dec</span></div>
+                    <div class="sub-page"><span>Winter output at -10 C</span><span class="sub-date">18 Dec</span></div>
+                  </div>
+                </div>
+                <div class="site-group">
+                  <div class="site-head">
+                    <div class="row-main">
+                      <div class="row-title mono">&#9656; fieldguide.example</div>
+                      <div class="row-sub">3 pages read · Tap to show</div>
+                    </div>
+                    <span class="more-dots" aria-label="Site actions">&#8942;</span>
+                  </div>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Made here</div>
+                <div class="row-card">
+                  <div class="row-main">
+                    <div class="row-title">Lindenfeld heat-pump comparison</div>
+                    <div class="row-sub">Document v2 · Updated today</div>
+                  </div>
+                  <span class="more-dots" aria-label="Actions">&#8942;</span>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">Room left</div>
+                <div class="meter-card">
+                  <div class="meter-top">
+                    <span class="meter-stat"><span class="lamp"></span>42% used</span>
+                    <span class="mono">54k of 128k</span>
+                  </div>
+                  <div class="meter-bar"><div class="meter-fill"></div></div>
+                  <div class="meter-note">Summarizes automatically around 70%.</div>
+                  <div class="meter-note">Earlier messages summarized · 1 file kept whole.</div>
+                </div>
+              </div>
+            </section>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+    </div>
+    <p class="scroll-note">Honest fold at real phone height (Android 360x800 at 2.0x, iPhone 390x844 at AX5): scroll down for Made here and Room left.</p>
+  </section>
+</div>
+<script>
+if (location.hash === "#normal") document.body.classList.add("only-normal");
+if (location.hash === "#largest") document.body.classList.add("only-largest");
+</script>
+</body>
+</html>

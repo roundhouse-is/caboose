@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sites Caboose won't use (Caboose mockup)</title>
+<style>
+@font-face {
+  font-family: "Archivo";
+  src: url("../../site/assets/fonts/archivo-body.woff2") format("woff2");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo Display";
+  src: url("../../site/assets/fonts/archivo-display.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../../site/assets/fonts/jetbrains-mono.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+:root {
+  --coal-950: #0c0c0a;
+  --coal-900: #141412;
+  --coal-800: #1c1c19;
+  --coal-700: #272723;
+  --coal-600: #36362f;
+  --coal-500: #57574e;
+  --coal-200: #d6d3c4;
+  --paper-200: #dedacb;
+  --paper-100: #ece8db;
+  --paper-50: #f6f3ea;
+  --paper-0: #fffbf2;
+  --font-display: "Archivo Display", "Archivo", "Arial Narrow", sans-serif;
+  --font-body: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+[data-theme="dark"] {
+  --bg: var(--coal-900);
+  --surface: var(--coal-800);
+  --surface-2: var(--coal-700);
+  --line: var(--coal-600);
+  --edge: #7c7c71;
+  --text: var(--paper-50);
+  --text-2: var(--coal-200);
+  --text-3: #9c9c90;
+  --accent-fill: #d6341d;
+  --on-accent: var(--paper-0);
+  --inv-bg: var(--paper-50);
+  --inv-text: var(--coal-900);
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg: var(--paper-50);
+  --surface: var(--paper-0);
+  --surface-2: var(--paper-100);
+  --line: var(--paper-200);
+  --edge: #7f7f73;
+  --text: var(--coal-900);
+  --text-2: var(--coal-500);
+  --text-3: #606056;
+  --accent-fill: #d6341d;
+  --on-accent: var(--paper-0);
+  --inv-bg: var(--coal-900);
+  --inv-text: var(--paper-50);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+h1, h2, h3, p { margin: 0; }
+body {
+  margin: 0;
+  background: #3f3f39;
+  color: #f6f3ea;
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.4;
+}
+.page { padding: 20px 24px 28px; width: 1640px; }
+.page-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid #7c7c71;
+}
+.page-head h1 {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 28px;
+  line-height: 1;
+  text-transform: uppercase;
+  color: #fffbf2;
+}
+.page-head .sub { font-size: 14px; color: #d6d3c4; }
+.row-label {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #d6d3c4;
+  margin: 12px 0 8px;
+}
+.phones { display: flex; gap: 20px; align-items: flex-start; }
+body.only-normal #section-largest { display: none; }
+body.only-largest #section-normal { display: none; }
+body.only-normal .page, body.only-largest .page { padding-top: 14px; padding-bottom: 16px; }
+body.only-normal .page-head, body.only-largest .page-head { margin-bottom: 8px; padding-bottom: 8px; }
+body.only-normal .row-label, body.only-largest .row-label { margin: 6px 0 8px; }
+figure { margin: 0; }
+figcaption {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #fffbf2;
+  margin-bottom: 6px;
+}
+.phone {
+  width: 360px;
+  height: 780px;
+  background: var(--bg);
+  color: var(--text);
+  border: 4px solid #0c0c0a;
+  border-radius: 28px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  font-size: 15px;
+  line-height: 1.38;
+}
+.phone.ios { width: 390px; border-radius: 44px; }
+.phone.big { height: 800px; font-size: 30px; line-height: 1.22; }
+.phone.ios.big { height: 844px; font-size: 32px; line-height: 1.22; }
+.status {
+  flex: none;
+  height: 28px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+.ios .status { height: 44px; padding: 0 24px; font-size: 15px; }
+.island { width: 96px; height: 26px; background: #0c0c0a; border-radius: 999px; }
+.sys-icons { display: flex; align-items: center; gap: 5px; }
+.sig { display: inline-block; width: 12px; height: 9px; background: var(--text); border-radius: 2px; }
+.bat { display: inline-block; width: 20px; height: 10px; border: 1.5px solid var(--text); border-radius: 2px; position: relative; }
+.bat::after { content: ""; position: absolute; inset: 1.5px 4px 1.5px 1.5px; background: var(--text); }
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  min-height: 52px;
+  border-bottom: 2px solid var(--text);
+}
+.ios .bar { border-bottom: 0; padding: 2px 14px 6px; min-height: 48px; }
+.bar-btn { width: 48px; height: 48px; flex: none; display: grid; place-items: center; color: var(--text); }
+.ios .bar-btn { width: 44px; height: 44px; }
+.ios .bar-btn.round { border-radius: 50%; background: var(--surface); border: 1.5px solid var(--line); }
+.bar-btn svg { width: 22px; height: 22px; }
+.big .bar-btn svg { width: 28px; height: 28px; }
+.bar-title { flex: 1; min-width: 0; font-weight: 800; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ios .bar-title { text-align: center; }
+.big .bar-title { font-size: 22px; }
+.big.ios .bar-title { font-size: 23px; }
+.bar-spacer { width: 48px; flex: none; }
+.ios .bar-spacer { width: 44px; }
+
+.screen {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  position: relative;
+}
+.big .screen { padding: 10px 18px 10px 12px; gap: 12px; }
+.page-heading { font-size: 20px; font-weight: 800; color: var(--text); line-height: 1.2; }
+.big .page-heading { font-size: 32px; line-height: 1.12; }
+.big.ios .page-heading { font-size: 34px; }
+.lead { font-size: 14.5px; color: var(--text-2); }
+.big .lead { font-size: 26px; line-height: 1.22; }
+.big.ios .lead { font-size: 28px; }
+.sec-head {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin-bottom: 6px;
+}
+.big .sec-head { font-size: 22px; letter-spacing: 0.03em; }
+.big.ios .sec-head { font-size: 24px; }
+
+.add-row { display: flex; gap: 8px; align-items: stretch; }
+.big .add-row { flex-direction: column; }
+.add-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  border: 2px solid var(--edge);
+  border-radius: 10px;
+  background: var(--surface);
+  padding: 11px 12px;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  color: var(--text-3);
+}
+.ios .add-input { min-height: 44px; }
+.big .add-input { font-size: 26px; min-height: 58px; line-height: 1.2; }
+.add-btn {
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: var(--accent-fill);
+  color: var(--on-accent);
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  font-weight: 800;
+  flex: none;
+}
+.ios .add-btn { min-height: 44px; }
+.big .add-btn { min-height: 60px; border-radius: 28px; width: 100%; font-size: 28px; }
+
+.site-list { display: flex; flex-direction: column; gap: 8px; }
+.site-row {
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.big .site-row { flex-direction: column; align-items: stretch; gap: 10px; }
+.site-host { font-family: var(--font-mono); font-size: 13.5px; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+.big .site-host { font-size: 24px; line-height: 1.2; }
+.site-note { font-size: 12.5px; color: var(--text-3); margin-top: 2px; }
+.big .site-note { font-size: 24px; }
+.remove-btn {
+  min-height: 48px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 2px solid var(--edge);
+  background: var(--bg);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 700;
+  flex: none;
+}
+.ios .remove-btn { min-height: 44px; }
+.big .remove-btn { min-height: 58px; border-radius: 28px; width: 100%; font-size: 28px; }
+
+.rule-note {
+  background: var(--surface-2);
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.big .rule-note { font-size: 24px; line-height: 1.22; }
+
+.scroll-rail { display: none; }
+.big .scroll-rail { display: block; position: absolute; right: 4px; top: 10px; bottom: 10px; width: 4px; border-radius: 999px; background: var(--line); }
+.big .scroll-thumb { position: absolute; top: 0; left: 0; right: 0; height: 55%; border-radius: 999px; background: var(--edge); }
+.scroll-note { margin-top: 8px; font-size: 12.5px; color: #d6d3c4; }
+.snack-wrap { flex: none; padding: 8px 14px 12px; background: var(--bg); border-top: 2px solid var(--line); }
+.snack {
+  background: var(--inv-bg);
+  color: var(--inv-text);
+  border-radius: 12px;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  flex-wrap: wrap;
+}
+.big .snack { font-size: 23px; line-height: 1.18; padding: 8px 12px; gap: 4px 10px; }
+.snack-undo {
+  font-weight: 900;
+  text-decoration: underline;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 6px;
+}
+.ios .snack-undo { min-width: 44px; min-height: 44px; }
+.home-ind { flex: none; height: 18px; display: grid; place-items: center; }
+.home-ind::before { content: ""; width: 120px; height: 4px; border-radius: 999px; background: var(--text-2); }
+.ios .home-ind::before { width: 134px; height: 5px; background: var(--text); }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <h1>Sites Caboose won't use</h1>
+    <div class="sub">Settings &gt; Web search | Client-side host filtering across all search services | Invented data only</div>
+  </header>
+
+  <section id="section-normal">
+    <div class="row-label">Normal text size (100%)</div>
+    <div class="phones">
+      <figure>
+        <figcaption>Android / Dark / Normal</figcaption>
+        <div class="phone" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Blocked sites</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="screen">
+            <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+            <div class="page-heading">Sites Caboose won't use</div>
+            <p class="lead">Results from these sites and their subdomains are left out of web search and automatic page reading.</p>
+            <div>
+              <div class="sec-head">Add a site</div>
+              <div class="add-row">
+                <div class="add-input">example.org</div>
+                <span class="add-btn">Add</span>
+              </div>
+            </div>
+            <div>
+              <div class="sec-head">Blocked sites (2)</div>
+              <div class="site-list">
+                <div class="site-row">
+                  <div>
+                    <div class="site-host">aggregator-spam.example</div>
+                    <div class="site-note">Includes subdomains</div>
+                  </div>
+                  <span class="remove-btn">Remove</span>
+                </div>
+                <div class="site-row">
+                  <div>
+                    <div class="site-host">repost-hub.example</div>
+                    <div class="site-note">Includes subdomains</div>
+                  </div>
+                  <span class="remove-btn">Remove</span>
+                </div>
+              </div>
+            </div>
+            <div class="rule-note">If you paste a link from one of these sites yourself, Caboose still reads it for you.</div>
+          </div>
+          <div class="snack-wrap">
+            <div class="snack">
+              <span>Removed old-mirror.example</span>
+              <span class="snack-undo">Undo</span>
+            </div>
+          </div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>Android / Light / Normal</figcaption>
+        <div class="phone" data-theme="light">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Blocked sites</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="screen">
+            <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+            <div class="page-heading">Sites Caboose won't use</div>
+            <p class="lead">Results from these sites and their subdomains are left out of web search and automatic page reading.</p>
+            <div>
+              <div class="sec-head">Add a site</div>
+              <div class="add-row">
+                <div class="add-input">example.org</div>
+                <span class="add-btn">Add</span>
+              </div>
+            </div>
+            <div>
+              <div class="sec-head">Blocked sites (2)</div>
+              <div class="site-list">
+                <div class="site-row">
+                  <div>
+                    <div class="site-host">aggregator-spam.example</div>
+                    <div class="site-note">Includes subdomains</div>
+                  </div>
+                  <span class="remove-btn">Remove</span>
+                </div>
+                <div class="site-row">
+                  <div>
+                    <div class="site-host">repost-hub.example</div>
+                    <div class="site-note">Includes subdomains</div>
+                  </div>
+                  <span class="remove-btn">Remove</span>
+                </div>
+              </div>
+            </div>
+            <div class="rule-note">If you paste a link from one of these sites yourself, Caboose still reads it for you.</div>
+          </div>
+          <div class="snack-wrap">
+            <div class="snack">
+              <span>Removed old-mirror.example</span>
+              <span class="snack-undo">Undo</span>
+            </div>
+          </div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Dark / Normal</figcaption>
+        <div class="phone ios" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Blocked sites</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="screen">
+            <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+            <div class="page-heading">Sites Caboose won't use</div>
+            <p class="lead">Results from these sites and their subdomains are left out of web search and automatic page reading.</p>
+            <div>
+              <div class="sec-head">Add a site</div>
+              <div class="add-row">
+                <div class="add-input">example.org</div>
+                <span class="add-btn">Add</span>
+              </div>
+            </div>
+            <div>
+              <div class="sec-head">Blocked sites (2)</div>
+              <div class="site-list">
+                <div class="site-row">
+                  <div>
+                    <div class="site-host">aggregator-spam.example</div>
+                    <div class="site-note">Includes subdomains</div>
+                  </div>
+                  <span class="remove-btn">Remove</span>
+                </div>
+                <div class="site-row">
+                  <div>
+                    <div class="site-host">repost-hub.example</div>
+                    <div class="site-note">Includes subdomains</div>
+                  </div>
+                  <span class="remove-btn">Remove</span>
+                </div>
+              </div>
+            </div>
+            <div class="rule-note">If you paste a link from one of these sites yourself, Caboose still reads it for you.</div>
+          </div>
+          <div class="snack-wrap">
+            <div class="snack">
+              <span>Removed old-mirror.example</span>
+              <span class="snack-undo">Undo</span>
+            </div>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Light / Normal</figcaption>
+        <div class="phone ios" data-theme="light">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Blocked sites</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="screen">
+            <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+            <div class="page-heading">Sites Caboose won't use</div>
+            <p class="lead">Results from these sites and their subdomains are left out of web search and automatic page reading.</p>
+            <div>
+              <div class="sec-head">Add a site</div>
+              <div class="add-row">
+                <div class="add-input">example.org</div>
+                <span class="add-btn">Add</span>
+              </div>
+            </div>
+            <div>
+              <div class="sec-head">Blocked sites (2)</div>
+              <div class="site-list">
+                <div class="site-row">
+                  <div>
+                    <div class="site-host">aggregator-spam.example</div>
+                    <div class="site-note">Includes subdomains</div>
+                  </div>
+                  <span class="remove-btn">Remove</span>
+                </div>
+                <div class="site-row">
+                  <div>
+                    <div class="site-host">repost-hub.example</div>
+                    <div class="site-note">Includes subdomains</div>
+                  </div>
+                  <span class="remove-btn">Remove</span>
+                </div>
+              </div>
+            </div>
+            <div class="rule-note">If you paste a link from one of these sites yourself, Caboose still reads it for you.</div>
+          </div>
+          <div class="snack-wrap">
+            <div class="snack">
+              <span>Removed old-mirror.example</span>
+              <span class="snack-undo">Undo</span>
+            </div>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <section id="section-largest">
+    <div class="row-label">Largest text size (200% Android, AX5 iPhone)</div>
+    <div class="phones">
+      <figure>
+        <figcaption>Android / Dark / Largest</figcaption>
+        <div class="phone big" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Blocked sites</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="screen">
+            <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+            <div class="page-heading">Sites Caboose won't use</div>
+            <p class="lead">Results from these sites and their subdomains are left out of web search and automatic page reading.</p>
+            <div>
+              <div class="sec-head">Add a site</div>
+              <div class="add-row">
+                <div class="add-input">example.org</div>
+                <span class="add-btn">Add</span>
+              </div>
+            </div>
+            <div>
+              <div class="sec-head">Blocked sites (2)</div>
+              <div class="site-list">
+                <div class="site-row">
+                  <div>
+                    <div class="site-host">aggregator-spam.example</div>
+                    <div class="site-note">Includes subdomains</div>
+                  </div>
+                  <span class="remove-btn">Remove</span>
+                </div>
+                <div class="site-row">
+                  <div>
+                    <div class="site-host">repost-hub.example</div>
+                    <div class="site-note">Includes subdomains</div>
+                  </div>
+                  <span class="remove-btn">Remove</span>
+                </div>
+              </div>
+            </div>
+            <div class="rule-note">If you paste a link from one of these sites yourself, Caboose still reads it for you.</div>
+          </div>
+          <div class="snack-wrap">
+            <div class="snack">
+              <span>Removed old-mirror.example</span>
+              <span class="snack-undo">Undo</span>
+            </div>
+          </div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>Android / Light / Largest</figcaption>
+        <div class="phone big" data-theme="light">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Blocked sites</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="screen">
+            <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+            <div class="page-heading">Sites Caboose won't use</div>
+            <p class="lead">Results from these sites and their subdomains are left out of web search and automatic page reading.</p>
+            <div>
+              <div class="sec-head">Add a site</div>
+              <div class="add-row">
+                <div class="add-input">example.org</div>
+                <span class="add-btn">Add</span>
+              </div>
+            </div>
+            <div>
+              <div class="sec-head">Blocked sites (2)</div>
+              <div class="site-list">
+                <div class="site-row">
+                  <div>
+                    <div class="site-host">aggregator-spam.example</div>
+                    <div class="site-note">Includes subdomains</div>
+                  </div>
+                  <span class="remove-btn">Remove</span>
+                </div>
+                <div class="site-row">
+                  <div>
+                    <div class="site-host">repost-hub.example</div>
+                    <div class="site-note">Includes subdomains</div>
+                  </div>
+                  <span class="remove-btn">Remove</span>
+                </div>
+              </div>
+            </div>
+            <div class="rule-note">If you paste a link from one of these sites yourself, Caboose still reads it for you.</div>
+          </div>
+          <div class="snack-wrap">
+            <div class="snack">
+              <span>Removed old-mirror.example</span>
+              <span class="snack-undo">Undo</span>
+            </div>
+          </div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Dark / Largest</figcaption>
+        <div class="phone ios big" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Blocked sites</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="screen">
+            <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+            <div class="page-heading">Sites Caboose won't use</div>
+            <p class="lead">Results from these sites and their subdomains are left out of web search and automatic page reading.</p>
+            <div>
+              <div class="sec-head">Add a site</div>
+              <div class="add-row">
+                <div class="add-input">example.org</div>
+                <span class="add-btn">Add</span>
+              </div>
+            </div>
+            <div>
+              <div class="sec-head">Blocked sites (2)</div>
+              <div class="site-list">
+                <div class="site-row">
+                  <div>
+                    <div class="site-host">aggregator-spam.example</div>
+                    <div class="site-note">Includes subdomains</div>
+                  </div>
+                  <span class="remove-btn">Remove</span>
+                </div>
+                <div class="site-row">
+                  <div>
+                    <div class="site-host">repost-hub.example</div>
+                    <div class="site-note">Includes subdomains</div>
+                  </div>
+                  <span class="remove-btn">Remove</span>
+                </div>
+              </div>
+            </div>
+            <div class="rule-note">If you paste a link from one of these sites yourself, Caboose still reads it for you.</div>
+          </div>
+          <div class="snack-wrap">
+            <div class="snack">
+              <span>Removed old-mirror.example</span>
+              <span class="snack-undo">Undo</span>
+            </div>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Light / Largest</figcaption>
+        <div class="phone ios big" data-theme="light">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Blocked sites</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="screen">
+            <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+            <div class="page-heading">Sites Caboose won't use</div>
+            <p class="lead">Results from these sites and their subdomains are left out of web search and automatic page reading.</p>
+            <div>
+              <div class="sec-head">Add a site</div>
+              <div class="add-row">
+                <div class="add-input">example.org</div>
+                <span class="add-btn">Add</span>
+              </div>
+            </div>
+            <div>
+              <div class="sec-head">Blocked sites (2)</div>
+              <div class="site-list">
+                <div class="site-row">
+                  <div>
+                    <div class="site-host">aggregator-spam.example</div>
+                    <div class="site-note">Includes subdomains</div>
+                  </div>
+                  <span class="remove-btn">Remove</span>
+                </div>
+                <div class="site-row">
+                  <div>
+                    <div class="site-host">repost-hub.example</div>
+                    <div class="site-note">Includes subdomains</div>
+                  </div>
+                  <span class="remove-btn">Remove</span>
+                </div>
+              </div>
+            </div>
+            <div class="rule-note">If you paste a link from one of these sites yourself, Caboose still reads it for you.</div>
+          </div>
+          <div class="snack-wrap">
+            <div class="snack">
+              <span>Removed old-mirror.example</span>
+              <span class="snack-undo">Undo</span>
+            </div>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+    </div>
+    <p class="scroll-note">Honest fold at real phone height (Android 360x800 at 2.0x, iPhone 390x844 at AX5): scroll down for Remove buttons, repost-hub.example, and the pasted-link note.</p>
+  </section>
+</div>
+<script>
+if (location.hash === "#normal") document.body.classList.add("only-normal");
+if (location.hash === "#largest") document.body.classList.add("only-largest");
+</script>
+</body>
+</html>

@@ -1,0 +1,757 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compaction, borrows, and chat menu (Caboose mockup)</title>
+<style>
+@font-face {
+  font-family: "Archivo";
+  src: url("../../site/assets/fonts/archivo-body.woff2") format("woff2");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo Display";
+  src: url("../../site/assets/fonts/archivo-display.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+:root {
+  --coal-950: #0c0c0a;
+  --coal-900: #141412;
+  --coal-800: #1c1c19;
+  --coal-700: #272723;
+  --coal-600: #36362f;
+  --coal-500: #57574e;
+  --coal-200: #d6d3c4;
+  --paper-200: #dedacb;
+  --paper-100: #ece8db;
+  --paper-50: #f6f3ea;
+  --paper-0: #fffbf2;
+  --font-display: "Archivo Display", "Archivo", "Arial Narrow", sans-serif;
+  --font-body: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+[data-theme="dark"] {
+  --bg: var(--coal-900);
+  --surface: var(--coal-800);
+  --surface-2: var(--coal-700);
+  --line: var(--coal-600);
+  --edge: #7c7c71;
+  --green-lamp: #3dbe7f;
+  --green-text: #3dbe7f;
+  --scrim: rgba(12, 12, 10, 0.72);
+  --text: var(--paper-50);
+  --text-2: var(--coal-200);
+  --text-3: #9c9c90;
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg: var(--paper-50);
+  --surface: var(--paper-0);
+  --surface-2: var(--paper-100);
+  --line: var(--paper-200);
+  --edge: #7f7f73;
+  --green-lamp: #166e47;
+  --green-text: #166e47;
+  --scrim: rgba(20, 20, 18, 0.45);
+  --text: var(--coal-900);
+  --text-2: var(--coal-500);
+  --text-3: #606056;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+h1, h2, h3, p { margin: 0; }
+body {
+  margin: 0;
+  background: #3f3f39;
+  color: #f6f3ea;
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.4;
+}
+.page { padding: 20px 24px 28px; width: 1640px; }
+.page-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid #7c7c71;
+}
+.page-head h1 {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 28px;
+  line-height: 1;
+  text-transform: uppercase;
+  color: #fffbf2;
+}
+.page-head .sub { font-size: 14px; color: #d6d3c4; }
+.row-label {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #d6d3c4;
+  margin: 12px 0 8px;
+}
+.phones { display: flex; gap: 20px; align-items: flex-start; }
+body.only-normal #section-largest { display: none; }
+body.only-largest #section-normal { display: none; }
+body.only-normal .page, body.only-largest .page { padding-top: 14px; padding-bottom: 16px; }
+body.only-normal .page-head, body.only-largest .page-head { margin-bottom: 8px; padding-bottom: 8px; }
+body.only-normal .row-label, body.only-largest .row-label { margin: 6px 0 8px; }
+figure { margin: 0; }
+figcaption {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #fffbf2;
+  margin-bottom: 6px;
+}
+.phone {
+  width: 360px;
+  height: 780px;
+  background: var(--bg);
+  color: var(--text);
+  border: 4px solid #0c0c0a;
+  border-radius: 28px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  font-size: 15px;
+  line-height: 1.35;
+}
+.phone.ios { width: 390px; border-radius: 44px; }
+.phone.big { height: 800px; font-size: 30px; line-height: 1.22; }
+.phone.ios.big { height: 844px; font-size: 32px; line-height: 1.22; }
+.status {
+  flex: none;
+  height: 28px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+.ios .status { height: 44px; padding: 0 24px; font-size: 15px; }
+.island { width: 96px; height: 26px; background: #0c0c0a; border-radius: 999px; }
+.sys-icons { display: flex; align-items: center; gap: 5px; }
+.sig { display: inline-block; width: 12px; height: 9px; background: var(--text); border-radius: 2px; }
+.bat { display: inline-block; width: 20px; height: 10px; border: 1.5px solid var(--text); border-radius: 2px; position: relative; }
+.bat::after { content: ""; position: absolute; inset: 1.5px 4px 1.5px 1.5px; background: var(--text); }
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  min-height: 52px;
+  border-bottom: 2px solid var(--text);
+}
+.ios .bar { border-bottom: 0; padding: 2px 14px 6px; min-height: 48px; }
+.bar-btn { width: 48px; height: 48px; flex: none; display: grid; place-items: center; color: var(--text); }
+.ios .bar-btn { width: 44px; height: 44px; }
+.ios .bar-btn.round { border-radius: 50%; background: var(--surface); border: 1.5px solid var(--line); }
+.bar-btn svg { width: 22px; height: 22px; }
+.big .bar-btn svg { width: 28px; height: 28px; }
+.bar-title { flex: 1; min-width: 0; font-weight: 800; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ios .bar-title { text-align: center; }
+.big .bar-title { font-size: 18px; }
+.big.ios .bar-title { font-size: 21px; }
+
+.stage { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; overflow: hidden; }
+.thread {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.big .thread { padding: 10px 18px 10px 12px; gap: 8px; position: relative; }
+.scroll-rail { display: none; }
+.big .scroll-rail { display: block; position: absolute; right: 4px; top: 8px; bottom: 8px; width: 4px; border-radius: 999px; background: var(--line); }
+.big .scroll-thumb { position: absolute; top: 0; left: 0; right: 0; height: 55%; border-radius: 999px; background: var(--edge); }
+.scroll-note { margin-top: 8px; font-size: 12.5px; color: #d6d3c4; }
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1.5px solid var(--line);
+  background: var(--surface-2);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-2);
+  text-align: center;
+  justify-content: center;
+  overflow-wrap: anywhere;
+}
+.big .divider { font-size: 24px; line-height: 1.2; }
+
+.user-bubble {
+  align-self: flex-end;
+  background: var(--surface-2);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  padding: 9px 12px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+.big .user-bubble { font-size: 28px; line-height: 1.2; }
+
+.folded-row {
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 11px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--text);
+}
+.big .folded-row { font-size: 26px; line-height: 1.2; flex-wrap: wrap; }
+.lamp-g { width: 9px; height: 9px; border-radius: 50%; background: var(--green-lamp); margin-top: 6px; flex: none; }
+.big .lamp-g { width: 13px; height: 13px; margin-top: 9px; }
+.folded-left { display: flex; gap: 8px; align-items: flex-start; flex: 1; min-width: 0; }
+.show-tag { font-weight: 700; color: var(--text-2); font-size: 13.5px; flex: none; text-decoration: underline; }
+.big .show-tag { font-size: 24px; }
+
+.menu-scrim {
+  flex: none;
+  margin-top: auto;
+  background: var(--bg);
+  border-top: 2.5px solid var(--edge);
+  border-radius: 20px 20px 0 0;
+  padding: 8px 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.big .menu-scrim { padding: 8px 12px 12px; gap: 8px; }
+.grab { width: 40px; height: 4px; border-radius: 999px; background: var(--edge); margin: 0 auto 2px; }
+.menu-head {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  padding-bottom: 4px;
+}
+.big .menu-head { font-size: 22px; letter-spacing: 0.03em; }
+.menu-item {
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.big .menu-item { padding: 10px; align-items: center; }
+.menu-main { flex: 1; min-width: 0; }
+.menu-title { font-size: 15px; font-weight: 800; color: var(--text); }
+.big .menu-title { font-size: 26px; line-height: 1.18; }
+.big.ios .menu-title { font-size: 28px; }
+.menu-hint { font-size: 13.5px; color: var(--text-2); margin-top: 2px; }
+.big .menu-hint { font-size: 24px; line-height: 1.2; }
+.menu-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--text-2);
+  flex: none;
+}
+.sw-off {
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  border: 2px solid var(--edge);
+  background: var(--bg);
+  position: relative;
+  display: inline-block;
+  flex: none;
+}
+.sw-off::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--edge);
+}
+.menu-arrow { font-size: 22px; font-weight: 800; color: var(--text-2); flex: none; line-height: 1; }
+.big .menu-state { font-size: 22px; margin-top: 4px; }
+.big .menu-arrow { font-size: 30px; }
+.home-ind { flex: none; height: 18px; display: grid; place-items: center; background: var(--bg); }
+.home-ind::before { content: ""; width: 120px; height: 4px; border-radius: 999px; background: var(--text-2); }
+.ios .home-ind::before { width: 134px; height: 5px; background: var(--text); }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <h1>Compaction, borrows, and chat menu</h1>
+    <div class="sub">Files kept whole marker | Plan approved bubble | Legible counts &amp; skill row | Menu hints | Invented data only</div>
+  </header>
+
+  <section id="section-normal">
+    <div class="row-label">Normal text size (100%)</div>
+    <div class="phones">
+      <figure>
+        <figcaption>Android / Dark / Normal</figcaption>
+        <div class="phone" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Lindenfeld heat pumps</div>
+            <span class="bar-btn" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </header>
+          <div class="stage">
+            <div class="thread">
+              <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+              <div class="divider">Earlier messages summarized · house-floorplan.pdf kept whole</div>
+              <div class="user-bubble">Plan approved</div>
+              <div class="folded-row">
+                <div class="folded-left"><span class="lamp-g"></span><span>4 searches, 6 pages read, 40 claims checked, 1:27</span></div>
+                <span class="show-tag">Show</span>
+              </div>
+              <div class="folded-row">
+                <div class="folded-left"><span class="lamp-g"></span><span>Used your skill: <strong>Charts</strong></span></div>
+                <span class="show-tag">Show</span>
+              </div>
+            </div>
+            <section class="menu-scrim">
+              <div class="grab" aria-hidden="true"></div>
+              <div class="menu-head">Chat menu</div>
+              <div class="menu-item">
+                <div class="menu-main">
+                  <div class="menu-title">What this chat used</div>
+                  <div class="menu-hint">Files, pages read, documents, room left</div>
+                </div>
+                <span class="menu-arrow">&rsaquo;</span>
+              </div>
+              <div class="menu-item">
+                <div class="menu-main">
+                  <div class="menu-title">Auto mode</div>
+                  <div class="menu-hint">Approve actions without asking</div>
+                </div>
+                <span class="menu-state"><span class="sw-off" aria-hidden="true"></span>Off</span>
+              </div>
+              <div class="menu-item">
+                <div class="menu-main">
+                  <div class="menu-title">Read answers aloud</div>
+                  <div class="menu-hint">Speak each new reply as it finishes</div>
+                </div>
+                <span class="menu-state"><span class="sw-off" aria-hidden="true"></span>Off</span>
+              </div>
+            </section>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>Android / Light / Normal</figcaption>
+        <div class="phone" data-theme="light">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Lindenfeld heat pumps</div>
+            <span class="bar-btn" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </header>
+          <div class="stage">
+            <div class="thread">
+              <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+              <div class="divider">Earlier messages summarized · house-floorplan.pdf kept whole</div>
+              <div class="user-bubble">Plan approved</div>
+              <div class="folded-row">
+                <div class="folded-left"><span class="lamp-g"></span><span>4 searches, 6 pages read, 40 claims checked, 1:27</span></div>
+                <span class="show-tag">Show</span>
+              </div>
+              <div class="folded-row">
+                <div class="folded-left"><span class="lamp-g"></span><span>Used your skill: <strong>Charts</strong></span></div>
+                <span class="show-tag">Show</span>
+              </div>
+            </div>
+            <section class="menu-scrim">
+              <div class="grab" aria-hidden="true"></div>
+              <div class="menu-head">Chat menu</div>
+              <div class="menu-item">
+                <div class="menu-main">
+                  <div class="menu-title">What this chat used</div>
+                  <div class="menu-hint">Files, pages read, documents, room left</div>
+                </div>
+                <span class="menu-arrow">&rsaquo;</span>
+              </div>
+              <div class="menu-item">
+                <div class="menu-main">
+                  <div class="menu-title">Auto mode</div>
+                  <div class="menu-hint">Approve actions without asking</div>
+                </div>
+                <span class="menu-state"><span class="sw-off" aria-hidden="true"></span>Off</span>
+              </div>
+              <div class="menu-item">
+                <div class="menu-main">
+                  <div class="menu-title">Read answers aloud</div>
+                  <div class="menu-hint">Speak each new reply as it finishes</div>
+                </div>
+                <span class="menu-state"><span class="sw-off" aria-hidden="true"></span>Off</span>
+              </div>
+            </section>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Dark / Normal</figcaption>
+        <div class="phone ios" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Lindenfeld heat pumps</div>
+            <span class="bar-btn round" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </header>
+          <div class="stage">
+            <div class="thread">
+              <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+              <div class="divider">Earlier messages summarized · house-floorplan.pdf kept whole</div>
+              <div class="user-bubble">Plan approved</div>
+              <div class="folded-row">
+                <div class="folded-left"><span class="lamp-g"></span><span>4 searches, 6 pages read, 40 claims checked, 1:27</span></div>
+                <span class="show-tag">Show</span>
+              </div>
+              <div class="folded-row">
+                <div class="folded-left"><span class="lamp-g"></span><span>Used your skill: <strong>Charts</strong></span></div>
+                <span class="show-tag">Show</span>
+              </div>
+            </div>
+            <section class="menu-scrim">
+              <div class="grab" aria-hidden="true"></div>
+              <div class="menu-head">Chat menu</div>
+              <div class="menu-item">
+                <div class="menu-main">
+                  <div class="menu-title">What this chat used</div>
+                  <div class="menu-hint">Files, pages read, documents, room left</div>
+                </div>
+                <span class="menu-arrow">&rsaquo;</span>
+              </div>
+              <div class="menu-item">
+                <div class="menu-main">
+                  <div class="menu-title">Auto mode</div>
+                  <div class="menu-hint">Approve actions without asking</div>
+                </div>
+                <span class="menu-state"><span class="sw-off" aria-hidden="true"></span>Off</span>
+              </div>
+              <div class="menu-item">
+                <div class="menu-main">
+                  <div class="menu-title">Read answers aloud</div>
+                  <div class="menu-hint">Speak each new reply as it finishes</div>
+                </div>
+                <span class="menu-state"><span class="sw-off" aria-hidden="true"></span>Off</span>
+              </div>
+            </section>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Light / Normal</figcaption>
+        <div class="phone ios" data-theme="light">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Lindenfeld heat pumps</div>
+            <span class="bar-btn round" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </header>
+          <div class="stage">
+            <div class="thread">
+              <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+              <div class="divider">Earlier messages summarized · house-floorplan.pdf kept whole</div>
+              <div class="user-bubble">Plan approved</div>
+              <div class="folded-row">
+                <div class="folded-left"><span class="lamp-g"></span><span>4 searches, 6 pages read, 40 claims checked, 1:27</span></div>
+                <span class="show-tag">Show</span>
+              </div>
+              <div class="folded-row">
+                <div class="folded-left"><span class="lamp-g"></span><span>Used your skill: <strong>Charts</strong></span></div>
+                <span class="show-tag">Show</span>
+              </div>
+            </div>
+            <section class="menu-scrim">
+              <div class="grab" aria-hidden="true"></div>
+              <div class="menu-head">Chat menu</div>
+              <div class="menu-item">
+                <div class="menu-main">
+                  <div class="menu-title">What this chat used</div>
+                  <div class="menu-hint">Files, pages read, documents, room left</div>
+                </div>
+                <span class="menu-arrow">&rsaquo;</span>
+              </div>
+              <div class="menu-item">
+                <div class="menu-main">
+                  <div class="menu-title">Auto mode</div>
+                  <div class="menu-hint">Approve actions without asking</div>
+                </div>
+                <span class="menu-state"><span class="sw-off" aria-hidden="true"></span>Off</span>
+              </div>
+              <div class="menu-item">
+                <div class="menu-main">
+                  <div class="menu-title">Read answers aloud</div>
+                  <div class="menu-hint">Speak each new reply as it finishes</div>
+                </div>
+                <span class="menu-state"><span class="sw-off" aria-hidden="true"></span>Off</span>
+              </div>
+            </section>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <section id="section-largest">
+    <div class="row-label">Largest text size (200% Android, AX5 iPhone)</div>
+    <div class="phones">
+      <figure>
+        <figcaption>Android / Dark / Largest</figcaption>
+        <div class="phone big" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Lindenfeld heat pumps</div>
+            <span class="bar-btn" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </header>
+          <div class="stage">
+            <div class="thread">
+              <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+              <div class="divider">Earlier messages summarized · house-floorplan.pdf kept whole</div>
+              <div class="user-bubble">Plan approved</div>
+              <div class="folded-row">
+                <div class="folded-left"><span class="lamp-g"></span><span>4 searches, 6 pages read, 40 claims checked, 1:27</span></div>
+                <span class="show-tag">Show</span>
+              </div>
+              <div class="folded-row">
+                <div class="folded-left"><span class="lamp-g"></span><span>Used your skill: <strong>Charts</strong></span></div>
+                <span class="show-tag">Show</span>
+              </div>
+            </div>
+            <section class="menu-scrim">
+              <div class="grab" aria-hidden="true"></div>
+              <div class="menu-head">Chat menu</div>
+              <div class="menu-item">
+                <div class="menu-main">
+                  <div class="menu-title">What this chat used</div>
+                  <div class="menu-hint">Files, pages read, documents, room left</div>
+                </div>
+                <span class="menu-arrow">&rsaquo;</span>
+              </div>
+              <div class="menu-item">
+                <div class="menu-main">
+                  <div class="menu-title">Auto mode</div>
+                  <div class="menu-hint">Approve actions without asking</div>
+                </div>
+                <span class="menu-state"><span class="sw-off" aria-hidden="true"></span>Off</span>
+              </div>
+              <div class="menu-item">
+                <div class="menu-main">
+                  <div class="menu-title">Read answers aloud</div>
+                  <div class="menu-hint">Speak each new reply as it finishes</div>
+                </div>
+                <span class="menu-state"><span class="sw-off" aria-hidden="true"></span>Off</span>
+              </div>
+            </section>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>Android / Light / Largest</figcaption>
+        <div class="phone big" data-theme="light">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Lindenfeld heat pumps</div>
+            <span class="bar-btn" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </header>
+          <div class="stage">
+            <div class="thread">
+              <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+              <div class="divider">Earlier messages summarized · house-floorplan.pdf kept whole</div>
+              <div class="user-bubble">Plan approved</div>
+              <div class="folded-row">
+                <div class="folded-left"><span class="lamp-g"></span><span>4 searches, 6 pages read, 40 claims checked, 1:27</span></div>
+                <span class="show-tag">Show</span>
+              </div>
+              <div class="folded-row">
+                <div class="folded-left"><span class="lamp-g"></span><span>Used your skill: <strong>Charts</strong></span></div>
+                <span class="show-tag">Show</span>
+              </div>
+            </div>
+            <section class="menu-scrim">
+              <div class="grab" aria-hidden="true"></div>
+              <div class="menu-head">Chat menu</div>
+              <div class="menu-item">
+                <div class="menu-main">
+                  <div class="menu-title">What this chat used</div>
+                  <div class="menu-hint">Files, pages read, documents, room left</div>
+                </div>
+                <span class="menu-arrow">&rsaquo;</span>
+              </div>
+              <div class="menu-item">
+                <div class="menu-main">
+                  <div class="menu-title">Auto mode</div>
+                  <div class="menu-hint">Approve actions without asking</div>
+                </div>
+                <span class="menu-state"><span class="sw-off" aria-hidden="true"></span>Off</span>
+              </div>
+              <div class="menu-item">
+                <div class="menu-main">
+                  <div class="menu-title">Read answers aloud</div>
+                  <div class="menu-hint">Speak each new reply as it finishes</div>
+                </div>
+                <span class="menu-state"><span class="sw-off" aria-hidden="true"></span>Off</span>
+              </div>
+            </section>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Dark / Largest</figcaption>
+        <div class="phone ios big" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Lindenfeld heat pumps</div>
+            <span class="bar-btn round" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </header>
+          <div class="stage">
+            <div class="thread">
+              <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+              <div class="divider">Earlier messages summarized · house-floorplan.pdf kept whole</div>
+              <div class="user-bubble">Plan approved</div>
+              <div class="folded-row">
+                <div class="folded-left"><span class="lamp-g"></span><span>4 searches, 6 pages read, 40 claims checked, 1:27</span></div>
+                <span class="show-tag">Show</span>
+              </div>
+              <div class="folded-row">
+                <div class="folded-left"><span class="lamp-g"></span><span>Used your skill: <strong>Charts</strong></span></div>
+                <span class="show-tag">Show</span>
+              </div>
+            </div>
+            <section class="menu-scrim">
+              <div class="grab" aria-hidden="true"></div>
+              <div class="menu-head">Chat menu</div>
+              <div class="menu-item">
+                <div class="menu-main">
+                  <div class="menu-title">What this chat used</div>
+                  <div class="menu-hint">Files, pages read, documents, room left</div>
+                </div>
+                <span class="menu-arrow">&rsaquo;</span>
+              </div>
+              <div class="menu-item">
+                <div class="menu-main">
+                  <div class="menu-title">Auto mode</div>
+                  <div class="menu-hint">Approve actions without asking</div>
+                </div>
+                <span class="menu-state"><span class="sw-off" aria-hidden="true"></span>Off</span>
+              </div>
+              <div class="menu-item">
+                <div class="menu-main">
+                  <div class="menu-title">Read answers aloud</div>
+                  <div class="menu-hint">Speak each new reply as it finishes</div>
+                </div>
+                <span class="menu-state"><span class="sw-off" aria-hidden="true"></span>Off</span>
+              </div>
+            </section>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Light / Largest</figcaption>
+        <div class="phone ios big" data-theme="light">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Lindenfeld heat pumps</div>
+            <span class="bar-btn round" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </header>
+          <div class="stage">
+            <div class="thread">
+              <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+              <div class="divider">Earlier messages summarized · house-floorplan.pdf kept whole</div>
+              <div class="user-bubble">Plan approved</div>
+              <div class="folded-row">
+                <div class="folded-left"><span class="lamp-g"></span><span>4 searches, 6 pages read, 40 claims checked, 1:27</span></div>
+                <span class="show-tag">Show</span>
+              </div>
+              <div class="folded-row">
+                <div class="folded-left"><span class="lamp-g"></span><span>Used your skill: <strong>Charts</strong></span></div>
+                <span class="show-tag">Show</span>
+              </div>
+            </div>
+            <section class="menu-scrim">
+              <div class="grab" aria-hidden="true"></div>
+              <div class="menu-head">Chat menu</div>
+              <div class="menu-item">
+                <div class="menu-main">
+                  <div class="menu-title">What this chat used</div>
+                  <div class="menu-hint">Files, pages read, documents, room left</div>
+                </div>
+                <span class="menu-arrow">&rsaquo;</span>
+              </div>
+              <div class="menu-item">
+                <div class="menu-main">
+                  <div class="menu-title">Auto mode</div>
+                  <div class="menu-hint">Approve actions without asking</div>
+                </div>
+                <span class="menu-state"><span class="sw-off" aria-hidden="true"></span>Off</span>
+              </div>
+              <div class="menu-item">
+                <div class="menu-main">
+                  <div class="menu-title">Read answers aloud</div>
+                  <div class="menu-hint">Speak each new reply as it finishes</div>
+                </div>
+                <span class="menu-state"><span class="sw-off" aria-hidden="true"></span>Off</span>
+              </div>
+            </section>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+    </div>
+    <p class="scroll-note">Honest fold at real phone height (Android 360x800 at 2.0x, iPhone 390x844 at AX5): thread scrolls behind the open chat menu for the remaining counts and Used your skill row.</p>
+  </section>
+</div>
+<script>
+if (location.hash === "#normal") document.body.classList.add("only-normal");
+if (location.hash === "#largest") document.body.classList.add("only-largest");
+</script>
+</body>
+</html>

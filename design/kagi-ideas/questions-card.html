@@ -1,0 +1,833 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Questions card in any chat (Caboose mockup)</title>
+<style>
+@font-face {
+  font-family: "Archivo";
+  src: url("../../site/assets/fonts/archivo-body.woff2") format("woff2");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo Display";
+  src: url("../../site/assets/fonts/archivo-display.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+:root {
+  --coal-950: #0c0c0a;
+  --coal-900: #141412;
+  --coal-800: #1c1c19;
+  --coal-700: #272723;
+  --coal-600: #36362f;
+  --coal-500: #57574e;
+  --coal-200: #d6d3c4;
+  --paper-200: #dedacb;
+  --paper-100: #ece8db;
+  --paper-50: #f6f3ea;
+  --paper-0: #fffbf2;
+  --caboose-500: #e23a22;
+  --caboose-400: #ff6a54;
+  --caboose-600: #b82914;
+  --font-display: "Archivo Display", "Archivo", "Arial Narrow", sans-serif;
+  --font-body: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+[data-theme="dark"] {
+  --bg: var(--coal-900);
+  --surface: var(--coal-800);
+  --surface-2: var(--coal-700);
+  --line: var(--coal-600);
+  --edge: #7c7c71;
+  --text: var(--paper-50);
+  --text-2: var(--coal-200);
+  --text-3: #9c9c90;
+  --accent-fill: #d6341d;
+  --accent-text: var(--caboose-400);
+  --on-accent: var(--paper-0);
+  --inv-bg: var(--paper-50);
+  --inv-text: var(--coal-900);
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg: var(--paper-50);
+  --surface: var(--paper-0);
+  --surface-2: var(--paper-100);
+  --line: var(--paper-200);
+  --edge: #7f7f73;
+  --text: var(--coal-900);
+  --text-2: var(--coal-500);
+  --text-3: #606056;
+  --accent-fill: #d6341d;
+  --accent-text: var(--caboose-600);
+  --on-accent: var(--paper-0);
+  --inv-bg: var(--coal-900);
+  --inv-text: var(--paper-50);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+h1, h2, h3, p { margin: 0; }
+body {
+  margin: 0;
+  background: #3f3f39;
+  color: #f6f3ea;
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.4;
+}
+.page { padding: 20px 24px 28px; width: 1640px; }
+.page-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid #7c7c71;
+}
+.page-head h1 {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 28px;
+  line-height: 1;
+  text-transform: uppercase;
+  color: #fffbf2;
+}
+.page-head .sub { font-size: 14px; color: #d6d3c4; }
+.row-label {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #d6d3c4;
+  margin: 12px 0 8px;
+}
+.phones { display: flex; gap: 20px; align-items: flex-start; }
+body.only-normal #section-largest { display: none; }
+body.only-largest #section-normal { display: none; }
+body.only-normal .page, body.only-largest .page { padding-top: 14px; padding-bottom: 16px; }
+body.only-normal .page-head, body.only-largest .page-head { margin-bottom: 8px; padding-bottom: 8px; }
+body.only-normal .row-label, body.only-largest .row-label { margin: 6px 0 8px; }
+figure { margin: 0; }
+figcaption {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #fffbf2;
+  margin-bottom: 6px;
+}
+.phone {
+  width: 360px;
+  height: 780px;
+  background: var(--bg);
+  color: var(--text);
+  border: 4px solid #0c0c0a;
+  border-radius: 28px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  font-size: 15px;
+  line-height: 1.35;
+}
+.phone.ios { width: 390px; border-radius: 44px; }
+.phone.big { height: 800px; font-size: 30px; line-height: 1.22; }
+.phone.ios.big { height: 844px; font-size: 32px; line-height: 1.22; }
+.status {
+  flex: none;
+  height: 28px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+.ios .status { height: 44px; padding: 0 24px; font-size: 15px; }
+.island { width: 96px; height: 26px; background: #0c0c0a; border-radius: 999px; }
+.sys-icons { display: flex; align-items: center; gap: 5px; }
+.sig { display: inline-block; width: 12px; height: 9px; background: var(--text); border-radius: 2px; }
+.bat { display: inline-block; width: 20px; height: 10px; border: 1.5px solid var(--text); border-radius: 2px; position: relative; }
+.bat::after { content: ""; position: absolute; inset: 1.5px 4px 1.5px 1.5px; background: var(--text); }
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  min-height: 52px;
+  border-bottom: 2px solid var(--text);
+}
+.ios .bar { border-bottom: 0; padding: 2px 14px 6px; min-height: 48px; }
+.bar-btn { width: 48px; height: 48px; flex: none; display: grid; place-items: center; color: var(--text); }
+.ios .bar-btn { width: 44px; height: 44px; }
+.ios .bar-btn.round { border-radius: 50%; background: var(--surface); border: 1.5px solid var(--line); }
+.bar-btn svg { width: 22px; height: 22px; }
+.big .bar-btn svg { width: 28px; height: 28px; }
+.bar-title { flex: 1; min-width: 0; font-weight: 800; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ios .bar-title { text-align: center; }
+.big .bar-title { font-size: 22px; }
+.big.ios .bar-title { font-size: 23px; }
+
+.screen {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 8px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  position: relative;
+}
+.big .screen { padding: 10px 18px 10px 10px; gap: 10px; }
+.scroll-rail { display: none; }
+.big .scroll-rail {
+  display: block;
+  position: absolute;
+  right: 4px;
+  top: 10px;
+  bottom: 10px;
+  width: 4px;
+  border-radius: 999px;
+  background: var(--line);
+}
+.big .scroll-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 36%;
+  border-radius: 999px;
+  background: var(--edge);
+}
+.scroll-note { margin-top: 8px; font-size: 12.5px; color: #d6d3c4; }
+
+.ask-card {
+  background: var(--surface);
+  border: 2px solid var(--edge);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.big .ask-card { gap: 14px; padding: 12px; }
+.stencil {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.big .stencil { font-size: 22px; letter-spacing: 0.03em; }
+.big.ios .stencil { font-size: 24px; letter-spacing: 0.03em; }
+.ask-title { font-size: 18px; font-weight: 800; color: var(--text); line-height: 1.2; }
+.big .ask-title { font-size: 32px; line-height: 1.15; }
+.big.ios .ask-title { font-size: 34px; }
+.understood {
+  background: var(--surface-2);
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 13.5px;
+  line-height: 1.28;
+  color: var(--text);
+}
+.big .understood { font-size: 28px; line-height: 1.22; }
+.big.ios .understood { font-size: 30px; }
+.understood strong { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-3); margin-bottom: 2px; }
+.big .understood strong { font-size: 22px; letter-spacing: 0.03em; margin-bottom: 4px; }
+.big.ios .understood strong { font-size: 24px; }
+
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field-label { font-size: 14px; font-weight: 700; color: var(--text); }
+.big .field-label { font-size: 28px; line-height: 1.18; }
+.big.ios .field-label { font-size: 30px; }
+.field-type { font-weight: 400; color: var(--text-3); font-size: 13px; }
+.big .field-type { font-size: 24px; }
+.big.ios .field-type { font-size: 26px; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 48px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 2px solid var(--edge);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.ios .chip { min-height: 44px; padding: 6px 12px; }
+.big .chip { min-height: 58px; padding: 10px 16px; border-radius: 28px; font-size: 28px; line-height: 1.15; max-width: 100%; }
+.big.ios .chip { font-size: 30px; }
+.chip.selected {
+  background: var(--inv-bg);
+  border-color: var(--inv-bg);
+  color: var(--inv-text);
+}
+.tick { font-weight: 900; font-size: 14px; flex: none; }
+.big .tick { font-size: 26px; }
+
+.followup {
+  margin-left: 10px;
+  padding-left: 12px;
+  border-left: 3px solid var(--edge);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.input-box {
+  min-height: 48px;
+  border: 2px solid var(--edge);
+  border-radius: 10px;
+  background: var(--bg);
+  padding: 8px 11px;
+  font-size: 14px;
+  color: var(--text-3);
+  display: flex;
+  align-items: center;
+}
+.ios .input-box { min-height: 44px; }
+.big .input-box { min-height: 60px; font-size: 28px; line-height: 1.2; }
+.big.ios .input-box { font-size: 30px; }
+.num-row { display: flex; align-items: center; gap: 8px; }
+.num-row .input-box { flex: 1; min-width: 0; }
+.unit {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text);
+  padding: 0 4px;
+  flex: none;
+}
+.big .unit { font-size: 28px; }
+.big.ios .unit { font-size: 30px; }
+
+.btn-row { display: flex; gap: 8px; margin-top: 2px; }
+.btn {
+  flex: 1;
+  min-height: 48px;
+  border-radius: 999px;
+  border: 2px solid var(--edge);
+  background: var(--surface);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  font-weight: 800;
+  padding: 6px 12px;
+}
+.ios .btn { min-height: 44px; }
+.btn.main {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--on-accent);
+}
+.big .btn-row { flex-direction: column-reverse; }
+.big .btn { width: 100%; min-height: 62px; border-radius: 28px; font-size: 28px; padding: 10px 16px; }
+.big.ios .btn { font-size: 30px; }
+
+.card-foot {
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--text-3);
+  text-align: center;
+}
+.big .card-foot { font-size: 26px; line-height: 1.22; }
+.home-ind { flex: none; height: 18px; display: grid; place-items: center; }
+.home-ind::before { content: ""; width: 120px; height: 4px; border-radius: 999px; background: var(--text-2); }
+.ios .home-ind::before { width: 134px; height: 5px; background: var(--text); }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <h1>Questions card in any chat</h1>
+    <div class="sub">Model-called ask tool | At most 5 fields, one card per turn | Answers post as the person's own words | Invented data only</div>
+  </header>
+
+  <section id="section-normal">
+    <div class="row-label">Normal text size (100%)</div>
+    <div class="phones">
+      <figure>
+        <figcaption>Android / Dark / Normal</figcaption>
+        <div class="phone" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Heat pump sizing</div>
+            <span class="bar-btn" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </header>
+          <div class="screen">
+            <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+            <section class="ask-card">
+              <div>
+                <div class="stencil">4 questions</div>
+                <div class="ask-title">Heat pump details</div>
+              </div>
+              <div class="understood">
+                <strong>What I understood</strong>
+                Sizing a heat pump for a 140 m2 home in Lindenfeld.
+              </div>
+              <div class="field">
+                <div class="field-label">System type <span class="field-type">(pick one)</span></div>
+                <div class="chips">
+                  <span class="chip selected"><span class="tick">&#10003;</span>Air-to-water</span>
+                  <span class="chip">Ground-source</span>
+                  <span class="chip">Not sure</span>
+                </div>
+              </div>
+              <div class="followup">
+                <div class="field-label">Outdoor unit spot</div>
+                <div class="input-box">Side yard, 4 m from bedroom</div>
+              </div>
+              <div class="field">
+                <div class="field-label">What matters most <span class="field-type">(pick any)</span></div>
+                <div class="chips">
+                  <span class="chip selected"><span class="tick">&#10003;</span>Low noise</span>
+                  <span class="chip selected"><span class="tick">&#10003;</span>Subsidy eligible</span>
+                  <span class="chip">Fast install</span>
+                </div>
+              </div>
+              <div class="field">
+                <div class="field-label">Max budget</div>
+                <div class="num-row">
+                  <div class="input-box">18,000</div>
+                  <span class="unit">EUR</span>
+                </div>
+              </div>
+              <div class="btn-row">
+                <span class="btn">Skip</span>
+                <span class="btn main">Send</span>
+              </div>
+              <div class="card-foot">Your answers post in the chat as your message.</div>
+            </section>
+          </div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>Android / Light / Normal</figcaption>
+        <div class="phone" data-theme="light">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Heat pump sizing</div>
+            <span class="bar-btn" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </header>
+          <div class="screen">
+            <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+            <section class="ask-card">
+              <div>
+                <div class="stencil">4 questions</div>
+                <div class="ask-title">Heat pump details</div>
+              </div>
+              <div class="understood">
+                <strong>What I understood</strong>
+                Sizing a heat pump for a 140 m2 home in Lindenfeld.
+              </div>
+              <div class="field">
+                <div class="field-label">System type <span class="field-type">(pick one)</span></div>
+                <div class="chips">
+                  <span class="chip selected"><span class="tick">&#10003;</span>Air-to-water</span>
+                  <span class="chip">Ground-source</span>
+                  <span class="chip">Not sure</span>
+                </div>
+              </div>
+              <div class="followup">
+                <div class="field-label">Outdoor unit spot</div>
+                <div class="input-box">Side yard, 4 m from bedroom</div>
+              </div>
+              <div class="field">
+                <div class="field-label">What matters most <span class="field-type">(pick any)</span></div>
+                <div class="chips">
+                  <span class="chip selected"><span class="tick">&#10003;</span>Low noise</span>
+                  <span class="chip selected"><span class="tick">&#10003;</span>Subsidy eligible</span>
+                  <span class="chip">Fast install</span>
+                </div>
+              </div>
+              <div class="field">
+                <div class="field-label">Max budget</div>
+                <div class="num-row">
+                  <div class="input-box">18,000</div>
+                  <span class="unit">EUR</span>
+                </div>
+              </div>
+              <div class="btn-row">
+                <span class="btn">Skip</span>
+                <span class="btn main">Send</span>
+              </div>
+              <div class="card-foot">Your answers post in the chat as your message.</div>
+            </section>
+          </div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Dark / Normal</figcaption>
+        <div class="phone ios" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Heat pump sizing</div>
+            <span class="bar-btn round" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </header>
+          <div class="screen">
+            <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+            <section class="ask-card">
+              <div>
+                <div class="stencil">4 questions</div>
+                <div class="ask-title">Heat pump details</div>
+              </div>
+              <div class="understood">
+                <strong>What I understood</strong>
+                Sizing a heat pump for a 140 m2 home in Lindenfeld.
+              </div>
+              <div class="field">
+                <div class="field-label">System type <span class="field-type">(pick one)</span></div>
+                <div class="chips">
+                  <span class="chip selected"><span class="tick">&#10003;</span>Air-to-water</span>
+                  <span class="chip">Ground-source</span>
+                  <span class="chip">Not sure</span>
+                </div>
+              </div>
+              <div class="followup">
+                <div class="field-label">Outdoor unit spot</div>
+                <div class="input-box">Side yard, 4 m from bedroom</div>
+              </div>
+              <div class="field">
+                <div class="field-label">What matters most <span class="field-type">(pick any)</span></div>
+                <div class="chips">
+                  <span class="chip selected"><span class="tick">&#10003;</span>Low noise</span>
+                  <span class="chip selected"><span class="tick">&#10003;</span>Subsidy eligible</span>
+                  <span class="chip">Fast install</span>
+                </div>
+              </div>
+              <div class="field">
+                <div class="field-label">Max budget</div>
+                <div class="num-row">
+                  <div class="input-box">18,000</div>
+                  <span class="unit">EUR</span>
+                </div>
+              </div>
+              <div class="btn-row">
+                <span class="btn">Skip</span>
+                <span class="btn main">Send</span>
+              </div>
+              <div class="card-foot">Your answers post in the chat as your message.</div>
+            </section>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Light / Normal</figcaption>
+        <div class="phone ios" data-theme="light">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Heat pump sizing</div>
+            <span class="bar-btn round" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </header>
+          <div class="screen">
+            <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+            <section class="ask-card">
+              <div>
+                <div class="stencil">4 questions</div>
+                <div class="ask-title">Heat pump details</div>
+              </div>
+              <div class="understood">
+                <strong>What I understood</strong>
+                Sizing a heat pump for a 140 m2 home in Lindenfeld.
+              </div>
+              <div class="field">
+                <div class="field-label">System type <span class="field-type">(pick one)</span></div>
+                <div class="chips">
+                  <span class="chip selected"><span class="tick">&#10003;</span>Air-to-water</span>
+                  <span class="chip">Ground-source</span>
+                  <span class="chip">Not sure</span>
+                </div>
+              </div>
+              <div class="followup">
+                <div class="field-label">Outdoor unit spot</div>
+                <div class="input-box">Side yard, 4 m from bedroom</div>
+              </div>
+              <div class="field">
+                <div class="field-label">What matters most <span class="field-type">(pick any)</span></div>
+                <div class="chips">
+                  <span class="chip selected"><span class="tick">&#10003;</span>Low noise</span>
+                  <span class="chip selected"><span class="tick">&#10003;</span>Subsidy eligible</span>
+                  <span class="chip">Fast install</span>
+                </div>
+              </div>
+              <div class="field">
+                <div class="field-label">Max budget</div>
+                <div class="num-row">
+                  <div class="input-box">18,000</div>
+                  <span class="unit">EUR</span>
+                </div>
+              </div>
+              <div class="btn-row">
+                <span class="btn">Skip</span>
+                <span class="btn main">Send</span>
+              </div>
+              <div class="card-foot">Your answers post in the chat as your message.</div>
+            </section>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <section id="section-largest">
+    <div class="row-label">Largest text size (200% Android, AX5 iPhone)</div>
+    <div class="phones">
+      <figure>
+        <figcaption>Android / Dark / Largest</figcaption>
+        <div class="phone big" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Heat pump sizing</div>
+            <span class="bar-btn" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </header>
+          <div class="screen">
+            <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+            <section class="ask-card">
+              <div>
+                <div class="stencil">4 questions</div>
+                <div class="ask-title">Heat pump details</div>
+              </div>
+              <div class="understood">
+                <strong>What I understood</strong>
+                Sizing a heat pump for a 140 m2 home in Lindenfeld.
+              </div>
+              <div class="field">
+                <div class="field-label">System type <span class="field-type">(pick one)</span></div>
+                <div class="chips">
+                  <span class="chip selected"><span class="tick">&#10003;</span>Air-to-water</span>
+                  <span class="chip">Ground-source</span>
+                  <span class="chip">Not sure</span>
+                </div>
+              </div>
+              <div class="followup">
+                <div class="field-label">Outdoor unit spot</div>
+                <div class="input-box">Side yard, 4 m from bedroom</div>
+              </div>
+              <div class="field">
+                <div class="field-label">What matters most <span class="field-type">(pick any)</span></div>
+                <div class="chips">
+                  <span class="chip selected"><span class="tick">&#10003;</span>Low noise</span>
+                  <span class="chip selected"><span class="tick">&#10003;</span>Subsidy eligible</span>
+                  <span class="chip">Fast install</span>
+                </div>
+              </div>
+              <div class="field">
+                <div class="field-label">Max budget</div>
+                <div class="num-row">
+                  <div class="input-box">18,000</div>
+                  <span class="unit">EUR</span>
+                </div>
+              </div>
+              <div class="btn-row">
+                <span class="btn">Skip</span>
+                <span class="btn main">Send</span>
+              </div>
+              <div class="card-foot">Your answers post in the chat as your message.</div>
+            </section>
+          </div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>Android / Light / Largest</figcaption>
+        <div class="phone big" data-theme="light">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Heat pump sizing</div>
+            <span class="bar-btn" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </header>
+          <div class="screen">
+            <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+            <section class="ask-card">
+              <div>
+                <div class="stencil">4 questions</div>
+                <div class="ask-title">Heat pump details</div>
+              </div>
+              <div class="understood">
+                <strong>What I understood</strong>
+                Sizing a heat pump for a 140 m2 home in Lindenfeld.
+              </div>
+              <div class="field">
+                <div class="field-label">System type <span class="field-type">(pick one)</span></div>
+                <div class="chips">
+                  <span class="chip selected"><span class="tick">&#10003;</span>Air-to-water</span>
+                  <span class="chip">Ground-source</span>
+                  <span class="chip">Not sure</span>
+                </div>
+              </div>
+              <div class="followup">
+                <div class="field-label">Outdoor unit spot</div>
+                <div class="input-box">Side yard, 4 m from bedroom</div>
+              </div>
+              <div class="field">
+                <div class="field-label">What matters most <span class="field-type">(pick any)</span></div>
+                <div class="chips">
+                  <span class="chip selected"><span class="tick">&#10003;</span>Low noise</span>
+                  <span class="chip selected"><span class="tick">&#10003;</span>Subsidy eligible</span>
+                  <span class="chip">Fast install</span>
+                </div>
+              </div>
+              <div class="field">
+                <div class="field-label">Max budget</div>
+                <div class="num-row">
+                  <div class="input-box">18,000</div>
+                  <span class="unit">EUR</span>
+                </div>
+              </div>
+              <div class="btn-row">
+                <span class="btn">Skip</span>
+                <span class="btn main">Send</span>
+              </div>
+              <div class="card-foot">Your answers post in the chat as your message.</div>
+            </section>
+          </div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Dark / Largest</figcaption>
+        <div class="phone ios big" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Heat pump sizing</div>
+            <span class="bar-btn round" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </header>
+          <div class="screen">
+            <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+            <section class="ask-card">
+              <div>
+                <div class="stencil">4 questions</div>
+                <div class="ask-title">Heat pump details</div>
+              </div>
+              <div class="understood">
+                <strong>What I understood</strong>
+                Sizing a heat pump for a 140 m2 home in Lindenfeld.
+              </div>
+              <div class="field">
+                <div class="field-label">System type <span class="field-type">(pick one)</span></div>
+                <div class="chips">
+                  <span class="chip selected"><span class="tick">&#10003;</span>Air-to-water</span>
+                  <span class="chip">Ground-source</span>
+                  <span class="chip">Not sure</span>
+                </div>
+              </div>
+              <div class="followup">
+                <div class="field-label">Outdoor unit spot</div>
+                <div class="input-box">Side yard, 4 m from bedroom</div>
+              </div>
+              <div class="field">
+                <div class="field-label">What matters most <span class="field-type">(pick any)</span></div>
+                <div class="chips">
+                  <span class="chip selected"><span class="tick">&#10003;</span>Low noise</span>
+                  <span class="chip selected"><span class="tick">&#10003;</span>Subsidy eligible</span>
+                  <span class="chip">Fast install</span>
+                </div>
+              </div>
+              <div class="field">
+                <div class="field-label">Max budget</div>
+                <div class="num-row">
+                  <div class="input-box">18,000</div>
+                  <span class="unit">EUR</span>
+                </div>
+              </div>
+              <div class="btn-row">
+                <span class="btn">Skip</span>
+                <span class="btn main">Send</span>
+              </div>
+              <div class="card-foot">Your answers post in the chat as your message.</div>
+            </section>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Light / Largest</figcaption>
+        <div class="phone ios big" data-theme="light">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Heat pump sizing</div>
+            <span class="bar-btn round" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span>
+          </header>
+          <div class="screen">
+            <div class="scroll-rail" aria-hidden="true"><div class="scroll-thumb"></div></div>
+            <section class="ask-card">
+              <div>
+                <div class="stencil">4 questions</div>
+                <div class="ask-title">Heat pump details</div>
+              </div>
+              <div class="understood">
+                <strong>What I understood</strong>
+                Sizing a heat pump for a 140 m2 home in Lindenfeld.
+              </div>
+              <div class="field">
+                <div class="field-label">System type <span class="field-type">(pick one)</span></div>
+                <div class="chips">
+                  <span class="chip selected"><span class="tick">&#10003;</span>Air-to-water</span>
+                  <span class="chip">Ground-source</span>
+                  <span class="chip">Not sure</span>
+                </div>
+              </div>
+              <div class="followup">
+                <div class="field-label">Outdoor unit spot</div>
+                <div class="input-box">Side yard, 4 m from bedroom</div>
+              </div>
+              <div class="field">
+                <div class="field-label">What matters most <span class="field-type">(pick any)</span></div>
+                <div class="chips">
+                  <span class="chip selected"><span class="tick">&#10003;</span>Low noise</span>
+                  <span class="chip selected"><span class="tick">&#10003;</span>Subsidy eligible</span>
+                  <span class="chip">Fast install</span>
+                </div>
+              </div>
+              <div class="field">
+                <div class="field-label">Max budget</div>
+                <div class="num-row">
+                  <div class="input-box">18,000</div>
+                  <span class="unit">EUR</span>
+                </div>
+              </div>
+              <div class="btn-row">
+                <span class="btn">Skip</span>
+                <span class="btn main">Send</span>
+              </div>
+              <div class="card-foot">Your answers post in the chat as your message.</div>
+            </section>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+    </div>
+    <p class="scroll-note">Honest fold at real phone height (Android 360x800 at 2.0x, iPhone 390x844 at AX5): scroll down for priorities, max budget, Send, and Skip.</p>
+  </section>
+</div>
+<script>
+if (location.hash === "#normal") document.body.classList.add("only-normal");
+if (location.hash === "#largest") document.body.classList.add("only-largest");
+</script>
+</body>
+</html>
