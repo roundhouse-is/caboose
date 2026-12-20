@@ -1,14 +1,14 @@
 ---
 type: Design
 title: Restaurant and cafe menus
-description: Structured menu views from websites and paper scans, on-device food preferences and locked allergies, multi-language translation with original names and staff cards, ahead-of-booking Timetable rows, quoted model output, typed blocks and build slices.
+description: Structured menu views from websites and paper scans, on-device food preferences and locked allergies, multi-language translation with original names and staff cards, quiet menu actions on bookings, quoted model output, typed blocks and build slices.
 status: draft
 tags: [design, menus, health, privacy, languages, scanner, timetable, generative-ui, android, ios]
 ---
 
 # Restaurant and cafe menus
 
-**Verdict.** A restaurant or cafe menu in Caboose renders as a structured view built from fixed typed blocks (never free generated layout), populated by one focused server-model read with verbatim quotes (no word lists or regexes for dishes or allergens). It pairs with a single on-device **Food and allergies** profile where allergies and intolerances are treated as health data under `AppLock` and only travel to the person's own server inside a menu call that needs them. Every language pair works: dish names, sections and allergen legends are translated into `PersonLanguage` with the verbatim original kept beside them, a whole-menu **Show original** toggle flips locally, and **Tell the staff** shows a large table card in the menu's language. Menus come from the restaurant's own website, from a paper scan (`DocumentScanner` on Android, `PageCamera` on iPhone), or ahead of a calendar or Timetable booking as **Menu for tonight**.
+**Verdict.** A restaurant or cafe menu in Caboose renders as a structured view built from fixed typed blocks (never free generated layout), populated by one focused server-model read with verbatim quotes (no word lists or regexes for dishes or allergens). It pairs with a single on-device **Food and allergies** profile where allergies and intolerances are treated as health data under `AppLock` and only travel to the person's own server inside a menu call that needs them. Every language pair works: dish names, sections and allergen legends are translated into `PersonLanguage` with the verbatim original kept beside them, a whole-menu **Show original** toggle flips locally, and **Tell the staff** shows a large table card in the menu's language. Menus come from the restaurant's own website, from a paper scan (`DocumentScanner` on Android, `PageCamera` on iPhone), or attached quietly to a dining booking itself (its Timetable calendar event, a trip's day plan, or its reminder notification).
 
 All restaurants, dishes, places, domains and dates on this page and in the mockups are invented. Reference date: Sunday 20 December 2026.
 
@@ -21,7 +21,7 @@ All restaurants, dishes, places, domains and dates on this page and in the mocku
 | Typed blocks and recipes | [Generated folders](generated-folders.md), `ui.show` in [generative UI](../architecture/generative-ui.md) | Fixed `menu` recipe rendered by the app; model fills JSON fields only |
 | Health lock and privacy | One `AppLock` for private data ([health folder](health-folder.md#round-1-the-lock-phase-1b)), locked `CBK2` backups ([storage](../architecture/storage.md)) | Guards allergies and intolerances without requiring a health folder first |
 | Web and page reading | [Page reading](../architecture/page-reading.md), `PageReading` public-host rules, `robots.txt` rules from [health folder](health-folder.md#reading-a-practices-website-politely) | Fetches official restaurant menus politely without cookies or logins |
-| Calendar and Timetable | `CalendarRead` / [CalDAV](../architecture/caldav.md), [Your turn](actions.md) | Triggers ahead-of-booking fetch and shows **Menu for tonight** |
+| Calendar, Timetable and trips | `CalendarRead` / [CalDAV](../architecture/caldav.md), [Timetable](../usage/timetable.md), [trip folder](trip-folder.md#the-day-plan) | Attaches a quiet **Menu** action (source and date) to the booking itself; nothing enters [Your turn](actions.md) or adds to any count |
 | Language rule | `PersonLanguage` ([context engine](../architecture/context-engine.md#the-language-of-the-answer)) | Sets the translation language; server model reads and translates |
 | Verbatim quote checks | `TermsCheck` ([terms](terms.md)) | Reused to verify dish quotes, dates and allergen declarations |
 
@@ -154,26 +154,28 @@ flowchart LR
 | Capture | Android: `DocumentScanner` (ML Kit Document Scanner, `TakePicture` fallback). iPhone: `PageCamera` (`VNDocumentCameraViewController`). Up to 8 pages per scan so multi-page menus and a separate allergen legend page stay together |
 | Local prep | Upright JPEG with EXIF stripped (same as [storage](../architecture/storage.md)); local OCR (`PaperPages` / `PageEye`) captures printed text for quote verification and as the fallback when no vision model is available |
 | Multi-page merge | `MenuRead` joins sections across pages and attaches a legend printed on the last page to codes on earlier pages |
-| Entry points | Chat `+` -> **Scan a menu**, attached menu photo chip (**Open menu view**), and booking fallback (**Scan menu**) |
+| Entry points | Chat `+` -> **Scan a menu**, attached menu photo chip (**Open menu view**), and booking fallback (**Scan the menu at the table**) |
 | Verification | Original scan pages stay linked to the menu entry so tapping **Open source** or a dish quote shows the exact photo |
 
-## 6. Ahead of a booking (Timetable and calendar)
+## 6. Ahead of a booking (on the booking itself)
+
+A menu is information for a booking, not a task. It belongs to the booking itself and **never** enters [Your turn](actions.md#what-counts) or adds to any count.
 
 ```mermaid
 flowchart LR
-    B[Calendar or folder booking within 48 h] --> D{Dining booking? Decision model}
+    B[Calendar or trip booking within 48 h] --> D{Dining booking? Decision model}
     D -->|No| X[Ignore]
-    D -->|Yes| G{Auto-fetch enabled?}
-    G -->|No| M[Timetable row: Get menu now / Scan menu]
+    D -->|Yes| G{Fetch menus ahead enabled?}
+    G -->|No| M[Booking offers Get menu now + one-time choice]
     G -->|Yes| F[Fetch via PageReading + MenuSource.rank]
-    F -->|Official menu found| R[Timetable row: Menu for tonight -> Open menu]
-    F -->|Unofficial only| U[Row with amber Unofficial copy note]
-    F -->|None found| N[Row: No official menu online -> Scan menu]
+    F -->|Official menu found| R[Booking carries quiet Menu + source and date]
+    F -->|Unofficial only| U[Booking carries quiet Menu + amber Unofficial copy]
+    F -->|None found| N[Booking carries Scan the menu at the table]
 ```
 
 **Detecting a dining booking.** Detection uses the decision model (or an existing restaurant booking mail in a folder), never a keyword list or regex.
 
-**When it fetches.** The day before the booking (24 h ahead, or on app open if the phone was offline), and whenever the person taps **Get menu now** or opens the row. Background auto-fetch is **off until enabled** on the first dining booking or in Settings (respecting [ADR 0003](../adr/0003-approvals-are-the-users-to-set.md) and [Invariant 2](../architecture/context-engine.md)).
+**When it fetches.** The day before the booking (24 h ahead, or on app open if the phone was offline), and whenever the person taps **Get menu now** on the booking. Background auto-fetch is **off until enabled** on the booking's own first appearance or in Settings -> **Food and allergies** (respecting [ADR 0003](../adr/0003-approvals-are-the-users-to-set.md) and [Invariant 2](../architecture/context-engine.md)).
 
 **Verifying the official source (`MenuSource.rank`).**
 
@@ -182,18 +184,29 @@ flowchart LR
 | 1 | Official restaurant domain matching venue name, street address or imprint; respects `robots.txt`, `PageReading` public-host rules, no cookies or logins; supports HTML and PDF menus | Marked **Official site** (green lamp) |
 | 2 | Printed date/season or HTTP/PDF date checked against today | If older than 90 days, adds amber **Older menu** strip |
 | 3 | Delivery platform, review-site copy or aggregator | Kept only as fallback, marked amber **Unofficial copy** (`Prices and dishes may differ.`) |
-| 4 | No official menu found, site blocks reading, or image-only social feed | Stores no dishes; Timetable row shows `No official menu online` with **Open website** (if known) and **Scan menu** |
+| 4 | No official menu found, site blocks reading, or image-only social feed | Stores no dishes; booking shows `No official menu online` with **Scan the menu at the table** and **Open site** (if known) |
 
-**Timetable / Your turn row (`menu_ahead`).** Shown in `Your turn` on Android Timetable and at the top of `Chats` on iPhone ([actions](actions.md)):
+**Where the menu appears.** The booking carries a quiet **Menu** action with source and date (never allergy counts or dish names, keeping health data off calendars, trip summaries and lock screens). When no official menu was found, the booking shows `No official menu online` and **Scan the menu at the table** instead.
 
-| Field | Example (official found) | Example (none found) |
+| Surface | Official menu found | No official menu found |
 |---|---|---|
-| Heading | `Menu for tonight` (or `Menu for lunch` / `Menu for tomorrow`, computed by code from booking time) | `Menu for tomorrow` |
-| Venue and source | `Gasthaus Kornmühle · 19:30 · Official site, 18 Dec` | `Trattoria Ponte Verde · 19:00 · No official menu online` |
-| Primary action | **Open menu** | **Scan menu** |
-| Row menu | **Refresh**, **Open website**, **Dismiss** | **Try again**, **Open website**, **Dismiss** |
+| Timetable day view (calendar event, below **Your turn**) | Event row (`19:30 · Calendar`, `Dinner · Gasthaus Kornmühle`) with green lamp `Official site · 18 Dec 2026` and quiet **Menu** button (overflow: **Refresh**, **Open site**) | Event row (`19:00 · Calendar`, `Dinner · Trattoria Ponte Verde`) with amber lamp `No official menu online` and quiet **Scan the menu at the table** button (overflow: **Try again**, **Open site**) |
+| Trip's day plan ([trip folder](trip-folder.md#the-day-plan)) | Booking row under its stop's day carries the same `Official site · 18 Dec 2026` line and quiet **Menu** button | Booking row carries amber `No official menu online` and quiet **Scan the menu at the table** button |
+| Booking's own reminder notification | No separate menu notice. The booking's existing reminder (`"Dinner at 19:30, Gasthaus Kornmühle"`) adds `Official site · 18 Dec 2026` and a quiet **Menu** action | Existing reminder adds `No official menu online. Scan the menu at the table.` and **Scan the menu at the table** (on a locked screen, shows `"Reminder"` only, matching [Timetable](../usage/timetable.md#reminders)) |
 
-**Tests never use live web search.** All fetch, ranking and Timetable tests run against `menus.json` vectors and scripted fake HTTP responses. See `design/menus/timetable-ahead.html`.
+**Nothing goes into Your turn.** [Your turn](actions.md#what-counts) holds only what the person, and only the person, can move forward. Checking every ahead-of-booking state confirms none belongs there:
+
+| State | Belongs in **Your turn**? | Where it lives instead | Adds to count? |
+|---|---|---|---|
+| Official menu fetched | No (information for a booking, not a task) | On the booking itself | 0 |
+| Unofficial menu copy | No (information with provenance warning) | On the booking itself, amber label | 0 |
+| No official menu found | No (optional fallback at the table, not a task to clear) | On the booking itself as **Scan the menu at the table** | 0 |
+| Fetch failed or site blocked | No (nothing blocks the booking) | On the booking itself (**Scan the menu at the table**, **Try again**) | 0 |
+| One-time consent to fetch menus ahead | No (optional feature preference, not a blocking step) | Inline on the booking's own first appearance (**Not now** / **Turn on**, plus **Get menu now** for that booking) and in Settings -> **Food and allergies** | 0 |
+
+Result: **no** ahead-of-booking menu item ever enters **Your turn** or adds to any count on Android Timetable, iPhone Chats, the home widget, or the morning notice.
+
+**Tests never use live web search.** All fetch, ranking and booking-surface tests run against `menus.json` vectors and scripted fake HTTP responses. See `design/menus/booking-menu.html` and `design/menus/booking-surfaces.html`.
 
 ## 7. What the model answers
 
@@ -224,7 +237,7 @@ Two separate, focused calls keep personal health data out of menu parsing:
 |---|---|
 | No server or no chat model (list loaded) | Menu parsing, **Good for you**, **Ask about this menu** and auto-translation hidden; original scan photos remain viewable |
 | No vision model | Paper scans fall back to local OCR text fed to the chat model; if OCR yields too little text, says so plainly and offers **Retake photo** |
-| Web search or page reading off | Automatic ahead-of-booking fetch hidden; **Scan a menu** and **Open website** remain |
+| Web search or page reading off | Automatic ahead-of-booking fetch hidden; **Scan a menu** and **Open site** remain |
 | Offline | Already-fetched and scanned menus open fully offline, including **Show original** and `menus-phrases.json` **Tell the staff** cards |
 | Empty `food_profile` | **Good for you** hides; one quiet dismissible setup card offers **Set preferences** |
 | No allergen legend on menu | Legend section hides; amber notice says `This menu lists no allergens; ask the staff.` |
@@ -242,7 +255,8 @@ Each HTML file under `design/menus/` renders both phones (`Android`, `iPhone`), 
 | Dish detail sheet | `design/menus/dish-detail.html` | `design/menus/shots/dish-detail-normal.png` | `design/menus/shots/dish-detail-largest.png` |
 | Tell the staff table card | `design/menus/tell-staff.html` | `design/menus/shots/tell-staff-normal.png` | `design/menus/shots/tell-staff-largest.png` |
 | Food and allergies settings | `design/menus/preferences.html` | `design/menus/shots/preferences-normal.png` | `design/menus/shots/preferences-largest.png` |
-| Timetable ahead of booking | `design/menus/timetable-ahead.html` | `design/menus/shots/timetable-ahead-normal.png` | `design/menus/shots/timetable-ahead-largest.png` |
+| Booking menu in Timetable day view | `design/menus/booking-menu.html` | `design/menus/shots/booking-menu-normal.png` | `design/menus/shots/booking-menu-largest.png` |
+| Trip day plan, reminder and consent | `design/menus/booking-surfaces.html` | `design/menus/shots/booking-surfaces-normal.png` | `design/menus/shots/booking-surfaces-largest.png` |
 
 ## Slices to build
 
@@ -254,13 +268,13 @@ Each slice ships on both phones with tests written and seen failing first. Share
 | 2. Menu reader and matcher core | `MenuRead.ASK`, `MenuMatch.ASK`, `MenuCheck` quote check, injection drop, hard allergy filter, `never.words` | `menus.json` vectors: German EU codes, Japanese no-legend, missing quote dropped, prompt-injection dropped, allergy hit removed from picks even if model returned it |
 | 3. Menu view and staff card | New blocks `source_bar`, `picks`, `phrase_card`, row kind `dish`; **Show original** local flip; Dish detail sheet; **Tell the staff** with `menus-phrases.json` + model fallback | Render tests (rich, sparse, Japanese, unofficial, stale); `Show original` makes zero server calls; UX review in light, dark, normal and largest text |
 | 4. Paper menu scan | Wire `DocumentScanner` (Android) and `PageCamera` (iPhone) up to 8 pages, OCR fallback, multi-page legend merge, source photo viewer | Fake-scanner UI test; multi-page merge vector (legend on page 2 joins codes on page 1); OCR-only fallback test |
-| 5. Ahead of a booking | Agentic dining booking check, `MenuSource.rank`, consent-gated day-before fetch, `menu_ahead` row in `Your turn` / Timetable, no-official-menu fallback | Scripted HTTP tests for official site, > 90 days stale, unofficial copy, blocked site; zero live web search |
+| 5. Ahead of a booking | Agentic dining booking check, `MenuSource.rank`, consent-gated day-before fetch (consent on first booking appearance or Settings), quiet **Menu** action (source and date) on Timetable day view calendar events, trip day plan rows and booking reminder notifications, **Scan the menu at the table** fallback; zero **Your turn** rows and zero count impact | Scripted HTTP tests for official site, > 90 days stale, unofficial copy, blocked site; zero live web search; **Your turn** list and Timetable/widget counts stay unchanged when menus attach; lock-screen notice carries no allergy data; first-booking consent stays off until tapped |
 | 6. Chat integration | `MenuTail` (tail of newest user message), **Ask about this menu**, rich **Open menu** launch card replacing plain bullet answers | Prompt prefix byte-stability test; chat returns launch card for restaurant menu request |
 
 ## Open questions for the owner
 
 1. **Allergies storage vs Your health folder.** Allergies are health data, yet many people want menu recommendations without setting up a full **Your health** folder first. Options: (a) store in local `food_profile` guarded by `AppLock` and mirror read-only into **Your health** when one exists (recommended); (b) require creating a **Your health** folder before storing allergies.
-2. **Unofficial delivery-platform copies ahead of a booking.** When a restaurant has no official online menu, an unofficial delivery copy may be stale or omit allergens. Options: (a) show it with an amber **Unofficial copy** warning banner and **Scan menu** at the table (recommended); (b) hide unofficial copies completely and only offer scanning.
-3. **Consent for automatic day-before menu fetch.** Fetching ahead of a booking sends the restaurant's name to web search and fetches its site without a tap at that moment. Options: (a) off until the person enables auto-fetch on the first dining booking or in Settings (recommended); (b) on automatically whenever web reading is enabled.
+2. **Unofficial delivery-platform copies ahead of a booking.** When a restaurant has no official online menu, an unofficial delivery copy may be stale or omit allergens. Options: (a) show it with an amber **Unofficial copy** warning banner and **Scan the menu at the table** (recommended); (b) hide unofficial copies completely and only offer scanning.
+3. **Consent for automatic day-before menu fetch.** Fetching ahead of a booking sends the restaurant's name to web search and fetches its site without a tap at that moment. Options: (a) off until the person enables auto-fetch on the booking's own first appearance or in Settings, never in **Your turn** (recommended); (b) on automatically whenever web reading is enabled.
 4. **Dishes containing a saved allergy in the full menu.** Some diners want to verify what their tablemates can order or ask whether a dish can be modified. Options: (a) keep the dish in place, dimmed with a red `Contains <allergen> (listed)` tag (recommended); (b) collapse matching dishes into a drawer at the bottom of each section.
 5. **Fixed templates for the staff card.** Standard allergy sentences must never drift in translation when someone shows their phone to kitchen staff. Options: (a) ship verified `menus-phrases.json` templates for EU 14 allergens across about 15 common languages, falling back to the server model for rare allergies or languages (recommended); (b) always generate the staff card text with the server model.
