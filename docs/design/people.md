@@ -49,6 +49,7 @@ Checked in the code and docs on 18 December 2026. Android paths under `android/a
 | Messages kept for added chats, 7 days | Designed in [WhatsApp help, reviewed](whatsapp-review.md#2-what-is-kept), Android `full` | Not possible | A source for **For next time**, by a tick |
 | Note while someone rings | Designed in [Calls slice 2](calls.md#5-slice-2-note-while-ringing), Android `full` | iPhone does not tell apps about calls | Moves onto the person page |
 | Calendar reading | `calendar/CalendarRead.kt` | `Agent/CalendarRead.swift` | Birthdays and meetings with the person |
+| Contacts reading | `contacts/ContactsRead.kt` | `Agent/ContactsRead.swift` | Look up up to 10 contacts by name, nickname or relation (`contacts_read`); never the whole address book |
 | Mail search | `mail/` | `Mail/` | **Look for what you know**, phase 3 |
 | Your turn | `actions/ActionRules.kt` | `Actions/ActionRules.swift` | Birthday rows, a meeting today, a promise due |
 | Built-in skills loaded with the first message | `skills/` | `Skills/` | The guide for **Talk it through**, as for [Explain this report](health-folder.md#how-the-chat-is-made) |
@@ -128,6 +129,7 @@ The rule: **what the person says is kept with a receipt; what Caboose found is p
 | The same, about someone without a page | Nothing is kept. The receipt line offers **Start a page for Sam** | One tap | A page is only started on a tap or on "remember that..." |
 | **"Remember that Sam's wife is Priya"** | Starts Sam's page with that fact | No, it was asked. Receipt with **Undo** | The person's own ask |
 | **The contact picker** | Name, numbers, addresses; on iPhone also birthday and related names the contact holds [1] | Picking is the tap | No contacts permission: the picker hands over one contact [1][2] |
+| **Contacts lookup (`contacts_read`)** | Up to 10 matching contacts by name, nickname, relation (in any language) or organisation, including birthday, anniversary, phones, emails and addresses | OS permission once, after a plain line saying why (`READ_CONTACTS` on Android, `NSContactsUsageDescription` plus `.limited` on iPhone). Hidden if refused | Reads on the phone; only the matching entries go to the person's server. If a contact has no birthday listed, the model tries `calendar_read` too |
 | **The calendar** | Birthdays from the phone's birthday calendar [4], matched by name; meetings where the person is a guest by address or named in the title | Birthdays matched by full name are kept; a match by first name alone is proposed | Calendar permission is the consent, as [decided](../adr/0003-approvals-are-the-users-to-set.md) for reads |
 | **Look for what you know** (phase 3) | One tap on the page. Mail with the person's addresses, 12 months; kept WhatsApp lines of their linked chat, 7 days; calendar, 12 months. Proposals with their sentence: "Leo turned 4 in June", "Moving to Leipzig on 1 Feb" | Each proposal is kept on **Keep**, all sure ones on **Keep these** | Connecting the mailbox is consent to read it. The start line says: "Mails and messages with Noor go to your server to find these" |
 | **Later mail and messages** (phase 3) | When the page or its card opens and new mail or kept lines with the person came since the last look, one request reads only those for proposals. Never in the background | As above | As above |
@@ -270,7 +272,7 @@ This is among the most private data in the app, and much of it is about people w
 | **Your notes** | Yes, locked | Only in a chat begun from the page, or on **Use my notes** | Never |
 | **Talks** | Yes, locked | The talk itself, as any chat | Never Mem, never Drive, never search rows |
 | Mail and messages read for proposals | The proposals and their sentences; a kept one becomes an entry | Those mails and lines, once, when the person asked to look | Never |
-| Contact data | What the picker handed over | Only in the card | Never written back without a tap |
+| Contact data | What the picker handed over, or up to 10 contacts matched by `contacts_read` | Only the card, or the matching entries of a `contacts_read` call | Never written back without a tap |
 | Backup | | | Only a locked backup, as folders. Notes and talks too |
 | Drive filing, iCloud | | | Not offered for People |
 | Phone-to-phone transfer on Android | | | Out, as the WhatsApp store |
@@ -373,7 +375,7 @@ None yet. This page waits for the owner's review.
 2. **Facts Caboose finds in mail and messages: kept by themselves after one OK, as folders, or each on a tick?** Recommended: on a tick, with **Keep these** for the sure ones. A wrong fact about another person costs more than a missing one.
 3. **Facts the person states in any chat about someone with a page: kept without asking?** Recommended: yes, with a receipt and **Undo**, facts only, never feelings or judgements.
 4. **Start a page from a mention?** Recommended: only on a tap or "remember that...". Otherwise the receipt offers **Start a page**.
-5. **Read the whole address book for birthdays and names?** Recommended: no. The picker per person and the phone's birthday calendar are enough, and no contacts permission is asked.
+5. **Read the whole address book for birthdays and names?** Recommended: no. A person page still uses the picker per person and the phone's birthday calendar. In chat and Live, `contacts_read` looks up at most 10 matching entries on demand after permission, and never returns the whole address book.
 6. **Lock notes and talks by default, without asking?** Recommended: yes, whenever the phone has a screen lock, one lock shared with the health folder, open for 5 minutes. One switch in Settings to turn it off.
 7. **Talks out of the Chats list, out of Mem sync and out of search elsewhere?** Recommended: yes, all three. They live on the person's page.
 8. **Which birthday reminders?** Recommended: the day before and the day, in the morning notice, for every page with a birthday; no name on a locked screen. The gift step only when gifts are on in Your shopping.

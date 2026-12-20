@@ -40,13 +40,14 @@ The answers are for the `play` flavor.
 | Voice or sound recordings | Live, and speaking a message, when a server listens. Nothing leaves when the phone listens, or for reading aloud with a voice of the phone | The server with the speech job, or in Live the server of a realtime model, which gets the sound all the time Live is on and not muted |
 | Files and docs | A file added to a chat, an attachment of a mail that the person asked about, the words of papers in a folder, a backup to Google Drive. On Android, the papers of a folder in the person's Drive once they said yes | AI server, Google |
 | Calendar events | When a question needs them. Events that Caboose adds are written on the phone, and the calendar account syncs them | AI server |
+| Contacts | Read on the phone when a question needs them (`contacts_read`, at most 10 matching entries). Never the whole address book, and never written back | AI server |
 | Approximate and precise location | When a question needs it, and the address lookup of the phone | AI server, the address service (Google on most phones) |
 | Web browsing history, in-app search history | Search words, opened pages, the address of a public page that turned the phone away (to the free readers Parallel, Firecrawl or Exa, or Kagi when its sign-in exists), and up to 6 page pictures per part read for the AI server's vision model | AI server, the search service or free reader that answers (Parallel, Tavily, Firecrawl, Exa, DuckDuckGo or Wikipedia by default, or the person's own keyed service first), the websites |
 | Other user-generated content | Instructions, memories and skills in the prompt. Memories and the start of documents, to find them by meaning | AI server |
 | Device or other IDs | Collected when Google's document scanner is on (Android default): Google ML Kit sends a per-installation identifier for diagnostics and usage analytics. The phone's model and Android version also go to the AI server when a question asks for them. The ChatGPT sign-in gives OpenAI a random name made for it, which identifies neither the phone nor the person | Google (ML Kit, when on), AI server |
 | App info and performance (diagnostics) | Collected when Google's document scanner is on (Android default): Google ML Kit sends device manufacturer, model, OS version, build, hardware accelerators, package name, app version, latency, API config, input/output sizes, feature version, event types and error codes. Document images and output PDFs never leave the phone for Google. See also the WebView note below | Google (ML Kit, when on) |
 | Crash logs | Not collected by the app | |
-| Contacts, SMS, call log, health, payment | Not collected | |
+| SMS, call log, health, payment | Not collected | |
 
 For each type that is collected: the purpose is app functionality, it is optional, it is not for advertising or analytics, and it is not only kept for the moment, because the AI server decides that.
 
@@ -65,7 +66,7 @@ Apple collects crash reports and usage data of a test version and passes them to
 | Question | Answer |
 |---|---|
 | Is data collected | "Data Not Collected" fits if the AI server, which the person picks and whose terms they accept, is not a partner of the maker. This is the one point that needs a decision, because the server may keep what it gets |
-| Otherwise | Photos or Videos, Audio Data, Precise Location, Coarse Location, Emails or Text Messages (mails that Caboose reads, folders), Other User Content, Search History, Other Data Types (calendar). Purpose: App Functionality. Not linked to the person by the maker, not used for tracking |
+| Otherwise | Photos or Videos, Audio Data, Precise Location, Coarse Location, Emails or Text Messages (mails that Caboose reads, folders), Other User Content, Search History, Other Data Types (calendar, contacts matched by `contacts_read`). Purpose: App Functionality. Not linked to the person by the maker, not used for tracking |
 | Tracking | No |
 
 The safe choice is the second row. Declaring more than needed does no harm, and a wrong "not collected" can end in a rejection.
@@ -88,6 +89,7 @@ The iPhone app has a privacy manifest, `PrivacyInfo.xcprivacy`, and a link to th
 | Not there | The camera, sign-in to Google via OAuth for mail (uses an app password; Microsoft OAuth is supported) |
 | Nowledge Mem | A server that the person adds with its address and key. It gets what is searched and saved there, and whole chats only after the person turns sync on |
 | Calendar, reminders, alarms | It reads and adds calendar events, and adds reminders and alarms |
+| Contacts | Reads up to 10 matching entries on the phone when asked (`contacts_read`), including iOS 18 limited access |
 | Location | Read once for an answer, only while the app is on the screen. Apple looks the address up. For a place alert iOS compares the position by itself, and Caboose does not get it |
 | Backup | A file, when the person asks for one, and every week once they chose a folder or signed in to their Google Drive. The passphrase stays in the Keychain of this iPhone |
 | Voice | A voice of the iPhone can read answers. What iOS lists is on the phone. When the iPhone listens, the sound stays on it |

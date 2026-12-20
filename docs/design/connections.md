@@ -25,7 +25,7 @@ A person who wants Caboose to search with their Kagi key, or to use the memory t
 | Nowledge Mem | Settings, **Nowledge Mem** (`ui/MemUi.kt`). Tools shows a row for it only once an address is saved (`ui/Connections.kt`), so a person who has not set it up never sees it there | Settings, Tools, **Services**, then **Memory** (`Mem/MemView.swift`) |
 | Mail | Tools, under the services, only when the server can use tools (`ui/MailUi.kt`, `MailRows`) | Settings, Tools, **Services**, first section (`UI/MailView.swift`) |
 | MCP services | Tools, **Services** (`ui/Connections.kt`) | Settings, Tools, **Services**, **Other services** (`UI/ConnectionsView.swift`) |
-| Phone permissions | Tools, **Android access**: microphone, notifications, calendar, location (`ui/Tools.kt`). Reply help, Calls and Screen control are in Settings, **On this phone** (`ui/SettingsPane.kt`) | Settings, Tools, **What Caboose may do**, **This iPhone**: calendars, places (`UI/ToolsView.swift`). iOS asks its own questions |
+| Phone permissions | Tools, **Android access**: microphone, notifications, calendar, contacts, location (`ui/Tools.kt`). Reply help, Calls and Screen control are in Settings, **On this phone** (`ui/SettingsPane.kt`) | Settings, Tools, **What Caboose may do**, **This iPhone**: calendars, contacts, places (`UI/ToolsView.swift`). iOS asks its own questions |
 | Google Drive for backups | Settings, **Backup** | Settings, **Backup** (`UI/DriveView.swift`) |
 
 Paths are under `android/app/src/main/java/app/caboose/` and `ios/Caboose/`.
@@ -66,7 +66,7 @@ One row per thing Caboose connects to, grouped by kind, in a fixed order. The or
 | **Memory** | "Nowledge Mem", or "On this phone" when Mem is not set up | The Mem page, moved here from Settings | Always, also with no address: that is the whole point |
 | **Mail** | One row a mailbox, by address | Its page | The server's models can use tools, or that is not known yet |
 | **Other services** | One row a service, then **Add a service** | Its page, as today | Always |
-| **This phone** | Microphone, notifications, calendar, location | The permission, or the phone's own settings | Always. On iPhone: calendars and places |
+| **This phone** | Microphone, notifications, calendar, contacts, location | The permission, or the phone's own settings | Always. On iPhone: calendars, contacts and places |
 
 **Not in the list**, and why:
 

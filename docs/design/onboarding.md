@@ -53,7 +53,8 @@ There is no way into the chat. **See an example** plays a fixed chat with a cale
 | Camera | Android asks at once from the plus menu | A sheet says why first in Live (`UI/LookView.swift`); the chat's camera asks at once |
 | Location | A reason first (`place/LocationAccess.kt`) | iOS asks at once, a reason only for place alerts (`Agent/Near.swift`) |
 | Local network | Not asked | Asked by iOS on the first connection to a home computer, explained only after a failure (`UI/HomeView.swift`) |
-| Contacts, photos, files | Not asked: pickers need no permission | Not asked; saving a picture asks for add-only access |
+| Contacts | A dialog that says why first, then Android: "Caboose needs this to look up people you ask about. It reads contacts on this phone only when you ask, and sends only the matching entries to your server for the answer. It changes nothing." (`contacts/ContactsAccess.kt`) | A dialog that says why first, then iOS (`Agent/ContactsRead.swift`); its own prompt carries the reason from `project.yml`, including limited access |
+| Photos, files | Not asked: pickers need no permission | Not asked; saving a picture asks for add-only access |
 
 ### Offers of something more
 

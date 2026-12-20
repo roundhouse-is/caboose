@@ -60,7 +60,7 @@
 <ul>
   <li>the chat so far, with the text, photos and files you add, one or several at a time. Caboose reads files on the phone and sends their words, only the parts it needs of a long one. On Android a scanned page goes as a picture. The iPhone reads scanned pages itself, and only pages where it finds no words go as pictures, three at most for each file;</li>
   <li>your instructions, some of your memories, your skills, and the date, the time and your time zone;</li>
-  <li>what Caboose looked up for you, such as web pages, calendar entries from your phone or a connected calendar, your position, mail and the attachments you ask about, or answers of a service you connected;</li>
+  <li>what Caboose looked up for you, such as web pages, calendar entries from your phone or a connected calendar, up to 10 matching contacts you asked about, your position, mail and the attachments you ask about, or answers of a service you connected;</li>
   <li>parts of your past chats, when Caboose looks there for an answer;</li>
   <li>on Android, when it is asked for, the battery level, the kind of network, the phone's model and its Android version.</li>
 </ul>
@@ -100,6 +100,9 @@
 <h3>Calendar</h3>
 <p>Caboose reads the calendars your phone already shows when you allow it, and sends the events it looks at to your AI server for the answer. If your mail account offers calendars over CalDAV, your phone talks straight to that calendar server with the same app password; it looks for the calendars through the domain's <code>/.well-known/caldav</code>, the account's calendar home and the calendar list. The same password is sealed on the phone and is in no backup. The calendar list is kept with the mail account, also in no backup. Reading runs when you ask or a scheduled run does. Adding or changing an event asks you first. Removing the mail account removes its calendars.</p>
 <p>A Proton calendar can be added by a share link. Anyone with that link can read the calendar, so Caboose keeps it sealed like a password on the phone and in no backup. It is read only. When an answer needs it, Caboose fetches the calendar from Proton and reads its events on the phone; the events it uses go to your AI server, never to us. A calendar through an account or a Proton link that cannot be reached is named in the answer and nothing else is changed.</p>
+
+<h3>Contacts</h3>
+<p>When you ask about a person, Caboose searches your phone's contacts on the phone and sends only the matching entries (at most 10) to your AI server for the answer. It never sends the whole address book, never writes to your contacts, and sends nothing to us. On iPhone you can also share only selected contacts using limited access.</p>
 
 <h3>Bills</h3>
 <p>When you scan a bill, Caboose reads the payment code on the phone. If something is missing, the words of the bill go to your AI server. The picture does not.</p>
@@ -159,6 +162,7 @@
     <tr><td>Microphone</td><td>For Live, also with the screen off, and on Android for speaking a message, while you do it.</td></tr>
     <tr><td>Camera</td><td>For Look in Live, for bills you scan, and for photos or pages you take in a chat.</td></tr>
     <tr><td>Calendar</td><td>To read your events when you ask about them. They go to your AI server for the answer. Caboose adds the events you approve. On Android it can take them out again with Undo, and if you do not allow adding, your calendar app opens for you to save them. Your calendar account then syncs them as usual. On iPhone, Caboose adds the events you approve and removes them again when you tap Undo. If it may read your calendar, it looks for clashes on the phone and shows them only on the card. Calendars through a mail account use that account's sealed password, and a Proton link uses its sealed share link.</td></tr>
+    <tr><td>Contacts</td><td>To look up people you ask about by name, nickname, relation or organisation. Contacts are read on the phone and only matching entries (at most 10) go to your AI server for the answer. Caboose never changes your contacts.</td></tr>
     <tr><td>Reminders and alarms (iPhone)</td><td>To add the reminders, alarms and timers you approve.</td></tr>
     <tr><td>Location</td><td>To answer questions about where you are, to tell you when you are near a place you named, and on Android to follow a trip you started. The position goes to your AI server for the answer that needs it.</td></tr>
     <tr><td>Notifications</td><td>To tell you that an answer is ready, was cut off or needs your OK, that a scheduled run is due, and what it answered, and to tell you when you are near a place you named. That notification names the place. On Android also for reminders, finished work, and what is running.</td></tr>
