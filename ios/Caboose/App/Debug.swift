@@ -659,6 +659,13 @@ enum Debug {
         app.settings.out = false
         app.greeting = false
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        // Step 1 of a new folder with the line of the trip, for screens of A trip to. The town is invented, so the geocoder is told it.
+        if navSeed == "tripstart" {
+            app.position.isPlace = { $0 == "Selvhaven" }
+            app.folders.start = FolderStart(about: "Selvhaven trip December 2026", months: nil)
+            router.path = [.newFolder]
+            return
+        }
         let ctx = app.store.context, zone = TimeZone(identifier: "Europe/Oslo")!
         for f in app.store.everyFolder where f.name == "Norland trip" { ctx.delete(f) }
         let f = Folder(name: "Norland trip", at: .now)

@@ -167,7 +167,7 @@ struct FolderPage: View {
         .choices($missing, "This letter is not on this iPhone any more.")
         .refreshable { if folder?.state == .kept && !isHealthLocked { desk.look(id, asked: true) } }
         .navigationTitle(isHealthLocked ? (folder?.shown ?? "Folder") : (folder?.shown ?? "Folder")).toolbarTitleDisplayMode(.inline).toolbar { bar }
-        .background { Color.clear.choices($more, folder?.shown ?? "") { folder.map(choices) ?? [] } }
+        .background { Color.clear.choices($more, "Folder options") { folder.map(choices) ?? [] } }
         .background { Color.clear.choices($asks, row?.title ?? "") { row.map(choices) ?? [] } }
         .background { Color.clear.choices($stopAsks, stop.map { $0.leg.title($0.entry.words) } ?? "") { stop.map(choices) ?? [] } }
         .sheet(item: $adding) { TripCalendar(stops: $0.stops) }
@@ -547,11 +547,9 @@ struct FolderPage: View {
 
     private func choices(_ f: Folder) -> [Choice] {
         let closeLabel = shopPage?.isShopping == true ? "Close Your shopping" : "Close folder"
-        let closeDetail = shopPage?.isShopping == true ? "Stops reading order mails and checking watches" : "It stays here to read and looks for no new mails"
-        let turn = f.state == .closed ? Choice(label: "Open again", detail: "It looks for new mails again", icon: "tray.full") { desk.open(f) }
+        let closeDetail = shopPage?.isShopping == true ? "Stops reading order mails and checking watches" : "It stays here to read. No new mail comes in"
+        let turn = f.state == .closed ? Choice(label: "Open again", detail: "New mail comes in again", icon: "tray.full") { desk.open(f) }
             : Choice(label: closeLabel, detail: closeDetail, icon: "archivebox") { desk.close(f) }
-        let trip = trip(f).flatMap { t in tripActs(f.state == .kept).calendar && !t.over(.now) ? t : nil }
-        let all = trip.map { t in [Choice(label: "Add the trip to your calendar", detail: "It shows what goes in and asks first", icon: "calendar.badge.plus") { adding = TripAdd(stops: t.days.flatMap(\.rows).filter { !$0.ends }.map(\.stop)) }] } ?? []
         var orderChoices: [Choice] = []
         if let sp = app.store.shopPage(for: f.id), sp.isOrder {
             if let tid = sp.trackId, let tracked = app.store.folder(tid), tracked.state != .removed {
@@ -597,7 +595,8 @@ struct FolderPage: View {
             },
         ] : []
         let whereChoice: [Choice] = app.mail.all.contains(where: \.read) && f.state == .kept ? [Choice(label: "Where to look", detail: "Turn mailboxes on or off for this folder", icon: "envelope") { whereOpen = true }] : []
-        return orderChoices + [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }, Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + healthMailChoice + kindChoice + whereChoice + all + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
+        // The page has Add the trip to your calendar, so the menu does not repeat it; the order is that of Android.
+        return orderChoices + healthMailChoice + whereChoice + [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }] + kindChoice + [Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
     }
     private func keepTrack(_ f: Folder) {
         Task {
@@ -709,15 +708,18 @@ struct FolderPage: View {
             general(f)
         }
     }
-    private func readLine(_ f: Folder) -> some View {
-        FolderReadLine(folder: f.id) { label in
-            switch label {
-            case "Try now": desk.look(f.id, asked: true)
-            case "Look further back": Task { await app.shop.findOrders(days: 730, maxMails: 600) }
-            default: break
+    /// Without a status it draws nothing, and a row of nothing would still be as high as a list row is at the largest text.
+    @ViewBuilder private func readLine(_ f: Folder) -> some View {
+        if FolderReadStatus.shared.byFolder[f.id] != nil {
+            FolderReadLine(folder: f.id) { label in
+                switch label {
+                case "Try now": desk.look(f.id, asked: true)
+                case "Look further back": Task { await app.shop.findOrders(days: 730, maxMails: 600) }
+                default: break
+                }
             }
+            .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
         }
-        .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
     }
     private func paperPart(_ f: Folder, _ sp: ShopPage?, showAdd: Bool = true) -> some View {
         FolderPaperPart(
@@ -1011,11 +1013,11 @@ struct FolderPage: View {
     }
     private func closed(_ f: Folder) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("This folder is closed. It looks for no new mails.").voice(.body).fixedSize(horizontal: false, vertical: true)
+            Text("This folder is closed. No new mail comes in.").voice(.body).fixedSize(horizontal: false, vertical: true)
             Button("Open again") { desk.open(f) }.buttonStyle(OutlineButton())
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
-        .onAppear { AccessibilityNotification.Announcement("This folder is closed. It looks for no new mails.").post() }
+        .onAppear { AccessibilityNotification.Announcement("This folder is closed. No new mail comes in.").post() }
     }
     private func busy(_ b: FolderDesk.Busy) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text(FolderWords.busy(b)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }.accessibilityElement(children: .combine)

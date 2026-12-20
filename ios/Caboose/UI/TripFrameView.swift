@@ -10,7 +10,7 @@ struct TripFrameLine: View {
     @Environment(\.dynamicTypeSize) private var type
 
     private var heard: String {
-        let soon = frame.soon(today)
+        let soon = frame.soon(today).isEmpty ? "" : Self.startsIn(frame.soon(today)).prefix(1).lowercased() + Self.startsIn(frame.soon(today)).dropFirst()
         return [frame.places.isEmpty ? "Trip to a place not known yet" : "Trip to \(frame.places)", frame.heard, soon].filter { !$0.isEmpty }.joined(separator: ", ") + "." + (frame.days.isEmpty ? "" : " \(frame.days).")
     }
 
@@ -26,8 +26,8 @@ struct TripFrameLine: View {
                     if big, let a = frame.first, let b = frame.last, a != b, !frame.month { Text(TripFrame.short(a) + " to").voice(.body); Text(TripFrame.short(b)).voice(.body) }
                     else { Text(frame.spoken).voice(.body) }
                 } else { Text("The days are not known yet").voice(.body) }
-                if !soon.isEmpty { Text(soon.prefix(1).uppercased() + String(soon.dropFirst())).voice(.body) }
-                if !frame.days.isEmpty { Text(frame.days).voice(.small, Ink.soft) }
+                if !soon.isEmpty { Text(TripFrameLine.startsIn(soon)).voice(.body) }
+                if !frame.days.isEmpty { Text(TripFrameLine.nbsp(frame.days)).voice(.small) }
             }
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .ignore).accessibilityLabel(heard)
@@ -37,8 +37,10 @@ struct TripFrameLine: View {
             if !frame.who.isEmpty { Text(frame.whoLine).voice(.body).fixedSize(horizontal: false, vertical: true) }
             if open {
                 ForEach(receipts, id: \.key) { r in
-                    Text(r.words).voice(.body).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
-                    Button("Undo") { undo(r.key) }.buttonStyle(WordButton(color: Ink.redText)).frame(minHeight: 48).accessibilityLabel("Undo: \(r.words)")
+                    // The note says what came in and from where once; the button names the stop it takes back.
+                    let place = frame.stops.first { $0.key == r.key }?.place ?? ""
+                    Text(TripFrameLine.nbsp(r.words)).voice(.body).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                    Button(place.isEmpty ? "Undo" : "Undo \(place)") { undo(r.key) }.buttonStyle(OutlineButton()).fixedSize(horizontal: false, vertical: true).accessibilityLabel("Undo: \(r.words)")
                 }
             }
             ForEach(frame.compare, id: \.self) { c in Text("Compare. \(c.words)").voice(.body, Ink.amberText).fixedSize(horizontal: false, vertical: true).padding(.top, 4) }
@@ -50,14 +52,19 @@ struct TripFrameLine: View {
                         Button("Yes") { answer(a, true) }.buttonStyle(MainButton())
                     }
                 }
-                Button("Change", action: change).buttonStyle(WordButton(color: Ink.redText)).frame(minHeight: 48).accessibilityLabel("Change the trip")
+                Button("Change the trip", action: change).buttonStyle(OutlineButton()).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
     }
+
+    /// "Starts in 3 days" or "Starts tomorrow"; "Day 2 of 8" as it is.
+    /// A day and its month stay on one line: "mail of 4 Dec" never breaks before "Dec".
+    static func nbsp(_ s: String) -> String { s.replacingOccurrences(of: #"(\d) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)"#, with: "$1\u{00A0}$2", options: .regularExpression) }
+    static func startsIn(_ soon: String) -> String { soon.hasPrefix("Day") ? soon : "Starts \(soon)" }
 }
 
-/// What is right?: the stops with their days, the days of the trip and who travels. What the person sets here stays.
+/// Change the trip: the stops with their days, the days of the trip and who travels. What the person sets here stays.
 struct TripFrameSheet: View {
     let frame: TripFrame, data: TripData, today: Day
     let save: (TripData) -> Void
@@ -75,6 +82,12 @@ struct TripFrameSheet: View {
     @State private var townFrom = ""
     @State private var townTo = ""
     @State private var ready = false
+    /// The day picker that is open, by its key.
+    @State private var open: String?
+    /// The stop the person asked to remove; it asks first.
+    @State private var removing: Edit.ID?
+    /// Why Add did not add the stop.
+    @State private var fault = ""
 
     private static let calendar: Calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = .current; return c }()
     private func date(_ value: String, _ fallback: Day?, _ set: @escaping (String) -> Void) -> Binding<Date> {
@@ -92,63 +105,83 @@ struct TripFrameSheet: View {
             .overlay { RoundedRectangle(cornerRadius: 10, style: .circular).strokeBorder(Ink.edge, lineWidth: 2) }
             .accessibilityLabel(label)
     }
-    /// At the largest text the label stands above the day, so neither is broken into letters.
-    @ViewBuilder private func picker(_ label: String, _ value: String, _ fallback: Day?, _ set: @escaping (String) -> Void) -> some View {
-        if type.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(label).voice(.body).fixedSize(horizontal: false, vertical: true).accessibilityHidden(true)
-                DatePicker(label, selection: date(value, fallback, set), displayedComponents: .date).labelsHidden().tint(Ink.redText).frame(minHeight: 48)
+    /// A day as a button that says it, "Arrive Wed 23 Dec", or [unset] while it is not set, as on Android. A tap opens the calendar under
+    /// it, and a pick closes it again.
+    @ViewBuilder private func picker(_ key: String, _ label: String, _ unset: String, _ value: String, _ fallback: Day?, _ set: @escaping (String) -> Void) -> some View {
+        let day = FolderCheck.date(value)
+        VStack(alignment: .leading, spacing: 4) {
+            Button(day.map { "\(label) \(TripFrame.short($0))" } ?? unset) { withAnimation { open = open == key ? nil : key } }
+                .buttonStyle(OutlineButton()).fixedSize(horizontal: false, vertical: true)
+            if open == key {
+                DatePicker(label, selection: date(value, fallback) { set($0); open = nil }, displayedComponents: .date)
+                    .datePickerStyle(.graphical).labelsHidden().tint(Ink.redText)
             }
-        } else {
-            DatePicker(selection: date(value, fallback, set), displayedComponents: .date) { Text(label).voice(.body) }.tint(Ink.redText).frame(minHeight: 48)
         }
     }
 
     var body: some View {
+        // The title stays below the grabber and Save and Cancel stay at the bottom; the stops scroll between them.
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Change the trip").voice(.title).accessibilityAddTraits(.isHeader).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 8).frame(maxWidth: .infinity, alignment: .leading)
+            Divider().overlay(Ink.line)
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                Text("What is right?").voice(.title).accessibilityAddTraits(.isHeader)
                 Stencil("Stops").accessibilityAddTraits(.isHeader)
                 if edits.isEmpty { Text("No stop yet. Add the towns where you stay.").voice(.body) }
                 ForEach($edits) { $e in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(e.place).voice(.strong)
                         Text(days(e.from, e.to)).voice(.body)
-                        Text(e.touched ? TripFrame.set : e.source == TripStated.line ? TripFrame.fromLine : e.source == TripStated.mine ? TripFrame.set : e.source).voice(.small, Ink.soft)
-                        picker("First night", e.from, frame.first) { e.from = $0; e.touched = true; if e.to <= $0 { e.to = "" } }
-                        picker("Leaves on", e.to, FolderCheck.date(e.from)?.plus(days: 1)) { e.to = $0; e.touched = true }
-                        Button("Take out") { let key = e.key; edits.removeAll { $0.id == e.id }; if !key.isEmpty { dropped.append(key) } }
-                            .buttonStyle(WordButton(color: Ink.redText)).frame(minHeight: 48).accessibilityLabel("Take out \(e.place)")
+                        Text(TripFrameLine.nbsp(e.touched ? TripFrame.set : e.source == TripStated.line ? TripFrame.fromLine : e.source == TripStated.mine ? TripFrame.set : e.source)).voice(.small)
+                        picker("a\(e.id)", "Arrive", "Set arrival", e.from, frame.first) { e.from = $0; e.touched = true; if e.to <= $0 { e.to = "" } }
+                        picker("l\(e.id)", "Leave", "Set leave", e.to, FolderCheck.date(e.from)?.plus(days: 1)) { e.to = $0; e.touched = true }
+                        Button("Remove") { removing = e.id }
+                            .buttonStyle(WordButton(color: Ink.redText)).frame(minHeight: 48).accessibilityLabel("Remove \(e.place)")
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading).card()
                 }
                 Stencil("Add a stop").accessibilityAddTraits(.isHeader).padding(.top, 8)
                 field("Town", $town)
-                picker("First night", townFrom, frame.first) { townFrom = $0 }
-                picker("Leaves on", townTo, FolderCheck.date(townFrom)?.plus(days: 1)) { townTo = $0 }
-                Button("Add the stop") {
+                picker("new-a", "Arrive", "Set arrival", townFrom, frame.first) { townFrom = $0; fault = ""; if !townTo.isEmpty && townTo < $0 { townTo = "" } }
+                // Leave starts at the day of arrival, never before it.
+                picker("new-l", "Leave", "Set leave", townTo, FolderCheck.date(townFrom) ?? frame.first) { townTo = $0; fault = "" }
+                if !fault.isEmpty { Text(fault).voice(.body, Ink.redText).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.updatesFrequently) }
+                Button("Add") {
+                    if let problem = TripKind.stopFault(from: townFrom.isEmpty ? (frame.first?.iso ?? "") : townFrom, to: townTo) { fault = problem; AccessibilityNotification.Announcement(problem).post(); return }
                     edits.append(Edit(place: town.trimmingCharacters(in: .whitespacesAndNewlines), from: townFrom, to: townTo > townFrom ? townTo : "", source: TripStated.mine))
-                    town = ""; townFrom = ""; townTo = ""
-                }.buttonStyle(OutlineButton()).disabled(town.isBlank)
+                    town = ""; townFrom = ""; townTo = ""; fault = ""
+                }.buttonStyle(OutlineButton()).disabled(town.isBlank).accessibilityLabel("Add the stop")
                 Stencil("Days of the trip").accessibilityAddTraits(.isHeader).padding(.top, 8)
-                Text(first.isEmpty ? "\(frame.spoken.isEmpty ? "Not known yet" : frame.spoken). \(frame.days)" : "\(days(first, last)). \(TripFrame.set)").voice(.body).fixedSize(horizontal: false, vertical: true)
-                picker("First day", first, frame.first) { first = $0; if last < $0 { last = $0 } }
-                picker("Last day", last, frame.last) { last = $0; if first.isEmpty { first = frame.first?.iso ?? $0 } }
+                Text(TripFrameLine.nbsp(first.isEmpty ? "\(frame.spoken.isEmpty ? "Not known yet" : frame.spoken). \(frame.days)" : "\(days(first, last)). \(TripFrame.set)")).voice(.body).fixedSize(horizontal: false, vertical: true)
+                picker("first", "First day", "Set the first day", first.isEmpty && !frame.month ? (frame.first?.iso ?? "") : first, frame.first) { first = $0; if last < $0 { last = $0 } }
+                // The days the frame already knows show on their buttons; a month alone is not a day.
+                picker("last", "Last day", "Set the last day", last.isEmpty && !frame.month ? (frame.last?.iso ?? "") : last, frame.last) { last = $0; if first.isEmpty { first = frame.first?.iso ?? $0 } }
                 if !first.isEmpty { Button("Take the days from the bookings") { first = ""; last = "" }.buttonStyle(WordButton(color: Ink.redText)).frame(minHeight: 48) }
                 Stencil("Who travels").accessibilityAddTraits(.isHeader).padding(.top, 8)
                 field("Who travels", $who, prompt: "Names, with a comma between them")
-                Pair {
-                    Button("Save") { done() }.buttonStyle(MainButton())
-                    Button("Cancel") { dismiss() }.buttonStyle(OutlineButton())
-                }
-                .padding(.top, 4)
             }
-            .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .scrollDismissesKeyboard(.interactively).grounded()
+        .scrollDismissesKeyboard(.interactively)
+            Divider().overlay(Ink.line)
+            Pair {
+                Button("Save") { done() }.buttonStyle(MainButton())
+                Button("Cancel") { dismiss() }.buttonStyle(OutlineButton())
+            }
+            .padding(.horizontal, 20).padding(.vertical, 12)
+        }
+        .grounded()
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
+        .alert(edits.first { $0.id == removing }.map { "Remove \($0.place)?" } ?? "", isPresented: Binding { removing != nil } set: { if !$0 { removing = nil } }) {
+            Button("Remove", role: .destructive) {
+                if let id = removing, let e = edits.first(where: { $0.id == id }) { edits.removeAll { $0.id == id }; if !e.key.isEmpty { dropped.append(e.key) } }
+                removing = nil
+            }
+            Button("Keep it", role: .cancel) { removing = nil }
+        } message: { Text("It goes out of the trip when you save.") }
         .presentationBackground(Ink.ground)
         .onAppear {
             guard !ready else { return }

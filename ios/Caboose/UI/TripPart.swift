@@ -66,7 +66,7 @@ struct TripTop: View {
                 Text(trip.from(s)).voice(.small)
             }
             .accessibilityElement(children: .combine)
-            TripActions(trip: trip, stop: s, papers: trip.papers(s), opens: acts.paper, acts: acts)
+            TripActions(trip: trip, stop: s, papers: trip.papers(s), opens: acts.paper, acts: acts, card: true)
         }
         .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 6).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber, fill: Ink.amberFill)
     }
@@ -186,6 +186,8 @@ private struct TripActions: View {
     var opens: (FolderMail) -> Void = { _ in }
     var acts: TripActs? = nil
     var cancelled = false
+    /// In the NEXT card the actions are buttons; in the timetable they are words.
+    var card = false
     @Environment(\.openURL) private var open
     var body: some View {
         let l = stop.leg, at = ends ? l.last : l.from
@@ -193,22 +195,38 @@ private struct TripActions: View {
         let canOpenChat = sHasChat && acts?.openChat != nil
         let canOpenMail = !stop.entry.said && !stop.entry.added && stop.entry.mail > 0 && acts != nil
         if !place.isEmpty || (!cancelled && !at.phone.isEmpty) || !papers.isEmpty || canOpenChat || canOpenMail {
-            Wrap(gap: 4) {
-                ForEach(papers.prefix(3)) { p in
-                    let kind = p.file.map(PaperWords.kind) ?? "Paper", short = kind == "PDF" ? kind : kind.lowercased()
-                    Button(paperLabel(p, short: short)) { (acts?.paper ?? opens)(p) }
-                        .buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48).accessibilityLabel("Open \(short) \(p.subject)")
+            if card {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { buttons(place, at, canOpenChat, canOpenMail) }
+                    VStack(spacing: 8) { buttons(place, at, canOpenChat, canOpenMail) }
                 }
-                if !place.isEmpty, let u = MapLink.search(place) { Button("Map") { open(u) }.buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48).accessibilityLabel("Map of \(place)") }
-                if !cancelled, !at.phone.isEmpty, let u = URL(string: "tel:" + at.phone.filter { $0.isASCII && $0.isNumber || $0 == "+" }) {
-                    Button("Call") { open(u) }.buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48).accessibilityLabel("Call \(at.phone)")
-                }
-                if let msgId = stop.entry.message, let openChat = acts?.openChat {
-                    Button("Open the chat") { openChat(msgId) }.buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48)
-                } else if canOpenMail, let acts {
-                    Button(trip?.paper(stop) == true ? "Open the paper" : "Open the mail") { acts.read(stop.entry) }.buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48)
-                }
+                .padding(.bottom, 8)
+            } else {
+                Wrap(gap: 4) { buttons(place, at, canOpenChat, canOpenMail) }
             }
+        }
+    }
+    /// A real button in the NEXT card, a word in the rows of the timetable.
+    @ViewBuilder private func button(_ title: String, label: String? = nil, _ run: @escaping () -> Void) -> some View {
+        if card {
+            Button(title, action: run).buttonStyle(OutlineButton()).accessibilityLabel(label ?? title)
+        } else {
+            Button(title, action: run).buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48).accessibilityLabel(label ?? title)
+        }
+    }
+    @ViewBuilder private func buttons(_ place: String, _ at: TripSpot, _ canOpenChat: Bool, _ canOpenMail: Bool) -> some View {
+        ForEach(papers.prefix(3)) { p in
+            let kind = p.file.map(PaperWords.kind) ?? "Paper", short = kind == "PDF" ? kind : kind.lowercased()
+            button(paperLabel(p, short: short), label: "Open \(short) \(p.subject)") { (acts?.paper ?? opens)(p) }
+        }
+        if !place.isEmpty, let u = MapLink.search(place) { button("Map", label: "Map of \(place)") { open(u) } }
+        if !cancelled, !at.phone.isEmpty, let u = URL(string: "tel:" + at.phone.filter { $0.isASCII && $0.isNumber || $0 == "+" }) {
+            button("Call", label: "Call \(at.phone)") { open(u) }
+        }
+        if let msgId = stop.entry.message, let openChat = acts?.openChat {
+            button("Open the chat") { openChat(msgId) }
+        } else if canOpenMail, let acts {
+            button(trip?.paper(stop) == true ? "Open the paper" : "Open the mail") { acts.read(stop.entry) }
         }
     }
     private func placeText(_ l: Leg, _ at: TripSpot) -> String {

@@ -87,7 +87,10 @@ final class TripUITests: ScreenTest {
         seen("Booking NV8K2P")
         shot("trip-calendar-one")
         tap("Not now")
-        tap("More for this folder"); tap("Add the trip to your calendar")
+        // The whole trip goes in from the button on the page, as on Android.
+        let whole = app.buttons["Add the trip to your calendar"].firstMatch
+        for _ in 0..<10 where !(whole.exists && whole.isHittable) { app.swipeUp() }
+        whole.tap()
         seen("Add 3 events to your calendar?")
         shot("trip-calendar-all")
         tap("Not now")

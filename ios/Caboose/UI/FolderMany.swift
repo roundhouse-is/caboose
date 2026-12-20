@@ -459,6 +459,8 @@ struct NewFolderPage: View {
                 }
             }
             Stencil("Or keep track of", Ink.soft).padding(.top, 10).accessibilityAddTraits(.isHeader)
+            // A line with a place puts the trip first, since that is what it most likely is.
+            if tripPlace != nil { tripButton }
             healthRowButton
             if existingHealth != nil {
                 startRow(HealthWords.someoneElse, HealthWords.someoneElseDetail, label: HealthWords.someoneElseSpoken) {
@@ -467,7 +469,7 @@ struct NewFolderPage: View {
             }
             billsRowButton
             shoppingButton
-            tripButton
+            if tripPlace == nil { tripButton }
         }
         // Read again as the line changes.
         .task(id: s.about) { [app] in
