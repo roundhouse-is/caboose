@@ -59,7 +59,7 @@ struct OutlineButton: ButtonStyle {
     /// At the largest text the words get the width, so that a short label such as "Ask about this" stays on one line.
     @Environment(\.dynamicTypeSize) private var type
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.voice(.strong).multilineTextAlignment(.center).padding(.horizontal, type.isAccessibilitySize ? 8 : 20).padding(.vertical, 12)
+        configuration.label.voice(.strong).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, type.isAccessibilitySize ? 8 : 20).padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 50, maxHeight: fill ? .infinity : nil).overlay { RoundedRectangle(cornerRadius: 25, style: .circular).strokeBorder(Ink.text, lineWidth: 2) }
             .contentShape(.rect(cornerRadius: 25, style: .circular)).opacity(configuration.isPressed ? 0.6 : 1)
     }

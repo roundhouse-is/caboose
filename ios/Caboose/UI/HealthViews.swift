@@ -111,6 +111,10 @@ struct HealthMedicinesPart: View {
     let onPractice: () -> Void
     let onLink: (FolderEntry) -> Void
 
+    @Environment(AppModel.self) private var app
+    @ScaledMetric(relativeTo: .body) private var body17: CGFloat = 17
+    @State private var redeemNote = ""
+
     var body: some View {
         let closed = HealthOrders.closed(folder.entries)
         let rows = HealthOrders.sorted(state.medicines, region: region, closed: closed)
@@ -136,10 +140,10 @@ struct HealthMedicinesPart: View {
         }
 
         if open {
-            Pair {
-                Button(HealthWords.addMedicine, action: onAdd).buttonStyle(OutlineButton())
+            ButtonPairView {
+                Button(HealthWords.addMedicine, action: onAdd).buttonStyle(OutlineButton(fill: true))
                 if HealthOrders.practice(in: folder.entries) == nil {
-                    Button(HealthWords.addYourPractice, action: onPractice).buttonStyle(OutlineButton())
+                    Button(HealthWords.addYourPractice, action: onPractice).buttonStyle(OutlineButton(fill: true))
                 }
             }
             .padding(.top, 8)
@@ -185,18 +189,22 @@ struct HealthMedicinesPart: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).voice(.strong)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(subtitle).voice(.body, past ? Ink.redText : Ink.soft)
-                        .fontWeight(past ? .bold : .regular)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if info.stage == "collect", let line = plan.line {
+                    if past, let splitIdx = ["Order by", "Pick up by", "Collect by"].compactMap({ subtitle.range(of: $0)?.lowerBound }).min() {
+                        let before = String(subtitle[..<splitIdx])
+                        let due = String(subtitle[splitIdx...])
+                        (Text(before).foregroundStyle(Ink.soft) + Text(due).font(Voice.strong.font(body17)).foregroundStyle(Ink.redText))
+                            .voice(.body)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text(subtitle).voice(.body, Ink.soft)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if info.stage == "collect", region.uppercased() != "DE", let line = plan.line {
                         Text(line).voice(.small, Ink.soft)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if let linkText = linkedText(info) {
                         Text(linkText).voice(.small, Ink.soft)
-                            .fixedSize(horizontal: false, vertical: true)
-                    } else {
-                        Text(HealthWords.noConditionLinked).voice(.small, Ink.soft)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -210,15 +218,71 @@ struct HealthMedicinesPart: View {
 
             if open, linkedText(info) == nil, !state.diagnoses.isEmpty {
                 Button(HealthWords.linkIt) { onLink(e) }
-                    .buttonStyle(WordButton(color: Ink.text))
+                    .buttonStyle(OutlineButton())
                     .accessibilityLabel("\(HealthWords.linkIt): \(e.value)")
             }
 
             if open, plan.turnDue != nil, e.id != cardMedicine {
                 if info.stage == "collect" {
-                    Button(HealthWords.collected) { onCollected(e) }
-                        .buttonStyle(OutlineButton())
-                        .accessibilityLabel("\(HealthWords.collected) \(e.value)")
+                    if region.uppercased() == "DE" {
+                        let choice = HealthRedeem.ios(saved: app.settings.rxRedeem)
+                        VStack(alignment: .leading, spacing: 8) {
+                            if !choice.line.isEmpty {
+                                Text(choice.line).voice(.small, Ink.soft)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            if !redeemNote.isEmpty {
+                                Text(redeemNote).voice(.small, Ink.soft)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            switch choice.state {
+                            case .ask:
+                                ButtonPairView {
+                                    Button(HealthWords.withMyCard) {
+                                        app.settings.rxRedeem = "card"
+                                        redeemNote = ""
+                                    }
+                                    .buttonStyle(OutlineButton(fill: true))
+                                    Button(HealthWords.inApp) {
+                                        UIApplication.shared.open(HealthRedeem.gematikURL, options: [.universalLinksOnly: true]) { ok in
+                                            Task { @MainActor in
+                                                if ok {
+                                                    app.settings.rxRedeem = "app"
+                                                    redeemNote = ""
+                                                } else {
+                                                    app.settings.rxRedeem = "card"
+                                                    redeemNote = HealthWords.noERezeptAppIOS
+                                                }
+                                            }
+                                        }
+                                    }
+                                    .buttonStyle(OutlineButton(fill: true))
+                                }
+                            case .app:
+                                Button(HealthWords.openERezeptApp) {
+                                    UIApplication.shared.open(HealthRedeem.gematikURL, options: [.universalLinksOnly: true]) { ok in
+                                        if !ok {
+                                            Task { @MainActor in
+                                                app.settings.rxRedeem = "card"
+                                                redeemNote = HealthWords.noERezeptAppIOS
+                                            }
+                                        }
+                                    }
+                                }
+                                .buttonStyle(OutlineButton())
+                            case .card:
+                                EmptyView()
+                            }
+                            Button(HealthWords.collected) { onCollected(e) }
+                                .buttonStyle(OutlineButton())
+                                .accessibilityLabel("\(HealthWords.collected) \(e.value)")
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Button(HealthWords.collected) { onCollected(e) }
+                            .buttonStyle(OutlineButton())
+                            .accessibilityLabel("\(HealthWords.collected) \(e.value)")
+                    }
                 } else {
                     Pair {
                         Button(HealthWords.orderNow) { onOrder(e) }
@@ -490,6 +554,7 @@ struct MedicineEditSheet: View {
     let onDelete: (() -> Void)?
     let onSave: (_ name: String, _ strength: String, _ info: MedicineInfo) -> Void
 
+    @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
     @State private var strength: String
@@ -501,6 +566,7 @@ struct MedicineEditSheet: View {
     @State private var leftToday: String
     @State private var way: String
     @State private var pickingWay = false
+    @State private var pickingRedeem = false
 
     private static let calendar = Calendar(identifier: .gregorian)
 
@@ -588,6 +654,16 @@ struct MedicineEditSheet: View {
                         Choice(label: HealthWords.wayLabel(code)) { way = code }
                     }
                 }
+            if HealthRegion.current.uppercased() == "DE" {
+                Button(HealthWords.howYouRedeem(HealthRedeem.choiceLabel(saved: app.settings.rxRedeem))) { pickingRedeem = true }
+                    .buttonStyle(OutlineButton())
+                    .choices($pickingRedeem, HealthWords.howYouRedeem) {
+                        [
+                            Choice(label: HealthWords.withYourCard) { app.settings.rxRedeem = "card" },
+                            Choice(label: HealthWords.inApp) { app.settings.rxRedeem = "app" },
+                        ]
+                    }
+            }
 
             if existing != nil && !asNeeded {
                 field(HealthWords.fieldPillCount, HealthWords.hintPillCount, $leftToday)
@@ -595,12 +671,14 @@ struct MedicineEditSheet: View {
             }
 
             if existing != nil {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(linkedLabel ?? HealthWords.noConditionLinked).voice(.small, Ink.soft)
-                        .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 8) {
+                    if let linkedLabel {
+                        Text(linkedLabel).voice(.small, Ink.soft)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if let onLink {
                         Button(HealthWords.linkIt) { dismiss(); onLink() }
-                            .buttonStyle(WordButton(color: Ink.text))
+                            .buttonStyle(OutlineButton())
                     }
                 }
             }

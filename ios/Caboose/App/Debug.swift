@@ -168,7 +168,7 @@ enum Debug {
             f.settle(zone)
         }
 
-        let openSeeds = ["page", "page-diagnoses", "order", "order-form", "order-mail", "order-mail-draft", "medicine", "check", "turn", "explain", "practice", "practice-find", "practice-card"]
+        let openSeeds = ["page", "page-diagnoses", "order", "order-form", "order-mail", "order-mail-draft", "redeem", "redeem-ask", "redeem-card", "medicine", "check", "turn", "explain", "practice", "practice-find", "practice-card"]
         if openSeeds.contains(mode) { app.lock.seedOpen() }
 
         switch mode {
@@ -178,9 +178,12 @@ enum Debug {
         case "card":
             app.folders.start = FolderStart(healthCard: true)
             router.path = [.newFolder]
-        case "page", "page-diagnoses", "order", "order-form", "order-mail", "order-mail-draft", "medicine":
+        case "page", "page-diagnoses", "order", "order-form", "order-mail", "order-mail-draft", "redeem", "redeem-ask", "redeem-card", "medicine":
             let f = makeHealthFolder()
             populateRich(f)
+            if mode == "redeem" { app.settings.rxRedeem = "app" }
+            if mode == "redeem-ask" { app.settings.rxRedeem = "" }
+            if mode == "redeem-card" { app.settings.rxRedeem = "card" }
             if mode == "order-form" || mode == "order-mail" || mode == "order-mail-draft" {
                 var all = f.entries
                 if let idx = all.firstIndex(where: { $0.kind == .person && $0.label == "practice" }) {

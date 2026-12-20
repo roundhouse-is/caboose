@@ -1514,5 +1514,69 @@
       "subject": "Repeat prescription",
       "body": "Ich hätte gern ein Folgerezept für Ramipril 5 mg, Packung mit 28 Stück.\n\nI would like a repeat prescription for Ramipril 5 mg, pack of 28."
     }
+  },
+  "redeem": {
+    "how": "Germany E-Rezept redeem resolution on Android and iPhone. Android checks saved rxApp, falls back to gematik, else card-only. iPhone tracks saved phone-local choice (empty asks, app opens gematik universal link, card shows card-only line).",
+    "android": [
+      {
+        "name": "gematik installed and no saved app",
+        "saved_pkg": "",
+        "saved_name": "",
+        "installed": ["de.gematik.ti.erp.app"],
+        "expect_pkg": "de.gematik.ti.erp.app",
+        "expect_button": "Open the E-Rezept app",
+        "expect_line": ""
+      },
+      {
+        "name": "custom saved pharmacy app installed",
+        "saved_pkg": "de.shopapotheke.app",
+        "saved_name": "Shop Apotheke",
+        "installed": ["de.gematik.ti.erp.app", "de.shopapotheke.app"],
+        "expect_pkg": "de.shopapotheke.app",
+        "expect_button": "Open Shop Apotheke",
+        "expect_line": ""
+      },
+      {
+        "name": "custom saved app uninstalled falls back to gematik",
+        "saved_pkg": "de.shopapotheke.app",
+        "saved_name": "Shop Apotheke",
+        "installed": ["de.gematik.ti.erp.app"],
+        "expect_pkg": "de.gematik.ti.erp.app",
+        "expect_button": "Open the E-Rezept app",
+        "expect_line": ""
+      },
+      {
+        "name": "no redeem app installed shows card line only",
+        "saved_pkg": "",
+        "saved_name": "",
+        "installed": [],
+        "expect_pkg": null,
+        "expect_button": null,
+        "expect_line": "Take your card to the pharmacy."
+      }
+    ],
+    "ios": [
+      {
+        "name": "empty saved choice asks first",
+        "saved": "",
+        "expect_state": "ask",
+        "expect_button": null,
+        "expect_line": "How do you redeem a prescription?"
+      },
+      {
+        "name": "app choice shows open E-Rezept button",
+        "saved": "app",
+        "expect_state": "app",
+        "expect_button": "Open the E-Rezept app",
+        "expect_line": ""
+      },
+      {
+        "name": "card choice shows card line only",
+        "saved": "card",
+        "expect_state": "card",
+        "expect_button": null,
+        "expect_line": "Take your card to the pharmacy."
+      }
+    ]
   }
 }

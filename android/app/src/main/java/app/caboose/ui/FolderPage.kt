@@ -326,7 +326,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                     onAdd = { medSheet = 0L },
                     onEdit = { medSheet = it.id },
                     onOrderNow = { ordering = it },
-                    onCollected = { e -> away(HealthWords.COLLECTED) { w -> val old = w.medicineCollected(id, e.id)?.let { listOf(it) } ?: emptyList(); { it.undo(id, entries = old) } } },
+                    onCollected = { e -> away(HealthWords.COLLECTED_SNACK) { w -> val old = w.medicineCollected(id, e.id)?.let { listOf(it) } ?: emptyList(); { it.undo(id, entries = old) } } },
                     onPractice = { practiceSheet = true },
                     onLink = { linking = it },
                     onOpenPaper = { e -> if (e.sourceId > 0) open = e.sourceId to "" })

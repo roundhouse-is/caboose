@@ -183,6 +183,9 @@ data class Settings(
     val chatUsed: Map<String, Long> = emptyMap(),
     /** The last day a deal notice went out, so there is at most one a day. */
     val shopNoticeDay: String = "",
+    /** Phone-local Germany E-Rezept pharmacy app package and label. Not in backups. */
+    val rxApp: String = "",
+    val rxAppName: String = "",
 ) {
     val searchKind: app.caboose.agent.SearchKind get() = app.caboose.agent.SearchKind.of(searchBy)
     fun searchLogin(k: app.caboose.agent.SearchKind): SearchLogin = searchLogins[k.id] ?: SearchLogin()
@@ -343,6 +346,8 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         chatSeen = runCatching { Json.decodeFromString<Map<String, Long>>(sp.getString("chatSeen", "").orEmpty()) }.getOrDefault(emptyMap()),
         chatUsed = runCatching { Json.decodeFromString<Map<String, Long>>(sp.getString("chatUsed", "").orEmpty()) }.getOrDefault(emptyMap()),
         shopNoticeDay = sp.getString("shopNoticeDay", "") ?: "",
+        rxApp = sp.getString("rxApp", "") ?: "",
+        rxAppName = sp.getString("rxAppName", "") ?: "",
     )
 
     /** One change at a time: workers write here too, and one that started from older settings must not undo a new key. */
@@ -355,6 +360,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putBoolean("privateBrowser", n.privateBrowser)
             .putBoolean("suggestionsOn", n.suggestionsOn).putString("suggestionLedger", Json.encodeToString(n.suggestionLedger))
             .putString("chatSeen", Json.encodeToString(n.chatSeen)).putString("chatUsed", Json.encodeToString(n.chatUsed)).putString("shopNoticeDay", n.shopNoticeDay)
+            .putString("rxApp", n.rxApp).putString("rxAppName", n.rxAppName)
             .putString("ttsVoice", n.ttsVoice).putFloat("ttsSpeed", n.ttsSpeed).putString("theme", n.theme)
             .putBoolean("phoneSpeaks", n.phoneSpeaks).putBoolean("phoneSpeaksTold", n.phoneSpeaksTold).putBoolean("phoneHears", n.phoneHears).putBoolean("phoneHearsTold", n.phoneHearsTold).putString("phoneVoices", Json.encodeToString(n.phoneVoices)).putString("liveWays", Json.encodeToString(n.liveWays))
             .putString("instructions", n.instructions).putString("language", n.language).putString("saidIn", n.saidIn).putBoolean("speakReplies", n.speakReplies).putBoolean("autoMode", n.autoMode)

@@ -330,4 +330,21 @@ class HealthVectorsTest {
         assertEquals(d.s("body"), draft.body)
     }
 
+    @Test fun redeemMatchesSharedVectors() {
+        val r = doc.o("redeem")
+        for (c in r.a("android")) {
+            val installed = c.strList("installed").toSet()
+            val got = HealthRedeem.android(
+                savedPkg = c.s("saved_pkg"),
+                savedName = c.s("saved_name"),
+                isInstalled = { it in installed },
+            )
+            assertEquals(c.s("name") + " pkg", c.strOrNull("expect_pkg"), got.pkg)
+            assertEquals(c.s("name") + " button", c.strOrNull("expect_button"), got.button)
+            assertEquals(c.s("name") + " line", c.s("expect_line"), got.line)
+        }
+        assertEquals("https://erezept.gematik.de/open", HealthRedeem.GEMATIK_URL)
+        assertEquals("de.gematik.ti.erp.app", HealthRedeem.GEMATIK_PKG)
+    }
+
 }

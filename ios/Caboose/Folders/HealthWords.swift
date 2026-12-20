@@ -29,9 +29,9 @@ nonisolated enum HealthWords {
     }
     static let orderNow = "Order now"
     static let iOrdered = "I ordered"
-    static let collected = "Collected"
+    static let collected = "I picked it up"
     static let markedAsOrdered = "Marked as ordered"
-    static let markedAsCollected = "Collected"
+    static let markedAsCollected = "Picked up"
     static let asNeeded = "As needed"
     static let addPackSize = "Add the pack size to get an order day"
     static let addPerDay = "Add how many a day to get an order day"
@@ -42,7 +42,7 @@ nonisolated enum HealthWords {
     static let redeemLineDE = "Take your card to the pharmacy, or use your E-Rezept app."
     static let cardLineDE = "If you have not been to the practice this quarter, they may ask you to bring your card."
     static let noConditionLinked = "No condition linked"
-    static let linkIt = "Link it"
+    static let linkIt = "Add the reason"
     static let copy = "Copy"
     static let copied = "Copied"
     static let callThePractice = "Call the practice"
@@ -96,7 +96,7 @@ nonisolated enum HealthWords {
     static func againFrom(_ name: String, _ date: String) -> String { "\(name) again, from the letter of \(date)" }
     static func forConditionLine(_ words: String, _ link: String) -> String { "For: \(words). \(link)" }
     static let medicinesLabel = "Medicines"
-    static let linkConditionTitle = "Link condition"
+    static let linkConditionTitle = "Add the reason"
     static let noLinkedDiagnoses = "No kept diagnoses yet"
 
     // Slice 4: Explain this report
@@ -208,6 +208,17 @@ nonisolated enum HealthWords {
     static let mailSent = "Sent"
     static let draftSaved = "Draft saved"
     static let mailNoSender = "Sending is off for your mailbox. Save it as a draft or copy it."
+    static let openERezeptApp = "Open the E-Rezept app"
+    static let useAnotherApp = "Use another app"
+    static let takeCardOnly = "Take your card to the pharmacy."
+    static let howYouRedeem = "How you redeem"
+    static func howYouRedeem(_ choice: String) -> String { "How you redeem: \(choice)" }
+    static let withYourCard = "With your card"
+    static let eRezeptAppName = "E-Rezept app"
+    static let redeemAsk = "How do you redeem a prescription?"
+    static let withMyCard = "With my card"
+    static let noERezeptAppIOS = "No E-Rezept app answered on this iPhone."
+    static let notSet = "Not chosen"
     static let more = "More"
     static let less = "Less"
     static let itsPage = "Its web page"
@@ -368,6 +379,17 @@ nonisolated enum HealthWords {
             mailSent,
             draftSaved,
             mailNoSender,
+            openERezeptApp,
+            useAnotherApp,
+            takeCardOnly,
+            howYouRedeem,
+            howYouRedeem("With your card"),
+            withYourCard,
+            eRezeptAppName,
+            redeemAsk,
+            withMyCard,
+            noERezeptAppIOS,
+            notSet,
         ]
     }
 }

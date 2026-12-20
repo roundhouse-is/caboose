@@ -38,7 +38,7 @@ object HealthBuild {
 
     fun read(ctx: Context, intent: Intent, chat: ChatVm): Boolean {
         val mode = intent.getStringExtra("seed_health")?.trim()?.lowercase() ?: return false
-        if (mode !in setOf("start", "card", "page", "check", "order", "order-form", "order-mail", "turn", "explain", "locked", "locked-page", "lock-settings")) return false
+        if (mode !in setOf("start", "card", "page", "check", "order", "order-form", "order-mail", "redeem", "turn", "explain", "locked", "locked-page", "lock-settings")) return false
         val theme = intent.getStringExtra("seed_health_theme")?.trim()?.lowercase()
         val region = intent.getStringExtra("seed_health_region")?.trim()?.uppercase()?.takeIf { it in setOf("DE", "GB") } ?: "DE"
         Locale.setDefault(Locale.Builder().setLanguage("en").setRegion(region).build())
@@ -120,7 +120,7 @@ object HealthBuild {
             }
 
             when (mode) {
-                "page", "order", "order-form", "order-mail" -> {
+                "page", "order", "order-form", "order-mail", "redeem" -> {
                     val fid = fdao.insert(Folder(name = HealthWords.TITLE, state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, kind = Folder.HEALTH, told = FolderTold.write(FolderTold())))
                     val pInfo = when (mode) {
                         "order-form" -> PracticeInfo(phone = "0221 5550100", page = "https://praxis-beispiel.example/aktuelles", form = "https://praxis-beispiel.example/rezept", ways = listOf("form"))

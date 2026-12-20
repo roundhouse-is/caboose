@@ -149,7 +149,7 @@ final class HealthUITests: ScreenTest {
         seen("Your turn")
 
         let title = app.staticTexts["Order Ramipril"].firstMatch
-        let date = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'By ' OR label BEGINSWITH 'It was due by '")).firstMatch
+        let date = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Order by ' OR label BEGINSWITH 'Pick up by ' OR label BEGINSWITH 'Collect by '")).firstMatch
         XCTAssert(title.waitForExistence(timeout: patience), "Order Ramipril is not on the screen")
         XCTAssert(date.waitForExistence(timeout: patience), "Your turn date is not on the screen")
 
@@ -221,7 +221,7 @@ final class HealthUITests: ScreenTest {
     func testMedicineCollectCardShowsCollectedAndPickUpBy() {
         launchSeed("page", region: "DE")
         seen("Pick up by")
-        XCTAssertTrue(app.buttons["Collected Metformin"].exists, "the collect card lacks Collected")
+        XCTAssertTrue(app.buttons["I picked it up Metformin"].exists, "the collect card lacks I picked it up")
     }
 
 }

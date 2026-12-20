@@ -854,8 +854,11 @@ struct FolderPage: View {
                 Text(plan.turnTitle ?? "").voice(.strong)
                     .fixedSize(horizontal: false, vertical: true)
                 if let d = plan.turnDue {
-                    let prefix = d < Day(.now, .current) ? "It was due by " : "By "
-                    Text(prefix + d.full).voice(.body)
+                    let day = HealthOrders.shortDay(d)
+                    let line = info.stage == "collect"
+                        ? (HealthRegion.current.uppercased() == "DE" ? HealthWords.pickUpByLine(day) : HealthWords.collectByLine(day))
+                        : HealthWords.orderByLine(day)
+                    Text(line).voice(.body)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let line = plan.line {
@@ -873,11 +876,11 @@ struct FolderPage: View {
                     Button(HealthWords.collected) { markMedicineCollected(f, entry) }
                         .buttonStyle(OutlineButton())
                 } else {
-                    Pair {
+                    ButtonPairView {
                         Button(HealthWords.orderNow) { orderingMedicine = entry }
                             .buttonStyle(MainButton())
                         Button(HealthWords.iOrdered) { markMedicineOrdered(f, entry) }
-                            .buttonStyle(OutlineButton())
+                            .buttonStyle(OutlineButton(fill: true))
                     }
                 }
             }

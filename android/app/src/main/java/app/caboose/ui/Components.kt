@@ -71,6 +71,7 @@ import androidx.compose.ui.platform.LocalContext
 
 val ArchShape: Shape = RoundedCornerShape(androidx.compose.foundation.shape.CornerSize(50), androidx.compose.foundation.shape.CornerSize(50), androidx.compose.foundation.shape.CornerSize(6.dp), androidx.compose.foundation.shape.CornerSize(6.dp))
 val CardShape = RoundedCornerShape(14.dp)
+val ButtonShape = RoundedCornerShape(24.dp)
 val PillShape = RoundedCornerShape(percent = 50)
 
 /** True when the user turned animations off in system settings. Loops and rotations then become static. */
@@ -209,15 +210,15 @@ internal val Told = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
 private fun Modifier.heardAs(text: String, spoken: String) = if (spoken == text) this else semantics { contentDescription = spoken }
 
 @Composable fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, spoken: String = text, onClick: () -> Unit) {
-    Box(modifier.heightIn(min = 52.dp).clip(PillShape).background(if (enabled) C.accentFill else C.surface2)
-        .focusRing().clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.heightIn(min = 52.dp).clip(ButtonShape).background(if (enabled) C.accentFill else C.surface2)
+        .focusRing().clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 24.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
         Text(text, style = T.bold.copy(fontWeight = FontWeight.ExtraBold), color = if (enabled) C.onAccent else C.text3, textAlign = TextAlign.Center, modifier = Modifier.heardAs(text, spoken))
     }
 }
 
 @Composable fun OutlineButton(text: String, modifier: Modifier = Modifier, color: Color = C.text, enabled: Boolean = true, spoken: String = text, onClick: () -> Unit) {
-    Box(modifier.heightIn(min = 48.dp).clip(PillShape).border(2.dp, if (enabled) color else C.edge, PillShape)
-        .focusRing().clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.heightIn(min = 48.dp).clip(ButtonShape).border(2.dp, if (enabled) color else C.edge, ButtonShape)
+        .focusRing().clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
         Text(text, style = T.bold.copy(fontWeight = FontWeight.ExtraBold), color = if (enabled) color else C.text3, textAlign = TextAlign.Center, modifier = Modifier.heardAs(text, spoken))
     }
 }

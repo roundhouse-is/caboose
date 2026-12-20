@@ -1,11 +1,16 @@
 package app.caboose.ui
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.data.AppDb
 import app.caboose.data.AppLock
@@ -120,6 +125,58 @@ class Health2bShotsTest {
         }
         shoot("order-mail-draft") {
             page.waitUntil(8_000) { page.onAllNodesWithText(HealthWords.SEND_THIS_MAIL, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
+        }
+    }
+
+    @Test fun slice2b2Redeem() {
+        val today = LocalDate.now()
+        val met = FolderEntry(id = 20, folderId = 1, kind = "medicine", value = "Metformin", words = "500 mg", quote = "",
+            source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE,
+            plan = HealthOrders.encodeInfo(MedicineInfo(per_day = "2", pack = "100", began = today.minusDays(45).toString(), needs = "5", stage = "collect", ordered = today.toString())))
+        val state = FolderState(emptyList(), listOf(met))
+        page.setContent {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, scale)) {
+                CabooseTheme(theme) {
+                    val installed = when (screen) {
+                        "redeem-app" -> setOf(HealthRedeem.GEMATIK_PKG)
+                        "redeem-card" -> emptySet()
+                        else -> null
+                    }
+                    if (installed != null) {
+                        androidx.compose.foundation.layout.Box(
+                            modifier = androidx.compose.ui.Modifier
+                                .fillMaxSize()
+                                .background(C.bg)
+                                .safeDrawingPadding()
+                        ) {
+                            androidx.compose.foundation.layout.Column(
+                                modifier = androidx.compose.ui.Modifier.padding(16.dp)
+                            ) {
+                                MedicinesPart(
+                                    state = state,
+                                    region = "DE",
+                                    today = today,
+                                    onAdd = {},
+                                    onEdit = {},
+                                    onOrderNow = {},
+                                    onCollected = {},
+                                    onPractice = {},
+                                    onLink = {},
+                                    onOpenPaper = {},
+                                    previewRedeemInstalled = installed,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        shoot("redeem-app") {
+            page.waitUntil(8_000) { page.onAllNodesWithText(HealthWords.OPEN_EREZEPT_APP).fetchSemanticsNodes().isNotEmpty() }
+        }
+        shoot("redeem-card") {
+            page.waitUntil(8_000) { page.onAllNodesWithText(HealthWords.TAKE_CARD_ONLY).fetchSemanticsNodes().isNotEmpty() }
         }
     }
 }

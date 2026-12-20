@@ -87,7 +87,36 @@ internal fun MedicinesPart(
     onPractice: () -> Unit,
     onLink: (FolderEntry) -> Unit,
     onOpenPaper: (FolderEntry) -> Unit,
+    previewRedeemInstalled: Set<String>? = null,
 ) {
+    val ctx = LocalContext.current
+    val prefs = remember(ctx) { app.caboose.data.Prefs.get(ctx) }
+    val settings by prefs.flow.collectAsState()
+    val isDE = region.equals("DE", ignoreCase = true)
+    var pickRedeemApp by rememberSaveable { mutableStateOf(false) }
+    val redeem = remember(isDE, settings.rxApp, settings.rxAppName, previewRedeemInstalled) {
+        if (!isDE) null
+        else HealthRedeem.android(
+            savedPkg = settings.rxApp,
+            savedName = settings.rxAppName,
+            isInstalled = { pkg -> previewRedeemInstalled?.contains(pkg) ?: HealthApps.installed(ctx, pkg) },
+        )
+    }
+    if (pickRedeemApp) {
+        val apps = remember { HealthApps.launchable(ctx) }
+        PickSheet(HealthWords.HOW_YOU_REDEEM, { pickRedeemApp = false }) {
+            SheetRow(HealthWords.WITH_YOUR_CARD, "") {
+                prefs.update { it.copy(rxApp = "", rxAppName = "") }
+                pickRedeemApp = false
+            }
+            apps.forEach { a ->
+                SheetRow(a.name, a.id) {
+                    prefs.update { it.copy(rxApp = a.id, rxAppName = a.name) }
+                    pickRedeemApp = false
+                }
+            }
+        }
+    }
     val meds = state.health.filter { it.kind == "medicine" && it.sure && !it.gone }
     val keptDiags = state.health.filter { it.kind == "diagnosis" && it.sure && !it.gone }
     val practice = state.health.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
@@ -130,14 +159,29 @@ internal fun MedicinesPart(
                         }, style = T.body, color = C.text2)
                     } else Text(line, style = T.body, color = C.text2)
                 }
-                val link = HealthRead.medicineLinks(e, keptDiags)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(link, style = T.small, color = C.text2, modifier = Modifier.weight(1f, fill = false))
-                    if (info.links.none { l -> keptDiags.any { it.id == l.diagnosis } }) TextAction(HealthWords.MED_LINK, C.text) { onLink(e) }
+                val isLinked = info.links.any { l -> keptDiags.any { it.id == l.diagnosis } }
+                if (isLinked) {
+                    Text(HealthRead.medicineLinks(e, keptDiags), style = T.small, color = C.text2)
+                } else if (keptDiags.isNotEmpty()) {
+                    OutlineButton(HealthWords.MED_LINK, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { onLink(e) }
                 }
                 if (order.turn != null) {
-                    if (info.stage == "collect") OutlineButton(HealthWords.COLLECTED, Modifier.heightIn(min = 48.dp)) { onCollected(e) }
-                    else OutlineButton(HealthWords.ORDER_NOW, Modifier.heightIn(min = 48.dp)) { onOrderNow(e) }
+                    if (info.stage == "collect") {
+                        if (isDE && redeem != null) {
+                            if (redeem.line.isNotBlank()) Text(redeem.line, style = T.small, color = C.text2)
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ButtonPair {
+                                    if (redeem.button != null && redeem.pkg != null) {
+                                        OutlineButton(redeem.button, Modifier.heightIn(min = 48.dp)) { HealthRedeem.open(ctx, redeem.pkg) }
+                                    }
+                                    OutlineButton(HealthWords.COLLECTED, Modifier.heightIn(min = 48.dp)) { onCollected(e) }
+                                }
+                                OutlineButton(HealthWords.USE_ANOTHER_APP, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { pickRedeemApp = true }
+                            }
+                        } else {
+                            OutlineButton(HealthWords.COLLECTED, Modifier.heightIn(min = 48.dp)) { onCollected(e) }
+                        }
+                    } else OutlineButton(HealthWords.ORDER_NOW, Modifier.heightIn(min = 48.dp)) { onOrderNow(e) }
                 }
             }
         }
@@ -253,6 +297,10 @@ internal fun MedicineSheet(
     onPracticeUpdate: ((PracticeInfo) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    val prefs = remember(ctx) { app.caboose.data.Prefs.get(ctx) }
+    val settings by prefs.flow.collectAsState()
+    val isDE = region.equals("DE", ignoreCase = true)
+    var pickRedeemApp by rememberSaveable(initial?.id ?: 0L) { mutableStateOf(false) }
     val info = remember(initial?.id) { initial?.let { HealthOrders.parseInfo(it) } ?: MedicineInfo() }
     val practiceEntry = remember(state) { state.health.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone } }
     val practiceInfo = remember(practiceEntry?.plan) { practiceEntry?.let { HealthOrders.parsePractice(it) } ?: PracticeInfo() }
@@ -288,6 +336,21 @@ internal fun MedicineSheet(
             }
         }
     }
+    if (pickRedeemApp) {
+        val apps = remember { HealthApps.launchable(ctx) }
+        PickSheet(HealthWords.HOW_YOU_REDEEM, { pickRedeemApp = false }) {
+            SheetRow(HealthWords.WITH_YOUR_CARD, "") {
+                prefs.update { it.copy(rxApp = "", rxAppName = "") }
+                pickRedeemApp = false
+            }
+            apps.forEach { a ->
+                SheetRow(a.name, a.id) {
+                    prefs.update { it.copy(rxApp = a.id, rxAppName = a.name) }
+                    pickRedeemApp = false
+                }
+            }
+        }
+    }
     if (pickApp) {
         val apps = remember { HealthApps.launchable(ctx) }
         PickSheet(HealthWords.PICK_APP, { pickApp = false }) {
@@ -313,6 +376,12 @@ internal fun MedicineSheet(
                 OutlineButton(FolderCheck.date(began)?.let(FolderState::on) ?: today.toString(), spoken = "${HealthWords.MED_BEGAN}, ${FolderCheck.date(began)?.let(FolderState::on) ?: today}") { pickDate(began) { began = it } }
                 Stencil(HealthWords.MED_NEEDS); Field(needs, HealthWords.MED_NEEDS_HINT, label = HealthWords.MED_NEEDS) { needs = it.replace("\n", " ") }
                 OutlineButton(HealthWords.howYouOrder(HealthWords.wayLabel(shownWay)), Modifier.fillMaxWidth().heightIn(min = 48.dp)) { pickWay = true }
+                if (isDE) {
+                    val redeemLabel = remember(settings.rxApp, settings.rxAppName) {
+                        HealthRedeem.choiceLabel(settings.rxApp, settings.rxAppName) { HealthApps.installed(ctx, it) }
+                    }
+                    OutlineButton(HealthWords.howYouRedeem(redeemLabel), Modifier.fillMaxWidth().heightIn(min = 48.dp)) { pickRedeemApp = true }
+                }
                 if (initial != null) {
                     Stencil(HealthWords.MED_PILL_COUNT)
                     Field(left, HealthWords.MED_LEFT, label = HealthWords.MED_LEFT) { left = it.replace("\n", " ") }

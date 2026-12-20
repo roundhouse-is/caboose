@@ -72,7 +72,7 @@ class Health2aUiTest {
         }
         show(scale = 2f) { FolderPage(id) {} }
         page.waitUntil(8_000) { page.onAllNodesWithText("Pick up by", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithText("Collected").performScrollTo().assertExists().performClick()
+        page.onNodeWithText(HealthWords.COLLECTED).performScrollTo().assertExists().performClick()
         page.waitUntil(10_000) { runBlocking { HealthOrders.parseInfo(dao.entriesOnce(id).single { it.kind == "medicine" }).stage == "order" } }
         page.waitForIdle()
         page.waitUntil(5_000) { page.onAllNodesWithText("Order by", substring = true).fetchSemanticsNodes().isNotEmpty() }

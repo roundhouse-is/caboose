@@ -676,4 +676,17 @@ import Testing
         #expect(draft.body == s(d, "body"))
     }
 
+    // MARK: Slice 2b.2: Redeem
+
+    @Test func redeemMatchesSharedVectors() throws {
+        let r = try #require(doc["redeem"])
+        for c in r["ios"]?.items ?? [] {
+            let got = HealthRedeem.ios(saved: s(c, "saved"))
+            #expect(got.key == s(c, "expect_state"), "\(s(c, "name")) state")
+            #expect(got.button == c["expect_button"]?.text, "\(s(c, "name")) button")
+            #expect(got.line == s(c, "expect_line"), "\(s(c, "name")) line")
+        }
+        #expect(HealthRedeem.gematikURL.absoluteString == "https://erezept.gematik.de/open")
+    }
+
 }

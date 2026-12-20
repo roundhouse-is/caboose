@@ -45,7 +45,7 @@ object HealthWords {
     const val MED_NEEDS_HINT = "5 working days if you leave it empty"
     const val MED_PILL_COUNT = "Pill count"
     const val MED_LEFT = "Left today"
-    const val MED_LINK = "Link it"
+    const val MED_LINK = "Add the reason"
     const val MED_TAKE_OUT = "Take it out"
     const val MED_TAKEN_OUT = "Taken out"
     const val MED_SAVED = "Saved"
@@ -62,7 +62,8 @@ object HealthWords {
     const val ORDER_NOW = "Order now"
     const val I_ORDERED = "I ordered"
     const val ORDERED_SNACK = "Marked as ordered"
-    const val COLLECTED = "Collected"
+    const val COLLECTED = "I picked it up"
+    const val COLLECTED_SNACK = "Picked up"
     const val COPY = "Copy"
     const val COPIED = "Copied"
     const val CALL_PRACTICE = "Call the practice"
@@ -169,7 +170,7 @@ object HealthWords {
         MEDICINES, NO_MEDICINES, ADD_MEDICINE, ADD_PRACTICE, PRACTICE, PRACTICE_NAME, PRACTICE_PHONE, SAVE, CANCEL,
         MED_NAME, MED_STRENGTH, MED_STRENGTH_HINT, MED_DOSE, MED_DOSE_HINT, MED_AS_NEEDED, MED_PACK, MED_PACK_HINT, MED_BEGAN, MED_NEEDS, MED_NEEDS_HINT,
         MED_PILL_COUNT, MED_LEFT, MED_LINK, MED_TAKE_OUT, MED_TAKEN_OUT, MED_SAVED, MED_SOURCE, MED_SOURCE_PAPER, MED_OPEN_PAPER,
-        MED_NO_PACK, MED_NO_DOSE, MED_AS_NEEDED_ROW, MED_NO_LINK, MED_COLLECT, MED_REDEEM, MED_ORDER_BY, ORDER_NOW, I_ORDERED, ORDERED_SNACK, COLLECTED, COPY, COPIED, CALL_PRACTICE, ORDER_CARD, ORDER_TAKE_CARD, GERMAN_TO_SEND, ENGLISH_FOR_YOU,
+        MED_NO_PACK, MED_NO_DOSE, MED_AS_NEEDED_ROW, MED_NO_LINK, MED_COLLECT, MED_REDEEM, MED_ORDER_BY, ORDER_NOW, I_ORDERED, ORDERED_SNACK, COLLECTED, COLLECTED_SNACK, COPY, COPIED, CALL_PRACTICE, ORDER_CARD, ORDER_TAKE_CARD, GERMAN_TO_SEND, ENGLISH_FOR_YOU,
         DIAGNOSES, NO_DIAGNOSES, TRANSLATION, MARK_CHRONIC, NOT_CHRONIC, EXPLAIN_LETTER, CHRONIC_PERSON, CONFIRMED, SUSPECTED, RULED_OUT, PAST_CONDITION, MEDICINES_FOR,
         EXPLAIN_REPORT, EXPLAIN_ASK, WHOM_TO_CALL, EXPLAIN_NOTE, OPEN_THE_REPORT, ROW_EMERGENCY, ROW_OUT_OF_HOURS, ROW_NOT_EMERGENCY, ROW_DOCTOR,
         LOCKED_LIBRARY, LOCKED_TITLE, LOCKED_BODY, UNLOCK, LOCK_REASON, LOCKED_CHAT, SET_LOCK_FIRST, OPEN_SETTINGS, NO_BIOMETRIC,
@@ -180,7 +181,9 @@ object HealthWords {
         OPEN_THE_FORM, WRITE_TO_PRACTICE, OPEN_PRACTICE_APP_LINE, HOW_YOU_ORDER, REPEAT_PRESCRIPTION,
         SEND_THIS_MAIL, NOT_NOW, SEND, SAVE_AS_DRAFT, PICK_APP, NO_APPS_FOUND,
         MAIL_SENT, DRAFT_SAVED, MAIL_NO_SENDER,
-    ) + openApp("Praxis Plus") + howYouOrder("By phone") + lockedLibrary("Your health") + lockedTitle("Your health") + lockedChat("Your health") + startLine("Example AI") + explainCard("DE").map { it.first } + listOf("Call 112", "Call 999", "Call 116117", "Call 111") + chronicLetter("3 Nov 2026") + yourPractice("Praxis Beispiel", "0221 5550100") + again("Ramipril", "letter", "3 Nov 2026") + explainTitle("Report") + closureLine(java.time.LocalDate.parse("2026-12-24"), java.time.LocalDate.parse("2027-01-02")) + pageReadLine("08:14") + pageFailLine("Tue 15 Dec") + noticeSeen("14 Dec") + offerStep("flu jab")
+        OPEN_EREZEPT_APP, USE_ANOTHER_APP, TAKE_CARD_ONLY, HOW_YOU_REDEEM, WITH_YOUR_CARD, EREZEPT_APP_NAME,
+        REDEEM_ASK, WITH_MY_CARD, NO_EREZEPT_APP_IOS,
+    ) + howYouRedeem("With your card") + openApp("Praxis Plus") + howYouOrder("By phone") + lockedLibrary("Your health") + lockedTitle("Your health") + lockedChat("Your health") + startLine("Example AI") + explainCard("DE").map { it.first } + listOf("Call 112", "Call 999", "Call 116117", "Call 111") + chronicLetter("3 Nov 2026") + yourPractice("Praxis Beispiel", "0221 5550100") + again("Ramipril", "letter", "3 Nov 2026") + explainTitle("Report") + closureLine(java.time.LocalDate.parse("2026-12-24"), java.time.LocalDate.parse("2027-01-02")) + pageReadLine("08:14") + pageFailLine("Tue 15 Dec") + noticeSeen("14 Dec") + offerStep("flu jab")
     /** Closure line after an order day moved: "the practice is closed 24 Dec to 2 Jan". */
     fun closureLine(from: java.time.LocalDate, to: java.time.LocalDate): String {
         val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH)
@@ -247,5 +250,15 @@ quote: the sentence each notice comes from, copied sign by sign."""
     const val MAIL_SENT = "Sent"
     const val DRAFT_SAVED = "Draft saved"
     const val MAIL_NO_SENDER = "Sending is off for your mailbox. Save it as a draft or copy it."
+    const val OPEN_EREZEPT_APP = "Open the E-Rezept app"
+    const val USE_ANOTHER_APP = "Use another app"
+    const val TAKE_CARD_ONLY = "Take your card to the pharmacy."
+    const val HOW_YOU_REDEEM = "How you redeem"
+    fun howYouRedeem(choice: String) = "How you redeem: $choice"
+    const val WITH_YOUR_CARD = "With your card"
+    const val EREZEPT_APP_NAME = "E-Rezept app"
+    const val REDEEM_ASK = "How do you redeem a prescription?"
+    const val WITH_MY_CARD = "With my card"
+    const val NO_EREZEPT_APP_IOS = "No E-Rezept app answered on this iPhone."
 
 }
