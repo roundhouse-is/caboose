@@ -10,6 +10,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      everything:
+        description: Run every iPhone test, the UI tests too (takes more than an hour)
+        type: boolean
+        default: false
 
 # The run of the latest commit covers everything before it.
 concurrency:
@@ -185,13 +190,13 @@ jobs:
             -destination-timeout 300
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180
             -maximum-test-execution-time-allowance 180
-            ${{ github.event_name != 'workflow_dispatch' && '-only-testing:CabooseTests -only-testing:CabooseUITests/FirstRunTests' || '' }}
-            ${{ github.event_name != 'workflow_dispatch' && '-skip-testing:CabooseTests/PhoneEngineTests' || '' }}
-            ${{ github.event_name != 'workflow_dispatch' && '-skip-testing:CabooseTests/WebKitPageTests' || '' }}
-            ${{ github.event_name != 'workflow_dispatch' && '-skip-testing:CabooseTests/ApprovalWordsWebKitTests' || '' }}
-            ${{ github.event_name != 'workflow_dispatch' && '-skip-testing:CabooseTests/BrowserWebKitTests' || '' }}
-            ${{ github.event_name != 'workflow_dispatch' && '-skip-testing:CabooseTests/BrowserPrivateAndReadCardWebKitTests' || '' }}
-            ${{ github.event_name != 'workflow_dispatch' && '-skip-testing:CabooseTests/BrowserTasksWebKitTests' || '' }}
+            ${{ !inputs.everything && '-only-testing:CabooseTests -only-testing:CabooseUITests/FirstRunTests' || '' }}
+            ${{ !inputs.everything && '-skip-testing:CabooseTests/PhoneEngineTests' || '' }}
+            ${{ !inputs.everything && '-skip-testing:CabooseTests/WebKitPageTests' || '' }}
+            ${{ !inputs.everything && '-skip-testing:CabooseTests/ApprovalWordsWebKitTests' || '' }}
+            ${{ !inputs.everything && '-skip-testing:CabooseTests/BrowserWebKitTests' || '' }}
+            ${{ !inputs.everything && '-skip-testing:CabooseTests/BrowserPrivateAndReadCardWebKitTests' || '' }}
+            ${{ !inputs.everything && '-skip-testing:CabooseTests/BrowserTasksWebKitTests' || '' }}
         run: make ios/test
       - name: Keep the results of a failure
         if: failure()
