@@ -701,7 +701,7 @@ enum Debug {
         let f = Folder(name: "Norland trip", at: .now)
         f.given = "Selvhaven trip December 2026"; f.state = .kept; f.said = Folder.none
         f.kindName = Folder.tripKind
-        f.trip = TripData(stops: ["Selvhaven"].map { TripStated(place: $0, source: TripStated.line) }, seen: ["Selvhaven"], unsure: navSeed == "tripknown")
+        f.trip = TripData(stops: ["Selvhaven"].map { TripStated(place: $0, source: TripStated.line) }, seen: ["Selvhaven", "Kornmark", "Tindvik"], unsure: navSeed == "tripknown")
         ctx.insert(f)
         app.store.number(f)
         func at(_ day: String) -> Date { Moment(Day(day)!, 600).date(zone) }
@@ -717,7 +717,7 @@ enum Debug {
         }
         func stay(_ n: Int, _ name: String, _ town: String, _ a: String, _ b: String, _ day: String) {
             let m = mail("booking@stays.example", name, "Your stay at \(name)", day, "\(name), \(town). Check-in \(said(a)), check-out \(said(b)).")
-            var l = Leg(); l.type = Leg.stay; l.name = name; l.from = TripSpot(name: name, address: "Strandgata \(n), 88\(n) \(town), Norland", zone: "Europe/Oslo"); l.end = b
+            var l = Leg(); l.type = Leg.stay; l.name = name; l.from = TripSpot(name: name, address: "Strandgata \(n), 880\(n) \(town), Norland", zone: "Europe/Oslo"); l.end = b
             booking(m, name, a, l)
         }
         let fly = mail("tickets@nordvind.example", "Nordvind", "Your flight to Selvhaven", "2026-11-28", "Flight NV 210 Berlin to Selvhaven on \(said("2026-12-23")) at 08:15.")

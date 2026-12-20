@@ -21,8 +21,19 @@ final class TripPlanShotsUITests: ScreenTest {
         // Where the days are folded, the last shot has them shown.
         let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Show the")).firstMatch
         if more.waitForExistence(timeout: 2) {
-            scrollTo(more)
-            more.tap()
+            // The page may be shorter than the swipes were, so look both ways.
+            for _ in 0..<6 { app.swipeDown() }
+            for _ in 0..<8 where !(more.isHittable && more.frame.midY > 150) { app.swipeUp() }
+            // A tap on a list that is still settling can miss, so it is made again until the days are in.
+            for _ in 0..<4 where more.exists {
+                if more.isHittable { more.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() } else { app.swipeDown() }
+                let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: more)
+                _ = XCTWaiter().wait(for: [gone], timeout: 3)
+            }
+            XCTAssertFalse(more.exists, "The days did not show \(more.label) \(more.frame) \(more.isHittable) \(app.buttons.allElementsBoundByIndex.map(\.label))")
+            // Back to the top, then half a screen down to the days where the button was.
+            for _ in 0..<6 { app.swipeDown() }
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)))
             RunLoop.current.run(until: .now + 0.5)
         } else { app.swipeUp() }
         shot("\(tag)-4")
