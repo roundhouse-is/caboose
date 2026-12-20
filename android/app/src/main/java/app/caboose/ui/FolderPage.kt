@@ -336,6 +336,9 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                 value = if (tripData.calendar && a != null && b != null) app.caboose.calendar.CalendarRead.trip(ctx, a, b, java.time.ZoneId.systemDefault()) else emptyList()
             }
             val frame = remember(bare, events) { if (events.isEmpty() || !framed) bare else state.frame(tripData, f.shown, today, events) }
+            val booked = remember(trip) { trip?.booked().orEmpty() }
+            val plan = remember(frame, booked, tripData.hidden) { frame?.let { TripPlan.of(it, booked, tripData.hidden) } }
+            val phase = remember(frame, plan, today) { if (frame != null && plan != null) TripPlan.phase(frame, plan, today) else null }
             val card = remember(frame, tripData, f.checkedAt) { if (closed || !framed) null else app.caboose.folders.TripSetup.card(tripData, frame, f.checkedAt > 0) }
             if (card != null) TripSetupCard(card, frame, today, onDays = { a, b -> scope.launch { val old = FolderDesk.setTrip(ctx, id, tripData.copy(from = a, to = b)); if (snack.offerUndo(ctx, "The trip's days are set.")) FolderDesk.setTrip(ctx, id, old) } },
                 onUnsure = { scope.launch { FolderDesk.setTrip(ctx, id, tripData.copy(unsure = true)) } },
@@ -349,7 +352,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                 val towns = frame.stops.filter { !it.cancelled }.map { it.place }
                 if (towns.any { p -> tripData.seen.none { TripFrame.same(it, p) } }) FolderDesk.setTrip(ctx, id, tripData.copy(seen = (tripData.seen + towns).distinct()))
             }
-            if (frame != null) TripFrameLine(frame, today, !closed, receipts, onUndo = { key -> receipts.removeAll { it.first == key }; scope.launch { FolderDesk.setTrip(ctx, id, TripData.of(f.trip).let { it.copy(dropped = it.dropped + key) }) } }, onChange = { framing = true }) { ask, yes ->
+            if (frame != null && phase != null) TripFrameLine(frame, phase, !closed, receipts, onUndo = { key -> receipts.removeAll { it.first == key }; scope.launch { FolderDesk.setTrip(ctx, id, TripData.of(f.trip).let { it.copy(dropped = it.dropped + key) }) } }, onChange = { framing = true }) { ask, yes ->
                 val next = if (!yes) tripData.copy(hidden = tripData.hidden + ask.key) else if (ask.end) tripData.copy(to = ask.day.toString()) else tripData.copy(from = ask.day.toString())
                 scope.launch { val old = FolderDesk.setTrip(ctx, id, next); if (snack.offerUndo(ctx, if (yes) "The trip's days changed." else "Kept your days.")) FolderDesk.setTrip(ctx, id, old) }
             }
@@ -358,6 +361,9 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                 scope.launch { val old = FolderDesk.setTrip(ctx, id, next); if (snack.offerUndo(ctx, "Your trip is changed.")) FolderDesk.setTrip(ctx, id, old) }
             }
             if (trip != null && clock != null) TripTop(trip, clock, files, acts)
+            if (plan != null && phase != null) TripGaps(plan, phase, today, !closed) { g ->
+                scope.launch { val old = FolderDesk.setTrip(ctx, id, tripData.copy(hidden = tripData.hidden + g.key)); if (snack.offerUndo(ctx, "Kept: you have a place for that night.")) FolderDesk.setTrip(ctx, id, old) }
+            }
             if (trip != null) {
                 if (closed) OutlineButton("Ask about this") { onAsk(f) }
                 else if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -417,8 +423,11 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                     Text(if (news.waiting == 1) "1 new mail waits under Not sure about." else "${news.waiting} new mails wait under Not sure about.", style = T.body, color = C.text, modifier = Modifier.padding(14.dp))
                 }
             } }
-            if (trip != null && clock != null) TripDays(trip, clock, files, acts)
-            ExpensesPart(f, state, files, closed = closed, busy = now?.running == true, onAddExpense = { addingAt = AddChoice.Expense to null }, onFix = { fixing = it.id }, onSnack = { scope.launch { snack.showSnackbar(it) } })
+            val expenses: @Composable () -> Unit = { ExpensesPart(f, state, files, closed = closed, busy = now?.running == true, onAddExpense = { addingAt = AddChoice.Expense to null }, onFix = { fixing = it.id }, onSnack = { scope.launch { snack.showSnackbar(it) } }) }
+            val afterTrip = phase?.name == TripPhase.AFTER
+            if (afterTrip) expenses()
+            if (trip != null && clock != null) { if (plan != null && phase != null && plan.sections.isNotEmpty()) TripPlanDays(plan, phase, today, trip, clock, files, acts) else TripDays(trip, clock, files, acts) }
+            if (!afterTrip) expenses()
             val old = !closed && System.currentTimeMillis() - f.checkedAt > 86_400_000L
             // A folder of papers only looks in no mailbox, so it has no line about mail; nor has a bill that no mailbox of its own is read for.
             if (readsMail && (f.boxIds().isNotEmpty() || FolderBill.newest(state) == null) || shopRole != null) {

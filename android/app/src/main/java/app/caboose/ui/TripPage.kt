@@ -93,6 +93,56 @@ internal fun TripDays(t: FolderTrip, now: Instant, files: List<FolderFile>, acts
     adding?.let { l -> TripCalendar(l) { adding = null } }
 }
 
+/** What is not booked yet, said once: all of it before the trip, and only the gaps of today during it. */
+@Composable
+internal fun TripGaps(plan: TripPlan, phase: TripPhase, today: LocalDate, open: Boolean, onHide: (TripGap) -> Unit) {
+    val gaps = when (phase.name) { TripPhase.BEFORE -> plan.gaps; TripPhase.DURING -> plan.gaps.filter { it.day == today }; else -> emptyList() }
+    if (gaps.isEmpty()) return
+    Panel(border = C.amber) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Not booked yet", style = T.bold, color = C.amberText, modifier = Modifier.semantics { heading() })
+        gaps.forEach { g -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(g.words, style = T.body, color = C.text)
+            if (open && g.canHide) OutlineButton("I have a place", spoken = "I have a place for ${FolderTrip.on(g.day)}") { onHide(g) }
+        } }
+    } }
+}
+
+/**
+ * The days under their stops, with the days that nothing is booked on. Before the trip the first two days are open, during it today, after it
+ * none; the rest waits behind one button.
+ */
+@Composable
+internal fun TripPlanDays(plan: TripPlan, phase: TripPhase, today: LocalDate, t: FolderTrip, now: Instant, files: List<FolderFile>, acts: TripActs) {
+    var adding by remember { mutableStateOf<List<Stop>?>(null) }; val calendar = acts.open && tripCalendarOn()
+    var all by rememberSaveable { mutableStateOf(false) }
+    val flat = plan.sections.flatMap { s -> s.days.map { s to it } }
+    val shown = if (all) flat else when (phase.name) { TripPhase.BEFORE -> flat.take(2); TripPhase.DURING -> flat.filter { it.second.day == today }; TripPhase.AFTER -> emptyList(); else -> flat }
+    plan.sections.forEach { s ->
+        val mine = shown.filter { it.first === s }; if (mine.isEmpty()) return@forEach
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(s.title, style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text, modifier = Modifier.padding(top = 4.dp).semantics { heading() })
+        mine.forEach { (_, d) ->
+            val day = t.days.firstOrNull { it.day == d.day }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(FolderTrip.on(d.day), style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text, modifier = Modifier.weight(1f).semantics { heading() })
+                    if (acts.open && acts.addOnDay != null) TextAction("Add", C.accentText, "Add to ${FolderTrip.on(d.day)}") { acts.addOnDay.invoke(d.day) }
+                }
+                if (day == null) Panel { Text("Nothing planned", style = T.body, color = C.text, modifier = Modifier.padding(14.dp)) }
+                else Panel {
+                    // The way of a hop day is its first row under the stop that it leads to.
+                    val rows = day.rows.sortedByDescending { it.stop.entry.id == d.hop }
+                    rows.forEachIndexed { i, r -> if (i > 0) Rule(); StopRow(t, r, files, acts, if (calendar && !r.stop.leg.cancelled && !r.ends) ({ adding = listOf(r.stop) }) else null) }
+                }
+            }
+        }
+        }
+    }
+    if (flat.size > shown.size) OutlineButton(if (phase.name == TripPhase.AFTER) "Show the days" else "Show the other ${flat.size - shown.size} days") { all = true }
+    if (calendar && !t.over(now)) OutlineButton("Add the trip to your calendar") { adding = t.days.flatMap { it.rows }.filter { !it.ends }.map { it.stop } }
+    adding?.let { l -> TripCalendar(l) { adding = null } }
+}
+
 /** "Today, Friday 19 March", by the calendar of the phone. */
 private fun day(d: LocalDate): String = when (ChronoUnit.DAYS.between(LocalDate.now(), d)) { 0L -> "Today, "; 1L -> "Tomorrow, "; else -> "" } + FolderTrip.on(d)
 private fun zone(m: Moment): String = Zones.shown(if (m.words.startsWith("Lands") || m.words.startsWith("Arrives")) m.stop.leg.to.zone else m.stop.leg.from.zone).replaceFirstChar(Char::uppercase)

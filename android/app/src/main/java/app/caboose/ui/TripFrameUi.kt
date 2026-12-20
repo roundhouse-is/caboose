@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.caboose.folders.TripData
 import app.caboose.folders.TripFrame
+import app.caboose.folders.TripPhase
 import app.caboose.folders.TripStated
 import app.caboose.folders.TripTown
 import java.time.LocalDate
@@ -34,9 +35,9 @@ private fun days(a: LocalDate?, b: LocalDate?): String = if (a == null) "No days
  * person's yes or no to a booking outside the days they set. See "Each part of the frame" in docs/design/trip-folder.md.
  */
 @Composable
-internal fun TripFrameLine(frame: TripFrame, today: LocalDate, open: Boolean, receipts: List<Pair<String, String>>, onUndo: (String) -> Unit, onChange: () -> Unit, onAnswer: (app.caboose.folders.TripAsk, Boolean) -> Unit) {
-    val held = frame.stops.filter { !it.cancelled }; val soon = frame.soon(today)
-    val heard = listOfNotNull("Trip to ${frame.places.ifEmpty { "a place not known yet" }}", frame.heard.ifEmpty { null }, soon.ifEmpty { null }?.let { startsIn(it).replaceFirstChar(Char::lowercase) }).joinToString(", ") + "." + frame.days.takeIf { it.isNotEmpty() }?.let { " $it." }.orEmpty()
+internal fun TripFrameLine(frame: TripFrame, phase: TripPhase, open: Boolean, receipts: List<Pair<String, String>>, onUndo: (String) -> Unit, onChange: () -> Unit, onAnswer: (app.caboose.folders.TripAsk, Boolean) -> Unit) {
+    val held = frame.stops.filter { !it.cancelled }; val soon = listOf(phase.line, phase.where).filter { it.isNotEmpty() }.joinToString(". ")
+    val heard = listOfNotNull("Trip to ${frame.places.ifEmpty { "a place not known yet" }}", frame.heard.ifEmpty { null }, soon.ifEmpty { null }?.replaceFirstChar(Char::lowercase)).joinToString(", ") + "." + frame.days.takeIf { it.isNotEmpty() }?.let { " $it." }.orEmpty()
     Panel {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Column(Modifier.clearAndSetSemantics { contentDescription = heard }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -49,7 +50,8 @@ internal fun TripFrameLine(frame: TripFrame, today: LocalDate, open: Boolean, re
                     if (bigText() && frame.first != frame.last && !frame.month) { Text(frame.first?.let(TripFrame::short).orEmpty() + " to", style = T.body, color = C.text); Text(frame.last?.let(TripFrame::short).orEmpty(), style = T.body, color = C.text) }
                     else Text(frame.spoken, style = T.body, color = C.text)
                 } else Text("The days are not known yet", style = T.body, color = C.text)
-                if (soon.isNotEmpty()) Text(startsIn(soon), style = T.body, color = C.text)
+                if (phase.line.isNotEmpty()) Text(phase.line, style = T.bold, color = C.text)
+                if (phase.where.isNotEmpty()) Text(phase.where, style = T.body, color = C.text)
                 if (frame.days.isNotEmpty()) Text(nbsp(frame.days), style = T.small, color = C.text)
             }
             if (frame.who.isNotEmpty()) Text(frame.whoLine, style = T.body, color = C.text)
@@ -76,7 +78,6 @@ internal fun TripFrameLine(frame: TripFrame, today: LocalDate, open: Boolean, re
 private data class Edit(val place: String, val from: String, val to: String, val source: String, val key: String = "", val touched: Boolean = false)
 
 /** "Starts in 3 days" or "Starts tomorrow"; "Day 2 of 8" as it is. */
-internal fun startsIn(soon: String) = if (soon.startsWith("Day")) soon else "Starts $soon"
 
 /** A day and its month stay on one line: "mail of 4 Dec" never breaks before "Dec". */
 internal fun nbsp(s: String): String = s.replace(Regex("(\\d) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)"), "$1\u00A0$2")
