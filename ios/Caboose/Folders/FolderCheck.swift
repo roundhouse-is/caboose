@@ -36,6 +36,7 @@ nonisolated enum FolderCheck {
             if BillJoin.amounts.contains(e.label) { amount(e.value).map { amounts(e.quote).contains($0) } ?? false }
             else if BillJoin.numbers.contains(e.label) { has(e.quote, e.value) }
             else { e.quote.range(of: e.value, options: .caseInsensitive) != nil }
+        case .subscription: (e.label == "start" || e.label == "cancel_by") ? named(e.value, e.quote, sent, e.said) : true
         case .event, .plan, .stage, .item, .expect, .returns, .act, .invoice, .medicine, .diagnosis, .notice: true
         }
         if right, runs(e.words).isSubset(of: runs(e.quote)) { e.doubt = nil }

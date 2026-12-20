@@ -11,6 +11,8 @@ nonisolated enum RecipeParts {
         /// The cases of one section in `BillCases.order`, the first `show` before Show all. A case shown under To pay next is not here again.
         /// `section` is the key of a `BillSections` section, or blank for one list of every case.
         case bills([BillCase], show: Int, section: String)
+        /// Subscriptions drawn as subscription rows, soonest next charge first, with the total line at the top of the section.
+        case subs([BillSubs.Sub], show: Int, total: String)
         /// A folder whose bills would be drawn has none yet.
         case empty
         case papers, mails
@@ -20,7 +22,8 @@ nonisolated enum RecipeParts {
     static func of(_ r: Recipe, _ cases: [BillCase], today: Day) -> [Part]? {
         var parts: [Part] = [], shown = Set<Int>()
         func add(_ p: Part) { if !parts.contains(p) { parts.append(p) } }
-        if r.blocks.contains(where: { $0.block == "due" || isBills($0) }), cases.isEmpty { add(.empty) }
+        let hasSubs = r.blocks.contains { isSubs($0) }
+        if r.blocks.contains(where: { $0.block == "due" || isBills($0) || isSubs($0) }), cases.isEmpty { add(.empty) }
         for b in r.blocks {
             if b.block == "due" {
                 let next = BillCases.next(cases, b.show ?? 3)
@@ -32,9 +35,14 @@ nonisolated enum RecipeParts {
                 // Each case once on the page: what To pay next has, the section leaves out, and with nothing left there is no section.
                 let rest = BillCases.order(cases).filter { !shown.contains($0.id) }
                 if b.by == "category" {
-                    // A section with nothing in it is not drawn.
-                    for s in BillSections.all { let l = rest.filter { $0.section == s.key }; if !l.isEmpty { add(.bills(l, show: b.show ?? 5, section: s.key)) } }
+                    // A section with nothing in it is not drawn. A subscription block draws the subscriptions section itself.
+                    for s in BillSections.all where !(hasSubs && s.key == BillSections.subscriptions) {
+                        let l = rest.filter { $0.section == s.key }; if !l.isEmpty { add(.bills(l, show: b.show ?? 5, section: s.key)) }
+                    }
                 } else if !rest.isEmpty { add(.bills(rest, show: b.show ?? 5, section: "")) }
+            } else if isSubs(b) {
+                let all = BillSubs.of(cases, today), rest = all.filter { !shown.contains($0.id) }
+                if !rest.isEmpty { add(.subs(rest, show: b.show ?? 5, total: BillSubs.total(all) ?? "")); shown.formUnion(rest.map(\.id)) }
             } else if b.block == "papers" { add(.papers) } else if b.block == "mails" { add(.mails) }
         }
         return parts.isEmpty ? nil : parts
@@ -42,4 +50,5 @@ nonisolated enum RecipeParts {
 
     /// A section of bill rows: one for each category when it says `by` category, else one list.
     private static func isBills(_ b: RecipeBlock) -> Bool { b.block == "section" && b.rows == "bill" }
+    private static func isSubs(_ b: RecipeBlock) -> Bool { b.block == "section" && b.rows == "subscription" }
 }

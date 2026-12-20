@@ -66,7 +66,7 @@ struct FolderAddSheet: View {
     private var hasMailbox: Bool { app.folders.mailboxes.contains(where: app.folders.usable) }
 
     var body: some View {
-        SheetPage(title: titleText) {
+        SheetPage(title: titleText, showClose: initialChoice == .menu) {
             if !fault.isEmpty { NoteCard(color: Ink.amber, title: fault) }
             if cameraOff { OpenSettings() }
             switch step {

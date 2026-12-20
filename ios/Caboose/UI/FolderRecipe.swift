@@ -81,6 +81,21 @@ struct FolderRecipe<Head: View, Papers: View, Mails: View>: View {
                 Button("Show all (\(cases.count))") { all.insert(section) }.buttonStyle(OutlineButton()).accessibilityLabel("Show all \(cases.count) bills of \(name)")
                     .padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
             }
+        case .subs(let subs, let show, let total):
+            heading(BillSections.heading(BillSections.subscriptions))
+            if !total.isEmpty {
+                Text(total).voice(.body).fixedSize(horizontal: false, vertical: true).padding(14)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).card().padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+            }
+            let shown = all.contains("|subs|") ? subs : Array(subs.prefix(show))
+            ForEach(Array(shown.enumerated()), id: \.element.id) { _, s in
+                SubscriptionRow(s: s, open: open, tap: { router.path.append(.bill(BillPlace(folder: folder.id, step: s.id))) }, addContract: addBill)
+                    .padding(.trailing, 8).plainRow()
+            }
+            if shown.count < subs.count {
+                Button("Show all (\(subs.count))") { all.insert("|subs|") }.buttonStyle(OutlineButton()).accessibilityLabel("Show all \(subs.count) subscriptions")
+                    .padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+            }
         case .empty:
             VStack(alignment: .leading, spacing: 10) {
                 Text("No bills yet").voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
@@ -102,29 +117,56 @@ struct FolderRecipe<Head: View, Papers: View, Mails: View>: View {
     }
 }
 
+/// A subscription row: name and what for, per month and per year, next charge and how to end it.
+struct SubscriptionRow: View {
+    let s: BillSubs.Sub, open: Bool, tap: () -> Void, addContract: () -> Void
+    private var spoken: String {
+        var parts = [s.displayName]
+        if !s.money.isEmpty { parts.append(s.money) }
+        if !s.next.isEmpty { parts.append("Next charge \(s.next)") }
+        parts.append(s.end)
+        return parts.joined(separator: ". ") + "."
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button(action: tap) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(s.displayName).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                    if !s.money.isEmpty { Text(s.money).voice(.body).fixedSize(horizontal: false, vertical: true) }
+                    if !s.next.isEmpty { Text("Next charge " + s.next.replacingOccurrences(of: " ", with: "\u{00A0}")).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                    Text(s.end).voice(.body).fixedSize(horizontal: false, vertical: true)
+                }
+                .multilineTextAlignment(.leading).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
+            }
+            .buttonStyle(.plain).accessibilityElement(children: .ignore).accessibilityLabel(spoken).accessibilityAddTraits(.isButton)
+            if s.end == "End date not known", open {
+                Button("Add \(s.name) contract", action: addContract).buttonStyle(OutlineButton(wrap: true))
+            }
+        }
+    }
+}
+
 /// One case of Your bills, read as one sentence. At the largest text the amount goes under the name, and the state under the amount.
 struct BillRow: View {
     let c: BillCase, hint: Bool, tap: () -> Void
     init(c: BillCase, hint: Bool = true, tap: @escaping () -> Void) { self.c = c; self.hint = hint; self.tap = tap }
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
+        let showPayBy = !c.payBy.isEmpty && c.state != "Due today" && !c.state.hasPrefix("Due ")
         Button(action: tap) {
             VStack(alignment: .leading, spacing: 4) {
                 if type.isAccessibilitySize || c.amount.isEmpty {
                     Text(c.name).voice(.strong).lineLimit(3).minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: true)
                     if !c.amount.isEmpty { Text(c.amount).voice(.strong).fixedSize(horizontal: false, vertical: true) }
-                    BillState(c: c)
-                    if !c.payBy.isEmpty { PayBy(payBy: c.payBy, big: type.isAccessibilitySize) }
-                    if c.compare != nil && hint { Text("May be the same bill. Compare.").voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                 } else {
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Text(c.name).voice(.strong).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                         Text(c.amount).voice(.strong).fixedSize()
                     }
-                    if !c.payBy.isEmpty { PayBy(payBy: c.payBy, big: type.isAccessibilitySize) }
-                    BillState(c: c)
-                    if c.compare != nil && hint { Text("May be the same bill. Compare.").voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                 }
+                BillState(c: c)
+                if showPayBy { PayBy(payBy: c.payBy, big: type.isAccessibilitySize) }
+                if c.compare != nil && hint { Text("May be the same bill. Compare.").voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
             }
             .multilineTextAlignment(.leading).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
         }
@@ -165,6 +207,8 @@ struct BillCasePage: View {
     @State private var ticket: FolderMail?
     @State private var back: Back?
     @State private var moving = false
+    @State private var cancelSheet = false
+    @State private var addContract = false
     @Environment(\.dynamicTypeSize) private var type
     private struct Back: Identifiable { let id = UUID(), said: String, undo: (() -> Void)? }
 
@@ -188,6 +232,8 @@ struct BillCasePage: View {
         // The name stands as the title of the page, as on the folder page, and not twice.
         .toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
         .paperOpen($ticket) { m in router.path.append(.mail(FolderPlace(folder: place.folder, mail: m.id))) }
+        .sheet(isPresented: $cancelSheet) { if let f = found.first { CancelSubSheet(folder: f, stepId: place.step) { msg in cancelSheet = false; back = Back(said: msg, undo: nil) } } }
+        .sheet(isPresented: $addContract) { if let f = found.first { FolderAddSheet(folder: f, initialChoice: .photo) { msg, _ in addContract = false; back = Back(said: msg, undo: nil); desk.look(f.id, asked: true) } } }
         .task(id: back?.id) { if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil } }
     }
 
@@ -214,9 +260,32 @@ struct BillCasePage: View {
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
+        if c.section == BillSections.subscriptions {
+            let sub = BillSubs.sub(c, today)
+            VStack(alignment: .leading, spacing: 10) {
+                Stencil("Subscription").padding(.top, 6).accessibilityAddTraits(.isHeader)
+                VStack(alignment: .leading, spacing: 14) {
+                    if !sub.what.isEmpty { line("What for") { Text(sub.what.prefix(1).uppercased() + sub.what.dropFirst()).voice(.body).fixedSize(horizontal: false, vertical: true) } }
+                    if !sub.money.isEmpty { line("Amount") { Text(sub.money).voice(.body).fixedSize(horizontal: false, vertical: true) } }
+                    if !sub.next.isEmpty { line("Next charge") { Text(sub.next.replacingOccurrences(of: " ", with: "\u{00A0}")).voice(.body).fixedSize(horizontal: false, vertical: true) } }
+                    line("How to end it") { Text(sub.end).voice(.body).fixedSize(horizontal: false, vertical: true) }
+                    if !sub.sub.term.value.isEmpty { clauseLine("Term", sub.sub) }
+                    if !sub.sub.notice.value.isEmpty { clauseLine("Notice period", sub.sub, clause: sub.sub.notice) }
+                    if !sub.sub.renewal.value.isEmpty { clauseLine("Renewal", sub.sub, clause: sub.sub.renewal) }
+                }
+                .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
+            }
+            if f.state == .kept {
+                Button("Write to cancel") { if !sub.cancelUrl.isEmpty { Browser.shared.openForUser(sub.cancelUrl) } else { cancelSheet = true } }
+                    .buttonStyle(OutlineButton(wrap: true)).accessibilityLabel("Write to cancel \(c.name)")
+                if sub.end == "End date not known" {
+                    Button("Add \(sub.name) contract") { addContract = true }.buttonStyle(OutlineButton(wrap: true))
+                }
+            }
+        }
         if f.state == .kept, let cmp = c.compare { compare(f, c, cmp, today) }
         if f.state == .kept {
-            Button(moving ? "Keep it here" : "Move to another section") { moving.toggle() }.buttonStyle(OutlineButton())
+            Button(moving ? "Keep it here" : "Move to another section") { moving.toggle() }.buttonStyle(OutlineButton(wrap: true))
         }
         if f.state == .kept, moving {
             VStack(alignment: .leading, spacing: 10) {
@@ -363,6 +432,13 @@ struct BillCasePage: View {
         Button("Paid") { paid(f, c) }.buttonStyle(OutlineButton()).accessibilityLabel("Paid, mark it paid")
     }
 
+    private func clauseLine(_ label: String, _ d: BillSubs.Data, clause: BillSubs.Clause? = nil) -> some View {
+        let c = clause ?? d.term
+        return line(label) {
+            Text(c.value).voice(.body).fixedSize(horizontal: false, vertical: true)
+            if !c.quote.isEmpty { Text(c.quote).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
     private func line(_ label: String, @ViewBuilder _ value: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label).voice(.small, Ink.soft)

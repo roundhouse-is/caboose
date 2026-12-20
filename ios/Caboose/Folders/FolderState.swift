@@ -45,7 +45,7 @@ nonisolated struct FolderState: Sendable {
         diagnoses = kept.filter { $0.kind == .diagnosis }
         notices = kept.filter { $0.kind == .notice }
         patient = kept.first { $0.kind == .person && $0.label == "patient" }?.value.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        timeline = all.filter { !known($0) && $0.doubt != .asks }
+        timeline = all.filter { !known($0) && $0.kind != .subscription && $0.doubt != .asks }
         asks = all.filter { $0.doubt == .asks && !$0.sure }
         emptied = Set(entries.filter { $0.gone && !$0.said }.map(\.mail))
         numbers = all.reversed().filter { known($0) && ($0.replaced == nil || !$0.sure) }
@@ -394,7 +394,7 @@ nonisolated struct FolderState: Sendable {
             case .number, .person:
                 let same = sure.filter { $0.kind == e.kind && FolderState.same($0, e) }
                 return (same.first(where: \.mine) ?? same.first).flatMap { $0.id == e.id ? nil : $0.id }
-            case .event, .money, .plan, .stage, .item, .act, .invoice, .medicine, .diagnosis, .bill: return nil
+            case .event, .money, .plan, .stage, .item, .act, .invoice, .medicine, .diagnosis, .bill, .subscription: return nil
             }
         }
 

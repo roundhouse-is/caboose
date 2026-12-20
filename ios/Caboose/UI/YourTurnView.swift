@@ -18,6 +18,7 @@ struct YourTurnSection: View {
     @Environment(Router.self) private var router
     @Environment(\.openURL) private var openURL
     @State private var reply: ReplyTarget?
+    @State private var cancelSub: ReplyTarget?
     private struct ReplyTarget: Identifiable { let id = UUID(), folder: UUID, entry: Int }
 
     var body: some View {
@@ -76,6 +77,7 @@ struct YourTurnSection: View {
                 .listRowSeparator(.hidden)
             }
         } else {
+            Stencil("Your turn").padding(.top, 8).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden)
             ForEach(board.sections) { section in
                 Stencil(section.group.title, sectionColor(section.group))
                     .padding(.top, 14)
@@ -94,6 +96,9 @@ struct YourTurnSection: View {
             if let f = app.store.folder(t.folder), let e = f.entries.first(where: { $0.id == t.entry }) {
                 FolderReplySheet(folder: f, entry: e) { msg in onUndo(msg, {}) }
             }
+        }
+        .sheet(item: $cancelSub) { t in
+            if let f = app.store.folder(t.folder) { CancelSubSheet(folder: f, stepId: t.entry) { msg in onUndo(msg, {}) } }
         }
     }
 
@@ -182,6 +187,12 @@ struct YourTurnSection: View {
             if row.button == "Track" { runTrack(row) } else { runDone(row) }
         case .watchStill:
             keepStill(row)
+        case .subscriptionCancel:
+            if case .subscriptionCancel(let fid, let eid, _) = row.input.target, let f = app.store.folder(fid) {
+                let state = FolderState(f.mails, f.entries), today = Day(.now, state.zone)
+                let sub = BillCases.of(state, zone: state.zone, today: today).first { $0.id == eid }.map { BillSubs.sub($0, today) }
+                if let url = sub?.cancelUrl, !url.isEmpty { Browser.shared.openForUser(url) } else { cancelSub = ReplyTarget(folder: fid, entry: eid) }
+            }
         case .bill, .folderDecide, .folderSilence:
             open(row)
         case .approval, .reminder, .mailReminder, .replyDraft:
@@ -244,6 +255,11 @@ struct YourTurnSection: View {
 
     private func haveIt(_ row: ActionRow) {
         if row.kind == .watchStill { stopStill(row); return }
+        if row.kind == .subscriptionCancel {
+            if let undo = router.actions.keepCancel(row, store: app.store) { onUndo("Kept it", undo) }
+            router.actions.sync(board: router.actionsBoard())
+            return
+        }
         if let undo = router.actions.markOrderReceived(row, store: app.store) {
             app.shop.bump()
             onUndo("Marked received") { undo(); app.shop.bump() }
@@ -319,6 +335,8 @@ struct YourTurnSection: View {
                 router.spotDeal = dealId
                 _ = router.open(folder: shopping.id, at: nil)
             }
+        case .subscriptionCancel(let fid, let eid, _):
+            router.path.append(.bill(BillPlace(folder: fid, step: eid)))
         case .replyDraft:
             break
         case .plain, .none:
@@ -378,30 +396,24 @@ private struct YourTurnRowCard: View {
 
     var body: some View {
         let whenShown = ActionRules.displayWhen(row, grouped: grouped)
+        let second = row.detail.isEmpty ? row.fromText : row.detail
         let info = VStack(alignment: .leading, spacing: 4) {
-            if !whenShown.isEmpty {
-                let whenVoice: Voice = row.overdue || row.group == .today || row.group == .ok ? .smallStrong : .small
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    if row.overdue || row.group == .ok {
-                        Lamp(color: row.overdue ? Ink.red : Ink.amber).firstLine(of: whenVoice)
-                    }
-                    Text(whenShown)
-                        .voice(whenVoice, accentColor)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
             Text(row.title)
                 .voice(.strong)
                 .fixedSize(horizontal: false, vertical: true)
-            if !row.detail.isEmpty {
-                Text(row.detail)
-                    .voice(.small, Ink.soft)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if !row.fromText.isEmpty {
-                Text(row.fromText)
-                    .voice(.small, Ink.soft)
-                    .fixedSize(horizontal: false, vertical: true)
+            if !whenShown.isEmpty || !second.isEmpty {
+                let meta: Text = {
+                    let sep = !whenShown.isEmpty && !second.isEmpty ? Text(" · ").foregroundColor(Ink.soft) : Text("")
+                    let whenPart = whenShown.isEmpty ? Text("") : Text(whenShown).foregroundColor(accentColor).fontWeight(row.overdue || row.group == .ok ? .bold : .regular)
+                    let restPart = second.isEmpty ? Text("") : Text(second).foregroundColor(Ink.soft)
+                    return whenPart + sep + restPart
+                }()
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    if row.overdue || row.group == .ok {
+                        Lamp(color: row.overdue ? Ink.red : Ink.amber).firstLine(of: .small)
+                    }
+                    meta.voice(.small).fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -416,9 +428,23 @@ private struct YourTurnRowCard: View {
             if let secondLabel {
                 VStack(alignment: .leading, spacing: 10) {
                     info
-                    Pair {
-                        action
-                        Button(secondLabel, action: onHaveIt).buttonStyle(OutlineButton())
+                    if row.kind == .subscriptionCancel {
+                        if typeSize.isAccessibilitySize {
+                            VStack(spacing: 8) {
+                                action
+                                Button(secondLabel, action: onHaveIt).buttonStyle(OutlineButton())
+                            }
+                        } else {
+                            Pair {
+                                Button(secondLabel, action: onHaveIt).buttonStyle(OutlineButton())
+                                action
+                            }
+                        }
+                    } else {
+                        Pair {
+                            action
+                            Button(secondLabel, action: onHaveIt).buttonStyle(OutlineButton())
+                        }
                     }
                 }
             } else if typeSize.isAccessibilitySize {

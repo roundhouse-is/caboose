@@ -21,6 +21,7 @@ enum Debug {
         Keychain.clear()
         Inbox.shared()?.clear()
         Notices.center.dropAllPending()
+        Notices.center.dropAllShown()
         UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? "")
         try? FileManager.default.removeItem(at: .applicationSupportDirectory.appending(path: "Caboose"))
     }
@@ -1007,6 +1008,11 @@ enum Debug {
     /// With `yours`: Your bills with five invented bills around today, one of each state, as the `one-of-each` case of bills.json.
     @MainActor
     static func seedBill(_ app: AppModel, router: Router) {
+        if billSeed == "subscriptions" || billSeed == "subscriptions_turn" {
+            seedYours(app, router: router, subs: true)
+            if billSeed == "subscriptions_turn" { router.path = [.timetable] }
+            return
+        }
         if billSeed == "yours" || billSeed == "medical" || billSeed == "join" { return seedYours(app, router: router, medical: billSeed == "medical", join: billSeed == "join") }
         guard billSeed == "folder" || billSeed == "changed" else { return }
         // A UI test brings its own stand-in server, which Debug.connect sets once the app runs.
@@ -1046,7 +1052,7 @@ enum Debug {
         router.path = [.folder(f.id)]
     }
     @MainActor
-    private static func seedYours(_ app: AppModel, router: Router, medical: Bool = false, join: Bool = false) {
+    private static func seedYours(_ app: AppModel, router: Router, medical: Bool = false, join: Bool = false, subs: Bool = false) {
         if !app.ready, env["CABOOSE_SERVER_URL"] == nil { app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]; app.settings.out = false }
         app.greeting = false
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
@@ -1054,6 +1060,58 @@ enum Debug {
         for old in app.store.everyFolder where old.isBills { ctx.delete(old) }
         try? ctx.save()
         let f = app.folders.work.startBills()
+        if subs {
+            struct SubSeed { let payee: String, amount: String, due: Day, reference: String, what: String, sender: String, sub: BillSubs.Data }
+            func clause(_ v: String, _ q: String) -> BillSubs.Clause { BillSubs.Clause(value: v, quote: q) }
+            let list: [SubSeed] = [
+                SubSeed(payee: "StreamBox", amount: "12.99", due: today.plus(days: 15), reference: "SB-2041", what: "streaming", sender: "service@streambox.example",
+                    sub: BillSubs.Data(provider: "StreamBox", what: "streaming", billing: BillSubs.month, start: clause("2026-03-01", "Beginn: 01.03.2026"),
+                        term: clause("12 months", "Mindestlaufzeit: 12 Monate"), notice: clause("1 month", "Kündigungsfrist: 1 Monat"), renewal: clause("12 months", "Verlängerung: 12 Monate"),
+                        cancelUrl: clause("https://streambox.example/cancel", "Kündigung unter https://streambox.example/cancel"))),
+                SubSeed(payee: "Kraftraum Studio", amount: "29.00", due: today.plus(days: 20), reference: "M-2211", what: "gym", sender: "service@kraftraum.example",
+                    sub: BillSubs.Data(provider: "Kraftraum Studio", what: "gym", billing: BillSubs.month, start: clause(today.plus(days: -300).iso, "Beginn"),
+                        term: clause("12 months", "Mindestlaufzeit: 12 Monate"), notice: clause("1 month", "Kündigungsfrist: 1 Monat"), cancelBy: clause(today.plus(days: 14).iso, "Kündigen bis \(today.plus(days: 14).short)"))),
+                SubSeed(payee: "Stromwerk Beispiel", amount: "84.00", due: today.plus(days: 25), reference: "KD 40021-7", what: "power", sender: "service@stromwerk.example",
+                    sub: BillSubs.Data(provider: "Stromwerk Beispiel", what: "power", billing: BillSubs.month, term: clause("none", "Jederzeit kündbar"))),
+                SubSeed(payee: "Funkwelle Mobil", amount: "44.99", due: today.plus(days: 30), reference: "RE 99812", what: "phone", sender: "service@funkwelle.example",
+                    sub: BillSubs.Data(provider: "Funkwelle Mobil", what: "phone", billing: BillSubs.month)),
+            ]
+            if app.mail.find("sam@example.org") == nil {
+                var box = Mailbox("sam@example.org", Provider(name: "Fastmail", imap: "imap.example.com", smtp: "smtp.example.com"), user: "sam@example.org")
+                box.read = true; box.send = true
+                _ = try? app.mail.keep(box, "pass")
+            } else if let found = app.mail.find("sam@example.org") { app.mail.change(found.id) { $0.read = true; $0.send = true } }
+            let others: [SubSeed] = [
+                SubSeed(payee: "Malerbetrieb Lindner", amount: "1,250.00", due: today.plus(days: 1), reference: "AN-0412", what: "", sender: "", sub: BillSubs.Data()),
+                SubSeed(payee: "Stadt Beispielstadt", amount: "25.00", due: today.plus(days: 2), reference: "VW-77120", what: "", sender: "", sub: BillSubs.Data()),
+                SubSeed(payee: "Finanzamt Beispiel", amount: "310.00", due: today.plus(days: 3), reference: "ST-2026-04", what: "", sender: "", sub: BillSubs.Data()),
+            ]
+            let enc = JSONEncoder(); enc.outputFormatting = .sortedKeys
+            var mails: [FolderMail] = [], entries: [FolderEntry] = []
+            for s in list + others {
+                let at = Moment(today.plus(days: -20), 540).date(zone)
+                let words = [s.payee, "Rechnung", "Betrag \(s.amount) EUR", "Bitte zahlen Sie bis zum \(String(format: "%02d.%02d.%04d", s.due.day, s.due.month, s.due.year)).",
+                             "IBAN: DE89 3704 0044 0532 0130 00", "Verwendungszweck: \(s.reference)"]
+                let file = (Self.scan(words)).flatMap { try? FolderFiles.put(app.store, $0, "image/jpeg") }
+                var paper = FolderPapers.added(.camera, BillWords.paper(s.payee), file, now: at, text: words.joined(separator: "\n"))
+                paper.id = f.numbered(); paper.read = true; paper.readAt = at; paper.sender = s.sender
+                mails.append(paper)
+                let section = s.sub.billing.isEmpty ? (s.payee == "Malerbetrieb Lindner" ? "one_off" : s.payee == "Stadt Beispielstadt" ? "fines" : "taxes") : "subscriptions"
+                let info = FolderBill.Info(payee: s.payee, amount: s.amount, currency: "EUR", due: s.due.iso, account: "DE89370400440532013000", reference: s.reference,
+                                           section: section, how: s.sub.billing.isEmpty && s.payee == "Malerbetrieb Lindner" ? "unsure" : "model", sub: s.sub)
+                var step = FolderEntry(kind: .step, label: FolderBill.pay, words: FolderBill.words(info), quote: words[2], mail: paper.id, at: at)
+                step.id = f.numbered(); step.yours = true; step.due = info.due
+                step.plan = (try? enc.encode(info)).map { String(decoding: $0, as: UTF8.self) }
+                entries.append(step)
+            }
+            f.mails = mails; f.entries = entries
+            // The folder's own reminders stay quiet for these screenshots, so no notice covers the page.
+            var quiet = FolderTold(); quiet.off = true; f.told = quiet
+            f.settle(zone)
+            try? ctx.save()
+            router.path = [.folder(f.id)]
+            return
+        }
         let at = Moment(today.plus(days: -25), 540).date(zone)
         typealias Visit = (creditor: String, doctor: String, treated: Day?)
         let none: Visit = ("", "", nil), muster: Visit = ("Praxis Dr. Muster", "Dr. med. Erika Muster", today.plus(days: -30))

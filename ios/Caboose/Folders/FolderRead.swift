@@ -27,6 +27,7 @@ nonisolated enum FolderRead {
             "number: value: the number, copied sign by sign. label: case, order, booking, serial, tracking, phone, account, address or other. Write down each number a person would need to call or write about this, the case number first.\n",
             "person: value: the name of the company or person to deal with. words: who that is. label: doctor for the doctor who treated the owner, as a bill or a letter names them, with or without a title.\n",
             BillJoin.reading + "\n",
+            BillSubs.reading + "\n",
             "money: value: the amount and its currency, like 89.00 EUR. label: offer, asked, paid or refund. For paid expenses also merchant, day (YYYY-MM-DD) and paid_with (like card ending 4417) when printed. What something costs or would cost is an offer. It is asked only when that mail tells the owner to pay it now.\n",
             "plan: one part of a journey, a stay or a table that is booked: a flight, a train, a hotel, a rental car, a restaurant, a ticket. Way out and way back are two, and so is each flight of a journey with a change. Never for an offer, an advert or something that can still be booked. It has fields of its own, taken from anywhere in that mail: ",
             "type: flight, train, bus, boat, stay, car, table or other. start: when it leaves or begins, as YYYY-MM-DDTHH:MM, or only YYYY-MM-DD when the mail gives no time. until: when it arrives or ends, the same way. Copy the times as the mail has them and never convert them. ",
@@ -188,7 +189,7 @@ nonisolated enum FolderRead {
     /// entries, so the same folder gives the same text. Empty when there is nothing.
     static func known(_ all: [FolderEntry]) -> String {
         var seen = Set<String>()
-        let lines = all.filter { $0.kind != .plan && $0.kind != .medicine && $0.kind != .diagnosis }.sorted { $0.id < $1.id }.compactMap { e -> String? in
+        let lines = all.filter { $0.kind != .plan && $0.kind != .medicine && $0.kind != .diagnosis && $0.kind != .subscription }.sorted { $0.id < $1.id }.compactMap { e -> String? in
             let done = e.said && e.label == FolderEntry.done
             let owner: String
             if e.gone { owner = "not so" } else if done { owner = "done" } else if e.mine || e.confirmed { owner = "set" } else if e.current, e.kind == .number || e.kind == .person { owner = "" } else { return nil }
@@ -318,7 +319,8 @@ nonisolated enum FolderRead {
         // A step whose sentence is not in its mail has nothing that the person could hold it against, and would only ask them to look.
         if kind == .step, FolderCheck.find(m.text, quote) == nil { return nil }
         // Only the person can say that they did their part.
-        let label = String(word(o, "label").lowercased().prefix { $0.isLetter }.prefix(20))
+        let rawLabel = word(o, "label").lowercased()
+        let label = String((kind == .subscription ? rawLabel.filter { $0.isLetter || $0.isNumber || $0 == "_" } : rawLabel.prefix { $0.isLetter }).prefix(20))
         let finalLabel = done ? FolderEntry.done : label == FolderEntry.done ? "" : label
         var e = FolderEntry(kind: kind, label: finalLabel, words: words, value: valued ? value : "", quote: quote, mail: message == nil ? m.id : 0, message: message, at: m.at)
         if kind == .money, finalLabel == "paid" {

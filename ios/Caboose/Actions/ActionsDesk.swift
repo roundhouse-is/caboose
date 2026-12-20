@@ -180,6 +180,24 @@ final class ActionsDesk {
                     )
                 )
             }
+            for sub in BillSubs.of(BillCases.of(s, zone: zone, today: today), today) {
+                guard let row = BillSubs.cancelRow(sub, today, kept: Set(told.kept)) else { continue }
+                let at = f.entries.first { $0.id == sub.id }?.at ?? f.created
+                out.append(
+                    ActionInput(
+                        id: "folder:\(f.id.uuidString):\(row.id)",
+                        kind: .subscriptionCancel,
+                        title: row.title,
+                        fromKind: "Folder",
+                        fromName: f.shown,
+                        at: Int64(at.timeIntervalSince1970 * 1000),
+                        dueDay: row.dueDay,
+                        folderId: f.id.uuidString,
+                        folderName: f.shown,
+                        target: .subscriptionCancel(folderId: f.id, entryId: sub.id, cancelBy: row.cancelBy.iso)
+                    )
+                )
+            }
             for ask in s.asks {
                 out.append(
                     ActionInput(
@@ -463,6 +481,22 @@ final class ActionsDesk {
             }
         }
         return out
+    }
+
+    /// Keep it ends a cancel row for that term, with Undo.
+    func keepCancel(_ row: ActionRow, store: Store) -> (() -> Void)? {
+        guard case .subscriptionCancel(let fid, let entryId, let cancelBy) = row.input.target, let f = store.folder(fid) else { return nil }
+        let key = "cancel:\(entryId):\(cancelBy)"
+        let old = f.told.kept
+        var told = f.told
+        if !told.kept.contains(key) { told.kept.append(key) }
+        f.told = told
+        try? store.context.save()
+        bump()
+        return { [weak self] in
+            if let f = store.folder(fid) { var t = f.told; t.kept = old; f.told = t; try? store.context.save() }
+            self?.bump()
+        }
     }
 
     func done(_ row: ActionRow, store: Store, folders: FolderDesk, today: Day = Day(.now, .current)) -> (() -> Void)? {

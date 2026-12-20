@@ -19,6 +19,7 @@ nonisolated enum ActionKind: String, CaseIterable, Sendable {
     case orderMissing = "order_missing"
     case carrierAsk = "carrier_asks"
     case watchStill = "watch_still"
+    case subscriptionCancel = "subscription_cancel"
 }
 
 nonisolated enum ActionGroup: String, CaseIterable, Sendable {
@@ -60,6 +61,7 @@ nonisolated enum ActionTarget: Equatable, Sendable {
     case shopOrderMail(folderId: UUID, kind: String)
     case shopCarrierAsk(folderId: UUID, actId: Int, trackUrl: String)
     case shopStill(groupId: UUID, watchId: UUID)
+    case subscriptionCancel(folderId: UUID, entryId: Int, cancelBy: String)
     case plain(id: String)
     case none
 }
@@ -288,6 +290,7 @@ nonisolated enum ActionRules {
         case .orderLate, .orderMissing: "Write the mail"
         case .carrierAsk: "Track"
         case .watchStill: "Keep watching"
+        case .subscriptionCancel: "Write to cancel"
         }
     }
 
@@ -296,6 +299,7 @@ nonisolated enum ActionRules {
         switch kind {
         case .orderLate, .orderMissing: "I have it"
         case .watchStill: "Stop watching"
+        case .subscriptionCancel: "Keep it"
         default: nil
         }
     }
@@ -318,6 +322,7 @@ nonisolated enum ActionRules {
         case .orderMissing: ["Done"]
         case .carrierAsk: ["Done"]
         case .watchStill: ["Stop watching"]
+        case .subscriptionCancel: ["Open the folder"]
         }
     }
 
@@ -329,6 +334,7 @@ nonisolated enum ActionRules {
         case .orderLate, .orderMissing: "An order to ask about"
         case .carrierAsk: "A parcel needs you"
         case .watchStill: "A watch to look at"
+        case .subscriptionCancel: "A subscription to cancel"
         default: nil
         }
     }

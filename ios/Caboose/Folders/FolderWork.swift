@@ -705,7 +705,7 @@ struct FolderWork {
             let files = try await copy(id, todo)
             try await entries(id, todo.map(\.id), files, progress)
         }
-        if open(id)?.isBills == true { await joinBills(id); await sectionBills(id) }
+        if open(id)?.isBills == true { await joinBills(id); await sectionBills(id); subscribeBills(id) }
         if open(id)?.said == "" { progress(0, 0); try await say(id) }
         if open(id)?.isHealth == true { try await readHealth(id) }
     }
@@ -737,6 +737,27 @@ struct FolderWork {
             // Not when the person answered while the model was asked.
             guard let f = open(id), let at = f.entries.firstIndex(where: { $0.id == first.id && !$0.gone }), FolderBill.of(f.entries[at])?.join.isEmpty == true else { continue }
             f.entries[at].plan = FolderBill.write(got)
+            save()
+        }
+    }
+
+    /// Fills the subscription fields of a case from a contract paper added later: a paper whose model reading kept subscription entries is
+    /// matched to the newest subscription case of the same provider, and those fields fill the blanks. The model entries are then spent.
+    func subscribeBills(_ id: UUID) {
+        guard let f = open(id) else { return }
+        let papers = Set(f.entries.filter { $0.kind == .subscription && $0.doubt == nil && !$0.gone }.map(\.mail))
+        for paper in papers {
+            guard let cur = open(id), let said = Optional(BillSubs.read(cur.entries, paper: paper)), !said.provider.isEmpty else { continue }
+            let key = BillSections.payeeKey(said.provider)
+            let target = cur.entries.filter { !$0.gone }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }.last { e in
+                guard let info = FolderBill.of(e) else { return false }
+                let pick = BillSections.of(info, cur.mails.first { $0.id == e.mail }?.text ?? "")
+                return pick.section == BillSections.subscriptions && (BillSections.payeeKey(info.payee) == key || BillSections.payeeKey(info.creditor) == key)
+            }
+            guard let target, let at = cur.entries.firstIndex(where: { $0.id == target.id && !$0.gone }), var fresh = FolderBill.of(cur.entries[at]) else { continue }
+            fresh.sub = fresh.sub.merged(said)
+            cur.entries[at].plan = FolderBill.write(fresh)
+            for i in cur.entries.indices where cur.entries[i].kind == .subscription && cur.entries[i].mail == paper && !cur.entries[i].gone { cur.entries[i].fix = .gone }
             save()
         }
     }

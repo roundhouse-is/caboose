@@ -227,7 +227,7 @@ extension ChatModel: Hashable {
             return MorningBell.wrap(planned, label: label)
         }
         let shopRows: [MorningBell.SourceItem] = (current?.actionsBoard(today: today).rows ?? []).compactMap { row in
-            guard [.orderLate, .orderMissing, .carrierAsk].contains(row.kind) else { return nil }
+            guard [.orderLate, .orderMissing, .carrierAsk, .subscriptionCancel].contains(row.kind) else { return nil }
             let day = max(today, row.input.dueDay ?? today)
             let at = Moment(day, 9 * 60).date(.current)
             guard at > now else { return nil }

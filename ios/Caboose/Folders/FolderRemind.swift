@@ -47,6 +47,8 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     var covered: [Int] = []
     /// Day the folder was closed (YYYY-MM-DD), cleared when reopened.
     var closedOn = ""
+    /// Term keys whose cancel row the person kept, so it does not come again for that term.
+    var kept: [String] = []
 
     private static let most = 40
     private static func newest(_ d: [String: String]) -> [String: String] {
@@ -66,6 +68,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         health = try c.get(.health, [])
         covered = try c.get(.covered, [])
         closedOn = try c.get(.closedOn, "")
+        kept = try c.get(.kept, [])
     }
     init(_ text: String) { self = (try? JSONDecoder().decode(Self.self, from: Data(text.utf8))) ?? Self() }
     var text: String { self == Self() ? "" : (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
@@ -89,6 +92,11 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         }
         t.health = health.compactMap { mails[$0] }
         t.covered = covered.compactMap { mails[$0] }
+        t.kept = kept.compactMap { k in
+            let p = k.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+            guard p.count > 1, p[0] == "cancel", let n = Int(p[1]).flatMap({ entries[$0] }) else { return k }
+            var q = p; q[1] = "\(n)"; return q.joined(separator: ":")
+        }
         return t
     }
 }
@@ -374,7 +382,7 @@ nonisolated struct FolderRemind: Sendable {
                 guard let d = FolderCheck.date(e.value), s.timeline.first(where: { $0.kind == e.kind && $0.sure && $0.at < e.at })?.value != e.value else { return [] }
                 day = d
             case .money: if s.timeline.contains(where: { $0.kind == .money && $0.at < e.at && FolderCheck.amount($0.value) == FolderCheck.amount(e.value) }) { return [] }
-            case .event, .number, .person, .plan, .stage, .item, .expect, .returns, .act, .invoice, .medicine, .diagnosis, .notice, .bill: return []
+            case .event, .number, .person, .plan, .stage, .item, .expect, .returns, .act, .invoice, .medicine, .diagnosis, .notice, .bill, .subscription: return []
             }
             return nudges(.change, "change:\(e.id)", e, [Stage(name: "", at: Self.awake(Moment(read, s.zone)), end: day.map { Moment($0.plus(days: 1), 0) })])
         }

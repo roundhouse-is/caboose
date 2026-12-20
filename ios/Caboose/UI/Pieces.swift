@@ -62,12 +62,14 @@ struct OutlineButton: ButtonStyle {
     var fill = false
     /// Beside other words on one line, as an Undo beside what it takes back; full width elsewhere.
     var inline = false
+    /// Wrap long labels across lines at largest text instead of shrinking them to fit on one line.
+    var wrap = false
     /// At the largest text the words get the width, so that a short label such as "Ask about this" stays on one line.
     @Environment(\.dynamicTypeSize) private var type
     /// A label of three lines does not fit a pill, so at the largest text the corners are smaller.
     private var radius: CGFloat { type.isAccessibilitySize ? 20 : 25 }
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.voice(.strong).lineLimit(type.isAccessibilitySize ? 1 : nil).minimumScaleFactor(type.isAccessibilitySize ? 0.6 : 1).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, inline ? 12 : type.isAccessibilitySize ? 16 : 20).padding(.vertical, inline ? 8 : type.isAccessibilitySize ? 16 : 12)
+        configuration.label.voice(.strong).lineLimit(type.isAccessibilitySize && !wrap ? 1 : nil).minimumScaleFactor(type.isAccessibilitySize && !wrap ? 0.6 : 1).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, inline ? 12 : type.isAccessibilitySize ? 16 : 20).padding(.vertical, inline ? 8 : type.isAccessibilitySize ? 16 : 12)
             .frame(maxWidth: inline ? nil : .infinity, minHeight: inline ? 44 : 50, maxHeight: fill ? .infinity : nil).overlay { RoundedRectangle(cornerRadius: radius, style: .circular).strokeBorder(Ink.text, lineWidth: 2) }
             .contentShape(.rect(cornerRadius: radius, style: .circular)).opacity(configuration.isPressed ? 0.6 : 1)
     }
@@ -157,13 +159,14 @@ struct Chip: View {
 /// The frame of a sheet with a few things to read or to fill in.
 struct SheetPage<Content: View>: View {
     let title: String
+    var showClose = true
     @ViewBuilder let content: Content
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
             ScrollView { VStack(alignment: .leading, spacing: 16) { content }.padding(20).frame(maxWidth: .infinity, alignment: .leading) }
                 .scrollDismissesKeyboard(.interactively).scrollIndicators(.visible).grounded().navigationTitle(title).toolbarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) } }
+                .toolbar { if showClose { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) } } }
         }
     }
 }
