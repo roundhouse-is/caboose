@@ -22,6 +22,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import java.time.Instant
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * Debug builds only: invented trip receipts and expenses for screenshots from launch extras `seed_trip` (`before`, `after`, or `frame` for
@@ -186,6 +188,25 @@ object TripBuild {
             offer(94, "Software licence invoice", "billing@softly.example", "Softly", "2027-03-19T19:00:00Z", "99.00 EUR", "<lic-94@billing.example>"),
         )
         fdao.setTold(id, FolderTold.write(FolderTold(receipts = if (mode == "before") badOffers + travelOffers else travelOffers)))
+        // The pending offers are mails found by the search but not kept yet. Their text lets the picker's details page show them.
+        val lisbon = ZoneId.of("Europe/Lisbon")
+        fun detailText(o: ReceiptOffer, place: String): String {
+            val whenText = Instant.ofEpochMilli(o.at).atZone(lisbon).format(DateTimeFormatter.ofPattern("d MMMM yyyy 'at' HH:mm", Locale.ENGLISH))
+            return listOfNotNull(
+                o.senderName.ifBlank { o.subject }.ifBlank { "Receipt" },
+                place.takeIf { it.isNotBlank() }?.let { "Place: $it" },
+                whenText,
+                "Total paid: ${o.amount}".takeIf { o.amount.isNotBlank() },
+                "Thank you.",
+            ).joinToString("\n")
+        }
+        suspend fun backing(o: ReceiptOffer, place: String) = fdao.insertMail(FolderMail(
+            folderId = id, account = o.account, box = o.box, uid = o.uid, messageId = o.messageId,
+            sender = o.sender, senderName = o.senderName, subject = o.subject, at = o.at,
+            text = detailText(o, place), fits = "no", place = FolderMail.OUT, readAt = o.at,
+        ))
+        badOffers.forEach { backing(it, "") }
+        travelOffers.forEach { backing(it, "Lisbon") }
 
         fun expense(label: String, amount: String, day: String, merchant: String, paidWith: String = "") = FolderEntry(
             folderId = id, source = FolderEntry.ADDED, kind = "money", label = label, words = merchant, value = amount, quote = "",

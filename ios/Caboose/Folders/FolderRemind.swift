@@ -18,6 +18,26 @@ nonisolated struct ReceiptOffer: Codable, Equatable, Sendable, Identifiable {
     var senderName: String
     var at: Date
     var amount = ""
+    /// True when the model judged it a trip receipt; false leaves it unticked by default in the picker.
+    var ticked = true
+
+    init(box: Int, uid: Int, messageId: String, subject: String, sender: String, senderName: String, at: Date, amount: String = "", ticked: Bool = true) {
+        self.box = box; self.uid = uid; self.messageId = messageId; self.subject = subject
+        self.sender = sender; self.senderName = senderName; self.at = at; self.amount = amount; self.ticked = ticked
+    }
+
+    init(from d: any Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        box = try c.decode(Int.self, forKey: .box)
+        uid = try c.decode(Int.self, forKey: .uid)
+        messageId = try c.decode(String.self, forKey: .messageId)
+        subject = try c.decode(String.self, forKey: .subject)
+        sender = try c.decode(String.self, forKey: .sender)
+        senderName = try c.decode(String.self, forKey: .senderName)
+        at = try c.decode(Date.self, forKey: .at)
+        amount = try c.get(.amount, "")
+        ticked = try c.get(.ticked, true)
+    }
 }
 
 /// What a folder knows about its reminders, with the names that Android keeps it under. Days are as 2027-01-04.

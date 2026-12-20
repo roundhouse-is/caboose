@@ -1,9 +1,13 @@
 package app.caboose.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -11,12 +15,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import app.caboose.folders.*
 import app.caboose.mail.MailText
@@ -128,7 +140,8 @@ internal fun ExpensesPart(
     }
 
     if (picking && offers.isNotEmpty()) {
-        ReceiptPickSheet(offers, { picking = false }) { chosen ->
+        val pickerZone = remember(state) { receiptZone(state) }
+        ReceiptPickSheet(offers, state.mails, pickerZone, { picking = false }) { chosen ->
             picking = false
             if (chosen.isNotEmpty()) FolderDesk.word(ctx, f.id) { it.acceptReceipts(f.id, chosen) }
         }
@@ -206,29 +219,176 @@ private fun ExpenseRow(item: FolderExpenses.ExpenseItem, closed: Boolean, onFix:
     }
 }
 
+private fun receiptZone(state: FolderState): ZoneId {
+    val trip = state.trip ?: state.dayTrip ?: return ZoneId.systemDefault()
+    val counts = LinkedHashMap<ZoneId, Int>()
+    for (s in trip.stops) for (z in listOf(s.leg.from.zone, s.leg.to.zone)) {
+        val id = Zones.of(z) ?: continue
+        counts[id] = (counts[id] ?: 0) + 1
+    }
+    return counts.maxByOrNull { it.value }?.key ?: ZoneId.systemDefault()
+}
+
+private fun receiptMail(o: ReceiptOffer, mails: List<FolderMail>): FolderMail? {
+    if (o.messageId.isNotBlank()) mails.firstOrNull { it.messageId == o.messageId }?.let { return it }
+    return mails.firstOrNull { it.account == o.account && it.box == o.box && it.uid == o.uid }
+}
+
+private fun rawMailId(o: ReceiptOffer): String? {
+    if (o.account.isBlank() || o.uid <= 0L) return null
+    return "${o.account}-${if (o.box == "all") "a" else "i"}${o.uid}"
+}
+
 @Composable
-private fun ReceiptPickSheet(offers: List<ReceiptOffer>, onClose: () -> Unit, onConfirm: (List<ReceiptOffer>) -> Unit) {
-    var selected by rememberSaveable { mutableStateOf(offers.indices.toSet()) }
-    PickSheet("Trip receipts", onClose) {
-        offers.forEachIndexed { idx, o ->
-            val on = idx in selected
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).toggleable(on, role = Role.Checkbox) {
-                    selected = if (on) selected - idx else selected + idx
-                }.padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(MailText.header(o.subject).ifBlank { "Receipt" }, style = T.bold, color = C.text)
-                    Text(listOf(o.senderName.ifBlank { o.sender }, o.amount).filter { it.isNotBlank() }.joinToString(" - "), style = T.small, color = C.text2)
+private fun ReceiptPickSheet(offers: List<ReceiptOffer>, mails: List<FolderMail>, zone: ZoneId, onClose: () -> Unit, onConfirm: (List<ReceiptOffer>) -> Unit) {
+    val ctx = LocalContext.current
+    var selected by rememberSaveable { mutableStateOf(ReceiptPicker.defaultKeys(offers)) }
+    var infos by remember { mutableStateOf<Map<String, ReceiptInfo>>(emptyMap()) }
+    var fetching by remember { mutableStateOf(emptySet<String>()) }
+    var detailKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val local = remember(offers, mails) {
+        offers.mapNotNull { o -> receiptMail(o, mails)?.let { o.key to ReceiptPicker.read(MailText.clean(it.text)) } }.toMap()
+    }
+    val effective = remember(infos, local) { local + infos }
+    LaunchedEffect(offers, local) {
+        val missing = offers.filter { it.key !in local && it.key !in infos }
+        if (missing.isEmpty()) return@LaunchedEffect
+        fetching = fetching + missing.map { it.key }
+        val got = withContext(Dispatchers.IO) {
+            val work = FolderDesk.work(ctx)
+            missing.mapNotNull { o ->
+                val raw = rawMailId(o) ?: return@mapNotNull null
+                val full = runCatching { work.mail(raw) }.getOrNull()?.second ?: return@mapNotNull null
+                o.key to ReceiptPicker.read(MailText.clean(full.parsed.text))
+            }.toMap()
+        }
+        infos = infos + got
+        fetching = fetching - missing.map { it.key }.toSet()
+    }
+    val ordered = remember(offers, zone, effective) { ReceiptPicker.sorted(offers, zone, effective) }
+    val detail = detailKey?.let { key -> ordered.firstOrNull { it.key == key } }
+    if (detail == null) {
+        PickSheet("Trip receipts", onClose) {
+            Text(ReceiptPicker.INSTRUCTION, style = T.body, color = C.text)
+            Panel {
+                Column {
+                    ordered.forEachIndexed { idx, o ->
+                        if (idx > 0) Rule()
+                        ReceiptPickRow(
+                            o = o,
+                            on = o.key in selected,
+                            zone = zone,
+                            info = effective[o.key] ?: ReceiptInfo(),
+                            onOpen = { detailKey = o.key },
+                            onToggle = { selected = if (o.key in selected) selected - o.key else selected + o.key },
+                        )
+                    }
                 }
-                Text(if (on) "Included" else "Skip", style = T.small, color = if (on) C.accentText else C.text2)
+            }
+            val ticked = ordered.filter { it.key in selected }
+            Text(ReceiptPicker.total(ticked), style = T.bold, color = C.text, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            PrimaryButton("Add selected", Modifier.fillMaxWidth(), enabled = selected.isNotEmpty()) {
+                onConfirm(ticked)
             }
         }
-        PrimaryButton("Add selected", Modifier.fillMaxWidth(), enabled = selected.isNotEmpty()) {
-            onConfirm(offers.filterIndexed { idx, _ -> idx in selected })
+    } else {
+        ReceiptDetailSheet(
+            o = detail,
+            zone = zone,
+            info = effective[detail.key] ?: ReceiptInfo(),
+            loading = detail.key in fetching,
+            counted = detail.key in selected,
+            onToggle = { selected = if (detail.key in selected) selected - detail.key else selected + detail.key },
+            onClose = { detailKey = null },
+        )
+    }
+}
+
+@Composable
+private fun ReceiptPickRow(o: ReceiptOffer, on: Boolean, zone: ZoneId, info: ReceiptInfo, onOpen: () -> Unit, onToggle: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(8.dp))
+                .clickable(onClickLabel = "Open", role = Role.Button, onClick = onOpen)
+                .clearAndSetSemantics {
+                    contentDescription = ReceiptPicker.spoken(o, zone, info)
+                    role = Role.Button
+                    onClick(label = "Open") { onOpen(); true }
+                }
+                .padding(start = 14.dp, top = 10.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(ReceiptPicker.title(o), style = T.bold, color = C.text)
+            Text(ReceiptPicker.line(o, zone, info), style = T.small, color = C.text2)
         }
+        Box(
+            Modifier.size(48.dp)
+                .toggleable(
+                    value = on,
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    role = Role.Checkbox,
+                    onValueChange = { onToggle() },
+                )
+                .clearAndSetSemantics {
+                    contentDescription = ReceiptPicker.checkbox(on)
+                    role = Role.Checkbox
+                    toggleableState = ToggleableState(on)
+                    onClick { onToggle(); true }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Checkbox(
+                checked = on,
+                onCheckedChange = null,
+                colors = CheckboxDefaults.colors(checkedColor = C.text, checkmarkColor = C.bg, uncheckedColor = C.text2),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReceiptDetailSheet(o: ReceiptOffer, zone: ZoneId, info: ReceiptInfo, loading: Boolean, counted: Boolean, onToggle: () -> Unit, onClose: () -> Unit) {
+    var showMail by remember(o.key) { mutableStateOf(false) }
+    val d = ReceiptPicker.details(o, zone, info)
+    PickSheet(if (showMail) "Mail" else "Receipt", if (showMail) ({ showMail = false }) else onClose) {
+        if (showMail) {
+            Text(d.subject, style = T.bold.copy(fontSize = 20.sp), color = C.text, modifier = Modifier.semantics { heading() })
+            Text(listOf(d.sender, d.whenText).filter { it.isNotBlank() }.joinToString(", "), style = T.small, color = C.text2)
+            Rule()
+            Text(if (d.text.isNotBlank()) d.text else "This mail has no text.", style = T.body, color = C.text)
+            OutlineButton("Back to the receipt", Modifier.fillMaxWidth()) { showMail = false }
+        } else {
+            Panel {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (d.merchant.isNotBlank()) DetailLine("Merchant", d.merchant)
+                    DetailLine("Date and time", d.whenText)
+                    DetailLine("Amount", d.amount)
+                    if (d.place.isNotBlank()) DetailLine("Place", d.place)
+                    DetailLine("Mail subject", d.subject)
+                    DetailLine("Sender", d.sender)
+                }
+            }
+            when {
+                d.text.isNotBlank() -> Unit
+                loading -> Text("Loading the mail", style = T.small, color = C.text2)
+                else -> Text("The mail's text is not available.", style = T.small, color = C.text2)
+            }
+            OutlineButton(ReceiptPicker.OPEN_MAIL, Modifier.fillMaxWidth()) { showMail = true }
+            SwitchRow(ReceiptPicker.CHOICE, counted) { onToggle() }
+        }
+    }
+}
+
+@Composable
+private fun DetailLine(label: String, value: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, style = T.small, color = C.text2)
+        Text(value, style = T.body, color = C.text)
     }
 }
 

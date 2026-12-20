@@ -32,6 +32,8 @@ data class ReceiptOffer(
     val senderName: String,
     val at: Long,
     val amount: String = "",
+    /** True when the model judged it a trip receipt; false leaves it unticked by default in the picker. */
+    val ticked: Boolean = true,
 ) {
     /** The key that "Not these" keeps, also when the mail has no Message-ID. */
     val key: String get() = messageId.ifBlank { "$account:$uid" }

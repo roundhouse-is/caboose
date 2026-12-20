@@ -637,7 +637,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "tripreceipts"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -917,6 +917,10 @@ enum Debug {
         app.settings.out = false
         app.greeting = false
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        if navSeed == "tripreceipts" {
+            seedTripReceipts(app, router: router)
+            return
+        }
         // Step 1 of a new folder with the line of the trip, for screens of A trip to. The town is invented, so the geocoder is told it.
         if navSeed == "tripstart" {
             app.position.isPlace = { $0 == "Selvhaven" }
@@ -1023,6 +1027,57 @@ enum Debug {
             mails.append(m)
         }
         f.mails = mails; f.entries = entries
+        try? ctx.save()
+        router.path = [.folder(f.id)]
+    }
+
+    /// An invented Lisbon trip with receipts from its mail days for the picker and its details, plus two expenses (`CABOOSE_SEED_NAV=tripreceipts`).
+    @MainActor
+    static func seedTripReceipts(_ app: AppModel, router: Router) {
+        let ctx = app.store.context, zone = TimeZone(identifier: "Europe/Lisbon")!
+        for f in app.store.everyFolder where f.name == "Lisbon trip" { ctx.delete(f) }
+        let f = Folder(name: "Lisbon trip", at: .now)
+        f.state = .kept; f.said = Folder.none; f.kindName = Folder.tripKind
+        ctx.insert(f)
+        app.store.number(f)
+        func date(_ iso: String) -> Date { ISO8601DateFormatter().date(from: iso) ?? .now }
+        f.entries = [
+            FolderEntry(id: f.numbered(), kind: .plan, words: "Train to Lisbon", value: "2027-03-18T09:00", quote: "Train to Lisbon", mail: 0, at: date("2027-03-01T09:00:00Z"),
+                        plan: Leg(type: Leg.train, number: "IC 12", from: TripSpot(name: "London", code: "LON", zone: "Europe/London"), to: TripSpot(name: "Lisbon", code: "LIS", zone: "Europe/Lisbon"), end: "2027-03-18T17:00").text),
+            FolderEntry(id: f.numbered(), kind: .plan, words: "Hotel Miradouro", value: "2027-03-18T15:00", quote: "Hotel Miradouro, Lisbon", mail: 0, at: date("2027-03-01T09:00:00Z"),
+                        plan: Leg(type: Leg.stay, name: "Hotel Miradouro", from: TripSpot(name: "Hotel Miradouro", address: "Rua das Flores 14, Lisbon", zone: "Europe/Lisbon"), end: "2027-03-21T11:00").text),
+        ]
+        let when = DateFormatter()
+        when.locale = Locale(identifier: "en_US_POSIX"); when.timeZone = zone; when.dateFormat = "d MMMM yyyy 'at' HH:mm"
+        func add(uid: Int, subject: String, sender: String, name: String, at: String, amount: String, place: String, purchase: String? = nil, ticked: Bool = true) -> ReceiptOffer {
+            let o = ReceiptOffer(box: 1, uid: uid, messageId: "<seed-\(uid)@receipts.example>", subject: subject, sender: sender, senderName: name,
+                                 at: date(at), amount: amount, ticked: ticked)
+            let who = name.isEmpty ? subject : name
+            let whenText = purchase ?? when.string(from: o.at)
+            let lines: [String?] = [who, place.isEmpty ? nil : "Place: \(place)", whenText, amount.isEmpty ? nil : "Total paid: \(amount)", "Thank you."]
+            let text = lines.compactMap { $0 }.joined(separator: "\n")
+            f.mails += [FolderMail(id: f.numbered(), box: 1, uid: uid, messageId: o.messageId, sender: sender, name: name, subject: subject,
+                                   at: o.at, text: text, fits: .no, place: .out, read: true, readAt: o.at)]
+            return o
+        }
+        let offers = [
+            add(uid: 91, subject: "Your ride receipt", sender: "receipts@taxis.example", name: "Taxis Lisboa", at: "2027-03-18T21:15:00Z", amount: "14.20 EUR", place: "Lisbon"),
+            add(uid: 92, subject: "Purchase receipt", sender: "orders@kornhaus.example", name: "Kornhaus", at: "2027-03-18T12:05:00Z", amount: "28.30 EUR", place: "Lisbon"),
+            add(uid: 93, subject: "Purchase receipt", sender: "till@nordlys.example", name: "Nordlys Kafe", at: "2027-03-19T08:40:00Z", amount: "49.64 EUR", place: "Lisbon"),
+            add(uid: 94, subject: "Your bakery receipt", sender: "orders@pastelariasol.example", name: "Pastelaria Sol", at: "2027-03-18T19:50:00Z", amount: "28.30 EUR", place: "Lisbon", purchase: "18 March 2027 at 19:42"),
+            add(uid: 95, subject: "Your newsletter receipt", sender: "someone@newsletter.example [via Relay]", name: "", at: "2027-03-19T09:10:00Z", amount: "8.40 EUR", place: "", ticked: false),
+            add(uid: 96, subject: "Your booking receipt for the harbour ferry crossing over the river", sender: "billing@ferry.example", name: "Harbour Ferry", at: "2027-03-18T18:00:00Z", amount: "6.20 EUR", place: "Lisbon"),
+        ]
+        var told = f.told; told.receipts = offers; f.told = told
+        var expenses: [FolderEntry] = []
+        func expense(_ amount: String, _ day: String, _ merchant: String, _ paidWith: String = "") -> FolderEntry {
+            var e = FolderEntry(id: f.numbered(), kind: .money, label: "paid", words: merchant, value: amount, quote: "", mail: 0, at: date("\(day)T12:00:00Z"))
+            e.plan = FolderExpenses.encodeInfo(ExpenseInfo(day: day, merchant: merchant, paidWith: paidWith))
+            return e
+        }
+        expenses.append(expense("450.30 EUR", "2027-03-18", "Hotel Miradouro", "card ending 4417"))
+        expenses.append(expense("18.50 GBP", "2027-03-18", "Gatwick Express"))
+        f.entries += expenses
         try? ctx.save()
         router.path = [.folder(f.id)]
     }

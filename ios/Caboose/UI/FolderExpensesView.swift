@@ -30,7 +30,7 @@ struct FolderExpensesView: View {
                 if !items.isEmpty { expensesContent }
             }
             .padding(.top, 16).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
-            .sheet(isPresented: $picking) { ReceiptOffersPickSheet(folder: folder, offers: offers) }
+            .sheet(isPresented: $picking) { ReceiptOffersPickSheet(folder: folder, offers: offers, mails: state.mails, zone: receiptZone(state)) }
             .sheet(isPresented: $sharing) { ExpenseClaimShareSheet(folder: folder, items: items) }
         }
     }
@@ -137,45 +137,206 @@ struct FolderExpensesView: View {
     }
 }
 
+private func receiptZone(_ state: FolderState) -> TimeZone {
+    guard let trip = state.trip ?? state.dayTrip else { return .current }
+    var counts: [String: Int] = [:]
+    for s in trip.stops {
+        for z in [s.leg.from.zone, s.leg.to.zone] {
+            guard let tz = Zones.of(z) else { continue }
+            counts[tz.identifier, default: 0] += 1
+        }
+    }
+    guard let best = counts.max(by: { $0.value < $1.value })?.key, let zone = TimeZone(identifier: best) else { return .current }
+    return zone
+}
+
 private struct ReceiptOffersPickSheet: View {
     let folder: Folder
     let offers: [ReceiptOffer]
+    let mails: [FolderMail]
+    let zone: TimeZone
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var selected: Set<String>
+    @State private var infos: [String: ReceiptInfo] = [:]
+    @State private var fetching: Set<String> = []
+    @State private var detail: ReceiptOffer?
 
-    init(folder: Folder, offers: [ReceiptOffer]) {
-        self.folder = folder; self.offers = offers
-        _selected = State(initialValue: Set(offers.map(\.id)))
+    init(folder: Folder, offers: [ReceiptOffer], mails: [FolderMail], zone: TimeZone) {
+        self.folder = folder; self.offers = offers; self.mails = mails; self.zone = zone
+        _selected = State(initialValue: ReceiptPicker.defaultIds(offers))
+    }
+
+    private var localInfos: [String: ReceiptInfo] {
+        var out: [String: ReceiptInfo] = [:]
+        for o in offers {
+            if let m = receiptMail(o) { out[o.id] = ReceiptPicker.read(m.text) }
+        }
+        return out
+    }
+
+    private func receiptMail(_ o: ReceiptOffer) -> FolderMail? {
+        if !o.messageId.isEmpty, let m = mails.first(where: { $0.messageId == o.messageId }) { return m }
+        return mails.first(where: { $0.box == o.box && $0.uid == o.uid })
+    }
+
+    private var allInfos: [String: ReceiptInfo] { localInfos.merging(infos) { _, loaded in loaded } }
+
+    private func info(_ o: ReceiptOffer) -> ReceiptInfo { infos[o.id] ?? localInfos[o.id] ?? ReceiptInfo() }
+
+    private func loadMissing() async {
+        let have = Set(localInfos.keys).union(infos.keys)
+        let missing = offers.filter { !have.contains($0.id) }
+        guard !missing.isEmpty else { return }
+        fetching.formUnion(missing.map(\.id))
+        let desk = app.folders.work.mail
+        for o in missing {
+            if let m = try? await desk.whole(o.box, o.uid) {
+                infos[o.id] = ReceiptPicker.read(m.parsed.text)
+            }
+            fetching.remove(o.id)
+        }
     }
 
     var body: some View {
         SheetPage(title: "Trip receipts") {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(offers.enumerated()), id: \.element.id) { idx, o in
-                    if idx > 0 { Rule() }
-                    Toggle(isOn: Binding { selected.contains(o.id) } set: { if $0 { selected.insert(o.id) } else { selected.remove(o.id) } }) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(o.subject.isBlank ? "Receipt" : MailText.header(o.subject)).voice(.strong)
-                            Text([o.senderName.isBlank ? o.sender : o.senderName, o.amount].filter { !$0.isEmpty }.joined(separator: " - ")).voice(.small, Ink.soft)
-                        }
+            let currentInfos = allInfos
+            let ordered = ReceiptPicker.sorted(offers, zone: zone, infos: currentInfos)
+            let ticked = ordered.filter { selected.contains($0.id) }
+            VStack(alignment: .leading, spacing: 10) {
+                Text(ReceiptPicker.instruction).voice(.body).fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(ordered.enumerated()), id: \.element.id) { idx, o in
+                        if idx > 0 { Rule() }
+                        row(o, info: currentInfos[o.id] ?? ReceiptInfo())
                     }
-                    .tint(Ink.green).padding(.vertical, 6)
                 }
+                .padding(.horizontal, 14).padding(.vertical, 4).card()
+                Text(ReceiptPicker.total(ticked)).voice(.strong).fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, 14).card()
             Button("Add selected") {
-                let chosen = offers.filter { selected.contains($0.id) }
                 dismiss()
-                if !chosen.isEmpty {
+                if !ticked.isEmpty {
                     Task {
-                        try? await app.folders.work.acceptReceipts(folder, chosen)
+                        try? await app.folders.work.acceptReceipts(folder, ticked)
                         app.folders.word(folder) { _ in }
                     }
                 }
             }
             .buttonStyle(MainButton()).disabled(selected.isEmpty)
         }
+        .task(id: offers.map(\.id).joined(separator: ",")) { await loadMissing() }
+        .sheet(item: $detail) { o in
+            ReceiptDetailSheet(
+                offer: o, zone: zone, initial: info(o), loading: fetching.contains(o.id),
+                counted: Binding(
+                    get: { selected.contains(o.id) },
+                    set: { on in if on { selected.insert(o.id) } else { selected.remove(o.id) } }
+                )
+            )
+        }
+    }
+
+    private func row(_ o: ReceiptOffer, info got: ReceiptInfo) -> some View {
+        let on = selected.contains(o.id)
+        return HStack(alignment: .center, spacing: 8) {
+            Button { detail = o } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ReceiptPicker.title(o)).voice(.strong).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Text(ReceiptPicker.line(o, zone: zone, info: got)).voice(.small, Ink.soft).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(ReceiptPicker.spoken(o, zone: zone, info: got))
+            .accessibilityHint("Opens the receipt")
+            .accessibilityAction(named: "Open") { detail = o }
+            Button {
+                if on { selected.remove(o.id) } else { selected.insert(o.id) }
+            } label: {
+                Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                    .font(.title2)
+                    .foregroundStyle(on ? Ink.text : Ink.soft)
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(ReceiptPicker.choice)
+            .accessibilityValue(on ? "ticked" : "not ticked")
+            .accessibilityAddTraits(.isToggle)
+        }
+        .frame(minHeight: 56)
+    }
+}
+
+private struct ReceiptDetailSheet: View {
+    let offer: ReceiptOffer
+    let zone: TimeZone
+    let initial: ReceiptInfo
+    let loading: Bool
+    @Binding var counted: Bool
+    @Environment(AppModel.self) private var app
+    @State private var info: ReceiptInfo
+    @State private var showMail = false
+    @State private var busy = false
+
+    init(offer: ReceiptOffer, zone: TimeZone, initial: ReceiptInfo, loading: Bool, counted: Binding<Bool>) {
+        self.offer = offer; self.zone = zone; self.initial = initial; self.loading = loading
+        _counted = counted; _info = State(initialValue: initial)
+    }
+
+    var body: some View {
+        let d = ReceiptPicker.details(offer, zone: zone, info: info)
+        SheetPage(title: showMail ? "Mail" : "Receipt") {
+            if showMail {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(d.subject).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                    Text([d.sender, d.whenText].filter { !$0.isEmpty }.joined(separator: ", ")).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                    Rule()
+                    Text(d.text.isEmpty ? "This mail has no text." : d.text).voice(.body).fixedSize(horizontal: false, vertical: true)
+                    Button("Back to the receipt") { showMail = false }.buttonStyle(OutlineButton())
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if !d.merchant.isEmpty { detailLine("Merchant", d.merchant); Rule() }
+                        detailLine("Date and time", d.whenText); Rule()
+                        detailLine("Amount", d.amount)
+                        if !d.place.isEmpty { Rule(); detailLine("Place", d.place) }
+                        Rule(); detailLine("Mail subject", d.subject)
+                        Rule(); detailLine("Sender", d.sender)
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 6).card()
+                    if d.text.isEmpty {
+                        if busy || loading {
+                            Text("Loading the mail").voice(.small, Ink.soft)
+                        } else {
+                            Text("The mail's text is not available.").voice(.small, Ink.soft)
+                        }
+                    }
+                    Button(ReceiptPicker.openMail) { showMail = true }.buttonStyle(OutlineButton())
+                    Toggle(isOn: $counted) {
+                        Text(ReceiptPicker.choice).voice(.body).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .tint(Ink.green).frame(minHeight: 48)
+                    .accessibilityValue(counted ? "ticked" : "not ticked")
+                }
+            }
+        }
+        .task(id: offer.id) {
+            guard info.text.isEmpty, let m = try? await app.folders.work.mail.whole(offer.box, offer.uid) else { return }
+            info = ReceiptPicker.read(m.parsed.text)
+        }
+    }
+
+    private func detailLine(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).voice(.small, Ink.soft)
+            Text(value).voice(.body).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 8)
     }
 }
 

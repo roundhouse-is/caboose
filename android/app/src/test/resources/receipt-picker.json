@@ -1,0 +1,262 @@
+{
+ "about": "Shared cases of the trip receipts picker, read by ReceiptPickerTest on Android and ReceiptPickerTests on the iPhone. Every merchant, sender, person and date is invented. rows: one receipt offer (subject, sender, senderName, at, amount, zone) and optionally the purchase time and text read from the mail, whether it is ticked by default, and what ReceiptPicker shows as its title, its second line, its spoken label and its checkbox label. order: scrambled receipt ids and their oldest-first order by when each happened (purchase time when known, else mail time). totals: the ticked receipt ids in sheet order and the running total ReceiptPicker.total gives. defaultSelected: the row ids ticked by default. details: what ReceiptPicker.read and ReceiptPicker.details show for the receipt details page.",
+ "instruction": "Tick the receipts that belong to this trip.",
+ "rows": [
+  {
+   "id": "taxi",
+   "subject": "Your ride receipt",
+   "sender": "receipts@taxis.example",
+   "senderName": "Taxis Lisboa",
+   "at": "2027-03-18T21:15:00Z",
+   "amount": "14.20 EUR",
+   "zone": "Europe/Lisbon",
+   "counted": true,
+   "title": "Taxis Lisboa",
+   "line": "Ride, Thu 18 Mar, 21:15, 14.20 EUR",
+   "spoken": "Taxis Lisboa, Ride, 14.20 EUR, Thursday 18 March, 21:15",
+   "check": "Counts for this trip, ticked"
+  },
+  {
+   "id": "kornhaus",
+   "subject": "Purchase receipt",
+   "sender": "orders@kornhaus.example",
+   "senderName": "Kornhaus",
+   "at": "2027-03-18T12:05:00Z",
+   "amount": "28.30 EUR",
+   "zone": "Europe/Lisbon",
+   "counted": true,
+   "title": "Kornhaus",
+   "line": "Thu 18 Mar, 12:05, 28.30 EUR",
+   "spoken": "Kornhaus, 28.30 EUR, Thursday 18 March, 12:05",
+   "check": "Counts for this trip, ticked"
+  },
+  {
+   "id": "nordlys",
+   "subject": "Purchase receipt",
+   "sender": "till@nordlys.example",
+   "senderName": "Nordlys Kafe",
+   "at": "2027-03-19T08:40:00Z",
+   "amount": "49.64 EUR",
+   "zone": "Europe/Lisbon",
+   "counted": true,
+   "title": "Nordlys Kafe",
+   "line": "Fri 19 Mar, 08:40, 49.64 EUR",
+   "spoken": "Nordlys Kafe, 49.64 EUR, Friday 19 March, 08:40",
+   "check": "Counts for this trip, ticked"
+  },
+  {
+   "id": "newsletter",
+   "subject": "Your newsletter receipt",
+   "sender": "someone@newsletter.example [via Relay]",
+   "senderName": "",
+   "at": "2027-03-19T09:10:00Z",
+   "amount": "8.40 EUR",
+   "zone": "Europe/Lisbon",
+   "counted": false,
+   "title": "Your newsletter receipt",
+   "line": "Newsletter, Fri 19 Mar, 09:10, 8.40 EUR",
+   "spoken": "Your newsletter receipt, Newsletter, 8.40 EUR, Friday 19 March, 09:10",
+   "check": "Counts for this trip, not ticked"
+  },
+  {
+   "id": "address-name",
+   "subject": "Shop receipt",
+   "sender": "orders@shop.example [via Relay]",
+   "senderName": "letters@shop.example [via Relay]",
+   "at": "2027-03-19T10:10:00Z",
+   "amount": "12.00 EUR",
+   "zone": "Europe/Lisbon",
+   "counted": false,
+   "title": "Shop receipt",
+   "line": "Shop, Fri 19 Mar, 10:10, 12.00 EUR",
+   "spoken": "Shop receipt, Shop, 12.00 EUR, Friday 19 March, 10:10",
+   "check": "Counts for this trip, not ticked"
+  },
+  {
+   "id": "relay-name",
+   "subject": "Books receipt",
+   "sender": "reply@rivermark.example [via Relay]",
+   "senderName": "Rivermark Books [via Relay]",
+   "at": "2027-03-19T11:00:00Z",
+   "amount": "18.50 EUR",
+   "zone": "Europe/Lisbon",
+   "counted": true,
+   "title": "Rivermark Books",
+   "line": "Fri 19 Mar, 11:00, 18.50 EUR",
+   "spoken": "Rivermark Books, 18.50 EUR, Friday 19 March, 11:00",
+   "check": "Counts for this trip, ticked"
+  },
+  {
+   "id": "long-subject",
+   "subject": "Your booking receipt for the harbour ferry crossing over the river",
+   "sender": "billing@ferry.example",
+   "senderName": "Harbour Ferry",
+   "at": "2027-03-18T18:00:00Z",
+   "amount": "6.20 EUR",
+   "zone": "Europe/Lisbon",
+   "counted": false,
+   "title": "Harbour Ferry",
+   "line": "Booking, Thu 18 Mar, 18:00, 6.20 EUR",
+   "spoken": "Harbour Ferry, Booking, 6.20 EUR, Thursday 18 March, 18:00",
+   "check": "Counts for this trip, not ticked"
+  },
+  {
+   "id": "long-merchant",
+   "subject": "Your ferry receipt",
+   "sender": "billing@ferry.example",
+   "senderName": "Grand Harbour Ferry and River Crossing Company Ltd",
+   "at": "2027-03-18T18:15:00Z",
+   "amount": "9.50 EUR",
+   "zone": "Europe/Lisbon",
+   "counted": true,
+   "title": "Grand Harbour Ferry and River Crossing Company\u2026",
+   "line": "Thu 18 Mar, 18:15, 9.50 EUR",
+   "spoken": "Grand Harbour Ferry and River Crossing Company\u2026, 9.50 EUR, Thursday 18 March, 18:15",
+   "check": "Counts for this trip, ticked"
+  },
+  {
+   "id": "zone",
+   "subject": "Late kiosk receipt",
+   "sender": "till@kiosk.example",
+   "senderName": "Kiosk Alvor",
+   "at": "2027-03-18T23:30:00Z",
+   "amount": "3.80 EUR",
+   "zone": "Europe/Berlin",
+   "counted": true,
+   "title": "Kiosk Alvor",
+   "line": "Fri 19 Mar, 00:30, 3.80 EUR",
+   "spoken": "Kiosk Alvor, 3.80 EUR, Friday 19 March, 00:30",
+   "check": "Counts for this trip, ticked"
+  },
+  {
+   "id": "unknown-generic",
+   "subject": "Purchase receipt",
+   "sender": "someone@newsletter.example [via Relay]",
+   "senderName": "",
+   "at": "2027-03-18T14:00:00Z",
+   "amount": "4.80 EUR",
+   "zone": "Europe/Lisbon",
+   "counted": false,
+   "title": "Purchase receipt",
+   "line": "Thu 18 Mar, 14:00, 4.80 EUR",
+   "spoken": "Purchase receipt, 4.80 EUR, Thursday 18 March, 14:00",
+   "check": "Counts for this trip, not ticked"
+  },
+  {
+   "id": "rail",
+   "subject": "Your train receipt",
+   "sender": "tickets@fjordrail.example",
+   "senderName": "Fjord Rail",
+   "at": "2027-03-19T07:00:00Z",
+   "amount": "18.50 GBP",
+   "zone": "Europe/Lisbon",
+   "counted": false,
+   "title": "Fjord Rail",
+   "line": "Train, Fri 19 Mar, 07:00, 18.50 GBP",
+   "spoken": "Fjord Rail, Train, 18.50 GBP, Friday 19 March, 07:00",
+   "check": "Counts for this trip, not ticked"
+  },
+  {
+   "id": "purchase-time",
+   "subject": "Your bakery receipt",
+   "sender": "orders@pastelariasol.example",
+   "senderName": "Pastelaria Sol",
+   "at": "2026-11-24T19:50:00Z",
+   "amount": "28.30 EUR",
+   "zone": "Europe/Lisbon",
+   "text": "Pastelaria Sol\nPlace: Lisbon\n24 November 2026 at 19:42\nTotal paid: 28.30 EUR\nThank you for visiting Pastelaria Sol.",
+   "counted": true,
+   "title": "Pastelaria Sol",
+   "line": "Bakery, Tue 24 Nov, 19:42, 28.30 EUR",
+   "spoken": "Pastelaria Sol, Bakery, 28.30 EUR, Tuesday 24 November, 19:42",
+   "check": "Counts for this trip, ticked"
+  },
+  {
+   "id": "late-mail",
+   "subject": "Your coffee receipt",
+   "sender": "till@cornercoffee.example",
+   "senderName": "Corner Coffee",
+   "at": "2027-03-18T22:00:00Z",
+   "amount": "4.50 EUR",
+   "zone": "Europe/Lisbon",
+   "text": "Corner Coffee\n18 March 2027 at 19:30\nTotal paid: 4.50 EUR\nThank you.",
+   "counted": true,
+   "title": "Corner Coffee",
+   "line": "Thu 18 Mar, 19:30, 4.50 EUR",
+   "spoken": "Corner Coffee, 4.50 EUR, Thursday 18 March, 19:30",
+   "check": "Counts for this trip, ticked"
+  }
+ ],
+ "order": [
+  {
+   "id": "oldest-first-by-purchase-time",
+   "zone": "Europe/Lisbon",
+   "rows": ["taxi", "late-mail", "kornhaus", "nordlys", "newsletter", "long-subject", "purchase-time", "zone", "rail"],
+   "expect": ["purchase-time", "kornhaus", "long-subject", "late-mail", "taxi", "zone", "rail", "nordlys", "newsletter"]
+  }
+ ],
+ "defaultSelected": [
+  "taxi",
+  "kornhaus",
+  "nordlys",
+  "relay-name",
+  "long-merchant",
+  "zone",
+  "purchase-time",
+  "late-mail"
+ ],
+ "totals": [
+  {
+   "id": "three",
+   "ticked": ["taxi", "kornhaus", "nordlys"],
+   "expect": "3 receipts, 92.14 EUR"
+  },
+  {
+   "id": "one",
+   "ticked": ["taxi"],
+   "expect": "1 receipt, 14.20 EUR"
+  },
+  {
+   "id": "none",
+   "ticked": [],
+   "expect": "0 receipts"
+  },
+  {
+   "id": "two-currencies",
+   "ticked": ["taxi", "rail"],
+   "expect": "2 receipts, 14.20 EUR, 18.50 GBP"
+  }
+ ],
+ "details": [
+  {
+   "id": "pastelaria",
+   "row": "purchase-time",
+   "expect": {
+    "merchant": "Pastelaria Sol",
+    "when": "Tuesday 24 November, 19:42",
+    "amount": "28.30 EUR",
+    "place": "Lisbon",
+    "subject": "Your bakery receipt",
+    "sender": "Pastelaria Sol",
+    "text": "Pastelaria Sol\nPlace: Lisbon\n24 November 2026 at 19:42\nTotal paid: 28.30 EUR\nThank you for visiting Pastelaria Sol.",
+    "open": "Open the mail",
+    "choice": "Counts for this trip"
+   }
+  },
+  {
+   "id": "newsletter",
+   "row": "newsletter",
+   "expect": {
+    "merchant": "",
+    "when": "Friday 19 March, 09:10",
+    "amount": "8.40 EUR",
+    "place": "",
+    "subject": "Your newsletter receipt",
+    "sender": "Unknown sender",
+    "text": "",
+    "open": "Open the mail",
+    "choice": "Counts for this trip"
+   }
+  }
+ ]
+}
