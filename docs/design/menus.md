@@ -216,7 +216,7 @@ Whenever a menu appears in a conversation (a photo taken with the camera, a pict
 
 ### 7.1 Dedicated `menu` tool vs `ui_show` ("Show a card")
 
-| Criterion | Dedicated `menu` tool (recommended) | `menu` type inside `ui_show` ("Show a card") |
+| Criterion | Dedicated `menu` tool (decided) | `menu` type inside `ui_show` ("Show a card") |
 |---|---|---|
 | Small-window token budget | Costs 0 tokens in `<= 32k` base sets until a chat actually needs menus (`Sensor` / `more_tools` / `given`) | `ui_show` is a core tool in every tier (already 268 tokens in minimal / 331 in full, over half the small-window base block per [small windows](small-windows.md)); adding nested menu fields taxes every unrelated turn |
 | Schema shape and size | Dedicated nested schema (`sections -> items -> declared_allergens`), `StrictTools`-compatible, `32 KB` raw cap | `ui_show` is a flat union with a hard `6 KB` raw argument cap (`12 KB` stored per [generative UI](../architecture/generative-ui.md)); a 20 to 40 dish menu with quotes often takes 8 to 24 KB |
@@ -390,7 +390,7 @@ Each slice ships on both phones with tests written and seen failing first. Share
 
 ## Decisions
 
-Owner decisions recorded on 20 December 2026.
+Owner decisions recorded on 20 December 2026. No questions remain open.
 
 | Topic | Decision | What it means |
 |---|---|---|
@@ -399,7 +399,4 @@ Owner decisions recorded on 20 December 2026.
 | Fetching a menu ahead of a booking | On demand by default; background fetch off in Settings | The quiet **Menu** action on each dining booking fetches when tapped. Background day-before fetch is off until turned on in Settings -> **Food and allergies**. No consent prompt appears on a booking's first appearance, and nothing enters **Your turn**. |
 | Dishes containing a saved allergy | Option (a): keep in place, dimmed | Kept in place in the full menu, dimmed with a red `Contains <allergen> (listed)` tag so diners can check dishes for tablemates or ask about modifications. |
 | Fixed templates for the staff card | Option (a): templates with model fallback | Ship verified `menus-phrases.json` templates for EU 14 allergens across about 15 common languages, falling back to the server model for rare allergies or languages. |
-
-## Open questions for the owner
-
-1. **Dedicated `menu` tool vs `ui_show` ("Show a card") kind.** Putting menus inside `ui_show` would bloat a core tool present in every small-window chat and hit its flat `6 KB` limit. Options: (a) dedicated `menu` tool with its own `StrictTools`-safe schema, `MenuCheck`, on-device matching (**Your health** allergies under `AppLock` + `food_profile`), and one-sentence reply instruction (recommended); (b) add a `menu` type inside `ui_show`.
+| Dedicated `menu` tool vs `ui_show` ("Show a card") kind | Option (a): a dedicated `menu` tool | Its own `StrictTools`-safe schema and size cap, `MenuCheck` quote verification and on-device matching; `ui_show` stays small for small-window chats |
